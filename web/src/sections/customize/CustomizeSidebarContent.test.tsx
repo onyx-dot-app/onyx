@@ -32,6 +32,7 @@ afterEach(() => jest.restoreAllMocks());
 test("an installed built-in skill is a row under its display name that opens its page", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
+    "/api/integrations/catalog": [],
     "/api/plugins/chat-skills": [
       {
         name: "pptx",
@@ -60,6 +61,7 @@ test("an installed built-in skill is a row under its display name that opens its
 test("a dot marks an installed skill whose publish request waits for review", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
+    "/api/integrations/catalog": [],
     "/api/plugins/chat-skills": [],
     "/api/plugins": {
       builtins: [],
@@ -94,6 +96,7 @@ test("a dot marks an installed skill whose publish request waits for review", as
 test("the sidebar lists the installed skills by name", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
+    "/api/integrations/catalog": [],
     "/api/plugins/chat-skills": [],
     "/api/plugins": {
       builtins: [],
@@ -142,6 +145,7 @@ function installedPlugin(id: string, name: string, skills: string[]) {
 test("the Skills sidebar lists every installed skill, then one row per installed plugin", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");
   mockFetch({
+    "/api/integrations/catalog": [],
     "/api/plugins/chat-skills": [],
     "/api/plugins": {
       builtins: [],
@@ -169,7 +173,8 @@ test("the Skills sidebar lists every installed skill, then one row per installed
 });
 
 function mockInstalledPlugins() {
-  mockFetch({
+  return mockFetch({
+    "/api/integrations/catalog": [],
     "/api/plugins/chat-skills": [],
     "/api/plugins": {
       builtins: [],
@@ -181,6 +186,23 @@ function mockInstalledPlugins() {
     },
   });
 }
+
+test("the sidebar warms the integration catalog only after entering Customize", async () => {
+  window.history.replaceState(null, "", "/app");
+  const requests = mockInstalledPlugins();
+  const view = render(<CustomizeSidebarContent />);
+  expect(requests).not.toHaveBeenCalled();
+
+  window.history.replaceState(null, "", "/app/customize/skills");
+  view.rerender(<CustomizeSidebarContent />);
+  expect(requests.mock.calls.map(([url]) => url)).not.toContain(
+    "/api/integrations/catalog"
+  );
+  await screen.findByRole("link", { name: "meeting-notes" });
+  expect(requests.mock.calls.map(([url]) => url)).toContain(
+    "/api/integrations/catalog"
+  );
+});
 
 test("the Installed row starts without a field; its search button opens one in place, focused", async () => {
   window.history.replaceState(null, "", "/app/customize/skills");

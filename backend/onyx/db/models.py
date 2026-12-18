@@ -14,6 +14,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -27,18 +28,24 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    and_,
     case,
     desc,
     event,
+    exists,
     func,
     inspect,
+    literal,
+    select,
     text,
     true,
+    type_coerce,
     update,
 )
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.dialects.postgresql import JSONB as PGJSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.engine import Connection
 from sqlalchemy.engine.interfaces import Dialect
 from sqlalchemy.ext.hybrid import hybrid_property
@@ -46,6 +53,8 @@ from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
     Mapper,
+    column_property,
+    declared_attr,
     mapped_column,
     relationship,
     validates,
@@ -130,6 +139,7 @@ from onyx.db.enums import (
     ModelRole,
     MotionPreference,
     NotificationSeverity,
+    OAuthTokenEndpointAuthMethod,
     PatType,
     Permission,
     PermissionSyncStatus,
@@ -431,6 +441,72 @@ Auth/Authz (users, permissions, access) Tables
 """
 
 
+class User__UserGroup(Base):
+    __tablename__ = "user__user_group"
+
+    __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
+
+    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Group-manager role binding for this (user, group) edge.
+    is_manager: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    user_group_id: Mapped[int] = mapped_column(
+        ForeignKey("user_group.id"), primary_key=True
+    )
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True, nullable=True
+    )
+
+
+class PermissionGrant(Base):
+    __tablename__ = "permission_grant"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "group_id", "permission", name="uq_permission_grant_group_permission"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    group_id: Mapped[int] = mapped_column(
+        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=False
+    )
+    permission: Mapped[Permission] = mapped_column(
+        Enum(
+            Permission,
+            native_enum=False,
+            values_callable=lambda x: [e.value for e in x],
+        ),
+        nullable=False,
+    )
+    grant_source: Mapped[GrantSource] = mapped_column(
+        Enum(GrantSource, native_enum=False), nullable=False
+    )
+    granted_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    granted_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    is_deleted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+
+    group: Mapped["UserGroup"] = relationship(
+        "UserGroup", back_populates="permission_grants"
+    )
+
+    @validates("permission")
+    def _validate_permission(self, _key: str, value: Permission) -> Permission:
+        if value in Permission.IMPLIED:
+            raise ValueError(
+                f"{value!r} is an implied permission and cannot be granted directly"
+            )
+        return value
+
+
 class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
     # even an almost empty token from keycloak will not fit the default 1024 bytes
     access_token: Mapped[str] = mapped_column(Text, nullable=False)
@@ -486,16 +562,78 @@ class User(SQLAlchemyBaseUserTableUUID, Base):
         lazy="selectin",
     )
 
-    effective_permissions: Mapped[list[str]] = mapped_column(
-        postgresql.JSONB(),
-        nullable=False,
-        default=list,
-        server_default=text("'[]'::jsonb"),
-    )
-    # Cached for a zero-query route gate; the managed-group list stays live.
-    is_group_manager: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
+    # Every User row load computes the two permission values below in its own
+    # SELECT, so a grant or membership change applies on the next load. Bulk
+    # loads use SKIP_USER_PERMISSIONS (db/permissions.py) or select only the
+    # columns they need. A flush does not expire the values: a flush of the user
+    # row in async code would otherwise reload them outside the event loop. A
+    # refresh or an expiry reads them again.
+    #
+    # The sorted, distinct permissions that the user's groups grant. A service
+    # account in no group gets write:chat (which implies read:chat): it has no
+    # grants to draw chat scope from. Implied permissions expand at read time in
+    # get_effective_permissions. The aliases keep the subquery from correlating
+    # with a membership table in the outer query.
+    @declared_attr
+    def effective_permissions(cls) -> Mapped[list[str]]:
+        membership = User__UserGroup.__table__.alias("permission_membership")
+        grant = PermissionGrant.__table__.alias("permission_source_grant")
+        group_grants = (
+            select(
+                func.jsonb_agg(
+                    aggregate_order_by(
+                        grant.c.permission.distinct(), grant.c.permission
+                    )
+                )
+            )
+            .select_from(
+                membership.join(
+                    grant,
+                    and_(
+                        grant.c.group_id == membership.c.user_group_id,
+                        grant.c.is_deleted.is_(False),
+                    ),
+                )
+            )
+            .where(membership.c.user_id == cls.id)
+            .scalar_subquery()
+        )
+        groupless_service_account = and_(
+            cls.account_type == AccountType.SERVICE_ACCOUNT,  # ty: ignore[invalid-argument-type]
+            ~exists().where(membership.c.user_id == cls.id),
+        )
+        return column_property(
+            type_coerce(
+                func.coalesce(
+                    group_grants,
+                    case(
+                        (
+                            groupless_service_account,
+                            type_coerce(
+                                literal([Permission.WRITE_CHAT.value], PGJSONB),
+                                PGJSONB,
+                            ),
+                        ),
+                        else_=text("'[]'::jsonb"),
+                    ),
+                ),
+                PGJSONB,
+            ),
+            expire_on_flush=False,
+        )
+
+    # Whether the user manages any group, default groups included, computed on
+    # every User row load like effective_permissions. The managed groups
+    # themselves are read live (db/scoped_permissions.py).
+    @declared_attr
+    def is_group_manager(cls) -> Mapped[bool]:
+        membership = User__UserGroup.__table__.alias("manager_membership")
+        return column_property(
+            exists().where(
+                membership.c.user_id == cls.id, membership.c.is_manager.is_(True)
+            ),
+            expire_on_flush=False,
+        )
 
     oidc_expiry: Mapped[datetime.datetime] = mapped_column(
         TIMESTAMPAware(timezone=True), nullable=True
@@ -624,6 +762,10 @@ class UserPreferences(Base):
     # UI language. None = follow Settings.default_language.
     language: Mapped[str | None] = mapped_column(String, nullable=True)
     chat_background: Mapped[str | None] = mapped_column(String, nullable=True)
+    # None follows the workspace theme, field by field.
+    theme_base_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_accent_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    theme_contrast: Mapped[int | None] = mapped_column(Integer, nullable=True)
     default_app_mode: Mapped[DefaultAppMode] = mapped_column(
         Enum(DefaultAppMode, native_enum=False),
         nullable=False,
@@ -690,7 +832,7 @@ class UserPreferences(Base):
     enable_memory_tool: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
-    # Offers the search_chats tool.
+    # Offers the past-chat tools (tools/tool_implementations/memory/past_chat_tools.py).
     search_past_chats: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default="true"
     )
@@ -811,8 +953,32 @@ class ApiKey(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # Holds the key to its `api_key__persona` agents. A boolean, not an empty
+    # list, so that a key whose last allowed agent is deleted stays restricted.
+    restrict_personas: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Whether the key can list and search its user's chats. A key that many
+    # people share, such as a website widget's, turns it off.
+    can_read_chat_history: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
     # Add this relationship to access the User object via user_id
     user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+
+class ApiKey__Persona(Base):
+    """An agent that a restricted API key can chat with."""
+
+    __tablename__ = "api_key__persona"
+
+    api_key_id: Mapped[int] = mapped_column(
+        ForeignKey("api_key.id", ondelete="CASCADE"), primary_key=True
+    )
+    persona_id: Mapped[int] = mapped_column(
+        ForeignKey("persona.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class PersonalAccessToken(Base):
@@ -3922,7 +4088,11 @@ class ChatMessage(Base):
         Index("ix_chat_message_chat_session_id", "chat_session_id"),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    # Optional: the column stays SERIAL, so inserts keep the server default.
+    # reserve_stream_id takes IDs from this Sequence in the tenant schema.
+    id: Mapped[int] = mapped_column(
+        Sequence("chat_message_id_seq", optional=True), primary_key=True
+    )
 
     response_status: Mapped[RunStatus | None] = mapped_column(
         Enum(
@@ -6221,6 +6391,28 @@ class PluginReviewRequest(Base):
     )
 
 
+class PluginUsage(Base):
+    """One day on which a user used a plugin in chat: a message picked one of
+    its skills, or the agent loaded one. A row for each day keeps the table
+    small and still counts the users of a period."""
+
+    __tablename__ = "plugin_usage"
+
+    plugin_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("plugin.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("user.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    used_on: Mapped[datetime.date] = mapped_column(Date, primary_key=True)
+
+    __table_args__ = (Index("ix_plugin_usage_used_on", "used_on"),)
+
+
 class PluginSkill(Base):
     """One skill in one plugin version."""
 
@@ -6588,7 +6780,6 @@ class IntegrationAction(Base):
         nullable=True,
         index=True,
     )
-    mcp_server: Mapped["MCPServer | None"] = relationship("MCPServer", viewonly=True)
 
     __table_args__ = (
         # An MCP tool is unique on its server, so two servers of an
@@ -6640,6 +6831,18 @@ class IntegrationOAuthClient(Base):
     )
     # NULL: the provider or the MCP client decides.
     pkce: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # For a client that an admin entered. NULL: automatic, from the methods
+    # that the authorization server lists.
+    token_endpoint_auth_method: Mapped[OAuthTokenEndpointAuthMethod | None] = (
+        mapped_column(
+            Enum(
+                OAuthTokenEndpointAuthMethod,
+                native_enum=False,
+                values_callable=lambda x: [e.value for e in x],
+            ),
+            nullable=True,
+        )
+    )
     cimd_enabled: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
@@ -7128,72 +7331,6 @@ class SamlAccount(Base):
     )
 
     user: Mapped[User] = relationship("User")
-
-
-class User__UserGroup(Base):
-    __tablename__ = "user__user_group"
-
-    __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
-
-    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # Group-manager role binding for this (user, group) edge.
-    is_manager: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-
-    user_group_id: Mapped[int] = mapped_column(
-        ForeignKey("user_group.id"), primary_key=True
-    )
-    user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True, nullable=True
-    )
-
-
-class PermissionGrant(Base):
-    __tablename__ = "permission_grant"
-
-    __table_args__ = (
-        UniqueConstraint(
-            "group_id", "permission", name="uq_permission_grant_group_permission"
-        ),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    group_id: Mapped[int] = mapped_column(
-        ForeignKey("user_group.id", ondelete="CASCADE"), nullable=False
-    )
-    permission: Mapped[Permission] = mapped_column(
-        Enum(
-            Permission,
-            native_enum=False,
-            values_callable=lambda x: [e.value for e in x],
-        ),
-        nullable=False,
-    )
-    grant_source: Mapped[GrantSource] = mapped_column(
-        Enum(GrantSource, native_enum=False), nullable=False
-    )
-    granted_by: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
-    )
-    granted_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    is_deleted: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=text("false")
-    )
-
-    group: Mapped["UserGroup"] = relationship(
-        "UserGroup", back_populates="permission_grants"
-    )
-
-    @validates("permission")
-    def _validate_permission(self, _key: str, value: Permission) -> Permission:
-        if value in Permission.IMPLIED:
-            raise ValueError(
-                f"{value!r} is an implied permission and cannot be granted directly"
-            )
-        return value
 
 
 class UserGroup__ConnectorCredentialPair(Base):
@@ -7733,6 +7870,11 @@ class UserProject(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    # The project's place in its owner's list, lowest first. Null until the
+    # user orders the list: those projects come last, by id. The column is as
+    # old as the table (`9aadf32dfeb4`, when it was `user_folder`), so it
+    # needs no migration; rows from then can hold 0.
+    display_priority: Mapped[int | None] = mapped_column(Integer, nullable=True)
     user: Mapped["User"] = relationship(back_populates="projects")
     user_files: Mapped[list["UserFile"]] = relationship(
         "UserFile",
@@ -9350,6 +9492,12 @@ class ScheduledTaskRun(Base):
     # "stuck"). Full traceback / message lives in error_detail.
     error_class: Mapped[str | None] = mapped_column(String, nullable=True)
     error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The integrations that a run which failed as needing an integration
+    # waits for: the run continues once each of them works for the owner.
+    # NULL for each other run.
+    missing_integration_ids: Mapped[list[int] | None] = mapped_column(
+        PGJSONB(none_as_null=True), nullable=True
+    )
 
     started_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

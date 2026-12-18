@@ -10,10 +10,10 @@
  * - /api/admin/llm/{provider}/available-models - Fetch available models for a provider
  */
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ErrorResponseBody } from "@/lib/fetcher";
 import {
-  type DefaultModel,
   LLMProviderName,
   type ModelConfiguration,
   type OllamaModelResponse,

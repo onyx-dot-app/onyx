@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { ComponentType } from "react";
 import { modelTitle } from "@/lib/languageModels/names";
 import type { IconFunctionComponent } from "@opal/types";
@@ -12,7 +13,6 @@ import {
 } from "@/lib/languageModels/constants";
 import CustomModal from "@/sections/modals/languageModels/CustomModal";
 import type {
-  DefaultModel,
   LLMProviderFormProps,
   LLMProviderPurpose,
   LLMProviderDescriptor,

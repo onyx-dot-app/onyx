@@ -4,7 +4,6 @@ import { constructCurrentFetchState } from "@/lib/timeline/chat/renderers/fetch/
 import {
   CodeModeProgram,
   NestedCall,
-  failedProgramDelta,
   isGroupEndPacket,
   packetsByCall,
 } from "@/lib/timeline/chat/packetHelpers";
@@ -98,8 +97,6 @@ function isFailurePacket(packet: Packet, interrupted: boolean): boolean {
       return true;
     case PacketType.PYTHON_TOOL_DELTA:
       return !!obj.stderr || isFailedExitCode(obj.exit_code);
-    case PacketType.CODE_MODE_DELTA:
-      return failedProgramDelta(packet) !== null;
     case PacketType.EXEC_END:
       return didExecFail(obj, interrupted);
     case PacketType.APPLY_PATCH_END:
@@ -290,9 +287,8 @@ function withRequestPackets(call: NestedCall, earlier: NestedCall): NestedCall {
 
 /**
  * Shows code mode as the tool calls it makes. Each nested call of a program
- * becomes its own step, as a direct call would; the program itself has no
- * step, except one that failed before its cell made a call. A call is its
- * cell and sub_turn_index, as CodeModeRenderer in
+ * becomes its own step, as a direct call would. The program itself has no
+ * step. A call is its cell and sub_turn_index, as CodeModeRenderer in
  * backend/onyx/chat/renderer.py states: a later report replaces an earlier one
  * in place. A report of a running call
  * can hold only its start, so it replaces only a report with no more packets;
@@ -314,7 +310,6 @@ export function expandCodeModeSteps(
   // The key of each cell's first step; the keys of its calls derive from it.
   const cellKeys = new Map<number, string>();
   const runningCells = new Set<string>();
-  const cellsWithCalls = new Set<string>();
   let nextTurn = 0;
 
   for (const step of steps) {
@@ -337,13 +332,6 @@ export function expandCodeModeSteps(
       runningCells.add(cellKey);
     } else {
       runningCells.delete(cellKey);
-    }
-
-    if (step.nestedCalls.length > 0) cellsWithCalls.add(cellKey);
-    // Without a call, nothing else shows that the program failed.
-    if (program.failed && !cellsWithCalls.has(cellKey)) {
-      const turn = nextTurn++;
-      out.push(turn === step.turnIndex ? step : { ...step, turnIndex: turn });
     }
 
     for (const call of step.nestedCalls) {

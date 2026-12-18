@@ -12,18 +12,10 @@ export const SIDE_PANEL_PATH = "/nrf/side-panel";
 export const IFRAME_LOAD_TIMEOUT_MS = 15_000;
 
 export const ACTIONS = {
-  GET_SELECTED_TEXT: "getSelectedText",
   GET_CURRENT_ONYX_DOMAIN: "getCurrentOnyxDomain",
-  UPDATE_PAGE_URL: "updatePageUrl",
-  SEND_TO_ONYX: "sendToOnyx",
   OPEN_SIDE_PANEL: "openSidePanel",
   TOGGLE_NEW_TAB_OVERRIDE: "toggleNewTabOverride",
   OPEN_SIDE_PANEL_WITH_INPUT: "openSidePanelWithInput",
-  OPEN_ONYX_WITH_INPUT: "openOnyxWithInput",
-  CLOSE_SIDE_PANEL: "closeSidePanel",
-  TAB_URL_UPDATED: "tabUrlUpdated",
-  TAB_READING_ENABLED: "tabReadingEnabled",
-  TAB_READING_DISABLED: "tabReadingDisabled",
 };
 
 export const CHROME_SPECIFIC_STORAGE_KEYS = {

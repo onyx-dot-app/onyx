@@ -19,7 +19,15 @@
   Onyx login token. A server with no sign-in is asked for its tools before
   Onyx saves anything; if the server cannot be reached, the admin sees the
   error and nothing is saved. A server with a sign-in is saved with no
-  actions, and the admin refreshes the actions after the sign-in. A URL that SSRF protection blocks fails with a hint that names the
+  actions, and the admin refreshes the actions after the sign-in. When a
+  server refuses a tool list or a connection test with a reason (a JSON-RPC
+  error, a JSON error body or a WWW-Authenticate `error_description`), the
+  error shows that reason as plain text of at most 300 characters
+  (`server/features/mcp/client.py:server_message`, added by
+  `integrations/service.py:_reaching`); with no reason it says "Could not
+  reach" the server. An OAuth sign-in that the server refuses does not
+  connect: the callback page shows the reason and tells an admin to fix the
+  setup, or a member to ask the admin. A URL that SSRF protection blocks fails with a hint that names the
   SSRF Protection level that allows it, or says that no level does.
   The admin can turn on `sends_chat_file_ids` (API only for now). Then each
   tool call in a chat carries the chat session ID and the chat's files in the
@@ -193,10 +201,12 @@ the id and URL of its own row, so a 401 of any row asks for a new sign-in.
 
 **Integration catalog.** `integrations/integration_catalog.json`, read by
 `integrations/integration_catalog.py`, holds only what no server publishes: the products
-and their default URLs, the setup steps of the vendor console, which products
-can use Onyx's own client (`onyx_client`, false by default), and for Onyx's own
-client the approved scopes (`onyx_client_scopes`) and the issuer of the
-vendor's authorization server. Each entry is a suggestion: an organization can
+and their default URLs, the setup steps of the vendor console (a step can name one value
+that the setup page shows in it, `shows`: `redirect_uri`, `scopes` or `enable_command`), which products
+can use Onyx's own client (`onyx_client`, false by default), the scopes that
+each product's tools need (`scopes`; a product that Onyx's client serves must
+declare them, and they are the scopes that Onyx's client is approved for), and
+for Onyx's own client the issuer of the vendor's authorization server. Each entry is a suggestion: an organization can
 set up an entry many times, and each setup is a separate integration.
 The catalog entry of an integration is the entry whose products all its rows
 are (`integration_catalog.catalog_entry_of`, which compares
@@ -257,21 +267,29 @@ tool's schema does not mark them, for example Drive's
 `create_file.base64Content` and `download_file_content`'s `content`
 ([[#mcp-file-fields]]).
 
-**Scopes.** Discovery owns the scopes of a DISCOVERY sign-in
-(`connections.mcp_sign_in_scopes`): for each row that is on, the SDK's
-selection (`get_client_metadata_scopes`: the WWW-Authenticate challenge, else
-the protected resource metadata, else the authorization server's
-`scopes_supported`) from `server/features/mcp/oauth_discovery.py`, and with
-Onyx's own client only the approved scopes. Nothing stores the set. The
+**Scopes.** `connections.mcp_sign_in_scopes` owns the scopes of a DISCOVERY
+sign-in, with either client: for each row that is on, the `scopes` that its
+catalog product declares, else the SDK's selection
+(`get_client_metadata_scopes`: the WWW-Authenticate challenge, else the
+protected resource metadata, else the authorization server's
+`scopes_supported`) from `server/features/mcp/oauth_discovery.py`. When each
+row declares its scopes, or with Onyx's client, the sign-in asks for exactly
+that set (`allowed_scopes`), so the sign-in server's own selection adds
+nothing. Discovery is best effort, so with an undeclared row the sign-in
+server's own selection can add scopes. Onyx's client serves only products with
+`onyx_client`, so it asks only for their declared scopes. Nothing stores the set. The
 discovery runs with no open database transaction. A 403 `insufficient_scope`
 during a call raises `MCPInsufficientScope` (no SDK step-up), and for an OAuth2
 sign-in a tool error that says a scope is missing counts the same. A tool list
 that gets it fails with "needs more access".
-`call_credentials.scope_step_up` discovers the scopes again, on this error path
+`call_credentials.scope_step_up` reads the sign-in scopes again, on this error path
 only: when the next sign-in would ask for a scope that the connection was not
 granted, the connection goes to Needs reconnect (the token-fingerprint guard
 of `mark_credential_rejected`); otherwise the call fails with an error that the
 OAuth client or the admin does not allow the permission, and nothing loops.
+The granted scopes of a token answer, and of a saved connection, go through
+`integrations/connection_models.py:parse_scopes`, which splits on spaces and
+commas: Slack sends a comma list.
 
 **OAuth client registration.** With `KNOWN_PROVIDER` mode, the admin supplies
 the client ID and endpoints. With `AUTO_DISCOVERY`, the client registers in
@@ -313,14 +331,47 @@ issuer_changed`); the provider stops before the SDK registers
 (`OnyxOAuthClientProvider._check_entered_client_kept`). The client fingerprint
 leaves out `issuer`.
 
+**Token client authentication.** A DCR or CIMD client whose registration
+names a `token_endpoint_auth_method` uses it. An admin-entered client uses the
+**Client Authentication** setting
+(`integration_oauth_client.token_endpoint_auth_method`). The select shows for
+manual OAuth clients and client credentials, in the Advanced section
+(`web/src/sections/integrations/IntegrationAdvancedSection.tsx`), apart from
+Sign-in, with two options: Request body
+(`client_secret_post`, the default; a stored NULL shows as it) and HTTP Basic.
+A save from the select sends the explicit value. When the add form's probe
+finds the server metadata, `server/features/mcp/oauth_discovery.py:_discover_oauth_capabilities`
+returns `token_endpoint_auth_method`, and `web/src/sections/integrations/signIn.ts:mcpSignIn`
+fills in the select from it. `integrations/service.py:_write_oauth_client`
+stores the setting only for a `MANUAL` client with a client ID, and NULL for
+every other client (Onyx's own client, catalog and discovery clients).
+`oauth/protocol.py:token_endpoint_auth_method_for` owns the automatic rule:
+HTTP Basic when the server metadata lists `client_secret_basic` and not
+`client_secret_post`, else `client_secret_post`. Discovery and
+`authenticate_token_request` both use it. `authenticate_token_request` owns the
+encoding for a client whose registration names no method: the setting, else
+the automatic rule. A client without a secret sends none. The MCP SDK path
+puts an explicit setting in the client info
+(`IntegrationTokenStorage._stored_client_information`), and the SDK encodes it
+as a registered method. For a client whose registration names no method (NULL,
+or a DCR registration without a method),
+`server/features/mcp/oauth.py:OnyxOAuthContext.prepare_token_auth` calls
+`authenticate_token_request` with the server metadata at each code exchange
+and refresh. The manual code exchange
+(`auth/oauth_token_manager.py:exchange_oauth_code_for_token`), the token URL
+refresh and the client credentials grant (`integrations/connections.py`) have
+no server metadata, so NULL sends the body.
+
 **Callback issuer check (RFC 9207).** For a `DISCOVERY` sign-in, the callback
 runs the SDK `validate_authorization_response_iss` against the metadata stored
 in the attempt (`integrations/oauth.py:_check_response_issuer`), before the
-code exchange and before it maps a provider error. A rejected response still
+code exchange. An error response can omit `iss` (RFC 6749 section 4.1.2.1),
+so a provider error is checked only when it carries `iss`; an error from a
+different server is rejected and its text is not shown. A rejected response still
 uses up the attempt. `_complete_mcp` then rejects the sign-in before the
 exchange when the stored client is not the client of the attempt (fingerprint
 compare), so a code never goes to an old server with a replacement client.
-Provider error text goes only to the log, cut to one line. The user gets plain words from `_provider_refused` (a manager reads which setting to check). Every failed code exchange raises `TokenExchangeFailed`. `_sign_in_failed` turns a refused exchange (`TokenExchangeRefused`) into "Sign-in failed. Check the client ID and client secret…", a blocked or unreachable token URL into "Onyx could not reach the sign-in server of {name}. Check the token URL.", and an answer that is not a token (`TokenResponseUnreadable`) into "The sign-in server of {name} sent an answer Onyx cannot read." A manager and the owner of a private integration (`_can_fix_sign_in`) get these; another member gets "…Ask your admin…".
+The user gets plain words for a provider error from `_provider_refused`: `access_denied` reads "The sign-in to {name} was cancelled or denied.", another error reads "{name} denied the sign-in." with the setting to check (a manager) or "Ask your admin…". The provider's `error_description` follows as "Error from {name}: …", one line of plain text cut by `plain_line`. Every failed code exchange raises `TokenExchangeFailed`. `_sign_in_failed` turns a refused exchange (`TokenExchangeRefused`) into "Sign-in failed. Check the client ID and client secret…", a blocked or unreachable token URL into "Onyx could not reach the sign-in server of {name}. Check the token URL.", and an answer that is not a token (`TokenResponseUnreadable`) into "The sign-in server of {name} sent an answer Onyx cannot read." A manager and the owner of a private integration (`_can_fix_sign_in`) get these; another member gets "…Ask your admin…".
 
 The metadata of the authorization server must name the issuer that the
 protected resource metadata lists. `OnyxOAuthClientProvider._select_authorization_server`
@@ -597,35 +648,133 @@ action. The
 setting, chat grant or run mode makes it Allow, it is Blocked with no person to
 answer, and its card offers no approval for the whole chat. `ApiTool` (REST and GraphQL) sends through `tools/tool_implementations/http_request.py:send_tool_request`,
 which refuses redirects and caps the response. An MCP server or a REST or GraphQL app whose
-credential does not resolve gives one `AppConnectTool` (`tools/tool_implementations/api_app/connect_tool.py`, `mcp__<app name>__connect`).
-The default agent also gets that tool for an integration that it does not use
-because the user saved no on/off choice (Available, never turned on), when the
-user can connect from the card and has no usable sign-in
-(`integrations/policy.py:unchosen_chat_integrations`). An integration with a
-shared account, or with a sign-in that the card cannot make, is not one of
-these, so the turn resolves no credential for it.
-The sign-in from the card turns the integration on for the user, as each
-sign-in does (`integrations/access.py:set_member_on__no_commit`), so the
-resumed run uses it. The accepted "Connect" answer also saves "on" for an
-integration that still has no saved choice, as when the user signed in
-before (`integrations/access.py:turn_on_after_connect__no_commit`). A
-sign-in from any agent turns the integration on. This rule gives no tool for a saved "off", to
-another agent or in a scheduled run's chat; another agent still gets the tool
-for an integration of its links. The agent's link settings and the chat's tool
-options narrow these integrations as they narrow the others, so a link that
-blocks each action, or an allow-list that leaves out the integration or each
-of its actions, gives no such tool.
-Its call waits for the user to connect (`ask_to_connect_or`), and so does an
-`MCPTool` call whose sign-in the server rejects: the wait is a connect request, a
-question row that the server writes (`chat/tool_questions.py:open_connect_request`,
-`ToolQuestion.connect`), so the run parks and resumes as for a question. The
-root agent of a turn that can ask questions gives its tools the wait
-(`ToolContext.ask_to_connect`); a subagent, a program's call, a run with no
-person and a shared sign-in get the auth error and the sign-in card
-(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`), which connects in place where the user can and
-links to the integration's page where only that page can fix the sign-in. In
-code mode an `AppConnectTool` that the user can connect is a DIRECT tool, so
-its call is the model's own and waits.
+credential does not resolve gives no tool, in an interactive chat and in a
+scheduled run's chat alike. The agent finds it with its connector directory
+functions and offers it on a connect card that does not pause the turn (see
+**Connector directory** below). Saved chats keep the `mcp__<app name>__connect`
+calls and connect requests (`ToolQuestion.connect`) of earlier versions; they
+render and read as other calls and questions.
+An integration call that fails to authenticate ends with the ids of
+the agent's connector functions
+(`tools/tool_implementations/connectors/connect_card.py:with_connector_auth_note`, `ToolContext.connector_auth_note`,
+which the agent sets only when it has those functions): for OpenAI models
+`connector_id` (`integration:<id>`), `link_id` (`connection:<connection id>`,
+or `connection:none` with no stored connection) and the missing scopes that
+`call_credentials.scope_step_up` returns; for Claude models the `server_id`
+(`integration:<id>`) and that `SuggestConnectors` with it shows the connect
+card. A program reads them in the error, or in the text blocks of the
+server's CallToolResult. The chat also shows the sign-in card
+(`web/src/lib/timeline/chat/message/messageComponents/CustomToolAuthCard.tsx`),
+which connects in place where the user can and links to the integration's
+page where only that page can fix the sign-in.
+The sign-in turns the integration on for the user, as each sign-in does
+(`integrations/access.py:set_member_on__no_commit`). The Connect answer of a
+connection offer's card (`POST /chat/question-requests/{id}/answers`) also
+saves "on" for an integration that the default agent offers but that has no
+saved choice or a saved "off" (`integrations/policy.py:card_chat_integrations`,
+`integrations/access.py:turn_on_after_connect__no_commit`).
+
+**Connector directory.** A signed-in user's interactive turn, a scheduled run's included
+(`ChatTurnSetup.connector_tools`) gets the connector directory functions of
+the model's family (`tools/tool_implementations/connectors/connector_tools.py:CONNECTOR_SHAPES`):
+OpenAI models `search_plugins`, `suggest_plugins` and `request_connector_auth`
+(DEFERRED, in the `plugins` namespace, called by their plain names, CallToolResult
+results), Claude models `SearchMcpRegistry` and `SuggestConnectors` (IMMEDIATE,
+JSON results). Building them reads nothing; each call reads the directory
+(`integrations/directory.py:directory_entries`): the integrations of the
+member list that the user may see, for an organization-wide action manager
+also those not available to them. The directory has no catalog entry that
+nobody set up: the agent never asks an admin to set one up, and an offer of
+such an id is refused as unknown. Each entry has the member state
+(`DirectoryState`), whether
+it is connected and the chat loads it (`enabled_in_chat`), whether the chat loads it once
+it works for the user (`available_in_chat`: the agent's links or a task's
+links, the user's on/off choice and the chat's saved tool options,
+`integrations/chat_tools.py:chat_apps`; also an app that the user turned off
+for the default agent, since Connect turns it on again) and whether the agent may
+offer it unprompted (the user can connect it and the chat then loads it;
+the chat does not load it now; the user did not turn
+it off; no card of the chat
+offered it unprompted, `ConnectTarget.proactive` on the chat's cards,
+`db/chat_connections.py:list_offers`). `rank_entries` ranks with the code
+mode BM25 scorer (`tools/tool_implementations/code_mode/tool_search.py:Bm25`): more matched terms first.
+An offer of a connectable app that the chat does not load is refused, since
+its Connect would be refused. `db/chat_connections.py` owns each chat's
+connection state per app on the connect cards' rows: offered (needed or
+proactive), connected (answered Connect), declined (answered Not now) or
+superseded (`CANCELLED`). An offer opens a connect request for each app
+that needs an action
+(`tools/tool_implementations/connectors/connector_tools.py:_open_offer`,
+`offer_apps__no_commit`): an app that is connected and loaded in the chat
+gets none. Under the chat's lock (`db/chat.py:lock_agent`) a new request
+supersedes the chat's open request of the same app, which ends as
+`CANCELLED` and shows no step, so the chat has at most one open card per
+app; the new card stays needed (not proactive) when the superseded card was
+needed. Each is a
+`question_request` row of the response of the run that made the call
+(`ToolInvocation.run_id`, which a program's call takes from its program's
+call, so a subagent's card belongs to the subagent's response) with one question, `CONNECT_QUESTION_ID`, the
+options Connect and Not now, and a `ConnectTarget` (integration or catalog
+key, whether only an admin can help, the scopes of a Reconnect). The call does
+not wait for them. Its progress reports them and the superseded ones
+(`OpenedConnectRequests`), so the stream shows their `ToolQuestionRequest`
+packets, and a `cancelled` `ToolQuestionResolved` for each superseded card,
+at the call (a program's call at its index) while the turn goes on. Its result is a `CustomToolCallSummary`
+with the `connection_offer` response type
+(`tools/models.py:CONNECTION_OFFER_RESPONSE_TYPE`) whose `ConnectionOffer`
+names the requests, by which replay places a program call's requests
+(`chat/presentation.py:_program_calls_by_request`). The rows stay open after
+the turn: a run's end and a typed message do not resolve them, and no parked
+run waits for them (`db/question_request.py:HOLDS_RESPONSE`). The chat's
+requests dock shows a card for each open row, with Connect or Reconnect, Ask
+your admin, or Manage (for a user who manages it,
+`IntegrationAccess.can_manage`), and Not now. Not now answers the row; the transcript then shows
+"Didn't connect <App>" at the offer's call. `suggest_plugins` takes one to three ids;
+with `intent="proactive"`, one id that may be offered unprompted, once in a
+turn. `request_connector_auth` shows the card of an app that the user can
+see, with the missing scopes; it changes no connection, since only a
+server's refusal of a call sets Needs reconnect (`scope_step_up`,
+`mark_credential_rejected`). MCP and API app tools carry
+their app as code mode namespace, and the Claude namespace list names the
+`server_id`. An agent with `search_plugins` (OpenAI family) also gets the
+`plugin-management` built-in skill (`BuiltInSkillDefinition.requires_tool`,
+`skills/built_in.py:skills_for_tools`).
+Once the card sees the sign-in, it answers Connect
+(`server/query_and_chat/chat_backend.py:answer_questions`,
+`chat/connections.py:answer_connect_card__no_commit`). The answer is
+refused for an app that does not work for the user (`check_chat_can_use`) and
+for an integration that no card of the chat can connect
+(`integrations/chat_tools.py:chat_apps`, the one decision of
+whether a chat can use an app, which offers, answers and tool loading use).
+It turns the integration on and resumes a scheduled run that failed for it
+(`resume_needs_integration_run__no_commit`). Each agent of the chat (each
+root of a multi-model turn, subagents, restored agents) reads the chat's
+Connect answers since the previous response started at each step
+(`ChatConnections.recent`, one indexed query) and compares them with the
+messages that it holds: for each answer that it did not tell its model of,
+it adds the integration's tools as deferred code mode functions when it
+lacks them and its type allows them (`ChatConnections.tools`,
+`ChatFeature.add_deferred_tools`), and adds the step input
+"<App> is connected." (`InputSource.CONNECTION`, ID `connection:<request
+ID>`, `ChatFeature._connection_notices`) when it has at least one of the
+integration's tools, also for one that it already loads (a reconnect).
+Without code mode the chat's next turn loads the tools and tells. Only
+cards that this owner opened count; a released build's connect requests,
+which paused their response, lack `ConnectTarget.proactive`. When the
+selected response ended without telling its model of an answer that came
+after it started, after a Stop of it, and before another turn's response
+started, and no response of its turn told it, the chat's next turn starts
+by itself as a hidden follow-up (`db/chat_connections.py:follow_up_due`,
+[[chat-persistence]]), so selecting another branch or preferred response
+starts nothing; an answer before a Stop waits for the user's next turn,
+which tells of it.
+The step that tells the model shows "Connected <App>" before it
+(`IntegrationConnected`, from the step's inputs in
+`chat/presentation.py:user_message_packets`), live and on replay: after the
+step that ran when the user connected, or before a hidden follow-up turn's
+first step. The answer's status read follows that follow-up turn live, as it
+follows other server turns.
+
 **MCP forms (elicitation).** The client declares form elicitation only on
 2026-07-28 connections (`server/features/mcp/client.py:_FormElicitationSession`,
 which `_FormElicitationClient` gives each SDK `Client`).
@@ -668,20 +817,18 @@ travel as `ToolQuestionAnswer.value` and skip the query hook.
 The web card (`web/src/lib/timeline/chat/message/messageComponents/ToolConnectCard.tsx`,
 shown in the requests dock) connects in place and answers "Connect" once the integration, seen not
 connected first, shows as connected, or "Not now". A sign-in that already
-works when the card shows gets a Continue button. When the answers route
-refuses "Connect", the card reads the status again, so a sign-in that stopped
-working shows Reconnect. For a sign-in that only an admin makes, it says "Ask
+works when the card shows gets a Connect button that answers at once, and a
+card whose answer was refused shows the reason and the Connect button again.
+For a sign-in that only an admin makes, it says "Ask
 your admin". For an integration that left the user's list, it links to the
-integration's page. An `MCPTool` call waits only
-when its 401 marked the stored sign-in rejected. The answers route accepts "Connect" only when the
+integration's page. The answers route accepts "Connect" only when the
 sign-in resolves and an MCP server has actions
 (`integrations/service.py:check_chat_can_use`). A server that has none loads
-them there, so a load that failed at the sign-in gets another try. The resumed
-run builds the integration's tools. The
+them there, so a load that failed at the sign-in gets another try. The
 mobile app shows the request as a plain question. Each integration tool is
 `mcp__<server or app name>__<tool or operation>` (`tools/tool_name.py:model_tool_name`;
 `model_tool_names` adds a short hash only to a name that two tools of the turn
-share), the connect tool is `mcp__<app name>__connect`, no code reads a kind from a
+share), no code reads a kind from a
 name, and each tool has `id = None`. A server or app name too long to leave 24 characters for the tool becomes its start and a short hash of it, whatever the tool, so `model_tool_name(name, "")` starts each tool name of that server or app; then a tool name that does not fit is cut.
 A failed `MCPTool` call returns `failed_tool_result` like the API tools, so
 its `CustomToolErrorInfo` marks a 401 or 403 as an auth error (with the reconnect
@@ -837,7 +984,14 @@ because it is the user's only way to make an agent's Allow ask again.
   organization-wide manage:actions adds for the organization or sets
   `onyx_login`. Manage-plugins scope gives no right on an integration.
 - PATCH compares `sign_in_settings_for` before and after and calls
-  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret. A
+  `mark_sign_in_settings_changed`; `client_secret: null` keeps the secret.
+  The admin view (`integrations/service.py:_oauth_client_view`) sends the
+  client ID and the secret only for a manual client or an entered one
+  (`integrations/connection_models.py:is_entered_client`), never for a
+  registered client, and the secret masked with
+  `backend/onyx/utils/encryption.py:mask_string`, never in full;
+  the Sign-in section shows it as the `InputPasswordTypeIn` `existingValue`
+  and sends null while the field still holds it. A
   change away from `api_key` drops the header template unless the request sets
   one, and clears the credential fields.
 - MCP actions:
@@ -859,12 +1013,19 @@ because it is the user's only way to make an agent's Allow ask again.
   settings stay. Which listing deletes an action is in
   [[#sync-upserts-by-key]]. A sign-in to a server that has no available action
   also loads the actions
-  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): the OAuth
-  callback, a member's key, the organization key, and the add of a catalog app
+  (`backend/onyx/integrations/service.py:load_unloaded_mcp_actions`): a
+  member's key, the organization key, and the add of a catalog app
   or of a member's own integration, which gets no connection test after Add.
-  That listing only adds
-  and updates. Until then the chat offers such a server's connect tool unless
-  its default policy is Blocked. No code reads MCP
+  The OAuth callback always lists the tools with the new sign-in
+  (`backend/onyx/integrations/oauth.py:_check_mcp_sign_in`) and does not
+  renew that token on a 401. When every
+  server refuses it (`server/features/mcp/client.py:is_server_refusal`: a 4xx
+  other than 408, 409, 425 and 429, or a JSON-RPC error of the server other
+  than an internal or server error, -32603 and -32000 to -32099), the
+  callback deletes the connection and the sign-in fails with the server's
+  reason; no answer, a timeout, a 5xx or a 429 keeps the sign-in.
+  These listings only add
+  and update. No code reads MCP
   `tool` rows.
 - Agents: `PersonaUpsertRequest.integrations` replaces the
   `persona__integration` links (null keeps them). An editor adds only an
@@ -971,7 +1132,7 @@ integrations/chat_tools.py:build_integration_chat_tools   once per model respons
     Auto acts as Ask
 built-in tool: tool.approval = ToolApprovalScope(builtin_action="onyx:<operation>"), set
   where the tool is built; no policy covers it
-  Tool.bind -> AgentTool.approval_required
+  Tool.bind -> AgentTool.approval_tool (Tool.approval_tool, read per call)
 PreToolUse plugin hooks first (tools/plugin_hooks.py, set on the tool by
   chat/execution.py:_attach_plugin_hooks): AgentTool.prepare_arguments applies
   argument overrides (agent and preset hooks), runs the command hooks, and
@@ -1311,8 +1472,8 @@ default agent, is Blocked.
     (`file_store/utils.py:save_chat_output_file`, stamped with the chat
     session, so only the chat's readers open them); `"media"` gives the model
     the name, type and ID of each file, and `CustomToolCallSummary.files`
-    lists them. Each request gives the images to a model with vision, or a
-    marker to one without, in the tool result on routes that take images
+    lists them. Each request gives the images of a direct call to a model
+    with vision, or a marker to one without, in the tool result on routes that take images
     there and after the step's tool results on others
     (`chat/tool_images.py`, see [[context-assembly]]); the image note
     (`IMAGE_NOTE`) is saved, so it does not depend on the model. A text resource blob (`server/query_and_chat/chat_utils.py:
@@ -1323,7 +1484,8 @@ default agent, is Blocked.
     `CHAT_IMAGE_GEN` file that is not text as `ChatFileType.BINARY`
     (`tool_output_chat_file_type`), so no reader decodes audio as text. A
     code mode program gets each saved file's ID in its block's `fileId`
-    (`program_call_result`). A tool file is the chat's at once, by its stamp
+    (`program_call_result`), and the model sees the image only when the
+    program shows it with `image(fileId)` (see [[code-execution]]). A tool file is the chat's at once, by its stamp
     (`db/access.py:is_chat_output_file_of_session`), and so is a file that
     the chat published, by its artifact: the session file endpoint,
     `read_file` and MCP file references accept it in the same turn and after
@@ -1563,7 +1725,7 @@ default agent, is Blocked.
     (`ChatTurnExecution._publish`). Background agents keep running and keep
     their requests. A suspended response runs nothing, so a Stop finds no
     turn: the stop route only pauses the queue, and the requests still wait.
-    Stop on an agent in the activity card
+    Stop on an agent in the activity menu
     (`server/query_and_chat/chat_backend.py:stop_chat_subagents`) sets each
     active agent's Stop key, saves the user's rejection of their rows, then
     cancels the live ones and ends the parked ones
@@ -1830,7 +1992,7 @@ Chat: see [[plugins#openapi-enabled-default-chat-only]].
 - [[agents-personas]]: `Persona__Tool` attaches these tools to agents.
 - [[sandbox-egress-proxy]]: action policies (`IntegrationActionPolicy`, by
   integration, MCP server, action and user scope) and their resolution, which the chat gate calls.
-- [[agent-runtime]]: `AgentTool.approval_required`, `ToolApprovals`,
+- [[agent-runtime]]: `AgentTool.approval_tool`, `ToolApprovals`,
   `NestedCallGate`, `Agent.resume(answers=...)`, which continues a parked
   run with its saved decisions, and `Run.submit`, which gives a live run a
   Stop's rejection.

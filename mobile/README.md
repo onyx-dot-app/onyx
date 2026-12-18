@@ -20,6 +20,8 @@ dependencies, lockfile, and tooling). Scaffolded with `create-expo-app` (Expo Ro
 - The project path must contain **no spaces** (RN/Xcode build scripts break otherwise).
 - Runs as a **development build** (not Expo Go) — `react-native-mmkv` v4 and FlashList are native
   modules absent from Expo Go.
+- Rebuild the development client when you add or update `react-native-webview` or its Android
+  patch. An over-the-air update cannot install the native code that chat visuals need.
 
 ## Setup (from inside `mobile/`)
 

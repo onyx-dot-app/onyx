@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, InputSwitch, Text } from "@opal/components";
-import { SvgSettings, SvgSidebar } from "@opal/icons";
-import { Section } from "@opal/layouts";
+import { Badge, Button, InputSwitch, LineItemButton, Text } from "@opal/components";
+import { SvgGlobe, SvgSettings, SvgSidebar } from "@opal/icons";
+import { ContentAction, Section } from "@opal/layouts";
 import { mount } from "@/lib/mount";
 import {
   ManagedNote,
@@ -10,6 +10,7 @@ import {
   SettingsCard,
 } from "@/lib/components";
 import { useManaged } from "@/lib/managed";
+import { openTabPanel } from "../../utils/panel.js";
 import { BROWSER_MESSAGES } from "../../utils/constants.js";
 import {
   getUseOnyxAsDefaultNewTab,
@@ -135,13 +136,16 @@ function Popup() {
     if (edit === newTabRead.current) setNewTab(stored);
   }
 
-  async function openSidePanel() {
-    const [tab] = await chrome.tabs.query({
-      active: true,
-      currentWindow: true,
+  const [tabId, setTabId] = useState<number>();
+  useEffect(() => {
+    void chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+      setTabId(tab?.id);
     });
-    if (tab?.id === undefined) return;
-    await chrome.sidePanel.open({ tabId: tab.id });
+  }, []);
+
+  async function openSidePanel() {
+    if (tabId === undefined) return;
+    await openTabPanel(tabId);
     window.close();
   }
 
@@ -182,11 +186,20 @@ function Popup() {
             a grant still needs its Stop button. */}
         {control.state === "unsupported" && !control.grant ? null : (
           <SettingsCard>
-            <SettingRow label="Chat browser control">
-              <Text font="secondary-body" color="text-03">
-                {STATE_LABELS[control.state]}
-              </Text>
-            </SettingRow>
+            <ContentAction
+              icon={SvgGlobe}
+              title="Chat browser control"
+              font="main-ui-body"
+              padding={0}
+              gapping={1}
+              rightChildren={
+                <Badge
+                  title={STATE_LABELS[control.state]}
+                  size={5}
+                  color={control.state === "connected" ? "success" : "default"}
+                />
+              }
+            />
             {control.grant ? (
               <Section
                 flexDirection="row"
@@ -216,41 +229,22 @@ function Popup() {
           </SettingsCard>
         )}
         <Section gap={1} alignItems="stretch" height="fit">
-          <Section
-            flexDirection="row"
-            justifyContent="between"
-            alignItems="center"
-            height="fit"
-          >
-            <Button
-              prominence="tertiary"
-              icon={SvgSidebar}
-              onClick={() => void openSidePanel()}
-            >
-              Open Onyx Panel
-            </Button>
-            {panelShortcut !== null ? (
-              <Button
-                prominence="tertiary"
-                size="sm"
-                tooltip="Change keyboard shortcuts"
-                onClick={() =>
-                  void chrome.tabs.create({
-                    url: "chrome://extensions/shortcuts",
-                  })
-                }
-              >
-                {panelShortcut || "Set shortcut"}
-              </Button>
+          <LineItemButton
+            title="Open Onyx Panel"
+            icon={SvgSidebar}
+            disabled={tabId === undefined}
+            onClick={() => void openSidePanel()}
+            rightChildren={panelShortcut ? (
+              <Text font="secondary-body" color="text-03">
+                {panelShortcut}
+              </Text>
             ) : null}
-          </Section>
-          <Button
-            prominence="tertiary"
+          />
+          <LineItemButton
+            title="Extension Settings"
             icon={SvgSettings}
             onClick={openOptions}
-          >
-            Extension Settings
-          </Button>
+          />
         </Section>
       </Section>
     </div>

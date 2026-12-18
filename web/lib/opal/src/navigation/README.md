@@ -38,7 +38,7 @@ navigation.go(`/admin/groups/${id}`, { replace: true, scroll: false });
 | `clampedBack(fallback)` | Goes back when this history entry was made by `go` (see "clampedBack and history"), and otherwise to `fallback` (replacing this entry), so it never leaves the app. |
 | `refresh()` | Renders the current page's server components again, with fresh data. |
 | `prefetch(href)` | Fetches a page's shell (down to its `loading.tsx`) ahead of a click. |
-| `load(url, { replace? })` | A full page load: another origin, a backend route (`/api/…`), or a reset of the app's state. `loadPage` does the same outside a component. |
+| `load(url, { replace? })` | A full page load: another origin, a backend route (`/api/…`), or a reset of the app's state. `loadPage` does the same outside a component. In the desktop app's main window, another origin opens in the browser through the app's handoff (`otherOriginUrl`). |
 | `reload()` | Loads the current document again. |
 
 Options for `go` and `linkTo`:

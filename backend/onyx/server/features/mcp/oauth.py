@@ -35,6 +35,7 @@ from onyx.db.enums import (
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
     MCPOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration import list_mcp_servers
 from onyx.db.integration_connection import (
@@ -62,6 +63,8 @@ from onyx.integrations.connection_models import (
     access_token_fingerprint,
     connection_refresh_lock_name,
     expiry_from_expires_in,
+    is_entered_client,
+    parse_scopes,
     read_connection,
     read_connection_secret,
     read_oauth_client,
@@ -73,7 +76,10 @@ from onyx.integrations.integration_catalog import (
 )
 from onyx.integrations.models import McpEndpoint
 from onyx.oauth.authorization_attempt import generate_authorization_state
-from onyx.oauth.protocol import ensure_offline_access_auth_params
+from onyx.oauth.protocol import (
+    authenticate_token_request,
+    ensure_offline_access_auth_params,
+)
 from onyx.server.features.mcp.client import is_insufficient_scope_response
 from onyx.server.features.mcp.client_metadata import (
     is_mcp_oauth_cimd_client_id,
@@ -414,6 +420,33 @@ def _next_request_within_origin(response: httpx2.Response) -> httpx2.Request | N
     return follow
 
 
+class OnyxOAuthContext(OAuthContext):
+    """SDK OAuth context that authenticates a client whose registration
+    names no method, such as an entered client without a stored setting.
+    The SDK applies a method that the client info names."""
+
+    def prepare_token_auth(
+        self, data: dict[str, str], headers: dict[str, str] | None = None
+    ) -> tuple[dict[str, str], dict[str, str]]:
+        client_info = self.client_info
+        if client_info is None or client_info.token_endpoint_auth_method is not None:
+            return super().prepare_token_auth(data, headers)
+        # The server metadata is known only at the token request: discovery
+        # runs after the SDK loads the client.
+        form, auth_headers = authenticate_token_request(
+            data,
+            configured=None,
+            supported=(
+                self.oauth_metadata.token_endpoint_auth_methods_supported
+                if self.oauth_metadata is not None
+                else None
+            ),
+            client_id=client_info.client_id,
+            client_secret=client_info.client_secret,
+        )
+        return form, {**(headers or {}), **auth_headers}
+
+
 class OnyxOAuthClientProvider(OAuthClientProvider):
     """MCP SDK provider with an optional resumable browser handoff.
 
@@ -442,6 +475,7 @@ class OnyxOAuthClientProvider(OAuthClientProvider):
             callback_handler=None,
             client_metadata_url=client_metadata_url,
         )
+        self.context = OnyxOAuthContext(**vars(self.context))
         # A browser sign-in asks for these scopes too, next to the ones that
         # the SDK selects from the server, and only for the allowed ones.
         self.requested_scopes = requested_scopes
@@ -1150,7 +1184,7 @@ class IntegrationTokenStorage(TokenStorage):
                 tokens.expires_in, datetime.now(timezone.utc)
             ),
             granted_scopes=(
-                tokens.scope.split()
+                parse_scopes(tokens.scope)
                 if tokens.scope
                 else (
                     record.granted_scopes
@@ -1227,7 +1261,11 @@ class IntegrationTokenStorage(TokenStorage):
     def _client_information_of(
         self, oauth_client: IntegrationOAuthClient, credentials: OAuthClientCredentials
     ) -> OAuthClientInformationFull | None:
-        client_info = self._stored_client_information(credentials)
+        client_info = self._stored_client_information(
+            credentials,
+            oauth_client.provider_mode,
+            oauth_client.token_endpoint_auth_method,
+        )
         if (
             client_info is None
             or client_info.issuer is not None
@@ -1243,10 +1281,13 @@ class IntegrationTokenStorage(TokenStorage):
         )
 
     def _stored_client_information(
-        self, credentials: OAuthClientCredentials
+        self,
+        credentials: OAuthClientCredentials,
+        provider_mode: IntegrationOAuthProviderMode,
+        configured_auth_method: OAuthTokenEndpointAuthMethod | None,
     ) -> OAuthClientInformationFull | None:
         stored_raw = credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
-        if not _is_entered_client(credentials):
+        if not is_entered_client(credentials, provider_mode):
             if not stored_raw:
                 return None
             client_info = OAuthClientInformationFull.model_validate(stored_raw)
@@ -1265,8 +1306,12 @@ class IntegrationTokenStorage(TokenStorage):
             redirect_uris=[AnyUrl(mcp_oauth_redirect_uri())],
             grant_types=["authorization_code", "refresh_token"],
             response_types=["code"],
+            # No server registered this client. Without the admin's choice,
+            # OnyxOAuthContext picks the method from the server metadata.
             token_endpoint_auth_method=(
-                "client_secret_post" if client_secret else "none"
+                (configured_auth_method.value if configured_auth_method else None)
+                if client_secret
+                else "none"
             ),
         )
 
@@ -1276,7 +1321,9 @@ class IntegrationTokenStorage(TokenStorage):
             if oauth_client is None:
                 return None
             credentials = self._credentials(db_session)
-            self.entered_client_loaded = _is_entered_client(credentials)
+            self.entered_client_loaded = is_entered_client(
+                credentials, oauth_client.provider_mode
+            )
             client_info = self._client_information_of(oauth_client, credentials)
             self._client_loaded = True
             self._loaded_client = client_info
@@ -1309,7 +1356,7 @@ class IntegrationTokenStorage(TokenStorage):
                     "The MCP client registration changed during discovery"
                 )
             if existing is not None and existing != info:
-                if _is_entered_client(credentials):
+                if is_entered_client(credentials, oauth_client.provider_mode):
                     raise MCPEnteredClientIssuerChanged()
                 # A concurrent registration found the same server. An
                 # unstamped new client after a stamped one means the SDK
@@ -1345,14 +1392,6 @@ class IntegrationTokenStorage(TokenStorage):
                 registration=registration,
             )
             db_session.commit()
-
-
-def _is_entered_client(credentials: OAuthClientCredentials) -> bool:
-    """An admin entered the client: it has an id but no registration document."""
-    return bool(
-        credentials.client_id
-        and not credentials.registration.get(OAUTH_CLIENT_INFO_KEY)
-    )
 
 
 def _stored_metadata_issuer(credentials: OAuthClientCredentials) -> str | None:

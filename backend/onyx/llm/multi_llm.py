@@ -43,6 +43,7 @@ from onyx.llm.cancellation import (
 from onyx.llm.constants import MODEL_PREFIX_TO_VENDOR, LlmProviderNames
 from onyx.llm.custom_config_mapping import (
     UI_ONLY_CONFIG_KEYS,
+    is_injectable_env_key,
     map_custom_config_to_model_kwargs,
 )
 from onyx.llm.exceptions import (
@@ -64,7 +65,9 @@ from onyx.llm.model_capabilities import (
     OPENAI_API_PROVIDERS,
     PROVIDERS_WITHOUT_NONE_TOOL_CHOICE,
     ReasoningParamStyle,
+    anthropic_identity_binds_thinking_to_conversation,
     anthropic_identity_is_always_thinking,
+    anthropic_identity_streams_tool_input_eagerly,
     anthropic_identity_turns_thinking_off_between_tools,
     anthropic_omits_sampling_params,
     anthropic_supports_thinking,
@@ -73,6 +76,7 @@ from onyx.llm.model_capabilities import (
     find_model_obj,
     gemini_lowest_thinking_level_is_low,
     get_model_map,
+    glm_lowest_reasoning_level_is_low,
     is_claude_model,
     is_true_openai_model,
     model_is_reasoning_model,
@@ -126,7 +130,10 @@ from onyx.llm.prompt_cache.providers.openai import (
     without_cache_breakpoint_flags,
 )
 from onyx.llm.utils import build_litellm_passthrough_kwargs, collect_credential_values
-from onyx.llm.well_known_providers.constants import VERTEX_LOCATION_KWARG
+from onyx.llm.well_known_providers.constants import (
+    AZURE_AI_PROVIDER_NAME,
+    VERTEX_LOCATION_KWARG,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.llm_utils import (
     llm_generation_span,
@@ -515,12 +522,42 @@ def _normalize_content(raw: JsonValue) -> str:
     return str(raw)
 
 
+# A bound thinking block whose earlier messages changed fails the request
+# unless it is dropped. Anthropic takes the setting only under the beta header.
+_DROP_MISMATCHED_THINKING = {"prefix_mismatch_behavior": "drop_block"}
+_THINKING_BINDING_BETA = "thinking-binding-controls-2026-08-01"
+_ANTHROPIC_BETA_HEADER = "anthropic-beta"
+
+
+def _with_anthropic_beta(headers: JsonValue, beta: str) -> dict[str, JsonValue]:
+    if not isinstance(headers, dict):
+        raise ValueError("Provider headers must be a JSON object")
+    betas = [
+        value.strip()
+        for value in str(headers.get(_ANTHROPIC_BETA_HEADER, "")).split(",")
+        if value.strip()
+    ]
+    if beta not in betas:
+        betas.append(beta)
+    return {**headers, _ANTHROPIC_BETA_HEADER: ",".join(betas)}
+
+
 # Providers not in this set forward the unknown `thinking_blocks` key verbatim,
 # so strip it for them.
 _THINKING_BLOCK_PROVIDERS = {
     LlmProviderNames.ANTHROPIC,
     LlmProviderNames.BEDROCK,
     LlmProviderNames.BEDROCK_CONVERSE,
+    LlmProviderNames.VERTEX_AI,
+}
+
+# The Claude platforms whose Messages API takes `eager_input_streaming` on a
+# tool of a model that supports it: the Claude API, Bedrock, Vertex AI and
+# Azure AI Foundry. Gateways that serve the Messages API are left out.
+# Bedrock's Converse route drops the field.
+_EAGER_INPUT_STREAMING_PROVIDERS = {
+    LlmProviderNames.ANTHROPIC,
+    LlmProviderNames.BEDROCK,
     LlmProviderNames.VERTEX_AI,
 }
 
@@ -1005,13 +1042,26 @@ class LitellmLLM(LLM):
         # Keys with no LiteLLM kwarg equivalent. Injected into os.environ during
         # the call on deployments that allow it; dropped (with a warning at call
         # time) otherwise. UI-only form-state keys are neither injected nor
-        # warned about.
-        self._env_only_custom_config: dict[str, str] = {
+        # warned about. Only provider credential names are ever injected.
+        env_only_custom_config = {
             k: v
             for k, v in (custom_config or {}).items()
             if k not in custom_config_mapping.consumed_keys
             and k not in UI_ONLY_CONFIG_KEYS
         }
+        self._env_only_custom_config: dict[str, str] = {
+            k: v for k, v in env_only_custom_config.items() if is_injectable_env_key(k)
+        }
+        refused_env_keys = sorted(
+            env_only_custom_config.keys() - self._env_only_custom_config.keys()
+        )
+        if refused_env_keys:
+            logger.warning(
+                "Ignoring custom_config key(s) for provider %s that may not be "
+                "set as environment variables: %s",
+                model_provider,
+                refused_env_keys,
+            )
 
         # LM Studio: LiteLLM defaults to "fake-api-key" when no key is provided,
         # which LM Studio rejects. Ensure we always pass an explicit key (or empty
@@ -1320,6 +1370,7 @@ class LitellmLLM(LLM):
             model_identity_names,
             self._api_surface,
         )
+        drops_mismatched_thinking = False
 
         # Always-thinking Claude models accept no off spelling, so off there
         # means the least reasoning they take rather than the API's default.
@@ -1335,6 +1386,7 @@ class LitellmLLM(LLM):
             and reasoning_style is ReasoningParamStyle.LITELLM_EFFORT
             and any(
                 gemini_lowest_thinking_level_is_low(name)
+                or glm_lowest_reasoning_level_is_low(name)
                 for name in model_identity_names
             )
         ):
@@ -1405,7 +1457,21 @@ class LitellmLLM(LLM):
                     optional_kwargs["output_config"] = {
                         "effort": ANTHROPIC_ADAPTIVE_REASONING_EFFORT[reasoning_effort],
                     }
-                    optional_kwargs["thinking"] = {"type": "adaptive"}
+                    drops_mismatched_thinking = (
+                        self.config.model_provider == LlmProviderNames.ANTHROPIC
+                        and anthropic_identity_binds_thinking_to_conversation(
+                            model_identity_names
+                        )
+                    )
+                    # Newer Claude models hide both summaries and tool progress by default.
+                    optional_kwargs["thinking"] = {
+                        "type": "adaptive",
+                        "display": "summarized",
+                    }
+                    if drops_mismatched_thinking:
+                        optional_kwargs["thinking"]["block_binding"] = (
+                            _DROP_MISMATCHED_THINKING
+                        )
                 else:
                     budget_tokens: int | None = ANTHROPIC_REASONING_EFFORT_BUDGET.get(
                         reasoning_effort
@@ -1528,6 +1594,11 @@ class LitellmLLM(LLM):
             user_identity=user_identity,
         )
 
+        if drops_mismatched_thinking:
+            passthrough_kwargs["extra_headers"] = _with_anthropic_beta(
+                passthrough_kwargs.get("extra_headers") or {}, _THINKING_BINDING_BETA
+            )
+
         base_url = passthrough_kwargs.pop("base_url", self._api_base) or None
         # `include` is sent once: a configured list keeps its entries ahead of
         # the encrypted-reasoning entry, and joins the retry ladder with it.
@@ -1643,6 +1714,23 @@ class LitellmLLM(LLM):
                 and any("gemini" in name.lower() for name in model_identity_names)
             ):
                 tools = _gemini_compatible_tools(tools)
+
+            # Without the field, Claude's API holds a tool's input until it
+            # validates it, so the browser gets a visual's or a program's code
+            # in one piece at the end. Every request sends it, so a streaming
+            # and a non-streaming request share one cached tool prefix.
+            if (
+                tools
+                and anthropic_identity_streams_tool_input_eagerly(model_identity_names)
+                and (
+                    self._model_provider in _EAGER_INPUT_STREAMING_PROVIDERS
+                    or (
+                        self._model_provider == AZURE_AI_PROVIDER_NAME
+                        and self._anthropic_messages_route
+                    )
+                )
+            ):
+                tools = [{**tool, "eager_input_streaming": True} for tool in tools]
 
             # Only pass tool_choice when tools are present — some providers (e.g. Fireworks)
             # reject requests where tool_choice is explicitly null.
@@ -2488,6 +2576,9 @@ def temporary_env_and_lock(
     concurrently with each other and only block while a writer has env vars
     injected.
     """
+    refused = sorted(key for key in env_variables if not is_injectable_env_key(key))
+    if refused:
+        raise RuntimeError(f"Bug: refusing to set environment variables {refused}")
     lock = _env_rwlock.gen_wlock() if env_variables else _env_rwlock.gen_rlock()
     timeout = -1 if deadline is None else max(0, deadline - time.monotonic())
     if not lock.acquire(timeout=timeout):

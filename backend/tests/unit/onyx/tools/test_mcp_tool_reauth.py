@@ -92,7 +92,7 @@ def _credentials(
     )
 
 
-def _run(tool: MCPTool) -> ToolResult:
+def _run(tool: MCPTool, context: ToolContext | None = None) -> ToolResult:
     response = tool.run(
         ToolInvocation(
             call_id="call",
@@ -100,7 +100,7 @@ def _run(tool: MCPTool) -> ToolResult:
             cancellation=CancellationSignal(),
             update=lambda _: None,
         ),
-        ToolContext(),
+        context or ToolContext(),
     )
     assert isinstance(response, ToolResult)
     return response
@@ -330,6 +330,26 @@ def test_a_failed_call_tells_the_chat_how_it_failed(
     assert "Plugins page" not in response.text
 
 
+@pytest.mark.parametrize("status", [403, 503])
+def test_a_failed_call_shows_the_reason_of_the_server(status: int) -> None:
+    request = httpx2.Request("POST", "https://mcp.example/mcp")
+    error = httpx2.HTTPStatusError(
+        "upstream",
+        request=request,
+        response=httpx2.Response(
+            status, json={"error_description": "App not installed"}, request=request
+        ),
+    )
+    with (
+        patch(f"{MODULE}.call_mcp_tool", side_effect=error),
+        patch(f"{MODULE}.mark_credential_rejected"),
+        patch(f"{MODULE}.record_mcp_client_tool_outcome"),
+    ):
+        response = _run(_tool(_credentials(IntegrationAuthMethod.API_KEY)))
+
+    assert "App not installed" in response.text
+
+
 def test_an_unexplained_failure_is_a_failed_step() -> None:
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=ValueError("bad input")),
@@ -361,7 +381,7 @@ def test_only_an_oauth_sign_in_reads_a_tool_error_as_a_missing_scope(
                 content=[TextContent(type="text", text=text)], is_error=True
             ),
         ),
-        patch(f"{MODULE}.scope_step_up", return_value=False) as step_up,
+        patch(f"{MODULE}.scope_step_up", return_value=[]) as step_up,
         patch(f"{MODULE}.record_mcp_client_tool_outcome"),
     ):
         response = _run(_tool(_credentials(method)))
@@ -407,13 +427,22 @@ def test_a_403_for_a_missing_scope_with_no_oauth_provider_offers_a_reconnect(
     with (
         patch(f"{MODULE}.call_mcp_tool", side_effect=error),
         patch(f"{MODULE}.mark_credential_rejected"),
-        patch(f"{MODULE}.scope_step_up", return_value=True) as step_up,
+        patch(f"{MODULE}.scope_step_up", return_value=["a", "b"]) as step_up,
         patch(f"{MODULE}.record_mcp_client_tool_outcome"),
     ):
-        response = _run(_tool(_credentials(method)))
+        response = _run(
+            _tool(_credentials(method)),
+            ToolContext(
+                connector_auth_note=lambda failure: (
+                    f"missing {' '.join(failure.missing_scopes)}"
+                )
+            ),
+        )
 
     assert step_up.called is scope_refused
     assert ("needs more access" in response.text) is scope_refused
+    # The connector ids of a refused scope name the scopes to ask for.
+    assert ("missing a b" in response.text) is scope_refused
     assert isinstance(response.details, CustomToolCallSummary)
     assert response.details.error is not None
     assert response.details.error.status_code == 403

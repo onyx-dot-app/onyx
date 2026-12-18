@@ -60,12 +60,11 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       playerRef.current.stop();
       playerRef.current = null;
     }
-    setManualTTSPlaying(false);
     unregisterManualTTSStopHandler(stopHandler);
     setError(null);
     setIsPlaying(false);
     setIsLoading(false);
-  }, [setManualTTSPlaying, unregisterManualTTSStopHandler, stopHandler]);
+  }, [unregisterManualTTSStopHandler, stopHandler]);
   useEffect(() => {
     stopRef.current = stop;
   }, [stop]);
@@ -84,17 +83,20 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
       // Strip markdown so TTS engines don't read syntax (e.g. "#") aloud literally.
       const cleanedText = stripMarkdownForTTS(text);
 
+      let player: StreamingTTSPlayer | null = null;
       try {
-        const player = new StreamingTTSPlayer({
+        player = new StreamingTTSPlayer({
           onPlayingChange: (playing) => {
+            if (playerRef.current !== player) return;
             setIsPlaying(playing);
             setManualTTSPlaying(playing);
-            if (playing) {
-              setIsLoading(false);
-            }
+            setIsLoading(false);
           },
           onError: (playbackError) => {
-            if (suppressPlayerErrorsRef.current) {
+            if (
+              playerRef.current !== player ||
+              suppressPlayerErrorsRef.current
+            ) {
               return;
             }
             console.error("Voice playback error:", playbackError);
@@ -109,10 +111,13 @@ export function useVoicePlayback(): UseVoicePlaybackReturn {
         // The composer's read-aloud card stops this playback.
         registerManualTTSStopHandler(stopHandler);
 
+        // A short download can finish before the buffered audio starts.
+        // The player reports playback and empty responses via onPlayingChange.
         await player.speak(cleanedText, voice, speed);
-        setIsLoading(false);
       } catch (err) {
+        if (playerRef.current !== player) return;
         if (err instanceof Error && err.name === "AbortError") {
+          stop();
           return;
         }
         const message =

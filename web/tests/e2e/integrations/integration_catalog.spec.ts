@@ -133,7 +133,7 @@ test.describe("Integration catalog @exclusive", () => {
     integrationId = await setup.submit();
 
     await integrations.goto();
-    // A shared app has no Needs setup row; Browse apps sets it up again.
+    // A shared app has no Needs setup row; Browse the directory sets it up again.
     await integrations.expectRowCount(ENTRY, 1);
     await expect(integrations.accessSetting(ENTRY)).toHaveText("Available");
     await expectScreenshot(page, {
@@ -142,7 +142,7 @@ test.describe("Integration catalog @exclusive", () => {
     });
     for (const [access, state] of [
       ["Required", "required"],
-      ["Not available", "off"],
+      ["Restricted", "off"],
     ] as const) {
       await integrations.setAccess(ENTRY, access);
       await expectScreenshot(page, {

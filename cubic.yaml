@@ -31,6 +31,11 @@ reviews:
     persisted format that no released version wrote. Formats that exist only
     on main or in an open PR need no compatibility code.
 
+    Apply "Tool exposure and the prompt cache" in `backend/AGENTS.md`. Flag a
+    change that adds a DIRECT tool, makes the DIRECT tools or the IMMEDIATE set
+    depend on runtime state, or puts per-turn data in a tool description or
+    schema; ask for an IMMEDIATE or DEFERRED function and an appended message.
+
     Reference these files for additional context:
     - `CLAUDE.md` — Project instructions and coding standards
     - `.agents/feature-map/PATHS.md`: maps code paths to the feature-map component documents

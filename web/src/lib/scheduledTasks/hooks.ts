@@ -1,6 +1,8 @@
 "use client";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { useSyncExternalStore } from "react";
+import type { UnviewedTaskCountResponse } from "@onyx-ai/shared/api";
+import { useMemo, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { usePathname, useSearchParams } from "@opal/navigation";
@@ -11,7 +13,6 @@ import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
   TaskIntegrationProblem,
   TaskIntegrationView,
-  UnviewedTaskCountResponse,
 } from "@/lib/scheduledTasks/taskTypes";
 import type {
   ScheduledRunContext,
@@ -60,7 +61,7 @@ export const TASK_REFRESH_INTERVAL_MS = 30_000;
 /** The user's scheduled tasks that run in chat. A run in flight changes
  * within seconds, so the list refetches faster while one is. */
 export function useScheduledTasks() {
-  return useSWR<ScheduledTaskListResponse, Error>(
+  const result = useSWR<ScheduledTaskListResponse, Error>(
     SWR_KEYS.chatScheduledTasks,
     errorHandlingFetcher,
     {
@@ -74,6 +75,10 @@ export function useScheduledTasks() {
           : TASK_REFRESH_INTERVAL_MS,
     }
   );
+  const seeds = useSeeds().automations;
+  const items = useSeedRows(seeds ? result.data?.items : undefined, seeds);
+  const data = useMemo(() => (items ? { items } : undefined), [items]);
+  return seeds ? { ...result, data } : result;
 }
 
 /** The scheduled run a chat belongs to; null for a chat that no task

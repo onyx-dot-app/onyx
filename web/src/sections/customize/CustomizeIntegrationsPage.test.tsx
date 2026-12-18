@@ -355,6 +355,87 @@ test.each([
   ).toBe(shown);
 });
 
+// The catalog entry point follows the per-entry rule of the catalog: an app
+// that the user can set up as their own.
+test.each([
+  ["a member who can set up an app as their own gets", NOTION_ENTRY, true],
+  [
+    "a member whose apps only an admin sets up gets no",
+    SALESFORCE_ENTRY,
+    false,
+  ],
+])("%s Browse the directory in Add", async (_, entry, shown) => {
+  mockCreateOnly = true;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [entry],
+  });
+  render(<CustomizeIntegrationsPage />);
+  const u = user();
+  await screen.findByText("Asana");
+
+  await u.click(
+    screen.getByRole("button", { name: messages.admin.integrations.add.label })
+  );
+  await screen.findAllByRole("menuitem");
+  const browse = screen.queryByRole("menuitem", {
+    name: /^Browse the directory/,
+  });
+  expect(browse !== null).toBe(shown);
+  if (shown)
+    expect(browse).toHaveAttribute(
+      "href",
+      "/app/customize/integrations/new?browse=1"
+    );
+});
+
+test("Browse the directory in Customize lists only the apps that the user can set up as their own", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?browse=1"
+  );
+  const fetchMock = mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        id: 8,
+        name: "My Notion",
+        catalog_key: "notion",
+        created_by_you: true,
+      }),
+      // Someone else added this one, so its entry has no Added badge.
+      makeMemberIntegration({
+        id: 9,
+        name: "Team Linear",
+        catalog_key: "linear",
+      }),
+    ],
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      SALESFORCE_ENTRY,
+      { ...NOTION_ENTRY, key: "linear", name: "Linear" },
+    ],
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  const setUp = await screen.findByRole("link", { name: "Set up Notion" });
+  expect(setUp).toHaveAttribute(
+    "href",
+    "/app/customize/integrations/new?catalog=notion"
+  );
+  expect(
+    screen.getAllByText(messages.admin.integrations.catalog.added)
+  ).toHaveLength(1);
+  expect(
+    screen.getByRole("link", { name: "Set up Linear" })
+  ).toBeInTheDocument();
+  expect(screen.queryByText("Salesforce")).not.toBeInTheDocument();
+  expect(
+    fetchMock.mock.calls.some(([url]) => String(url).startsWith("/api/admin/"))
+  ).toBe(false);
+});
+
 test("a user who cannot add integrations and opens the add page goes to the list and reads why once", async () => {
   mockScopedCreate = true;
   window.history.replaceState(null, "", "/app/customize/integrations/new");
@@ -760,7 +841,7 @@ test.each([
       name: "Notion",
       auth_mode: "individual",
       auth_method: "oauth2",
-      oauth_client: null,
+      oauth_client: { provider_mode: "discovery", client_id: null },
       config: { shape: "mcp_server", catalog_key: "notion" },
     });
     expect(body).not.toHaveProperty("state");
@@ -777,6 +858,76 @@ test.each([
     ).toBe(false);
   }
 );
+
+test("a personal setup of an app with more than one app adds only the chosen apps, and an app that needs an organization OAuth app is unavailable", async () => {
+  mockCreateOnly = true;
+  window.history.replaceState(
+    null,
+    "",
+    "/app/customize/integrations/new?catalog=google_workspace"
+  );
+  mockSignInTab([]);
+  const product = (key: string, name: string, allowed: boolean) => ({
+    key,
+    name,
+    url: `https://${key}mcp.googleapis.com/mcp/v1`,
+    default_on: true,
+    allowed,
+    reason: allowed ? null : ("needs_own_client" as const),
+  });
+  const fetchMock = mockFetch({
+    "/api/integrations": [],
+    "/api/integrations/catalog": [
+      {
+        ...NOTION_ENTRY,
+        key: "google_workspace",
+        name: "Google Workspace",
+        needs_oauth_client: true,
+        onyx_client_available: true,
+        products: [
+          product("gmail", "Gmail", true),
+          product("docs", "Docs", true),
+          product("drive", "Drive", false),
+        ],
+      },
+    ],
+    "POST /api/integrations": makeDetail({ id: 14, name: "Google Workspace" }),
+    "POST /api/integrations/14/oauth/start": {
+      authorization_url: AUTHORIZATION_URL,
+    },
+  });
+  render(<CustomizeIntegrationsPage />);
+  const u = user();
+
+  await u.click(await screen.findByRole("button", { name: /2 apps/ }));
+  const drive = await screen.findByRole("checkbox", { name: "Drive" });
+  expect(drive).toHaveAttribute("aria-disabled", "true");
+  expect(
+    screen.getByText(setupCopy.products.needsAdminClient)
+  ).toBeInTheDocument();
+  await u.click(screen.getByRole("checkbox", { name: "Docs" }));
+  await u.click(
+    screen.getByRole("button", {
+      name: messages.admin.credentials.oauth.signIn.title.replace(
+        "{source}",
+        "Google Workspace"
+      ),
+    })
+  );
+
+  await waitFor(() =>
+    expect(requestBody(fetchMock, "POST", "/api/integrations")).toMatchObject({
+      config: {
+        catalog_key: "google_workspace",
+        products: [
+          { key: "gmail", enabled: true },
+          { key: "docs", enabled: false },
+          { key: "drive", enabled: false },
+        ],
+      },
+    })
+  );
+});
 
 // The integration's page reads its actions before the sign-in ends.
 function ActionCount({ id }: { id: number }) {
@@ -866,9 +1017,7 @@ test("a failed setup closes the sign-in tab, shows the error and lets the user t
 
   await user().click(signIn);
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "The vendor is down."
-  );
+  expect(await screen.findByText("The vendor is down.")).toBeVisible();
   expect(tab.close).toHaveBeenCalled();
   expect(signIn).toBeEnabled();
   expect(window.location.pathname).toBe("/app/customize/integrations/new");

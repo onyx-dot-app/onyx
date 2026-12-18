@@ -35,6 +35,7 @@ jobs:
       build-backend: ${{ steps.check.outputs.build-backend }}
       build-model-server: ${{ steps.check.outputs.build-model-server }}
       build-sandbox: ${{ steps.check.outputs.build-sandbox }}
+      publish-craft-fc: ${{ steps.check.outputs.publish-craft-fc }}
       is-cloud-tag: ${{ steps.check.outputs.is-cloud-tag }}
       is-beta: ${{ steps.check.outputs.is-beta }}
       is-beta-standalone: ${{ steps.check.outputs.is-beta-standalone }}
@@ -437,8 +438,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Larger runner (5-core M2 Pro, billed even for public repos): the
+          # universal build compiles the app twice, about 8 minutes on the
+          # standard 3-core runner.
           - name: macOS universal
-            platform: macos-latest
+            platform: macos-latest-xlarge
             args: "--target universal-apple-darwin --bundles app,dmg"
             rust-targets: "aarch64-apple-darwin,x86_64-apple-darwin"
             bundle-dir: desktop/src-tauri/target/universal-apple-darwin/release/bundle
@@ -2418,6 +2422,199 @@ jobs:
           retry move_tag || restore
           echo "edge is now ${COMMIT} (${TAG})."
 
+  publish-sandbox-runtime:
+    needs: determine-builds
+    if: needs.determine-builds.outputs.build-sandbox == 'true'
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - family=m8i.2xlarge
+      - ram=32
+      - nested-virt=true
+      - spot=false
+      - volume=80gb
+      - run-id=${{ github.run_id }}-publish-sandbox-runtime
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY_IMAGE: onyxdotapp/craft-runtime
+      EDGE_TAG: ${{ startsWith(github.ref_name, 'nightly-latest') }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
+        with:
+          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          aws-region: us-east-2
+      - name: Get AWS Secrets
+        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
+        with:
+          secret-ids: |
+            DOCKER_USERNAME, deploy/docker-username
+            DOCKER_TOKEN, deploy/docker-token
+          parse-json-secrets: true
+      - name: Login to Docker Hub
+        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
+        with:
+          username: ${{ env.DOCKER_USERNAME }}
+          password: ${{ env.DOCKER_TOKEN }}
+      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+      - name: Build runtime and container images
+        uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
+        env:
+          IMAGE_VERSION: ${{ github.ref_name }}
+          TAG: release-check
+        with:
+          source: .
+          files: deployment/craft-runtime/docker-bake.hcl
+          targets: runtime,container
+          load: true
+          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+          set: |
+            runtime.platform=linux/amd64
+            runtime.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge
+            runtime.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest
+            runtime.cache-to=type=inline
+            container.platform=linux/amd64
+            container.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge-container
+            container.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest-container
+            container.cache-to=type=inline
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: tools/ods/go.mod
+          cache: false
+      - name: Audit runtime and supplemental inventory
+        working-directory: tools/ods
+        run: go run ./odsaudit image onyxdotapp/craft-runtime:release-check --sbom /opt/chrome/browser.cdx.json --sbom-only --strict --update-policy s3://onyx-internal-tools/audit/updates.json
+      - name: Check runtime offline
+        run: |
+          docker run --rm --network none --shm-size=256m \
+            --security-opt seccomp=unconfined \
+            onyxdotapp/craft-runtime:release-check /opt/onyx/check-runtime
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Check interrupted command diagnostics
+        working-directory: microvm
+        run: go test -tags kvm -run '^TestCollectKeepsPartialOutput$' ./internal/guestd/kvmtest
+      - name: Check the container image
+        run: bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:release-check-container
+      - name: Install rootfs build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3
+      - name: Build pinned Firecracker test artifacts
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        with:
+          context: deployment/craft-fc
+          file: deployment/craft-fc/Dockerfile.artifacts
+          target: artifacts
+          platforms: linux/amd64
+          build-args: |
+            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+          outputs: type=local,dest=${{ runner.temp }}/craft-runtime-artifacts
+      - name: Check runtime in Firecracker KVM
+        run: |
+          sudo modprobe kvm_intel
+          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
+            bash deployment/craft-runtime/check-kvm.sh onyxdotapp/craft-runtime:release-check \
+              "${RUNNER_TEMP}/craft-runtime-artifacts/craft-fc"
+      - name: Setup uv
+        uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # ratchet:astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.13.8"
+          enable-cache: false
+      - name: Install ods from uv.lock
+        run: uv sync --frozen --no-install-project --only-group ods
+      - name: Audit the checked runtime image
+        run: uv run --no-sync ods audit image onyxdotapp/craft-runtime:release-check --fail-on=critical --strict
+      - name: Audit the checked container image
+        run: uv run --no-sync ods audit image onyxdotapp/craft-runtime:release-check-container --fail-on=critical --strict
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('craft-runtime-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest' || '' }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge' || '' }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta' || '' }}
+            type=semver,pattern={{version}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+            type=semver,pattern={{major}},enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+      - name: Docker meta (dev)
+        id: meta-dev
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
+        with:
+          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run == 'true' && format('craft-runtime-{0}-dev', needs.determine-builds.outputs.sanitized-tag) || format('{0}-dev', github.ref_name) }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-latest == 'true' && 'latest-dev' || '' }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && env.EDGE_TAG == 'true' && 'edge-dev' || '' }}
+            type=raw,value=${{ needs.determine-builds.outputs.is-test-run != 'true' && needs.determine-builds.outputs.is-beta-standalone == 'true' && 'beta-dev' || '' }}
+            type=semver,pattern={{version}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+            type=semver,pattern={{major}}.{{minor}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+            type=semver,pattern={{major}}-dev,enable=${{ needs.determine-builds.outputs.is-stable == 'true' }}
+      - name: Publish checked image
+        env:
+          META_TAGS: ${{ steps.meta.outputs.tags }}
+          META_DEV_TAGS: ${{ steps.meta-dev.outputs.tags }}
+        run: |
+          set -euo pipefail
+          mapfile -t tags < <(printf '%s\n%s\n' "$META_TAGS" "$META_DEV_TAGS" | sed '/^$/d')
+          if [ "${#tags[@]}" -eq 0 ]; then
+            echo "::error::No Craft runtime tags were generated"
+            exit 1
+          fi
+          for tag in "${tags[@]}"; do
+            docker tag onyxdotapp/craft-runtime:release-check "$tag"
+            docker push "$tag"
+            docker tag onyxdotapp/craft-runtime:release-check-container "${tag}-container"
+            docker push "${tag}-container"
+          done
+
+  publish-sandbox-host-agent:
+    needs: determine-builds
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/craft-fc-host-agent.yml
+    with:
+      release-tag: ${{ github.ref_name }}
+    secrets:
+      AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
+  publish-sandbox-rootfs:
+    needs: [determine-builds, publish-sandbox-runtime]
+    if: needs.determine-builds.outputs.publish-craft-fc == 'true'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/craft-fc-rootfs.yml
+    with:
+      release-tag: ${{ github.ref_name }}
+    secrets:
+      AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+
   dispatch-cloud-deployment:
     needs:
       - determine-builds
@@ -2425,12 +2622,18 @@ jobs:
       - merge-backend
       - merge-model-server
       - merge-sandbox
+      - publish-sandbox-runtime
+      - publish-sandbox-host-agent
+      - publish-sandbox-rootfs
     if: >-
       always()
       && needs.merge-web-cloud.result == 'success'
       && needs.merge-backend.result == 'success'
       && needs.merge-model-server.result == 'success'
       && needs.merge-sandbox.result == 'success'
+      && needs.publish-sandbox-runtime.result == 'success'
+      && needs.publish-sandbox-host-agent.result == 'success'
+      && needs.publish-sandbox-rootfs.result == 'success'
       && needs.determine-builds.outputs.is-cloud-tag == 'true'
       && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
@@ -2540,8 +2743,11 @@ jobs:
       - build-sandbox-amd64
       - build-sandbox-arm64
       - merge-sandbox
+      - publish-sandbox-runtime
+      - publish-sandbox-host-agent
+      - publish-sandbox-rootfs
       - promote-edge
-    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure' || needs.prepare-sandbox.result == 'failure' || needs.build-sandbox-amd64.result == 'failure' || needs.build-sandbox-arm64.result == 'failure' || needs.merge-sandbox.result == 'failure' || needs.promote-edge.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
+    if: always() && (needs.audit-gate.result == 'failure' || needs.create-release.result == 'failure' || needs.build-desktop.result == 'failure' || needs.publish-desktop-update-feed.result == 'failure' || needs.build-web-amd64.result == 'failure' || needs.build-web-arm64.result == 'failure' || needs.merge-web.result == 'failure' || needs.build-web-cloud-amd64.result == 'failure' || needs.build-web-cloud-arm64.result == 'failure' || needs.merge-web-cloud.result == 'failure' || needs.build-backend-amd64.result == 'failure' || needs.build-backend-arm64.result == 'failure' || needs.merge-backend.result == 'failure' || needs.build-model-server-amd64.result == 'failure' || needs.build-model-server-arm64.result == 'failure' || needs.merge-model-server.result == 'failure' || needs.prepare-sandbox.result == 'failure' || needs.build-sandbox-amd64.result == 'failure' || needs.build-sandbox-arm64.result == 'failure' || needs.merge-sandbox.result == 'failure' || needs.publish-sandbox-runtime.result == 'failure' || needs.publish-sandbox-host-agent.result == 'failure' || needs.publish-sandbox-rootfs.result == 'failure' || needs.promote-edge.result == 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
     timeout-minutes: 90
@@ -2617,6 +2823,15 @@ jobs:
           if [ "${NEEDS_MERGE_SANDBOX_RESULT}" == "failure" ]; then
             FAILED_JOBS="${FAILED_JOBS}• merge-sandbox\\n"
           fi
+          if [ "${NEEDS_PUBLISH_SANDBOX_RUNTIME_RESULT}" == "failure" ]; then
+            FAILED_JOBS="${FAILED_JOBS}• publish-sandbox-runtime\\n"
+          fi
+          if [ "${NEEDS_PUBLISH_SANDBOX_HOST_AGENT_RESULT}" == "failure" ]; then
+            FAILED_JOBS="${FAILED_JOBS}• publish-sandbox-host-agent\\n"
+          fi
+          if [ "${NEEDS_PUBLISH_SANDBOX_ROOTFS_RESULT}" == "failure" ]; then
+            FAILED_JOBS="${FAILED_JOBS}• publish-sandbox-rootfs\\n"
+          fi
           if [ "${NEEDS_PROMOTE_EDGE_RESULT}" == "failure" ]; then
             FAILED_JOBS="${FAILED_JOBS}• promote-edge\\n"
           fi
@@ -2644,6 +2859,9 @@ jobs:
           NEEDS_BUILD_SANDBOX_AMD64_RESULT: ${{ needs.build-sandbox-amd64.result }}
           NEEDS_BUILD_SANDBOX_ARM64_RESULT: ${{ needs.build-sandbox-arm64.result }}
           NEEDS_MERGE_SANDBOX_RESULT: ${{ needs.merge-sandbox.result }}
+          NEEDS_PUBLISH_SANDBOX_RUNTIME_RESULT: ${{ needs.publish-sandbox-runtime.result }}
+          NEEDS_PUBLISH_SANDBOX_HOST_AGENT_RESULT: ${{ needs.publish-sandbox-host-agent.result }}
+          NEEDS_PUBLISH_SANDBOX_ROOTFS_RESULT: ${{ needs.publish-sandbox-rootfs.result }}
           NEEDS_PROMOTE_EDGE_RESULT: ${{ needs.promote-edge.result }}
 
       - name: Send Slack notification

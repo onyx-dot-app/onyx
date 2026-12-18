@@ -1528,7 +1528,12 @@ test("a pending connect request says it waits once, on its step", async () => {
             question: "Connect Slack to continue.",
             options: [],
             multi_select: false,
-            connect: { integration_id: 9, name: "Slack" },
+            connect: {
+              integration_id: 9,
+              name: "Slack",
+              needs_admin: false,
+              proactive: false,
+            },
           },
         ],
       },
@@ -1979,6 +1984,263 @@ test("a generated image shows once, before the later steps and the answer", asyn
   }
 });
 
+test("the text cursor hides while a visual draws and returns with text", async () => {
+  seedSessionAwaitingAnswer();
+  const drawing: Packet[] = [
+    {
+      placement: { turn_index: 1 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const lastAnchor = () =>
+    Array.from(document.querySelectorAll("[data-response-cursor]"))
+      .at(-1)
+      ?.getAttribute("data-response-cursor");
+  const message = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(message(drawing));
+  try {
+    await screen.findByTestId("widget-card");
+    expect(lastAnchor()).toBe("hidden");
+
+    view.rerender(
+      message([
+        ...drawing,
+        {
+          placement: { turn_index: 1 },
+          obj: {
+            type: PacketType.SHOW_WIDGET_START,
+            title: "sales_chart",
+            widget_code: "<p>Revenue</p>",
+            complete: true,
+          },
+        },
+        { placement: { turn_index: 1 }, obj: { type: PacketType.SECTION_END } },
+        {
+          placement: { turn_index: 2 },
+          obj: {
+            type: PacketType.MESSAGE_START,
+            id: "after",
+            content: "",
+            final_documents: null,
+          },
+        },
+        {
+          placement: { turn_index: 2 },
+          obj: { type: PacketType.MESSAGE_DELTA, content: "Q4 leads." },
+        },
+      ])
+    );
+    await screen.findByText(/Q4 leads/);
+    expect(lastAnchor()).not.toBe("hidden");
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a visual that streams shows no step line, only itself", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.WIDGET_GUIDE_START, modules: ["chart"] },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+    {
+      placement: { turn_index: 1 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<p>Rev" },
+      },
+    },
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const card = await screen.findByTestId("widget-card");
+    expect(card).toHaveAttribute("data-state", "streaming");
+    // Neither the visual nor the guide call has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a refused visual shows its error step and no visual, as on replay", async () => {
+  seedSessionAwaitingAnswer();
+  const at = { turn_index: 1 };
+  const packets: Packet[] = [
+    {
+      placement: at,
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "Bad title", widget_code: "<p>Rev" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_START,
+        tool_name: "show_widget",
+        display_name: "Visuals",
+        tool_id: 7,
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_ARGS,
+        tool_name: "show_widget",
+        tool_args: { title: "Bad title" },
+      },
+    },
+    {
+      placement: at,
+      obj: {
+        type: PacketType.CUSTOM_TOOL_DELTA,
+        tool_name: "show_widget",
+        response_type: "json",
+        error: {
+          is_auth_error: false,
+          is_unreachable: false,
+          status_code: null,
+          message: "title must be a snake_case ID",
+        },
+      },
+    },
+    { placement: at, obj: { type: PacketType.SECTION_END } },
+    ...answerPackets.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 2 },
+    })),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    await screen.findByText("A quick answer.");
+    expect(screen.queryByTestId("widget-card")).toBeNull();
+    expect(document.querySelectorAll('[data-run-step-id^="1-"]')).toHaveLength(
+      1
+    );
+    expect(screen.getByText("Failed")).toBeVisible();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a visual has no step and sits between its introduction and the answer", async () => {
+  seedSessionAwaitingAnswer();
+  const text = (turn: number, content: string): Packet[] => [
+    {
+      placement: { turn_index: turn },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: `text-${turn}`,
+        content: "",
+        final_documents: null,
+      },
+    },
+    {
+      placement: { turn_index: turn },
+      obj: { type: PacketType.MESSAGE_DELTA, content },
+    },
+    { placement: { turn_index: turn }, obj: { type: PacketType.SECTION_END } },
+  ];
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0 },
+      obj: { type: PacketType.WIDGET_GUIDE_START, modules: ["chart"] },
+    },
+    { placement: { turn_index: 0 }, obj: { type: PacketType.SECTION_END } },
+    ...text(1, "Here is the revenue chart."),
+    {
+      placement: { turn_index: 2 },
+      obj: {
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: "show_widget",
+        tool_id: "call-1",
+        argument_deltas: { title: "sales_chart", widget_code: "<svg>" },
+      },
+    },
+    {
+      placement: { turn_index: 2 },
+      obj: {
+        type: PacketType.SHOW_WIDGET_START,
+        title: "sales_chart",
+        widget_code: "<svg></svg>",
+        complete: true,
+      },
+    },
+    { placement: { turn_index: 2 }, obj: { type: PacketType.SECTION_END } },
+    ...answerPackets.map((packet) => ({
+      ...packet,
+      placement: { turn_index: 3 },
+    })),
+  ];
+  const view = render(
+    <AgentMessage
+      rawPackets={packets}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  try {
+    const answer = await screen.findByText("A quick answer.");
+    const intro = screen.getByText("Here is the revenue chart.");
+    const cards = screen.getAllByTestId("widget-card");
+    expect(cards).toHaveLength(1);
+    const card = cards[0]!;
+    expect(card).toHaveAttribute("data-state", "complete");
+    // Neither the guide call nor the visual has a step.
+    expect(document.querySelector("[data-run-step-id]")).toBeNull();
+    expect(screen.queryByText(/sales_chart/)).toBeNull();
+    expect(intro.compareDocumentPosition(card)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(card.compareDocumentPosition(answer)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  } finally {
+    view.unmount();
+  }
+});
+
 function generatedImageStep(turnIndex: number, fileId: string): Packet[] {
   return [
     {
@@ -2401,34 +2663,34 @@ test("a tool step after an accepted user message follows that message", async ()
   }
 });
 
+const authError = (turn_index: number): Packet[] => [
+  {
+    placement: { turn_index, tab_index: 0 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "mcp__Api7__get_user",
+      display_name: "Get user",
+      tool_id: 7,
+    },
+  },
+  {
+    placement: { turn_index, tab_index: 0 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_DELTA,
+      tool_name: "mcp__Api7__get_user",
+      tool_id: 7,
+      response_type: "text",
+      error: {
+        is_auth_error: true,
+        is_unreachable: false,
+        status_code: 401,
+        message: "unauthorized",
+      },
+    },
+  },
+];
 test("an auth error after an accepted user message shows its card without an answer", async () => {
   seedSessionAwaitingAnswer();
-  const authError = (turn_index: number): Packet[] => [
-    {
-      placement: { turn_index, tab_index: 0 },
-      obj: {
-        type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__Api7__get_user",
-        display_name: "Get user",
-        tool_id: 7,
-      },
-    },
-    {
-      placement: { turn_index, tab_index: 0 },
-      obj: {
-        type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "mcp__Api7__get_user",
-        tool_id: 7,
-        response_type: "text",
-        error: {
-          is_auth_error: true,
-          is_unreachable: false,
-          status_code: 401,
-          message: "unauthorized",
-        },
-      },
-    },
-  ];
   const packets: Packet[] = [
     ...answerPackets.slice(0, 2),
     ...authError(1),
@@ -2734,3 +2996,130 @@ test.each([
     ).not.toBeInTheDocument();
   }
 );
+
+function streamingAnswer(packets: Packet[]) {
+  return (
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+}
+
+test("the waiting cursor has no entrance offset", () => {
+  seedSessionAwaitingAnswer();
+  const { container } = render(streamingAnswer([]));
+  const slot = container.querySelector("[data-response-cursor='slot']");
+  expect(slot?.closest("[data-presence-from]")).toHaveAttribute(
+    "data-presence-from",
+    "none"
+  );
+});
+
+test("the cursor waits in the same slot until the first visible text", () => {
+  seedSessionAwaitingAnswer();
+  const view = render(streamingAnswer([]));
+  const markers = () =>
+    Array.from(
+      view.container.querySelectorAll("[data-response-cursor]"),
+      (marker) => marker.getAttribute("data-response-cursor")
+    );
+  expect(markers()).toEqual(["slot"]);
+  const packets = answerPackets.slice(0, 1);
+  view.rerender(streamingAnswer(packets));
+  expect(markers()).toEqual(["slot"]);
+  for (const content of ["  ", "[[1"]) {
+    packets.push({
+      placement,
+      obj: { type: PacketType.MESSAGE_DELTA, content },
+    });
+    view.rerender(streamingAnswer(packets));
+    expect(markers()).toEqual(["slot"]);
+  }
+  packets.push({
+    placement,
+    obj: {
+      type: PacketType.MESSAGE_DELTA,
+      content: "]](https://example.com) Answer",
+    },
+  });
+  view.rerender(streamingAnswer(packets));
+  expect(markers()).toEqual(["text"]);
+});
+
+test("an empty section releases its waiting slot when it ends", () => {
+  seedSessionAwaitingAnswer();
+  const packets = answerPackets.slice(0, 1);
+  const view = render(streamingAnswer(packets));
+  packets.push({ placement, obj: { type: PacketType.SECTION_END } });
+  view.rerender(streamingAnswer(packets));
+  expect(view.container.querySelector("[data-response-cursor]")).toBeNull();
+});
+
+test("a finished section keeps its slot until the typewriter shows buffered text", () => {
+  jest.useFakeTimers();
+  const matchMedia = window.matchMedia;
+  window.matchMedia = (query) => ({ ...matchMedia(query), matches: false });
+  seedSessionAwaitingAnswer();
+  const view = render(streamingAnswer(answerPackets.slice(0, 1)));
+  try {
+    view.rerender(
+      streamingAnswer([
+        ...answerPackets.slice(0, 2),
+        { placement, obj: { type: PacketType.SECTION_END } },
+      ])
+    );
+    expect(
+      view.container.querySelector("[data-response-cursor='slot']")
+    ).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(100));
+    expect(
+      view.container.querySelector("[data-response-cursor='text']")
+    ).toBeInTheDocument();
+  } finally {
+    view.unmount();
+    window.matchMedia = matchMedia;
+    jest.useRealTimers();
+  }
+});
+
+test("replay never changes the live drain flag, stops audio, or offers a connection", async () => {
+  seedSessionAwaitingAnswer();
+  const store = useChatSessionStore.getState();
+  store.setIsStreamDraining(SESSION_ID, true);
+  mockStopTTS.mockClear();
+  const replay = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      nodeId={-1}
+      chatState={{ agent, isReplay: true }}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(replay(answerPackets.slice(0, 2)));
+  await screen.findByText("A quick answer.");
+  view.rerender(
+    replay([
+      ...answerPackets.slice(0, 2),
+      ...authError(1),
+      {
+        placement: { turn_index: 1 },
+        obj: { type: PacketType.STOP, stop_reason: StopReason.USER_CANCELLED },
+      },
+    ])
+  );
+  await act(async () => {});
+  expect(screen.queryByText("Connect Get user")).not.toBeInTheDocument();
+  view.unmount();
+  expect(mockStopTTS).not.toHaveBeenCalled();
+  expect(
+    useChatSessionStore.getState().sessions.get(SESSION_ID)?.isStreamDraining
+  ).toBe(true);
+});

@@ -1,3 +1,4 @@
+import type { ChangedSkill } from "@onyx-ai/shared/api";
 import { type ComponentProps, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
@@ -11,7 +12,6 @@ import {
   ApplyPatchFileChange,
   ApplyPatchStart,
   ApplyPatchToolPacket,
-  ChangedSkill,
   FileToolName,
   FileToolProgress,
   PacketType,

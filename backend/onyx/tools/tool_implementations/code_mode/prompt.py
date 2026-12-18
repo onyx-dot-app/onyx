@@ -1,16 +1,17 @@
 """Text that the model reads for code mode: tool descriptions and each result."""
 
 import json
-import re
 from collections.abc import Sequence
 from typing import NamedTuple
 
 from onyx.tools.tool_implementations.code_mode.models import (
+    MAX_SHOWN_IMAGES,
     CellClosing,
     CellWindow,
     CodeModeCall,
     CodeModeExecutionResult,
     CodeModeStatus,
+    DeferredNamespace,
     DiscardedWrites,
     ExternalCall,
     LostStoreWrites,
@@ -41,19 +42,26 @@ from onyx.tools.tool_implementations.utils import (
 
 # Characters of the notes after the output; they are never cut by the budget.
 MAX_NOTES_CHARS = 10_000
-# Bounds on the deferred namespace lines of the run tool's description.
+# Bytes of one deferred namespace message.
 MAX_DEFERRED_NAMESPACES_BYTES = 4 * 1024
-MAX_NAMESPACE_DESCRIPTION_CHARS = 250
 # Bytes kept for the omitted-namespaces line when the names do not all fit.
 _OMITTED_LINE_RESERVE_BYTES = 64
 _CUT_SUFFIX = "..."
-# The characters that `str.splitlines` breaks lines at.
-_LINE_BREAK = re.compile(r"[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]")
-_DEFERRED_NAMESPACES_HEADING = (
-    "\n  Deferred tool namespaces (`{search}` with a namespace finds its "
-    "functions; call each by the name in its stub):\n"
+# Function names of one namespace that a message lists; it counts the rest.
+MAX_LISTED_FUNCTIONS = 20
+# The text of the deferred namespace messages: namespace lines for the OpenAI
+# family's shape (`codex_discovery`), else function notices for
+# compatibility with Claude models.
+_OPENAI_LISTED = "Deferred tool namespaces:"
+_OPENAI_ADDED = "Added deferred tool namespaces:"
+_OPENAI_REMOVED = "Removed deferred tool namespaces:"
+_OPENAI_UNGROUPED = "Other deferred functions are in no namespace."
+_OPENAI_UNGROUPED_ADDED = "More deferred functions in no namespace are available."
+_CLAUDE_ADDED = (
+    "The following deferred tools are now available as functions in `{run}` programs:"
 )
-_UNGROUPED_NOTE = "\n  Other deferred functions are in no namespace."
+_CLAUDE_REMOVED = "The following deferred tools are no longer available:"
+_CLAUDE_UNGROUPED = "(no namespace)"
 
 
 def _limits_text(limits: SandboxLimits) -> str:
@@ -64,84 +72,226 @@ def _limits_text(limits: SandboxLimits) -> str:
     )
 
 
-def _deferred_note(stubs: ToolStubs) -> str:
-    """One line per deferred namespace, in `deferred_namespaces` order: its
-    name and the first line of its description. The lines fit a byte budget;
-    names take it before descriptions."""
-    search = stubs.shape.search.name
-    heading = _DEFERRED_NAMESPACES_HEADING.format(search=search)
-    descriptions = stubs.deferred_namespaces
-    ungrouped = (
-        _UNGROUPED_NOTE if stubs.has_deferred_functions_without_namespace else ""
-    )
-    budget = MAX_DEFERRED_NAMESPACES_BYTES - len(f"{heading}{ungrouped}".encode())
-    name_bytes = {
-        namespace: len(f"  - {namespace}\n".encode()) for namespace in descriptions
-    }
-    remaining = budget - sum(name_bytes.values())
+def _namespace_lines(
+    heading: str,
+    namespaces: Sequence[DeferredNamespace],
+    *,
+    functions: bool,
+    descriptions: bool,
+    budget: int,
+) -> tuple[str, int]:
+    """`heading`, then one line per namespace: its name and description,
+    with the names of its functions on the next line when `functions` is
+    set. Returns the text and the bytes of `budget` that are left.
+
+    Names and function names take the budget before descriptions, so a
+    long description is cut first. When they do not fit, the lines keep
+    only the namespace names that fit, in order, and count the rest in a
+    last line."""
+    remaining = budget - len(f"{heading}\n".encode())
+    # The Claude form names the connector id of an integration's namespace
+    # beside it: SuggestConnectors takes it.
+    names = [
+        (namespace.name or _CLAUDE_UNGROUPED)
+        + (
+            f" (server_id: {namespace.server_id})"
+            if functions and namespace.server_id is not None
+            else ""
+        )
+        for namespace in namespaces
+    ]
+    required = [
+        f"- {name}"
+        + (
+            "\n  "
+            + ", ".join(namespace.functions[:MAX_LISTED_FUNCTIONS])
+            + (
+                f" and {len(namespace.functions) - MAX_LISTED_FUNCTIONS} more"
+                if len(namespace.functions) > MAX_LISTED_FUNCTIONS
+                else ""
+            )
+            if functions
+            else ""
+        )
+        for name, namespace in zip(names, namespaces, strict=True)
+    ]
     lines: list[str] = []
-    if remaining < 0:
-        remaining = budget - _OMITTED_LINE_RESERVE_BYTES
-        for namespace, size in name_bytes.items():
+    if sum(len(f"{line}\n".encode()) for line in required) > remaining:
+        remaining -= _OMITTED_LINE_RESERVE_BYTES
+        for name in names:
+            size = len(f"- {name}\n".encode())
             if size > remaining:
                 break
             remaining -= size
-            lines.append(f"  - {namespace}")
-        omitted = len(name_bytes) - len(lines)
-        lines.append(
-            f"  ... {omitted} additional namespace{'' if omitted == 1 else 's'} "
-            "omitted."
+            lines.append(f"- {name}")
+        omitted = len(names) - len(lines)
+        if omitted:
+            lines.append(
+                f"... {omitted} additional namespace{'' if omitted == 1 else 's'} "
+                "omitted."
+            )
+        return "\n".join([heading, *lines]), 0
+    remaining -= sum(len(f"{line}\n".encode()) for line in required)
+    for line, namespace in zip(required, namespaces, strict=True):
+        description = namespace.description if descriptions else None
+        # The description bytes that fit after ": ".
+        cap = remaining - 2
+        if description is None or cap <= len(_CUT_SUFFIX):
+            lines.append(line)
+            continue
+        encoded = description.encode()
+        if len(encoded) <= cap:
+            remaining -= len(encoded) + 2
+        else:
+            description = (
+                encoded[: cap - len(_CUT_SUFFIX)].decode(errors="ignore") + _CUT_SUFFIX
+            )
+            remaining = 0
+        name, _, rest = line.partition("\n")
+        lines.append(f"{name}: {description}" + (f"\n{rest}" if rest else ""))
+    return "\n".join([heading, *lines]), remaining
+
+
+def deferred_namespaces_text(
+    namespaces: Sequence[DeferredNamespace], shape: CodeModeShape
+) -> str | None:
+    """The message that lists every deferred namespace: what the model knows
+    of the deferred functions before any change. None without deferred
+    functions."""
+    if not namespaces:
+        return None
+    if not shape.codex_discovery:
+        text, _ = _namespace_lines(
+            _CLAUDE_ADDED.format(run=shape.run_name),
+            namespaces,
+            functions=True,
+            descriptions=True,
+            budget=MAX_DEFERRED_NAMESPACES_BYTES,
         )
+        return text
+    named = [namespace for namespace in namespaces if namespace.name is not None]
+    ungrouped = len(named) < len(namespaces)
+    text, _ = _namespace_lines(
+        _OPENAI_LISTED,
+        named,
+        functions=False,
+        descriptions=True,
+        budget=MAX_DEFERRED_NAMESPACES_BYTES
+        - (len(f"\n{_OPENAI_UNGROUPED}".encode()) if ungrouped else 0),
+    )
+    return f"{text}\n{_OPENAI_UNGROUPED}" if ungrouped else text
+
+
+def deferred_namespaces_change_text(
+    before: Sequence[DeferredNamespace],
+    after: Sequence[DeferredNamespace],
+    shape: CodeModeShape,
+) -> str | None:
+    """The message that tells the model how the deferred functions changed
+    from `before` to `after`, within MAX_DEFERRED_NAMESPACES_BYTES. For the
+    OpenAI family it names the namespaces that were added or removed, and
+    notes new functions in no namespace; for Claude models it names the
+    functions. None when the change has nothing to tell."""
+    before_functions = {name for namespace in before for name in namespace.functions}
+    after_functions = {name for namespace in after for name in namespace.functions}
+    note = None
+    if shape.codex_discovery:
+        before_names = {namespace.name for namespace in before}
+        after_names = {namespace.name for namespace in after}
+        added = [
+            namespace
+            for namespace in after
+            if namespace.name is not None and namespace.name not in before_names
+        ]
+        removed = [
+            namespace
+            for namespace in before
+            if namespace.name is not None and namespace.name not in after_names
+        ]
+        if any(
+            name not in before_functions
+            for namespace in after
+            if namespace.name is None
+            for name in namespace.functions
+        ):
+            note = _OPENAI_UNGROUPED_ADDED
+        headings = (_OPENAI_ADDED, _OPENAI_REMOVED)
     else:
-        # Descriptions take the rest in namespace order, so built-in
-        # namespaces keep theirs before integrations do.
-        for namespace, description in descriptions.items():
-            # The description bytes that fit after ": ".
-            cap = remaining - 2
-            first_line = _LINE_BREAK.split((description or "").strip(), 1)[0].rstrip()
-            if cap <= len(_CUT_SUFFIX) or not first_line:
-                lines.append(f"  - {namespace}")
-                continue
-            if len(first_line) > MAX_NAMESPACE_DESCRIPTION_CHARS:
-                first_line = (
-                    first_line[: MAX_NAMESPACE_DESCRIPTION_CHARS - len(_CUT_SUFFIX)]
-                    + _CUT_SUFFIX
+        added = [
+            namespace.model_copy(update={"functions": functions})
+            for namespace in after
+            if (
+                functions := tuple(
+                    name for name in namespace.functions if name not in before_functions
                 )
-            encoded = first_line.encode()
-            if len(encoded) <= cap:
-                remaining -= len(encoded) + 2
-            else:
-                first_line = (
-                    encoded[: cap - len(_CUT_SUFFIX)].decode(errors="ignore")
-                    + _CUT_SUFFIX
+            )
+        ]
+        removed = [
+            namespace.model_copy(update={"functions": functions})
+            for namespace in before
+            if (
+                functions := tuple(
+                    name for name in namespace.functions if name not in after_functions
                 )
-                remaining = 0
-            lines.append(f"  - {namespace}: {first_line}")
-    listed = f"{heading}{'\n'.join(lines)}{ungrouped}" if lines else ""
+            )
+        ]
+        headings = (_CLAUDE_ADDED.format(run=shape.run_name), _CLAUDE_REMOVED)
+    functions = not shape.codex_discovery
+    # Removed namespaces keep no description: the model needs only their
+    # names. They take at most half the budget when there are additions.
+    removed_text = (
+        _namespace_lines(
+            headings[1],
+            removed,
+            functions=functions,
+            descriptions=False,
+            budget=MAX_DEFERRED_NAMESPACES_BYTES // (2 if added or note else 1),
+        )[0]
+        if removed
+        else None
+    )
+    budget = MAX_DEFERRED_NAMESPACES_BYTES - (
+        len(f"{removed_text}\n\n".encode()) if removed_text else 0
+    )
+    added_text = (
+        _namespace_lines(
+            headings[0],
+            added,
+            functions=functions,
+            descriptions=True,
+            budget=budget - (len(f"\n{note}".encode()) if note else 0),
+        )[0]
+        + (f"\n{note}" if note else "")
+        if added
+        else note
+    )
+    return "\n\n".join(part for part in (added_text, removed_text) if part) or None
+
+
+def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
+    """Model-facing description; deterministic for a given set of listed
+    tools, shape and limits. Deferred functions do not change it: the
+    deferred namespace messages tell the model about them."""
+    shape = stubs.shape
+    run = shape.run_name
+    search = shape.search.name
     found = (
         f"Find them with `await {search}(query)`, which returns "
         '`{"tools": [{name, description}]}`; each description ends with the '
         f"function's stub. `{ALL_TOOLS_NAME}` lists every function's name and "
         "description: filter it by `name` and `description` to find one."
-        if stubs.shape.codex_discovery
+        if shape.codex_discovery
         else f"Find them with `await {search}(query)`; each match has the "
         "function's name, description and stub."
     )
-    return (
-        "\n- More functions are available than the ones in the Functions list "
-        f"below. {found} Read the stub before you call a "
+    deferred_note = (
+        "\n- More functions are available through the search than the ones in "
+        "the Functions list below. A separate message lists the namespaces of "
+        f"these deferred functions. {found} A namespace name in the query finds "
+        "the functions of that namespace. Read the stub before you call a "
         "function, then call it like a listed one, as "
         f"`await {TOOLS_NAMESPACE}.<name>(...)`, in this program or a later one."
-        f"{listed}"
     )
-
-
-def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
-    """Model-facing description; deterministic for a given set of tools, shape
-    and limits."""
-    shape = stubs.shape
-    run = shape.run_name
-    deferred_note = _deferred_note(stubs) if stubs.tool_index is not None else ""
     describe_note = (
         ""
         if shape.describe is None
@@ -158,7 +308,7 @@ def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
 - Only text that the program prints and the value of the last expression come back to you; that value must be JSON data ({JSON_TYPES_TEXT}). Tool results stay inside the program until you print them. Print only the fields you need, such as titles, document numbers, URLs, and short excerpts. Do not print whole results.
 - Output over the limit is cut in the middle, and the result gives the original character count.
 - A tool error raises an exception in the program. The exception: a failure that an MCP server reports itself comes back as the MCP tool function's `CallToolResult` with `isError: True`. To continue after an error, use `try:` / `except Exception as e:`. An uncaught exception stops the program and returns its traceback with the output printed before it.
-- A file that an MCP tool returns (an image, audio or a resource blob) has no bytes in the program. Onyx saves it, and its `content` block gives the saved file's ID in `fileId`. Pass that ID to a tool that takes a file. When Onyx cannot save it, `note` in the block gives the reason.
+- A file that an MCP tool returns (an image, audio or a resource blob) has no bytes in the program. Onyx saves it, and its `content` block gives the saved file's ID in `fileId`, or in `note` why Onyx did not save it. Pass the ID to a tool that takes a file, or call `await image(fileId)` to look at an image: you see it after the program's output, and the call returns its file ID. `image()` also takes the `file_id` of a generated image, the ID of another file of this chat, or the path of an image file in your VM, so you can check an image before you edit it or look at a chart or screenshot. A program shows up to {MAX_SHOWN_IMAGES} images.
 - Stored values stay available in all later `{run}` calls of this chat, also in later messages. Store only JSON values ({JSON_TYPES_TEXT}). Storing None deletes the key, and `load` returns None for a missing key. `store`, `load` and `yield_control` are plain functions: do not `await` them. A program saves its writes when it ends by itself: it completes, or stops at an uncaught exception. Later programs see them from then on. The writes of a program that is terminated or times out are discarded. Each value can be up to {MAX_STORED_VALUE_BYTES // 1024} KB as JSON, and the whole store up to {MAX_STORE_BYTES // (1024 * 1024)} MB. Store values that you plan to reuse, such as IDs, totals, or filtered results, instead of calling the tools again.
 - Each program is limited to {_limits_text(limits)}.
 - A program that runs longer than `{shape.run_yield_argument}`, or that calls `yield_control()`, returns its output so far and keeps running as cell N. Call `{shape.wait_name}` with the cell id to get more output or to stop the cell. Do other work while a cell runs. Open cells stop when you give your final answer, so wait for each cell whose result you need first. A cell stops after {limits.lifetime_seconds / 60:g} minutes.

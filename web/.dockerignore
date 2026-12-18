@@ -16,9 +16,10 @@ lib/shared/dist
 # Vendored oxlint plugin sources. They run only in pre-commit and CI lint, never
 # at build or run time. They are also excluded from tsconfig.json, so `next build`
 # does not type check them.
-# The PDF asset preparation script runs during the image build.
+# Keep both entry points used to build public assets in the image.
 tools/*
-!tools/prepare-pdf-assets.cjs
+!tools/prepare-public-assets.cjs
+!tools/widgetFrame.ts
 
 # Explicitly include src/app/build (overrides .gitignore /build pattern)
 !src/app/build

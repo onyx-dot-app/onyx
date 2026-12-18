@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserFileDeleteResult } from "@onyx-ai/shared/api";
 import { useSearchParams } from "@opal/navigation";
 import {
   createContext,
@@ -23,7 +24,6 @@ import {
   type Project,
   type ProjectDetails,
   type ProjectFile,
-  type UserFileDeleteResult,
 } from "@/lib/projects/types";
 import {
   fetchProjects as svcFetchProjects,
@@ -131,7 +131,7 @@ interface ProjectsProviderProps {
 
 export function ProjectsProvider({ children }: ProjectsProviderProps) {
   const t = useTranslations("chat");
-  const { projects, refreshProjects } = useProjects();
+  const { accountProjects: projects, refreshProjects } = useProjects();
   // Uploads made in an incognito chat are tied to its session so the server
   // deletes them at teardown. Optional: falls back to disabled when no
   // IncognitoProvider is mounted above.

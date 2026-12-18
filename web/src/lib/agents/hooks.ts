@@ -1,6 +1,8 @@
 "use client";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import { useSearchParams } from "@opal/navigation";
+import { usePathname, useSearchParams } from "@opal/navigation";
 import useSWR, { useSWRConfig } from "swr";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -32,7 +34,7 @@ import { Permission } from "@/lib/types";
  * Results are deduplicated for 60 s and not revalidated on focus to avoid
  * redundant round-trips across the app.
  */
-export function useAgents() {
+export function useAgents({ includeExamples = false } = {}) {
   const { data, error, isLoading, mutate } = useSWR<MinimalAgent[]>(
     SWR_KEYS.agents,
     errorHandlingFetcher,
@@ -43,8 +45,9 @@ export function useAgents() {
     }
   );
 
+  const seeds = useSeeds();
   return {
-    agents: data ?? [],
+    agents: useSeedRows(data, includeExamples ? seeds.agents : undefined) ?? [],
     isLoading,
     error,
     refresh: mutate,
@@ -194,6 +197,7 @@ export function usePinnedAgents() {
   // is the saved pins.
   const writePins = useCallback(
     async (list: MinimalAgent[]) => {
+      if (list.some((agent) => isFixtureId(agent.id))) return;
       setLocalPinnedAgents(list);
       pendingWritesRef.current += 1;
       const writer = savedPinsForRef.current;
@@ -215,7 +219,7 @@ export function usePinnedAgents() {
       // A write before the pins sync would send a partial list and drop pins.
       // Pins here are mostly automatic (opening a chat), so a refused one is
       // skipped quietly; the pin button is disabled meanwhile.
-      if (!canWritePins) return;
+      if (!canWritePins || isFixtureId(agent.id)) return;
       // Shown before the server agrees; `writePins` puts back the saved pins
       // after a failure, or callers keep reading a pin that never happened.
       const newPinned = shouldPin
@@ -319,6 +323,9 @@ export function usePinChatAgent() {
  */
 export function useActiveAgent(): MinimalAgent | undefined {
   const { agents } = useAgents();
+  const path = usePathname();
+  const seeds = useSeeds();
+  const examples = path === "/app" ? seeds.agents : undefined;
   const { pinnedAgents } = usePinnedAgents();
   const settings = useSettings();
   const searchParams = useSearchParams();
@@ -337,7 +344,9 @@ export function useActiveAgent(): MinimalAgent | undefined {
 
     const namedId =
       sessionAgentId ?? (urlAgentIdRaw ? parseInt(urlAgentIdRaw) : undefined);
-    const named = eligible.find((agent) => agent.id === namedId);
+    const named =
+      eligible.find((agent) => agent.id === namedId) ??
+      examples?.find((agent) => agent.id === namedId);
     if (named) return named;
 
     const assistant = eligible.find((agent) => agent.id === DEFAULT_AGENT_ID);
@@ -347,7 +356,14 @@ export function useActiveAgent(): MinimalAgent | undefined {
       eligible.some((agent) => agent.id === pinnedAgent.id)
     );
     return pinned ?? eligible[0];
-  }, [agents, assistantDisabled, pinnedAgents, sessionAgentId, urlAgentIdRaw]);
+  }, [
+    agents,
+    examples,
+    assistantDisabled,
+    pinnedAgents,
+    sessionAgentId,
+    urlAgentIdRaw,
+  ]);
 }
 
 export function useAgentLabels() {

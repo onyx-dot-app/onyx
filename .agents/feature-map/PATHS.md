@@ -225,7 +225,7 @@ covers new files that match it.
 | `backend/onyx/onyxbot/`, `backend/ee/onyx/onyxbot/`, `backend/onyx/db/slack_bot.py`, `backend/onyx/db/slack_channel_config.py`, `backend/onyx/server/manage/slack_bot.py`, `backend/onyx/server/manage/validate_tokens.py` | slack-bot |
 | `backend/onyx/onyxbot/discord/`, `backend/onyx/db/discord_bot.py`, `backend/onyx/server/manage/discord_bot/` | discord-bot |
 | `backend/onyx/server/onyx_api/` | onyx-api |
-| `backend/scripts/onyx_openapi_schema.py`, `backend/scripts/transform_openapi_for_docs.py`, `backend/scripts/api_inference_sample.py`, `documentation/scripts/generate.sh`, `web/tools/openapi-types/`, `web/lib/shared/src/api/` | onyx-api |
+| `tools/ods/internal/openapi/`, `tools/ods/internal/docs/openapi.go`, `backend/scripts/api_inference_sample.py`, `web/tools/openapi-types/`, `web/lib/shared/src/api/` | onyx-api |
 | `backend/onyx/mcp_server/`, `backend/onyx/mcp_server_main.py`, `backend/onyx/oauth_provider/auth.py`, `extensions/agent-plugin/` | mcp-server |
 | `deployment/tests/test_oauth_proxy.py`, `deployment/tests/test_next_oauth_discovery.py`, `backend/tests/unit/onyx/oauth_provider/test_native_client_cleanup.py`, `backend/tests/unit/onyx/oauth_provider/test_codex_response_reader.py` | mcp-server |
 | `.github/workflows/mcp-compatibility.yml`, `.github/scripts/check-mcp-compatibility.py`, `deployment/tests/test_mcp_compatibility_probe.py` | mcp-server |
@@ -246,7 +246,7 @@ covers new files that match it.
 | Path | Component(s) |
 |---|---|
 | `backend/onyx/db/action_approval.py` | sandbox-egress-proxy |
-| `web/src/sections/actions/PolicyEditor.tsx` | sandbox-egress-proxy |
+| `web/src/sections/actions/PolicyToggle.tsx` | sandbox-egress-proxy |
 | `web/src/sections/approvals/`, `web/src/lib/approvals/` | chat-frontend |
 | `backend/onyx/server/features/scheduled_tasks/`, `backend/onyx/scheduled_tasks/`, `backend/onyx/db/scheduled_task.py`, `backend/onyx/background/celery/tasks/scheduled_tasks/`, `backend/onyx/background/celery/apps/scheduled_tasks.py` | craft-scheduled-tasks |
 | `backend/onyx/tools/tool_implementations/scheduled_tasks/`, `backend/onyx/prompts/scheduled_task_tools.py` | craft-scheduled-tasks, tools-framework |
@@ -270,7 +270,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/src/app/app/`, `web/src/views/AppPage.tsx` | chat-frontend |
+| `web/src/app/app/`, `web/src/views/AppPage.tsx`, `web/src/views/SharedAppPage.tsx`, `web/src/views/SharedAppPage.test.tsx`, `web/src/views/SharedAppPageLoader.tsx`, `web/src/views/SharedAppPageLoader.test.tsx` | chat-frontend |
 | `web/src/app/api/[...path]/route.ts` | chat-frontend |
 | `web/next.config.js` | chat-frontend, plugins |
 | `web/src/hooks/useChatController.ts`, `web/src/hooks/useChatSessionController.ts`, `web/src/hooks/useFeedbackController.ts`, `web/src/hooks/useMultiModelChat.ts`, `web/src/hooks/useChatSessions.ts`, `web/src/hooks/useQueuedMessageNavigation.ts`, `web/src/hooks/useContentEditable.ts` | chat-frontend |
@@ -279,7 +279,7 @@ covers new files that match it.
 | `web/src/lib/timeline/` | chat-frontend |
 | `web/src/lib/outputPanel/`, `web/src/sections/output-panel/` | chat-frontend |
 | `web/src/lib/rehypeStreamingCursor.ts` | chat-frontend |
-| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/` | chat-frontend |
+| `web/src/lib/answerText/`, `web/src/lib/codeHighlight/`, `web/src/lib/widgets/` | chat-frontend |
 | `web/src/lib/app/hooks.ts` | chat-frontend, whitelabelling-and-theme |
 | `web/src/providers/IncognitoProvider.tsx` | chat-frontend, chat-persistence |
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
@@ -287,14 +287,15 @@ covers new files that match it.
 | `web/src/app/app/components/files/`, `web/src/sections/modals/UserFilesModal.tsx`, `web/src/sections/cards/FileCard.tsx` | file-store-and-user-files |
 | `web/src/sections/modals/PreviewModal/`, `web/src/sections/file-preview/`, `web/src/lib/filePreview/` | chat-frontend |
 | `web/src/sections/Suggestions.tsx` | chat-frontend |
-| `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts` | chat-frontend |
+| `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts`, `web/src/lib/richInputMarks.ts` | chat-frontend |
 | `web/src/app/app/agents/` | chat-frontend, agents-personas |
 | `web/src/app/app/customize/`, `web/src/sections/customize/`, `web/src/lib/customize/` | plugins, skills, chat-frontend |
 | `web/src/app/app/settings/usage/` | observability |
 | `web/src/views/settings/`, `web/src/app/app/settings/account/`, `web/src/app/app/settings/appearance/`, `web/src/app/app/settings/chat-preferences/`, `web/src/app/app/settings/layout.tsx`, `web/src/sections/settings/SettingsSidebarContent.tsx`, `web/src/providers/WideChatProvider.tsx`, `web/src/providers/AppearancePreferencesProvider.tsx`, `web/src/lib/appearance/` | chat-preferences |
 | `web/src/views/settings/ThirdPartyAccessSettings.tsx`, `web/src/views/settings/PATModal.tsx`, `web/src/app/app/settings/third-party-access/` | auth-and-identity, federated-search |
 | `web/src/views/settings/LLMGatewaySection.tsx` | llm-gateway |
-| `web/src/hooks/useUserPersonalization.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/sections/settings/MemoryFileLines.tsx`, `web/src/sections/settings/MemoryFileTree.tsx`, `web/src/sections/settings/MemoryEditInput.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
+| `web/src/hooks/useUserPersonalization.ts`, `web/src/sections/settings/Memories.tsx`, `web/src/sections/settings/MemoryFileLines.tsx`, `web/src/sections/settings/MemoryEditInput.tsx`, `web/src/refresh-components/modals/MemoriesModal.tsx` | chat-preferences |
+| `web/lib/opal/src/components/file-tree/` | chat-preferences, skills |
 | `web/src/lib/settings/`, `web/src/providers/SettingsProvider.tsx` | chat-preferences, whitelabelling-and-theme |
 | `web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`, `web/src/hooks/useVoicePlayback.ts`, `web/src/hooks/useVoiceStatus.ts`, `web/src/lib/streamingTTS.ts`, `web/src/sections/input/MicrophoneButton.tsx`, `web/src/components/voice/` | voice |
 | `web/src/lib/projects/` | projects |
@@ -313,7 +314,7 @@ covers new files that match it.
 
 | Path | Component(s) |
 |---|---|
-| `web/tools/prepare-pdf-assets.cjs` | chat-frontend |
+| `web/tools/prepare-public-assets.cjs` | chat-frontend |
 | `web/src/lib/docx/` | chat-frontend |
 | `web/src/lib/csv.ts` | chat-frontend |
 | `web/src/app/app/automations/`, `web/src/sections/scheduledTasks/`, `web/src/lib/scheduledTasks/`, `web/src/lib/timeline/chat/renderers/scheduledTasks/` | craft-scheduled-tasks |

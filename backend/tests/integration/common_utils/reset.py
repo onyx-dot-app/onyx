@@ -43,6 +43,9 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.redis.redis_pool import get_raw_redis_client
 from onyx.setup import setup_postgres
 from onyx.utils.logger import setup_logger
+from tests.integration.common_utils.document_index import (
+    mark_cc_pair_ids_backfill_complete,
+)
 from tests.integration.common_utils.timeout import run_with_timeout_multiproc
 
 logger = setup_logger()
@@ -555,6 +558,12 @@ def reset_all() -> None:
         reset_cache()
         logger.info("Resetting FileStore...")
         reset_file_store()
+        # Postgres has no cc-pairs now, so the beat task would find nothing to
+        # backfill. Marking it complete here makes search enforce cc-pair
+        # access from the first test, not from the next beat run. Lite has no
+        # document index to backfill and no Redis for the backfill lock.
+        if not DISABLE_VECTOR_DB:
+            mark_cc_pair_ids_backfill_complete()
 
 
 def reset_all_multitenant() -> None:

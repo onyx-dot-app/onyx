@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { ConfirmationModalLayout, Content, Section } from "@opal/layouts";
-import { SvgAlertTriangle, SvgShare, SvgXCircle } from "@opal/icons";
+import { SvgAlertTriangle, SvgShare, SvgTrash } from "@opal/icons";
 import {
   usePluginBulkSelection,
   type PluginNoun,
@@ -14,6 +14,7 @@ import {
 import type { CustomSkill } from "@/lib/skills/types";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import BulkSkillSharingModal from "@/sections/modals/skills/BulkSkillSharingModal";
+import PagedList from "@/sections/customize/PagedList";
 
 interface PluginBulkActionsOptions {
   items: readonly CustomSkill[];
@@ -86,8 +87,8 @@ export function usePluginBulkActions({
           items: [
             {
               kind: "action",
-              id: "uninstall",
-              icon: SvgXCircle,
+              id: "delete",
+              icon: SvgTrash,
               title: bulkCopy("delete"),
               danger: true,
               disabled: selectedItems.some((item) => !item.can_delete),
@@ -154,28 +155,26 @@ export function usePluginBulkActions({
             </Button>
           }
         >
-          <Section
-            role="list"
-            height="auto"
-            alignItems="stretch"
-            gap={2}
-            className="max-h-60 overflow-y-auto"
-          >
-            {deleteTargets.map((item) => (
-              <Section
-                key={item.id}
-                role="listitem"
-                height="auto"
-                alignItems="stretch"
-              >
-                <Content
-                  font="main-ui-body"
-                  icon={skillIcon(item)}
-                  title={item.name}
-                />
+          <PagedList items={deleteTargets}>
+            {(shown) => (
+              <Section role="list" height="auto" alignItems="stretch" gap={2}>
+                {shown.map((item) => (
+                  <Section
+                    key={item.id}
+                    role="listitem"
+                    height="auto"
+                    alignItems="stretch"
+                  >
+                    <Content
+                      font="main-ui-body"
+                      icon={skillIcon(item)}
+                      title={item.name}
+                    />
+                  </Section>
+                ))}
               </Section>
-            ))}
-          </Section>
+            )}
+          </PagedList>
         </ConfirmationModalLayout>
       </deleteModal.Provider>
     </>

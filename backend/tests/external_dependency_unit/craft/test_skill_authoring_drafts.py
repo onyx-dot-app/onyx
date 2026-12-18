@@ -39,6 +39,10 @@ from tests.external_dependency_unit.craft.db_helpers import (
     make_chat_custom_skill,
     make_user,
 )
+from tests.external_dependency_unit.permission_grants import (
+    delete_grant_group,
+    grant_only,
+)
 
 
 @pytest.fixture(scope="module")
@@ -292,18 +296,23 @@ def test_a_chat_save_of_a_new_skill_needs_create_plugins(
     enable_ee: None,  # noqa: ARG001 -- CE gives each user create:plugins
     author: User,
 ) -> None:
-    author.effective_permissions = [Permission.BASIC_ACCESS.value]
+    group = grant_only(db_session, author, [Permission.BASIC_ACCESS])
     db_session.commit()
     name = f"draft-{uuid4().hex[:8]}"
     added = "".join(f"+{line}\n" for line in _skill_md(name, "Body.").splitlines())
     patch = f"*** Begin Patch\n*** Add File: {name}/SKILL.md\n{added}*** End Patch"
-    with pytest.raises(ToolCallException, match="permission to add plugins"):
-        SkillApplyPatchTool(author.id, ToolFamily.OPENAI)._run(
-            ToolInvocation(
-                call_id="call",
-                arguments={"input": patch},
-                cancellation=MagicMock(),
-                update=MagicMock(),
-            ),
-            ToolContext(),
-        )
+    try:
+        with pytest.raises(ToolCallException, match="permission to add plugins"):
+            SkillApplyPatchTool(author.id, ToolFamily.OPENAI)._run(
+                ToolInvocation(
+                    call_id="call",
+                    arguments={"input": patch},
+                    cancellation=MagicMock(),
+                    update=MagicMock(),
+                ),
+                ToolContext(),
+            )
+    finally:
+        db_session.rollback()
+        delete_grant_group(db_session, group.id)
+        db_session.commit()

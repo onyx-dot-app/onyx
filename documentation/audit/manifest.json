@@ -3008,10 +3008,6 @@
         {
           "src": "/assets/admins/plugins/integration_actions_tab.webp",
           "kind": "onyx-ui"
-        },
-        {
-          "src": "/assets/admins/plugins/integration_configuration_tab.webp",
-          "kind": "onyx-ui"
         }
       ]
     },

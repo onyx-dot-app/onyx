@@ -41,6 +41,7 @@ from onyx.chat.models import (
     SessionAncestor,
     read_message_rendering,
 )
+from onyx.chat.response import restore_response_sources
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc
 from onyx.db.chat import (
@@ -528,7 +529,17 @@ def _load_history(
             )
         elif question.message_type != MessageType.AGENT_RESULTS:
             raise ValueError("Response question is not a user or results message")
-        messages.extend(messages_from_steps(read_response_steps(response)))
+        response_messages = messages_from_steps(read_response_steps(response))
+        restore_response_sources(
+            response_messages,
+            {},
+            {
+                item.id: read_message_rendering(item.rendering)
+                for item in response.response_items
+                if item.rendering is not None
+            },
+        )
+        messages.extend(response_messages)
     restored = SavedAgentContext(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,

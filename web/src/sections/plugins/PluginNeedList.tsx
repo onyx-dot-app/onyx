@@ -1,20 +1,27 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Table, Text, type TableColumn } from "@opal/components";
+import { Button, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
-import { isPluginPagePath, newIntegrationHref } from "@/lib/customize/paths";
+import {
+  integrationHref,
+  isPluginPagePath,
+  newIntegrationHref,
+} from "@/lib/customize/paths";
+import { usePanel } from "@/lib/customize/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { integrationDetailHref } from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
-import { AdminNameCell } from "@/sections/customize/AdminTable";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import {
@@ -26,6 +33,11 @@ interface Row {
   need: PluginNeedView;
   integration: MemberIntegration | undefined;
   access: ReturnType<typeof liveNeedAccess>;
+  /** The integration's page in the panel, when the viewer can open it. */
+  href:
+    | ReturnType<typeof integrationDetailHref>
+    | ReturnType<typeof integrationHref>
+    | null;
 }
 
 interface NeedControlProps {
@@ -102,7 +114,13 @@ function NeedControl({
 interface PluginNeedListProps {
   needs: readonly PluginNeedView[];
   interactive: boolean;
+  /** A click on a row opens its integration. The plugin page's Integrations
+   * tab sets it; elsewhere, only the control in each row acts. */
+  openRows?: boolean;
   onChanged?: () => void;
+  /** Inside a preview, a dialog or another tab: the footer shows only when
+   * the rows need a second page. */
+  embedded?: boolean;
 }
 
 /** The integrations that a plugin needs, one row for each, with the member
@@ -112,12 +130,19 @@ interface PluginNeedListProps {
 export default function PluginNeedList({
   needs,
   interactive,
+  openRows = false,
   onChanged,
+  embedded = false,
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
   const columnsCopy = useTranslations("admin.integrations.columns");
+  const integrationsCopy = useTranslations("admin.integrations");
   const stateCopy = useIntegrationStateCopy();
-  const integrations = useMemberIntegrations();
+  const integrations = useMemberIntegrations(true, {
+    includeExamples: needs.some((need) => isFixtureId(need.integration_id)),
+  });
+  const panel = usePanel();
+  const navigation = useNavigation();
   const rows = useMemo((): Row[] => {
     const byId = new Map(
       (integrations.data ?? []).map((integration) => [
@@ -130,9 +155,24 @@ export default function PluginNeedList({
         need.integration_id === null
           ? undefined
           : byId.get(need.integration_id);
-      return { need, integration, access: liveNeedAccess(need, integration) };
+      // Admin opens each integration that the viewer can set up, as Set up
+      // does; Customize opens each integration in the member list.
+      const href =
+        panel === "admin"
+          ? need.integration_id !== null && need.can_set_up
+            ? integrationDetailHref(need.integration_id)
+            : null
+          : integration
+            ? integrationHref(integration.id)
+            : null;
+      return {
+        need,
+        integration,
+        access: liveNeedAccess(need, integration),
+        href,
+      };
     });
-  }, [needs, integrations.data]);
+  }, [needs, integrations.data, panel]);
 
   // The table remounts its cells when the columns change, so they are kept
   // between renders.
@@ -178,6 +218,7 @@ export default function PluginNeedList({
             font="main-ui-body"
             color={stateCopy.memberColor(access.state)}
             maxLines={1}
+            overflowTooltip
           >
             {stateCopy.memberLabel(access.state)}
           </Text>
@@ -203,13 +244,15 @@ export default function PluginNeedList({
   );
 
   return (
-    <Table
+    <AdminTable
       label={t("label")}
-      appearance="list"
-      pageSize={false}
       items={rows}
       columns={columns}
       getRowId={(row) => needKey(row.need)}
+      onRowClick={(row) => row.href && navigation.go(row.href)}
+      canClickRow={(row) => interactive && openRows && row.href !== null}
+      getRowLabel={(row) => integrationsCopy("open", { name: row.need.name })}
+      {...(embedded && { footer: false })}
     />
   );
 }

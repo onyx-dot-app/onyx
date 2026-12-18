@@ -475,6 +475,27 @@ describe("MultiModelSelector", () => {
     Reflect.deleteProperty(document.documentElement, "clientHeight");
   });
 
+  test("a disabled row shows its models, and its buttons open nothing", async () => {
+    const user = setupUser();
+    const callbacks = makeCallbacks();
+    render(
+      <MultiModelSelector
+        disabled
+        selectedModels={[selected("Model A"), selected("Model B")]}
+        {...callbacks}
+      />
+    );
+
+    const add = screen.getByRole("button", { name: ADD_LABEL });
+    const pill = screen.getByRole("button", { name: /Model A/ });
+    expect(add).toBeDisabled();
+    expect(pill).toBeDisabled();
+    await user.click(add);
+    await user.click(pill);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expectNoCallbacks(callbacks);
+  });
+
   describe("anchoring", () => {
     test("+ opens the add list on + and the rect stays when + moves", async () => {
       const user = setupUser();

@@ -34,7 +34,6 @@ from onyx.integrations.connections import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_product_of,
-    confirms_actions,
     load_mcp_server_config,
 )
 from onyx.integrations.kinds.base import IntegrationKindHandler
@@ -64,6 +63,7 @@ from onyx.server.features.mcp.client import (
     discover_mcp_tools,
     has_auth_rejection_response,
     has_unauthorized_response,
+    is_server_refusal,
 )
 from onyx.server.features.mcp.models import MCPToolListing, OnyxChatMeta
 from onyx.server.features.mcp.oauth import (
@@ -79,10 +79,8 @@ logger = setup_logger()
 
 
 def mcp_tool_action_spec(
-    tool: MCPLibTool, key: str, mcp_server_id: int | None, confirms: bool
+    tool: MCPLibTool, key: str, mcp_server_id: int | None
 ) -> IntegrationActionSpec:
-    """``confirms``: the server asks the user to confirm its actions itself
-    (``integration_catalog.confirms_actions``)."""
     annotations = tool.annotations
     read_only = annotations.read_only_hint if annotations is not None else None
     return IntegrationActionSpec(
@@ -94,8 +92,7 @@ def mcp_tool_action_spec(
         or tool.name,
         description=tool.description,
         read_only=read_only,
-        default_policy=default_action_policy(read_only, confirms),
-        confirms_actions=confirms,
+        default_policy=default_action_policy(read_only),
         input_schema=tool.input_schema,
         output_schema=tool.output_schema,
     )
@@ -107,6 +104,7 @@ def fetch_mcp_actions(
     db_session: Session,
     *,
     reject_credentials: bool = True,
+    renew_token: bool = True,
 ) -> McpServerActions:
     """Ask each MCP server of the integration that is on for its tools, in
     parallel, with the credential of ``acting_user``: the organization
@@ -116,9 +114,15 @@ def fetch_mcp_actions(
     that fails is left out of the result and does not stop the others. Raises
     a 400 when every server fails for its credential. Without
     ``reject_credentials``, a refusal does not mark the credential rejected:
-    the listing lacks the headers that a chat request can add."""
+    the listing lacks the headers that a chat request can add. Without
+    ``renew_token``, a server that refuses the OAuth access token refuses
+    the listing: the token is not renewed and sent again."""
     return prepare_mcp_actions_fetch(
-        integration, acting_user, db_session, reject_credentials=reject_credentials
+        integration,
+        acting_user,
+        db_session,
+        reject_credentials=reject_credentials,
+        renew_token=renew_token,
     )()
 
 
@@ -128,6 +132,7 @@ def prepare_mcp_actions_fetch(
     db_session: Session,
     *,
     reject_credentials: bool = True,
+    renew_token: bool = True,
 ) -> Callable[[], McpServerActions]:
     """``fetch_mcp_actions`` in two steps: this call reads the database, and
     the call that it returns asks the servers and does not use
@@ -144,9 +149,11 @@ def prepare_mcp_actions_fetch(
             f"Connect {integration.name} first to load its actions.",
         )
     credentials = None if isinstance(resolved, ConnectionProblem) else resolved
+    # Without the OAuth provider, the listing sends the access token in the
+    # headers, as for SSE, and nothing renews it.
     oauth_server = (
         mcp_oauth_server(integration, credentials, config, db_session)
-        if credentials is not None
+        if credentials is not None and renew_token
         else None
     )
     headers = (
@@ -231,7 +238,18 @@ def prepare_mcp_actions_fetch(
                 )
         errors = [result for result in results if isinstance(result, Exception)]
         if endpoints and len(errors) == len(endpoints):
-            error = errors[0]
+            # Only a refusal by every server is a refusal of the integration.
+            error = next(
+                (
+                    failure
+                    for failure in errors
+                    if not is_server_refusal(failure)
+                    and not isinstance(
+                        failure, (MCPInsufficientScope, MCPReauthenticationRequired)
+                    )
+                ),
+                errors[0],
+            )
             if credentials is None:
                 raise OnyxError(
                     OnyxErrorCode.INVALID_INPUT,
@@ -323,13 +341,12 @@ def mcp_action_specs(
     """One spec for each tool name of one server; the first tool of a name
     wins."""
     specs: dict[str, IntegrationActionSpec] = {}
-    confirms = confirms_actions(endpoint.url)
     for tool in tools:
         if not tool.name or tool.name in specs:
             continue
         try:
             specs[tool.name] = mcp_tool_action_spec(
-                tool, tool.name, endpoint.mcp_server_id, confirms
+                tool, tool.name, endpoint.mcp_server_id
             )
         except ValueError as e:
             raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e

@@ -348,7 +348,7 @@ MOBILE_SSO_CODE_TTL_SECONDS = int(os.environ.get("MOBILE_SSO_CODE_TTL_SECONDS") 
 if MOBILE_SSO_CODE_TTL_SECONDS < 1:
     raise ValueError("MOBILE_SSO_CODE_TTL_SECONDS must be >= 1")
 # Sign in with a link sent by email, next to the password form and SSO. Off by
-# default. Needs a working email sender (SMTP or SendGrid).
+# default. Needs a working email sender (SMTP, SendGrid or SES).
 MAGIC_LINK_ENABLED = os.environ.get("MAGIC_LINK_ENABLED", "").lower() == "true"
 # The emailed link carries a random token; the shared cache holds the token's
 # hash for this long. Long enough to open the inbox on another device, short
@@ -414,6 +414,30 @@ AUTH_COOKIE_EXPIRE_TIME_SECONDS = int(
 REQUIRE_EMAIL_VERIFICATION = (
     os.environ.get("REQUIRE_EMAIL_VERIFICATION", "").lower() == "true"
 )
+
+
+def _load_password_auth_enabled() -> bool | None:
+    # Multi-tenant has no password lockdown, so the pin is single-tenant only.
+    if MULTI_TENANT:
+        return None
+    raw = (os.environ.get("PASSWORD_AUTH_ENABLED") or "").strip().lower()
+    if not raw:
+        return None
+    if raw in ("true", "1", "yes"):
+        return True
+    if raw in ("false", "0", "no"):
+        return False
+    # Fail closed: a typo in a deploy-time lockdown must not reopen password auth.
+    logger.error(
+        "PASSWORD_AUTH_ENABLED=%r is not true or false; turning password login off",
+        raw,
+    )
+    return False
+
+
+# Single-tenant deploy-time pin for password login and password signup. Set, it
+# wins over the Admin > Security setting. Unset (or multi-tenant), admins control it there.
+PASSWORD_AUTH_ENABLED = _load_password_auth_enabled()
 SMTP_SERVER = os.environ.get("SMTP_SERVER") or ""
 SMTP_PORT = int(os.environ.get("SMTP_PORT") or "587")
 SMTP_USER = os.environ.get("SMTP_USER") or ""
@@ -431,7 +455,30 @@ EMAIL_ARCHIVE_BCC_ADDRESSES = tuple(
 )
 
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY") or ""
-EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(SENDGRID_API_KEY)
+
+# "ses" sends through Amazon SES with the default AWS credential chain (IAM
+# role, IRSA), so no mail secret is stored. Unset keeps the older selection:
+# SendGrid when its key is set, otherwise SMTP.
+EMAIL_PROVIDER_SES = "ses"
+_EMAIL_PROVIDER_RAW = (os.environ.get("EMAIL_PROVIDER") or "").strip().lower()
+EMAIL_PROVIDER: str | None = _EMAIL_PROVIDER_RAW or None
+if EMAIL_PROVIDER is not None and EMAIL_PROVIDER != EMAIL_PROVIDER_SES:
+    logger.warning(
+        "EMAIL_PROVIDER=%r is not supported; using SendGrid or SMTP settings",
+        _EMAIL_PROVIDER_RAW,
+    )
+    EMAIL_PROVIDER = None
+# botocore reads AWS_DEFAULT_REGION but not AWS_REGION, so read it here. Unset
+# lets botocore use AWS_DEFAULT_REGION or the profile region.
+SES_REGION = os.environ.get("SES_REGION") or os.environ.get("AWS_REGION") or None
+SES_CONFIGURATION_SET = os.environ.get("SES_CONFIGURATION_SET") or None
+
+if EMAIL_PROVIDER == EMAIL_PROVIDER_SES:
+    EMAIL_CONFIGURED = bool(EMAIL_FROM)
+else:
+    EMAIL_CONFIGURED = (bool(SMTP_SERVER) and bool(EMAIL_FROM)) or bool(
+        SENDGRID_API_KEY
+    )
 
 # If set, Onyx will listen to the `expires_at` returned by the identity
 # provider (e.g. Okta, Google, etc.) and force the user to re-authenticate
@@ -449,6 +496,9 @@ DOCUMENT_INDEX_NAME = "danswer_index"
 
 OPENSEARCH_HOST = os.environ.get("OPENSEARCH_HOST") or "localhost"
 OPENSEARCH_REST_API_PORT = int(os.environ.get("OPENSEARCH_REST_API_PORT") or 9200)
+# Starts the name of each index and search pipeline that Onyx uses, so that
+# several deployments can keep separate data in one cluster.
+OPENSEARCH_INDEX_PREFIX = os.environ.get("OPENSEARCH_INDEX_PREFIX", "")
 # TODO(andrei): 60 seconds is too much, we're just setting a high default
 # timeout for now to examine why queries are slow.
 # NOTE: This timeout applies to all requests the client makes, including bulk
@@ -2031,6 +2081,26 @@ MAX_EMBEDDING_RATE_LIMIT_PERIOD_SECONDS = 24 * 60 * 60
 
 TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 
+# Playground only: new workspaces per UTC day. A value that is not an integer
+# counts as 0. The API server refuses to start on the playground without a
+# positive value.
+PLAYGROUND_DAILY_SIGNUP_CAP = _int_env("PLAYGROUND_DAILY_SIGNUP_CAP", 0) or 0
+
+# The length of one day in lifecycle email ranges. A test of a shortened
+# trial sets it to an hour. A value that is not a positive integer gives one
+# day.
+_lifecycle_email_day_seconds = _int_env("LIFECYCLE_EMAIL_DAY_SECONDS", 24 * 60 * 60)
+LIFECYCLE_EMAIL_DAY_SECONDS = (
+    _lifecycle_email_day_seconds
+    if _lifecycle_email_day_seconds is not None and _lifecycle_email_day_seconds > 0
+    else 24 * 60 * 60
+)
+
+# Playground only: false stops every playground email.
+PLAYGROUND_EMAILS_ENABLED = (
+    os.environ.get("PLAYGROUND_EMAILS_ENABLED", "true").lower() == "true"
+)
+
 # Master switch for the tenant work-gating feature. Controls the `enabled`
 # axis only — flipping this True puts the feature in shadow mode (compute
 # the gate, log skip counts, but do not actually skip). The `enforce` axis
@@ -2038,14 +2108,6 @@ TARGET_AVAILABLE_TENANTS = int(os.environ.get("TARGET_AVAILABLE_TENANTS", "5"))
 # cannot cause real tenants to be skipped. Default off.
 ENABLE_TENANT_WORK_GATING = (
     os.environ.get("ENABLE_TENANT_WORK_GATING", "").lower() == "true"
-)
-
-# Master switch for query-time cc-pair access filtering. Controls the `enabled`
-# axis only: True puts the filter in shadow mode (search keeps the old ACL
-# filter and logs where the cc-pair filter disagrees). The `enforce` axis is
-# cache-only (Redis, or the Postgres cache) with a hard-coded default of False.
-ENABLE_CC_PAIR_ACCESS_FILTER = (
-    os.environ.get("ENABLE_CC_PAIR_ACCESS_FILTER", "").lower() == "true"
 )
 
 # Turns on behavior that needs the connector checks UI (today: the first index

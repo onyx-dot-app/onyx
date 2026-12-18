@@ -1,7 +1,7 @@
 # Cross-cutting checklist
 
 Rules that every new route, middleware, outbound HTTP call, table, task, paid
-feature, LLM call or search path must keep. A break in one of them usually
+feature, LLM call, tool or search path must keep. A break in one of them usually
 fails with no error. Each item names the code and links to the component that
 owns the detail. Read that component before you rely on the short form here.
 The order of recipes for a task is in the Common tasks table of
@@ -150,6 +150,16 @@ A call that no user starts (indexing, a background task):
   alone** ([[indexing-pipeline#llm-enrichment-step]], [[indexing-pipeline]]
   Known issues). The steps are in the Common tasks row "An LLM step at index
   time".
+
+## A new tool
+
+- **Make it an IMMEDIATE or DEFERRED code mode function.** Only the code mode
+  operations and tools that suspend the turn, control child agents, or render
+  their arguments as the model writes them are DIRECT. The DIRECT tools and the IMMEDIATE set stay the same for a whole
+  chat, or the prompt cache is lost. The rule is in `backend/AGENTS.md`
+  "Tool exposure and the prompt cache";
+  `backend/tests/unit/onyx/tools/test_tool_classes.py` fails for a DIRECT tool
+  with no reason ([[tools-framework]], [[code-execution]]).
 
 ## A new search path
 

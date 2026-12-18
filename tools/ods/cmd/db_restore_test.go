@@ -29,10 +29,10 @@ func TestRunDBRestore_picksTheToolFromTheExtension(t *testing.T) {
 		clean       bool
 		wantRestore []string
 	}{
-		{"custom dump", "backup.dump", false, []string{"pg_restore", "-U", "alice", "-d", "onyx", "/tmp/onyx_restore_tmp"}},
-		{"custom dump with clean", "backup.DUMP", true, []string{"pg_restore", "-U", "alice", "-d", "onyx", "--clean", "--if-exists", "/tmp/onyx_restore_tmp"}},
+		{"custom dump", "backup.dump", false, []string{"pg_restore", "-U", "alice", "-d", "onyx", "/tmp/onyx_restore_onyx"}},
+		{"custom dump with clean", "backup.DUMP", true, []string{"pg_restore", "-U", "alice", "-d", "onyx", "--clean", "--if-exists", "/tmp/onyx_restore_onyx"}},
 		// --clean only applies to pg_restore.
-		{"plain SQL", "backup.sql", true, []string{"psql", "-U", "alice", "-d", "onyx", "-v", "ON_ERROR_STOP=1", "-f", "/tmp/onyx_restore_tmp"}},
+		{"plain SQL", "backup.sql", true, []string{"psql", "-U", "alice", "-d", "onyx", "-v", "ON_ERROR_STOP=1", "-f", "/tmp/onyx_restore_onyx"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -49,9 +49,9 @@ func TestRunDBRestore_picksTheToolFromTheExtension(t *testing.T) {
 			}
 
 			dbAssertCalls(t, dbDockerExecs(calls()), [][]string{
-				{"cp", input, container + ":/tmp/onyx_restore_tmp"},
+				{"cp", input, container + ":/tmp/onyx_restore_onyx"},
 				append([]string{"exec", "-i", "-e", "PGPASSWORD=s3cret", container}, c.wantRestore...),
-				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_restore_tmp"},
+				{"exec", "-i", container, "rm", "-f", "/tmp/onyx_restore_onyx"},
 			})
 		})
 	}

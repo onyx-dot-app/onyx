@@ -8,6 +8,7 @@ import {
   stripPartialCitations,
 } from "@/lib/answerText/utils";
 import { ANSWER_REMARK_PLUGINS } from "@/lib/answerText/remarkPlugins";
+import { readMermaidFenceState } from "@/lib/answerText/remarkMermaidFences";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
 import { getMultiModelChildren } from "@/lib/timeline/chat/message/multiModel";
 import { messageRowId } from "@/lib/chat/rowIds";
@@ -134,19 +135,22 @@ function isLinkWithoutText(node: MarkdownAstNode): boolean {
 export function answerFindSegments(
   content: string,
   {
-    includeMath = false,
+    includeRenderedSource = false,
     joinInline = false,
   }: {
-    /** Keep math source as text (find skips it). */
-    includeMath?: boolean;
+    /** Keep the source of math and diagrams as text (find skips them). */
+    includeRenderedSource?: boolean;
     /** A skipped inline node (a citation) does not split the run, and a
      * space before it goes when punctuation follows: "Done [1]." reads
      * "Done.". */
     joinInline?: boolean;
   } = {}
 ): string[] {
+  const markdown = prepareAnswerMarkdown(stripPartialCitations(content));
+  // `remarkMermaidFences` reads the source.
   const tree: MarkdownAstNode = answerParser.runSync(
-    answerParser.parse(prepareAnswerMarkdown(stripPartialCitations(content)))
+    answerParser.parse(markdown),
+    markdown
   );
   const segments: string[] = [];
   let text = "";
@@ -156,12 +160,12 @@ export function answerFindSegments(
     text = "";
   };
   const visit = (node: MarkdownAstNode) => {
-    if (includeMath && node.type === "inlineMath") {
+    if (includeRenderedSource && node.type === "inlineMath") {
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       return;
     }
     // Block math is its own run, so two formulas never merge.
-    if (includeMath && node.type === "math") {
+    if (includeRenderedSource && node.type === "math") {
       flush();
       text += (node.value ?? "").replace(/\r?\n/g, " ");
       flush();
@@ -183,6 +187,12 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
+      // A closed Mermaid fence shows as a diagram, which find skips like math.
+      if (
+        !includeRenderedSource &&
+        readMermaidFenceState(node.data?.hProperties?.dataMermaid) === "closed"
+      )
+        return;
       // A code block shows one row per line.
       for (const line of (node.value ?? "").split(/\r\n?|\n/)) {
         if (line) segments.push(line);
@@ -211,10 +221,13 @@ export function answerFindSegments(
   return segments;
 }
 
-/** An answer as one line of the text it shows, for a summary. Math keeps
- * its source, which reads better than nothing. */
+/** An answer as one line of the text it shows, for a summary. Math and
+ * diagrams keep their source, which reads better than nothing. */
 export function answerPlainText(content: string): string {
-  return answerFindSegments(content, { includeMath: true, joinInline: true })
+  return answerFindSegments(content, {
+    includeRenderedSource: true,
+    joinInline: true,
+  })
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
@@ -229,7 +242,7 @@ interface MessagePart {
 }
 
 /** The user's text as the bubble shows it: each mention is its own chip,
- * which shows the bare name. */
+ * which shows the bare name, and Markdown delimiters do not show. */
 function userSegments(
   text: string,
   mentions: readonly ComposedMention[] | undefined
@@ -237,9 +250,20 @@ function userSegments(
   return userMessageParts(text, mentions).flatMap((part) => {
     if (part.kind === "code")
       return part.text.split(/\r\n?|\n/).filter(Boolean);
-    return part.inline.map((run) =>
-      typeof run === "string" ? run.replace(/\r\n?|\n/g, " ") : run.name
-    );
+    // The bubble shows the runs between two chips as one text.
+    const segments: string[] = [];
+    let prose = "";
+    for (const run of part.inline) {
+      if ("marks" in run) {
+        prose += run.text;
+        continue;
+      }
+      if (prose) segments.push(prose.replace(/\r\n?|\n/g, " "));
+      prose = "";
+      segments.push(run.name);
+    }
+    if (prose) segments.push(prose.replace(/\r\n?|\n/g, " "));
+    return segments;
   });
 }
 

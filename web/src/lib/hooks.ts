@@ -1,5 +1,6 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import {
   DocumentBoostStatus,
   Tag,
@@ -29,7 +30,6 @@ import { ChatSession } from "@/app/app/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { MinimalAgent } from "@/lib/agents/types";
 import {
-  DefaultModel,
   LLMProviderDescriptor,
   ModelPaging,
   ReasoningEffortOverride,

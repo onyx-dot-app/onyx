@@ -3,9 +3,11 @@
  */
 
 import type {
-  BaseFilters,
   SearchFlowClassificationRequest,
   SearchFlowClassificationResponse,
+} from "@onyx-ai/shared/api";
+import type {
+  BaseFilters,
   SearchFullResponse,
   SearchHistoryResponse,
   SendSearchQueryRequest,

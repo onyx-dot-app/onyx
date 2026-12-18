@@ -54,9 +54,6 @@
       "description": "Open Onyx Side Panel"
     }
   },
-  "side_panel": {
-    "default_path": "ui/pages/panel.html"
-  },
   "omnibox": {
     "keyword": "onyx"
   },

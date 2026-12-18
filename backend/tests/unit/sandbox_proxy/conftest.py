@@ -31,6 +31,7 @@ from mitmproxy.tools.dump import DumpMaster
 from onyx.cache.interface import CacheBackend
 from onyx.db.enums import ActionPolicy, IntegrationKind
 from onyx.integrations.models import UsableIntegrationIds
+from onyx.sandbox_proxy import destination_policy
 from onyx.sandbox_proxy.credential_injection import CredentialResolver
 from onyx.sandbox_proxy.matching import (
     AllMatchedActions,
@@ -387,3 +388,11 @@ def bind_same_port(first: str, second: str) -> tuple[socket.socket, socket.socke
     finally:
         for sock in rejected:
             sock.close()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_onyx_addresses(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each test resolves the Onyx hosts with its own DNS stub."""
+    monkeypatch.setattr(
+        destination_policy, "onyx_addresses", destination_policy.OnyxAddresses()
+    )

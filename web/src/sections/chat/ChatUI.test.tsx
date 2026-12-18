@@ -1,6 +1,13 @@
 import { useSWRConfig, type ScopedMutator } from "swr";
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
-import ChatUI, { ChatUIProps } from "@/sections/chat/ChatUI";
+import { DevChatTools } from "@/sections/dev/DevChatTools";
+import { ChatToolsSlot } from "@/sections/dev/DevMode";
+import ChatUI, {
+  type ChatUIProps,
+  type ChatViewSource,
+} from "@/sections/chat/ChatUI";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
@@ -10,6 +17,9 @@ import { PacketType, type Packet } from "@/app/app/services/streamingModels";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 
+let mockSpeech: Partial<
+  ReturnType<typeof import("@/providers/VoiceModeProvider").useVoiceMode>
+> = {};
 jest.mock("@/providers/VoiceModeProvider", () => ({
   useVoiceMode: () => ({
     resetTTS: jest.fn(),
@@ -20,6 +30,7 @@ jest.mock("@/providers/VoiceModeProvider", () => ({
     isAudioSyncActive: false,
     activeMessageNodeId: null,
     isAwaitingAutoPlaybackStart: false,
+    ...mockSpeech,
   }),
 }));
 
@@ -155,6 +166,7 @@ const IDLE_STATUS: ChatSessionStatus = {
   has_active_subagents: false,
   has_startable_input: false,
   latest_response_id: null,
+  latest_response_status: null,
   approvals_version: "",
 };
 
@@ -861,12 +873,24 @@ test("a sent message offers Edit only while the chat is idle", () => {
 });
 
 test.each([
-  { label: "active subagents", status: { has_active_subagents: true } },
-  { label: "queued follow-up input", status: { has_startable_input: true } },
-  { label: "server processing", status: { is_processing: true } },
+  {
+    label: "queued follow-up input",
+    status: { has_startable_input: true },
+    showFooter: false,
+  },
+  {
+    label: "server processing",
+    status: { is_processing: true },
+    showFooter: false,
+  },
+  {
+    label: "background agents",
+    status: { has_active_subagents: true },
+    showFooter: true,
+  },
 ])(
-  "the latest answer hides its footer while $label keep the turn open",
-  async ({ status }) => {
+  "the latest answer handles session status with $label",
+  async ({ status, showFooter }) => {
     let currentStatus: ChatSessionStatus = { ...IDLE_STATUS, ...status };
     fetchMock.mockRestore();
     fetchMock = mockFetch({
@@ -928,14 +952,18 @@ test.each([
         .getByText(text)
         .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
 
-    await waitFor(() => {
-      expect(
-        within(answerOf("Latest answer")).queryByTestId("AgentMessage/footer")
-      ).toBeNull();
+    await act(async () => {
+      await mutate?.(SWR_KEYS.chatSessionStatus("session"));
     });
-    expect(
-      within(answerOf("Latest answer")).queryByTestId("AgentMessage/toolbar")
-    ).toBeNull();
+    const latest = within(answerOf("Latest answer"));
+    await waitFor(() => {
+      if (showFooter) {
+        expect(latest.getByTestId("AgentMessage/toolbar")).toBeVisible();
+        expect(latest.getByTestId("message-time")).toBeVisible();
+      } else {
+        expect(latest.queryByTestId("AgentMessage/footer")).toBeNull();
+      }
+    });
     // Completed earlier turns keep their footer.
     expect(
       within(answerOf("Earlier answer")).getByTestId("AgentMessage/toolbar")
@@ -957,40 +985,58 @@ test.each([
   }
 );
 
-test("the latest answer hides its footer while a background subagent waits on a tool request", async () => {
-  const approvalPacket: Packet = {
-    placement: { turn_index: 1, tab_index: 0 },
-    obj: {
-      type: PacketType.TOOL_APPROVAL_REQUEST,
-      approval_id: "req-1",
-      tool_call_id: "call-1",
-      tool_name: "web_search",
-      display_name: "Web Search",
-      arguments: {},
-      agent_name: "researcher",
-    },
-  };
-  const answer = savedAnswer(2, "Waiting on subagent", "Test model", false);
-  const tree = new Map<number, Message>([
-    [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
-    [
-      2,
-      {
-        ...answer,
-        timeSent: "2026-10-27T00:00:00Z",
-        packets: [approvalPacket, ...answer.packets],
+test.each([
+  { label: "root", agentName: null, showFooter: false },
+  { label: "background agent", agentName: "researcher", showFooter: true },
+])(
+  "the latest answer handles a tool request from the $label",
+  async ({ agentName, showFooter }) => {
+    const approvalPacket: Packet = {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: "req-1",
+        tool_call_id: "call-1",
+        tool_name: "web_search",
+        display_name: "Web Search",
+        arguments: {},
+        agent_name: agentName,
       },
-    ],
-  ]);
-  useChatSessionStore
-    .getState()
-    .updateSessionData("session", { messageTree: tree });
+    };
+    const answer = savedAnswer(2, "Waiting on subagent", "Test model", false);
+    const tree = new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...answer,
+          timeSent: "2026-10-27T00:00:00Z",
+          packets: [approvalPacket, ...answer.packets],
+        },
+      ],
+    ]);
+    useChatSessionStore
+      .getState()
+      .updateSessionData("session", { messageTree: tree });
 
-  render(<ChatUI {...props} />);
-  await act(async () => {});
+    fetchMock.mockRestore();
+    fetchMock = mockFetch({
+      [SWR_KEYS.chatSessionStatus("session")]: {
+        ...IDLE_STATUS,
+        has_active_subagents: agentName !== null,
+      },
+    });
+    render(<ChatUI {...props} />);
+    await act(async () => {});
 
-  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
-});
+    if (showFooter) {
+      expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
+      expect(screen.getByTestId("message-time")).toBeVisible();
+    } else {
+      expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+    }
+  }
+);
 
 test("the latest answer hides its footer while chatState is not input", async () => {
   const tree = new Map<number, Message>([
@@ -1100,4 +1146,82 @@ test("multi-model panels hide their footers while the latest turn is in progress
       expect(within(answerOf(text)).getByTestId("message-time")).toBeVisible();
     }
   });
+});
+
+test("a shared chat shows its own chat without the owner's controls", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [2, savedAnswer(2, "First version", "Test model", false)],
+    [3, savedAnswer(3, "Second version", "Test model", false)],
+  ]);
+  const source: ChatViewSource = {
+    messages: getLatestMessageChain(tree),
+    messageTree: tree,
+    chatState: "input",
+    error: null,
+    loadError: null,
+    hasOlderMessages: false,
+  };
+  // The mode hides the controls, even where the owner's actions are given
+  render(
+    <SharedChatContext.Provider value={true}>
+      <ChatUI {...props} source={source} onEditMessage={jest.fn()} />
+    </SharedChatContext.Provider>
+  );
+  await act(async () => {});
+
+  // The source's chat, not the store's open chat
+  expect(screen.queryByText("Provider declined the request")).toBeNull();
+  expect(screen.getByText("Second version")).toBeVisible();
+  const answer = screen.getByTestId("onyx-ai-message");
+  expect(within(answer).getByTestId("AgentMessage/copy-button")).toBeTruthy();
+  // The answer's own model, as a read-only label
+  expect(within(answer).getByText("Test model")).toBeVisible();
+  for (const control of [
+    "AgentMessage/regenerate",
+    "AgentMessage/like-button",
+    "AgentMessage/dislike-button",
+    "MessageSwitcher/container",
+  ]) {
+    expect(within(answer).queryByTestId(control)).toBeNull();
+  }
+  expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
+});
+
+test("replay waits for speech but accepts a stopped read-aloud with a retained node", () => {
+  const slot = document.createElement("div");
+  function chat() {
+    return (
+      <ChatToolsSlot.Provider value={slot}>
+        <DevChatTools
+          {...props}
+          example={false}
+          previewDocument={jest.fn()}
+          scrollToTurn={jest.fn()}
+        />
+      </ChatToolsSlot.Provider>
+    );
+  }
+  mockSpeech.activeMessageNodeId = 2;
+  try {
+    const view = render(chat());
+    const replay = () =>
+      within(slot).getByRole("button", { name: "Replay last answer" });
+    for (const flag of [
+      "isTTSPlaying",
+      "isManualTTSPlaying",
+      "isManualTTSLoading",
+      "isTTSLoading",
+      "isAwaitingAutoPlaybackStart",
+    ] as const) {
+      mockSpeech = { activeMessageNodeId: 2, [flag]: true };
+      view.rerender(chat());
+      expect(replay()).toBeDisabled();
+      mockSpeech = { activeMessageNodeId: 2 };
+      view.rerender(chat());
+      expect(replay()).toBeEnabled();
+    }
+  } finally {
+    mockSpeech = {};
+  }
 });

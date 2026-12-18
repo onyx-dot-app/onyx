@@ -1,3 +1,4 @@
+import type { WriteStdinStart } from "@onyx-ai/shared/api";
 import { type ComponentProps, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { CodePanel, Text } from "@opal/components";
@@ -7,7 +8,6 @@ import {
   ExecEnd,
   ExecToolPacket,
   PacketType,
-  WriteStdinStart,
 } from "@/app/app/services/streamingModels";
 import { MessageRenderer } from "@/lib/timeline/chat/message/messageComponents/types";
 import { stripAnsi } from "@/lib/sandbox/ansi";

@@ -48,6 +48,7 @@ from onyx.configs.app_configs import (
     OAUTH_CLIENT_ID,
     OAUTH_CLIENT_SECRET,
     OAUTH_ENABLED,
+    PLAYGROUND_DAILY_SIGNUP_CAP,
     POSTGRES_API_SERVER_POOL_OVERFLOW,
     POSTGRES_API_SERVER_POOL_SIZE,
     POSTGRES_API_SERVER_READ_ONLY_POOL_OVERFLOW,
@@ -65,6 +66,7 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.engine.connection_warmup import warm_up_connections
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.sso_provider import seed_saml_provider_from_conf_dir
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
@@ -183,6 +185,7 @@ from onyx.server.query_and_chat.chat_browser import router as chat_browser_route
 from onyx.server.query_and_chat.chrome_browser import (
     router as chrome_browser_router,
 )
+from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
 from onyx.server.saml_multi import router as saml_multi_router
@@ -410,10 +413,19 @@ def validate_no_vector_db_settings() -> None:
         )
 
 
+def validate_playground_settings() -> None:
+    """The playground needs a daily sign-up cap; there is no "no cap" value."""
+    if IS_PLAYGROUND and PLAYGROUND_DAILY_SIGNUP_CAP <= 0:
+        raise RuntimeError(
+            "PLAYGROUND_DAILY_SIGNUP_CAP must be a positive number on the playground."
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     validate_no_vector_db_settings()
     validate_cache_backend_settings()
+    validate_playground_settings()
     validate_registry()
 
     # Set recursion limit
@@ -676,6 +688,10 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, chat_router)
+    if LOCAL_SEEDING:
+        include_router_with_global_prefix_prepended(
+            application, dev_chat_router, prefix="/chat"
+        )
     include_router_with_global_prefix_prepended(application, chat_browser_router)
     include_router_with_global_prefix_prepended(application, chrome_browser_router)
     include_router_with_global_prefix_prepended(application, scheduled_tasks_router)

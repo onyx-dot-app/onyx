@@ -11,6 +11,15 @@ export enum MagicLinkRefusal {
   PLAYGROUND_FREE_MAIL = "PLAYGROUND_FREE_MAIL",
 }
 
+/** Playground sign-up pages that say what happens next. They do not point to sales. */
+export enum PlaygroundSignupNotice {
+  // The request timed out at the gateway while the workspace was being
+  // built. The server finishes it and emails the person.
+  STILL_BUILDING = "PLAYGROUND_STILL_BUILDING",
+  // Today's sign-ups reached the daily cap.
+  SIGNUP_FULL = "PLAYGROUND_SIGNUP_FULL",
+}
+
 /** Cloud refused a new workspace: the sign-up had no valid sign-up code. */
 export const CLOUD_SIGNUP_CODE_REQUIRED = "CLOUD_SIGNUP_CODE_REQUIRED";
 

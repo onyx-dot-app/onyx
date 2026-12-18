@@ -2,11 +2,11 @@
 update and delete, the views, the action policies and the connections."""
 
 import json
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from typing import Any
 from urllib.parse import urljoin, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import requests
 import urllib3
@@ -101,17 +101,17 @@ from onyx.integrations.access import (
     member_access_state,
     set_member_on__no_commit,
 )
-from onyx.integrations.call_credentials import resolve_call_credentials
+from onyx.integrations.call_credentials import signed_in
 from onyx.integrations.connection_models import (
     LEGACY_SIGN_IN_REJECTED_REASON,
     SCOPE_INSUFFICIENT_REASON,
     SIGN_IN_EXPIRED_REASON,
     SIGN_IN_REJECTED_REASON,
     SIGN_IN_SETTINGS_CHANGED_REASON,
-    ConnectionProblem,
     ConnectionSecret,
     ConnectionState,
     SignInSettings,
+    is_entered_client,
     read_connection_secret,
     read_oauth_client,
 )
@@ -131,6 +131,7 @@ from onyx.integrations.connections import (
     integration_statuses,
     mark_sign_in_settings_changed,
     mcp_catalog_entries,
+    mcp_sign_in_scopes,
     oauth_client_configured,
     render_headers,
     sign_in_host,
@@ -197,6 +198,7 @@ from onyx.server.features.integrations.models import (
     GraphQLConfigInput,
     GraphQLIntrospectRequest,
     IntegrationAccess,
+    IntegrationAccessScope,
     IntegrationActionsResponse,
     IntegrationActionsUpdate,
     IntegrationActionView,
@@ -226,7 +228,9 @@ from onyx.server.features.integrations.models import (
 from onyx.server.features.mcp.client import (
     MCPToolListIncomplete,
     discover_mcp_tools,
+    has_auth_rejection_response,
     http_status,
+    server_message,
     unfollowed_redirect,
 )
 from onyx.server.features.mcp.client_metadata import mcp_oauth_redirect_uri
@@ -479,12 +483,42 @@ def check_can_set_up_catalog_entry_personally(user: User, key: str) -> None:
         )
 
 
+def _can_set_up(user: User, entry: CatalogIntegration) -> bool:
+    """An action manager sets up the entry for the organization; a creator
+    sets it up for their own use when it needs no client of the
+    organization."""
+    return has_permission(user, Permission.MANAGE_ACTIONS) is not (
+        PermissionAuthority.NONE
+    ) or _can_set_up_personally(user, entry)
+
+
+def catalog_sign_in_scopes(
+    user: User, key: str, product_keys: Sequence[str]
+) -> list[str]:
+    """The scopes that a sign-in with the organization's own client asks
+    for, for these products of a catalog entry, as the sign-in reads them
+    (`mcp_sign_in_scopes`). An admin copies the list, so a server that cannot
+    be read fails it. Only a user who can set up the entry reads it."""
+    entry = _catalog_entry(key)
+    if not _can_set_up(user, entry):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            f"You cannot set up {entry.name}.",
+        )
+    urls = {product.key: product.url for product in entry.products}
+    chosen = list(dict.fromkeys(product_keys))
+    unknown = sorted(set(chosen) - urls.keys())
+    if unknown:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            f"{entry.name} has no product {', '.join(unknown)}.",
+        )
+    return mcp_sign_in_scopes([urls[product] for product in chosen], strict=True)[0]
+
+
 def catalog_views(user: User) -> list[CatalogIntegrationView]:
     """The entries of the Onyx integration catalog. An action manager sets up
     each entry for the organization, as many times as needed."""
-    manages = has_permission(user, Permission.MANAGE_ACTIONS) is not (
-        PermissionAuthority.NONE
-    )
     views: list[CatalogIntegrationView] = []
     for entry in sorted(CATALOG.values(), key=lambda entry: entry.name):
         onyx = onyx_client(entry) is not None
@@ -497,7 +531,7 @@ def catalog_views(user: User) -> list[CatalogIntegrationView]:
                 category=entry.category,
                 needs_oauth_client=entry.needs_oauth_client,
                 onyx_client_available=onyx,
-                can_set_up=manages or personal,
+                can_set_up=_can_set_up(user, entry),
                 can_set_up_personally=personal,
                 redirect_uri=mcp_oauth_redirect_uri(),
                 console_url=entry.setup.console_url,
@@ -1080,9 +1114,25 @@ def _write_oauth_client(
         scopes=oauth_client.scopes,
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
+        # Only a manual client that an admin enters takes the setting: Onyx's
+        # own client and a discovery client authenticate as their source says.
+        token_endpoint_auth_method=(
+            oauth_client.token_endpoint_auth_method
+            if oauth_client.provider_mode is IntegrationOAuthProviderMode.MANUAL
+            and oauth_client.client_id
+            else None
+        ),
         # Onyx's own client comes from the deployment at each use.
         client_id=None if onyx else oauth_client.client_id or None,
-        client_secret=None if onyx else oauth_client.client_secret or UNSET,
+        # A masked secret is the view's copy of the stored one.
+        client_secret=(
+            None
+            if onyx
+            else oauth_client.client_secret
+            if oauth_client.client_secret
+            and not is_masked_credential(oauth_client.client_secret)
+            else UNSET
+        ),
         db_session=db_session,
     )
 
@@ -1102,11 +1152,17 @@ def _mcp_target(
 @contextmanager
 def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
     """An error that is not an ``OnyxError`` becomes a 502, except a 429
-    from the server and a redirect to another origin."""
+    or a refused sign-in from the server and a redirect to another origin.
+    The server's reason follows as 'Error from X'."""
     try:
         yield
-    except OnyxError:
-        raise
+    except OnyxError as error:
+        reason = server_message(error)
+        if reason is None or reason in error.detail:
+            raise
+        raise OnyxError(
+            error.error_code, f"{error.detail} Error from {name}: {reason}"
+        ) from error
     except MCPToolListIncomplete as error:
         logger.warning("Could not read the tool list of %s: %s", name, error)
         raise OnyxError(OnyxErrorCode.BAD_GATEWAY, f"{name}: {error}") from error
@@ -1123,10 +1179,23 @@ def _reaching(name: str, *, log_traceback: bool = True) -> Iterator[None]:
                 OnyxErrorCode.RATE_LIMITED,
                 f"{name} is limiting requests. Try again later.",
             ) from error
+        reason = server_message(error)
+        # Not a 401: the web app reads a 401 as the end of the Onyx session.
+        if has_auth_rejection_response(error):
+            detail = (
+                f"{name} refused the sign-in. Check the sign-in settings and try again."
+            )
+            raise OnyxError(
+                OnyxErrorCode.CREDENTIAL_INVALID,
+                detail if reason is None else f"{detail} Error from {name}: {reason}",
+            ) from error
         if log_traceback:
             logger.exception("Could not reach %s", name)
         raise OnyxError(
-            OnyxErrorCode.BAD_GATEWAY, f"Could not reach {name}."
+            OnyxErrorCode.BAD_GATEWAY,
+            f"Error from {name}: {reason}"
+            if reason is not None
+            else f"Could not reach {name}.",
         ) from error
 
 
@@ -1471,7 +1540,8 @@ def create_integration__no_commit(
     for the organization. The user is its creator, who always has access as
     its owner, with no right to manage from that. An organization-wide action
     manager sets the company setting (Available when left out). A scoped
-    manager adds it Off.
+    manager adds it Off. The group settings and the user grants are saved with
+    it, within the user's ``availability_scope``.
     The caller commits; an error leaves nothing.
     With ``save_unreachable_server``, an MCP server with no sign-in that
     cannot be reached is saved with no actions until a refresh."""
@@ -1485,6 +1555,25 @@ def create_integration__no_commit(
             "Only an organization-wide action manager can set the organization "
             "setting.",
         )
+    group_settings = {
+        setting.group_id: (
+            POLICY_OF_AVAILABILITY[setting.state] if setting.state is not None else None
+        )
+        for setting in request.group_settings
+    }
+    if personal and (group_settings or request.added_user_ids):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Your own integration is only for you. It takes no group settings "
+            "or user grants.",
+        )
+    check_grant_scope(
+        user,
+        availability_scope(user, db_session),
+        group_settings,
+        request.added_user_ids,
+        db_session,
+    )
     name = request.name.strip()
     if not name:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, "Give the integration a name.")
@@ -1605,6 +1694,10 @@ def create_integration__no_commit(
         api_app_id=api_app_id,
         db_session=db_session,
     )
+    change_integration_user_grants__no_commit(
+        integration, request.added_user_ids, [], db_session
+    )
+    set_integration_group_settings__no_commit(integration, group_settings, db_session)
     if openapi is not None:
         write_openapi_document__no_commit(integration, *openapi, db_session)
     mcp_actions: McpServerActions | None = None
@@ -2346,6 +2439,31 @@ def check_group_setting_changes(
         refuse_wider_access_while_needs_setup(setup_reason)
 
 
+def check_grant_scope(
+    user: User,
+    scope: IntegrationAccessScope,
+    group_ids: Iterable[int],
+    user_ids: Collection[UUID],
+    db_session: Session,
+) -> None:
+    """Refuse a change of the settings of ``group_ids`` or of the grants of
+    ``user_ids`` outside the groups that a scoped manager manages."""
+    if scope.group_ids is None:
+        return
+    managed = set(scope.group_ids)
+    if any(group_id not in managed for group_id in group_ids):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You can change only the groups that you manage.",
+        )
+    if users_outside_managed_groups(user, user_ids, db_session):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "You can give the integration only to members of the groups "
+            "that you manage.",
+        )
+
+
 def set_availability__no_commit(
     user: User,
     integration: Integration,
@@ -2381,25 +2499,13 @@ def set_availability__no_commit(
     added = set(update.added_user_ids) - granted
     removed = set(update.removed_user_ids) & granted
     scope = availability_scope(user, db_session)
-    if scope.group_ids is not None:
-        if policy != integration.installation_policy:
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "Only an organization-wide action manager can change the "
-                "organization setting.",
-            )
-        managed = set(scope.group_ids)
-        if any(group_id not in managed for group_id in group_changes):
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "You can change only the groups that you manage.",
-            )
-        if users_outside_managed_groups(user, added | removed, db_session):
-            raise OnyxError(
-                OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
-                "You can give the integration only to members of the groups "
-                "that you manage.",
-            )
+    if scope.group_ids is not None and policy != integration.installation_policy:
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only an organization-wide action manager can change the "
+            "organization setting.",
+        )
+    check_grant_scope(user, scope, group_changes, added | removed, db_session)
     setup_reason = admin_setup_reason(integration, db_session)
     check_company_setting_change(integration, policy, setup_reason)
     check_group_setting_changes(
@@ -2620,11 +2726,14 @@ def _config_view(
 
 
 def _oauth_client_view(
-    oauth_client: IntegrationOAuthClient | None,
+    oauth_client: IntegrationOAuthClient | None, *, can_edit: bool
 ) -> OAuthClientView | None:
+    """Only a reader that can edit the sign-in sees the client that an admin
+    entered, with its secret masked."""
     if oauth_client is None:
         return None
     credentials = read_oauth_client(oauth_client)
+    entered = can_edit and is_entered_client(credentials, oauth_client.provider_mode)
     return OAuthClientView(
         provider_mode=oauth_client.provider_mode,
         authorization_url=oauth_client.authorization_url or "",
@@ -2632,8 +2741,13 @@ def _oauth_client_view(
         scopes=oauth_client.scopes,
         additional_params=oauth_client.additional_params,
         pkce=oauth_client.pkce,
-        client_id=credentials.client_id,
-        has_client_secret=bool(credentials.client_secret),
+        token_endpoint_auth_method=oauth_client.token_endpoint_auth_method,
+        client_id=credentials.client_id if entered else None,
+        client_secret=(
+            mask_string(credentials.client_secret)
+            if entered and credentials.client_secret
+            else None
+        ),
     )
 
 
@@ -2678,19 +2792,21 @@ def admin_detail(
     own_private: bool = False,
 ) -> AdminIntegrationDetail:
     """With ``own_private`` (the member routes), the caller owns the private
-    integration, so it sees its header template as a manager does."""
+    integration, so it sees its header template and OAuth client as a
+    manager does."""
     view = _admin_views(user, [integration], db_session)[0]
+    can_edit = view.can_manage or own_private
     return AdminIntegrationDetail(
         **view.model_dump(),
         config=_config_view(integration, view.shape, db_session),
         credential_fields=_credential_fields(integration),
         header_template=(
-            masked_header_template(integration.header_template)
-            if view.can_manage or own_private
-            else None
+            masked_header_template(integration.header_template) if can_edit else None
         ),
         users_can_save_always_allow=integration.users_can_save_always_allow,
-        oauth_client=_oauth_client_view(get_oauth_client(db_session, integration.id)),
+        oauth_client=_oauth_client_view(
+            get_oauth_client(db_session, integration.id), can_edit=can_edit
+        ),
         group_settings=[
             IntegrationGroupSettingView(
                 group_id=setting.group_id,
@@ -2902,9 +3018,8 @@ def load_unloaded_mcp_actions(
 ) -> None:
     """Load the actions of the MCP servers of an integration that have no
     available action, with the sign-in that `user` just saved, so the chat
-    that asked to connect gets its tools. The listing only adds: a member's
-    server can list fewer tools than the admin's. A server that does not
-    answer keeps what it has until a refresh."""
+    that asked to connect gets its tools. A server that does not answer
+    keeps what it has until a refresh."""
     integration = get_integration_by_id(integration_id, db_session)
     if (
         integration is None
@@ -2918,10 +3033,8 @@ def load_unloaded_mcp_actions(
         <= loaded_mcp_server_ids(integration_id, db_session)
     ):
         return
-    target = _mcp_target(integration_id, db_session)
     try:
-        with _reaching(integration.name):
-            listing = fetch_mcp_actions(integration, user, db_session)
+        fetch_and_save_unloaded_mcp_actions(integration, user, db_session)
     except OnyxError as error:
         db_session.rollback()
         logger.info(
@@ -2929,7 +3042,26 @@ def load_unloaded_mcp_actions(
             integration_id,
             error.detail,
         )
-        return
+
+
+def fetch_and_save_unloaded_mcp_actions(
+    integration: Integration,
+    user: User,
+    db_session: Session,
+    *,
+    renew_token: bool = True,
+) -> None:
+    """Ask the MCP servers of the integration for their tools with the
+    sign-in of `user`, and save the actions of each server that has no
+    available action. The listing only adds: a member's server can
+    list fewer tools than the admin's. Raises the error of the listing.
+    `renew_token` as for `fetch_mcp_actions`. Commits `db_session`."""
+    integration_id = integration.id
+    target = _mcp_target(integration_id, db_session)
+    with _reaching(integration.name):
+        listing = fetch_mcp_actions(
+            integration, user, db_session, renew_token=renew_token
+        )
     # Discovery ran before the lock. Under it, another sign-in that loaded
     # the actions meanwhile, or a changed server, keeps what is stored.
     lock_integration__no_commit(integration_id, db_session)
@@ -2963,19 +3095,12 @@ def _has_available_actions(integration_id: int, db_session: Session) -> bool:
 def check_chat_can_use(
     integration_id: int, name: str, user: User, db_session: Session
 ) -> None:
-    """Refuse unless a chat of ``user`` gets tools from the integration: its
-    sign-in resolves, and an MCP server has actions. A server that has none
-    loads them first, as after a sign-in, so a load that failed then gets
-    another try. Commits ``db_session`` when it loads actions."""
+    """Refuse unless a chat of ``user`` gets tools from the integration: it
+    is signed in (`signed_in`), and an MCP server has actions. A server that
+    has none loads them first, as after a sign-in, so a load that failed then
+    gets another try. Commits ``db_session`` when it loads actions."""
     integration = get_integration_by_id(integration_id, db_session)
-    if (
-        integration is None
-        # An admin made it Not available: no chat gets its tools.
-        or not load_user_integration_states([user.id], db_session, [integration_id])
-        or isinstance(
-            resolve_call_credentials(integration, user, db_session), ConnectionProblem
-        )
-    ):
+    if integration is None or not signed_in(integration_id, user, db_session):
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, f"{name} is not connected")
     if integration.kind is not IntegrationKind.MCP:
         return

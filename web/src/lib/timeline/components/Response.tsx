@@ -333,7 +333,12 @@ export function Response({
                   "transition-[margin-top] duration-200 ease-out motion-reduce:transition-none starting:-mt-2"
               )}
             >
-              <Presence appear={appear} grow>
+              {/* The turn cursor tracks its marker even while it fades in. */}
+              <Presence
+                appear={appear}
+                grow
+                from={item.key === RESPONSE_CURSOR_KEY ? "none" : "below"}
+              >
                 {item.kind === "notice" ? (
                   item.node
                 ) : (

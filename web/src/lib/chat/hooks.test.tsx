@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SWRConfig, useSWRConfig } from "swr";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
 import {
@@ -18,15 +19,13 @@ import {
   useComposerHistory,
   type ComposerHistoryEntry,
   useSendChatMessageFromURL,
+  useSpawnedSubagents,
   useWaitingQuestionIds,
 } from "@/lib/chat/hooks";
 import type { Message } from "@/app/app/types";
 import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import {
-  ToolRequestDeciderContext,
-  useToolRequestUi,
-} from "@/lib/chat/toolApprovals";
+import { useToolRequestUi } from "@/lib/chat/toolApprovals";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import { endedRunStatus } from "@/lib/chat/runStatus";
 import { refreshChatSession } from "@/lib/chat/settleChatSession";
@@ -202,9 +201,9 @@ describe("useAwaitingUser", () => {
 describe("useAwaitingUser in a chat that the viewer only reads", () => {
   function readOnly({ children }: { children: React.ReactNode }) {
     return (
-      <ToolRequestDeciderContext.Provider value={false}>
+      <SharedChatContext.Provider value={true}>
         {children}
-      </ToolRequestDeciderContext.Provider>
+      </SharedChatContext.Provider>
     );
   }
 
@@ -294,7 +293,10 @@ describe("useChatSessionQueue", () => {
   beforeEach(() => jest.mocked(refreshChatSession).mockClear());
   afterEach(() => jest.restoreAllMocks());
 
-  function serveStatus(approvalsVersion: string) {
+  function serveStatus(
+    approvalsVersion: string,
+    latestResponseId: number | null = null
+  ) {
     return jest.spyOn(global, "fetch").mockImplementation(
       async () =>
         new Response(
@@ -303,7 +305,7 @@ describe("useChatSessionQueue", () => {
             current_stream: null,
             has_startable_input: false,
             has_active_subagents: false,
-            latest_response_id: null,
+            latest_response_id: latestResponseId,
             approvals_version: approvalsVersion,
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -341,6 +343,48 @@ describe("useChatSessionQueue", () => {
     await waitFor(() =>
       expect(refreshChatSession).toHaveBeenCalledWith(
         "asked-session",
+        expect.any(String)
+      )
+    );
+  });
+
+  it("refreshes when the selected response is cached on another branch", async () => {
+    startChat("branched");
+    const answer: Message = {
+      type: "assistant",
+      nodeId: 2,
+      messageId: 2,
+      parentNodeId: 1,
+      latestChildNodeId: null,
+      message: "",
+      files: [],
+      packets: [],
+      toolCall: null,
+    };
+    useChatSessionStore.getState().updateSessionMessageTree(
+      "branched",
+      new Map<number, Message>([
+        [
+          1,
+          {
+            ...answer,
+            type: "user",
+            nodeId: 1,
+            messageId: 1,
+            parentNodeId: null,
+            childrenNodeIds: [2, 3],
+            latestChildNodeId: 2,
+          },
+        ],
+        [2, answer],
+        [3, { ...answer, nodeId: 3, messageId: 3 }],
+      ])
+    );
+    serveStatus("", 3);
+    renderHook(() => useChatSessionQueue(true));
+    await waitFor(() =>
+      expect(refreshChatSession).toHaveBeenCalledWith(
+        "branched",
         expect.any(String)
       )
     );
@@ -436,7 +480,10 @@ describe("useChatSessionStatus", () => {
     });
   }
 
-  function serveIdleStatus() {
+  function serveIdleStatus(response?: {
+    id: number;
+    status: Message["responseStatus"];
+  }) {
     return jest.spyOn(global, "fetch").mockImplementation(
       async () =>
         new Response(
@@ -445,7 +492,8 @@ describe("useChatSessionStatus", () => {
             current_stream: null,
             has_startable_input: false,
             has_active_subagents: false,
-            latest_response_id: null,
+            latest_response_id: response?.id ?? null,
+            latest_response_status: response?.status ?? null,
             approvals_version: "",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
@@ -462,7 +510,8 @@ describe("useChatSessionStatus", () => {
   function startChat(
     sessionId: string,
     chatState: "input" | "streaming",
-    packets: Packet[]
+    packets: Packet[],
+    responseStatus?: Message["responseStatus"]
   ) {
     useChatSessionStore.setState({
       sessions: new Map(),
@@ -492,6 +541,7 @@ describe("useChatSessionStatus", () => {
             messageId: 2,
             type: "assistant",
             packets,
+            responseStatus,
             parentNodeId: 1,
             latestChildNodeId: null,
           },
@@ -518,6 +568,55 @@ describe("useChatSessionStatus", () => {
     await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
     await passPoll();
     expect(statusReads(fetchMock)).toBe(1);
+  });
+
+  it("loads a continuation that finishes between polls with the same ID and approvals version", async () => {
+    jest.mocked(refreshChatSession).mockClear();
+    startChat("finished", "input", [request("a", 1)], "suspended");
+    const response = {
+      id: 2,
+      status: "suspended" as Message["responseStatus"],
+    };
+    const fetchMock = serveIdleStatus(response);
+    renderHook(() => useChatSessionQueue(true), { wrapper: fresh });
+    await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
+    await passPoll();
+    expect(refreshChatSession).not.toHaveBeenCalled();
+
+    // History sees the decision before dispatch starts the continuation.
+    act(() => {
+      const store = useChatSessionStore.getState();
+      const tree = new Map(store.sessions.get("finished")?.messageTree);
+      const reply = tree.get(2)!;
+      tree.set(2, { ...reply, packets: [...reply.packets, resolved("a", 1)] });
+      store.updateSessionMessageTree("finished", tree);
+    });
+    await passPoll();
+    expect(refreshChatSession).not.toHaveBeenCalled();
+
+    response.status = "complete";
+    await passPoll();
+    expect(refreshChatSession).toHaveBeenCalledTimes(1);
+    expect(refreshChatSession).toHaveBeenCalledWith(
+      "finished",
+      expect.any(String)
+    );
+    await passPoll();
+    expect(refreshChatSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps polling when a suspended reply already includes the decision", async () => {
+    startChat(
+      "resuming",
+      "input",
+      [request("a", 1), resolved("a", 1)],
+      "suspended"
+    );
+    const fetchMock = serveIdleStatus();
+    renderHook(() => useChatSessionStatus("resuming"), { wrapper: fresh });
+    await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
+    await passPoll();
+    expect(statusReads(fetchMock)).toBeGreaterThan(1);
   });
 
   it("polls while a reply streams", async () => {
@@ -1109,5 +1208,132 @@ describe("useComposerHistory", () => {
 
     act(() => result.current.markEdited());
     expect(result.current.heldDraft).toBeNull();
+  });
+});
+
+describe("useSpawnedSubagents", () => {
+  const realFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = realFetch;
+    mockSearchParams = SEND_ON_LOAD_PARAMS;
+  });
+
+  function sharedWrapper({ children }: { children: React.ReactNode }) {
+    return (
+      <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+        <SharedChatContext.Provider value={true}>
+          {children}
+        </SharedChatContext.Provider>
+      </SWRConfig>
+    );
+  }
+
+  it("resolves agents from the shared chat instead of a retained owned chat", async () => {
+    const sharedChatId = "shared-session";
+    const ownedChatId = "owned-session";
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: sharedChatId,
+    });
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: ownedChatId,
+    });
+
+    const sharedAgent = {
+      id: "shared-agent-id",
+      path: "/root/researcher",
+      status: "complete",
+      stopped_by_user: false,
+      started_at: null,
+      latest_run_id: 10,
+      stream_id: null,
+      activity_tool: null,
+      model: null,
+      duration_seconds: 3,
+    };
+    const ownedAgent = { ...sharedAgent, id: "owned-agent-id" };
+
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === SWR_KEYS.sharedChatStatus(sharedChatId)) {
+        return new Response(
+          JSON.stringify({ is_processing: false, latest_message_id: 1 }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(sharedChatId, true)) {
+        return new Response(JSON.stringify([sharedAgent]), { status: 200 });
+      }
+      if (url === SWR_KEYS.chatSessionStatus(ownedChatId)) {
+        return new Response(
+          JSON.stringify({
+            has_active_subagents: false,
+            latest_response_id: 1,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(ownedChatId)) {
+        return new Response(JSON.stringify([ownedAgent]), { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const { result } = renderHook(() => useSpawnedSubagents(["researcher"]), {
+      wrapper: sharedWrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.agents[0]?.id).toBe("shared-agent-id")
+    );
+    expect(result.current.available).toBe(true);
+  });
+
+  it("resolves agents from the shared chat when no owned chat is open", async () => {
+    const sharedChatId = "shared-session-only";
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.SHARED_CHAT_ID]: sharedChatId,
+    });
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+
+    const sharedAgent = {
+      id: "shared-only-agent-id",
+      path: "/root/helper",
+      status: "complete",
+      stopped_by_user: false,
+      started_at: null,
+      latest_run_id: 11,
+      stream_id: null,
+      activity_tool: null,
+      model: null,
+      duration_seconds: 2,
+    };
+
+    global.fetch = jest.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === SWR_KEYS.sharedChatStatus(sharedChatId)) {
+        return new Response(
+          JSON.stringify({ is_processing: false, latest_message_id: 2 }),
+          { status: 200 }
+        );
+      }
+      if (url === SWR_KEYS.chatSessionAgents(sharedChatId, true)) {
+        return new Response(JSON.stringify([sharedAgent]), { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    });
+
+    const { result } = renderHook(() => useSpawnedSubagents(["helper"]), {
+      wrapper: sharedWrapper,
+    });
+
+    await waitFor(() =>
+      expect(result.current.agents[0]?.id).toBe("shared-only-agent-id")
+    );
+    expect(result.current.available).toBe(true);
   });
 });

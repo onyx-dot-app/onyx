@@ -1,4 +1,4 @@
-import type { DocumentTypeCount } from "@/lib/connectors/types";
+import type { DocumentTypeCount } from "@onyx-ai/shared/api";
 
 const EXTENSION_BY_MIME = new Map([
   ["text/plain", "txt"],

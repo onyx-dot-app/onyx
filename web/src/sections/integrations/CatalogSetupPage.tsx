@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTranslations } from "next-intl";
-import { BasicModalFooter, Button, Card, Text } from "@opal/components";
+import {
+  BasicModalFooter,
+  Button,
+  Card,
+  MessageCard,
+  Text,
+} from "@opal/components";
 import { SvgArrowLeft } from "@opal/icons";
 import { Content, Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
@@ -10,56 +17,48 @@ import { useNavigation } from "@opal/navigation";
 import {
   browseIntegrationCatalogHref,
   customizeTabHref,
-  integrationHref,
   setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
-import { connectWithOAuth } from "@/lib/integrations/connect";
 import {
-  useIntegrationCatalog,
-  useRefreshIntegrationLists,
-  useSignInToOwnIntegration,
-} from "@/lib/integrations/hooks";
-import {
-  createIntegration,
-  startOrganizationOAuth,
-} from "@/lib/integrations/svc";
+  revealFirstError,
+  useFinishIntegrationCreate,
+} from "@/lib/integrations/create";
+import { useIntegrationCatalog } from "@/lib/integrations/hooks";
 import type {
   CatalogIntegrationView,
-  IntegrationAuthMethod,
-  IntegrationAvailability,
+  IntegrationAccessDraft,
 } from "@/lib/integrations/types";
-import {
-  oauthFailureMessage,
-  opensOAuthInSystemBrowser,
-} from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import {
-  integrationDetailHref,
-  withConnectionTest,
+  canSetUpCatalogEntry,
+  ownClientRequired,
+  productAllowed,
 } from "@/lib/integrations/utils";
 import CustomizePanel, {
   CreatePage,
 } from "@/sections/customize/CustomizePanel";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
-import CatalogClientFields, {
-  ownClientRequired,
-  productAllowed,
-} from "@/sections/integrations/CatalogClientFields";
+import CatalogProductPicker, {
+  chosenProducts,
+} from "@/sections/integrations/CatalogProductPicker";
 import { catalogLogo } from "@/sections/integrations/integrationLogo";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
-import { AudienceCard } from "@/sections/integrations/IntegrationAccessSetting";
-import IntegrationNameField from "@/sections/integrations/IntegrationNameField";
-import IntegrationSignInCard from "@/sections/integrations/IntegrationSignInFields";
+import IntegrationAccessSection, {
+  EMPTY_ACCESS_DRAFT,
+} from "@/sections/integrations/IntegrationAccessSection";
+import IntegrationAdvancedSection from "@/sections/integrations/IntegrationAdvancedSection";
+import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdentitySection";
+import DetailSection from "@/sections/customize/DetailSection";
+import IntegrationSignInSection from "@/sections/integrations/IntegrationSignInSection";
 import {
   DEFAULT_SIGN_IN,
+  intentOf,
+  signInErrors,
   signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 import { fetchErrorDetail } from "@/lib/fetcher";
-
-/** A catalog app signs in with OAuth, by each user or one account. */
-const CATALOG_SIGN_IN_METHODS: readonly IntegrationAuthMethod[] = ["oauth2"];
 
 interface CatalogSetupPageProps {
   catalogKey: string;
@@ -79,7 +78,7 @@ export default function CatalogSetupPage({
   const own = from === "customize";
   const { data, error, isLoading } = useIntegrationCatalog();
   const entry = data?.find((candidate) => candidate.key === catalogKey);
-  if (entry && (own ? entry.can_set_up_personally : entry.can_set_up))
+  if (entry && canSetUpCatalogEntry(entry, from))
     return <CatalogSetupForm entry={entry} own={own} />;
   if (entry) return <CatalogSetupRefused entry={entry} own={own} />;
   return (
@@ -100,7 +99,7 @@ function CatalogSetupRefused({ entry, own }: CatalogSetupFormProps) {
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
   // A manager sets the entry up for the organization in the Admin panel.
-  const inAdmin = own && entry.can_set_up;
+  const inAdmin = own && canSetUpCatalogEntry(entry, "admin");
   const reason = inAdmin
     ? t("refused.inAdmin", { name: entry.name })
     : own && ownClientRequired(entry)
@@ -165,124 +164,88 @@ interface CatalogSetupFormProps {
   own: boolean;
 }
 
-/** The second screen of the add flow for one entry: the name, the sign-in
- * with its OAuth client and who can use it. The user's own integration gets
- * one sign-in line, and its button sets it up and signs in. */
+/** The second screen of the add flow for one entry: the name, the apps of an
+ * entry with more than one, the sign-in with its OAuth client and who can use
+ * it. The user's own integration gets one sign-in line, and its button sets
+ * it up and signs in. */
 function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const t = useTranslations("admin.integrations.catalog");
   const addCopy = useTranslations("admin.integrations.add");
-  const organizationCopy = useTranslations(
-    "admin.integrations.detail.configuration.organization"
-  );
   const connectionCopy = useTranslations("plugins.member.connection");
   const oauthCopy = useTranslations("admin.credentials.oauth.signIn");
   const stateCopy = useIntegrationStateCopy();
   const navigation = useNavigation();
   const listCrumb = useListCrumb("integrations");
-  const refreshIntegrationLists = useRefreshIntegrationLists();
-  const signInToOwn = useSignInToOwnIntegration();
+  const finishCreate = useFinishIntegrationCreate();
   const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
     Permission.MANAGE_ACTIONS
   );
   const [name, setName] = useState(entry.name);
+  const [description, setDescription] = useState(entry.description);
+  // The OAuth client starts as Onyx's own when the entry needs a client and
+  // Onyx has one. An entry that needs no client registers one.
   const [signIn, setSignIn] = useState<SignInDraft>({
     ...DEFAULT_SIGN_IN,
     authMode: "individual",
     authMethod: "oauth2",
-    providerMode: "discovery",
+    client: ownClientRequired(entry)
+      ? "own"
+      : entry.needs_oauth_client
+        ? "onyx"
+        : "discovery",
   });
-  const [ownClient, setOwnClient] = useState(
-    () => !own && ownClientRequired(entry)
+  // Every app starts selected; the client decides which ones it can serve.
+  const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(
+    () => new Set(entry.products.map((product) => product.key))
   );
-  const [client, setClient] = useState<Record<string, string>>({});
   const [access, setAccess] =
-    useState<Extract<IntegrationAvailability, "off" | "available">>(
-      "available"
-    );
+    useState<IntegrationAccessDraft>(EMPTY_ACCESS_DRAFT);
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
 
-  const clientId = client.client_id?.trim() ?? "";
-  const missingClient = ownClient && !clientId;
-  const onyxClient = entry.onyx_client_available && !ownClient;
-  // The UI shows an app as one integration: each product that the client
-  // can serve is on.
-  const noProduct = !entry.products.some((product) =>
+  const ownClient = !own && intentOf(signIn).client === "own";
+  const chosen = chosenProducts(entry, selectedProducts, ownClient);
+  const noProduct = chosen.size === 0;
+  const noAllowedProduct = !entry.products.some((product) =>
     productAllowed(product, ownClient)
   );
 
   async function submit() {
-    setShowErrors(true);
     setError(null);
-    if (!name.trim() || missingClient || noProduct) return;
-    // The sign-in tab opens from the click, before the awaits: the user's
-    // own sign-in, or the vendor's consent for one account.
-    const signsIn = own || signIn.authMode === "shared";
-    const inSystemBrowser = opensOAuthInSystemBrowser();
-    const popup =
-      signsIn && !inSystemBrowser ? window.open("about:blank", "_blank") : null;
+    flushSync(() => setShowErrors(true));
+    // The user's own integration shows no client fields to fix.
+    if (
+      !name.trim() ||
+      (!own && signInErrors(signIn).length > 0) ||
+      noProduct
+    ) {
+      revealFirstError(bodyRef.current);
+      return;
+    }
     setBusy(true);
     try {
-      const payload = signInPayload({
-        ...signIn,
-        providerMode: onyxClient ? "onyx" : "discovery",
-        clientId,
-        clientSecret: client.client_secret ?? "",
-      });
-      const created = await createIntegration(
-        {
-          // A scoped manager's integration starts Off, given to the manager.
-          state: isGlobalHolder && !own ? access : undefined,
+      await finishCreate({
+        own,
+        signIn,
+        access,
+        request: {
           name: name.trim(),
-          description: entry.description,
-          ...payload,
-          // No client: the sign-in registers one.
-          oauth_client: ownClient || onyxClient ? payload.oauth_client : null,
+          description: description.trim() || null,
+          ...signInPayload(signIn),
           config: {
             shape: "mcp_server",
             catalog_key: entry.key,
             transport: "STREAMABLE_HTTP",
             products: entry.products.map((product) => ({
               key: product.key,
-              enabled: productAllowed(product, ownClient),
+              enabled: chosen.has(product.key),
             })),
           },
         },
-        own
-      );
-      if (!own) toast.success(t("created", { name: created.name }));
-      await refreshIntegrationLists();
-      const detail = own
-        ? integrationHref(created.id)
-        : withConnectionTest(
-            integrationDetailHref(
-              created.id,
-              created.setup_reason !== null ? "configuration" : "actions"
-            )
-          );
-      if (own) {
-        if ((await signInToOwn(created, detail, popup)) === "redirected")
-          return;
-      } else if (signsIn) {
-        const signedIn = await connectWithOAuth(
-          (path) => startOrganizationOAuth(created.id, path),
-          detail,
-          undefined,
-          popup
-        ).catch((error: unknown) => {
-          const message = oauthFailureMessage(
-            error,
-            organizationCopy("failed")
-          );
-          if (message) toast.error(message);
-          return null;
-        });
-        if (signedIn === "redirected") return;
-      }
-      navigation.go(detail, { replace: true });
+      });
     } catch (error) {
-      popup?.close();
       setError(
         fetchErrorDetail(error) ??
           t("createFailed", { name: name.trim() || entry.name })
@@ -295,74 +258,112 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const cancelHref = own
     ? customizeTabHref("integrations")
     : browseIntegrationCatalogHref();
+  // No app would stay on: none is selected, or the client serves none.
+  const productError =
+    showErrors && noProduct
+      ? noAllowedProduct
+        ? (stateCopy.productReason("needs_own_client") ?? "")
+        : t("products.required")
+      : null;
+  const appsCard = entry.products.length > 1 && (
+    <DetailSection
+      title={t("products.title")}
+      footer={
+        productError && (
+          <Text as="p" font="secondary-body" color="status-error-05">
+            {productError}
+          </Text>
+        )
+      }
+    >
+      <CatalogProductPicker
+        entry={entry}
+        ownClient={ownClient}
+        selected={selectedProducts}
+        onSelectedChange={(next) => {
+          setSelectedProducts(next);
+          setError(null);
+        }}
+        own={own}
+        disabled={busy}
+      />
+    </DetailSection>
+  );
+  // With no Apps card, the error shows with the sign-in, whose client
+  // decides which apps can be on.
+  const signInError = error ?? (appsCard ? null : productError);
   const body = (
-    <Section gap={4} alignItems="stretch" height="auto">
+    <Section ref={bodyRef} gap={4} alignItems="stretch" height="auto">
       {own ? (
-        // The user's own integration has one sign-in, with nothing to fill.
-        <Card padding={4}>
-          <Content
-            font="main-ui-action"
-            icon={catalogLogo(entry)}
-            enlargedIcon
-            title={signInWith}
-            description={t("ownSignIn", { name: entry.name })}
-          />
-        </Card>
+        <>
+          {appsCard}
+          {/* The user's own integration has one sign-in, with nothing to
+              fill. */}
+          <Card padding={4}>
+            <Section gap={4} alignItems="stretch" height="auto">
+              <Content
+                font="main-ui-action"
+                icon={catalogLogo(entry)}
+                enlargedIcon
+                title={signInWith}
+                description={t("ownSignIn", { name: entry.name })}
+              />
+              {signInError && (
+                <MessageCard variant="warning" title={signInError} />
+              )}
+            </Section>
+          </Card>
+        </>
       ) : (
         <>
-          <Card padding={4}>
-            <IntegrationNameField
-              icon={catalogLogo(entry)}
-              value={name}
-              onChange={(value) => {
-                setName(value);
-                setError(null);
-              }}
-              showErrors={showErrors}
-              disabled={busy}
-            />
-          </Card>
-          <IntegrationSignInCard
+          <IntegrationIdentitySection
+            icon={catalogLogo(entry)}
+            name={name}
+            onNameChange={(value) => {
+              setName(value);
+              setError(null);
+            }}
+            description={description}
+            onDescriptionChange={setDescription}
+            showErrors={showErrors}
+            disabled={busy}
+          />
+          {appsCard}
+          <IntegrationSignInSection
             draft={signIn}
-            onChange={setSignIn}
-            methods={CATALOG_SIGN_IN_METHODS}
+            onChange={(next) => {
+              setSignIn(next);
+              setError(null);
+            }}
             shape="mcp_server"
             showErrors={showErrors}
             disabled={busy}
-            requiresSignIn
-            oauthClient={
-              entry.needs_oauth_client ? (
-                <CatalogClientFields
-                  entry={entry}
-                  ownClient={ownClient}
-                  onOwnClientChange={setOwnClient}
-                  values={client}
-                  onChange={(values) => {
-                    setClient(values);
-                    setError(null);
-                  }}
-                  disabled={busy}
-                  missingClientId={showErrors && missingClient}
-                />
-              ) : null
-            }
+            catalog={entry}
+            catalogProducts={selectedProducts}
+            error={signInError ?? undefined}
           />
         </>
       )}
-      {showErrors && noProduct && (
-        <Text as="p" font="secondary-body" color="status-error-05">
-          {stateCopy.productReason("needs_own_client") ?? ""}
-        </Text>
+      {!own && (isGlobalHolder || isScopedManager) && (
+        <IntegrationAccessSection
+          create={{
+            name: name.trim(),
+            canSetCompanyAccess: isGlobalHolder,
+            signIn,
+            draft: access,
+            onChange: setAccess,
+            disabled: busy,
+          }}
+        />
       )}
-      {!own && isGlobalHolder && (
-        <AudienceCard value={access} onChange={setAccess} disabled={busy} />
-      )}
-      {error && (
-        <Section role="alert" height="auto" alignItems="start">
-          <Text as="p" font="secondary-body" color="status-error-05">
-            {error}
-          </Text>
-        </Section>
+      {!own && (
+        <IntegrationAdvancedSection
+          signIn={signIn}
+          onSignInChange={setSignIn}
+          transport={null}
+          serverAuthentication={null}
+          disabled={busy}
+        />
       )}
     </Section>
   );

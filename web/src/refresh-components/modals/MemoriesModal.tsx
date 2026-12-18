@@ -2,23 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  Button,
-  LineItemButton,
-  Modal,
-  Text,
-  useModalClose,
-} from "@opal/components";
-import { SvgBrain, SvgFileText } from "@opal/icons";
+import { Button, FileTree, Modal, Text, useModalClose } from "@opal/components";
+import { SvgBrain } from "@opal/icons";
 import { SvgEmpty } from "@opal/illustrations";
 import { LineLoader } from "@opal/loaders";
-import { IllustrationContent, Section, SplitCard } from "@opal/layouts";
+import { IllustrationContent, SplitCard } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import type { MemoryFile } from "@/lib/types";
 import MemoryFileLines from "@/sections/settings/MemoryFileLines";
 import MemoryEditInput from "@/sections/settings/MemoryEditInput";
-import MemoryFileTree from "@/sections/settings/MemoryFileTree";
 
 const MEMORY_INDEX = "MEMORY.md";
 
@@ -110,26 +103,13 @@ export default function MemoriesModal({
             resizable
             resizeLabel={t("modal.resize")}
             aside={
-              <Section gap={0} alignItems="stretch" height="auto">
-                {files.some((file) => file.path === MEMORY_INDEX) && (
-                  <LineItemButton
-                    icon={SvgFileText}
-                    title={MEMORY_INDEX}
-                    titleMaxLines={1}
-                    font="secondary-body"
-                    state={shown?.path === MEMORY_INDEX ? "selected" : "empty"}
-                    selectVariant="select-heavy"
-                    onClick={() => setSelected(MEMORY_INDEX)}
-                  />
-                )}
-                <MemoryFileTree
-                  paths={files
-                    .map((file) => file.path)
-                    .filter((path) => path !== MEMORY_INDEX)}
-                  selected={shown?.path}
-                  onSelect={setSelected}
-                />
-              </Section>
+              <FileTree
+                aria-label={t("modal.files")}
+                paths={files.map((file) => file.path)}
+                pinned={MEMORY_INDEX}
+                selected={shown?.path}
+                onSelect={setSelected}
+              />
             }
           >
             {loading ? (
@@ -155,34 +135,20 @@ export default function MemoriesModal({
               />
             ) : (
               <>
-                <Section
-                  flexDirection="row"
-                  justifyContent="between"
-                  alignItems="center"
-                  height="auto"
-                  gap={1}
-                >
-                  <Text
-                    as="p"
-                    font="secondary-mono"
-                    color="text-03"
-                    maxLines={1}
-                  >
-                    {shown.path}
-                  </Text>
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {t("modal.updated", {
-                      date: format.dateTime(new Date(shown.updated_at), {
-                        dateStyle: "medium",
-                      }),
-                    })}
-                  </Text>
-                </Section>
                 <MemoryFileLines
                   file={shown}
                   onOpenFile={setSelected}
                   onOpenChat={() => close?.()}
                 />
+                {/* After the lines, so the file starts at the top of the
+                    pane, as in the skill viewer. */}
+                <Text as="p" font="secondary-body" color="text-03">
+                  {t("modal.updated", {
+                    date: format.dateTime(new Date(shown.updated_at), {
+                      dateStyle: "medium",
+                    }),
+                  })}
+                </Text>
               </>
             )}
           </SplitCard>

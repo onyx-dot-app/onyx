@@ -69,6 +69,16 @@ const nextConfig = {
           },
         ],
       },
+      // Chat visuals run in sandboxed frames with an opaque origin, which
+      // load the interface fonts and the icon font as cross-origin requests.
+      ...[
+        "/_next/static/media/:path*",
+        "/fonts/:path*",
+        "/widget-libs/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      })),
     ];
   },
   async rewrites() {
@@ -124,6 +134,13 @@ const nextConfig = {
       {
         source: "/app/scheduled-tasks/:path*",
         destination: "/app/automations/:path*",
+        permanent: false,
+      },
+      // A shared chat opens in the chat's page. Share links sent before the
+      // change keep working; the query (a file link's artifact) carries over.
+      {
+        source: "/app/shared/:chatId",
+        destination: "/app?sharedChatId=:chatId",
         permanent: false,
       },
       {

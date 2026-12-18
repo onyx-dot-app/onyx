@@ -1,4 +1,45 @@
 {
+  "devMode": {
+    "local": {
+      "title": "本地集成",
+      "description": "只读服务在本地运行，无需凭据，也不会发送外部请求。清除演示数据后仍需单独停止服务。",
+      "blocked": "本地服务正在运行。工作区策略阻止了自动注册。",
+      "launch": "启动本地集成",
+      "teardown": "停止本地集成",
+      "endpoints": "提供商网址（{count}）",
+      "copy": "复制 {name} 的网址",
+      "retry": "重新检查状态",
+      "failed": "无法更新本地集成。"
+    },
+    "title": "开发模式",
+    "close": "关闭",
+    "actual": "当前",
+    "basic": "普通用户",
+    "curator": "策展人",
+    "admin": "管理员",
+    "notice": "仅预览界面。请求仍使用 {email}。",
+    "replay": "回放数据流",
+    "restart": "重新开始",
+    "play": "播放",
+    "pause": "暂停",
+    "step": "下一个数据包",
+    "latest": "回放上次回答",
+    "seed": "添加 {count} 个示例{name}",
+    "clear": "清除示例{name}",
+    "stop": "退出回放",
+    "chats": "对话",
+    "projects": "项目",
+    "agents": "智能体",
+    "automations": "自动化",
+    "skills": "技能",
+    "integrations": "集成",
+    "plugins": "插件",
+    "all": "添加所有示例",
+    "kept": "已保留 {count} 个修改过的聊天。",
+    "seedFailed": "无法更新演示聊天。",
+    "stored": "演示聊天会保存在本地数据库中，直到清除为止。",
+    "reset": "清除所有示例"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "连接到 Onyx",
@@ -6,7 +47,7 @@
       "account": "当前登录账号：{email}",
       "workspace": "工作区：{workspaceName}",
       "appAddress": "应用地址：{origin}",
-      "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。",
+      "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。在新聊天中运行你的技能。",
       "allow": "允许访问",
       "deny": "拒绝",
       "pending": "正在保存你的选择...",
@@ -319,9 +360,6 @@
       "serverDetails": "服务器详情",
       "authentication": "身份验证",
       "back": "返回"
-    },
-    "policyEditor": {
-      "toolCount": "{count, plural, other {#个操作}}"
     }
   },
   "admin": {
@@ -4018,7 +4056,6 @@
       },
       "panel": {
         "addButton": {
-          "disabledTooltip": "未找到语言模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "label": "添加覆盖"
         },
         "description": "按模型设置协商价格，单位为**每 100 万 tokens 美元**。这些价格会在计算使用成本时覆盖内置价格表。",
@@ -5488,10 +5525,6 @@
       }
     },
     "indexSettings": {
-      "advanced": {
-        "title": "高级选项",
-        "description": "这些设置会改变 {appName} 在搜索中应用文档权限的效率，不会改变每个用户可以看到的文档。如无 Onyx 团队的明确指导，请勿更改。"
-      },
       "actions": {
         "applyForward": {
           "label": "应用于新增和更新的文档"
@@ -6005,61 +6038,6 @@
         "multilingualE5Base": "如果语料库包含英语以外的语言，请选择此模型。",
         "multilingualE5Small": "如果语料库包含英语以外的语言，且系统资源受限，请选择此模型。"
       },
-      "ccPairIdsBackfill": {
-        "complete": {
-          "description": {
-            "enforce": "搜索索引中的每个分块都有其连接器 ID。搜索使用连接器级访问。",
-            "off": "搜索索引中的每个分块都有其连接器 ID。搜索使用文档访问列表。连接器级访问已关闭。",
-            "shadow": "搜索索引中的每个分块都有其连接器 ID。搜索使用文档访问列表，并将其与连接器级访问进行比较。"
-          },
-          "title": "连接器访问更新已完成。"
-        },
-        "notStarted": {
-          "description": "后台任务将为搜索索引中的现有分块添加连接器 ID。它会在几分钟内开始。",
-          "title": "连接器访问更新尚未开始。"
-        },
-        "progress": {
-          "ariaLabel": "连接器访问更新进度"
-        },
-        "running": {
-          "description": "后台任务正在为搜索索引中的现有分块添加连接器 ID。只有在完成后才能强制执行连接器级搜索访问。",
-          "title": "正在为连接器访问更新搜索索引…"
-        },
-        "status": {
-          "connectors": "已完成 {done, number}/{total, number} 个连接器",
-          "connectorsLeft": "{count, plural, one {剩余 # 个连接器} other {剩余 # 个连接器}}",
-          "current": "当前连接器：{name}",
-          "documentsLeft": "{count, plural, one {剩余 # 个文档} other {剩余 # 个文档}}"
-        },
-        "mode": {
-          "description": "搜索如何决定用户可以看到哪些文档。",
-          "enforcePending": "已设置强制，将在更新完成后开始。",
-          "enforceUnavailable": "搜索索引更新完成后可用。",
-          "label": "搜索访问模式",
-          "options": {
-            "enforce": {
-              "description": "搜索使用连接器级访问。",
-              "title": "强制"
-            },
-            "off": {
-              "description": "搜索使用文档访问列表。",
-              "title": "关闭"
-            },
-            "shadow": {
-              "description": "搜索使用文档访问列表，并记录连接器级访问结果不同的情况。",
-              "title": "影子"
-            }
-          },
-          "placeholder": "选择模式",
-          "toasts": {
-            "error": "无法更新搜索访问模式。"
-          }
-        },
-        "loadError": {
-          "description": "请重新加载页面后重试。",
-          "title": "无法加载连接器访问更新。"
-        }
-      },
       "embeddingRateLimit": {
         "title": "嵌入请求速率限制",
         "description": "限制索引在一个时间窗口内发送的嵌入请求数量，覆盖所有索引工作进程。达到限制时，索引会等待后重试而不是失败，因此工作进程会少接新任务。只有等待时间过长时，批次才会失败。搜索查询不受限制。",
@@ -6266,7 +6244,7 @@
             "speechEndpoint": "这是 Azure Speech 端点。请在语音下使用 Azure Speech 提供商添加。"
           },
           "models": {
-            "singleDeployment": "此目标 URI 指定了一个部署，因此所有模型都使用它。要使用更多部署，请粘贴资源端点。",
+            "singleDeployment": "此目标 URI 仅支持一个聊天模型。要使用多个部署，请粘贴资源端点。",
             "emptyNeedsCredentials": "输入端点和 API 密钥即可列出你的部署，或在下方按名称添加部署。"
           },
           "imageDeployment": {
@@ -6716,7 +6694,6 @@
       },
       "modelRouting": {
         "autoMode": {
-          "noRoutersTooltip": "未找到路由模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "noRoutersError": "未找到路由模型，因此用户无法选择 Auto。请在网关提供商上启用路由模型。",
           "disable": {
             "label": "停用自动模式"
@@ -6790,19 +6767,15 @@
       },
       "sections": {
         "chat": {
-          "empty": "未找到聊天模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "聊天"
         },
         "decisions": {
-          "title": "决策",
-          "empty": "未找到决策模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。"
+          "title": "决策"
         },
         "imageGeneration": {
-          "empty": "未找到图像模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "图像生成"
         },
         "voice": {
-          "empty": "未找到语音模型。请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
           "title": "语音"
         }
       }
@@ -7688,6 +7661,25 @@
           "unexpectedError": "发生意外错误。",
           "updateFailed": "更新服务账号出错 - {detail}",
           "updated": "服务账号更新成功！"
+        },
+        "publicKeyHint": "放在公开 HTML 中的密钥（例如网站小组件）应只允许该小组件的智能体，并关闭聊天记录。",
+        "agents": {
+          "restrict": {
+            "title": "仅限特定智能体",
+            "description": "此密钥只能与你选择的智能体聊天。其聊天只使用该智能体的搜索工具。"
+          },
+          "select": {
+            "title": "允许的智能体",
+            "placeholder": "选择智能体",
+            "loading": "正在加载智能体…",
+            "loadError": "智能体未能加载。",
+            "retry": "重试"
+          },
+          "required": "请至少选择一个智能体"
+        },
+        "chatHistory": {
+          "title": "可读取聊天记录",
+          "description": "关闭后，此密钥无法列出或搜索其聊天。它仍可通过 ID 打开聊天。"
         }
       },
       "keyModal": {
@@ -7756,7 +7748,11 @@
           "tooltip": "更多"
         },
         "name": {
-          "unnamed": "未命名"
+          "unnamed": "未命名",
+          "restrictedBadge": {
+            "label": "受限",
+            "tooltip": "此密钥只能与特定智能体聊天。"
+          }
         },
         "regenerateButton": {
           "tooltip": "重新生成"
@@ -8629,6 +8625,30 @@
       "chatHeader": {
         "label": "聊天页眉文本"
       },
+      "colors": {
+        "accent": {
+          "description": "填充按钮和徽标，并为链接和选中项着色。Onyx 会在需要时调亮或调暗，以保持可读。",
+          "label": "强调色"
+        },
+        "base": {
+          "description": "页面背景。所有界面、边框和文字色调都由它生成。浅色模式按所选显示浅色基础颜色，深色模式按所选显示深色基础颜色。另一模式保留其色相。",
+          "label": "基础颜色"
+        },
+        "contrast": {
+          "description": "文字与背景的差异程度。最低设置下文字仍然清晰可读。",
+          "label": "对比度"
+        },
+        "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
+        "previewMode": {
+          "dark": "深色",
+          "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
+          "label": "预览模式",
+          "light": "浅色"
+        }
+      },
       "consent": {
         "description": "要求用户在访问应用之前阅读并同意该通知。",
         "label": "要求同意通知"
@@ -8715,6 +8735,7 @@
         },
         "validation": {
           "consentPromptRequired": "必须填写通知同意提示",
+          "invalidHexColor": "请输入十六进制颜色，例如 #990000",
           "invalidUrl": "必须是有效的 URL",
           "maxChars": "最多 {count} 个字符",
           "noticeContentRequired": "必须填写通知内容",
@@ -10017,16 +10038,13 @@
             "error": "请输入有效的服务器 URL。"
           },
           "probe": {
-            "public": "找到 {count, plural, one {# 个工具} other {# 个工具}}。该服务器无需登录。",
-            "oauth": "该服务器使用 OAuth 登录。",
-            "oauthNoAnswer": "该服务器使用 OAuth 登录，但其登录服务器没有响应。请输入客户端详细信息，或稍后重试。",
             "authUnknown": "该服务器需要登录。请添加 API 密钥请求头或 OAuth。",
             "unreachable": "Onyx 无法访问此服务器。请检查 URL。",
             "forbidden": "只有管理员可以在添加前检查此服务器。您仍然可以添加它。",
             "forbiddenCannotAdd": "只有管理员可以检查此服务器。您无法添加集成。请联系您的管理员。"
           },
           "transport": {
-            "title": "传输方式",
+            "title": "MCP 传输方式",
             "streamableHttp": "可流式 HTTP",
             "sse": "服务器发送事件 (SSE)"
           }
@@ -10044,7 +10062,9 @@
             "submit": "导入",
             "done": "{count, plural, other {已导入 # 个端点。}}",
             "failed": "无法导入规范。",
-            "noActions": "Onyx 跳过了规范中的所有操作，因此当前端点保持不变。请使用其他规范。"
+            "noActions": "Onyx 跳过了规范中的所有操作，因此当前端点保持不变。请使用其他规范。",
+            "chosenTitle": "OpenAPI 规范",
+            "replace": "替换"
           },
           "baseUrl": {
             "title": "基础 URL",
@@ -10098,7 +10118,7 @@
         "menu": {
           "mcpServer": "MCP 服务器",
           "customApi": "自定义 API",
-          "browse": "浏览应用",
+          "browse": "浏览目录",
           "browseDescription": "设置 Onyx 已支持的应用，例如 GitHub 或 Slack。"
         },
         "modal": {
@@ -10109,8 +10129,7 @@
           "api": {
             "title": "添加自定义 API",
             "description": "连接 REST 或 GraphQL API。Onyx 会从 URL 或规范中找到端点。"
-          },
-          "namedTitle": "添加 {name}"
+          }
         },
         "api": {
           "url": {
@@ -10132,25 +10151,23 @@
           "noActions": "Onyx 跳过了规范中的所有操作，因此没有可用的操作。请使用其他规范，或移除规范并输入 API 基础 URL 以手动添加端点。"
         },
         "detected": {
-          "openapi": "REST API，{count, plural, other {# 个端点}}",
           "skippedTitle": "已跳过的端点",
           "rest": "没有规范的 REST API。请在下方添加端点。",
           "restUnreachable": "Onyx 无法访问此 URL。请在下方添加端点。",
-            "restBlocked": "{detail} 请在下方添加端点。",
+          "restBlocked": "{detail} 请在下方添加端点。",
           "restTooLarge": "Onyx 无法检查该 URL 是否有规范：{detail} 你仍然可以将其添加为没有规范的 REST API，或上传更小的规范文件。请在下方添加端点。",
           "notFound": "Onyx 在此 URL 未找到 API。请检查。",
           "addByHand": "手动添加端点",
           "unreachable": "Onyx 无法访问此 URL。请检查。",
           "restNotFound": "Onyx 在此 URL 未找到 API 规范。请在下方添加端点。",
           "tryAgain": "重试",
-          "graphql": "GraphQL API，{queries, plural, other {# 个查询}}和{mutations, plural, other {# 个变更}}",
           "graphqlNeedsKey": "这似乎是需要密钥的 GraphQL API。请添加密钥，或上传架构。",
           "skipped": "已跳过 {count} 个"
         },
         "continue": "继续",
         "detecting": "正在检查 URL…",
-        "locked": "请先输入 URL，然后选择“继续”。",
-        "advanced": "更多选项",
+        "locked": "请先选择“重新检查”。",
+        "advanced": "高级",
         "useExisting": {
           "title": "您已有 {name}",
           "description": "将其用于此服务器，而不是添加新集成。",
@@ -10158,19 +10175,23 @@
           "done": "插件现在对此服务器使用 {name}。",
           "failed": "无法关联 {name}。"
         },
-        "foundTitle": "Onyx 的发现",
-        "useCatalogTitle": "{name} 在“浏览应用”中",
-        "useCatalogDescription": "请在其应用页面中设置。该页面显示供应商步骤、重定向 URI 和正确的登录方式。"
+        "useCatalogTitle": "{name} 在目录中",
+        "useCatalogDescription": "请在其应用页面中设置。该页面显示供应商步骤、重定向 URI 和正确的登录方式。",
+        "details": {
+          "title": "详细信息"
+        },
+        "checkAgain": "重新检查",
+        "editUrl": "编辑 URL"
       },
       "filters": {
         "mcp": "MCP 服务器",
         "api": "应用",
         "label": "按类型筛选",
-        "all": "所有类型",
-        "onyx": "Onyx 提供"
+        "all": "所有类型"
       },
       "columns": {
         "name": "名称",
+        "access": "访问权限",
         "state": "状态"
       },
       "empty": {
@@ -10181,13 +10202,23 @@
       },
       "shape": {
         "mcp_server": "MCP 服务器",
-        "openapi": "REST 应用",
-        "graphql": "GraphQL 应用"
+        "openapi": "自定义 API (REST)",
+        "graphql": "自定义 API (GraphQL)"
       },
-      "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {组织账户 (OAuth)} api_key {组织 API 密钥} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {组织账户}}} individual {{method, select, oauth2 {每个用户 (OAuth)} api_key {每个用户 (API 密钥)} onyx_login {Onyx 登录} managed {由 Onyx 管理} other {每个用户}}} other {未知}}",
+      "signInSummary": "{mode, select, none {无需登录} shared {{method, select, oauth2 {OAuth · 组织共用一个帐户} client_credentials {OAuth · 机器对机器} api_key {API 密钥 · 所有人共用一个密钥} onyx_login {透传（Onyx 登录）} managed {由 Onyx 管理} other {组织共用一个帐户}}} individual {{method, select, oauth2 {OAuth · 每位用户登录} api_key {API 密钥 · 每位用户添加自己的密钥} onyx_login {透传（Onyx 登录）} managed {由 Onyx 管理} other {每位用户}}} other {未知}}",
       "signIn": {
+        "title": "登录",
         "method": {
-          "title": "登录方式"
+          "title": "登录方式",
+          "option": "{method, select, none {无需登录} api_key {API 密钥} oauth {OAuth} onyx_login {透传（Onyx 登录）} other {}}",
+          "description": "{method, select, none {Onyx 不带凭据调用该服务。} api_key {Onyx 在请求头中发送 API 密钥。} oauth {Onyx 从服务的登录服务器获取访问令牌。} onyx_login {Onyx 转发每位用户的 Onyx 登录令牌。需要 Google 或 OIDC 登录。} other {}}",
+          "personalDescription": "{method, select, none {Onyx 不使用凭据调用该服务。} api_key {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth {添加后，你用自己的账户登录。} other {}}",
+          "personalSavedDescription": "{method, select, none {Onyx 不使用凭据调用该服务。} api_key {先保存，然后用您的密钥连接。} oauth {先保存，然后用您的账户登录。} other {}}"
+        },
+        "account": {
+          "title": "连接身份",
+          "option": "{account, select, api_shared {组织} api_individual {每位用户} individual {每位用户} shared {组织} machine {机器对机器} other {}}",
+          "description": "{account, select, api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} individual {每位用户连接自己的帐户。} shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} other {}}"
         },
         "header": {
           "name": {
@@ -10208,10 +10239,10 @@
         "oauth": {
           "providerMode": {
             "title": "OAuth 客户端",
-            "manual": "输入客户端详细信息",
-            "discovery": "自动注册客户端",
-            "unsupported": "登录服务器不允许 Onyx 注册客户端。请输入客户端详细信息。",
-            "noAnswer": "登录服务器没有响应，因此 Onyx 无法注册客户端。请输入客户端详细信息。"
+            "option": "{mode, select, discovery {自动注册} own {输入客户端 ID 和密钥} manual {输入全部详细信息} onyx {Onyx 的客户端} other {}}",
+            "optionDescription": "{mode, select, discovery {Onyx 会自动向服务器注册。你无需输入任何内容。} own {使用你在提供商控制台中创建的客户端。Onyx 从服务器读取端点。} manual {对于不发布 OAuth 设置的服务器，请自行输入客户端和端点。} onyx {Onyx 使用自己的 OAuth 应用登录。} other {}}",
+            "unsupported": "此服务器不支持自动注册客户端。",
+            "noAnswer": "登录服务器没有响应，因此 Onyx 无法读取其 OAuth 设置。请输入全部详细信息。"
           },
           "authorizationUrl": "授权 URL",
           "tokenUrl": "令牌 URL",
@@ -10223,30 +10254,28 @@
           "clientIdError": "请添加客户端 ID。",
           "clientSecret": "客户端密钥",
           "clientSecretPlaceholder": "添加客户端密钥",
-          "clientSecretSaved": "已保存。输入新密钥可替换它。",
           "clientSecretError": "请添加客户端密钥。",
+          "clientAuthentication": {
+            "title": "客户端身份验证",
+            "description": "如果服务器要求在 Authorization 标头中提供客户端 ID 和密钥，请选择 HTTP Basic。",
+            "basic": "HTTP Basic",
+            "body": "请求正文",
+            "fromServer": "{method, select, client_secret_basic {HTTP Basic（来自服务器）} client_secret_post {请求正文（来自服务器）} other {来自服务器}}"
+          },
           "scopes": {
             "title": "权限范围",
             "description": "用空格分隔各个权限范围。",
             "placeholder": "例如：read write"
           }
         },
-        "clientCredentials": {
-          "description": "Onyx 使用客户端 ID 和密钥从令牌 URL 获取自己的访问令牌，并在过期前续订。无需任何人登录。"
-        },
         "sendAsTitle": "发送方式",
         "sendAsOption": "{as, select, bearer {Authorization: Bearer} plain {Authorization（无前缀）} header {自定义标头} other {自定义标头模板}}",
         "keyTitle": "API 密钥",
         "keyRequired": "请添加密钥。",
-        "optionTitle": "{option, select, none {无需登录} api_shared {API 密钥，所有人共用一个密钥} api_individual {API 密钥，每位用户添加自己的密钥} oauth_individual {OAuth，每位用户登录} oauth_shared {OAuth，组织共用一个帐户} machine {OAuth，机器对机器} onyx_login {Onyx 登录} other {}}",
-        "optionDescription": "{option, select, none {Onyx 不带凭据调用该服务。} api_shared {你现在粘贴一个密钥。所有人都使用它。} api_individual {每位用户在连接时输入密钥。} oauth_individual {每位用户连接自己的帐户。} oauth_shared {你登录一次。所有人都使用该帐户。} machine {Onyx 使用客户端 ID 和密钥获取自己的令牌。} onyx_login {Onyx 发送每位用户的 Onyx 登录。} other {}}",
-        "detected": "已检测",
+        "recommended": "推荐",
         "keyRefused": "服务拒绝了此密钥。请检查后重试。",
-        "personalOptionTitle": "{option, select, none {无需登录} api_individual {你的 API 密钥} oauth_individual {使用 OAuth 登录} other {}}",
-        "personalOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {现在粘贴你自己的密钥。Onyx 只为你使用它。} oauth_individual {添加后，你用自己的账户登录。} other {}}",
-        "personalSavedOptionDescription": "{option, select, none {Onyx 不使用凭据调用该服务。} api_individual {先保存，然后用您的密钥连接。} oauth_individual {先保存，然后用您的账户登录。} other {}}",
         "personalKeyTitle": "API 密钥",
-        "advanced": "高级"
+        "afterAdd": "添加后再登录。"
       },
       "detail": {
         "title": "集成",
@@ -10269,28 +10298,31 @@
           },
           "deleted": "已删除 {name}。",
           "deleteFailed": "无法删除集成。",
-          "saveFailed": "无法保存更改。",
-          "menu": "更多操作",
           "linkedUrls": {
             "title": "已关联的插件服务器",
             "remove": "移除 {url}",
             "removeFailed": "无法移除关联。"
           },
           "menuFor": "{name} 的更多操作",
-          "descriptionPlaceholder": "描述此集成的功能及使用场景",
-          "descriptionSaved": "已保存描述。"
+          "type": "类型",
+          "url": "{shape, select, mcp_server {服务器 URL} graphql {端点 URL} other {基础 URL}}",
+          "openConfiguration": "打开配置",
+          "facts": "摘要",
+          "editSignIn": "编辑登录方式",
+          "editDescription": "编辑描述",
+          "endpoints": "{shape, select, graphql {架构} other {端点}}",
+          "urlSaved": "已保存服务器 URL。",
+          "addDescription": "添加描述",
+          "urlConfirm": {
+            "title": "更改{shape, select, mcp_server {服务器 URL} graphql {端点 URL} other {基础 URL}}?",
+            "description": "{who, select, organization {您必须重新连接 {name} 的组织帐户。} other {每个用户必须重新连接 {name} 才能使用它。}}",
+            "submit": "{shape, select, mcp_server {更改服务器 URL} graphql {更改端点 URL} other {更改基础 URL}}"
+          }
         },
         "configuration": {
           "readOnly": "您可以查看此集成，但无法更改。",
           "connection": {
-            "title": "连接",
-            "serverUrl": "服务器 URL",
-            "serverUrlError": "请输入有效的服务器 URL。",
-            "confirm": {
-              "title": "更改地址?",
-              "description": "{who, select, organization {您必须重新连接 {name} 的组织帐户。} other {每个用户必须重新连接 {name} 才能使用它。}}",
-              "submit": "更改地址"
-            }
+            "transportNote": "更改后，Onyx 会重新加载工具。"
           },
           "signIn": {
             "description": "如果更改登录方式、客户端、URL 或权限范围，每个用户都必须重新连接。",
@@ -10299,23 +10331,19 @@
             "ownSavedConnect": "{method, select, api_key {已保存。现在请用您的密钥连接。} other {已保存。现在请用您的账户登录。}}",
             "confirm": {
               "title": "更改登录方式？",
-              "description": "每位用户都必须重新连接 {name} 后才能使用它。",
+              "description": "{target, select, shared {之后用户将使用一个组织账户。请在保存后连接该账户；在此之前，任何人都无法使用 {name}。} api_shared {之后用户将使用一个组织密钥。保存时 Onyx 会连接该密钥。} machine {之后 Onyx 将自行登录 {name}。无需任何人连接。} none {之后 Onyx 将在不登录的情况下调用 {name}。无需任何人连接。} onyx_login {之后每位用户将使用自己的 Onyx 登录。无需任何人连接。} other {每位用户必须重新连接 {name} 后才能使用。}}",
               "submit": "更改登录方式",
               "ownDescription": "Onyx 会断开您的 {name} 账户。保存后请重新连接。",
               "ownNoSignIn": "Onyx 会删除您保存的密钥或登录。然后它会在不登录的情况下调用 {name}。"
             }
           },
-          "alwaysAllow": {
-            "title": "用户可保存“始终允许”",
-            "description": "允许每个用户跳过设为“询问”的操作的批准提示。"
-          },
           "save": "保存",
           "saving": "正在保存…",
-          "saved": "{part, select, name {已保存名称。} other {已保存配置。}}",
+          "saved": "{part, select, details {已保存详细信息。} other {已保存配置。}}",
           "saveFailed": "无法保存配置。",
           "organization": {
             "title": "组织连接",
-            "description": "每个用户都使用此账户执行操作。",
+            "description": "所有人都使用此账户。",
             "connect": "连接",
             "disconnect": "断开连接",
             "connected": "已连接组织账户。",
@@ -10329,18 +10357,15 @@
             },
             "reconnect": "重新连接"
           },
-          "saveLabel": "{card, select, name {保存名称} connection {保存连接} signIn {保存登录方式} other {保存}}"
+          "saveLabel": "{card, select, description {保存描述} endpoints {保存端点} signIn {保存登录方式} apps {保存应用} advanced {保存高级设置} access {保存访问权限} other {保存}}"
         },
         "actions": {
           "loadFailed": "无法加载操作。",
           "retry": "重试",
-          "search": "搜索操作",
-          "refresh": "刷新",
-          "refreshed": "已刷新操作。",
+          "search": "{count, plural, other {搜索 # 个操作}}",
+          "refresh": "从服务器重新加载操作",
+          "refreshed": "{count, plural, other {找到 # 个操作。}}",
           "refreshFailed": "无法刷新操作。",
-          "save": "保存",
-          "saving": "正在保存…",
-          "saved": "已保存操作设置。",
           "saveFailed": "无法保存操作设置。",
           "default": {
             "title": "新操作的默认值",
@@ -10348,24 +10373,46 @@
             "unset": "未设置。每个操作使用自己的默认值。",
             "clear": "清除"
           },
-          "usesDefault": "使用默认值",
-          "setByAdmin": "由管理员设置",
           "alwaysAsks": "对于不匹配任何其他操作的每个请求，Onyx 都会先询问。您无法设置为允许。",
           "useDefaults": "使用默认值",
-          "readOnly": "只读操作",
-          "write": "写入操作",
-          "other": "其他操作",
           "empty": "此集成没有操作。",
           "connectFirst": {
             "title": "请先连接服务器",
             "description": "MCP 服务器连接后，Onyx 才会加载其操作。",
             "open": "打开配置",
             "individualTitle": "连接你的账户以查看其操作。"
+          },
+          "alwaysAllow": {
+            "title": "用户可保存“始终允许”",
+            "description": "允许每个用户跳过设为“询问”的操作的批准提示。",
+            "saveFailed": "无法保存设置。"
+          },
+          "settings": "操作设置",
+          "title": "操作",
+          "select": "选择 {name}",
+          "columns": {
+            "action": "操作",
+            "permission": "权限"
+          },
+          "badge": {
+            "readOnly": "只读",
+            "write": "写入"
+          },
+          "bulk": {
+            "set": "{count, plural, other {设置所选 # 个操作的权限}}",
+            "placeholder": "设置权限",
+            "clear": "清除选择"
+          },
+          "filter": {
+            "label": "按类型筛选",
+            "all": "所有类型",
+            "unknown": "未知"
           }
         },
         "testActionPassed": "测试调用成功。",
         "testResult": "{outcome, select, passed {已连接。{count, plural, other {# 个操作}}已就绪。} failed {{status, select, none {测试调用失败。} other {测试调用失败，HTTP {status}。}}} not_connected {连接你的帐户以测试此集成。} other {Onyx 未找到可测试的操作。Onyx 只能测试无需输入的只读操作。}}",
         "testRun": "测试",
+        "testConnection": "测试连接",
         "myAccount": {
           "connect": "连接我的账户",
           "disconnect": "断开我的账户"
@@ -10406,26 +10453,28 @@
         "select": "{name} 的访问权限",
         "saved": "已保存 {name} 的访问权限。",
         "saveFailed": "无法保存访问权限。",
-        "off": "除非组设置或用户授权给予访问权限，否则成员无法连接它。",
+        "off": "只有您添加的群组和用户可以连接它。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
-        "needsSetup": "设置完成后，您可以授予更多访问权限。",
-        "inherit": "与组织相同",
-        "inheritDescription": "该组使用组织的设置。",
-        "everyone": "组织",
+        "needsSetup": "请先完成设置。",
+        "everyone": "访问权限",
+        "groups": {
+          "title": "群组",
+          "description": "每个群组都遵循上方的访问权限设置。为群组指定单独的设置，即可让该集成对其成员更开放或更受限。",
+          "empty": "没有群组设置。",
+          "add": "添加群组",
+          "item": "{name} · {setting}",
+          "select": "{name} 的设置"
+        },
         "users": {
           "title": "用户",
-          "description": "无论组织设置如何，这些用户都可以连接它。",
+          "description": "你在此处添加的用户始终可以连接它。",
           "empty": "没有用户。",
-          "remove": "移除 {name}",
           "add": "添加用户"
         },
-        "save": "保存",
-        "saving": "正在保存...",
-        "audience": {
-          "off": "只有你可以连接它。你可以稍后为组和用户授予访问权限。",
-          "available": "每位成员都可以连接它。"
-        }
+        "summary": "{state}{groups, plural, =0 {} other { · # 项群组设置}}{users, plural, =0 {} other { · # 位用户}}",
+        "edit": "编辑访问权限",
+        "requiredAfterSetup": "设置完成后即可将其设为必需。"
       },
       "catalog": {
         "setUp": "设置",
@@ -10444,20 +10493,17 @@
           "redirectUri": "重定向 URI",
           "copyRedirectUri": "复制重定向 URI",
           "enableCommand": "启用 API 的命令",
-          "copyEnableCommand": "复制命令"
-        },
-        "client": {
-          "id": "客户端 ID",
-          "secret": "客户端密钥",
-          "required": "请输入客户端 ID。"
-        },
-        "ownClient": {
-          "title": "使用你自己的 OAuth 应用",
-          "description": "使用组织的 OAuth 应用登录。需要更多访问权限的产品随即可用。"
+          "copyEnableCommand": "复制命令",
+          "beforeConnectTitle": "在用户连接之前",
+          "beforeConnectDescription": "如果您的 {name} 工作区只允许已批准的应用，工作区管理员或所有者需要批准 Onyx。",
+          "scopes": "Onyx 将请求的范围",
+          "copyScopes": "复制范围",
+          "scopesLoading": "正在从供应商读取范围...",
+          "scopesFailed": "无法从供应商读取范围。请重新加载页面后重试。",
+          "redirectUriDescription": "将此重定向 URI 添加到您的 OAuth 应用。"
         },
         "submit": "设置",
         "submitting": "正在设置...",
-        "created": "{name} 已设置。",
         "createFailed": "无法设置 {name}。",
         "category": "{category, select, all {全部} productivity {效率} development {开发} communication {沟通} sales {销售} other {其他}}",
         "added": "已添加",
@@ -10467,12 +10513,20 @@
           "inAdmin": "你可以在管理面板中为组织设置 {name}。然后在这里连接它。",
           "back": "返回",
           "openAdmin": "打开管理面板"
+        },
+        "products": {
+          "title": "应用",
+          "description": "选择要添加的应用。",
+          "summary": "{count, plural, other {# 个应用}}",
+          "required": "请至少选择一个应用。",
+          "needsAdminClient": "需要由管理员注册的 OAuth 应用。"
         }
       }
     },
     "plugins": {
       "title": "插件",
-      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。"
+      "description": "上传插件，或从 GitHub 市场同步插件。插件会添加技能，并且可能需要集成。",
+      "usersLoadFailed": "无法加载每个插件的用户数。"
     },
     "serviceStatus": {
       "page": {
@@ -11293,6 +11347,8 @@
         "playgroundEmailUsed": "您已使用过 playground 访问权限。",
         "playgroundFreeMail": "请使用您的工作邮箱。",
         "playgroundLimitReached": "贵公司已使用过 playground 访问权限。",
+        "playgroundSignupFull": "今天的注册名额已满。我们已向您发送了电子邮件。请明天再来。",
+        "playgroundStillBuilding": "这比平时花费的时间更长。工作区准备就绪后，我们会发送电子邮件通知您。您可以关闭此页面。",
         "serverError": "您的身份提供方遇到错误。请重试。",
         "staleSignIn": "此登录链接已过期或已失效。请重新登录。",
         "temporarilyUnavailable": "您的身份提供方暂时不可用。请稍后重试。"
@@ -11474,9 +11530,6 @@
       "differentEmailButton": {
         "label": "使用其他邮箱"
       },
-      "redeeming": {
-        "text": "正在登录…"
-      },
       "requestButton": {
         "label": "通过邮件获取链接"
       },
@@ -11632,6 +11685,16 @@
       },
       "google": {
         "label": "使用 Google 继续"
+      }
+    },
+    "signInProgress": {
+      "settingUp": {
+        "description": "通常只需几秒钟。新工作区最多可能需要三分钟。",
+        "hint": "您可以关闭此页面。如果耗时较长，我们会在工作区准备就绪后发送电子邮件通知您。",
+        "title": "正在设置您的工作区"
+      },
+      "signingIn": {
+        "text": "正在登录…"
       }
     },
     "signup": {
@@ -11818,10 +11881,18 @@
         "ariaLabel": "打开侧边栏"
       },
       "share": {
-        "label": "分享…"
+        "label": "分享"
       },
       "shareMenu": {
         "label": "分享或导出"
+      },
+      "sharedChat": {
+        "copyLink": {
+          "label": "复制链接",
+          "failed": {
+            "message": "无法复制链接。"
+          }
+        }
       }
     },
     "banners": {
@@ -11963,42 +12034,22 @@
           "readLabel": "读取此标签页",
           "readingLabel": "正在读取标签页..."
         },
-        "voiceSetupButton": {
-          "ariaLabel": "设置语音",
-          "tooltip": "未配置语音。请在管理员设置中配置。"
-        },
         "pendingMessages": {
-          "keyboardHint": "Enter 发送 · Ctrl 或 Command + Enter 加入队列",
           "multiModelHint": "比较模型时无法加入队列。请选择一个模型以使用队列。",
           "attachmentsHint": "请在此回复结束后发送附件。",
           "chooseResponseHint": "请先选择回复，再将消息加入队列。",
           "incognitoHint": "在无痕聊天中，请等待回复结束。",
           "sendHint": "在此回复的下一步发送",
           "interruptHint": "中断当前工作并发送此消息",
-          "sendLabel": "发送",
-          "queueLabel": "排队",
-          "interruptKeyboardHint": "Enter 中断 · Ctrl 或 Command + Enter 加入队列",
           "interruptLabel": "中断",
-          "waitHint": "请等待回复完成。",
-          "ctrlKey": "Ctrl"
+          "waitHint": "请等待回复完成。"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
-        "noModels": {
-          "askAdminTooltip": "聊天尚未就绪。请让管理员连接一个 AI 模型，然后即可开始使用。"
-        },
-        "stopHint": {
-          "label": "停止"
-        },
-        "historyHint": {
-          "previous": {
-            "label": "上一条"
-          },
-          "next": {
-            "label": "下一条"
-          }
-        },
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
+        },
+        "setUpProvider": {
+          "label": "设置 AI 提供商"
         }
       },
       "baseInputBar": {
@@ -12008,9 +12059,6 @@
         },
         "pasteExpandHint": {
           "text": "再次粘贴以展开"
-        },
-        "queuedMessagesHint": {
-          "text": "编辑排队的消息"
         },
         "sendButton": {
           "initializingTooltip": "正在初始化沙盒...",
@@ -12051,15 +12099,22 @@
         },
         "stopRecording": {
           "ariaLabel": "停止录音"
+        },
+        "blocked": {
+          "tooltip": "麦克风访问已被阻止。请先在浏览器的站点设置中允许访问，然后再继续。"
         }
       },
       "pasteTilePopover": {
+        "size": {
+          "lines": "{count, plural, other {# 行}}",
+          "characters": "{count, plural, other {# 个字符}}"
+        },
         "dialog": {
           "ariaLabel": "编辑粘贴的文本"
         },
         "expandButton": {
-          "label": "展开到输入框",
-          "tooltip": "在输入框中用完整文本替换此卡片"
+          "label": "替换",
+          "tooltip": "在输入框中用完整文本替换此卡片。"
         }
       },
       "richTile": {
@@ -12073,18 +12128,15 @@
           "removeButton": {
             "ariaLabel": "移除粘贴的文本"
           }
+        },
+        "taskBox": {
+          "ariaLabel": "任务：{text}"
         }
       },
       "queuedMessageBar": {
         "discardButton": {
           "tooltip": "移除排队的消息",
           "ariaLabel": "移除排队的消息：{message}"
-        },
-        "editHint": {
-          "label": "编辑"
-        },
-        "removeHint": {
-          "label": "移除"
         },
         "editButton": {
           "tooltip": "编辑队列中的消息",
@@ -12094,17 +12146,6 @@
         "sendButton": {
           "tooltip": "中断当前工作并发送此消息",
           "ariaLabel": "立即发送：{message}"
-        },
-        "sendHint": {
-          "label": "立即发送"
-        }
-      },
-      "sharedAppInputBar": {
-        "input": {
-          "placeholder": "今天 {appName} 能为您做些什么"
-        },
-        "startSessionButton": {
-          "label": "开始新会话"
         }
       },
       "pendingMessages": {
@@ -12328,8 +12369,8 @@
           "tooltip": "编辑"
         },
         "foldButton": {
-          "collapseLabel": "收起",
-          "expandLabel": "显示完整消息"
+          "collapseLabel": "折叠",
+          "expandLabel": "展开"
         }
       },
       "imageTool": {
@@ -12378,6 +12419,59 @@
         },
         "artifactError": {
           "message": "此文件不可用。"
+        }
+      },
+      "mermaidDiagram": {
+        "label": "图表",
+        "viewToggle": {
+          "showCode": "显示代码",
+          "showDiagram": "显示图表"
+        },
+        "expandButton": {
+          "label": "展开图表"
+        },
+        "renderError": {
+          "title": "此图表无法显示"
+        },
+        "loading": "正在加载图表…",
+        "viewer": {
+          "canvas": {
+            "label": "图表区域"
+          },
+          "zoomIn": {
+            "label": "放大",
+            "tooltip": "放大 (+)"
+          },
+          "zoomOut": {
+            "label": "缩小",
+            "tooltip": "缩小 (-)"
+          },
+          "zoomLevel": "{scale, number, percent}",
+          "fit": {
+            "label": "适应视图",
+            "tooltip": "适应视图 (0)"
+          },
+          "download": "下载 SVG"
+        },
+        "scrollArea": {
+          "label": "可滚动的图表"
+        }
+      },
+      "widget": {
+        "label": "可视化",
+        "drawing": "正在绘制",
+        "notice": {
+          "stopped": "已停止",
+          "failed": "无法绘制此可视化",
+          "unavailable": "无法显示此可视化",
+          "runtimeError": "此可视化有错误"
+        },
+        "sendFailed": "无法发送可视化的消息",
+        "retry": "重试",
+        "link": {
+          "title": "打开此链接？",
+          "open": "打开链接",
+          "cancel": "取消"
         }
       },
       "messageSwitcher": {
@@ -12453,11 +12547,6 @@
       "timeline": {
         "collapseButton": {
           "ariaLabel": "收起时间线"
-        },
-        "codeMode": {
-          "failed": {
-            "status": "程序运行失败"
-          }
         },
         "deepResearchPlan": {
           "expandable": {
@@ -12570,6 +12659,15 @@
           },
           "searchingChats": {
             "label": "正在搜索过往对话..."
+          },
+          "searchingContext": {
+            "label": "正在搜索记忆和过往对话..."
+          },
+          "listingChats": {
+            "label": "正在查看最近的对话..."
+          },
+          "readingChat": {
+            "label": "正在读取一段过往对话..."
           }
         },
         "internalSearch": {
@@ -12628,6 +12726,33 @@
           },
           "searchFailed": {
             "status": "无法搜索过往对话"
+          },
+          "searchingContext": {
+            "status": "正在记忆和过往对话中搜索“{query}”"
+          },
+          "searchedContext": {
+            "status": "已在记忆和过往对话中搜索“{query}”"
+          },
+          "searchContextFailed": {
+            "status": "无法搜索记忆和过往对话"
+          },
+          "listingChats": {
+            "status": "正在查看最近的对话"
+          },
+          "listedChats": {
+            "status": "已查看最近的对话"
+          },
+          "listChatsFailed": {
+            "status": "无法查看最近的对话"
+          },
+          "readingChat": {
+            "status": "正在读取一段过往对话"
+          },
+          "readChat": {
+            "status": "已读取一段过往对话"
+          },
+          "readChatFailed": {
+            "status": "无法读取这段过往对话"
           },
           "view": {
             "tooltip": "查看记忆"
@@ -12767,7 +12892,9 @@
           "skill": "{count, plural, other {使用了 # 个技能}}",
           "tool": "{count, plural, other {使用了 # 个工具}}",
           "image": "生成了图片",
-          "memory": "更新了记忆"
+          "memory": "更新了记忆",
+          "memoryRead": "检查了记忆",
+          "pastChats": "搜索了过往对话"
         },
         "stepFailed": {
           "label": "失败"
@@ -13044,20 +13171,25 @@
             "disabled": "未运行：被策略阻止",
             "cancelled": "未运行：已取消"
           }
+        },
+        "connectors": {
+          "search": {
+            "running": "正在搜索应用",
+            "doneUnnamed": "已搜索应用",
+            "failed": "无法搜索应用"
+          },
+          "noApps": "没有匹配的应用。",
+          "state": {
+            "connected": "已连接",
+            "not_connected": "未连接",
+            "not_available": "不可用"
+          }
         }
       },
       "toolConnect": {
         "refresh": {
           "error": "无法检查连接。",
           "retry": "重试"
-        },
-        "continue": {
-          "label": "继续"
-        },
-        "card": {
-          "title": "{requester} 想要连接 {name}",
-          "description": "连接后回复将继续。",
-          "adminDescription": "管理员必须设置它、启用它或授予您访问权限。之后在此继续，或选择“暂不”。"
         },
         "notNow": {
           "label": "暂不"
@@ -13067,7 +13199,19 @@
           "connected": "已连接 {name}",
           "notConnected": "未连接 {name}",
           "adminWaiting": "正在等待管理员修复 {name}",
-          "adminConnected": "{name} 现在可用"
+          "adminConnected": "{name} 现在可用",
+          "dismissed": "未连接 {name}"
+        },
+        "offer": {
+          "title": "{requester} 建议连接 {name}",
+          "description": "连接 {name} 即可在此聊天中使用。在你决定期间，回复会继续进行。",
+          "reconnectDescription": "重新连接 {name} 以在此聊天中使用它。你决定期间回复会继续。",
+          "adminDescription": "请让管理员为你开通 {name}。",
+          "manageDescription": "你管理 {name}。请在其设置中开通它。",
+          "manage": {
+            "label": "管理"
+          },
+          "scopesDescription": "重新连接 {name}，使其也可以使用：{scopes}。在你决定期间，回复会继续。"
         }
       },
       "toolQuestion": {
@@ -13199,9 +13343,6 @@
         "cancelButton": {
           "label": "取消"
         },
-        "copyLinkButton": {
-          "label": "复制链接"
-        },
         "createLinkButton": {
           "label": "创建共享链接"
         },
@@ -13212,12 +13353,9 @@
           "message": "发生错误"
         },
         "header": {
-          "description": "此对话中现有和之后的所有消息都将被共享。",
-          "sharedTitle": "对话已共享",
-          "title": "共享此对话"
-        },
-        "linkCopiedToast": {
-          "message": "共享链接已复制到剪贴板！"
+          "description": "私密聊天仅你可见。共享后，组织内任何拥有链接的人都可以阅读它，包括你之后添加的每条消息。他们无法回复。",
+          "title": "共享聊天",
+          "descriptionAnonymous": "私密聊天仅你可见。共享后，任何拥有链接的人，无论是否登录，都可以阅读它，包括你之后添加的每条消息。他们无法回复。"
         },
         "linkInput": {
           "copyTooltip": "复制链接"
@@ -13230,9 +13368,6 @@
         },
         "manualCopyToast": {
           "message": "聊天已共享。请选择链接并手动复制。"
-        },
-        "nowPrivateToast": {
-          "message": "对话现在为私有"
         },
         "organizationOption": {
           "description": "您所在组织的任何人都可以查看此对话。",
@@ -13721,14 +13856,25 @@
         "description": "共享对话中未找到消息。"
       },
       "header": {
-        "owner": {
-          "text": "来自 {name}"
+        "shared": {
+          "label": "已共享"
         },
         "sharedOn": {
           "text": "共享于 {date}"
         },
         "untitledChat": {
           "title": "新对话"
+        },
+        "sharedOnBy": {
+          "text": "由 {name} 共享于 {date}"
+        }
+      },
+      "inputBar": {
+        "startSessionButton": {
+          "label": "开始新会话"
+        },
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以发送消息。"
         }
       },
       "newChatButton": {
@@ -13737,6 +13883,14 @@
       "notFound": {
         "description": "未找到指定 ID 的共享对话。",
         "title": "未找到共享对话"
+      },
+      "modelSelector": {
+        "locked": {
+          "tooltip": "只有此聊天的所有者可以更改模型。"
+        }
+      },
+      "documentTitle": {
+        "text": "{name}（已共享）"
       }
     },
     "welcome": {
@@ -14007,6 +14161,13 @@
         "error": "无法上传文件。请重试。"
       },
       "answerError": "无法响应该页面。请重试。"
+    },
+    "browserSwitch": {
+      "chromeTitle": "{requester} 想使用你的 Chrome",
+      "sandboxTitle": "{requester} 想使用沙盒浏览器",
+      "chromeDescription": "仅在你批准的网站上使用你的登录状态。",
+      "sandboxDescription": "将停止访问 Chrome。标签页和登录状态会保留在 Chrome 中。",
+      "switchButton": "切换并继续"
     },
     "chromeBrowser": {
       "switch": {
@@ -14843,6 +15004,10 @@
       "actionWithDescription": "{action}：{description}",
       "title": "{requester} 想要运行 {headline}",
       "defaultRequester": "Onyx"
+    },
+    "noModels": {
+      "admin": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先在 [AI 提供商]({url}) 页面中设置一个，然后再继续。",
+      "member": "{kind, select, language {未找到语言模型。} router {未找到路由模型。} chat {未找到聊天模型。} decision {未找到决策模型。} image {未找到图像模型。} voice {未找到语音模型。} other {未找到语言模型。}}请先让管理员进行设置。"
     }
   },
   "outputPanel": {
@@ -15378,6 +15543,10 @@
       "showFullMessage": "显示完整消息",
       "time": "时间"
     },
+    "content": {
+      "save": "保存",
+      "cancel": "取消"
+    },
     "dateRange": {
       "chooseCustom": "选择自定义范围",
       "custom": "自定义",
@@ -15485,6 +15654,7 @@
       "shownColumns": "显示的列",
       "singleItemSelected": "已选择项目",
       "sort": "排序",
+      "sortColumn": "按{title}排序",
       "sortBy": "排序依据",
       "sortingOrder": "排序方向",
       "viewSelected": "查看已选",
@@ -15684,6 +15854,26 @@
       "dynamicConversations": {
         "title": "动态对话",
         "description": "在滚动浏览长对话时加载和卸载消息。这样可以提升性能，但屏幕阅读器无法访问已卸载的消息。关闭此选项可保持所有消息处于加载状态。"
+      },
+      "colors": {
+        "accent": {
+          "description": "填充按钮和徽标，并为链接和选中项着色。Onyx 会在需要时调亮或调暗，以保持可读。",
+          "title": "强调色"
+        },
+        "base": {
+          "description": "页面背景。所有界面、边框和文字色调都由它生成。浅色模式按所选显示浅色基础颜色，深色模式按所选显示深色基础颜色。另一模式保留其色相。",
+          "title": "基础颜色"
+        },
+        "contrast": {
+          "description": "文字与背景的差异程度。最低设置下文字仍然清晰可读。",
+          "title": "对比度"
+        },
+        "description": "您自己的颜色。留空的字段沿用工作区的颜色。",
+        "picker": {
+          "tooltip": "选择颜色"
+        },
+        "reset": "重置",
+        "title": "颜色"
       }
     },
     "chats": {
@@ -15852,11 +16042,12 @@
           "description": "之后的更改已将其删除。",
           "title": "{path} 已不存在"
         },
-        "resize": "调整文件列表大小",
+        "resize": "调整文件树大小",
         "loadFailed": {
           "title": "无法加载你的记忆",
           "description": "请关闭此窗口后重试。"
-        }
+        },
+        "files": "记忆文件"
       },
       "referenceStoredMemories": {
         "description": "允许 {appName} 在对话中引用已存储的记忆。",
@@ -16256,11 +16447,17 @@
         },
         "title": "最近"
       },
+      "reorderProjectsError": {
+        "message": "无法重新排序项目。请重试。"
+      },
       "searchChats": {
         "label": "搜索对话"
       },
       "customize": {
         "label": "自定义"
+      },
+      "shared": {
+        "title": "已共享"
       }
     },
     "chatButton": {
@@ -16626,12 +16823,8 @@
           "description": "管理员已关闭与他人和群组共享。请让技能管理员共享此技能。"
         },
         "groupAccess": {
-          "title": "群组访问",
-          "description": "默认情况下，每个群组都使用组织设置。群组设置会为该群组的成员替换组织设置，即使它更严格。",
-          "add": "添加群组",
           "select": "{name} 的设置",
           "remove": "移除 {name}",
-          "shared": "已与此群组共享",
           "settingOnly": "仅群组设置",
           "section": "{name} 的安装",
           "sameAsEveryone": "与所有人相同"
@@ -16699,7 +16892,8 @@
           "failedToast": "无法发布此更新。",
           "sentForReviewToast": "版本 {number} 已提交给管理员审核。",
           "offNotice": "发布已关闭。请让管理员发布此更新。",
-          "ownerOnly": "只有所有者或管理员可以发布更新。"
+          "ownerOnly": "只有所有者或管理员可以发布更新。",
+          "notPublishedToast": "版本 {number} 未发布。请检查该版本的状态。"
         },
         "manifestVersion": "plugin.json {version}",
         "locked": "此插件从 GitHub 同步，因此请在 GitHub 中更改。",
@@ -16712,6 +16906,16 @@
         "denied": {
           "notice": "版本 {number} 未获批准。",
           "noticeWithReason": "版本 {number} 未获批准：{reason}"
+        },
+        "menu": {
+          "label": "版本 {number} 的更多操作",
+          "viewFiles": "查看文件",
+          "compare": "与当前版本比较"
+        },
+        "files": {
+          "title": "{name} v{number}",
+          "compareTitle": "v{number} 与 v{current}（当前）的比较",
+          "compareDescription": "相对于当前版本 v{current}，v{number} 添加、更改和删除的内容。"
         }
       }
     },
@@ -16812,15 +17016,15 @@
     "bulk": {
       "selected": "{count, plural, one {已选择 # 项} other {已选择 # 项}}",
       "share": "分享",
-      "delete": "卸载",
+      "delete": "删除",
       "updated": "{count, plural, one {已更新 # 个技能} other {已更新 # 个技能}}",
       "failed": "无法更新技能。请重试。",
       "partialFailure": "{count, plural, one {# 个技能未能更新} other {# 个技能未能更新}}",
-      "deleted": "{count, plural, =1 {已卸载 # 个技能} other {已卸载 # 个技能}}",
-      "deleteFailure": "{count, plural, =1 {# 个技能无法卸载} other {# 个技能无法卸载}}",
-      "deleteTitle": "{count, plural, =1 {卸载 # 个技能？} other {卸载 # 个技能？}}",
+      "deleted": "{count, plural, =1 {已删除 # 个技能} other {已删除 # 个技能}}",
+      "deleteFailure": "{count, plural, =1 {# 个技能无法删除} other {# 个技能无法删除}}",
+      "deleteTitle": "{count, plural, =1 {删除 # 个技能？} other {删除 # 个技能？}}",
       "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个技能。此操作无法撤销。}}",
-      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneTitle": "删除 {name}？",
       "deleteOneDescription": "这会为所有有权访问的人移除该技能。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
@@ -16845,12 +17049,13 @@
       "title": "发布请求",
       "description": "批准或拒绝将技能发布到组织的请求。",
       "columns": {
-        "skill": "技能",
         "version": "版本",
         "author": "作者",
         "saved": "保存时间"
       },
       "unnamedSkill": "未命名技能",
+      "search": "搜索请求",
+      "noMatches": "没有匹配的请求",
       "review": {
         "label": "审核",
         "ariaLabel": "审核 {name}"
@@ -16882,7 +17087,8 @@
       "files": {
         "loadError": "无法加载此文件。",
         "notText": "此文件不是文本，或大于 1 MB。请下载 ZIP 查看。",
-        "removedNote": "此版本删除了此文件。",
+        "removedNote": "此版本中没有此文件。",
+        "ariaLabel": "文件",
         "truncated": "显示前 {count, number} 行。下载 ZIP 查看完整文件。"
       },
       "changes": {
@@ -16935,12 +17141,16 @@
       }
     },
     "adminTable": {
-      "label": "自定义技能",
+      "label": "技能",
       "columns": {
         "name": "名称",
         "source": "来源",
         "version": "版本",
-        "audience": "受众"
+        "audience": "受众",
+        "marketplace": "市场",
+        "capabilities": "能力",
+        "updated": "更新时间",
+        "users": "用户（30 天）"
       },
       "version": "v{current}{published, select, none {} other { · v{published} 已上线}}",
       "private": "仅所有者",
@@ -16951,10 +17161,35 @@
       "delete": "删除",
       "select": "选择 {name}",
       "selectReason": {
+        "builtIn": "此项由 Onyx 提供，因此无法更改。",
         "pluginSkill": "属于 {plugin} 插件。请在“插件”页面选择该插件。",
         "noEditAccess": "{kind, select, plugin {你只能更改你拥有或可编辑的插件。} other {你只能更改你拥有或可编辑的技能。}}"
       },
-      "viewDetails": "查看详情"
+      "viewDetails": "查看详情",
+      "capabilities": {
+        "skills": "{count, plural, other {# 个技能}}",
+        "integrations": "{count, plural, other {# 个集成}}",
+        "hooks": "{count, plural, other {# 个钩子}}"
+      },
+      "uploadVersion": "上传新版本",
+      "versionHistory": "版本历史",
+      "copyLink": {
+        "label": "复制成员链接",
+        "copied": "链接已复制。",
+        "failed": "无法复制链接。"
+      },
+      "audienceFilter": {
+        "label": "按受众筛选",
+        "all": "所有受众",
+        "everyone": "所有人",
+        "specific": "人员或群组",
+        "creator": "仅所有者",
+        "none": "不可用"
+      },
+      "installation": {
+        "saved": "已更改 {name} 的安装设置。",
+        "failed": "无法更改 {name} 的安装设置。"
+      }
     },
     "takenName": {
       "title": "名称",
@@ -16971,7 +17206,9 @@
         "tabs": {
           "overview": "概览",
           "skills": "技能",
-          "versions": "版本"
+          "versions": "版本",
+          "files": "文件",
+          "activity": "活动"
         },
         "overview": {
           "owner": "所有者",
@@ -16984,25 +17221,23 @@
           "remoteServers": "Onyx 无法使用的远程 MCP 服务器（{count}）",
           "skippedHooks": "Onyx 跳过的钩子（{count}）",
           "inChat": "在聊天中使用",
-          "copyChatName": "复制 {name}"
+          "copyChatName": "复制 {name}",
+          "showAll": "显示全部 ({count})"
         },
         "skills": {
           "readAriaLabel": "阅读技能 {name}",
           "readFailed": "无法读取此技能。",
-          "sourceUploaded": "属于 {plugin} · 已上传的插件",
-          "sourceSynced": "属于 {plugin} · 从 GitHub 同步",
           "editUploaded": "属于 {plugin}。如需更改，请上传 {plugin} 的新版本。",
           "editSynced": "从 GitHub 上的 {repository} 同步。请在那里更改。",
           "installNotice": "此技能随整个 {plugin} 插件一起安装和卸载。",
-          "sourceBuiltIn": "属于 {plugin} · Onyx 内置",
           "editBuiltIn": "属于 Onyx 内置的 {plugin}。你无法更改。",
-          "inChat": "在聊天中：{name}"
+          "chatColumn": "在聊天中使用",
+          "inChat": "在聊天中：{name}",
+          "partOf": "{plugin} 的一部分"
         },
         "actions": {
           "share": "分享",
-          "menu": "更多操作",
-          "uploadVersion": "上传新版本",
-          "remove": "删除插件"
+          "uploadVersion": "上传新版本"
         },
         "remove": {
           "entityType": "插件",
@@ -17021,6 +17256,10 @@
         "connect": {
           "label": "连接",
           "ariaLabel": "连接 {name}"
+        },
+        "reconnect": {
+          "label": "重新连接",
+          "ariaLabel": "重新连接 {name}"
         },
         "disconnect": {
           "label": "断开连接",
@@ -17047,20 +17286,19 @@
       "alwaysAllow": {
         "loadFailed": "无法加载操作。",
         "saveFailed": "无法保存。请重试。",
-        "alwaysAsks": "Onyx 会为每个此类请求请求审批。",
         "retry": {
           "label": "重试"
-        },
-        "title": "操作",
-        "groups": {
-          "read": "读取",
-          "write": "写入"
         },
         "setAll": {
           "label": "全部设置"
         },
         "choice": "{name} 的运行方式",
-        "blocked": "{count, plural, other {管理员已阻止 # 个操作。}}"
+        "blocked": "{count, plural, other {管理员已阻止 # 个操作。}}",
+        "columns": {
+          "admin": "管理员设置",
+          "yours": "你的设置"
+        },
+        "adminChoice": "{name} 的管理员设置"
       },
       "oauthCallback": {
         "processing": "正在连接你的账户…",
@@ -17204,10 +17442,19 @@
         "failedTitle": "Onyx 无法读取此市场",
         "version": "v{version}",
         "willInstall": "将安装",
-        "skills": "{count, plural, one {技能} other {技能}}：{names}",
-        "showUnusable": "{count, plural, one {显示 # 个 Onyx 无法使用的条目} other {显示 # 个 Onyx 无法使用的条目}}",
-        "hideUnusable": "隐藏 Onyx 无法使用的条目",
-        "remoteSource": "来自 {repository}"
+        "remoteSource": "来自 {repository}",
+        "tableLabel": "插件",
+        "search": "搜索插件",
+        "noMatches": "没有与搜索匹配的插件。",
+        "pluginColumn": "插件",
+        "installsColumn": "安装内容",
+        "installs": "{skills, plural, =0 {} other {# 个技能}}{integrations, plural, =0 {} other {{skills, plural, =0 {} other { · }}}}{integrations, plural, =0 {} other {# 个集成}}",
+        "withSkippedParts": "有跳过的部分",
+        "cannotUse": "无法使用",
+        "checkedDuringSync": "同步时检查",
+        "openDetails": "显示 {name} 的详情",
+        "skippedByOnyx": "Onyx 跳过的内容",
+        "close": "关闭"
       },
       "add": {
         "menuItem": "添加市场",
@@ -17258,7 +17505,7 @@
       },
       "sync": {
         "now": "立即同步",
-        "requested": "已开始同步 {name}。",
+        "requested": "正在同步 {name}。",
         "failed": "无法开始同步。",
         "lastSync": "上次同步 {date}",
         "never": "尚未同步",
@@ -17281,7 +17528,8 @@
       "loadFailed": "无法加载市场。",
       "page": {
         "title": "市场",
-        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。"
+        "description": "发布插件的 GitHub 仓库。同步一个仓库即可获取其最新插件。",
+        "descriptionWithLibraries": "插件的来源：组织库、组织成员、GitHub 市场，以及 Onyx。"
       },
       "attention": {
         "failedTitle": "{name} 上次同步失败"
@@ -17292,27 +17540,31 @@
         "save": "保存",
         "cancel": "取消",
         "saved": "已保存默认访问权限。",
-        "failed": "无法保存默认访问权限。"
+        "failed": "无法保存默认访问权限。",
+        "libraryDescription": "每个没有自己设置的已发布技能和插件的安装设置。"
       },
       "replaceLogin": {
         "label": "替换登录",
         "description": "以你的身份同步该仓库。如果你有 GitHub 连接，Onyx 会使用它。",
         "done": "Onyx 现在以你的身份同步 {name}。",
         "doneWithoutGithub": "Onyx 现在以你的身份同步 {name}，但你尚未连接 GitHub。Onyx 只能读取公开仓库。请在集成中连接 GitHub。",
-        "failed": "无法替换登录。"
+        "failed": "无法替换登录。",
+        "confirmTitle": "替换 {name} 的登录？",
+        "confirmDescription": "Onyx 目前以 {email} 的身份同步此市场。如果继续，Onyx 将以您的身份同步它。如果您有 GitHub 连接，Onyx 会使用该连接。",
+        "confirmDescriptionNoLogin": "如果继续，Onyx 将以您的身份同步此市场。如果您有 GitHub 连接，Onyx 会使用该连接。"
       },
       "remove": {
-        "label": "卸载",
-        "title": "卸载 {name}？",
-        "description": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
-        "listLabel": "要卸载的插件",
+        "label": "删除",
+        "title": "删除 {name}？",
+        "description": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。成员将失去这些插件。",
+        "listLabel": "要删除的插件",
         "noPlugins": "此市场没有插件。",
-        "confirm": "卸载",
-        "done": "已卸载 {name}。",
-        "failed": "无法卸载市场。",
+        "confirm": "删除",
+        "done": "已删除 {name}。",
+        "failed": "无法删除市场。",
         "loadFailed": "无法加载此插件市场的插件。",
         "retry": "重试",
-        "personalDescription": "这将卸载市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
+        "personalDescription": "这将删除市场及{count, plural, =1 {其插件} other {其 # 个插件}}。您将失去这些插件。"
       },
       "detail": {
         "title": "市场",
@@ -17322,7 +17574,7 @@
         "login": "同步身份",
         "noLogin": "无。请替换登录以再次同步。",
         "lastSync": "上次同步",
-        "entries": "条目（{count}）",
+        "entries": "条目 · {count}",
         "noEntries": "上次同步未发现条目。",
         "close": "关闭"
       },
@@ -17348,17 +17600,25 @@
         "notAvailable": "对你不可用"
       },
       "search": "搜索市场",
-      "copyLink": "复制 GitHub 链接"
+      "copyLink": "复制 GitHub 链接",
+      "library": {
+        "uploadOnly": "仅上传",
+        "managedByOnyx": "由 Onyx 管理"
+      },
+      "viewPlugins": {
+        "label": "在插件中查看",
+        "row": "查看 {name} 的插件"
+      }
     },
     "bulk": {
       "updated": "{count, plural, one {已更新 # 个插件} other {已更新 # 个插件}}",
       "failed": "无法更新插件。请重试。",
       "partialFailure": "{count, plural, one {# 个插件未能更新} other {# 个插件未能更新}}",
-      "deleted": "{count, plural, =1 {已卸载 # 个插件} other {已卸载 # 个插件}}",
-      "deleteFailure": "{count, plural, =1 {# 个插件无法卸载} other {# 个插件无法卸载}}",
-      "deleteTitle": "{count, plural, =1 {卸载 # 个插件？} other {卸载 # 个插件？}}",
+      "deleted": "{count, plural, =1 {已删除 # 个插件} other {已删除 # 个插件}}",
+      "deleteFailure": "{count, plural, =1 {# 个插件无法删除} other {# 个插件无法删除}}",
+      "deleteTitle": "{count, plural, =1 {删除 # 个插件？} other {删除 # 个插件？}}",
       "deleteDescription": "{count, plural, =1 {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。} other {这会为所有有权访问的人移除所选的 # 个插件。此操作无法撤销。}}",
-      "deleteOneTitle": "卸载 {name}？",
+      "deleteOneTitle": "删除 {name}？",
       "deleteOneDescription": "这会为所有有权访问的人移除该插件。此操作无法撤销。",
       "shareTitle": "{count, plural, one {更新 # 个插件的访问权限} other {更新 # 个插件的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选插件。未更改的设置将保留当前值。",
@@ -17388,6 +17648,36 @@
       "state": {
         "runs": "运行",
         "skipped": "已跳过"
+      }
+    },
+    "requests": {
+      "button": "{count, plural, =0 {请求} other {请求 (#)}}",
+      "description": "批准或拒绝将技能和插件发布到组织的请求。",
+      "loadFailed": "无法加载发布请求。",
+      "empty": {
+        "title": "没有发布请求",
+        "description": "成员发布技能或插件需要审核时，请求会显示在这里。"
+      }
+    },
+    "policy": {
+      "button": "策略",
+      "title": "策略",
+      "description": "这些设置适用于技能和插件：谁可以发布和共享它们、它们的默认访问权限，以及运行哪些插件钩子。"
+    },
+    "activity": {
+      "tableLabel": "活动",
+      "loadFailed": "无法加载此插件的活动。",
+      "anAdmin": "管理员",
+      "columns": {
+        "date": "日期",
+        "event": "事件",
+        "by": "操作者"
+      },
+      "events": {
+        "version_saved": "已添加版本 {number}",
+        "review_requested": "已申请发布版本 {number}",
+        "approved": "已批准版本 {number}",
+        "denied": "已拒绝版本 {number}"
       }
     }
   },
@@ -17419,7 +17709,7 @@
     },
     "state": {
       "member": "{state, select, not_available {不可用} not_connected {未连接} connected {已连接} other {未知}}",
-      "admin": "{state, select, needs_setup {需要设置} needs_reconnect {需要重新连接} off {不可用} available {可用} required {必需} other {未知}}",
+      "admin": "{state, select, needs_setup {需要设置} needs_reconnect {需要重新连接} off {受限} available {可用} required {必需} other {未知}}",
       "memberReason": "{reason, select, not_set_up {请让管理员进行设置。} no_access {请向管理员申请访问权限。} organization_not_connected {请让管理员修复。} sign_in_expired {你的登录已过期。} sign_in_revoked {你的登录已被撤销。} sign_in_settings_changed {登录设置已更改。} needs_more_access {请重新连接以授予更多访问权限。} onyx_login_unavailable {此集成使用你的单点登录。请退出 Onyx，然后使用 SSO 重新登录以使用它。} not_supported {Onyx 无法使用此服务器。} product_off {此插件使用的一个产品已关闭。} other {}}",
       "adminReason": "{reason, select, not_set_up {请完成设置。} missing_client {请添加 OAuth 客户端 ID 和密钥。} missing_header_template {请添加请求头模板。} organization_not_connected {请连接组织账户。} needs_own_client {需要你自己的 OAuth 应用。} tools_not_loaded {工具会在首次登录后加载。} other {}}",
       "reconnectReason": "{method, select, api_key {服务拒绝了该密钥。请重新连接。} other {服务拒绝了登录。请重新连接。}}"
@@ -17446,8 +17736,7 @@
       },
       "subtitle": "{source} · {description}",
       "tag": {
-        "pending": "待审核",
-        "invalid": "无效"
+        "pending": "待审核"
       },
       "menu": {
         "label": "{name} 的更多操作",
@@ -17507,7 +17796,8 @@
       "noMatches": {
         "title": "没有匹配的插件",
         "description": "请尝试其他搜索。",
-        "clear": "清除搜索"
+        "clear": "清除搜索",
+        "clearAll": "清除搜索和筛选"
       },
       "integrations": "{needed} 个集成中有 {available} 个可用",
       "manageMarketplaces": "管理市场",
@@ -17524,13 +17814,16 @@
         "label": "来源",
         "status": "状态"
       },
-      "problem": {
-        "title": "问题",
-        "unavailable": "{kind, select, plugin {你无法开启或关闭此插件。} other {你无法开启或关闭此技能。}}",
-        "invalid": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
+      "header": {
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "manageInAdmin": "在管理后台中管理"
       },
-      "editDescription": "编辑",
-      "addDescription": "添加描述",
+      "status": {
+        "invalid": "有错误",
+        "invalidTooltip": "{kind, select, plugin {此插件的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。} other {此技能的当前版本有错误。在其所有者修复之前，它不会运行，你也无法开启或关闭它。}}"
+      },
+      "facts": "摘要",
       "save": "保存",
       "saving": "正在保存…",
       "cancel": "取消"
@@ -17542,8 +17835,6 @@
       "ownerEmail": "由 {email}",
       "ownerOrganization": "由你的组织",
       "share": "共享",
-      "menu": "更多",
-      "edit": "编辑",
       "loadFailed": "你无法使用此技能。",
       "tabs": {
         "overview": "概览",
@@ -17558,7 +17849,6 @@
         "addFile": "添加文件",
         "removeFile": "移除 {name}",
         "editorLabel": "SKILL.md",
-        "noPreview": "Onyx 仅显示 SKILL.md 的文本。此文件是技能的一部分。",
         "addedFile": "“保存版本”会将此文件添加到技能中。",
         "notText": "Onyx 仅显示 1 MB 及以下的文本文件。此文件是技能的一部分。",
         "fileLoadFailed": "无法加载此文件。",
@@ -17576,17 +17866,14 @@
         "currentVersion": "v{number} · 当前",
         "download": "下载 ZIP",
         "olderVersion": "正在查看版本 {number}",
-        "backToCurrent": "返回当前版本"
+        "backToCurrent": "返回当前版本",
+        "files": "技能文件",
+        "resize": "调整文件树大小"
       }
     },
     "integrationPage": {
       "title": "集成",
       "loadFailed": "你无法使用此集成。",
-      "overview": {
-        "type": "类型",
-        "signIn": "登录",
-        "url": "服务器 URL"
-      },
       "usedBy": {
         "title": "被 {count, plural, other {# 个插件}} 使用",
         "open": "打开 {name}"
@@ -17644,10 +17931,15 @@
       "marketplaceHint": "市场"
     },
     "adminSource": {
-      "all": "所有来源",
+      "all": "所有市场",
       "library": "组织库",
-      "upload": "用户上传",
-      "label": "按来源筛选"
+      "upload": "成员创建",
+      "label": "按市场筛选",
+      "organizationAll": "全部",
+      "builtin": "Onyx 库",
+      "libraryDescription": "已发布到组织的技能和插件。",
+      "uploadDescription": "成员创建或上传的私有技能和插件。",
+      "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
       "pptx": "演示文稿"
@@ -18009,7 +18301,6 @@
     "actionPolicies": "审批设置",
     "taskModalDescription": "更改将在保存自动化时生效。工作区限制始终适用。",
     "searchActions": "搜索操作",
-    "setPermissions": "设置权限",
     "applyMatching": "{count} 个匹配的可编辑操作",
     "close": "关闭",
     "saveChanges": "保存更改",

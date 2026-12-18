@@ -472,8 +472,6 @@ def test_message_text_alone_mentions_no_skill(
         chat_session_id=chat_session.id,
         message=question,
         user_performing_action=admin_user,
-        # A name the user cannot use is ignored, not an error.
-        mentions=[SkillMention(name=f"missing-{uuid4().hex[:8]}")],
     )
 
     assert response.error is None, f"Unexpected stream error: {response.error}"
@@ -483,6 +481,31 @@ def test_message_text_alone_mentions_no_skill(
     assert skill_md not in request.prompt_text
     history = ChatSessionManager.get_chat_history(chat_session, admin_user)
     assert all(not message.mentions for message in history)
+
+
+def test_a_pick_of_a_skill_the_user_cannot_use_is_refused(
+    admin_user: DATestUser,
+) -> None:
+    chat_session = ChatSessionManager.create(user_performing_action=admin_user)
+    missing = f"missing-{uuid4().hex[:8]}"
+
+    response = client.post(
+        f"{API_SERVER_URL}/chat/send-chat-message",
+        json=SendMessageRequest(
+            message="Write it.",
+            chat_session_id=chat_session.id,
+            mentions=[SkillMention(name=missing)],
+            stream=False,
+        ).model_dump(mode="json"),
+        headers=admin_user.headers,
+    )
+
+    assert response.status_code == 400, response.text
+    assert (
+        response.json()["detail"] == f"Skill '{missing}' cannot run for this message."
+    )
+    history = ChatSessionManager.get_chat_history(chat_session, admin_user)
+    assert all(message.message != "Write it." for message in history)
 
 
 @pytest.mark.parametrize(

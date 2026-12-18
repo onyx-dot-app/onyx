@@ -1,12 +1,22 @@
+import base64
+import io
 from collections.abc import Callable
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, Mock
 from uuid import UUID
 
 import pytest
 import requests
+from mcp.shared.auth import OAuthMetadata
+from pydantic import AnyHttpUrl
+from urllib3.response import HTTPResponse
 
-from onyx.db.enums import IntegrationKind, PluginInstallationPolicy
+from onyx.auth import oauth_token_manager
+from onyx.db.enums import (
+    IntegrationKind,
+    OAuthTokenEndpointAuthMethod,
+    PluginInstallationPolicy,
+)
 from onyx.db.models import Integration, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -73,10 +83,13 @@ def _callback(
     manager: bool,
     *,
     mcp_exchange: Callable[..., None] | None = None,
-    manual_exchange: Callable[..., None] = _refused_manual_exchange,
+    manual_exchange: Callable[..., object] = _refused_manual_exchange,
     error: str | None = None,
     owner: bool = False,
     token_url: str = "https://t.example",
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
+    iss: str | None = None,
+    issuer_metadata: OAuthMetadata | None = None,
 ) -> OnyxError:
     integration = Integration(
         id=7,
@@ -88,13 +101,19 @@ def _callback(
     attempt = MagicMock()
     attempt.payload.integration_id = 7
     attempt.payload.for_organization = False
-    attempt.payload.mcp = None
+    attempt.payload.mcp = (
+        None if issuer_metadata is None else MagicMock(oauth_metadata=issuer_metadata)
+    )
     monkeypatch.setattr(
         oauth.INTEGRATION_OAUTH_ATTEMPTS, "consume", lambda **_: attempt
     )
     monkeypatch.setattr(oauth, "get_integration_by_id", lambda *_: integration)
     monkeypatch.setattr(oauth, "_check_may_connect", lambda *_: False)
-    client = MagicMock(scopes=[], additional_params=None)
+    client = MagicMock(
+        scopes=[],
+        additional_params=None,
+        token_endpoint_auth_method=token_endpoint_auth_method,
+    )
     monkeypatch.setattr(oauth, "_check_settings_unchanged", lambda *_: client)
     monkeypatch.setattr(oauth, "manages_integration", lambda *_: manager)
     monkeypatch.setattr(oauth, "owns_private_integration", lambda *_: owner)
@@ -117,6 +136,7 @@ def _callback(
             "state",
             User(id=_OWNER_ID if owner else None, email="a@example.com"),
             MagicMock(),
+            iss=iss,
             error=error,
             error_description="Scope mail.read is not valid for client 1234"
             if error
@@ -226,6 +246,34 @@ def test_every_failed_rest_token_exchange_shows_plain_words(
     assert "token.internal" not in error.detail
 
 
+def test_the_rest_code_exchange_sends_the_stored_client_authentication(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    refused = requests.Response()
+    refused.status_code = 401
+    refused.raw = HTTPResponse(
+        body=io.BytesIO(b'{"error": "invalid_client"}'),
+        status=401,
+        preload_content=False,
+    )
+    post = Mock(return_value=refused)
+    monkeypatch.setattr(oauth_token_manager, "validate_oauth_endpoint_url", Mock())
+    monkeypatch.setattr(oauth_token_manager.requests.Session, "post", post)
+
+    _callback(
+        monkeypatch,
+        IntegrationKind.API,
+        True,
+        manual_exchange=oauth_token_manager.exchange_oauth_code_for_token,
+        token_endpoint_auth_method=OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+    )
+
+    assert post.call_args.kwargs["headers"]["Authorization"] == (
+        "Basic " + base64.b64encode(b"id:secret").decode()
+    )
+    assert "client_secret" not in post.call_args.kwargs["data"]
+
+
 @pytest.mark.parametrize("kind", [IntegrationKind.MCP, IntegrationKind.API])
 def test_the_owner_of_a_private_integration_is_told_what_to_fix(
     monkeypatch: pytest.MonkeyPatch, kind: IntegrationKind
@@ -242,7 +290,7 @@ def test_the_owner_of_a_private_integration_is_told_to_check_the_scopes(
         monkeypatch, IntegrationKind.MCP, False, owner=True, error="invalid_scope"
     )
 
-    assert error.detail == "Docs refused the sign-in request. Check the scopes."
+    assert error.detail.startswith("Docs denied the sign-in. Check the scopes.")
 
 
 @pytest.mark.parametrize(
@@ -251,15 +299,23 @@ def test_the_owner_of_a_private_integration_is_told_to_check_the_scopes(
         (
             "invalid_scope",
             True,
-            "Docs refused the sign-in request. Check the scopes.",
+            "Docs denied the sign-in. Check the scopes.",
         ),
         (
             "unauthorized_client",
             True,
-            "Docs refused the sign-in request. Check the sign-in settings.",
+            "Docs denied the sign-in. Check the sign-in settings.",
         ),
-        ("invalid_scope", False, _MEMBER_DETAIL),
-        ("access_denied", False, "Docs did not give Onyx access. Try again."),
+        (
+            "invalid_scope",
+            False,
+            "Docs denied the sign-in. Ask your admin to check the sign-in settings.",
+        ),
+        (
+            "access_denied",
+            False,
+            "The sign-in to Docs was cancelled or denied. Try again.",
+        ),
     ],
 )
 def test_a_provider_error_shows_plain_words(
@@ -268,6 +324,48 @@ def test_a_provider_error_shows_plain_words(
     error = _callback(monkeypatch, IntegrationKind.MCP, manager, error=oauth_error)
 
     assert error.error_code is OnyxErrorCode.INVALID_INPUT
-    assert error.detail == detail
+    assert error.detail == (
+        f"{detail} Error from Docs: Scope mail.read is not valid for client 1234"
+    )
     assert error.extra == {"oauth_error": oauth_error}
+
+
+_ISSUER_METADATA = OAuthMetadata(
+    issuer=AnyHttpUrl("https://accounts.example.com"),
+    authorization_endpoint=AnyHttpUrl("https://accounts.example.com/authorize"),
+    token_endpoint=AnyHttpUrl("https://accounts.example.com/token"),
+    authorization_response_iss_parameter_supported=True,
+)
+
+
+def test_a_denial_without_iss_shows_the_denial(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = _callback(
+        monkeypatch,
+        IntegrationKind.MCP,
+        False,
+        error="access_denied",
+        issuer_metadata=_ISSUER_METADATA,
+    )
+
+    assert error.detail.startswith(
+        "The sign-in to Docs was cancelled or denied. Try again."
+    )
+    assert error.extra == {"oauth_error": "access_denied"}
+
+
+def test_a_provider_error_from_a_different_server_is_not_shown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    error = _callback(
+        monkeypatch,
+        IntegrationKind.MCP,
+        False,
+        error="access_denied",
+        iss="https://evil.example.com",
+        issuer_metadata=_ISSUER_METADATA,
+    )
+
+    assert error.extra == {"oauth_error": "issuer_mismatch"}
     assert "mail.read" not in error.detail

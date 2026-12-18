@@ -16,7 +16,7 @@ from onyx.background.celery.tasks.beat_schedule import (
     get_tasks_to_schedule as base_get_tasks_to_schedule,
 )
 from onyx.configs.constants import OnyxCeleryPriority, OnyxCeleryQueues, OnyxCeleryTask
-from shared_configs.configs import MULTI_TENANT
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
 
 ee_beat_system_tasks: list[dict] = []
 
@@ -62,6 +62,25 @@ ee_beat_task_templates: list[dict] = [
         },
     },
 ]
+
+if IS_PLAYGROUND:
+    ee_beat_task_templates.append(
+        {
+            "name": "playground-send-due-email",
+            "task": OnyxCeleryTask.PLAYGROUND_SEND_DUE_EMAIL,
+            # Cloud multiplies this by the beat multiplier (8 by default), so
+            # each workspace runs about every 4 hours. That is often enough,
+            # because each email has at least one day to go out.
+            "schedule": timedelta(minutes=30),
+            "options": {
+                "queue": OnyxCeleryQueues.PLAYGROUND_EMAILS,
+                "priority": OnyxCeleryPriority.LOW,
+                "expires": BEAT_EXPIRES_DEFAULT,
+                # The trial-ended email goes out in the read-only week.
+                "skip_gated": False,
+            },
+        }
+    )
 
 ee_tasks_to_schedule: list[dict] = []
 

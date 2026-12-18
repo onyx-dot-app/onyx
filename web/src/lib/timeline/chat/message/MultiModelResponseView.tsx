@@ -2,6 +2,7 @@
 
 import {
   useState,
+  useMemo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -23,9 +24,11 @@ import { cn, prefersReducedMotion } from "@opal/utils";
 import { useSWRConfig } from "swr";
 import { CHAT_COLUMN_WIDTH } from "@/lib/chat/layout";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { useIsSharedChat } from "@/lib/chat/hooks";
 
 export interface MultiModelResponseViewProps {
   responses: MultiModelResponse[];
+  replay?: { nodeId: number; run: number };
   chatState: FullChatState;
   llmManager: LlmManager | null;
   parentMessage?: Message | null;
@@ -36,12 +39,6 @@ export interface MultiModelResponseViewProps {
   // Blocks picking while a send is in flight, so an explicit pick can't race
   // the send's preference write and strand it off the backend mainline.
   selectionDisabled?: boolean;
-  /**
-   * Read-only mode for the shared view: every response stays equal-width and
-   * fully visible (no selection carousel), select/hide interactions are
-   * disabled, and nothing persists. The preferred response is still marked.
-   */
-  readOnly?: boolean;
   /** Show each answer's footer at all times (the latest turn). */
   alwaysShowFooter?: boolean;
   /** Hide each answer's footer and timestamp while the turn is in progress. */
@@ -84,6 +81,7 @@ const NARROW_CAROUSEL_GAP = 4;
  */
 export default function MultiModelResponseView({
   responses,
+  replay,
   chatState,
   llmManager,
   parentMessage,
@@ -91,10 +89,13 @@ export default function MultiModelResponseView({
   onMessageSelection,
   onHiddenPanelsChange,
   selectionDisabled = false,
-  readOnly = false,
   alwaysShowFooter = false,
   hideFooter = false,
 }: MultiModelResponseViewProps) {
+  // A shared chat is read-only: every response stays equal-width and fully
+  // visible (no selection carousel), select/hide interactions are disabled,
+  // and nothing persists. The preferred response is still marked.
+  const readOnly = useIsSharedChat();
   // preferredIndex mirrors the tree's preferred_response_id, which the backend
   // pairs with latest_child: it marks the response the flow continued through.
   // A turn never picked from (e.g. a final multi-model turn) stays unhighlighted.
@@ -136,7 +137,16 @@ export default function MultiModelResponseView({
     mountedRef.current = true;
   }, []);
   const parentNodeId = parentMessage?.nodeId;
-  const [hiddenPanels, setHiddenPanels] = useState<Set<number>>(new Set());
+  const [hiddenChoices, setHiddenPanels] = useState<Set<number>>(new Set());
+  const replayIndex =
+    replay && responses.find((r) => r.nodeId === replay.nodeId)?.modelIndex;
+  const hiddenPanels = useMemo(() => {
+    if (replayIndex === undefined || !hiddenChoices.has(replayIndex))
+      return hiddenChoices;
+    const visibleDuringReplay = new Set(hiddenChoices);
+    visibleDuringReplay.delete(replayIndex);
+    return visibleDuringReplay;
+  }, [hiddenChoices, replayIndex]);
   const [selectionEntered, setSelectionEntered] = useState(
     () => preferredIndex !== null
   );
@@ -327,7 +337,12 @@ export default function MultiModelResponseView({
     if (!response) return;
 
     if (parentMessage?.messageId && response.messageId && currentSessionId) {
-      void setPreferredResponse(parentMessage.messageId, response.messageId)
+      const save = setPreferredResponse(
+        parentMessage.messageId,
+        response.messageId
+      );
+      useChatSessionStore.getState().trackBranchSave(currentSessionId, save);
+      void save
         .then((saved) => {
           if (!saved.ok) {
             throw new Error(
@@ -448,12 +463,12 @@ export default function MultiModelResponseView({
   );
 
   useEffect(() => {
-    if (isGenerating) {
+    if (isGenerating && replayIndex === undefined) {
       setPreferredIndex(null);
       setHasEnteredSelection(false);
       setSelectionExiting(false);
     }
-  }, [isGenerating]);
+  }, [isGenerating, replayIndex]);
 
   const preferredIdx = responses.findIndex(
     (r) => r.modelIndex === preferredIndex
@@ -567,11 +582,15 @@ export default function MultiModelResponseView({
     onSelect: () => handleSelectPreferred(response.modelIndex),
     onDeselect: handleDeselectPreferred,
     onToggleVisibility: () => toggleVisibility(response.modelIndex),
+    replayRun: replay?.nodeId === response.nodeId ? replay.run : undefined,
     agentMessageProps: {
       rawPackets: response.packets,
       packetCount: response.packetCount,
       timeSent: hideFooter ? undefined : response.timeSent,
-      chatState,
+      chatState:
+        replay?.nodeId === response.nodeId
+          ? { ...chatState, isReplay: true }
+          : chatState,
       nodeId: response.nodeId,
       messageId: response.messageId,
       currentFeedback: response.currentFeedback,

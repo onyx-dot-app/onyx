@@ -587,6 +587,7 @@ class TestSearchFilterDetermination:
                 file_texts=["content"],
                 uncapped_token_count=100,
             ),
+            code_mode=False,
         )
         assert result.project_id_filter is None
         assert result.persona_id_filter is None
@@ -598,6 +599,7 @@ class TestSearchFilterDetermination:
             persona_id=42,
             project_id=99,
             extracted_context_files=self._make_context(use_as_search_filter=True),
+            code_mode=False,
         )
         assert result.persona_id_filter == 42
         assert result.project_id_filter == 99
@@ -609,6 +611,7 @@ class TestSearchFilterDetermination:
             persona_id=42,
             project_id=99,
             extracted_context_files=self._make_context(),
+            code_mode=False,
         )
         assert result.project_id_filter is None
         assert result.persona_id_filter is None
@@ -623,6 +626,7 @@ class TestSearchFilterDetermination:
                 file_texts=["content"],
                 uncapped_token_count=100,
             ),
+            code_mode=False,
         )
         assert result.project_id_filter is None
         assert result.search_usage == SearchToolUsage.DISABLED
@@ -636,6 +640,7 @@ class TestSearchFilterDetermination:
                 use_as_search_filter=True,
                 uncapped_token_count=7000,
             ),
+            code_mode=False,
         )
         assert result.project_id_filter == 99
         assert result.persona_id_filter is None
@@ -647,6 +652,7 @@ class TestSearchFilterDetermination:
             persona_id=DEFAULT_PERSONA_ID,
             project_id=None,
             extracted_context_files=self._make_context(),
+            code_mode=False,
         )
         assert result.project_id_filter is None
         assert result.search_usage == SearchToolUsage.AUTO
@@ -657,6 +663,7 @@ class TestSearchFilterDetermination:
             persona_id=DEFAULT_PERSONA_ID,
             project_id=99,
             extracted_context_files=self._make_context(),
+            code_mode=False,
         )
         assert result.search_usage == SearchToolUsage.DISABLED
 
@@ -673,11 +680,34 @@ class TestSearchFilterDetermination:
                 use_as_search_filter=overflow,
                 uncapped_token_count=7000 if overflow else 100,
             ),
+            code_mode=False,
         )
         assert result.project_id_filter == (project_id if overflow else None)
         assert result.persona_id_filter == (
             persona_id if overflow and persona_id != DEFAULT_PERSONA_ID else None
         )
+
+    @pytest.mark.parametrize("files", ["fit", "overflow", "none"])
+    def test_code_mode_default_persona_project_always_searches_the_project(
+        self, files: str
+    ) -> None:
+        """In code mode the tools stay the same for the whole chat: whether
+        the project files fit changes only what the prompt carries."""
+        result = determine_search_params(
+            persona_id=DEFAULT_PERSONA_ID,
+            project_id=99,
+            extracted_context_files=self._make_context(
+                use_as_search_filter=files == "overflow",
+                file_texts=["content"] if files == "fit" else None,
+                uncapped_token_count={"fit": 100, "overflow": 7000, "none": None}[
+                    files
+                ],
+            ),
+            code_mode=True,
+        )
+        assert result.project_id_filter == 99
+        assert result.persona_id_filter is None
+        assert result.search_usage == SearchToolUsage.ENABLED
 
 
 def test_file_reader_uses_the_same_combined_file_scope_as_prompt() -> None:

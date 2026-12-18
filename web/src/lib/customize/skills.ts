@@ -1,3 +1,4 @@
+import type { PluginSkillSummary } from "@onyx-ai/shared/api";
 import {
   isInstalled,
   sortByName,
@@ -5,7 +6,7 @@ import {
   type SectionKey,
 } from "@/lib/customize/catalog";
 import { skillOrigin } from "@/lib/customize/sources";
-import type { PluginSkillSummary } from "@/lib/plugins/types";
+
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
 /** A row of the Skills page with its state and shown name: a skill on its
@@ -30,7 +31,7 @@ export function skillSection(skill: Skill): SectionKey {
 
 /** What the user has of a skill or plugin. A required one is always on.
  * One whose current version is invalid cannot change: on, it stays on;
- * off, it is unavailable. */
+ * off, it is unavailable, and its page shows why. */
 export function skillInstallState(
   skill: Pick<Skill, "source" | "required_for_user" | "enabled" | "can_toggle">
 ): InstallState {
@@ -38,12 +39,6 @@ export function skillInstallState(
   if (skill.required_for_user) return "required";
   if (skill.enabled) return skill.can_toggle ? "installed" : "installedLocked";
   return skill.can_toggle ? "install" : "unavailable";
-}
-
-/** The catalogs show a skill or plugin that the user can act on, and the
- * user's own always. */
-export function catalogShows(skill: Skill, state: InstallState): boolean {
-  return state !== "unavailable" || skill.user_permission === "OWNER";
 }
 
 /** What a search of the Skills tab matches: the skill by its shown name
@@ -87,8 +82,7 @@ export function listSkills(
             state,
             name: entry.name,
           });
-    } else if (catalogShows(skill, state))
-      items.push({ type: "skill", skill, state, name: skillName(skill) });
+    } else items.push({ type: "skill", skill, state, name: skillName(skill) });
   }
   for (const skill of list.builtins) {
     if (!chatBuiltInIds.has(skill.id)) continue;

@@ -1,13 +1,25 @@
 import { FetchError } from "@/lib/fetcher";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  render,
+  screen,
+  setupUser,
+  waitFor,
+  within,
+} from "@tests/setup/test-utils";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
 import type { SkillVersion } from "@/lib/skills/types";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import messages from "@/i18n/messages/en.json";
 
 const mockFetch = jest.fn();
 const mockRestoreSkillVersion = jest.fn();
 const mockPublishSkill = jest.fn();
-const mockToast = { success: jest.fn(), info: jest.fn(), error: jest.fn() };
+const mockToast = {
+  success: jest.fn(),
+  info: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+};
 
 jest.mock("@/lib/fetcher", () => ({
   ...jest.requireActual("@/lib/fetcher"),
@@ -26,6 +38,7 @@ jest.mock("@opal/layouts", () => ({
   toast: {
     success: (...args: unknown[]) => mockToast.success(...args),
     info: (...args: unknown[]) => mockToast.info(...args),
+    warning: (...args: unknown[]) => mockToast.warning(...args),
     error: (...args: unknown[]) => mockToast.error(...args),
   },
 }));
@@ -92,6 +105,91 @@ describe("SkillVersionsTab", () => {
     Object.values(mockToast).forEach((fn) => fn.mockReset());
   });
 
+  it("shows more than ten versions ten to a page", async () => {
+    const user = setupUser();
+    const many = Array.from({ length: 12 }, (_, index) =>
+      version({
+        id: `version-${12 - index}`,
+        version_number: 12 - index,
+        is_current: index === 0,
+      })
+    );
+    mockFetch.mockImplementation(async () => many);
+    renderTab();
+
+    expect(await screen.findByText("v12")).toBeVisible();
+    expect(screen.getByText("v3")).toBeVisible();
+    expect(screen.queryByText("v2")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("v2")).toBeVisible();
+    expect(screen.getByText("v1")).toBeVisible();
+    expect(screen.queryByText("v12")).not.toBeInTheDocument();
+  });
+
+  it("a version's menu offers View files and Download ZIP, and an older version compares with the current one", async () => {
+    const user = setupUser();
+    mockFetch.mockImplementation(async (url: string) => {
+      const answers: Record<string, unknown> = {
+        "/api/plugins/skill-1/versions": VERSIONS,
+        "/api/plugins/skill-1/versions/version-2": {
+          description: "Older description",
+          instructions_markdown: "Older instructions.",
+          files: [{ path: "notes.md", size: 12 }],
+          plugin: null,
+        },
+        "/api/plugins/skill-1/versions/version-2/changes?base_version_id=version-3":
+          [{ path: "notes.md", status: "modified", size: 12 }],
+        "/api/plugins/skill-1/versions/version-2/file?path=SKILL.md": {
+          text: "Older instructions.",
+          published_text: null,
+        },
+        "/api/plugins/skill-1/versions/version-2/file?path=notes.md": {
+          text: "Older note.\n",
+          published_text: null,
+        },
+        "/api/plugins/skill-1/versions/version-3/file?path=notes.md": {
+          text: "Current note.\n",
+          published_text: null,
+        },
+      };
+      if (url in answers) return answers[url];
+      throw new Error(`unexpected ${url}`);
+    });
+    renderTab();
+    await screen.findByText("v3");
+
+    // The current version has nothing to compare with.
+    await user.click(
+      screen.getByRole("button", { name: "More for version 3" })
+    );
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent)
+    ).toEqual(["View files", "Download ZIP"]);
+    await user.keyboard("{Escape}");
+
+    await user.click(
+      screen.getByRole("button", { name: "More for version 2" })
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: "Compare with current" })
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAccessibleName(/^v2 compared with v3 \(current\)/);
+    expect(
+      await within(dialog).findByRole("treeitem", { name: /notes\.md/ })
+    ).toHaveTextContent("Modified");
+
+    // The comparison opens on the modified file, on its diff from the same
+    // file in the current version.
+    expect(await within(dialog).findByText("Older note.")).toBeVisible();
+    expect(within(dialog).getByText("Current note.")).toBeVisible();
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("lists versions with their author and offers Restore for every older version", async () => {
     renderTab();
 
@@ -107,6 +205,23 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.getByRole("button", { name: "Restore version 1" })
     ).toBeVisible();
+  });
+
+  it("keeps Upload New Version when the version history fails to load", async () => {
+    const user = setupUser();
+    const onUpload = jest.fn();
+    mockFetch.mockRejectedValue(new Error("history failed"));
+    renderTab({ onUpload });
+
+    expect(
+      await screen.findByText(messages.skills.modals.versions.loadError.title)
+    ).toBeVisible();
+    await user.click(
+      screen.getByRole("button", {
+        name: messages.plugins.member.detail.actions.uploadVersion,
+      })
+    );
+    expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it("shows the stale-version message when another save came first", async () => {
@@ -127,18 +242,46 @@ describe("SkillVersionsTab", () => {
     expect(mockToast.error).not.toHaveBeenCalled();
   });
 
-  it("lists each version with its plugin.json version and no preview", async () => {
+  it("shows the version, its plugin.json version, the author and the save time in columns, and no preview", async () => {
     mockFetch.mockImplementation(async (url: string) => {
       if (url === "/api/plugins/skill-1/versions")
         return [
-          version({ id: "v2", version_number: 2, is_current: true }),
+          version({
+            id: "v2",
+            version_number: 2,
+            is_current: true,
+            created_by_email: null,
+          }),
           version({ id: "v1", version_number: 1, manifest_version: "1.0.0" }),
         ];
       throw new Error(`unexpected ${url}`);
     });
-    renderTab();
+    renderTab({ skill: { ...SKILL, current_version_id: "v2" } });
 
-    expect(await screen.findByText(/^1\.0\.0 · /)).toBeVisible();
+    const table = await screen.findByRole("table", { name: "Versions" });
+    const [head, ...rows] = within(table).getAllByRole("row");
+    if (!head) throw new Error("No header row");
+    expect(
+      within(head)
+        .getAllByRole("columnheader")
+        .map((header) => header.textContent)
+    ).toEqual(["Version", "Version in plugin.json", "Author", "Saved", ""]);
+    const cells = rows.map((row) =>
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent)
+    );
+    // The save time is in the zone of the machine, so only its year is sure.
+    expect(cells).toEqual([
+      ["v2Current", "", "Unknown", expect.stringContaining("2026"), ""],
+      [
+        "v1",
+        "1.0.0",
+        "owner@example.com",
+        expect.stringContaining("2026"),
+        "Restore",
+      ],
+    ]);
     expect(
       screen.queryByRole("button", { name: /^Preview version/ })
     ).not.toBeInTheDocument();
@@ -251,6 +394,28 @@ describe("SkillVersionsTab", () => {
     expect(
       screen.queryByRole("button", { name: "Publish update" })
     ).not.toBeInTheDocument();
+  });
+
+  it("says so when a publish leaves the version neither published nor in review", async () => {
+    const user = setupUser();
+    // An admin denied the request before the answer came.
+    mockPublishSkill.mockResolvedValue({
+      ...SKILL,
+      published_version_number: 2,
+      pending_version_number: null,
+    });
+    renderTab({ skill: { ...SKILL, published_version_number: 2 } });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Publish update" })
+    );
+
+    await waitFor(() =>
+      expect(mockToast.warning).toHaveBeenCalledWith(
+        "Version 3 was not published. Check the state of the version."
+      )
+    );
+    expect(mockToast.success).not.toHaveBeenCalled();
   });
 
   it("offers Publish update for a version saved after the pending one", async () => {

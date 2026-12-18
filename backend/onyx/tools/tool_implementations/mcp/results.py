@@ -478,8 +478,8 @@ def program_call_result(
     block_notes: Mapping[int, str] | None = None,
 ) -> dict[str, JsonValue]:
     """The CallToolResult that code mode programs get, without media bytes
-    (a program cannot show media to the model) and without `_meta`, which is
-    for clients, not for the model. A media block that Onyx saved has the
+    (a program shows a saved image to the model with image(fileId)) and
+    without `_meta`, which is for clients, not for the model. A media block that Onyx saved has the
     saved file's ID in ``fileId``, by its index in ``block_file_ids``. A media
     block that Onyx did not save has the reason in ``note``, by its index in
     ``block_notes``. A null

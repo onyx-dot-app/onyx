@@ -65,13 +65,18 @@ CURRENT_USAGE_CREDENTIAL_CONTEXTVAR: contextvars.ContextVar[
 ] = contextvars.ContextVar("current_usage_credential", default=None)
 
 
-def get_current_tenant_id() -> str:
+def get_optional_tenant_id() -> str | None:
+    """An unset context selects the default schema only on single-tenant deployments."""
     tenant_id = CURRENT_TENANT_ID_CONTEXTVAR.get()
+    if tenant_id is None and not MULTI_TENANT:
+        return POSTGRES_DEFAULT_SCHEMA
+    return tenant_id
+
+
+def get_current_tenant_id() -> str:
+    tenant_id = get_optional_tenant_id()
     if tenant_id is None:
         import traceback
-
-        if not MULTI_TENANT:
-            return POSTGRES_DEFAULT_SCHEMA
 
         stack_trace = traceback.format_stack()
         error_message = (

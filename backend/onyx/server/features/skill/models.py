@@ -20,7 +20,11 @@ from onyx.db.skill import SkillSharingChange
 from onyx.db.utils import UNSET
 from onyx.integrations.models import NeedCounts, PluginNeedView
 from onyx.server.models import MinimalUserSnapshot
-from onyx.skills.built_in import BuiltInSkillDefinition
+from onyx.skills.built_in import (
+    ONYX_MARKETPLACE_ID,
+    ONYX_MARKETPLACE_NAME,
+    BuiltInSkillDefinition,
+)
 from onyx.skills.models import (
     GITHUB_SKILL_MAX_COUNT,
     PluginHook,
@@ -177,6 +181,13 @@ class SkillResponse(BaseModel):
             can_toggle=can_toggle,
             installation_policy=PluginInstallationPolicy.AVAILABLE,
             user_permission=SkillAccessLevel.VIEWER,
+            marketplace=SkillMarketplace(
+                id=ONYX_MARKETPLACE_ID,
+                name=ONYX_MARKETPLACE_NAME,
+                kind=MarketplaceKind.ONYX,
+                repository=None,
+                personal=False,
+            ),
         )
 
     @classmethod
@@ -285,7 +296,7 @@ class SkillPreviewResponse(BaseModel):
     description: str
     author_email: str | None = None
     instructions_markdown: str
-    # The supporting files of the version the user runs; empty for a built-in.
+    # The supporting files of the skill the user runs, without SKILL.md.
     files: list[SkillBundleFile] = []
 
     @classmethod
@@ -294,6 +305,7 @@ class SkillPreviewResponse(BaseModel):
         definition: BuiltInSkillDefinition,
         *,
         instructions_markdown: str,
+        files: list[SkillBundleFile],
     ) -> "SkillPreviewResponse":
         return cls(
             source="builtin",
@@ -302,6 +314,7 @@ class SkillPreviewResponse(BaseModel):
             description=definition.description,
             author_email=None,
             instructions_markdown=instructions_markdown,
+            files=files,
         )
 
     @classmethod
@@ -348,16 +361,25 @@ class SkillVersionPreviewResponse(BaseModel):
     plugin: PluginDetail | None = None
 
 
-class SkillVersionFileResponse(BaseModel):
-    """`text` is None for a binary or very large file. `published_text` is
-    the published version's text at the same path, when it differs."""
+class SkillFileResponse(BaseModel):
+    """`text` is None for a binary or very large file."""
 
     text: str | None
+
+
+class ChatSkillFilesResponse(BaseModel):
+    """The version of a custom chat skill and its files as stored, base64
+    encoded, by their path in the skill."""
+
+    version_id: UUID
+    files: dict[str, str]
+
+
+class SkillVersionFileResponse(SkillFileResponse):
+    """`published_text` is the published version's text at the same path,
+    when it differs."""
+
     published_text: str | None
-
-
-class PluginSkillInstructions(BaseModel):
-    instructions_markdown: str
 
 
 class SkillVersionRestoreRequest(BaseModel):
@@ -391,6 +413,12 @@ class SkillReviewDenyRequest(BaseModel):
         if reason is None:
             return None
         return reason.strip() or None
+
+
+class PluginUsageResponse(BaseModel):
+    plugin_id: UUID
+    # The users who used the plugin in chat in the usage period.
+    users: int
 
 
 class SkillReviewRequestResponse(BaseModel):

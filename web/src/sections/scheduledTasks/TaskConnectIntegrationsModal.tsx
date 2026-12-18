@@ -2,15 +2,9 @@
 
 import { useReturnPath } from "@/lib/scheduledTasks/hooks";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Card,
-  EmptyMessageCard,
-  Modal,
-  Text,
-  TextButton,
-} from "@opal/components";
-import { SvgPlug } from "@opal/icons";
+import { Button, Card, Modal, Text, TextButton } from "@opal/components";
+import { SvgUnPlugged } from "@opal/illustrations";
+import { IllustrationContent } from "@opal/layouts";
 import { richNodes } from "@opal/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { connectStep } from "@/lib/integrations/connect";
@@ -65,7 +59,7 @@ export default function TaskConnectIntegrationsModal({
           description={t("description")}
           onClose={onClose}
         />
-        <Modal.Body>
+        <Modal.Body alignItems="stretch">
           {members.isLoading ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("loading")}
@@ -76,7 +70,11 @@ export default function TaskConnectIntegrationsModal({
               message={tIntegrations("loadFailed")}
             />
           ) : candidates.length === 0 ? (
-            <EmptyMessageCard icon={SvgPlug} title={t("empty")} />
+            <IllustrationContent
+              size="sm"
+              illustration={SvgUnPlugged}
+              title={t("empty")}
+            />
           ) : (
             <Card
               padding={1}

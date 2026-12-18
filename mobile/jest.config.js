@@ -6,6 +6,8 @@ process.env.TZ = "America/Los_Angeles";
 
 module.exports = {
   preset: "jest-expo",
+  // Like Metro, resolve Babel helpers for shared modules outside the app root.
+  modulePaths: ["<rootDir>/node_modules"],
   moduleNameMapper: {
     "^@/(.*)$": "<rootDir>/src/$1",
   },
@@ -14,7 +16,7 @@ module.exports = {
   transformIgnorePatterns: [
     expoPreset.transformIgnorePatterns[0].replace(
       "standard-navigation",
-      "standard-navigation|nativewind|react-native-css-interop|@rn-primitives",
+      "standard-navigation|nativewind|react-native-css-interop|@rn-primitives|mdast-util-|micromark|unist-util-|devlop|decode-named-character-reference|character-entities|longest-streak|zwitch",
     ),
     ...expoPreset.transformIgnorePatterns.slice(1),
   ],

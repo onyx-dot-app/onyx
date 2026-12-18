@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx2 import ConnectError, HTTPStatusError, Request, Response
+from mcp import MCPError
 from mcp.types import Tool as MCPLibTool
 from mcp.types import ToolAnnotations
 from pydantic import ValidationError
@@ -124,6 +125,7 @@ from tests.external_dependency_unit.integration_helpers import (
     make_mcp_integration,
     stored_action_id,
 )
+from tests.external_dependency_unit.permission_grants import manage_default_groups
 
 OPENAPI_SPEC: dict[str, Any] = {
     "openapi": "3.0.0",
@@ -160,7 +162,7 @@ def admin(make_test_user: MakeTestUser) -> User:
 @pytest.fixture
 def scoped(make_test_user: MakeTestUser, db_session: Session) -> User:
     user = make_test_user("u6-scoped")
-    user.is_group_manager = True
+    manage_default_groups(db_session, user)
     db_session.commit()
     return user
 
@@ -836,6 +838,230 @@ def _oauth_create() -> IntegrationCreate:
     )
 
 
+def test_a_custom_mcp_server_keeps_an_entered_client_in_discovery(
+    db_session: Session, admin: User, created: Created
+) -> None:
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                auth_mode=IntegrationAuthMode.INDIVIDUAL,
+                auth_method=IntegrationAuthMethod.OAUTH2,
+                oauth_client=OAuthClientInput(
+                    provider_mode=IntegrationOAuthProviderMode.DISCOVERY,
+                    authorization_url="",
+                    token_url="",
+                    client_id="own-client",
+                    client_secret="own-secret-0123456789",
+                ),
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            admin,
+            db_session,
+        )
+    created.add(detail.id)
+
+    client = detail.oauth_client
+    assert client is not None
+    assert client.provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+    assert client.client_id == "own-client"
+    assert client.authorization_url == "" and client.token_url == ""
+    assert client.token_endpoint_auth_method is None
+    stored = get_oauth_client(db_session, detail.id)
+    assert stored is not None and stored.client_secret is not None
+    assert stored.client_secret.get_value(apply_mask=False) == "own-secret-0123456789"
+
+
+def _create_discovery_mcp(
+    db_session: Session, admin: User, created: Created
+) -> AdminIntegrationDetail:
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.create_integration(
+            IntegrationCreate(
+                name=f"mcp-{uuid4().hex[:8]}",
+                auth_mode=IntegrationAuthMode.INDIVIDUAL,
+                auth_method=IntegrationAuthMethod.OAUTH2,
+                oauth_client=OAuthClientInput(
+                    provider_mode=IntegrationOAuthProviderMode.DISCOVERY,
+                    authorization_url="",
+                    token_url="",
+                ),
+                config=McpServerConfigInput(server_url="https://mcp.example.com/mcp"),
+            ),
+            admin,
+            db_session,
+        )
+    created.add(detail.id)
+    return detail
+
+
+@pytest.mark.parametrize(
+    ("client_id", "registration", "legacy", "shown"),
+    [
+        ("own-client", None, False, True),
+        ("dcr-client", {"client_info": {"client_id": "dcr-client"}}, False, False),
+        (None, {"client_info": {"client_id": "dcr-client"}}, True, False),
+    ],
+    ids=["entered", "registered", "legacy_registered"],
+)
+def test_the_view_shows_only_a_client_that_an_admin_entered(
+    db_session: Session,
+    admin: User,
+    created: Created,
+    client_id: str | None,
+    registration: dict[str, Any] | None,
+    legacy: bool,
+    shown: bool,
+) -> None:
+    from onyx.db.enums import IntegrationLegacyFormat
+    from onyx.db.integration_connection import (
+        set_oauth_client_credentials__no_commit,
+    )
+
+    detail = _create_discovery_mcp(db_session, admin, created)
+    stored = get_oauth_client(db_session, detail.id)
+    assert stored is not None
+    set_oauth_client_credentials__no_commit(
+        db_session,
+        stored,
+        client_id=client_id,
+        client_secret="secret-0123456789-abcd",
+        registration=registration or {},
+    )
+    if legacy:
+        stored.legacy_format = IntegrationLegacyFormat.MCP_CONFIG.value
+    db_session.commit()
+
+    view = admin_api.get_integration_admin(detail.id, admin, db_session)
+    assert view.oauth_client is not None
+    if shown:
+        assert view.oauth_client.client_id == client_id
+        assert view.oauth_client.client_secret == mask_string("secret-0123456789-abcd")
+        assert "0123456789" not in view.oauth_client.client_secret
+    else:
+        assert view.oauth_client.client_id is None
+        assert view.oauth_client.client_secret is None
+
+
+def test_an_account_change_keeps_the_registered_client_and_connections(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    from onyx.db.integration_connection import (
+        set_oauth_client_credentials__no_commit,
+        upsert_connection__no_commit,
+    )
+
+    detail = _create_discovery_mcp(db_session, admin, created)
+    stored = get_oauth_client(db_session, detail.id)
+    assert stored is not None
+    registration = {"client_info": {"client_id": "dcr-client"}}
+    set_oauth_client_credentials__no_commit(
+        db_session,
+        stored,
+        client_id="dcr-client",
+        client_secret="dcr-secret-0123456789",
+        registration=registration,
+    )
+    for user_id in (member.id, None):
+        upsert_connection__no_commit(
+            db_session,
+            integration_id=detail.id,
+            user_id=user_id,
+            secret=ConnectionSecret(access_token="token").model_dump(mode="json"),
+            expires_at=None,
+            granted_scopes=None,
+        )
+    db_session.commit()
+
+    # The form sends back the client that it read, with no client id.
+    view = admin_api.get_integration_admin(detail.id, admin, db_session)
+    assert view.oauth_client is not None and view.oauth_client.client_id is None
+    admin_api.update_integration(
+        detail.id,
+        IntegrationUpdate(
+            auth_mode=IntegrationAuthMode.SHARED,
+            oauth_client=OAuthClientInput(**view.oauth_client.model_dump()),
+        ),
+        admin,
+        db_session,
+    )
+
+    db_session.expire_all()
+    stored = get_oauth_client(db_session, detail.id)
+    assert stored is not None
+    assert stored.client_id is not None and stored.client_secret is not None
+    assert stored.client_id.get_value(apply_mask=False) == "dcr-client"
+    assert stored.client_secret.get_value(apply_mask=False) == "dcr-secret-0123456789"
+    assert stored.registration is not None
+    assert stored.registration.get_value(apply_mask=False) == registration
+    for user_id in (member.id, None):
+        connection = get_connection(db_session, detail.id, user_id)
+        assert connection is not None
+        assert connection.status is IntegrationConnectionStatus.CONNECTED
+
+
+def test_a_masked_client_secret_keeps_the_stored_one(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    from onyx.db.integration_connection import upsert_connection__no_commit
+
+    request = _oauth_create()
+    assert request.oauth_client is not None
+    request.oauth_client.client_secret = "secret-0123456789-abcd"
+    detail = admin_api.create_integration(request, admin, db_session)
+    created.add(detail.id)
+    upsert_connection__no_commit(
+        db_session,
+        integration_id=detail.id,
+        user_id=member.id,
+        secret=ConnectionSecret(access_token="token").model_dump(mode="json"),
+        expires_at=None,
+        granted_scopes=None,
+    )
+    db_session.commit()
+    client = detail.oauth_client
+    assert client is not None and client.client_secret is not None
+
+    admin_api.update_integration(
+        detail.id,
+        IntegrationUpdate(oauth_client=OAuthClientInput(**client.model_dump())),
+        admin,
+        db_session,
+    )
+
+    db_session.expire_all()
+    stored = get_oauth_client(db_session, detail.id)
+    assert stored is not None and stored.client_secret is not None
+    assert stored.client_secret.get_value(apply_mask=False) == "secret-0123456789-abcd"
+    connection = get_connection(db_session, detail.id, member.id)
+    assert connection is not None
+    assert connection.status is IntegrationConnectionStatus.CONNECTED
+
+
+def test_a_reader_that_cannot_manage_sees_no_oauth_client(
+    db_session: Session, admin: User, scoped: User, created: Created
+) -> None:
+    request = _oauth_create()
+    assert request.oauth_client is not None
+    request.oauth_client.client_secret = "secret-0123456789-abcd"
+    detail = admin_api.create_integration(request, admin, db_session)
+    created.add(detail.id)
+    _make_available(db_session, detail.id)
+
+    view = admin_api.get_integration_admin(detail.id, scoped, db_session)
+    assert view.can_manage is False
+    assert view.oauth_client is not None
+    assert view.oauth_client.token_url == "https://auth.example.com/token"
+    assert view.oauth_client.client_id is None
+    assert view.oauth_client.client_secret is None
+
+
 def test_client_id_change_resets_connections_and_secret_change_does_not(
     db_session: Session, admin: User, member: User, created: Created
 ) -> None:
@@ -856,7 +1082,7 @@ def test_client_id_change_resets_connections_and_secret_change_does_not(
     client = detail.oauth_client
     assert client is not None
     same_id = OAuthClientInput(
-        **client.model_dump(exclude={"has_client_secret"}), client_secret="secret-2"
+        **client.model_dump(exclude={"client_secret"}), client_secret="secret-2"
     )
     admin_api.update_integration(
         detail.id, IntegrationUpdate(oauth_client=same_id), admin, db_session
@@ -869,7 +1095,7 @@ def test_client_id_change_resets_connections_and_secret_change_does_not(
     assert stored.client_secret.get_value(apply_mask=False) == "secret-2"
 
     new_client_id = OAuthClientInput(
-        **client.model_dump(exclude={"has_client_secret"}),
+        **client.model_dump(exclude={"client_secret"}),
         client_secret=None,
     )
     new_client_id.client_id = "client-2"
@@ -1614,10 +1840,14 @@ def test_refresh_refuses_actions_of_a_header_template_that_changed_meanwhile(
     ] == ["old"]
 
 
-def _unauthorized(status: int) -> HTTPStatusError:
+def _unauthorized(
+    status: int, headers: dict[str, str] | None = None
+) -> HTTPStatusError:
     request = Request("POST", "https://mcp.example.com/mcp")
     return HTTPStatusError(
-        "refused", request=request, response=Response(status, request=request)
+        "refused",
+        request=request,
+        response=Response(status, headers=headers, request=request),
     )
 
 
@@ -1643,7 +1873,23 @@ def _unauthorized(status: int) -> HTTPStatusError:
             400,
             "{name} refused the key. Connect it again.",
         ),
+        (
+            True,
+            _unauthorized(
+                403,
+                {"WWW-Authenticate": 'Bearer error_description="App not installed"'},
+            ),
+            400,
+            "{name} refused the key. Connect it again. "
+            "Error from {name}: App not installed",
+        ),
         (True, ConnectError("refused"), 502, "Could not reach {name}."),
+        (
+            True,
+            MCPError(code=-32600, message="App is not enabled for MCP access."),
+            502,
+            "Error from {name}: App is not enabled for MCP access.",
+        ),
         (
             True,
             MCPToolListIncomplete("The server's tool list has more than 100 pages."),
@@ -1701,6 +1947,70 @@ def test_refresh_of_an_individual_mcp_server_uses_the_admin_connection(
         assert discover.call_args.args[1] == {"Authorization": "Bearer admin-key"}
     else:
         discover.assert_not_called()
+
+
+def test_a_switch_to_an_organization_key_saves_the_key_with_it_or_nothing(
+    db_session: Session, admin: User, member: User, created: Created
+) -> None:
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        integration_id = created.add(
+            admin_api.create_integration(
+                IntegrationCreate(
+                    name=f"mcp-{uuid4().hex[:8]}",
+                    auth_mode=IntegrationAuthMode.INDIVIDUAL,
+                    auth_method=IntegrationAuthMethod.API_KEY,
+                    header_template={"Authorization": "Bearer {api_key}"},
+                    config=McpServerConfigInput(
+                        server_url="https://mcp.example.com/mcp"
+                    ),
+                ),
+                admin,
+                db_session,
+            ).id
+        )
+    _member_connection(db_session, integration_id, member)
+    switch = IntegrationUpdate(
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.API_KEY,
+        organization_fields={"api_key": "wrong-key"},
+    )
+
+    with (
+        patch(
+            "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+            side_effect=_unauthorized(401),
+        ),
+        pytest.raises(OnyxError) as error,
+    ):
+        admin_api.update_integration(integration_id, switch, admin, db_session)
+    assert error.value.error_code is OnyxErrorCode.CREDENTIAL_INVALID
+    db_session.rollback()
+    db_session.expire_all()
+    integration = db_session.get(Integration, integration_id)
+    assert integration is not None
+    assert integration.auth_mode is IntegrationAuthMode.INDIVIDUAL
+    assert (
+        _connection_status(db_session, integration_id, member)
+        is IntegrationConnectionStatus.CONNECTED
+    )
+    assert get_connection(db_session, integration_id, None) is None
+
+    with patch(
+        "onyx.integrations.kinds.mcp_server.discover_mcp_tools",
+        return_value=MCPToolListing(tools=[], instructions=None),
+    ):
+        detail = admin_api.update_integration(
+            integration_id,
+            switch.model_copy(update={"organization_fields": {"api_key": "key"}}),
+            admin,
+            db_session,
+        )
+    assert detail.auth_mode is IntegrationAuthMode.SHARED
+    db_session.expire_all()
+    assert get_connection(db_session, integration_id, None) is not None
 
 
 def test_member_connect_refuses_a_key_that_the_mcp_server_rejects(
@@ -2242,13 +2552,14 @@ def test_saving_a_legacy_oauth_client_keeps_its_credentials(
     view = admin_api.get_integration_admin(detail.id, admin, db_session)
     assert view.oauth_client is not None
     assert view.oauth_client.client_id == "legacy-id"
-    assert view.oauth_client.has_client_secret is True
+    assert view.oauth_client.client_secret is not None
+    assert "legacy-secret" not in view.oauth_client.client_secret
 
     admin_api.update_integration(
         detail.id,
         IntegrationUpdate(
             oauth_client=OAuthClientInput(
-                **view.oauth_client.model_dump(exclude={"has_client_secret"})
+                **view.oauth_client.model_dump(exclude={"client_secret"})
             )
         ),
         admin,

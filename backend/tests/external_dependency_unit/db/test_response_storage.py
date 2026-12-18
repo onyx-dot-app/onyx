@@ -98,6 +98,7 @@ from onyx.db.chat import (
     get_chat_messages_by_session,
     get_or_create_root_message,
     load_message_branch,
+    lock_agent,
     reserve_chat_response_ids,
     root_response_id,
     translate_db_message_to_chat_message_detail,
@@ -117,7 +118,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     latest_agent_response,
-    lock_agent,
     pending_inputs,
     read_chat_inbox,
     read_run_inputs,
@@ -210,7 +210,10 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.images.models import FinalImageGenerationResponse
-from onyx.tools.tool_implementations.memory.memory_tool import MemoryTool
+from onyx.tools.tool_implementations.memory.memory_tool import (
+    MemoryAppendTool,
+    MemoryTool,
+)
 from onyx.tools.tool_implementations.sandbox.models import PublishedFile, PublishedFiles
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryCreateLibraryFileTool,
@@ -2614,11 +2617,11 @@ def test_completed_tool_display_matches_reload_without_duplicate_streamed_output
     else:
         call = ToolCall(
             id="call",
-            name=MemoryTool.NAME,
+            name=MemoryAppendTool.NAME,
             arguments={
-                "command": "append",
                 "path": "MEMORY.md",
                 "content": "- Prefers tea",
+                "if_version": "new",
             },
         )
         memory = MemoryResult(command="append", path="MEMORY.md")
@@ -3342,6 +3345,34 @@ def test_a_foreground_agents_form_shows_on_its_call_as_its_approvals_do(
         for packet in packets
         if isinstance(packet.obj, ToolQuestionRequest)
     ] == [(str(question_id), "send")]
+
+
+def test_an_open_connect_card_does_not_hold_its_response(
+    db_session: Session, conversation: ChatSession
+) -> None:
+    """A connect card does not pause its response, so the chat's load reads
+    no approvals for it and its page does not reach back to it."""
+    response = _response(db_session, conversation)
+    response.response_status = RunStatus.COMPLETE
+    create_question_request__no_commit(
+        db_session,
+        question_request_id=uuid4(),
+        chat_session_id=conversation.id,
+        chat_message_id=response.id,
+        tool_call_id="offer",
+        questions=[
+            {
+                "id": "connect",
+                "header": "Connect",
+                "question": "Connect Linear?",
+                "options": [{"label": "Connect", "description": ""}],
+                "connect": {"integration_id": 1, "name": "Linear"},
+            }
+        ],
+    )
+    db_session.commit()
+
+    assert waiting_approval_reply_ids(db_session, conversation.id) == set()
 
 
 def test_public_message_read_does_not_fetch_response_items(

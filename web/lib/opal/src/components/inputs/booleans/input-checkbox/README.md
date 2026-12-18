@@ -14,6 +14,7 @@ A dual-element checkbox with custom styling. Uses a hidden native `<input>` for 
 | `indeterminate`   | `boolean`                    | `false` | Shows a dash instead of a check                                                                                                                                                       |
 | `disabled`        | `boolean`                    | `false` | Prevents interaction                                                                                                                                                                  |
 | `focusableWhenDisabled` | `boolean` | `false` | Keeps a disabled checkbox in the tab order, so focus shows its reason |
+| `interaction`     | `"rest" \| "hover"`          | `"rest"` | `"hover"` shows the hover look without the pointer, such as for a checkbox in selected text |
 | `tooltip`         | `string \| RichStr`          | —       | Shown on hover, in any state                                                                                                                                                          |
 | `loading`         | `boolean`                    | `false` | Work behind the control is running, such as saving its value: a spinner shows on its start side, and the control stays usable. Use it, not `disabled`, for a control's own short save |
 | `className`       | `string`                     | —       | Additional classes for the visual surface                                                                                                                                             |
@@ -34,12 +35,13 @@ defined in `styles.css`:
 | --------------- | ------------------------------------------------- | --------------------------------------------- |
 | `data-state`    | `"unchecked"` \| `"checked"` \| `"indeterminate"` | Current checkbox state                        |
 | `data-disabled` | present / absent                                  | Disables interaction and applies muted colors |
+| `data-interaction` | `"hover"` / absent                             | Shows the hover colors without the pointer    |
 
 ### Color matrix
 
 | State                   | Background                                           | Border                           |
 | ----------------------- | ---------------------------------------------------- | -------------------------------- |
-| Unchecked               | `background-neutral-00`                              | `border-02` (hover: `border-03`) |
+| Unchecked               | `background-neutral-00` (hover: `background-tint-03`) | `border-02` (hover: `border-03`) |
 | Checked / Indeterminate | `action-selection-05` (hover: `action-selection-04`) | —                                |
 | Disabled unchecked      | `background-neutral-03`                              | `border-02`                      |
 | Disabled checked        | `background-neutral-04`                              | —                                |

@@ -30,6 +30,7 @@ import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
+import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { Permission } from "@/lib/types";
@@ -73,7 +74,9 @@ export default function CustomizeIntegrationsPage() {
   const pathname = usePathname();
   const openAdd = pathname.endsWith("/new");
   const selected = Number(params.integrationId);
-  const { data, error, isLoading } = useMemberIntegrations();
+  const { data, error, isLoading } = useMemberIntegrations(true, {
+    includeExamples: true,
+  });
   const catalog = useIntegrationCatalog();
   const createAuthority = usePermissionAuthority(
     Permission.CREATE_INTEGRATIONS
@@ -130,7 +133,9 @@ export default function CustomizeIntegrationsPage() {
         })),
         ...(catalog.data ?? [])
           .filter(
-            (entry) => entry.can_set_up_personally && !shownKeys.has(entry.key)
+            (entry) =>
+              canSetUpCatalogEntry(entry, "customize") &&
+              !shownKeys.has(entry.key)
           )
           .map((entry) => ({ type: "entry" as const, entry })),
       ],

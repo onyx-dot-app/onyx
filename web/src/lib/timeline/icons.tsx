@@ -11,10 +11,12 @@ import {
   SvgGlobe,
   SvgImage,
   SvgMessageCircle,
+  SvgPlug,
   SvgSearch,
   SvgStop,
   SvgTerminal,
   SvgTextLines,
+  SvgUnplug,
 } from "@opal/icons";
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
@@ -60,6 +62,10 @@ export const STEP_ICONS = {
   skill: SvgBookOpen,
   skillList: SvgTextLines,
   memory: SvgBrain,
+  /** An app that the user connected from a connect card. */
+  connect: SvgPlug,
+  /** An app that the user chose not to connect. */
+  notConnected: SvgUnplug,
   /** An approval or a question that waited for the user. */
   request: SvgMessageCircle,
   done: SvgCheckCircle,

@@ -12,6 +12,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
     PluginInstallationPolicy,
 )
 from onyx.integrations.connection_models import IntegrationStatus
@@ -183,6 +184,9 @@ class OAuthClientInput(BaseModel):
     scopes: list[str] | None = None
     additional_params: dict[str, str] | None = None
     pkce: bool | None = None
+    # How an entered client authenticates at the token endpoint. Null:
+    # automatic, from the methods that the server lists.
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
     client_id: str | None = None
     # On an update, null keeps the stored secret.
     client_secret: str | None = None
@@ -195,8 +199,10 @@ class OAuthClientView(BaseModel):
     scopes: list[str] | None
     additional_params: dict[str, str] | None
     pkce: bool | None
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None
     client_id: str | None
-    has_client_secret: bool
+    # Masked: the first and last characters at most, never the full secret.
+    client_secret: str | None
 
 
 class CatalogProductInput(BaseModel):
@@ -403,25 +409,15 @@ class IntegrationGroupSettingChange(BaseModel):
     state: IntegrationAvailability | None
 
 
-class IntegrationAvailabilityUpdate(BaseModel):
-    """Who gets an integration, in one write: the company setting
-    (``state``), the groups to change (a group left out keeps its setting),
-    and the users that an admin gives it to. A scoped manager changes only
-    what ``IntegrationAccessScope`` allows."""
+class IntegrationAccessGrants(BaseModel):
+    """The groups to change (a group left out keeps its setting) and the
+    users that an admin gives an integration to. A scoped manager changes
+    only what ``IntegrationAccessScope`` allows."""
 
-    # None keeps the company setting.
-    state: IntegrationAvailability | None = None
-    group_settings: list[IntegrationGroupSettingChange] = []
+    group_settings: list[IntegrationGroupSettingChange] = Field(default_factory=list)
     # The users to give the integration to, as Available whatever the company
-    # setting, and the users to take it from. Each other grant stays.
-    added_user_ids: list[UUID] = []
-    removed_user_ids: list[UUID] = []
-
-    @model_validator(mode="after")
-    def _a_user_is_added_or_removed(self) -> "IntegrationAvailabilityUpdate":
-        if set(self.added_user_ids) & set(self.removed_user_ids):
-            raise ValueError("A user can be added or removed, not both.")
-        return self
+    # setting. Each other grant stays.
+    added_user_ids: list[UUID] = Field(default_factory=list)
 
     @field_validator("group_settings")
     @classmethod
@@ -432,6 +428,22 @@ class IntegrationAvailabilityUpdate(BaseModel):
         if len(group_ids) != len(set(group_ids)):
             raise ValueError("Each group can appear only one time.")
         return value
+
+
+class IntegrationAvailabilityUpdate(IntegrationAccessGrants):
+    """Who gets an integration, in one write: the company setting
+    (``state``), the group settings, and the user grants to add and to
+    remove."""
+
+    # None keeps the company setting.
+    state: IntegrationAvailability | None = None
+    removed_user_ids: list[UUID] = []
+
+    @model_validator(mode="after")
+    def _a_user_is_added_or_removed(self) -> "IntegrationAvailabilityUpdate":
+        if set(self.added_user_ids) & set(self.removed_user_ids):
+            raise ValueError("A user can be added or removed, not both.")
+        return self
 
 
 class AdminIntegrationDetail(AdminIntegration):
@@ -486,7 +498,10 @@ class CatalogIntegrationView(BaseModel):
     products: list[CatalogEntryProduct]
 
 
-class IntegrationCreate(BaseModel):
+class IntegrationCreate(IntegrationAccessGrants):
+    """A new integration, with the group settings and the user grants that it
+    starts with. A personal integration takes none."""
+
     # The company setting; available when left out. A scoped manager adds an
     # integration that is off, given to the manager.
     state: IntegrationAvailability | None = None
@@ -517,6 +532,9 @@ class IntegrationUpdate(BaseModel):
     users_can_save_always_allow: bool | None = None
     oauth_client: OAuthClientInput | None = None
     config: IntegrationConfigInput | None = None
+    # The shared credential, checked and saved with the sign-in change in one
+    # request, so a refused key leaves the sign-in as it was.
+    organization_fields: dict[str, str] | None = None
 
 
 class ConnectionTestResult(BaseModel):

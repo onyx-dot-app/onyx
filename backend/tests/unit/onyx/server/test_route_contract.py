@@ -38,6 +38,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.integration_connection import delete_connection__no_commit
 from onyx.db.models import User
+from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 
 _HERE = Path(__file__).parent
 MANIFEST_PATH = _HERE / "route_contract_manifest.json"
@@ -287,6 +288,7 @@ def app() -> Iterator[FastAPI]:
         mp.setattr(onyx_main, "OAUTH_CLIENT_SECRET", "route-contract-value")
         mp.setattr(onyx_main, "OAUTH_PROVIDER_SETTINGS", MagicMock())
         mp.setattr(onyx_main, "ENABLE_PUBLIC_DOCS", False)
+        mp.setattr(onyx_main, "LOCAL_SEEDING", False)
         mp.setattr(onyx_main, "APP_API_PREFIX", "")
         yield ee_main.get_application()
 
@@ -340,6 +342,15 @@ def test_allow_scope_handlers_reach_a_gate2_helper(app: FastAPI) -> None:
         SCOPE_SECTION,
         "allow_scope=True handlers that reach no GATE-2 helper",
     )
+
+
+def test_dev_chat_routes() -> None:
+    app = FastAPI()
+    app.include_router(dev_chat_router, prefix="/chat")
+    manifest = build_manifest(app)
+    assert manifest["GET /chat/dev/chats"] == "write:chat"
+    assert manifest["POST /chat/dev/chats/{action}"] == "write:chat"
+    assert not get_write_violations(app)
 
 
 def test_get_handlers_do_not_write(app: FastAPI) -> None:

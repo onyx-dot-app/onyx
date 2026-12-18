@@ -8,6 +8,7 @@ import {
 } from "@opal/navigation";
 import {
   useCallback,
+  useMemo,
   useState,
   useEffect,
   useLayoutEffect,
@@ -28,13 +29,18 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import {
+  arrayMove,
   SortableContext,
   sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { createPortal } from "react-dom";
 import {
   ChatDragProvider,
   projectIdOfChatList,
+  projectIdOfOrderDrag,
+  projectOrderDragId,
+  PROJECT_ORDER_LIST_ID,
   useChatDrag,
   chatCollisionDetection,
   chatListSortingStrategy,
@@ -48,12 +54,16 @@ import {
   restrictToVerticalAxis,
 } from "@dnd-kit/modifiers";
 import useChatSessions from "@/hooks/useChatSessions";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useProjects } from "@/lib/projects/hooks";
 import { ProjectFolderButton } from "@/lib/projects/components";
 import { CreateProjectModal } from "@/lib/projects/components";
 import { MoveCustomAgentChatModal } from "@/lib/agents/components";
 import { useProjectsContext } from "@/lib/projects/providers";
-import { removeChatSessionFromProject } from "@/lib/projects/svc";
+import {
+  removeChatSessionFromProject,
+  setProjectOrder,
+} from "@/lib/projects/svc";
 import type { Project } from "@/lib/projects/types";
 import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
@@ -70,6 +80,8 @@ import { handleMoveOperation } from "@/lib/sidebar/svc";
 import { SidebarTab } from "@opal/components";
 import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
+import SharedChatButton from "@/sections/sidebar/SharedChatButton";
 import { useCreateModal } from "@opal/components";
 import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
@@ -222,9 +234,29 @@ function RecentsSection({
   );
 }
 
+/**
+ * The shared chats the viewer opened in this page load, so they can move
+ * between them and their own chats. It shows only when there is one.
+ */
+function SharedSection() {
+  const t = useTranslations("sidebar");
+  const chats = useOpenedSharedChats((state) => state.chats);
+  if (chats.length === 0) return null;
+  return (
+    <SidebarLayouts.Section title={t("appSidebar.shared.title")}>
+      {chats.map((chat) => (
+        <SharedChatButton key={chat.id} chat={chat} />
+      ))}
+    </SidebarLayouts.Section>
+  );
+}
+
 export default function AppSidebar() {
   const t = useTranslations("sidebar");
   const moveChatErrorMessage = t("appSidebar.moveChatError.message");
+  const reorderProjectsErrorMessage = t(
+    "appSidebar.reorderProjectsError.message"
+  );
   const navigation = useNavigation();
   const homes = useWindowHomes();
   const deletion = usePlaygroundDeletion();
@@ -240,6 +272,7 @@ export default function AppSidebar() {
   } = useChatSessions();
   const {
     projects,
+    accountProjects,
     refreshProjects,
     isLoading: isLoadingProjects,
   } = useProjects();
@@ -305,16 +338,66 @@ export default function AppSidebar() {
           (project) => project.id === projectIdOfChatList(dragShownListId)
         );
 
+  // A dragged project moves by itself, with its chats, so the drag copy that
+  // a dragged chat uses is not there then.
+  const [projectDragged, setProjectDragged] = useState(false);
+  const projectOrderIds = useMemo(
+    () => projects.map((project) => projectOrderDragId(project.id)),
+    [projects]
+  );
+
+  // Each save sends the whole order, so the saves go one at a time, in drop
+  // order: an earlier one that arrived late would put its older order back.
+  const orderSaves = useRef<Promise<void>>(Promise.resolve());
+  const lastOrderSave = useRef(0);
+
+  // The drop of a project gives it the place of the project it was let go
+  // over. The list shows the new order at once; a failed save shows the
+  // server's order again.
+  const handleProjectDrop = useCallback(
+    async (event: DragEndEvent) => {
+      setProjectDragged(false);
+      const moved = projectIdOfOrderDrag(event.active.id);
+      const target = event.over ? projectIdOfOrderDrag(event.over.id) : null;
+      if (moved === null || target === null || moved === target) return;
+      const from = accountProjects.findIndex((project) => project.id === moved);
+      const to = accountProjects.findIndex((project) => project.id === target);
+      if (from === -1 || to === -1) return;
+      const ordered = arrayMove(accountProjects, from, to);
+      void refreshProjects(ordered, { revalidate: false });
+      const saveId = ++lastOrderSave.current;
+      const save = orderSaves.current.then(async () => {
+        try {
+          await setProjectOrder(ordered.map((project) => project.id));
+        } catch (error) {
+          console.error("Failed to reorder projects:", error);
+          showErrorNotification(reorderProjectsErrorMessage);
+          // A later drop waits to save the whole order it shows; the
+          // server's order would replace that one in the list.
+          if (saveId === lastOrderSave.current) await refreshProjects();
+        }
+      });
+      orderSaves.current = save;
+      await save;
+    },
+    [accountProjects, refreshProjects, reorderProjectsErrorMessage]
+  );
+
   // The drop moves the chat to the list it was let go over. The lists order
   // chats by recency, so the place inside the list is not kept.
   const handleChatDragEnd = useCallback(
     async (event: DragEndEvent) => {
+      if (projectIdOfOrderDrag(event.active.id) !== null) {
+        await handleProjectDrop(event);
+        return;
+      }
       const drop = takeDrop(event);
       if (!drop) return;
       const { chat, from, to } = drop;
       if (to === null || to === from) return;
 
       const targetProjectId = projectIdOfChatList(to);
+      if (isFixtureId(chat.id) || isFixtureId(targetProjectId)) return;
       if (targetProjectId === null) {
         const moveId = startMove(chat, from, to);
         try {
@@ -345,6 +428,7 @@ export default function AppSidebar() {
       }
     },
     [
+      handleProjectDrop,
       takeDrop,
       startMove,
       endMove,
@@ -371,7 +455,7 @@ export default function AppSidebar() {
     <SidebarTab
       icon={SvgFolderPlus}
       onClick={() => createProjectModal.toggle(true)}
-      selected={createProjectModal.isOpen}
+      interaction={createProjectModal.isOpen ? "hover" : undefined}
       variant="sidebar-light"
     >
       {t("appSidebar.newProject.label")}
@@ -483,10 +567,18 @@ export default function AppSidebar() {
                     restrictToFirstScrollableAncestor,
                     restrictToVerticalAxis,
                   ]}
-                  onDragStart={chatDrag.onDragStart}
+                  onDragStart={(event) => {
+                    setProjectDragged(
+                      projectIdOfOrderDrag(event.active.id) !== null
+                    );
+                    chatDrag.onDragStart(event);
+                  }}
                   onDragOver={chatDrag.onDragOver}
                   onDragEnd={handleChatDragEnd}
-                  onDragCancel={chatDrag.cancel}
+                  onDragCancel={() => {
+                    setProjectDragged(false);
+                    chatDrag.cancel();
+                  }}
                 >
                   <SidebarLayouts.Section
                     title={t("appSidebar.projects.title")}
@@ -494,22 +586,31 @@ export default function AppSidebar() {
                       icon: SvgFolderPlus,
                       "aria-label": t("appSidebar.newProject.tooltip"),
                       onClick: () => createProjectModal.toggle(true),
+                      interaction: createProjectModal.isOpen ? "hover" : "rest",
                     }}
                   >
                     {isLoadingProjects ? (
                       <SidebarLoader count={2} />
                     ) : (
                       <>
-                        {projects.map((project) => (
-                          <ProjectFolderButton
-                            key={project.id}
-                            project={project}
-                          />
-                        ))}
+                        <SortableContext
+                          id={PROJECT_ORDER_LIST_ID}
+                          items={projectOrderIds}
+                          strategy={verticalListSortingStrategy}
+                        >
+                          {projects.map((project) => (
+                            <ProjectFolderButton
+                              key={project.id}
+                              project={project}
+                            />
+                          ))}
+                        </SortableContext>
                         {projects.length === 0 && newProjectButton}
                       </>
                     )}
                   </SidebarLayouts.Section>
+
+                  <SharedSection />
 
                   <RecentsSection
                     chatSessions={chatSessions}
@@ -522,6 +623,7 @@ export default function AppSidebar() {
                     to the chat's row. The floating shadow tells it apart from
                     a list whose drop highlight shares its fill. */}
                   {typeof document !== "undefined" &&
+                    !projectDragged &&
                     createPortal(
                       <DragOverlay className="rounded-08 shadow-box-01">
                         {activeDrag ? (

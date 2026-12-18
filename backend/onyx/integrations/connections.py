@@ -79,11 +79,13 @@ from onyx.integrations.connection_models import (
 )
 from onyx.integrations.integration_catalog import (
     catalog_entry_of,
+    catalog_product_of,
     load_mcp_server_config,
     uses_onyx_client,
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
+from onyx.oauth.protocol import authenticate_token_request
 from onyx.server.features.integrations.models import CredentialField
 from onyx.server.features.mcp.models import (
     DENYLISTED_MCP_HEADERS,
@@ -868,37 +870,42 @@ def _refresh_with_token_url(
     }
     if client_id:
         data["client_id"] = client_id
-    if client_secret:
-        data["client_secret"] = client_secret
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=False)
 
 
 def _client_credentials_grant(oauth_client: IntegrationOAuthClient) -> RefreshedGrant:
-    """A new token from the client credentials grant (RFC 6749 4.4), with
-    the client ID and secret in the form body."""
+    """A new token from the client credentials grant (RFC 6749 4.4)."""
     client_id, client_secret = _client_credentials(oauth_client)
     if not oauth_client.token_url or not client_id or not client_secret:
         raise _RefreshPermanentError(
             "Add the token URL, the client ID and the client secret."
         )
-    data = {
-        "grant_type": "client_credentials",
-        "client_id": client_id,
-        "client_secret": client_secret,
-    }
+    data = {"grant_type": "client_credentials", "client_id": client_id}
     if oauth_client.scopes:
         data["scope"] = " ".join(oauth_client.scopes)
+    data, headers = authenticate_token_request(
+        data,
+        configured=oauth_client.token_endpoint_auth_method,
+        client_id=client_id,
+        client_secret=client_secret,
+    )
     request = httpx.Request(
         "POST",
         oauth_client.token_url,
         data=data,
-        headers={"Accept": "application/json"},
+        headers={**headers, "Accept": "application/json"},
     )
     return _grant_from_token_response(request, mcp=True, client_credentials=True)
 
@@ -1032,16 +1039,27 @@ def onyx_client_entry_of(
 
 
 def mcp_sign_in_scopes(
-    server_urls: Sequence[str], onyx_entry: CatalogIntegration | None
-) -> list[str]:
+    server_urls: Sequence[str], *, strict: bool = False
+) -> tuple[list[str], bool]:
     """The scopes that a discovery sign-in of an MCP integration asks for:
-    the scopes that each server that is on asks for. With Onyx's own client
-    (``onyx_entry``), only the ones that it is approved for. Calls each
-    server, so the caller holds no database transaction."""
-    scopes = run_async_sync_no_cancel(discover_servers_scopes(server_urls))
-    if onyx_entry is None:
-        return scopes
-    return [scope for scope in scopes if scope in (onyx_entry.onyx_client_scopes or ())]
+    for each server that is on, the scopes that its catalog product declares,
+    else the ones that the server asks for. And whether each server declares
+    its scopes: only then is the list complete, because discovery is best
+    effort. ``strict``: fail when a server cannot be read
+    (``discover_servers_scopes``). Calls each server with no declared scopes,
+    so the caller holds no database transaction."""
+    declared: list[str] = []
+    undeclared: list[str] = []
+    for url in server_urls:
+        match = catalog_product_of(url)
+        if match is not None and match.product.scopes is not None:
+            declared.extend(match.product.scopes)
+        else:
+            undeclared.append(url)
+    discovered = run_async_sync_no_cancel(
+        discover_servers_scopes(undeclared, strict=strict)
+    )
+    return list(dict.fromkeys([*declared, *discovered])), not undeclared
 
 
 def sign_in_host(integration: Integration, db_session: Session) -> str | None:

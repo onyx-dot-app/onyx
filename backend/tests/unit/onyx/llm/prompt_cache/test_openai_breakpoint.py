@@ -329,7 +329,7 @@ def test_endpoint_gate_waits_for_other_requests_environment(
     monkeypatch.setattr(multi_llm, "temporary_env_and_lock", observed_lock)
     with patch("litellm.completion", return_value=_RESPONSE) as completion:
         with ThreadPoolExecutor(max_workers=1) as pool:
-            with lock({"OPENAI_BASE_URL": "https://api.openai.com/v1"}):
+            with lock({"OTHER_REQUEST_API_KEY": "other"}):
                 future = pool.submit(client.invoke, GenerationRequest(messages=_turn()))
                 assert waiting.wait(10)
             future.result(timeout=10)
@@ -341,14 +341,14 @@ def test_endpoint_gate_waits_for_other_requests_environment(
 def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.delenv("CACHE_LOCK_TEST", raising=False)
+    monkeypatch.delenv("CACHE_LOCK_TEST_TOKEN", raising=False)
     monkeypatch.setattr(multi_llm, "_env_injection_enabled", lambda: True)
     primary = get_llm(
         provider="openai",
         model="gpt-5.6-luna",
         deployment_name=None,
         max_input_tokens=100_000,
-        custom_config={"CACHE_LOCK_TEST": "primary"},
+        custom_config={"CACHE_LOCK_TEST_TOKEN": "primary"},
         model_kwargs={"prompt_cache_options": {"ttl": "30m"}},
     )
     other = get_llm(
@@ -373,9 +373,9 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     ) -> LiteLLMModelResponse | Iterator[ModelResponseStream]:
         nonlocal concurrent
         if not kwargs["stream"]:
-            assert "CACHE_LOCK_TEST" not in os.environ
+            assert "CACHE_LOCK_TEST_TOKEN" not in os.environ
             return _RESPONSE
-        assert os.environ["CACHE_LOCK_TEST"] == "primary"
+        assert os.environ["CACHE_LOCK_TEST_TOKEN"] == "primary"
         attempts.append(kwargs)
         if len(attempts) == 1:
             concurrent = pool.submit(
@@ -422,7 +422,7 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
         primary_traces[0]["prompt_cache_options"] == attempts[0]["prompt_cache_options"]
     )
     assert "prompt_cache_options" not in primary_traces[1]
-    assert "CACHE_LOCK_TEST" not in os.environ
+    assert "CACHE_LOCK_TEST_TOKEN" not in os.environ
 
 
 @pytest.mark.parametrize("provider", ["openai", "azure"])

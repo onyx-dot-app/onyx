@@ -3,7 +3,7 @@ choice, connect and disconnect, the Always allow choices, the agent catalog
 and the integrations of an agent. An admin gives an organization integration
 to people through PUT /admin/integrations/{id}/availability."""
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
@@ -27,6 +27,7 @@ from onyx.integrations.service import (
     action_grants,
     admin_detail,
     agent_catalog,
+    catalog_sign_in_scopes,
     catalog_views,
     check_can_set_up_catalog_entry_personally,
     delete_integration_for_user__no_commit,
@@ -168,6 +169,8 @@ def update_own_integration(
         integration.auth_method,
     ) or (request.oauth_client is not None and "oauth_client" in fields):
         _refuse_organization_sign_in(auth_mode)
+    if request.organization_fields:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, _ORGANIZATION_SIGN_IN_REFUSED)
     updated = update_integration__no_commit(
         user, integration_id, request, db_session, own_private=True
     )
@@ -207,6 +210,19 @@ def list_catalog_for_member(
     user who creates integrations, a manager too, sets one up as their own
     private integration through POST /integrations."""
     return catalog_views(user)
+
+
+@router.get("/catalog/{key}/scopes")
+def get_catalog_sign_in_scopes(
+    key: str,
+    products: list[str] = Query(default_factory=list),
+    user: User = Depends(_member),
+) -> list[str]:
+    """The scopes that a sign-in with the organization's own OAuth client
+    asks for, for these products of the catalog entry, so an admin can add
+    them to the client in the vendor's console. Only a user who can set up
+    the entry reads them."""
+    return catalog_sign_in_scopes(user, key, products)
 
 
 @router.get("/agent-catalog")

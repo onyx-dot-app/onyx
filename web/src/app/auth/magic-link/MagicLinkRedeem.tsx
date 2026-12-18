@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Formik } from "formik";
 import * as Yup from "yup";
-import { Text } from "@opal/components";
 import { AuthLayouts, InputVertical } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { useTranslations } from "next-intl";
@@ -12,10 +11,10 @@ import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 import { authErrorPath } from "@/lib/auth/paths";
 import { redeemMagicLink } from "@/lib/auth/svc";
 import { MagicLinkRefusal } from "@/lib/auth/types";
-import { validateInternalRedirect } from "@/lib/auth/utils";
+import { signInFailureCode, validateInternalRedirect } from "@/lib/auth/utils";
 import AuthNotice from "@/sections/auth/AuthNotice";
+import SignInProgress from "@/sections/auth/SignInProgress";
 import PlaygroundTeamChoice from "@/sections/auth/playground/PlaygroundTeamChoice";
-import { FetchError } from "@/lib/fetcher";
 
 const CONFIRM_EMAIL_FIELD = "magicLinkConfirmEmail";
 
@@ -23,10 +22,16 @@ interface ConfirmValues {
   [CONFIRM_EMAIL_FIELD]: string;
 }
 
+interface MagicLinkRedeemProps {
+  isPlayground: boolean;
+}
+
 /** Redeems the emailed token once, then signs in, asks for the address when
  * the link was opened in another browser, asks the playground's join-or-new
  * question, or shows why the link was refused. */
-export default function MagicLinkRedeem() {
+export default function MagicLinkRedeem({
+  isPlayground,
+}: MagicLinkRedeemProps) {
   const t = useTranslations("auth");
   const tPlaceholders = useTranslations("common.placeholders");
   const navigation = useNavigation();
@@ -35,7 +40,6 @@ export default function MagicLinkRedeem() {
   const started = useRef(false);
   const [confirmingEmail, setConfirmingEmail] = useState(false);
   const [teamChoiceToken, setTeamChoiceToken] = useState<string | null>(null);
-  const [startingTeam, setStartingTeam] = useState(false);
 
   const confirmSchema = Yup.object({
     [CONFIRM_EMAIL_FIELD]: Yup.string()
@@ -55,22 +59,18 @@ export default function MagicLinkRedeem() {
         if (result.state === "team_choice") {
           setConfirmingEmail(false);
           setTeamChoiceToken(result.team_choice_token);
-          setStartingTeam(false);
           return;
         }
         navigation.load(validateInternalRedirect(result.next_url) ?? "/app", {
           replace: true,
         });
       } catch (exc) {
-        // A refusal carries its code for the error page; anything else gets
-        // the page's general message.
-        navigation.go(
-          authErrorPath(exc instanceof FetchError ? exc.message : null),
-          { replace: true }
-        );
+        navigation.go(authErrorPath(signInFailureCode(exc, isPlayground)), {
+          replace: true,
+        });
       }
     },
-    [navigation]
+    [navigation, isPlayground]
   );
 
   useEffect(() => {
@@ -96,6 +96,8 @@ export default function MagicLinkRedeem() {
             initialValues={{ [CONFIRM_EMAIL_FIELD]: "" }}
             validationSchema={confirmSchema}
             onSubmit={async (values: ConfirmValues) => {
+              // The redeem may build a workspace, so its progress shows.
+              setConfirmingEmail(false);
               await redeem(token, values[CONFIRM_EMAIL_FIELD].trim());
             }}
           >
@@ -129,27 +131,24 @@ export default function MagicLinkRedeem() {
     );
   }
 
-  if (teamChoiceToken === null) {
+  if (teamChoiceToken !== null) {
     return (
       <AuthFlowContainer>
-        <Text as="p" font="main-content-body" color="text-03">
-          {t("magicLink.redeeming.text")}
-        </Text>
+        <PlaygroundTeamChoice
+          startNewTeam={{
+            onClick: () => {
+              setTeamChoiceToken(null);
+              void redeem(teamChoiceToken);
+            },
+          }}
+        />
       </AuthFlowContainer>
     );
   }
 
   return (
     <AuthFlowContainer>
-      <PlaygroundTeamChoice
-        disabled={startingTeam}
-        startNewTeam={{
-          onClick: () => {
-            setStartingTeam(true);
-            void redeem(teamChoiceToken);
-          },
-        }}
-      />
+      <SignInProgress isPlayground={isPlayground} />
     </AuthFlowContainer>
   );
 }

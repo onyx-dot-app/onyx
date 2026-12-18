@@ -1,10 +1,7 @@
-import contextvars
 import json
-import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterable
 from typing import Any
 
 from opensearchpy.helpers.errors import BulkIndexError
@@ -23,7 +20,6 @@ from onyx.connectors.cross_connector_utils.miscellaneous_utils import (
 from onyx.connectors.models import convert_metadata_list_of_strings_to_dict
 from onyx.context.search.enums import QueryType
 from onyx.context.search.models import (
-    CCPairAccessMode,
     IndexFilters,
     InferenceChunk,
     InferenceChunkUncleaned,
@@ -112,35 +108,6 @@ _PORT_ORPHAN_DELETE_BATCH_SIZE = 1000
 _MAX_CHUNK_KEYS_PER_FETCH = 100
 
 _CONTENT_COUNT_PAGE_SIZE = 1000
-
-CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE = 5
-CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S = 2
-_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT = 4
-_cc_pair_access_shadow_executor = ThreadPoolExecutor(
-    max_workers=_CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT,
-    thread_name_prefix="cc_pair_access_shadow",
-)
-_cc_pair_access_shadow_slots = threading.BoundedSemaphore(
-    _CC_PAIR_ACCESS_SHADOW_MAX_IN_FLIGHT
-)
-
-
-def _submit_cc_pair_access_shadow_check(check: Callable[[], None]) -> None:
-    if not _cc_pair_access_shadow_slots.acquire(blocking=False):
-        return
-
-    def _run() -> None:
-        try:
-            check()
-        finally:
-            _cc_pair_access_shadow_slots.release()
-
-    try:
-        _cc_pair_access_shadow_executor.submit(contextvars.copy_context().run, _run)
-    except Exception:
-        _cc_pair_access_shadow_slots.release()
-        raise
-
 
 # Per-process cache of indices we've already verified/created/applied the
 # mapping for. Used for the multi-tenant cloud codepath, which attempts to
@@ -965,12 +932,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             len(chunk_requests),
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(
-            filters,
-            document_ids=sorted(
-                {chunk_request.document_id for chunk_request in chunk_requests}
-            ),
-        )
         results: list[InferenceChunk] = []
         for chunk_request in chunk_requests:
             search_hits: list[SearchHit[DocumentChunkWithoutVectors]] = []
@@ -1028,7 +989,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             > DEFAULT_OPENSEARCH_MAX_RESULT_WINDOW
         ):
             raise ValueError("Too many chunks requested for one query.")
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_from_document_id_query(
             document_id=None,
             tenant_state=self._tenant_state,
@@ -1052,54 +1012,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             ]
         )
 
-    def _log_cc_pair_access_shadow_disagreement(
-        self, filters: IndexFilters, document_ids: list[str] | None = None
-    ) -> None:
-        """In shadow mode, logs sample chunks where the old ACL filter and the
-        cc-pair access filter disagree, within this retrieval's other filters
-        and, if given, its document IDs. It runs two filter-only ID queries in
-        the background, so the retrieval never waits for it. Results never
-        depend on it, so errors are logged and not raised."""
-        cc_pair_access = filters.cc_pair_access
-        if (
-            cc_pair_access is None
-            or cc_pair_access.mode != CCPairAccessMode.SHADOW
-            or filters.access_control_list is None
-        ):
-            return
-
-        def _check() -> None:
-            try:
-                for visible_to_old_filter_only in (True, False):
-                    chunk_ids = self._client.search_for_document_ids(
-                        body=DocumentQuery.get_cc_pair_access_shadow_query(
-                            tenant_state=self._tenant_state,
-                            index_filters=filters,
-                            cc_pair_access=cc_pair_access,
-                            visible_to_old_filter_only=visible_to_old_filter_only,
-                            num_hits=CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE,
-                            timeout_s=CC_PAIR_ACCESS_SHADOW_QUERY_TIMEOUT_S,
-                            document_ids=document_ids,
-                        ),
-                        search_type=OpenSearchSearchType.CC_PAIR_ACCESS_SHADOW,
-                    )
-                    if chunk_ids:
-                        logger.warning(
-                            "cc-pair access shadow: tenant=%s chunks visible only "
-                            "to the %s filter (sample of up to %d): %s",
-                            self._tenant_state.tenant_id,
-                            "old" if visible_to_old_filter_only else "cc-pair",
-                            CC_PAIR_ACCESS_SHADOW_SAMPLE_SIZE,
-                            chunk_ids,
-                        )
-            except Exception:
-                logger.exception("cc-pair access shadow comparison failed")
-
-        try:
-            _submit_cc_pair_access_shadow_check(_check)
-        except Exception:
-            logger.exception("cc-pair access shadow comparison could not start")
-
     def hybrid_retrieval(
         self,
         query: str,
@@ -1117,7 +1029,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         # TODO(andrei): This could be better, the caller should just make this
         # decision when passing in the query param. See the above comment in the
         # function signature.
@@ -1278,7 +1189,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_keyword_search_query(
             query_text=query,
             num_hits=num_to_retrieve,
@@ -1389,7 +1299,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_semantic_search_query(
             query_embedding=query_embedding,
             num_hits=num_to_retrieve,
@@ -1433,7 +1342,6 @@ class OpenSearchDocumentIndex(DocumentIndex):
             num_to_retrieve,
             self._index_name,
         )
-        self._log_cc_pair_access_shadow_disagreement(filters)
         query_body = DocumentQuery.get_random_search_query(
             tenant_state=self._tenant_state,
             index_filters=filters,

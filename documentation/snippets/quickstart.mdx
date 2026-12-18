@@ -14,8 +14,7 @@ The installer will:
 - Set up the deployment configuration in `~/.config/onyx`
 - Pull the Onyx containers, start them, and wait until every service is healthy
 
-After installation, the same command group manages the deployment: `onyx-cli deploy upgrade`, `status`, `logs`, `stop`,
-and `uninstall`.
+After installation, the same command group manages the deployment: `onyx-cli deploy upgrade`, `status`, `logs`, `stop`, and `uninstall`.
 
 <Card title="Deploy with the Onyx CLI" icon="terminal" href="/deployment/local/onyx_cli">
   Full documentation for `onyx-cli deploy` and its lifecycle commands.
@@ -23,9 +22,7 @@ and `uninstall`.
 
 ## Installation Scripts
 
-The installation scripts are thin wrappers around the CLI:
-they install `onyx-cli` if needed and run `onyx-cli deploy install`, producing the same deployment as the command above.
-Use them when you want a single copy-paste one-liner:
+The installation scripts are thin wrappers around the CLI: they install `onyx-cli` if needed and run `onyx-cli deploy install`, producing the same deployment as the command above. Use them when you want a single copy-paste one-liner:
 
 <Tabs>
   <Tab title="Linux / macOS">
@@ -33,7 +30,6 @@ Use them when you want a single copy-paste one-liner:
     curl -fsSL https://onyx.app/install_onyx.sh | bash
     ```
   </Tab>
-
   <Tab title="Windows (PowerShell)">
     ```powershell
     irm https://onyx.app/install_onyx.ps1 | iex
@@ -54,9 +50,7 @@ Or download the script and run it manually:
 </CardGroup>
 
 <Info>
-  Older versions of the scripts were standalone and installed into a directory called **onyx_data**.
-  The Onyx CLI detects those deployments and manages them in place — see [migrating an existing
-  deployment](/deployment/local/onyx_cli#migrating-an-existing-deployment).
+  Older versions of the scripts were standalone and installed into a directory called **onyx_data**. The Onyx CLI detects those deployments and manages them in place — see [migrating an existing deployment](/deployment/local/onyx_cli#migrating-an-existing-deployment).
 </Info>
 
 ## Next Steps

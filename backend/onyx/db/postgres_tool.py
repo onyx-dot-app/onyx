@@ -188,6 +188,42 @@ def _scope_subtree(scope: DocumentScope) -> CTE | None:
     return _hierarchy_subtree(scope.hierarchy_node_ids)
 
 
+def _in_document_sets(document_set_names: list[str]) -> ColumnElement[bool]:
+    """A document is in one of the sets when any of its cc_pairs is, as for the
+    document sets that sync writes to the index
+    (`fetch_document_sets_for_documents`)."""
+    doc_cc = aliased(DocumentByConnectorCredentialPair)
+    cc_pair = aliased(ConnectorCredentialPair)
+    return exists(
+        select(1)
+        .select_from(doc_cc)
+        .join(
+            cc_pair,
+            and_(
+                doc_cc.connector_id == cc_pair.connector_id,
+                doc_cc.credential_id == cc_pair.credential_id,
+            ),
+        )
+        .join(
+            DocumentSet__ConnectorCredentialPair,
+            and_(
+                DocumentSet__ConnectorCredentialPair.connector_credential_pair_id
+                == cc_pair.id,
+                DocumentSet__ConnectorCredentialPair.is_current.is_(True),
+            ),
+        )
+        .join(
+            DocumentSet,
+            DocumentSet.id == DocumentSet__ConnectorCredentialPair.document_set_id,
+        )
+        .where(
+            doc_cc.id == Document.id,
+            cc_pair.status != ConnectorCredentialPairStatus.DELETING,
+            DocumentSet.name.in_(document_set_names),
+        )
+    )
+
+
 def _document_knowledge_filter(
     scope: DocumentScope, subtree: CTE | None
 ) -> ColumnElement[bool]:
@@ -196,41 +232,7 @@ def _document_knowledge_filter(
     statement because a CTE name must be unique in it."""
     clauses: list[ColumnElement[bool]] = []
     if scope.document_set_names:
-        # Any of the document's cc_pairs counts, as for the document sets that
-        # sync writes to the index (`fetch_document_sets_for_documents`).
-        doc_cc = aliased(DocumentByConnectorCredentialPair)
-        cc_pair = aliased(ConnectorCredentialPair)
-        clauses.append(
-            exists(
-                select(1)
-                .select_from(doc_cc)
-                .join(
-                    cc_pair,
-                    and_(
-                        doc_cc.connector_id == cc_pair.connector_id,
-                        doc_cc.credential_id == cc_pair.credential_id,
-                    ),
-                )
-                .join(
-                    DocumentSet__ConnectorCredentialPair,
-                    and_(
-                        DocumentSet__ConnectorCredentialPair.connector_credential_pair_id
-                        == cc_pair.id,
-                        DocumentSet__ConnectorCredentialPair.is_current.is_(True),
-                    ),
-                )
-                .join(
-                    DocumentSet,
-                    DocumentSet.id
-                    == DocumentSet__ConnectorCredentialPair.document_set_id,
-                )
-                .where(
-                    doc_cc.id == Document.id,
-                    cc_pair.status != ConnectorCredentialPairStatus.DELETING,
-                    DocumentSet.name.in_(scope.document_set_names),
-                )
-            )
-        )
+        clauses.append(_in_document_sets(scope.document_set_names))
     if scope.attached_document_ids:
         clauses.append(Document.id.in_(scope.attached_document_ids))
     if subtree is not None:
@@ -275,6 +277,8 @@ def _document_scope_clauses(scope: DocumentScope) -> list[ColumnElement[bool]]:
     clauses: list[ColumnElement[bool]] = []
     if scope.restricts_knowledge:
         clauses.append(_document_knowledge_filter(scope, _scope_subtree(scope)))
+    if scope.required_document_set_names:
+        clauses.append(_in_document_sets(scope.required_document_set_names))
     # Undated documents follow the search filter: a created range keeps them,
     # and an updated range keeps them only for an old, open-ended start.
     created = scope.created_at_range
@@ -338,6 +342,14 @@ def _hierarchy_scope_filter(scope: DocumentScope) -> ColumnElement[bool]:
                 )
             )
         clauses.append(or_(*knowledge) if knowledge else false())
+    if scope.required_document_set_names:
+        clauses.append(
+            HierarchyNode.id.in_(
+                select(Document.parent_hierarchy_node_id).where(
+                    _in_document_sets(scope.required_document_set_names)
+                )
+            )
+        )
     return and_(true(), *clauses)
 
 

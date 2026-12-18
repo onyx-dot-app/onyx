@@ -1,4 +1,5 @@
-import type { UserGroupInfo, UserRow } from "@/views/admin/UsersPage/types";
+import type { UserGroupInfo } from "@onyx-ai/shared/api";
+import type { UserRow } from "@/views/admin/UsersPage/types";
 
 export interface ApiKeyDescriptor {
   api_key_id: number;

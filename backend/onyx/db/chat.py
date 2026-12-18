@@ -1,4 +1,4 @@
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import IO, Literal, NoReturn, Tuple
@@ -166,14 +166,25 @@ def session_descendants(root_id: UUID | None = None) -> CTE:
     )
 
 
-def get_chat_session_by_id(
+def get_latest_chat_message_id(
+    chat_session_id: UUID, db_session: Session
+) -> int | None:
+    """The id of the session's newest message, on any branch. It rises with
+    each question, answer and regeneration."""
+    return db_session.scalar(
+        select(func.max(ChatMessage.id)).where(
+            ChatMessage.chat_session_id == chat_session_id
+        )
+    )
+
+
+def _chat_session_query(
     chat_session_id: UUID,
     user_id: UUID | None,
-    db_session: Session,
-    include_deleted: bool = False,
+    *,
     is_shared: bool = False,
     eager_load_persona: bool = False,
-) -> ChatSession:
+) -> Select[tuple[ChatSession]]:
     stmt = select(ChatSession).where(
         ChatSession.id == chat_session_id, ChatSession.spawned_by_message_id.is_(None)
     )
@@ -205,9 +216,12 @@ def get_chat_session_by_id(
                 or_(ChatSession.user_id == user_id, ChatSession.user_id.is_(None))
             )
 
-    result = db_session.execute(stmt)
-    chat_session = result.scalar_one_or_none()
+    return stmt
 
+
+def _require_chat_session(
+    chat_session: ChatSession | None, *, include_deleted: bool = False
+) -> ChatSession:
     if not chat_session:
         raise ValueError("Invalid Chat Session ID provided")
 
@@ -217,32 +231,60 @@ def get_chat_session_by_id(
     return chat_session
 
 
+def get_chat_session_by_id(
+    chat_session_id: UUID,
+    user_id: UUID | None,
+    db_session: Session,
+    include_deleted: bool = False,
+    is_shared: bool = False,
+    eager_load_persona: bool = False,
+) -> ChatSession:
+    stmt = _chat_session_query(
+        chat_session_id,
+        user_id,
+        is_shared=is_shared,
+        eager_load_persona=eager_load_persona,
+    )
+    return _require_chat_session(
+        db_session.execute(stmt).scalar_one_or_none(), include_deleted=include_deleted
+    )
+
+
+def _owned_chat_query(
+    chat_session_id: UUID | str, user_id: UUID
+) -> Select[tuple[ChatSession]]:
+    return select(ChatSession).where(
+        ChatSession.id == chat_session_id,
+        ChatSession.user_id == user_id,
+        ChatSession.spawned_by_message_id.is_(None),
+    )
+
+
 def get_owned_chat_session(
     chat_session_id: UUID | str, user_id: UUID, db_session: Session
 ) -> ChatSession | None:
     """Read a root session with this exact owner, including deleted sessions."""
-    return db_session.scalar(
-        select(ChatSession).where(
-            ChatSession.id == chat_session_id,
-            ChatSession.user_id == user_id,
-            ChatSession.spawned_by_message_id.is_(None),
-        )
-    )
+    return db_session.scalar(_owned_chat_query(chat_session_id, user_id))
 
 
 def set_chat_session_use_chrome(
     db_session: Session, chat_session_id: UUID, user_id: UUID, use_chrome: bool
 ) -> None:
     """Set the "Your Chrome" switch of a root chat that the user owns."""
-    db_session.execute(
+    updated = db_session.scalar(
         update(ChatSession)
         .where(
             ChatSession.id == chat_session_id,
             ChatSession.user_id == user_id,
+            ChatSession.deleted.is_(False),
             ChatSession.spawned_by_message_id.is_(None),
         )
         .values(use_chrome=use_chrome)
+        .returning(ChatSession.id)
     )
+    # Turning off must still let the caller revoke the browser grant.
+    if updated is None and use_chrome:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
     db_session.commit()
 
 
@@ -312,20 +354,27 @@ def get_chat_sessions_by_user(
     db_session: Session,
     limit: int = 50,
     before: datetime | None = None,
+    after: datetime | None = None,
     project_id: int | None = None,
     only_non_project_chats: bool = False,
     include_failed_chats: bool = False,
     exclude_incognito: bool = False,
     exclude_content_free: bool = False,
+    include_scheduled_runs: bool = False,
 ) -> list[ChatSession]:
+    """The user's own root chats, newest update first: at most `limit` (all
+    when 0) after the filters. Failed chats are left out unless
+    `include_failed_chats`, and scheduled task runs unless
+    `include_scheduled_runs`."""
     stmt = (
         select(ChatSession)
         .where(ChatSession.user_id == user_id)
         .where(ChatSession.spawned_by_message_id.is_(None))
         .where(ChatSession.onyxbot_flow.is_(False))
-        .where(not_a_scheduled_run_chat())
-        .order_by(desc(ChatSession.time_updated))
+        .order_by(desc(ChatSession.time_updated), desc(ChatSession.id))
     )
+    if not include_scheduled_runs:
+        stmt = stmt.where(not_a_scheduled_run_chat())
 
     # The two exclusions are independent because the surfaces differ: the owner
     # sees none of their incognito sessions, while a workspace surface keeps the
@@ -342,47 +391,61 @@ def get_chat_sessions_by_user(
     if before is not None:
         stmt = stmt.where(ChatSession.time_updated < before)
 
+    if after is not None:
+        stmt = stmt.where(ChatSession.time_updated > after)
+
     if project_id is not None:
         stmt = stmt.where(ChatSession.project_id == project_id)
     elif only_non_project_chats:
         stmt = stmt.where(ChatSession.project_id.is_(None))
 
-    # When filtering out failed chats, we apply the limit in Python after
-    # filtering rather than in SQL, since the post-filter may remove rows.
-    if limit and include_failed_chats:
-        stmt = stmt.limit(limit)
+    if include_failed_chats or not limit:
+        sessions = list(
+            db_session.execute(stmt.limit(limit) if limit else stmt).scalars().all()
+        )
+        if include_failed_chats:
+            return sessions
+        return _without_failed_chats(sessions, db_session)
+    # A failed chat cannot be left out in SQL without a correlated scan of
+    # chat_message, so read pages until `limit` chats remain.
+    chat_sessions: list[ChatSession] = []
+    offset = 0
+    while len(chat_sessions) < limit:
+        page = list(
+            db_session.execute(stmt.offset(offset).limit(limit)).scalars().all()
+        )
+        chat_sessions += _without_failed_chats(page, db_session)
+        if len(page) < limit:
+            break
+        offset += limit
+    return chat_sessions[:limit]
 
-    result = db_session.execute(stmt)
-    chat_sessions = list(result.scalars().all())
 
-    if not include_failed_chats and chat_sessions:
-        # Filter out "failed" sessions (those with only SYSTEM messages)
-        # using a separate efficient query instead of a correlated EXISTS
-        # subquery, which causes full sequential scans of chat_message.
-        leeway = datetime.now(timezone.utc) - timedelta(minutes=5)
-        session_ids = [cs.id for cs in chat_sessions if cs.time_created < leeway]
-
-        if session_ids:
-            valid_session_ids_stmt = (
-                select(ChatMessage.chat_session_id)
-                .where(ChatMessage.chat_session_id.in_(session_ids))
-                .where(ChatMessage.message_type != MessageType.SYSTEM)
-                .distinct()
-            )
-            valid_session_ids = set(
-                db_session.execute(valid_session_ids_stmt).scalars().all()
-            )
-
-            chat_sessions = [
-                cs
-                for cs in chat_sessions
-                if cs.time_created >= leeway or cs.id in valid_session_ids
-            ]
-
-        if limit:
-            chat_sessions = chat_sessions[:limit]
-
-    return chat_sessions
+def _without_failed_chats(
+    chat_sessions: list[ChatSession], db_session: Session
+) -> list[ChatSession]:
+    """The sessions without failed ones: those older than five minutes with
+    only SYSTEM messages. A separate query, not a correlated EXISTS subquery,
+    which scans all of chat_message."""
+    leeway = datetime.now(timezone.utc) - timedelta(minutes=5)
+    session_ids = [cs.id for cs in chat_sessions if cs.time_created < leeway]
+    if not session_ids:
+        return chat_sessions
+    valid_session_ids = set(
+        db_session.execute(
+            select(ChatMessage.chat_session_id)
+            .where(ChatMessage.chat_session_id.in_(session_ids))
+            .where(ChatMessage.message_type != MessageType.SYSTEM)
+            .distinct()
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        cs
+        for cs in chat_sessions
+        if cs.time_created >= leeway or cs.id in valid_session_ids
+    ]
 
 
 def delete_orphaned_search_docs(db_session: Session) -> None:
@@ -486,7 +549,8 @@ def delete_chat_artifact_files(file_ids: Sequence[str]) -> None:
 
 def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
     """The files that the saved tool results of ``sessions`` list, also
-    those of the calls inside a code mode cell."""
+    those of the calls inside a code mode cell and the VM files that its
+    image() calls saved."""
     file_ids: list[str] = []
     for result in db_session.scalars(
         select(ToolCall.result)
@@ -508,6 +572,13 @@ def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
             if isinstance(summary, CustomToolCallSummary)
             for file in summary.files or []
         )
+        if isinstance(details, CodeModeExecutionResult):
+            file_ids.extend(
+                image.file_id
+                for window in details.windows()
+                for image in window.images
+                if image.saved
+            )
     return file_ids
 
 
@@ -709,6 +780,13 @@ def duplicate_chat_session_for_user_from_slack(
     )
 
 
+def lock_chat_session_for_edit(
+    db_session: Session, user_id: UUID | None, chat_session_id: UUID
+) -> ChatSession:
+    stmt = _chat_session_query(chat_session_id, user_id)
+    return _require_chat_session(_lock_chat_session(db_session, stmt))
+
+
 def update_chat_session(
     db_session: Session,
     user_id: UUID | None,
@@ -716,12 +794,7 @@ def update_chat_session(
     description: str | None = None,
     sharing_status: ChatSessionSharedStatus | None = None,
 ) -> ChatSession:
-    chat_session = get_chat_session_by_id(
-        chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
-    )
-
-    if chat_session.deleted:
-        raise ValueError("Trying to rename a deleted chat session")
+    chat_session = lock_chat_session_for_edit(db_session, user_id, chat_session_id)
 
     # A title is conversation-derived, so a content-free session never stores
     # one. Enforced here rather than at each caller: auto-naming, manual
@@ -1154,6 +1227,48 @@ def get_chat_messages_by_session(
     return list(result)
 
 
+def branch_message_ids(
+    parent_by_id: Mapping[int, int | None],
+    latest_child_by_id: Mapping[int, int | None],
+    through: int | None = None,
+) -> list[int]:
+    """The ids of one branch of a session's messages, root first: the chain
+    of `latest_child_message_id` from the root, or the ancestors of `through`
+    and the chain of latest children below it. Empty when `through` is not one
+    of the messages."""
+    if through is None:
+        start = next(
+            (
+                message_id
+                for message_id, parent in parent_by_id.items()
+                if parent is None
+            ),
+            None,
+        )
+    elif through in parent_by_id:
+        start = through
+    else:
+        return []
+    ancestors: list[int] = []
+    # A corrupt chain that repeats an id ends the walk.
+    seen: set[int] = set() if start is None else {start}
+    ancestor = None if start is None else parent_by_id[start]
+    while ancestor is not None and ancestor in parent_by_id and ancestor not in seen:
+        seen.add(ancestor)
+        ancestors.append(ancestor)
+        ancestor = parent_by_id[ancestor]
+    branch = ancestors[::-1]
+    next_id = start
+    while next_id is not None and next_id in latest_child_by_id:
+        branch.append(next_id)
+        next_id = latest_child_by_id[next_id]
+        if next_id in seen:
+            break
+        if next_id is not None:
+            seen.add(next_id)
+    return branch
+
+
 def get_chat_message_page_ids(
     chat_session_id: UUID,
     db_session: Session,
@@ -1188,20 +1303,13 @@ def get_chat_message_page_ids(
     latest_child_by_id: dict[int, int | None] = {}
     parent_by_id: dict[int, int | None] = {}
     children_by_parent: dict[int, list[int]] = {}
-    root_id: int | None = None
     for message_id, parent_id, latest_child_id in rows:
         latest_child_by_id[message_id] = latest_child_id
         parent_by_id[message_id] = parent_id
-        if parent_id is None:
-            root_id = message_id
-        else:
+        if parent_id is not None:
             children_by_parent.setdefault(parent_id, []).append(message_id)
 
-    branch: list[int] = []
-    next_id = root_id
-    while next_id is not None and next_id in latest_child_by_id:
-        branch.append(next_id)
-        next_id = latest_child_by_id[next_id]
+    branch = branch_message_ids(parent_by_id, latest_child_by_id)
 
     if before_message_id is not None:
         # The branch changed since the client loaded this message.
@@ -2353,18 +2461,51 @@ def configure_response_transaction__no_commit(session: Session) -> None:
                 "statement_timeout",
                 str(CHAT_RESPONSE_STATEMENT_TIMEOUT_MS),
                 True,
-            )
-        )
-    )
-    session.execute(
-        select(
+            ),
             func.set_config(
                 "lock_timeout",
                 str(CHAT_RESPONSE_LOCK_TIMEOUT_MS),
                 True,
-            )
+            ),
         )
     )
+
+
+def _lock_chat_session(
+    session: Session, stmt: Select[tuple[ChatSession]]
+) -> ChatSession | None:
+    configure_response_transaction__no_commit(session)
+    # Serialize edits without blocking response and tool foreign keys.
+    return session.scalar(
+        stmt.with_for_update(of=ChatSession, key_share=True).execution_options(
+            populate_existing=True
+        )
+    )
+
+
+def lock_live_chat_session(
+    session: Session, chat_session_id: UUID | str, *, owner_id: UUID | None = None
+) -> ChatSession:
+    """Lock an owned root for project edits or an already authorized agent for internal writes."""
+    stmt = (
+        _owned_chat_query(chat_session_id, owner_id)
+        if owner_id is not None
+        else select(ChatSession).where(ChatSession.id == chat_session_id)
+    )
+    chat = _lock_chat_session(session, stmt.where(ChatSession.deleted.is_(False)))
+    if chat is None:
+        raise OnyxError(OnyxErrorCode.SESSION_NOT_FOUND, "Chat session not found")
+    return chat
+
+
+def lock_agent(session: Session, agent_id: str) -> ChatSession:
+    """Agent cleanup can still run after deletion."""
+    agent = _lock_chat_session(
+        session, select(ChatSession).where(ChatSession.id == UUID(agent_id))
+    )
+    if agent is None:
+        raise ValueError("Agent is unavailable")
+    return agent
 
 
 def reserve_chat_response_ids(
@@ -2381,13 +2522,8 @@ def reserve_chat_response_ids(
     """
     if not model_display_names:
         raise ValueError("At least one response model is required")
-    configure_response_transaction__no_commit(db_session)
     # Queue submission and response reservation share the session-first lock order.
-    db_session.execute(
-        select(ChatSession.id)
-        .where(ChatSession.id == chat_session_id)
-        .with_for_update(key_share=True)
-    )
+    lock_live_chat_session(db_session, chat_session_id)
     db_session.execute(
         update(ChatSession)
         .where(
@@ -2527,7 +2663,7 @@ def set_chat_session_tool_options__no_commit(
     ):
         return saved
     # Merge under the row lock, so a concurrent save keeps the fields it set.
-    db_session.refresh(chat_session, with_for_update=True)
+    chat_session = lock_live_chat_session(db_session, chat_session_id)
     current = chat_session.tool_options or ToolOptions()
     merged = ToolOptions.model_validate(current.model_dump() | changes)
     if len(merged.model_dump_json().encode()) > MAX_TOOL_OPTIONS_BYTES:
@@ -2586,6 +2722,7 @@ def set_preferred_response(
             f"Assistant message {preferred_assistant_message_id} is not a child of user message {user_message_id}"
         )
 
+    lock_live_chat_session(db_session, user_msg.chat_session_id)
     user_msg.preferred_response_id = preferred_assistant_message_id
     user_msg.latest_child_message_id = preferred_assistant_message_id
     db_session.commit()
@@ -2732,6 +2869,7 @@ def set_as_latest_chat_message(
         chat_message_id=parent_message_id, user_id=user_id, db_session=db_session
     )
 
+    lock_live_chat_session(db_session, parent_message.chat_session_id)
     parent_message.latest_child_message_id = chat_message.id
 
     db_session.commit()
@@ -3166,9 +3304,7 @@ def reserve_stream_id(db_session: Session) -> int:
     continues a suspended response. It comes from the message ID sequence, so
     it never equals another stream's ID, which is a message ID."""
     stream_id = db_session.scalar(
-        select(
-            func.nextval(func.pg_get_serial_sequence(ChatMessage.__tablename__, "id"))
-        )
+        select(ChatMessage.__table__.c.id.default.next_value())
     )
     if stream_id is None:
         raise RuntimeError("The message ID sequence returned no value")

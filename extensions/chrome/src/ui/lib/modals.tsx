@@ -4,7 +4,6 @@ import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { BasicModalFooter, Button, Card, Modal, Text } from "@opal/components";
 import { SvgAlertCircle, SvgLock } from "@opal/icons";
 import { Section } from "@opal/layouts";
-import { ACTIONS } from "../../utils/constants.js";
 import {
   getOnyxDomain,
   isNewTabOverrideManaged,
@@ -56,8 +55,9 @@ async function disableNewTab(): Promise<void> {
 
 async function signIn(): Promise<void> {
   const domain = String(await getOnyxDomain());
-  await chrome.runtime.sendMessage({ action: ACTIONS.CLOSE_SIDE_PANEL }).catch(() => undefined);
   await chrome.tabs.create({ url: `${domain}/auth/login`, active: true });
+  const tabId = Number(new URLSearchParams(location.search).get("tabId"));
+  if (tabId) await chrome.sidePanel.setOptions({ tabId, enabled: false });
 }
 
 function Modals() {

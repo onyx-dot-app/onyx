@@ -9,13 +9,15 @@ import {
   createApiKey,
   updateApiKey,
 } from "@/views/admin/ServiceAccountsPage/svc";
-import type { APIKey } from "@/views/admin/ServiceAccountsPage/interfaces";
-import { Modal } from "@opal/components";
+import type { ApiKeyDescriptor } from "@onyx-ai/shared/api";
+import { Modal, Text } from "@opal/components";
 import { Button } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
-import { InputVertical, toast, Section } from "@opal/layouts";
-import { SvgKey, SvgLogOut, SvgUsers } from "@opal/icons";
+import { InputHorizontal, InputVertical, toast, Section } from "@opal/layouts";
+import { InputMultiSelectField, InputSwitchField } from "@opal/form";
+import { SvgKey, SvgLogOut, SvgOnyxOctagon, SvgUsers } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
+import { useAdminAgents } from "@/lib/agents/hooks";
 import { Dropdown } from "@opal/components";
 import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
@@ -24,8 +26,8 @@ import InputTypeInField from "@/refresh-components/form/InputTypeInField";
 
 interface ApiKeyFormModalProps {
   onClose: () => void;
-  onCreateApiKey: (apiKey: APIKey) => void;
-  apiKey?: APIKey;
+  onCreateApiKey: (apiKey: ApiKeyDescriptor) => void;
+  apiKey?: ApiKeyDescriptor;
 }
 
 export default function ApiKeyFormModal({
@@ -38,6 +40,21 @@ export default function ApiKeyFormModal({
   const isUpdate = apiKey !== undefined;
   // A key's access is whatever groups it lands in, so Admin/Basic must be offered too.
   const { data: allGroups, isLoading: groupsLoading } = useGroups(true);
+  const {
+    agents,
+    isLoading: agentsLoading,
+    error: agentsError,
+    refresh: refreshAgents,
+  } = useAdminAgents();
+  const agentOptions = useMemo(
+    () =>
+      agents.map((agent) => ({
+        value: String(agent.id),
+        title: agent.name,
+        icon: SvgOnyxOctagon,
+      })),
+    [agents]
+  );
 
   const [searchTerm, setSearchTerm] = useState("");
   const [popoverOpen, setPopoverOpen] = useState(false);
@@ -66,11 +83,20 @@ export default function ApiKeyFormModal({
           initialValues={{
             service_account_name: apiKey?.api_key_name || "",
             group_ids: apiKey?.groups.map((g) => g.id) ?? [],
+            restrict_personas: apiKey?.restrict_personas ?? false,
+            allowed_persona_ids: (apiKey?.allowed_persona_ids ?? []).map(
+              String
+            ),
+            can_read_chat_history: apiKey?.can_read_chat_history ?? true,
           }}
           validationSchema={Yup.object().shape({
             service_account_name: Yup.string()
               .trim()
               .required(t("formModal.name.required")),
+            allowed_persona_ids: Yup.array().when("restrict_personas", {
+              is: true,
+              then: (schema) => schema.min(1, t("formModal.agents.required")),
+            }),
           })}
           onSubmit={async (values, formikHelpers) => {
             formikHelpers.setSubmitting(true);
@@ -78,6 +104,11 @@ export default function ApiKeyFormModal({
             const payload = {
               name: values.service_account_name || undefined,
               group_ids: values.group_ids,
+              restrict_personas: values.restrict_personas,
+              allowed_persona_ids: values.restrict_personas
+                ? values.allowed_persona_ids.map(Number)
+                : [],
+              can_read_chat_history: values.can_read_chat_history,
             };
 
             try {
@@ -297,6 +328,62 @@ export default function ApiKeyFormModal({
                       </ShadowDiv>
                     </Section>
                   </InputVertical>
+
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("formModal.publicKeyHint")}
+                  </Text>
+
+                  <InputHorizontal
+                    withLabel="restrict_personas"
+                    title={t("formModal.agents.restrict.title")}
+                    description={t("formModal.agents.restrict.description")}
+                  >
+                    <InputSwitchField name="restrict_personas" />
+                  </InputHorizontal>
+
+                  {values.restrict_personas && (
+                    <InputVertical
+                      withLabel="allowed_persona_ids"
+                      title={t("formModal.agents.select.title")}
+                    >
+                      <InputMultiSelectField
+                        name="allowed_persona_ids"
+                        options={agentOptions}
+                        placeholder={
+                          agentsLoading
+                            ? t("formModal.agents.select.loading")
+                            : t("formModal.agents.select.placeholder")
+                        }
+                        search
+                      />
+                      {agentsError && (
+                        <Section
+                          flexDirection="row"
+                          justifyContent="between"
+                          alignItems="center"
+                        >
+                          <Text font="secondary-body" color="status-error-05">
+                            {t("formModal.agents.select.loadError")}
+                          </Text>
+                          <Button
+                            prominence="tertiary"
+                            type="button"
+                            onClick={() => refreshAgents()}
+                          >
+                            {t("formModal.agents.select.retry")}
+                          </Button>
+                        </Section>
+                      )}
+                    </InputVertical>
+                  )}
+
+                  <InputHorizontal
+                    withLabel="can_read_chat_history"
+                    title={t("formModal.chatHistory.title")}
+                    description={t("formModal.chatHistory.description")}
+                  >
+                    <InputSwitchField name="can_read_chat_history" />
+                  </InputHorizontal>
                 </Modal.Body>
 
                 <Modal.Footer>

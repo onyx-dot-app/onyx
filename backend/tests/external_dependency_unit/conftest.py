@@ -298,18 +298,19 @@ def create_test_user(
 
 def wait_for_lock_waiter(
     observer: Session, holder_pid: int | None = None, timeout: float = 10.0
-) -> None:
-    """Returns once another backend waits on a lock that the backend `holder_pid`
-    holds; by default the observer's own backend. pg_locks is readable without
-    privileges, unlike other sessions' pg_stat_activity rows."""
+) -> int:
+    """Return the PID of a backend waiting on the holder (defaulting to the observer)."""
     deadline = time.monotonic() + timeout
-    while not observer.scalar(
-        text(
-            "SELECT count(*) FROM pg_locks WHERE NOT granted "
-            "AND COALESCE(:holder, pg_backend_pid()) = ANY(pg_blocking_pids(pid))"
-        ),
-        {"holder": holder_pid},
-    ):
+    while True:
+        waiter = observer.scalar(
+            text(
+                "SELECT pid FROM pg_locks WHERE NOT granted "
+                "AND COALESCE(:holder, pg_backend_pid()) = ANY(pg_blocking_pids(pid))"
+            ),
+            {"holder": holder_pid},
+        )
+        if waiter is not None:
+            return int(waiter)
         assert time.monotonic() < deadline, "no session waited on the held lock"
         time.sleep(0.05)  # test-flakes: allow Postgres has no lock-wait notification
 

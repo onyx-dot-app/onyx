@@ -15,7 +15,12 @@ import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { browserDownloadUrl } from "@/lib/chat/browser/api";
+import {
+  browserDownloadUrl,
+  setChromeSwitch,
+  showChromeTab,
+  stopChromeShare,
+} from "@/lib/chat/browser/api";
 import { useNewChatChrome } from "@/lib/chat/browser/chromeChoice";
 import {
   RIGHT_PANEL_BROWSER_TAB,
@@ -602,4 +607,62 @@ export function useDropNewChatChromeOnOpen(): void {
   useEffect(() => {
     if (sessionId !== null) useNewChatChrome.setState({ on: undefined });
   }, [sessionId]);
+}
+
+/** What the activity menu's Chrome row does, for its buttons and its keys. */
+export interface ChromeActivityActions {
+  /** Brings the agent's tab to the front in Chrome. */
+  show: () => void;
+  /** Ends the chat's use of Chrome. */
+  stop: () => void;
+  /** Saves the chat's "Your Chrome" switch off. */
+  turnOff: () => void;
+  /** A stop or a turn-off is in flight. */
+  busy: boolean;
+}
+
+/**
+ * The actions of the chat's Chrome row. `onChange` reads the chat's Chrome
+ * state again after access ends.
+ */
+export function useChromeActivityActions(
+  sessionId: string,
+  onChange: () => Promise<void>
+): ChromeActivityActions {
+  const t = useTranslations("chat.activity.chrome");
+  const [busy, setBusy] = useState(false);
+
+  async function show() {
+    try {
+      await showChromeTab(sessionId);
+    } catch {
+      toast.error(t("showError"));
+    }
+  }
+
+  async function end(request: () => Promise<void>, error: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request();
+      await onChange();
+    } catch {
+      toast.error(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    show: () => void show(),
+    stop: () =>
+      void end(async () => {
+        await stopChromeShare(sessionId);
+      }, t("stopError")),
+    turnOff: () =>
+      void end(async () => {
+        await setChromeSwitch(sessionId, false);
+      }, t("missing.error")),
+    busy,
+  };
 }

@@ -9,6 +9,7 @@ import pytest_asyncio
 from starlette.responses import Response
 
 from onyx.server.settings.models import Tier
+from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 
 @pytest_asyncio.fixture
@@ -225,3 +226,25 @@ async def test_business_blocked_from_scim_resources(
 
     response = await client.get(path)
     assert response.status_code == 402
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("multi_tenant", [False, True])
+async def test_tier_lookup_without_context(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch, multi_tenant: bool
+) -> None:
+    monkeypatch.setattr("shared_configs.contextvars.MULTI_TENANT", multi_tenant)
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set(None)
+    try:
+        with patch(
+            "ee.onyx.server.middleware.tier_gate.get_tier", return_value=Tier.ENTERPRISE
+        ) as lookup:
+            response = await client.get("/api/admin/query-history")
+        if multi_tenant:
+            assert response.status_code == 401
+            lookup.assert_not_called()
+        else:
+            assert response.status_code == 200
+            lookup.assert_called_once()
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

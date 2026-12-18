@@ -46,6 +46,12 @@ _INTERNALDATE_FETCH_BATCH_SIZE = 500
 # The stdlib's RFC 3501 INTERNALDATE regex and month table; typeshed omits them.
 _IMAP_INTERNALDATE_RE = imaplib.InternalDate  # ty: ignore[unresolved-attribute]
 _IMAP_MON2NUM: dict[bytes, int] = imaplib.Mon2num  # ty: ignore[unresolved-attribute]
+# A LIST response line: `(<attributes>) <delimiter> <name>` (RFC 3501 7.2.2).
+_IMAP_LIST_RE = re.compile(
+    r'\((?P<attributes>[^)]*)\)\s+(?:"(?:[^"\\]|\\.)*"|NIL)\s+"?(?P<name>.+?)"?$'
+)
+_UNSELECTABLE_MAILBOX_ATTRIBUTES = frozenset({"\\noselect", "\\nonexistent"})
+_WHOLE_MESSAGE_WITHOUT_SEEN = "(BODY.PEEK[])"
 
 
 class CurrentMailbox(BaseModel):
@@ -85,7 +91,10 @@ class ImapConnector(
     ) -> None:
         self._host = host
         self._port = port
-        self._mailboxes = mailboxes
+        # Blank entries name no mailbox, so a list of only those means all.
+        self._mailboxes = [
+            mailbox for mailbox in mailboxes or [] if mailbox.strip()
+        ] or None
         self._credentials: dict[str, Any] | None = None
 
     @property
@@ -270,7 +279,7 @@ class ImapConnector(
 
 
 def _fetch_all_mailboxes_for_email_account(mail_client: imaplib.IMAP4_SSL) -> list[str]:
-    status, mailboxes_data = mail_client.list(directory="*", pattern="*")
+    status, mailboxes_data = mail_client.list()
     if status != _IMAP_OKAY_STATUS:
         raise RuntimeError(f"Failed to fetch mailboxes; {status=}")
 
@@ -295,8 +304,8 @@ def _fetch_all_mailboxes_for_email_account(mail_client: imaplib.IMAP4_SSL) -> li
         # The general format is:
         # `(<name-attributes>) <hierarchy-delimiter> <mailbox-name>`
         #
-        # The below regex matches on that pattern; from there, we select the 3rd match (index 2), which is the mailbox-name.
-        match = re.match(r'\([^)]*\)\s+"([^"]+)"\s+"?(.+?)"?$', mailboxes_str)
+        # The delimiter is a quoted string, or NIL for a flat namespace.
+        match = _IMAP_LIST_RE.match(mailboxes_str)
         if not match:
             logger.warning(
                 "Invalid mailbox-data formatting structure: mailboxes_str=%r; skipping",
@@ -304,8 +313,13 @@ def _fetch_all_mailboxes_for_email_account(mail_client: imaplib.IMAP4_SSL) -> li
             )
             continue
 
-        mailbox = match.group(2)
-        mailboxes.append(mailbox)
+        # A name that only holds other mailboxes, such as Gmail's "[Gmail]",
+        # cannot be selected, so a SELECT of it would fail the run.
+        attributes = {attribute.lower() for attribute in match["attributes"].split()}
+        if attributes & _UNSELECTABLE_MAILBOX_ATTRIBUTES:
+            continue
+
+        mailboxes.append(match["name"])
 
     return mailboxes
 
@@ -414,7 +428,11 @@ def _parse_internaldate_line(line: bytes) -> tuple[str, float] | None:
 
 
 def _fetch_email(mail_client: imaplib.IMAP4_SSL, email_id: str) -> Message | None:
-    status, msg_data = mail_client.fetch(message_set=email_id, message_parts="(RFC822)")
+    # BODY.PEEK[] returns the whole message, as RFC822 does, and never sets the
+    # \Seen flag. RFC822 relies on the read-only SELECT alone to leave it unset.
+    status, msg_data = mail_client.fetch(
+        message_set=email_id, message_parts=_WHOLE_MESSAGE_WITHOUT_SEEN
+    )
     if status != _IMAP_OKAY_STATUS or not msg_data:
         return None
 

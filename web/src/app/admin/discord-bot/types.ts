@@ -12,11 +12,6 @@ export interface DiscordGuildConfig {
   enabled: boolean;
 }
 
-export interface DiscordGuildConfigCreateResponse {
-  id: number;
-  registration_key: string; // Shown once!
-}
-
 export type DiscordChannelType = "text" | "forum";
 
 export interface DiscordChannelConfig {

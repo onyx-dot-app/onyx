@@ -1,4 +1,6 @@
+import type { GroupSettingRow } from "@/lib/skills/sharing";
 import type {
+  MinimalUserSnapshot,
   EffectivePolicy,
   IntegrationAuthMethod,
   IntegrationAuthMode,
@@ -39,6 +41,7 @@ import type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 } from "@onyx-ai/shared/api";
@@ -84,6 +87,7 @@ export type {
   IntegrationCreate,
   IntegrationUpdate,
   OAuthClientInput,
+  OAuthTokenEndpointAuthMethod,
   OpenApiConfigInput,
   OpenApiConfigView,
 };
@@ -170,3 +174,14 @@ export interface IntegrationOAuthCallbackResult {
  *  strict to the most strict. Auto is a chat's approval mode, never saved;
  *  the chat's mode decides what Ask does. */
 export type PolicyValue = Exclude<EffectivePolicy, "auto">;
+
+/** The admin's edits of who gets an integration, over its stored access. */
+export interface IntegrationAccessDraft {
+  /** Null keeps the stored organization setting. */
+  policy: IntegrationAvailability | null;
+  /** By group ID; null removes the group's setting. */
+  groupEdits: ReadonlyMap<number, GroupSettingRow | null>;
+  removedUserIds: ReadonlySet<string>;
+  /** The users that the picker added. */
+  stagedUsers: MinimalUserSnapshot[];
+}

@@ -7,7 +7,7 @@ export const CUSTOMIZE_PATH = "/app/customize";
 export function customizeTabHref(
   tab: CustomizeTab
 ): `/app/customize/${CustomizeTab}` {
-  return `/app/customize/${tab}`;
+  return `${CUSTOMIZE_PATH}/${tab}`;
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
@@ -66,7 +66,9 @@ export type PluginPageTab =
   | "skills"
   | "integrations"
   | "hooks"
-  | "versions";
+  | "files"
+  | "versions"
+  | "activity";
 
 /** Which panel a shared skill or plugin page sits in. */
 export type CustomizePanel = "customize" | "admin";
@@ -95,6 +97,8 @@ export function pluginsHref(
 export const CUSTOMIZE_SUBVIEW_PARAMS = {
   create: "create",
   marketplaces: "marketplaces",
+  requests: "requests",
+  policy: "policy",
 } as const;
 
 /** The upload page of a Plugins page. */
@@ -102,6 +106,21 @@ export function createPluginHref(
   panel: CustomizePanel
 ): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=` {
   return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
+}
+
+/** The upload of a new version of a plugin, on the plugin's page. */
+export function uploadPluginVersionHref(
+  pluginId: string,
+  panel: CustomizePanel
+): `${PluginPagePath}?upload=` {
+  return `${pluginHref(pluginId, undefined, panel)}?upload=`;
+}
+
+/** The publish requests page or the policy page of the admin Plugins page. */
+export function pluginAdminPageHref(
+  page: "requests" | "policy"
+): `${ReturnType<typeof pluginsHref>}?${typeof page}=` {
+  return `${pluginsHref("admin")}?${CUSTOMIZE_SUBVIEW_PARAMS[page]}=`;
 }
 
 /** The marketplaces pages of a Plugins page: the list (empty),
@@ -125,7 +144,9 @@ export function parsePluginPageTab(value: string | null): PluginPageTab {
   return value === "skills" ||
     value === "integrations" ||
     value === "hooks" ||
-    value === "versions"
+    value === "files" ||
+    value === "versions" ||
+    value === "activity"
     ? value
     : "overview";
 }
@@ -153,8 +174,15 @@ export function addIntegrationHref(
   return start.kind === "mcp_server" ? path : `${path}?kind=api`;
 }
 
-export function browseIntegrationCatalogHref(): `/admin/integrations/new?${string}` {
-  return `${ADMIN_NEW_INTEGRATION_PATH}?browse=1`;
+/** The directory of the catalog apps that the user can set up from a panel. */
+export function browseIntegrationCatalogHref(
+  panel: CustomizePanel = "admin"
+):
+  | `/admin/integrations/new?${string}`
+  | `/app/customize/integrations/new?${string}` {
+  const path =
+    panel === "admin" ? ADMIN_NEW_INTEGRATION_PATH : NEW_INTEGRATION_PATH;
+  return `${path}?browse=1`;
 }
 
 /** The setup page of a catalog entry. Each visit sets up a new integration

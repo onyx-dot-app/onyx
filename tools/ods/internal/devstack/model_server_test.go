@@ -71,7 +71,7 @@ func TestIsolatedStacksShareOneModelServerUntilTheLastDown(t *testing.T) {
 	if want := []string{fmt.Sprintf("%s:%d", project, port)}; !slices.Equal(provider.modelServerUps, want) || provider.modelServerPulls != 1 {
 		t.Fatalf("model server starts = %v and pulls = %d, want one start and pull for the first stack", provider.modelServerUps, provider.modelServerPulls)
 	}
-	env, fileEnv, err := b.serviceEnv(provider, stB.Ports, Options{})
+	env, fileEnv, err := b.serviceEnv(provider, stB, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestIsolatedStacksShareOneModelServerUntilTheLastDown(t *testing.T) {
 	if st, _ := a.ReadState(); st.ModelServer != "" {
 		t.Fatalf("a stack that is down still records the model server: %+v", st)
 	}
-	if got := leaseNames(t, b.Registry, modelServerDir(b.Registry, project)); len(got) != 1 || got["MODEL_SERVER_HOST_PORT"] != port {
+	if got := leaseNames(t, b.Registry, sharedProjectDir(b.Registry, project)); len(got) != 1 || got["MODEL_SERVER_HOST_PORT"] != port {
 		t.Fatalf("model server leases while in use = %v", got)
 	}
 
@@ -105,7 +105,7 @@ func TestIsolatedStacksShareOneModelServerUntilTheLastDown(t *testing.T) {
 	if !slices.Equal(compose.projects, []string{project}) || compose.volumes[0] {
 		t.Fatalf("down of the last user did not stop the model server: %v %v", compose.projects, compose.volumes)
 	}
-	if got := leaseNames(t, b.Registry, modelServerDir(b.Registry, project)); len(got) != 0 {
+	if got := leaseNames(t, b.Registry, sharedProjectDir(b.Registry, project)); len(got) != 0 {
 		t.Fatalf("model server leases after the last down = %v", got)
 	}
 }

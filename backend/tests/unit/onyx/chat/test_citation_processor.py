@@ -430,20 +430,6 @@ def test_citation_info_contains_correct_fields(
     assert document_ids == {"doc_1", "doc_2"}
 
 
-def test_citation_info_deduplication_recent(
-    mock_search_docs: CitationMapping,
-) -> None:
-    """Test that recent citations don't emit CitationInfo."""
-    processor = DynamicCitationProcessor()
-    processor.update_citation_mapping({1: mock_search_docs[1]})
-
-    _, citations1 = process_tokens(processor, ["First [", "1", "]"])
-    assert len(citations1) == 1
-
-    _, citations2 = process_tokens(processor, ["Second [", "1", "]"])
-    assert len(citations2) == 0  # No new CitationInfo
-
-
 def test_citation_info_order_matches_first_citation(
     mock_search_docs: CitationMapping,
 ) -> None:
@@ -524,43 +510,18 @@ def test_multiple_citations_same_document_no_duplicate(
     assert cited_docs[0].document_id == "doc_1"
 
 
-def test_recent_citations_no_citation_info(
+def test_repeated_citations_keep_links_but_emit_metadata_once(
     mock_search_docs: CitationMapping,
 ) -> None:
-    """Test that recent citations don't emit CitationInfo."""
     processor = DynamicCitationProcessor()
     processor.update_citation_mapping({1: mock_search_docs[1]})
 
-    _, citations1 = process_tokens(processor, ["First [", "1", "]"])
-    assert len(citations1) == 1
-
-    _, citations2 = process_tokens(processor, ["Second [", "1", "]"])
-    assert len(citations2) == 0  # No CitationInfo for recent citation
-
-
-def test_recent_citations_still_format_text(
-    mock_search_docs: CitationMapping,
-) -> None:
-    """Test that recent citations still format citation text."""
-    processor = DynamicCitationProcessor()
-    processor.update_citation_mapping({1: mock_search_docs[1]})
-
-    output1, _ = process_tokens(processor, ["First [", "1", "]"])
+    output1, citations1 = process_tokens(processor, ["First [", "1", "]"])
     assert "[[1]](https://example.com/doc1)" in output1
-
-    output2, _ = process_tokens(processor, ["Second [", "1", "]"])
-    assert "[[1]](https://example.com/doc1)" in output2  # Still formatted
-
-
-def test_reset_recent_citations(mock_search_docs: CitationMapping) -> None:
-    """Test that reset_recent_citations clears recent tracker."""
-    processor = DynamicCitationProcessor()
-    processor.update_citation_mapping({1: mock_search_docs[1]})
-
-    _, citations1 = process_tokens(processor, ["First [", "1", "]"])
     assert len(citations1) == 1
 
-    _, citations2 = process_tokens(processor, ["Second [", "1", "]"])
+    output2, citations2 = process_tokens(processor, ["Second [", "1", "]"])
+    assert "[[1]](https://example.com/doc1)" in output2
     assert len(citations2) == 0  # Recent citation
 
     processor.reset_recent_citations()

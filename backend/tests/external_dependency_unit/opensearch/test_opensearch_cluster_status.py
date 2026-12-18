@@ -95,15 +95,17 @@ def index_with_vectors(
                 client._client,
                 (
                     {
-                        "_index": name,
+                        "_index": client._index_name,
                         "_id": str(i),
                         "content_vector": [rng.uniform(-1, 1) for _ in range(DIM)],
                     }
                     for i in range(CHUNKS)
                 ),
             )
-            client._client.indices.forcemerge(index=name, max_num_segments=1)
-            client._client.indices.flush(index=name)
+            client._client.indices.forcemerge(
+                index=client._index_name, max_num_segments=1
+            )
+            client._client.indices.flush(index=client._index_name)
         yield name
     finally:
         with OpenSearchIndexClient(index_name=name) as client:

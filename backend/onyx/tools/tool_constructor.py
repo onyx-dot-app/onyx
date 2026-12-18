@@ -36,8 +36,8 @@ from onyx.tools.tool_implementations.images.image_generation_tool import (
     ImageGenerationTool,
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.memory.bio_tool import MEMORY_TOOLS
 from onyx.tools.tool_implementations.memory.memory_tool import (
-    MemoryRemovals,
     MemoryTool,
 )
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
@@ -117,13 +117,6 @@ def should_disable_open_url_web_fetch(
     )
 
 
-_MEMORY_REMOVALS: dict[ApprovalMode, MemoryRemovals] = {
-    ApprovalMode.INTERACTIVE: "ask",
-    ApprovalMode.RUN_WITHOUT_ASKING: "allow",
-    ApprovalMode.NO_APPROVER: "refuse",
-}
-
-
 def postgres_query_tool_for_turn(
     tools: list[Tool],
     user: User,
@@ -171,11 +164,41 @@ def _chat_approval_options(
     return saved if saved is not None else tool_options
 
 
+def integration_chat_request(
+    db_session: Session,
+    configuration: PersonaToolConfiguration,
+    custom_tool_config: CustomToolConfig,
+    tool_options: ToolOptions | None,
+    approval_mode: ApprovalMode,
+) -> IntegrationChatRequest:
+    """What a turn builds its integration tools from: the agent's links, the
+    chat's tool options and approval mode, and the request's headers."""
+    approval_options = _chat_approval_options(
+        db_session, custom_tool_config.chat_session_id, tool_options
+    )
+    return IntegrationChatRequest(
+        persona_id=configuration.persona_id,
+        integration_links=configuration.integration_links,
+        approval_mode=approval_mode,
+        chat_session_id=custom_tool_config.chat_session_id,
+        message_id=custom_tool_config.message_id,
+        session_files=custom_tool_config.session_files,
+        additional_headers=custom_tool_config.additional_headers or {},
+        mcp_headers=custom_tool_config.mcp_headers,
+        argument_headers=custom_tool_config.argument_headers,
+        allowed_integrations=(
+            tool_options.allowed_integrations() if tool_options else None
+        ),
+        chat_auto=approval_options.chat_auto() if approval_options else False,
+    )
+
+
 def construct_tools(
     configuration: PersonaToolConfiguration,
     user: User,
     llm: LLM,
     enable_memory_tool: bool,
+    read_memories: bool,
     db_session: Session | None = None,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
@@ -196,6 +219,7 @@ def construct_tools(
             user=user,
             llm=llm,
             enable_memory_tool=enable_memory_tool,
+            read_memories=read_memories,
             selection_llm_factory=selection_llm_factory,
             search_tool_config=search_tool_config,
             custom_tool_config=custom_tool_config,
@@ -212,6 +236,7 @@ def _construct_tools_impl(
     user: User,
     llm: LLM,
     enable_memory_tool: bool,
+    read_memories: bool,
     search_tool_config: SearchToolConfig | None = None,
     custom_tool_config: CustomToolConfig | None = None,
     file_reader_tool_config: FileReaderToolConfig | None = None,
@@ -371,30 +396,36 @@ def _construct_tools_impl(
         and not DISABLE_VECTOR_DB
     ):
         search_tool_db_model = get_builtin_tool(db_session, SearchTool)
+        # The chat's tool toggles still turn the search off.
+        if tool_options is None or tool_options.allows_tool(search_tool_db_model.id):
+            tools.append(
+                _build_search_tool(
+                    search_tool_db_model.id, search_tool_config or SearchToolConfig()
+                )
+            )
 
-        if not search_tool_config:
-            search_tool_config = SearchToolConfig()
-
-        tools.append(_build_search_tool(search_tool_db_model.id, search_tool_config))
-
-    # Always inject MemoryTool when the user has the memory tool enabled,
-    # bypassing persona tool associations and the tool options
+    # The memory functions come whenever the user has the memory tool
+    # enabled, bypassing persona tool associations and the tool options.
     if enable_memory_tool:
         try:
-            memory_tool_db_model = get_builtin_tool(db_session, MemoryTool)
-            memory_tool = MemoryTool(
-                tool_id=memory_tool_db_model.id,
-                user_id=user.id,
-                chat_session_id=(
-                    custom_tool_config.chat_session_id if custom_tool_config else None
-                ),
-                removals=_MEMORY_REMOVALS[approval_mode],
-                tool_family=llm.config.tool_family,
-            )
-            tools.append(memory_tool)
+            memory_tool_id = get_builtin_tool(db_session, MemoryTool).id
         except RuntimeError:
             logger.warning(
                 "MemoryTool not found in the database. Run the latest alembic migration to seed it."
+            )
+        else:
+            chat_session_id = (
+                custom_tool_config.chat_session_id if custom_tool_config else None
+            )
+            tools.extend(
+                tool(
+                    memory_tool_id,
+                    user.id,
+                    chat_session_id,
+                    read_memories,
+                    llm,
+                )
+                for tool in MEMORY_TOOLS[llm.config.tool_family]
             )
 
     postgres_tool = postgres_query_tool_for_turn(
@@ -404,26 +435,15 @@ def _construct_tools_impl(
         tools.append(postgres_tool)
 
     custom_tool_config = custom_tool_config or CustomToolConfig()
-    approval_options = _chat_approval_options(
-        db_session, custom_tool_config.chat_session_id, tool_options
-    )
     integration_tools = build_integration_chat_tools(
         db_session,
         user,
-        IntegrationChatRequest(
-            persona_id=configuration.persona_id,
-            integration_links=configuration.integration_links,
-            approval_mode=approval_mode,
-            chat_session_id=custom_tool_config.chat_session_id,
-            message_id=custom_tool_config.message_id,
-            session_files=custom_tool_config.session_files,
-            additional_headers=custom_tool_config.additional_headers or {},
-            mcp_headers=custom_tool_config.mcp_headers,
-            argument_headers=custom_tool_config.argument_headers,
-            allowed_integrations=(
-                tool_options.allowed_integrations() if tool_options else None
-            ),
-            chat_auto=approval_options.chat_auto() if approval_options else False,
+        integration_chat_request(
+            db_session,
+            configuration,
+            custom_tool_config,
+            tool_options,
+            approval_mode,
         ),
     )
     # A tool can return a text file at any step, and the tools are fixed for

@@ -565,7 +565,7 @@ async def retrieve_auth_token_data(token: str) -> dict | None:
         token_data_str = await redis.get(redis_key)
 
         if not token_data_str:
-            logger.debug("Token key %s not found or expired in Redis", redis_key)
+            logger.debug("Session token not found or expired in Redis")
             return None
 
         return json.loads(token_data_str)

@@ -209,11 +209,12 @@ def send_tool_request(
 
 
 def fresh_call_credentials(
-    credentials: CallCredentials, acting_user_id: UUID | None
+    credentials: CallCredentials, acting_user_id: UUID | None, *, rejected: bool
 ) -> CallCredentials | ConnectionProblem:
     """The credential to send: the given one, or the one resolved again when
-    its token expires soon."""
-    if not credentials_near_expiry(credentials):
+    its token expires soon or the server `rejected` it (the user can connect
+    again while the run keeps the tool)."""
+    if not rejected and not credentials_near_expiry(credentials):
         return credentials
     return resolve_fresh_call_credentials(credentials, acting_user_id)
 

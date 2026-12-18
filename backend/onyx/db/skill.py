@@ -98,10 +98,9 @@ from onyx.db.plugin_access import (
     UserPluginState,
     holds_one_root_skill,
     load_user_plugin_states,
-    not_others_personal_marketplace,
     plugin_editable_by_user,
+    plugin_listed_for_user,
     plugin_required_for_anyone,
-    visible_plugin_ids,
 )
 from onyx.db.skill_limit import check_skill_limit, lock_user_skill_preferences
 from onyx.db.skill_models import (
@@ -282,12 +281,11 @@ def _built_in_skill_by_id(skill_id: UUID) -> BuiltInSkillDefinition | None:
 
 
 def _visible_custom_skill_select(user: User) -> Select[tuple[Plugin]]:
-    stmt = select(Plugin)
-    if has_global_permission(user, Permission.MANAGE_PLUGINS):
-        stmt = stmt.where(not_others_personal_marketplace(user))
-    else:
-        stmt = stmt.where(Plugin.id.in_(visible_plugin_ids(user.id)))
-    return stmt.order_by(Plugin.name, Plugin.id)
+    return (
+        select(Plugin)
+        .where(plugin_listed_for_user(user))
+        .order_by(Plugin.name, Plugin.id)
+    )
 
 
 def get_group_ids_for_skill(skill_id: UUID, db_session: Session) -> list[int]:
@@ -439,17 +437,22 @@ def _built_in_chat_skills(skill_id: UUID, built_in_skill_id: str) -> list[ChatSk
 
 
 def list_chat_skills(
-    db_session: Session, user: User, *, with_sandbox: bool
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> list[ChatSkill]:
     """Without the sandbox tools (``with_sandbox`` False), only the built-ins
-    that need none."""
+    that need none. A built-in that requires a tool is listed too: an agent
+    keeps the skills it can use with ``skills_for_tools``. Sorted by name."""
     if user.is_anonymous:
         return []
     selection = _user_skill_selection(user, db_session)
     skills: list[ChatSkill] = []
     for built_in in list_chat_built_in_skills(db_session):
         built_in_skill_id = built_in.built_in_skill_id or ""
-        if with_sandbox or not BUILT_IN_SKILLS[built_in_skill_id].needs_sandbox:
+        definition = BUILT_IN_SKILLS[built_in_skill_id]
+        if with_sandbox or not definition.needs_sandbox:
             skills += _built_in_chat_skills(built_in.id, built_in_skill_id)
     plugin_by_version = {
         state.version_id: state.plugin_id for state in selection.loaded()
@@ -483,7 +486,11 @@ def list_chat_skills(
 
 
 def find_chat_skill(
-    name: str, db_session: Session, user: User, *, with_sandbox: bool
+    name: str,
+    db_session: Session,
+    user: User,
+    *,
+    with_sandbox: bool,
 ) -> ChatSkill | None:
     """The user's chat skill with this name (``onyx.skills.naming``), as
     ``list_chat_skills`` lists it."""

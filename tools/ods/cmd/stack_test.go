@@ -72,7 +72,7 @@ func TestStackProvider_infraPortsAndEnv(t *testing.T) {
 		t.Fatalf("stack %+v", stack)
 	}
 
-	reqs, err := provider.InfraPorts()
+	reqs, err := provider.InfraPorts(stack.Project)
 	if err != nil {
 		t.Fatal(err)
 	}

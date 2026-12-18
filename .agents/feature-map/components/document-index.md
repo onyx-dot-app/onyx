@@ -294,6 +294,14 @@ it deletes the old one.
     [[llm-providers]] role; the search settings are its only source. The in-place
     endpoint refuses to turn the feature off while the `ENABLE_CONTEXTUAL_RAG`
     env flag is set ([[indexing-pipeline]]).
+14. `index-prefix-at-client` **`OPENSEARCH_INDEX_PREFIX` applies only in the
+    client.** `document_index/opensearch/client.py` adds the prefix to each
+    index name and search pipeline ID that it sends, and removes it from the
+    index names that it lists, so Postgres and the rest of the code keep the
+    names without it. Several deployments can then keep their data in one
+    cluster (ODS own-data stacks do this). Cluster settings have no prefix;
+    all such deployments share them. `cat_shards` and `allocation_explain`
+    take the name in the cluster.
 
 ## Decisions
 

@@ -362,6 +362,25 @@ describe("page header", () => {
     expect(root).not.toBeNull();
     expect(root).toHaveClass("w-[min(var(--app-container-xl),100%)]");
   });
+
+  it("shrinks the header to the column width when the Activities panel is hidden", async () => {
+    const user = setupUser();
+    await renderPage();
+    const header = screen
+      .getByLabelText("admin-page-title")
+      .closest('[class~="z-settings-header"]');
+    expect(header).not.toBeNull();
+    const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";
+
+    expect(header).not.toHaveClass(columnCap);
+
+    await user.click(screen.getByRole("button", { name: "Hide Activities" }));
+    await waitFor(() => expect(header).toHaveClass(columnCap));
+    expect(header).toHaveClass("mx-auto");
+
+    await user.click(screen.getByRole("button", { name: "Show Activities" }));
+    await waitFor(() => expect(header).not.toHaveClass(columnCap));
+  });
 });
 
 describe("counts card", () => {

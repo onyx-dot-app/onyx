@@ -156,6 +156,19 @@ for unknown emails (`db/users.py:batch_add_ext_perm_user_if_not_exists`). A
 group change needs no index write: chunks hold group IDs, and a user's groups
 are read at query time.
 
+**SCIM email aliases.** Synced permissions that name another address in a
+SCIM user's `emails` store the user's sign-in email instead.
+`ee/onyx/db/scim.py:fetch_scim_email_aliases` builds the map. Doc sync, group
+sync, indexing (`indexing_pipeline.index_doc_batch_prepare`) and indexed folder
+permissions (`run_docfetching.cache_and_upsert_hierarchy_nodes`) apply it before
+they write. Search needs no lookup. `ee/onyx/external_permissions/email_aliases.py`
+keeps, per pair in the KV store, the fingerprint of the map its permissions were
+last fully synced with. A doc sync whose map differs, or an indexing write with
+a different map, first marks the pair pending, and the doc sync then reads every
+element. Only a doc sync with no failed write that did not resume clears it, so
+an incremental source such as Google Drive or Gmail drops a removed address
+from unchanged documents too. Connector deletion drops the key.
+
 **Namespacing.** A raw group ID from a source becomes
 `build_ext_group_name_for_onyx(raw_id, source)`: the source prefix, lowercased.
 `upsert_document_external_perms` applies it to a document's group IDs, and

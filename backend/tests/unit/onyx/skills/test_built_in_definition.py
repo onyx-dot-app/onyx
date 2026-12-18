@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
+from unittest.mock import Mock
 from uuid import UUID
 
 import pytest
 from pydantic import ValidationError
+from sqlalchemy.orm import Session
 
-from onyx.skills.built_in import BUILT_IN_SKILLS, BuiltInSkillDefinition
+from onyx.db.enums import MarketplaceKind
+from onyx.server.features.skill.models import SkillMarketplace, SkillResponse
+from onyx.server.settings.models import Settings
+from onyx.skills.built_in import (
+    BUILT_IN_SKILLS,
+    DEEP_RESEARCH_SKILL_ID,
+    ONYX_MARKETPLACE_ID,
+    BuiltInSkillDefinition,
+)
 
 
 def _definition(name: str) -> BuiltInSkillDefinition:
@@ -43,3 +53,31 @@ def test_a_built_in_id_never_changes() -> None:
     assert BUILT_IN_SKILLS["pptx"].id == UUID("3d741a49-8871-5aba-9b04-ba53866ad91d")
     ids = [definition.id for definition in BUILT_IN_SKILLS.values()]
     assert len(set(ids)) == len(ids)
+
+
+def test_a_built_in_is_in_the_onyx_marketplace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The web filters and groups by this id, so it must not change either."""
+    monkeypatch.setattr(
+        "onyx.skills.built_in.load_settings", lambda **_kwargs: Settings()
+    )
+    assert ONYX_MARKETPLACE_ID == UUID("b865b298-7e12-5969-a11e-d0388deb03c4")
+    assert ONYX_MARKETPLACE_ID not in {
+        definition.id for definition in BUILT_IN_SKILLS.values()
+    }
+    # A one-skill built-in and one in the plugin layout.
+    for skill_id in ("pptx", DEEP_RESEARCH_SKILL_ID):
+        response = SkillResponse.from_builtin(
+            BUILT_IN_SKILLS[skill_id],
+            Mock(spec=Session),
+            enabled=True,
+            can_toggle=False,
+        )
+        assert response.marketplace == SkillMarketplace(
+            id=ONYX_MARKETPLACE_ID,
+            name="Onyx",
+            kind=MarketplaceKind.ONYX,
+            repository=None,
+            personal=False,
+        )

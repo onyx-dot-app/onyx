@@ -109,6 +109,16 @@ def skill_folder(name: str) -> str:
     return name.replace(_SEPARATOR, _FOLDER_SEPARATOR)
 
 
+def skill_name_path(name: str) -> str:
+    """The name as a ``/``-separated path, such as ``acme/plan`` for
+    ``acme:plan``. Each segment is a valid Agent Skills name."""
+    return name.replace(_SEPARATOR, "/")
+
+
+def skill_name_from_path(path: str) -> str:
+    return path.replace("/", _SEPARATOR)
+
+
 def _address(segments: Iterable[str], source: str | None = None) -> SkillAddress:
     name = _SEPARATOR.join(segments)
     return SkillAddress(name=name, folder=skill_folder(name), source=source)

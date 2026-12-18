@@ -420,7 +420,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await questions.expectStepWaits();
     await card.expectPending(cardHeadline);
 
-    // The activity card's row opens the question in the dock.
+    // The activity menu's row opens the question in the dock.
     await questions.openFromActivity();
     await questions.expectPending(`Which files, ${nonce}?`);
     await questions.choose("Docs");

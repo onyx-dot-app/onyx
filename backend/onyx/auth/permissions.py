@@ -59,8 +59,10 @@ IMPLIED_PERMISSIONS: dict[str, set[str]] = {
         Permission.READ_AGENTS.value,
         Permission.READ_USERS.value,
     },
+    # The key form picks the agents that a key may chat with.
     Permission.MANAGE_SERVICE_ACCOUNT_API_KEYS.value: {
         Permission.READ_USER_GROUPS.value,
+        Permission.READ_AGENTS.value,
     },
     Permission.MANAGE_ACTIONS.value: {
         Permission.READ_USER_GROUPS.value,
@@ -334,9 +336,8 @@ SCOPED_MANAGER_PERMISSIONS_EXPANDED: frozenset[str] = frozenset(
 
 
 def get_effective_permissions(user: User) -> set[Permission]:
-    """Read granted permissions from the column and expand implied permissions."""
-    # `or []`: the column is only defaulted on INSERT, so an unpersisted User
-    # still reads None — treat it as holding nothing rather than crashing.
+    """Expand the user's granted permissions with their implied permissions."""
+    # `or []`: an unpersisted User reads None — it holds nothing.
     granted = set(parse_permission_values(user.effective_permissions or []))
     if Permission.FULL_ADMIN_PANEL_ACCESS in granted:
         return set(Permission)

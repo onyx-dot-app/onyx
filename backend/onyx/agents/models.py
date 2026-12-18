@@ -120,6 +120,9 @@ class InputSource(str, Enum):
     HUMAN = "human"
     AGENT = "agent"
     AGENT_RESULT = "agent_result"
+    # The chat's agent tells its model that the user connected an
+    # integration from a connect card; only a step's inputs carry it.
+    CONNECTION = "connection"
 
 
 class InputMessageMetadata(BaseModel):
@@ -325,6 +328,8 @@ class StepInput(BaseModel):
     step: AgentStep
     previous: StepResult | None = None
     received_inputs: tuple[UserMessage, ...] = ()
+    # The compaction checkpoint that the run's history has before this step.
+    checkpoint: CompactionCheckpoint | None = None
 
 
 class RunResult(BaseModel):
@@ -546,9 +551,9 @@ class RunConfig(BaseModel):
     defaults: PreparedStep
     tools: tuple[AgentTool, ...]
     tool_phases: Mapping[str, frozenset[str]]
-    # Calls that wait for the user's approval before they run; see
-    # AgentTool.approval_required.
-    approval_required: frozenset[str]
+    # The approval lookups of the tools that have one; see
+    # AgentTool.approval_tool.
+    approval_tools: tuple[Callable[[str], object | None], ...]
     # The agent's context, with the run's own cancellation signal.
     generation_context: GenerationContext
     hooks: RunHooks
@@ -557,3 +562,12 @@ class RunConfig(BaseModel):
     # thread that ended that work, so it must be short. Errors, including
     # AgentCancelled, are logged and do not stop the run's cleanup.
     on_drained: Callable[[], None] | None
+
+    def approval_tool(self, name: str) -> object | None:
+        """What the run's ToolApprovals asks the user's approval of a call
+        of `name` with; None for a call that runs without approval."""
+        for approval_tool in self.approval_tools:
+            gated = approval_tool(name)
+            if gated is not None:
+                return gated
+        return None

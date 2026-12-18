@@ -1,9 +1,55 @@
+import { screen } from "@testing-library/react";
 import { makeAccess } from "@tests/setup/memberIntegrationTestUtils";
 import type {
   AdminIntegration,
   AdminIntegrationDetail,
   IntegrationActionView,
 } from "@/lib/integrations/types";
+import {
+  MCPTransportType,
+  type MCPOAuthDiscovery,
+  type MCPSetupProbeResult,
+} from "@/lib/mcp/types";
+
+/**
+ * The mock of `streamMCPServerProbe`. A test file wires it with
+ * `jest.mock("@/lib/mcp/svc", () => ({ streamMCPServerProbe: (...args: unknown[]) => mockProbe(...args) }))`
+ * and resets it in `beforeEach`.
+ */
+export const mockProbe = jest.fn();
+
+type OAuthProbe = Extract<MCPSetupProbeResult, { kind: "oauth" }>;
+
+/** An MCP server check that found the OAuth metadata of its sign-in server. */
+export function makeProbe(
+  discovery: Partial<MCPOAuthDiscovery> = {},
+  overrides: Partial<Omit<OAuthProbe, "kind" | "discovery">> = {}
+): OAuthProbe {
+  return {
+    kind: "oauth",
+    transport: MCPTransportType.STREAMABLE_HTTP,
+    ...overrides,
+    discovery: {
+      status: "metadata_found",
+      supports_automatic_registration: true,
+      supports_client_metadata: null,
+      authorization_endpoint: "https://mcp.example.com/authorize",
+      token_endpoint: "https://mcp.example.com/token",
+      token_endpoint_auth_method: "client_secret_post",
+      ...discovery,
+    },
+  };
+}
+
+/** The option of the open select whose title starts with `title`: an option
+ * also reads its description and tag. */
+export function optionStarting(title: string): HTMLElement {
+  const option = screen
+    .getAllByRole("option")
+    .find((candidate) => candidate.textContent?.startsWith(title));
+  if (!option) throw new Error(`No option ${title}`);
+  return option;
+}
 
 export function makeIntegration(
   overrides: Partial<AdminIntegration> = {}
@@ -54,8 +100,9 @@ export function makeDetail(
       scopes: ["read"],
       additional_params: null,
       pkce: null,
+      token_endpoint_auth_method: null,
       client_id: "client-1",
-      has_client_secret: true,
+      client_secret: "abcd...wxyz",
     },
     group_settings: [],
     user_grants: [],

@@ -143,6 +143,24 @@ AND (acl contains ...)
 AND (user_projects contains 7)
 ```
 
+## Document sets in the request
+
+A chat or search request can give its own `document_set` list
+(`internal_search_filters`). `_build_index_filters` in
+`onyx/context/search/pipeline.py` decides where it goes:
+
+- The agent has no knowledge of its own (no document sets, attached
+  documents, hierarchy nodes or agent files): the request's sets are the
+  knowledge scope.
+- The agent has its own knowledge: the agent's knowledge stays the OR-ed
+  knowledge scope, and the request's sets go into `forced_document_set`, a
+  separate AND clause. The request can only narrow what the agent sees. In
+  the OR, the request's sets would add documents to the agent's knowledge.
+- An empty list is no request filter.
+
+The Postgres tool applies the same rule (`build_document_scope`,
+`DocumentScope.required_document_set_names`).
+
 ## Owner-only sources
 
 User files (`user_file`) and published files (`chat_artifact`) carry their

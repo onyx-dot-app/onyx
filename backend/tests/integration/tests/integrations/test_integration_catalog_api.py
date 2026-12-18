@@ -60,7 +60,6 @@ def _google(**enabled: bool) -> dict[str, Any]:
                     "slides",
                     "calendar",
                     "tasks",
-                    "chat",
                 )
             ],
         },

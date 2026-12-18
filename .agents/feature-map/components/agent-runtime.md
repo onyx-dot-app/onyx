@@ -81,7 +81,7 @@ document does not repeat it.
   and the root cannot be interrupted. `list_agents` shows unfinished agents and agents of the
   current user turn, and marks the caller; `include_finished` lists the whole branch tree.
   Chat starts a follow-up response when an idle parent has unread child results; a root
-  wait call (`wait_agent`, OpenAI tool shape only) batches them ([[chat-persistence]], `db/chat_inputs.py:wakes_for_results`).
+  wait call (`wait_agent`, or `wait_agents` in the Claude tool shape) batches them ([[chat-persistence]], `db/chat_inputs.py:wakes_for_results`).
   Queued messages and follow-ups start through one entry,
   `AgentCoordinator.start_message_run`, which restores the agent through its
   spawner whoever sent the work.
@@ -229,15 +229,11 @@ Agent (history, checkpoint, tools, feature, on_drained)
 
 **Live paths.** No product tool returns `ChildRunWait`, so no parent waits on a foreground child.
 Checkpoint transfer is live for chat tool approvals and the root's
-questions: the runtime gates calls of `AgentTool.approval_required` through
-the coordinator's `ToolApprovals`
+questions: the runtime gates each call that a run tool's
+`AgentTool.approval_tool` names (read per call, so a code mode function that
+joins the run is gated too) through the coordinator's `ToolApprovals`
 (`chat/run_store.py:ChatRunStore.request_approval`), the question tool returns
-a `RESULT` request (`chat/tool_questions.py:open_tool_question`), a root
-integration call that needs a sign-in returns a connect request, a question
-row the server writes (`chat/tool_questions.py:open_connect_request`, reached
-through `ToolContext.ask_to_connect`), whose answer always arrives through a
-park and resume and never to the live run
-(`chat/run_store.py:_is_connect_request`), an MCP server's form is a `FORM`
+a `RESULT` request (`chat/tool_questions.py:open_tool_question`), an MCP server's form is a `FORM`
 request that a call opens while it runs (`ToolInvocation.input_requests`,
 `ToolApprovals.request_input`), held in a `NestedInputWait`, whose answer
 continues the tool's call (`AgentTool.resume_with_input`; a background

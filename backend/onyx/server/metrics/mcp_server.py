@@ -20,6 +20,7 @@ class MCPServerToolName(str, Enum):
     SEARCH_WEB = "search_web"
     OPEN_URLS = "open_urls"
     QUERY_METADATA = "query_metadata"
+    RUN_SKILL = "run_skill"
 
 
 UNKNOWN_SOURCE_LABEL = "unknown"

@@ -15,6 +15,16 @@ export function composeSkillMarkdown(skill: {
   ].join("\n");
 }
 
+// Looser than the parse below, which must match what the server reads: a
+// byte order mark and spaces after a fence do not keep front matter in view.
+const LEADING_FRONTMATTER =
+  /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+
+/** The markdown after its YAML front matter, or all of it when it has none. */
+export function markdownBody(text: string): string {
+  return text.replace(LEADING_FRONTMATTER, "");
+}
+
 export type ParsedSkillMarkdown =
   | { ok: true; name: string; description: string; instructions: string }
   | { ok: false; error: "frontmatter" | "description" };

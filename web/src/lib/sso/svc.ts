@@ -1,3 +1,4 @@
+import type { SsoLoginDomainStatus } from "@onyx-ai/shared/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { SSOProviderOption, SSOProviderType } from "@/lib/auth/types";
 import { FetchError, parseErrorDetail } from "@/lib/fetcher";
@@ -100,18 +101,8 @@ export async function deleteSSOProvider(providerId: number): Promise<void> {
   );
 }
 
-export interface SSOLoginDomainStatus {
-  domain: string;
-  verified: boolean;
-  // Whether the provider holding this domain is saved. Verifying needs a saved
-  // claim, so the record shows first and verifying unlocks on save.
-  claimed: boolean;
-  record_host?: string | null;
-  record_value?: string | null;
-}
-
 export interface SSOLoginDomains {
-  domains: SSOLoginDomainStatus[];
+  domains: SsoLoginDomainStatus[];
 }
 
 export function fetchDomainRecords(

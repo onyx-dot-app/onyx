@@ -1,11 +1,57 @@
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import type { CustomizePanel } from "@/lib/customize/paths";
 import type {
   AdminIntegration,
+  CatalogEntryProduct,
+  CatalogIntegrationView,
   EffectivePolicy,
   PolicyValue,
 } from "@/lib/integrations/types";
 
+/** Whether the user can set up the catalog entry from a panel: in Customize
+ * as their own private integration, in Admin for the organization. */
+export function canSetUpCatalogEntry(
+  entry: Pick<CatalogIntegrationView, "can_set_up" | "can_set_up_personally">,
+  panel: CustomizePanel
+): boolean {
+  return panel === "customize" ? entry.can_set_up_personally : entry.can_set_up;
+}
+
+type CatalogClientFacts = Pick<
+  CatalogIntegrationView,
+  "needs_oauth_client" | "onyx_client_available"
+>;
+
+/** Without Onyx's own client, a catalog entry that needs a client asks for
+ * the organization's own. */
+export function ownClientRequired(entry: CatalogClientFacts): boolean {
+  return entry.needs_oauth_client && !entry.onyx_client_available;
+}
+
+/** Whether a product of the catalog entry can be on. The organization's
+ * own client serves each product; the default client serves the products
+ * that the catalog allows. */
+export function productAllowed(
+  product: Pick<CatalogEntryProduct, "allowed">,
+  ownClient: boolean
+): boolean {
+  return ownClient || product.allowed;
+}
+
 export type IntegrationDetailTab = "overview" | "configuration" | "actions";
+
+/** The sections of the Configuration tab, in their order on the tab. */
+export type IntegrationConfigurationSection =
+  | "apps"
+  | "signIn"
+  | "access"
+  | "advanced";
+
+/** The element of each Configuration section that takes focus when a page
+ * opens the section. */
+export type ConfigurationTargets = Partial<
+  Record<IntegrationConfigurationSection, HTMLElement | null>
+>;
 
 export function parseIntegrationTab(
   value: string | null

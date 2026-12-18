@@ -5,13 +5,10 @@ description: "Deploy Onyx on AWS EKS"
 
 import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 
-Run Onyx on Amazon EKS when you need Kubernetes scheduling, autoscaling, or an existing cluster.
-This guide creates the cluster in the AWS console and installs Onyx with Helm.
+Run Onyx on Amazon EKS when you need Kubernetes scheduling, autoscaling, or an existing cluster. This guide creates the cluster in the AWS console and installs Onyx with Helm.
 
 <Tip>
-  To create the VPC, EKS cluster, RDS, ElastiCache, and S3 with code,
-  use the [Terraform modules](/deployment/local/terraform). They set sane production defaults (private API endpoint,
-  gp3 storage class, cluster autoscaler) and install the Helm chart for you.
+  To create the VPC, EKS cluster, RDS, ElastiCache, and S3 with code, use the [Terraform modules](/deployment/local/terraform). They set sane production defaults (private API endpoint, gp3 storage class, cluster autoscaler) and install the Helm chart for you.
 </Tip>
 
 ## Guide
@@ -22,7 +19,6 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     - Download and install [kubectl](https://kubernetes.io/docs/tasks/tools/)
     - Download and install [Helm](https://helm.sh/docs/intro/install/)
   </Step>
-
   <Step title="Create the cluster">
     This guide uses standard settings with the EBS CSI driver.
 
@@ -30,15 +26,17 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     - For **Cluster service role**, create a new IAM role with a descriptive name like `onyx-eks-cluster-role`
     - For **Kubernetes version**, select a version with standard support
     - Choose **Standard** upgrade policy
-    - Add the **Amazon EBS CSI Driver** add-on. Onyx uses persistent volumes for PostgreSQL, OpenSearch,
-    and the object store
+    - Add the **Amazon EBS CSI Driver** add-on. Onyx uses persistent volumes for PostgreSQL, OpenSearch, and the object store
     - Keep the other default add-ons enabled
 
     The cluster can take several minutes to become ready.
 
-    <img className="rounded-image" src="/assets/deployment/eks_cluster_create.webp" alt="EKS Cluster Creation"/>
+    <img
+      className="rounded-image"
+      src="/assets/deployment/eks_cluster_create.webp"
+      alt="EKS Cluster Creation"
+    />
   </Step>
-
   <Step title="Add nodes">
     Once the cluster is active, add worker nodes where Onyx services run.
 
@@ -46,8 +44,7 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     - For **Node IAM role**, select an existing role or create a new one
 
     <Note>
-      The role needs the `AmazonEBSCSIDriverPolicy` so the cluster can create persistent volumes. If you create a role,
-      add this policy in addition to the default policies.
+      The role needs the `AmazonEBSCSIDriverPolicy` so the cluster can create persistent volumes. If you create a role, add this policy in addition to the default policies.
     </Note>
 
     - Replace the **Instance types** with `m7i.2xlarge` machines (or `m7i.4xlarge` for more than 200 users or more than 100k documents)
@@ -61,7 +58,6 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
 
     It can take up to 15 minutes for the compute nodes to come online.
   </Step>
-
   <Step title="Grant cluster access">
     Your AWS identity needs admin access to the cluster.
 
@@ -73,7 +69,6 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
       Prefer an IAM role (for example, through AWS SSO) over a long-lived IAM user with access keys.
     </Note>
   </Step>
-
   <Step title="Fetch kubeconfig">
     Log in to the AWS CLI:
 
@@ -91,10 +86,8 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
       Reference [AWS EKS kubeconfig docs](https://docs.aws.amazon.com/eks/latest/userguide/create-kubeconfig.html).
     </Info>
   </Step>
-
   <Step title="Set a default storage class">
-    The Onyx chart creates persistent volume claims without a storage class. The cluster must have a default.
-    Check for one:
+    The Onyx chart creates persistent volume claims without a storage class. The cluster must have a default. Check for one:
 
     ```bash
     kubectl get storageclass
@@ -106,10 +99,8 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     kubectl patch storageclass gp2 -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
     ```
   </Step>
-
   <Step title="Install Onyx">
-    The Onyx Helm chart packages all the required services (API, web, PostgreSQL, Redis, OpenSearch, object store)
-    into a single release. By default, the chart creates persistent volumes for the stateful services.
+    The Onyx Helm chart packages all the required services (API, web, PostgreSQL, Redis, OpenSearch, object store) into a single release. By default, the chart creates persistent volumes for the stateful services.
 
     Add the Onyx Helm repository:
 
@@ -137,12 +128,9 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     ```
 
     <Tip>
-      To use RDS, ElastiCache, or S3 instead of the bundled services, see [RDS](/deployment/cloud/aws/rds)
-      and [External services](/deployment/production/external_services).
-      Full chart options are on the [Kubernetes](/deployment/local/kubernetes) page.
+      To use RDS, ElastiCache, or S3 instead of the bundled services, see [RDS](/deployment/cloud/aws/rds) and [External services](/deployment/production/external_services). Full chart options are on the [Kubernetes](/deployment/local/kubernetes) page.
     </Tip>
   </Step>
-
   <Step title="Verify the installation">
     ```bash
     helm list -n onyx
@@ -157,7 +145,6 @@ This guide creates the cluster in the AWS console and installs Onyx with Helm.
     kubectl -n onyx logs deployment/onyx-api-server -f
     ```
   </Step>
-
   <Step title="Access Onyx">
     The chart creates a `LoadBalancer` service named `onyx-nginx`. Get its hostname:
 
@@ -193,8 +180,7 @@ helm upgrade onyx onyx/onyx -n onyx -f values.yaml --version <CHART_VERSION>
 ```
 
 <Note>
-  Chart versions differ from Onyx release versions.
-  Run `helm search repo onyx --versions` to see which Onyx version (`APP VERSION`) each chart ships.
+  Chart versions differ from Onyx release versions. Run `helm search repo onyx --versions` to see which Onyx version (`APP VERSION`) each chart ships.
 </Note>
 
 ## Uninstalling

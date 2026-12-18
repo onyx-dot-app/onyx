@@ -12,9 +12,7 @@ import DeploymentNextSteps from "/snippets/deployment-next-steps.mdx"
 
 ## Guide
 
-The Onyx Helm chart packages all required services (API, web, PostgreSQL, Redis, OpenSearch, object store, and workers)
-into one release. By default, the chart creates persistent volumes for the stateful services (PostgreSQL, OpenSearch,
-and the object store).
+The Onyx Helm chart packages all required services (API, web, PostgreSQL, Redis, OpenSearch, object store, and workers) into one release. By default, the chart creates persistent volumes for the stateful services (PostgreSQL, OpenSearch, and the object store).
 
 <Steps>
   <Step title="Add the Onyx Helm repository">
@@ -24,7 +22,6 @@ and the object store).
     helm search repo onyx
     ```
   </Step>
-
   <Step title="Install Onyx">
     Install into its own namespace (recommended):
 
@@ -33,8 +30,7 @@ and the object store).
     helm install onyx onyx/onyx -n onyx -f onyx-values.yaml
     ```
 
-    A new install needs the base chart Secrets in `onyx-values.yaml`. Without them, Helm refuses to render the chart,
-    or the API server does not start:
+    A new install needs the base chart Secrets in `onyx-values.yaml`. Without them, Helm refuses to render the chart, or the API server does not start:
 
     ```yaml onyx-values.yaml
     auth:
@@ -55,7 +51,6 @@ and the object store).
 
     To keep these values in your own Secrets, see [Security Hardening](/deployment/production/security#credentials).
   </Step>
-
   <Step title="Verify the installation">
     ```bash
     helm list -n onyx
@@ -64,7 +59,6 @@ and the object store).
 
     Wait until all pods are `Running` before you open Onyx.
   </Step>
-
   <Step title="Access Onyx">
     By default, the chart exposes Onyx through a Kubernetes Service. For local testing, port-forward it:
 
@@ -74,11 +68,8 @@ and the object store).
 
     Then open [http://localhost:8080](http://localhost:8080).
   </Step>
-
   <Step title="Configure Onyx">
-    Put your overrides in your own values file. Application settings go under `configMap`, secrets under `auth`.
-    The chart's [`values.yaml`](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/values.yaml)
-    documents every key.
+    Put your overrides in your own values file. Application settings go under `configMap`, secrets under `auth`. The chart's [`values.yaml`](https://github.com/onyx-dot-app/onyx/blob/main/deployment/helm/charts/onyx/values.yaml) documents every key.
 
     ```yaml onyx-values.yaml
     configMap:
@@ -93,14 +84,11 @@ and the object store).
   </Step>
 </Steps>
 
-See the [Helm chart README](https://github.com/onyx-dot-app/onyx/tree/main/deployment/helm)
-for advanced options such as running as non-root and testing with Kind.
+See the [Helm chart README](https://github.com/onyx-dot-app/onyx/tree/main/deployment/helm) for advanced options such as running as non-root and testing with Kind.
 
 ## Onyx Lite
 
-Onyx Lite runs the core chat experience and needs only PostgreSQL. The Lite values file disables vector database access,
-Redis, the indexing model server, and the background workers. Connectors and search over indexed documents are disabled.
-Chat, user file uploads, Projects, and Agent knowledge still work.
+Onyx Lite runs the core chat experience and needs only PostgreSQL. The Lite values file disables vector database access, Redis, the indexing model server, and the background workers. Connectors and search over indexed documents are disabled. Chat, user file uploads, Projects, and Agent knowledge still work.
 
 Install with the chart's Lite values file, then your own overrides:
 
@@ -110,30 +98,21 @@ helm install onyx onyx/onyx -n onyx \
   -f onyx-values.yaml
 ```
 
-OpenSearch, the object store, and the inference model server still start unless you turn them off.
-See [Deploying Onyx Lite with Helm](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
+OpenSearch, the object store, and the inference model server still start unless you turn them off. See [Deploying Onyx Lite with Helm](/deployment/configuration/configuration#deploying-onyx-lite-with-helm).
 
 ## Production
 
 Before you run Onyx in production, read these guides:
 
-- [External Services](/deployment/production/external_services): use managed PostgreSQL, Redis, OpenSearch, and
-  object storage.
-- [High Availability and Scaling](/deployment/production/high_availability): replicas, autoscaling, probes, and
-  long-running requests.
-- [Security Hardening](/deployment/production/security): image pinning, credentials, security contexts, and network
-  policies.
+- [External Services](/deployment/production/external_services): use managed PostgreSQL, Redis, OpenSearch, and object storage.
+- [High Availability and Scaling](/deployment/production/high_availability): replicas, autoscaling, probes, and long-running requests.
+- [Security Hardening](/deployment/production/security): image pinning, credentials, security contexts, and network policies.
 
 ## Chat sandboxes
 
-Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user.
-If your values set `configMap.ENABLE_CRAFT`, remove it before `helm upgrade`.
-The chart refuses to render while it is `"true"`, and nothing replaces it. In Onyx v6 and later,
-the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
+Chat sandbox tools (run commands, read and write files, built-in skills) need a sandbox for each user. If your values set `configMap.ENABLE_CRAFT`, remove it before `helm upgrade`. The chart refuses to render while it is `"true"`, and nothing replaces it. In Onyx v6 and later, the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of these runtimes:
 
-- A Firecracker microVM, when at least one live node with KVM has the sandbox template and accepts new sandboxes.
-  When every such node is full, the new sandbox fails with a capacity error.
-  See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
+- A Firecracker microVM, when at least one live node with KVM has the sandbox template and accepts new sandboxes. When every such node is full, the new sandbox fails with a capacity error. See [Firecracker on Kubernetes](/deployment/kubernetes/craft-firecracker).
 - Else a sandbox pod in the `onyx-sandboxes` namespace. This needs no KVM.
 
 <Card title="Firecracker sandboxes" icon="microchip" href="/deployment/kubernetes/craft-firecracker">
@@ -142,22 +121,17 @@ the chart default `craft.sandboxRuntime: auto` gives each new sandbox one of the
 
 Onyx Lite has no sandbox pods: the chart renders them only with `vectorDB.enabled: true`.
 
-A running sandbox keeps its runtime until it stops. Its sessions come back from their saves on either runtime.
-Set `craft.sandboxRuntime: pod` to use only sandbox pods. Set `harnessSandbox.enabled: false` to turn off sandbox pods.
-Without them and without KVM nodes, chat shows no sandbox tools.
+A running sandbox keeps its runtime until it stops. Its sessions come back from their saves on either runtime. Set `craft.sandboxRuntime: pod` to use only sandbox pods. Set `harnessSandbox.enabled: false` to turn off sandbox pods. Without them and without KVM nodes, chat shows no sandbox tools.
 
 Sandbox pods use the `onyxdotapp/craft-runtime:<version>-container` image. Each pod:
 
-- runs the `sandbox` container as UID 1000 with no capabilities, no privilege escalation,
-  and the `RuntimeDefault` seccomp profile;
+- runs the `sandbox` container as UID 1000 with no capabilities, no privilege escalation, and the `RuntimeDefault` seccomp profile;
 - has no ServiceAccount token;
 - sends all egress through the sandbox proxy. The chart adds NetworkPolicies for this;
-- has a `sandbox-init` init container that installs the proxy CA and the firewall rules, then exits. It runs as root
-  with only the `NET_ADMIN` capability (no capabilities with `sandboxPod.netAdminLockdown: false`);
+- has a `sandbox-init` init container that installs the proxy CA and the firewall rules, then exits. It runs as root with only the `NET_ADMIN` capability (no capabilities with `sandboxPod.netAdminLockdown: false`);
 - accepts connections on the daemon port (`harnessSandbox.daemonPort`, default `8052`) only from the API server and the Celery workers that manage sandboxes.
 
-The API server and the Celery workers use their ServiceAccount token to manage the sandbox pods.
-The NetworkPolicies work only on a CNI that enforces them.
+The API server and the Celery workers use their ServiceAccount token to manage the sandbox pods. The NetworkPolicies work only on a CNI that enforces them.
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -182,13 +156,10 @@ To run sandbox pods on gVisor:
 
 <Steps>
   <Step title="Add gVisor nodes">
-    On GKE Standard, add a node pool with GKE Sandbox (`--sandbox type=gvisor`). GKE makes the `gvisor` RuntimeClass.
-    On other clusters, install gVisor on the nodes and make a RuntimeClass for it.
+    On GKE Standard, add a node pool with GKE Sandbox (`--sandbox type=gvisor`). GKE makes the `gvisor` RuntimeClass. On other clusters, install gVisor on the nodes and make a RuntimeClass for it.
   </Step>
-
   <Step title="Set the Helm values">
-    The sandbox firewall cannot install its iptables rules on gVisor.
-    Turn off the firewall rules and use the NetworkPolicies:
+    The sandbox firewall cannot install its iptables rules on gVisor. Turn off the firewall rules and use the NetworkPolicies:
 
     ```yaml values.yaml
     harnessSandbox:
@@ -197,19 +168,13 @@ To run sandbox pods on gVisor:
       netAdminLockdown: false
     ```
 
-    Without `netAdminLockdown`, only the NetworkPolicies limit sandbox egress. Your CNI must enforce them (for example,
-    GKE Dataplane V2).
+    Without `netAdminLockdown`, only the NetworkPolicies limit sandbox egress. Your CNI must enforce them (for example, GKE Dataplane V2).
   </Step>
-
   <Step title="Plan memory">
-    Add the RuntimeClass `overhead` to the memory of each sandbox node. File-heavy work,
-    such as `pip install` or document conversion, can run slower on gVisor.
+    Add the RuntimeClass `overhead` to the memory of each sandbox node. File-heavy work, such as `pip install` or document conversion, can run slower on gVisor.
   </Step>
 </Steps>
 
-If the cluster ran Onyx Craft, its old sandbox pods stay after the upgrade, and no Onyx service removes them.
-To remove them,
-see the "Remove the old Craft sandbox pods" step in [Add Firecracker to an existing
-installation](/deployment/kubernetes/craft-firecracker#add-firecracker-to-an-existing-installation).
+If the cluster ran Onyx Craft, its old sandbox pods stay after the upgrade, and no Onyx service removes them. To remove them, see the "Remove the old Craft sandbox pods" step in [Add Firecracker to an existing installation](/deployment/kubernetes/craft-firecracker#add-firecracker-to-an-existing-installation).
 
 <DeploymentNextSteps />

@@ -37,6 +37,10 @@ export interface MultiModelSelectorProps {
   /** See ModelSelectorProps. Powers the per-model detail pane. */
   temperatureManager?: TemperatureManager;
   reasoningManager?: ReasoningManager;
+  /** Shows the models, but no button opens a list or removes a model. */
+  disabled?: boolean;
+  /** Why the row is disabled, shown on hover. */
+  disabledTooltip?: string;
 }
 
 /** Floating UI virtual element behind Radix's virtualRef; `contextElement` gets the scroll, resize and layout observers. */
@@ -52,6 +56,8 @@ export default function MultiModelSelector({
   onReplace,
   temperatureManager,
   reasoningManager,
+  disabled = false,
+  disabledTooltip,
 }: MultiModelSelectorProps) {
   const t = useTranslations("chat.modelSelector");
   const [open, setOpen] = useState(false);
@@ -113,7 +119,9 @@ export default function MultiModelSelector({
   // labels itself, so an enabled row shows no tooltip outside the button.
   const selectorTooltip = noModelsToSelect
     ? t("multiModel.noModels.tooltip")
-    : undefined;
+    : disabled
+      ? disabledTooltip
+      : undefined;
 
   const selectedKeys = useMemo(
     () => new Set(selectedModels.map(llmOptionKey)),
@@ -248,15 +256,17 @@ export default function MultiModelSelector({
         <div
           ref={rowRef}
           data-testid="model-selector"
-          aria-disabled={noModelsToSelect || undefined}
+          aria-disabled={noModelsToSelect || disabled || undefined}
           className={cn(
             "flex items-center justify-end gap-1 p-1",
-            noModelsToSelect &&
-              "cursor-not-allowed select-none opacity-50 [&>*]:pointer-events-none"
+            (noModelsToSelect || disabled) &&
+              "cursor-not-allowed select-none [&>*]:pointer-events-none",
+            noModelsToSelect && "opacity-50"
           )}
         >
           {canAdd && (
             <Button
+              disabled={disabled}
               data-model-picker-open={
                 isPresent && open && replacingIndex === null ? "" : undefined
               }
@@ -314,6 +324,7 @@ export default function MultiModelSelector({
                         />
                       )}
                       <Button
+                        disabled={disabled}
                         prominence="tertiary"
                         icon={ProviderIcon}
                         rightIcon={isMultiModel ? SvgX : undefined}
