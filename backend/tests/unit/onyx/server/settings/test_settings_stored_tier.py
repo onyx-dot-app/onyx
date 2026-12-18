@@ -20,13 +20,14 @@ def _use_kv_store(monkeypatch: pytest.MonkeyPatch, stored: Any) -> MagicMock:
     return kv_store
 
 
-def test_stored_removed_tier_loads_with_other_fields_intact(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("stored_tier", ["business", "enterprise"])
+def test_stored_tier_is_not_read_and_other_fields_load(
+    monkeypatch: pytest.MonkeyPatch, stored_tier: str
 ) -> None:
     _use_kv_store(
         monkeypatch,
         {
-            "tier": "business",
+            "tier": stored_tier,
             "company_name": "Acme",
             "invite_only_enabled": True,
             "maximum_chat_retention_days": 30,
