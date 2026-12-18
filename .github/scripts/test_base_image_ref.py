@@ -131,12 +131,24 @@ class ImageResolverTests(unittest.TestCase):
         runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
             "  publish-sandbox-host-agent:\n", 1
         )[0]
-        self.assertLess(
-            runtime.index("id: sandbox-audit"), runtime.index("publish_runtime ")
+        isolation = runtime.index(
+            "run: bash deployment/craft-runtime/check-container.sh "
+            "onyxdotapp/craft-runtime:release-check-container"
         )
-        self.assertIn(
-            "needs.publish-sandbox-runtime.outputs.audit-status == 'failure'", workflow
-        )
+        self.assertLess(runtime.index("id: sandbox-audit"), isolation)
+        self.assertLess(isolation, runtime.index("publish_runtime "))
+        dispatch = workflow.split("  dispatch-cve-alerts:\n", 1)[1].split(
+            "    runs-on:", 1
+        )[0]
+        for phase in ("build", "audit"):
+            self.assertIn(
+                f"{phase}-status: ${{{{ steps.sandbox-{phase}.outcome }}}}", runtime
+            )
+            self.assertIn(
+                f"needs.publish-sandbox-runtime.outputs.{phase}-status == 'failure'",
+                dispatch,
+            )
+        self.assertNotIn("needs.publish-sandbox-runtime.result", dispatch)
         for step, images in (
             (
                 "Run base image audit",

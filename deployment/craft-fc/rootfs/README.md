@@ -166,9 +166,10 @@ the deployment CA.
 `--ca`, audits the drive and publishes `onyxdotapp/craft-fc-artifacts:rootfs-<version>`.
 Before tagging, the publisher pulls the pushed digest and runs the installer.
 It checks the installed drive against the manifest and verifies that a second install skips the copy.
+The host agent then boots that digest in Firecracker and checks guest permissions and CA trust.
 The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.
 Pull requests and pushes to main that change the root drive run `check-image.sh`
-with a small test drive. Sandbox Runtime Tests tests conversion and boot in Firecracker.
+with a small test drive. The runtime suite checks conversion and boot in Firecracker.
 The full host agent KVM suite tests delivery of a real root drive.
 
 The image (`Dockerfile.image`) has only `/craft-fc-rootfs/`: `rootfs.ext4`,
@@ -381,8 +382,15 @@ If the daemon serves the egress proxy itself, set `EGRESS_RELAY_CMD=` (empty). K
 
 ## Test
 
-The build has no CI boot test, because CI runners have no `/dev/kvm`. Before
-you change `craft-init`, `attach.sh` or the drive layout, boot the result on a
+Sandbox Runtime Tests boot a drive built from source. The full host agent KVM
+suite also tests root drive delivery with a fixed runtime. For manual and automated releases,
+the publisher runs `TestRootfsDeliveryKVM` on the exact digest before tagging it.
+
+To verify a release before rollout, follow the [KVM test instructions](../../../microvm/README.md)
+on a Linux KVM host. Run `TestRootfsDeliveryKVM` with `KVM_RD_IMAGE` set to the
+published root drive image by digest and use the kernel for the target deployment.
+
+Before you change `craft-init`, `attach.sh` or the drive layout, boot the result on a
 KVM host (see `../README.md`, "Boot test") and check:
 
 - `/proc/mounts` has the overlays and the read-only managed drive;

@@ -267,7 +267,9 @@ The runtime uses the Onyx application release tag.
 The release workflow builds the runtime and its `-container` variant after the application audit passes.
 It audits both images before it pushes either one. The container inherits Chrome from the runtime.
 The container audit checks the shared browser inventory and update policy once.
-A failed sandbox audit blocks the root drive build, edge promotion and Cloud dispatch.
+Before either push, the publisher runs `check-container.sh` on the container image to verify
+the guest daemon's permissions and egress restrictions.
+A failed audit or isolation check blocks the root drive build, edge promotion and Cloud dispatch.
 Other application images can still publish.
 
 Edge candidates and test runs attempt a Security tab upload only when they reach
@@ -275,12 +277,14 @@ the sandbox audit. An application-only tag or a failed application audit leaves
 the previous sandbox report in place. Check the run and commit before using that report.
 
 The upload covers the container and Chrome. The publisher log includes both image scans.
+If the image build fails before the audit, the release workflow still requests a CVE scan.
+Manual test runs and cancelled workflows skip this request.
 CVE Alerts scans the smaller OS target and links to the release run.
 If the sandbox audit fails, check both scans and report any finding that CVE Alerts missed.
 
 Sandbox Runtime Tests runs the VM tests separately. Before tagging the pushed images,
 the host agent publisher checks the agent command and disk tools, and the root drive
-publisher verifies installation and the installed checksum.
+publisher verifies installation and the installed checksum, then boots the same digest in Firecracker.
 
 Both variants carry the same `app.onyx.sandbox-build` label with the workflow run ID and attempt.
 Edge, beta and latest promotions check the pair by digest.

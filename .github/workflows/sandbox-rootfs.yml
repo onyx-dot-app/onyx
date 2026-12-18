@@ -93,7 +93,11 @@ jobs:
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
-      - volume=80gb
+      - family=m8i.2xlarge
+      - ram=32
+      - nested-virt=true
+      - spot=false
+      - volume=100gb
       - run-id=${{ github.run_id }}-sandbox-rootfs-publish
       - extras=ecr-cache
     timeout-minutes: 90
@@ -186,7 +190,7 @@ jobs:
       - name: Install rootfs build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3
+          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3 xfsprogs
 
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
@@ -206,11 +210,6 @@ jobs:
 
       - name: Give the Docker config back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
-
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
-        with:
-          go-version-file: tools/ods/go.mod
-          cache: false
 
       - name: Build audit from this revision
         working-directory: tools/ods
@@ -245,6 +244,21 @@ jobs:
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
           bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
+
+      - name: Boot the verified drive with the host agent
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
+          cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag:?}" /none)"
+          trap 'docker rm "${cid}" >/dev/null' EXIT
+          mkdir -p "${RUNNER_TEMP}/artifacts"
+          docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
+          sudo modprobe kvm_intel
+          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
+            bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
 
       - name: Tag the checked image
         env:

@@ -2003,6 +2003,7 @@ jobs:
       id-token: write
       security-events: write
     outputs:
+      build-status: ${{ steps.sandbox-build.outcome }}
       audit-status: ${{ steps.sandbox-audit.outcome }}
     env:
       REGISTRY_IMAGE: onyxdotapp/craft-runtime
@@ -2034,6 +2035,7 @@ jobs:
           password: ${{ env.DOCKER_TOKEN }}
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
       - name: Build runtime and container images
+        id: sandbox-build
         uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
         env:
           IMAGE_VERSION: ${{ github.ref_name }}
@@ -2105,6 +2107,13 @@ jobs:
         run: |
           echo "::warning::The sandbox Security tab upload failed."
           echo "Security tab upload failed for sandbox" >> "${GITHUB_STEP_SUMMARY}"
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+      - name: Check sandbox container isolation
+        run: bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:release-check-container
 
       - name: Docker meta
         id: meta
@@ -2243,6 +2252,7 @@ jobs:
     # Environment secrets reach a reusable workflow only when the caller passes them.
     secrets: inherit # zizmor: ignore[secrets-inherit] docs-publish.yml reads only its release-environment secrets
 
+  # An image build failure can prevent the sandbox audit from running.
   # CVE Alerts rescans the branch. The source run supplies a link only.
   # Release branches have no schedule, so each release also requests a scan
   # to close issues after a fix ships.
@@ -2250,7 +2260,10 @@ jobs:
     needs: [determine-builds, audit-gate, merge-web, merge-backend, merge-model-server, publish-sandbox-runtime]
     if: >-
       always() && !cancelled() && needs.determine-builds.outputs.is-test-run != 'true' &&
-      (needs.audit-gate.result == 'failure' || needs.publish-sandbox-runtime.outputs.audit-status == 'failure' || startsWith(github.ref_name, 'v'))
+      (needs.audit-gate.result == 'failure' ||
+       needs.publish-sandbox-runtime.outputs.build-status == 'failure' ||
+       needs.publish-sandbox-runtime.outputs.audit-status == 'failure' ||
+       startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

@@ -3,11 +3,14 @@
 #
 # Usage (Linux x86-64, as root, with Docker and Go):
 #   check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE
+#   check-kvm.sh delivery ARTIFACTS_DIR ROOTFS_IMAGE
 #
 #   ARTIFACTS_DIR  firecracker, jailer and vmlinux (the /craft-fc tree of
 #                  onyxdotapp/craft-fc-artifacts).
 #   SOURCE_IMAGE   onyxdotapp/craft-runtime:<tag>, the source of the root drives.
+#   ROOTFS_IMAGE   A pulled root drive image pinned by digest.
 #
+# delivery: Install and boot the exact root drive image with TestRootfsDeliveryKVM.
 # smoke: TestCoreKVM, TestDialKVM, TestRestartKVM, TestLoopStoreKVM (kit root
 #        drive only).
 # full:  smoke, then the egress, pass-through, template, managed drive,
@@ -22,15 +25,23 @@
 set -euo pipefail
 
 if [ "$#" -ne 3 ] || [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ] || [ "$(id -u)" -ne 0 ]; then
-  echo "Usage: sudo bash microvm/check-kvm.sh smoke|full ARTIFACTS_DIR SOURCE_IMAGE (Linux x86-64, root)" >&2
+  echo "Usage: sudo bash microvm/check-kvm.sh smoke|full|delivery ARTIFACTS_DIR IMAGE (Linux x86-64, root)" >&2
   exit 2
 fi
 lane=$1
-source_image=$3
-case "${lane}" in smoke | full) ;; *)
-  echo "lane must be smoke or full" >&2
-  exit 2
-  ;;
+case "${lane}" in
+  smoke | full) source_image=$3 ;;
+  delivery)
+    if ! [[ "$3" =~ ^[^[:space:]@]+@sha256:[a-f0-9]{64}$ ]]; then
+      echo "delivery requires a root drive image pinned by digest" >&2
+      exit 2
+    fi
+    export KVM_RD_IMAGE="$3"
+    ;;
+  *)
+    echo "lane must be smoke, full or delivery" >&2
+    exit 2
+    ;;
 esac
 [ -c /dev/kvm ] || {
   echo "KVM is required; /dev/kvm is absent" >&2
@@ -53,7 +64,9 @@ if [ "${lane}" = full ]; then
   export KVM_PYTHON
 fi
 tests="TestCoreKVM TestDialKVM TestRestartKVM TestLoopStoreKVM"
-if [ "${lane}" = full ]; then
+if [ "${lane}" = delivery ]; then
+  tests="TestRootfsDeliveryKVM"
+elif [ "${lane}" = full ]; then
   tests="${tests} TestEgressKVM TestPassthroughKVM TestSavesKVM TestTemplateBuildKVM TestManagedSwapKVM"
   tests="${tests} TestMemAdmissionKVM TestMemOOMKVM TestRootfsDeliveryKVM TestMaxVMsKVM"
 fi
@@ -138,8 +151,10 @@ step "Go binaries"
   cd "${here}"
   export CGO_ENABLED=0 GOOS=linux GOARCH=amd64
   go build -buildvcs=false -trimpath -o "${work}/bin/host-agent" ./cmd/host-agent
-  go build -buildvcs=false -trimpath -o "${work}/bin/guest-daemon" ./cmd/guest-daemon
-  go build -buildvcs=false -trimpath -o "${work}/bin/egress-relay" ./cmd/egress-relay
+  if [ "${lane}" = full ]; then
+    go build -buildvcs=false -trimpath -o "${work}/bin/guest-daemon" ./cmd/guest-daemon
+    go build -buildvcs=false -trimpath -o "${work}/bin/egress-relay" ./cmd/egress-relay
+  fi
   go test -c -buildvcs=false -tags kvm -o "${work}/bin/hostagent-kvm.test" ./internal/kvmtest
 )
 
@@ -150,7 +165,6 @@ pull_as() {
   docker pull -q "${registry}/$1" >/dev/null
   [ "${registry}/$1" = "$2" ] || docker tag "${registry}/$1" "$2"
 }
-pull_as "${source_image}" "${source_image}"
 mkdir -p "${work}/agent-image"
 if [ -n "${KVM_AGENT_IMAGE:-}" ]; then
   printf 'FROM %s\nENTRYPOINT []\n' "${KVM_AGENT_IMAGE}" >"${work}/agent-image/Dockerfile"
@@ -163,23 +177,29 @@ EOF
 fi
 docker build -q -t craft-fc-kvm-agent:local "${work}/agent-image" >/dev/null
 
-step "kit root drive"
 img="${work}/img"
-tree="${work}/kit-tree"
-mkdir -p "${img}" "${tree}"
-cid=$(docker create "${source_image}")
-docker export "${cid}" | tar -C "${tree}" -xf -
-docker rm "${cid}" >/dev/null
-install -m 0755 "${testdata}/kit/fc-init" "${tree}/sbin/fc-init"
-install -m 0644 "${testdata}/kit/fc-agent.py" "${tree}/opt/fc-agent.py"
-mkdir -p "${tree}/mnt/scratch"
-size=$(($(du -sm "${tree}" | cut -f1) + 1024))
-truncate -s "${size}M" "${img}/rootfs.ext4"
-mkfs.ext4 -q -F -d "${tree}" -L root "${img}/rootfs.ext4"
-rm -rf "${tree}"
-cp "${artifacts}/vmlinux" "${img}/vmlinux"
-truncate -s 1G "${img}/scratch-empty.ext4"
-mkfs.ext4 -q -F -L scratch "${img}/scratch-empty.ext4"
+if [ "${lane}" = delivery ]; then
+  docker image inspect "${KVM_RD_IMAGE}" >/dev/null
+  export KVM_RD_DIR="${work}/rd"
+else
+  pull_as "${source_image}" "${source_image}"
+  step "kit root drive"
+  tree="${work}/kit-tree"
+  mkdir -p "${img}" "${tree}"
+  cid=$(docker create "${source_image}")
+  docker export "${cid}" | tar -C "${tree}" -xf -
+  docker rm "${cid}" >/dev/null
+  install -m 0755 "${testdata}/kit/fc-init" "${tree}/sbin/fc-init"
+  install -m 0644 "${testdata}/kit/fc-agent.py" "${tree}/opt/fc-agent.py"
+  mkdir -p "${tree}/mnt/scratch"
+  size=$(($(du -sm "${tree}" | cut -f1) + 1024))
+  truncate -s "${size}M" "${img}/rootfs.ext4"
+  mkfs.ext4 -q -F -d "${tree}" -L root "${img}/rootfs.ext4"
+  rm -rf "${tree}"
+  cp "${artifacts}/vmlinux" "${img}/vmlinux"
+  truncate -s 1G "${img}/scratch-empty.ext4"
+  mkfs.ext4 -q -F -L scratch "${img}/scratch-empty.ext4"
+fi
 
 export KVM_ARTIFACTS_DIR="${artifacts}" KVM_IMG_DIR="${img}" KVM_VMS="${vms}" \
   KVM_LOG_DIR="${work}/logs" KVM_AGENT_BIN="${work}/bin/host-agent" KVM_AGENT_IMAGE=craft-fc-kvm-agent:local \
@@ -246,6 +266,8 @@ for test in ${tests}; do
     TestMemAdmissionKVM | TestMemOOMKVM) extra=("KVM_TB_ROOTFS=${work}/rootfs-reclaim" "KVM_CERT_DIR=${work}/certs-ma") ;;
   esac
   step "${test}"
+  # Go exits successfully when -test.run matches no tests.
+  "${work}/bin/hostagent-kvm.test" -test.list "^${test}\$" | grep -Fx "${test}" >/dev/null
   # Each test gets an empty data dir: no journal or templates of another test.
   data="${xfs}/${test}"
   mkdir -p "${data}"
