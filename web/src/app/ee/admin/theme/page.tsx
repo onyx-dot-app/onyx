@@ -78,6 +78,14 @@ export default function ThemePage() {
     });
     if (response.ok) {
       await mutate(SWR_KEYS.enterpriseSettings);
+      // /me holds a user's own colors only while the switch is on, so the
+      // admin's own colors must be read again after a change.
+      if (
+        newValues.allow_user_theme_colors !==
+        enterpriseSettings?.allow_user_theme_colors
+      ) {
+        await mutate(SWR_KEYS.me);
+      }
       return true;
     } else {
       const errorMsg = (await response.json()).detail;
