@@ -491,6 +491,9 @@
         "confluence": {
           "description": "ويكي Atlassian"
         },
+        "jira_service_management": {
+          "description": "طلبات الخدمة والردود العامة"
+        },
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
@@ -3269,6 +3272,10 @@
               "description": "يفهرس الملفات والصور المرفقة بالصفحات. راجع [إعدادات فهرسة الصور ومعالجتها]({indexSettingsPath})."
             }
           }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management",
+          "subtext": "فهرسة التذاكر والردود العامة من مشروع خدمة واحد. تُستبعد الملاحظات الداخلية."
         },
         "jira": {
           "description": "تهيئة موصل Jira",

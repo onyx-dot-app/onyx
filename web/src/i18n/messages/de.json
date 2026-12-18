@@ -491,6 +491,9 @@
         "confluence": {
           "description": "Atlassian-Wiki"
         },
+        "jira_service_management": {
+          "description": "Serviceanfragen und öffentliche Antworten"
+        },
         "jira": {
           "description": "Atlassian-Issue-Tracker"
         },
@@ -3269,6 +3272,10 @@
               "description": "Indexiert an Seiten angehängte Dateien und Bilder. Siehe [Einstellungen zur Bildindexierung/-verarbeitung]({indexSettingsPath})."
             }
           }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management",
+          "subtext": "Indexiert Tickets und öffentliche Antworten aus einem Serviceprojekt. Interne Notizen werden ausgeschlossen."
         },
         "jira": {
           "description": "Jira-Konnektor konfigurieren",

@@ -491,6 +491,9 @@
         "confluence": {
           "description": "Atlassian 维基"
         },
+        "jira_service_management": {
+          "description": "服务请求和公开回复"
+        },
         "jira": {
           "description": "Atlassian 问题跟踪"
         },
@@ -3269,6 +3272,10 @@
               "description": "索引附加到页面的文件和图片。请参阅[图片索引/处理设置]({indexSettingsPath})。"
             }
           }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management",
+          "subtext": "为单个服务项目的工单和公开回复建立索引，不包含内部备注。"
         },
         "jira": {
           "description": "配置 Jira 连接器",
