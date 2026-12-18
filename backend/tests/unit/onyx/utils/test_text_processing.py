@@ -1,4 +1,4 @@
-from onyx.utils.text_processing import remove_invalid_unicode_chars
+from onyx.utils.text_processing import decode_escapes, remove_invalid_unicode_chars
 
 
 def test_remove_invalid_unicode_chars() -> None:
@@ -38,3 +38,22 @@ def test_remove_surrogate_characters() -> None:
     sanitized = remove_invalid_unicode_chars(problematic_text)
     sanitized.encode("utf-8")
     assert sanitized == "Document content  with  surrogates  here"
+
+
+def test_decode_escapes_decodes_valid_escapes() -> None:
+    assert decode_escapes(r"caf\u00e9 \x41 \n") == "café A \n"
+
+
+def test_decode_escapes_leaves_invalid_escapes_as_text() -> None:
+    text = r"see \uZZZZ and \xZZ in the docs"
+    assert decode_escapes(text) == text
+
+
+def test_decode_escapes_leaves_unknown_named_escape_as_text() -> None:
+    text = r"a \N{NO SUCH NAME} b"
+    assert decode_escapes(text) == text
+
+
+def test_decode_escapes_leaves_out_of_range_escape_as_text() -> None:
+    text = r"a \U00110000 b"
+    assert decode_escapes(text) == text
