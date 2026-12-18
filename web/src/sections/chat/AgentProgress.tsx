@@ -1,7 +1,8 @@
 import { useTranslations } from "next-intl";
 import { Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { IconLoader, TextLoader } from "@opal/loaders";
+import { TextLoader } from "@opal/loaders";
+import { MESSAGE_TOOLBAR_SLOT } from "@/lib/chat/layout";
 import { subagentName } from "@/lib/chat/subagents";
 import type { useAgentWaitProgress } from "@/lib/chat/hooks";
 
@@ -18,53 +19,58 @@ export default function AgentProgress({ progress }: AgentProgressProps) {
   return (
     <Section
       flexDirection="row"
-      alignItems="start"
       justifyContent="start"
       height="fit"
-      gap={2}
-      padding={[2, 2.5]}
+      className={MESSAGE_TOOLBAR_SLOT}
+      padding={[0, 3]}
+      gap={1}
       role="status"
     >
-      <Section width="fit" height="fit" padding={[0.5, 0]}>
-        <IconLoader size={16} className="text-status-info-05" />
+      <Section width="auto" height="fit" shrink minWidth={0}>
+        <TextLoader font="main-ui-body" truncate>
+          {t(research ? "researching" : "waiting")}
+        </TextLoader>
       </Section>
-      <Section alignItems="start" height="fit" gap={0.5} grow={1}>
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          height="fit"
-          gap={2}
-          wrap
-        >
-          <TextLoader font="main-ui-action" color="info">
-            {t(research ? "researching" : "waiting")}
-          </TextLoader>
-          {selected.length > 1 && (
-            <Text font="secondary-body" color="text-03">
-              {t("finished", {
-                count: selected.length - live.length,
-                total: selected.length,
-              })}
-            </Text>
-          )}
-        </Section>
-        {agent && (
-          <Text
-            as="p"
-            font="secondary-body"
-            color="text-03"
-            maxLines={1}
-            overflowTooltip
-          >
-            {agent.activity_tool
-              ? t("activity", {
-                  name: subagentName(agent.path),
-                  activity: tGroup("activity", { tool: agent.activity_tool }),
-                })
-              : subagentName(agent.path)}
+      {selected.length > 1 && (
+        <>
+          <Text font="main-ui-body" color="text-02">
+            ·
           </Text>
-        )}
-      </Section>
+          <Text
+            font="main-ui-body"
+            color="text-03"
+            wordWrap="whitespace-nowrap"
+          >
+            {t("finished", {
+              count: selected.length - live.length,
+              total: selected.length,
+            })}
+          </Text>
+        </>
+      )}
+      {agent && (
+        <>
+          <Text font="main-ui-body" color="text-02">
+            ·
+          </Text>
+          <Section alignItems="stretch" height="fit" grow={1} basis={0}>
+            <Text
+              as="p"
+              font="main-ui-body"
+              color="text-03"
+              maxLines={1}
+              overflowTooltip
+            >
+              {agent.activity_tool
+                ? t("activity", {
+                    name: subagentName(agent.path),
+                    activity: tGroup("activity", { tool: agent.activity_tool }),
+                  })
+                : subagentName(agent.path)}
+            </Text>
+          </Section>
+        </>
+      )}
     </Section>
   );
 }
