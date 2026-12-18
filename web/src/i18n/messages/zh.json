@@ -16513,6 +16513,9 @@
       "newSession": {
         "label": "新建会话"
       },
+      "pinnedAgents": {
+        "title": "已固定的智能体"
+      },
       "projects": {
         "title": "项目"
       },

@@ -1548,6 +1548,19 @@ export class OnyxApiClient {
     );
   }
 
+  /** Replaces the signed-in user's pinned agents with these, in this order. */
+  async setPinnedAgents(agentIds: number[]): Promise<void> {
+    const response = await this.patch("/user/pinned-assistants", {
+      ordered_assistant_ids: agentIds,
+    });
+    if (!response.ok()) {
+      throw new Error(
+        `Failed to set pinned agents: ${response.status()} - ${await response.text()}`
+      );
+    }
+    this.log(`Pinned agents: ${agentIds.join(", ")}`);
+  }
+
   async findAgentByName(
     name: string,
     options?: { includeDeleted?: boolean; getEditable?: boolean }

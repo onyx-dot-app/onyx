@@ -16513,6 +16513,9 @@
       "newSession": {
         "label": "새 세션"
       },
+      "pinnedAgents": {
+        "title": "고정된 에이전트"
+      },
       "projects": {
         "title": "프로젝트"
       },
