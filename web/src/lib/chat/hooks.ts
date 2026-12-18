@@ -16,6 +16,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -89,6 +90,7 @@ import {
   useChatSessionStore,
   useCurrentChatState,
   useCurrentMessageTree,
+  useIsFetchingChatMessages,
 } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatArtifactFile,
@@ -239,6 +241,36 @@ export function useWaitingToolRequests(
       requests: readToolRequestLists(tree, local),
     };
   return lastWaiting.requests[view];
+}
+
+/**
+ * Calls `onArrived` with the first of `requests` that was not in the list
+ * before. The requests that the chat's load brings are not new, also when
+ * they arrive after the caller mounts.
+ */
+export function useOnToolRequestArrived(
+  requests: readonly WaitingToolRequest[],
+  onArrived: (request: WaitingToolRequest) => void
+): void {
+  const loading = useIsFetchingChatMessages();
+  const idsKey = requests.map((request) => request.id).join(" ");
+  const known = useRef<ReadonlySet<string>>(
+    new Set(requests.map((request) => request.id))
+  );
+  const onArrivedRef = useRef(onArrived);
+  useLayoutEffect(() => {
+    onArrivedRef.current = onArrived;
+  });
+  useEffect(() => {
+    if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
+  }, [loading]);
+  useEffect(() => {
+    const arrived = loading
+      ? undefined
+      : requests.find((request) => !known.current.has(request.id));
+    known.current = new Set(idsKey ? idsKey.split(" ") : []);
+    if (arrived !== undefined) onArrivedRef.current(arrived);
+  }, [idsKey]);
 }
 
 /** How a step shows: its status, and what its request waits for or why its

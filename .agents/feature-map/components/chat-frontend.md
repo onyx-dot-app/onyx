@@ -564,7 +564,10 @@
   button expands it over the whole page and back. A page too narrow for both
   the chat and the panel shows the panel over the page, without the size
   button. A panel over the page covers only the page column,
-  not the sidebar, and the page under it cannot be focused. Every tab, Files,
+  not the sidebar, and the page under it cannot be focused. A new approval
+  or question of the chat closes a panel that covers a narrow page, so the
+  dock's card shows; requests that wait when the user opens the panel do not
+  close it (`CloseOnNewRequest`). Every tab, Files,
   Sources and the browser too, opens at the end of the strip, in the order
   that it opened. The browser's page tabs stay together in the browser's
   place, so a later page does not open at the end. Files and Sources each have at most one tab, which
