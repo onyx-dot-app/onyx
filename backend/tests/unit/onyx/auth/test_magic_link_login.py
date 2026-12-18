@@ -85,7 +85,6 @@ class _TenantWork:
         self.user_db.get_by_email = AsyncMock()
         self.insert = AsyncMock()
         self.promote = AsyncMock()
-        self.seed = AsyncMock()
         self.on_after_register = AsyncMock()
         self.get_settings = MagicMock()
         self.manager = UserManager(self.user_db)
@@ -112,7 +111,6 @@ def tenant_work() -> Iterator[_TenantWork]:
         patch.object(UserManager, "_insert_web_user", work.insert),
         patch.object(UserManager, "_promote_placeholder_to_web_login", work.promote),
         patch.object(UserManager, "on_after_register", work.on_after_register),
-        patch(f"{_MODULE}.seed_pinned_personas_from_featured", work.seed),
         patch(
             f"{_MODULE}.get_security_settings", return_value=settings
         ) as get_settings,
@@ -151,7 +149,6 @@ async def test_two_links_redeemed_at_once_sign_in_to_one_account(
 
     assert user is winner
     tenant_work.session.rollback.assert_awaited_once()
-    tenant_work.seed.assert_not_awaited()
     tenant_work.on_after_register.assert_not_awaited()
 
 

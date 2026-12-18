@@ -1,5 +1,6 @@
 from uuid import UUID, uuid4
 
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.server.features.persona.models import (
     FullPersonaSnapshot,
     PersonaUpsertRequest,
@@ -31,7 +32,7 @@ class PersonaManager:
         label_ids: list[int] | None = None,
         user_file_ids: list[str] | None = None,
         display_priority: int | None = None,
-        featured: bool = False,
+        installation_policy: PluginInstallationPolicy | None = None,
     ) -> DATestPersona:
         name = name or f"test-persona-{uuid4()}"
         description = description or f"Description for {name}"
@@ -53,7 +54,7 @@ class PersonaManager:
             label_ids=label_ids or [],
             user_file_ids=user_file_ids or [],
             display_priority=display_priority,
-            is_featured=featured,
+            installation_policy=installation_policy,
         )
 
         response = client.post(
@@ -78,7 +79,9 @@ class PersonaManager:
             users=users or [],
             groups=groups or [],
             label_ids=label_ids or [],
-            is_featured=featured,
+            installation_policy=(
+                installation_policy or PluginInstallationPolicy.AVAILABLE
+            ),
         )
 
     @staticmethod
@@ -97,7 +100,7 @@ class PersonaManager:
         users: list[str] | None = None,
         groups: list[int] | None = None,
         label_ids: list[int] | None = None,
-        featured: bool | None = None,
+        installation_policy: PluginInstallationPolicy | None = None,
     ) -> DATestPersona:
         system_prompt = system_prompt or f"System prompt for {persona.name}"
         task_prompt = task_prompt or f"Task prompt for {persona.name}"
@@ -117,7 +120,7 @@ class PersonaManager:
             users=[UUID(user) for user in (users or persona.users)],
             groups=groups or persona.groups,
             label_ids=label_ids or persona.label_ids,
-            is_featured=featured if featured is not None else persona.is_featured,
+            installation_policy=installation_policy,
         )
 
         response = client.patch(
@@ -144,7 +147,7 @@ class PersonaManager:
             users=[user["email"] for user in updated_persona_data["users"]],
             groups=updated_persona_data["groups"],
             label_ids=[label["id"] for label in updated_persona_data["labels"]],
-            is_featured=updated_persona_data["is_featured"],
+            installation_policy=updated_persona_data["installation_policy"],
         )
 
     @staticmethod
@@ -197,12 +200,12 @@ class PersonaManager:
                     mismatches.append(
                         ("is_public", persona.is_public, fetched_persona.is_public)
                     )
-                if fetched_persona.is_featured != persona.is_featured:
+                if fetched_persona.installation_policy != persona.installation_policy:
                     mismatches.append(
                         (
-                            "is_featured",
-                            persona.is_featured,
-                            fetched_persona.is_featured,
+                            "installation_policy",
+                            persona.installation_policy,
+                            fetched_persona.installation_policy,
                         )
                     )
                 if (
