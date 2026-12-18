@@ -156,13 +156,18 @@ def release_models_from_limits__no_commit(
     if not model_ids:
         return
     removed = set(model_ids)
+    # Row locks: a reset locks its limit too, so it either sees the models
+    # that stay or has its reset cleared here.
     limits = db_session.scalars(
-        select(TokenRateLimit).where(
+        select(TokenRateLimit)
+        .where(
             TokenRateLimit.all_models.is_(False),
             TokenRateLimit.model_links.any(
                 TokenRateLimit__ModelConfiguration.model_configuration_id.in_(removed)
             ),
         )
+        .order_by(TokenRateLimit.id)
+        .with_for_update()
     ).all()
     if not limits:
         return
