@@ -131,7 +131,7 @@ export function useAdminAgents(
 /** Each agent the user can add, by id, with whether it is on for the user
  * (added, Required, or On by default and not turned off). */
 export function useAgentStates() {
-  const { data, error, isLoading, mutate } = useSWR<AgentUserState[]>(
+  const { data, error, isLoading, mutate } = useSWR<AgentUserState[], Error>(
     SWR_KEYS.agentStates,
     errorHandlingFetcher,
     { revalidateOnFocus: false }

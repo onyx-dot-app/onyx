@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -13,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
@@ -52,7 +54,7 @@ type agentResourceModel struct {
 	DatetimeAware               types.Bool   `tfsdk:"datetime_aware"`
 	IsPublic                    types.Bool   `tfsdk:"is_public"`
 	IsListed                    types.Bool   `tfsdk:"is_listed"`
-	IsFeatured                  types.Bool   `tfsdk:"is_featured"`
+	InstallationPolicy          types.String `tfsdk:"installation_policy"`
 	BuiltinAgent                types.Bool   `tfsdk:"builtin_agent"`
 }
 
@@ -152,11 +154,16 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 					"works for anyone holding a link to it. Onyx sets this through its own endpoint, so " +
 					"Terraform applies it as a second call after the agent is written.",
 			},
-			"is_featured": schema.BoolAttribute{
-				Optional:            true,
-				Computed:            true,
-				Default:             booldefault.StaticBool(false),
-				MarkdownDescription: "Whether Onyx promotes the agent to users. Requires agent-management permission.",
+			"installation_policy": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Default:  stringdefault.StaticString("AVAILABLE"),
+				Validators: []validator.String{
+					stringvalidator.OneOf("REQUIRED", "DEFAULT", "AVAILABLE"),
+				},
+				MarkdownDescription: "How users with access get a public agent: `REQUIRED` (on for " +
+					"everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) " +
+					"or `AVAILABLE` (a user adds it). Requires agent-management permission.",
 			},
 			"display_priority": schema.Int64Attribute{
 				Optional: true,
@@ -278,7 +285,7 @@ func (r *agentResource) writeFromModel(
 	}
 
 	isPublic := model.IsPublic.ValueBool()
-	isFeatured := model.IsFeatured.ValueBool()
+	installationPolicy := model.InstallationPolicy.ValueString()
 	return client.AgentWrite{
 		Name:                        model.Name.ValueString(),
 		Description:                 model.Description.ValueString(),
@@ -289,7 +296,7 @@ func (r *agentResource) writeFromModel(
 		DatetimeAware:               model.DatetimeAware.ValueBool(),
 		ReplaceBaseSystemPrompt:     model.ReplaceBaseSystemPrompt.ValueBool(),
 		IsPublic:                    &isPublic,
-		IsFeatured:                  &isFeatured,
+		InstallationPolicy:          &installationPolicy,
 		IconName:                    stringPointer(model.IconName),
 		DisplayPriority:             int64Pointer(model.DisplayPriority),
 		StarterMessages:             starterMessages,
@@ -362,7 +369,7 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	model.ToolIDs = toolIDs
 	model.IsPublic = types.BoolValue(remote.IsPublic)
 	model.IsListed = types.BoolValue(remote.IsListed)
-	model.IsFeatured = types.BoolValue(remote.IsFeatured)
+	model.InstallationPolicy = types.StringValue(remote.InstallationPolicy)
 	model.BuiltinAgent = types.BoolValue(remote.BuiltinAgent)
 	model.StarterMessages = starterMessages
 	model.LabelIDs = labelIDs
