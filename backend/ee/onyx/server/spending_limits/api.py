@@ -168,10 +168,13 @@ def _card(
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
     # A percentage alert counts its BLOCK limit's usage, from that limit's
     # reset, as enforcement does.
+    # A model row whose last model a removal just deleted has no models; it
+    # is not the all-models row, as in enforcement.
     blocks = {
         (limit.model_ids, limit.period): limit
         for limit in limits
         if limit.action == TokenRateLimitAction.BLOCK
+        and not (limit.all_models is False and not limit.model_ids)
     }
     views: list[SpendingLimitView] = []
     for limit in limits:

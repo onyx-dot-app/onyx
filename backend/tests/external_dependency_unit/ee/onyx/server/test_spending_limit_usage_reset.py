@@ -306,6 +306,39 @@ def test_a_percent_alert_on_the_card_counts_from_its_limits_reset(
     assert views[alert.id].used_cost_cents == views[block_id].used_cost_cents == 0
 
 
+def test_a_model_limit_with_no_models_is_not_a_percent_alerts_base_on_the_card(
+    db_session: Session, created: _Created
+) -> None:
+    """A model removal can leave a model BLOCK row with no models. The card
+    keeps the all-models BLOCK row as the alert's base, as enforcement does."""
+    manager = _user(db_session, created)
+    group_id = _group(db_session, created, manager)
+    block_id = _limit(db_session, created, _POOL, group_id)
+    stale = TokenRateLimit(
+        enabled=True,
+        cost_budget_cents=500,
+        period=DAILY,
+        scope=_POOL,
+        user_group_id=group_id,
+        all_models=False,
+    )
+    alert = TokenRateLimit(
+        enabled=True,
+        period=DAILY,
+        scope=_POOL,
+        user_group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+        threshold_percent=50,
+    )
+    db_session.add_all([stale, alert])
+    db_session.commit()
+    created.limit_ids.extend([stale.id, alert.id])
+    _spend(db_session, manager, 60)
+    reset_token_rate_limit_usage(db_session, block_id, datetime.now(timezone.utc))
+    views = {view.id: view for view in _card(db_session, _POOL, group_id).limits}
+    assert views[alert.id].used_cost_cents == 0
+
+
 def test_pool_still_counts_after_a_member_leaves(
     db_session: Session, created: _Created
 ) -> None:
