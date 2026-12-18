@@ -26,7 +26,10 @@ from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.document import DocumentManager
 from tests.integration.common_utils.managers.document_set import DocumentSetManager
 from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
-from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.mock_llm import (
+    MockLLMScript,
+    requires_code_mode,
+)
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.project import ProjectManager
 from tests.integration.common_utils.managers.tool import ToolManager
@@ -168,6 +171,8 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     os.environ.get("RUN_EE_TESTS", "").lower() != "true",
     reason="The private document needs a user group, which is enterprise only",
 )
+# The script calls search as a direct tool; code mode runs it in a program.
+@requires_code_mode(False)
 def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,
