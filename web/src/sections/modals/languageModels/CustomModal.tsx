@@ -359,11 +359,7 @@ export default function CustomModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.CUSTOM,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.CUSTOM, existingLlmProvider),
     provider: existingLlmProvider?.provider ?? "",
     // Custom providers must never be in auto mode: the backend's auto-mode
     // sync keys off the provider string, so a custom provider named e.g.
@@ -549,22 +545,14 @@ export default function CustomModal({
         </Section>
       </InputPadder>
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField required />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField required />
 
       <InputDivider />
       <ModelConfigurationList />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

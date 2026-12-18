@@ -33,11 +33,11 @@ describe("onboardingReducer", () => {
     });
     const configured = onboardingReducer(named, {
       type: OnboardingActionType.UPDATE_DATA,
-      payload: { llmProviders: ["openai", "anthropic"] },
+      payload: { llmApiKey: "key" },
     });
     expect(configured.data).toEqual({
       userName: "Alice",
-      llmProviders: ["openai", "anthropic"],
+      llmApiKey: "key",
     });
   });
 

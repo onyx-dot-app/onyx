@@ -4,7 +4,6 @@ import { useReducer, useCallback, useEffect, useRef, useState } from "react";
 import { onboardingReducer, initialState } from "@/lib/onboarding/reducer";
 import {
   DEBUG_FORCE_ONBOARDING,
-  STEP_CONFIG,
   onboardingSteps,
 } from "@/lib/onboarding/constants";
 import {
@@ -131,10 +130,6 @@ function useOnboardingState(activeAgent?: MinimalAgent): {
         payload: { userName },
       });
     }
-    dispatch({
-      type: OnboardingActionType.UPDATE_DATA,
-      payload: { llmProviders: (llmProviders ?? []).map((p) => p.provider) },
-    });
 
     // No step blocks Next, so the flow resumes at any saved step.
     const savedStep = readOnboardingProgress(user.id);
@@ -393,38 +388,4 @@ export function useOnboardingLayout(visible: boolean, isReady: boolean) {
   }
   const onExited = useCallback(() => setLaidOut(false), []);
   return { laidOut, onExited };
-}
-
-interface UseOnboardingInputLockParams {
-  /** The onboarding panel is on screen. */
-  visible: boolean;
-  /** The current agent has no provider to chat with. */
-  noProvider: boolean;
-  userId: string | undefined;
-  stepIndex: number;
-}
-
-/**
- * Whether the onboarding steps keep the chat input disabled. A panel that first
- * shows without a provider locks the input through Connect LLM, even after a
- * provider is connected there. Held per user, so another account starts
- * unlocked.
- */
-export function useOnboardingInputLock({
-  visible,
-  noProvider,
-  userId,
-  stepIndex,
-}: UseOnboardingInputLockParams): boolean {
-  const [lockedUserId, setLockedUserId] = useState<string | undefined>(
-    undefined
-  );
-  if (visible && noProvider && userId !== undefined && lockedUserId !== userId)
-    setLockedUserId(userId);
-  return (
-    visible &&
-    userId !== undefined &&
-    lockedUserId === userId &&
-    stepIndex < STEP_CONFIG[OnboardingStep.OptionalSetup].index
-  );
 }

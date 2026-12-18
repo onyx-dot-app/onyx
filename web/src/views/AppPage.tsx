@@ -105,11 +105,7 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import {
-  useOnboardingInputLock,
-  useOnboardingLayout,
-  useShowOnboarding,
-} from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
@@ -900,12 +896,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
     llmManager.isLoadingProviders
   );
-  const onboardingLocksInput = useOnboardingInputLock({
-    visible: onboardingVisible,
-    noProvider,
-    userId: user?.id,
-    stepIndex: onboardingState.stepIndex,
-  });
 
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmManager.llmProviders),
@@ -928,7 +918,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // share it.
   const composerDisabled =
     noProvider ||
-    onboardingLocksInput ||
     playgroundReadOnly ||
     (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =

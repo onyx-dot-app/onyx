@@ -1653,9 +1653,8 @@ Without saved progress, either flow starts at the intro: a step is never skipped
 because it is already done (Connect LLM then shows done, with Next on). Only a
 saved step resumes mid-way.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
-so another browser starts again. The input lock holds only for a panel that first showed while the current agent
-had no provider, and is kept per user. It is `useOnboardingInputLock`, a comparison against
-`STEP_CONFIG[OnboardingStep.OptionalSetup].index`; a change to the step order must keep it.
+so another browser starts again. Onboarding does not lock the input bar: only a missing
+provider (or the playground's read-only week) does, so the bar opens when a provider is connected.
 
 **Action preference.** At send time `onSubmit` filters the selected Action through
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in

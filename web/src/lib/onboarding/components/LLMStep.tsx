@@ -27,6 +27,8 @@ import { CardLoader } from "@opal/loaders";
 import { ONBOARDING_LLM_PROVIDERS } from "@/lib/onboarding/constants";
 import { useLLMProviderOptions } from "@/lib/hooks/useLLMProviderOptions";
 import { useSettings } from "@/lib/settings/hooks";
+import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
+import { useSWRConfig } from "swr";
 
 interface LLMStepProps {
   state: OnboardingState;
@@ -34,11 +36,7 @@ interface LLMStepProps {
   disabled?: boolean;
 }
 const LLMStep = memo(
-  ({
-    state: onboardingState,
-    actions: onboardingActions,
-    disabled,
-  }: LLMStepProps) => {
+  ({ actions: onboardingActions, disabled }: LLMStepProps) => {
     const t = useTranslations("onboarding");
     const providerNames = useProviderNames();
     const { appName } = useSettings();
@@ -56,11 +54,14 @@ const LLMStep = memo(
       navigation.go(ADMIN_ROUTES.AI_PROVIDERS.path);
     };
 
-    // A connected provider's settings open the same modal as Connect, on this
-    // page, in edit mode. The modal needs the full provider (every model),
-    // which loads on demand.
+    // The saved providers say which cards are connected. This page can open
+    // with a list cached before a change on the AI Providers page, so it
+    // loads the list again. A connected provider's settings open the same
+    // modal as Connect, on this page, in edit mode. The modal needs the full
+    // provider (every model), which loads on demand.
+    const { mutate } = useSWRConfig();
     const { llmProviders: configuredProviders, refetch: refetchProviders } =
-      useAdminLanguageModels();
+      useAdminLanguageModels({ revalidateIfStale: true });
     const [editingProviderId, setEditingProviderId] = useState<number | null>(
       null
     );
@@ -139,19 +140,12 @@ const LLMStep = memo(
               <setupModal.Provider>
                 <ProviderSetupModal
                   providerKey={selectedProvider ? providerName : null}
-                  shouldMarkAsDefault={
-                    (onboardingState?.data.llmProviders ?? []).length === 0
-                  }
+                  shouldMarkAsDefault={(configuredProviders ?? []).length === 0}
                   onboardingActions={onboardingActions}
                   onOpenChange={handleModalClose}
-                  onSuccess={() => {
-                    onboardingActions.updateData({
-                      llmProviders: [
-                        ...(onboardingState?.data.llmProviders ?? []),
-                        providerName,
-                      ],
-                    });
-                  }}
+                  // The saved providers are the one record of what is
+                  // connected, here and on the AI Providers page.
+                  onSuccess={() => refreshLlmProviderCaches(mutate)}
                 />
               </setupModal.Provider>
               <editModal.Provider>
@@ -178,8 +172,9 @@ const LLMStep = memo(
                       const { productName, companyName } =
                         providerNames(provider);
                       const isConnected =
-                        onboardingState.data.llmProviders?.includes(
-                          llmDescriptor.name
+                        configuredProviders?.some(
+                          (configured) =>
+                            configured.provider === llmDescriptor.name
                         ) ?? false;
                       return (
                         <LLMProviderCard

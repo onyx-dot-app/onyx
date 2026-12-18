@@ -38,12 +38,10 @@ interface LMStudioModalValues extends BaseLLMModalValues {
 
 interface LMStudioModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function LMStudioModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: LMStudioModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<LMStudioModalValues>();
@@ -85,12 +83,8 @@ function LMStudioModalInternals({
         subDescription={t("lmStudio.apiKeyField.description")}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -98,12 +92,8 @@ function LMStudioModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -127,11 +117,7 @@ export default function LMStudioModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: LMStudioModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.LM_STUDIO,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.LM_STUDIO, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? defaultApiBase,
     custom_config: {
       LM_STUDIO_API_KEY: existingLlmProvider?.custom_config?.LM_STUDIO_API_KEY,
@@ -187,10 +173,7 @@ export default function LMStudioModal({
         });
       }}
     >
-      <LMStudioModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <LMStudioModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }
