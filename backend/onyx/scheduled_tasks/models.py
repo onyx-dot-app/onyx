@@ -3,7 +3,7 @@ tools share (operations.py)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
@@ -46,11 +46,14 @@ class EditorSchedule(NamedTuple):
 
 
 class CronSchedule(NamedTuple):
-    """A 5-field cron in the task time zone."""
+    """A 5-field cron in the task time zone. A recurring schedule can stop
+    after its last fire on the date ``until`` or after ``count`` fires."""
 
     cron: str
     # False: one run, at the first match.
     recurring: bool
+    until: date | None = None
+    count: int | None = None
 
 
 class CalendarSchedule(NamedTuple):

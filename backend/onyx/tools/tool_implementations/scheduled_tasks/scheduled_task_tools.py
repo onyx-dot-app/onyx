@@ -307,7 +307,12 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         now = datetime.now(tz=UTC)
         if isinstance(request.schedule, CronSchedule):
             rrule = cron_schedule_rrule(
-                request.schedule.cron, request.schedule.recurring, timezone, now
+                request.schedule.cron,
+                request.schedule.recurring,
+                timezone,
+                now,
+                until=request.schedule.until,
+                count=request.schedule.count,
             )
         else:
             rrule, timezone = calendar_schedule_rrule(

@@ -1,5 +1,5 @@
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from unittest.mock import patch
 from uuid import UUID, uuid4
@@ -1077,6 +1077,80 @@ def test_a_recurring_cron_schedule_runs_at_each_match_in_the_timezone() -> None:
         datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
         datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
     ]
+
+
+def test_a_cron_schedule_with_a_count_stops_after_that_many_runs() -> None:
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW, count=3), LA, NOW
+    )
+
+    assert next_fires(rule, LA, NOW, 5) == [
+        datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_counts_the_runs_of_a_cron_with_two_rule_lines() -> None:
+    # A cron that sets both day fields runs on the 1st and on each Monday:
+    # two rule lines, whose own COUNTs would give up to six runs.
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 1 * 1", True, LA, NOW, count=3), LA, NOW
+    )
+
+    assert len(parse_rrule(rule).lines) == 2
+    assert next_fires(rule, LA, NOW, 10) == [
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 14, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 21, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_cron_schedule_with_an_end_date_runs_through_that_date() -> None:
+    rule = validate_rrule(
+        cron_schedule_rrule("0 9 * * 1-5", True, LA, NOW, until=date(2026, 12, 8)),
+        LA,
+        NOW,
+    )
+
+    assert next_fires(rule, LA, NOW, 10) == [
+        datetime(2026, 12, 3, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 4, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 7, 17, 0, tzinfo=UTC),
+        datetime(2026, 12, 8, 17, 0, tzinfo=UTC),
+    ]
+
+
+def test_a_count_does_not_run_a_time_that_spring_forward_skips_after_it() -> None:
+    # On March 14, 2027 Los Angeles skips 02:00-03:00. Both 02:00 and 02:30
+    # move after the change: 02:00 to 10:00 UTC, 02:30 to 10:30 UTC.
+    now = datetime(2027, 3, 13, 11, 0, tzinfo=UTC)
+    rule = validate_rrule(
+        cron_schedule_rrule("0,30 2 * * *", True, LA, now, count=1), LA, now
+    )
+
+    assert next_fires(rule, LA, now, 5) == [datetime(2027, 3, 14, 10, 0, tzinfo=UTC)]
+
+
+def test_a_cron_count_that_does_not_fit_in_the_window_is_rejected() -> None:
+    # Once a year on January 1: only ten runs fit in the ten-year window.
+    with pytest.raises(ValueError, match="12 runs do not fit"):
+        cron_schedule_rrule("0 9 1 1 *", True, LA, NOW, count=12)
+
+
+@pytest.mark.parametrize(
+    ("recurring", "until", "count", "error"),
+    [
+        (True, date(2026, 12, 1), None, "has passed"),
+        (True, date(2026, 12, 8), 3, "not both"),
+        (False, None, 3, "recurring"),
+    ],
+)
+def test_a_cron_schedule_end_that_cannot_apply_is_rejected(
+    recurring: bool, until: date | None, count: int | None, error: str
+) -> None:
+    with pytest.raises(ValueError, match=error):
+        cron_schedule_rrule("0 9 * * 1-5", recurring, LA, NOW, until=until, count=count)
 
 
 @pytest.mark.parametrize("cron", ["not a cron", "0 9 30 2 *"])

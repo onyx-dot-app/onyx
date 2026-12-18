@@ -2,6 +2,7 @@
 and the tool definitions keep the names and required arguments of the
 shapes that the models are trained on."""
 
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -60,6 +61,42 @@ def test_cron_create_that_is_not_recurring_asks_for_one_run() -> None:
     ).request()
 
     assert request.schedule == CronSchedule(cron="30 14 3 12 *", recurring=False)
+
+
+def test_cron_create_can_end_a_recurring_task() -> None:
+    by_date = parse_tool_arguments(
+        CronCreateArguments,
+        {"cron": "0 9 * * 1-5", "prompt": "Digest", "until": "2026-12-31"},
+    ).request()
+    by_count = parse_tool_arguments(
+        CronCreateArguments,
+        {"cron": "0 9 * * 1-5", "prompt": "Digest", "count": 5},
+    ).request()
+
+    assert by_date.schedule == CronSchedule(
+        cron="0 9 * * 1-5", recurring=True, until=date(2026, 12, 31)
+    )
+    assert by_count.schedule == CronSchedule(
+        cron="0 9 * * 1-5", recurring=True, count=5
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"until": "2026-12-31", "count": 5},
+        {"recurring": False, "count": 5},
+        {"count": 0},
+    ],
+)
+def test_cron_create_refuses_an_end_that_cannot_apply(
+    arguments: dict[str, JsonValue],
+) -> None:
+    with pytest.raises(ToolCallException):
+        parse_tool_arguments(
+            CronCreateArguments,
+            {"cron": "0 9 * * 1-5", "prompt": "Digest", **arguments},
+        )
 
 
 def test_cron_list_and_delete_requests() -> None:
@@ -191,7 +228,11 @@ def test_an_update_prompt_longer_than_the_task_limit_is_rejected() -> None:
 
 
 _TRAINED = {
-    "CronCreate": ({"cron", "prompt", "recurring", "durable"}, {"cron", "prompt"}),
+    # until and count are Onyx's own, optional, so the trained calls work.
+    "CronCreate": (
+        {"cron", "prompt", "recurring", "durable", "until", "count"},
+        {"cron", "prompt"},
+    ),
     "CronList": (set(), set()),
     "CronDelete": ({"id"}, {"id"}),
     "automations_create": (
