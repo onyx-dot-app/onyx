@@ -227,10 +227,15 @@ class SandboxBrowser(BrowserBackend):
         site_params: dict[str, JsonValue] = {}
         url = params.get("url")
         tab = params.get("tab")
+        history = params.get("history")
         if method in ("open", "navigate") and isinstance(url, str):
             site_params["url"] = url
-        elif isinstance(tab, str):
-            site_params["tab"] = tab
+        else:
+            if isinstance(tab, str):
+                site_params["tab"] = tab
+            # The service names the page that back or forward goes to.
+            if method == "navigate" and history in ("back", "forward"):
+                site_params["history"] = history
         site = self._turn.sandbox.browser_call(
             self._turn.start_call(),
             "site",
@@ -240,11 +245,10 @@ class SandboxBrowser(BrowserBackend):
         if site.get("signedIn") is not True:
             return None, None
         origin = site.get("origin")
-        # Status reads no page. Back and forward leave the current page, and
-        # the service checks the page that they reach.
+        # Status reads no page, and a new tab with no URL opens a blank page.
         if (
             method == "status"
-            or params.get("history") in ("back", "forward")
+            or (method == "open" and url is None and params.get("newTab") is True)
             or not isinstance(origin, str)
         ):
             origin = None

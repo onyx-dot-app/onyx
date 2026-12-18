@@ -209,6 +209,10 @@ _OLDER_BROWSER_IMAGE = (
     "This sandbox runs an older image without the browser; it updates after "
     "the sandbox restarts."
 )
+_NEWER_BROWSER_IMAGE = (
+    "This sandbox runs a newer browser than this Onyx server supports. Update "
+    "Onyx to use the browser."
+)
 _STAT_ERRORS: dict[StatError, SandboxPathFault] = {
     StatError.ESCAPES: "escapes",
     StatError.LOOP: "loop",
@@ -494,6 +498,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             if e.code is grpc.StatusCode.UNIMPLEMENTED:
                 raise HarnessSandboxError(_OLDER_BROWSER_IMAGE) from e
             raise HarnessSandboxError(f"The browser did not start: {e}") from e
+        if service_protocol > BROWSER_SERVICE_PROTOCOL:
+            raise HarnessSandboxError(_NEWER_BROWSER_IMAGE)
         if service_protocol != BROWSER_SERVICE_PROTOCOL:
             raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
         note_browser_started(

@@ -293,16 +293,29 @@ const dialogPending = () =>
 
 class DownloadStarted extends OperationError {}
 
-/** The tab's main frame must be on one of `origins` when the call passes them. An opaque page passes. */
-const checkSite = (tab: Tab, origins: ReadonlyArray<string> | undefined) => {
-  const origin = originOf(tab.page.url());
-  if (origins === undefined || origin === null || origins.includes(origin)) return;
+/**
+ * The sites that one call may use. A takeover can come while the call waits in a tab's queue, so
+ * each check reads the takeover flag again.
+ */
+type SiteGate = {
+  readonly origins: ReadonlyArray<string> | undefined;
+  /** Refuses the call when the profile can hold a sign-in and the backend checked no site for it. */
+  readonly checked: () => void;
+};
+
+/** `origin` must be one of the gate's origins when the call passes them. An opaque page passes. */
+const checkOrigin = (gate: SiteGate, origin: string | null) => {
+  gate.checked();
+  if (gate.origins === undefined || origin === null || gate.origins.includes(origin)) return;
   throw new OperationError(
     "site_not_allowed",
-    `The tab is on ${new URL(origin).host}, a site that this chat may not use yet. ` +
-      "Call browser_snapshot on the tab, so Onyx asks the user about that site.",
+    `The page is on ${new URL(origin).host}, a site that this chat may not use yet. ` +
+      "Call again, so Onyx asks the user about that site.",
   );
 };
+
+/** The tab's main frame must be on one of the gate's origins. */
+const checkSite = (gate: SiteGate, tab: Tab) => checkOrigin(gate, originOf(tab.page.url()));
 
 export class BrowserService {
   private readonly context: BrowserContext;
@@ -355,14 +368,22 @@ export class BrowserService {
     this.signedIn = true;
   }
 
-  /** Each path that gives a viewer control comes here: from then on, the profile can hold the user's sign-ins. */
-  private async takeControl(tab: Tab, viewer: Viewer) {
+  /**
+   * Gives the viewer control of its selected tab. The marker comes first, since from then on the profile
+   * can hold the user's sign-ins. The control change runs in the viewer's tab selection queue: a viewer
+   * that selects another tab while the marker is written does not get the tab that it left.
+   */
+  private async takeSelectedControl(viewer: Viewer, tab: Tab) {
     await this.markSignedIn();
-    // The viewer can go while the marker is written; a gone viewer must not hold the tab.
-    if (viewer.closed) return;
-    const taking = tab.control.take(viewer.id);
-    this.broadcastControl(tab);
-    await taking;
+    const run = viewer.selecting.then(() => {
+      if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
+      const taking = tab.control.take(viewer.id);
+      this.broadcastControl(tab);
+      return { taking };
+    });
+    viewer.selecting = run.then(noop, noop);
+    const taken = await run;
+    await taken?.taking;
   }
 
   async start() {
@@ -780,35 +801,73 @@ export class BrowserService {
     params: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<unknown> {
-    const deadlineMs = performance.now() + timeoutMs;
+    if (method === "site") return this.site(chat, params);
     const origins = optStrings(params, "origins");
-    // The backend checked the call before a takeover, or sends anySite only for a turn that does not ask.
-    if (method !== "site" && origins === undefined && this.signedIn && optBoolean(params, "anySite") !== true)
-      throw new OperationError(
-        "site_not_allowed",
-        "The user took control of the browser after Onyx checked this call. Call again, so Onyx asks the user about the site.",
-      );
+    const anySite = optBoolean(params, "anySite") === true;
+    const gate: SiteGate = {
+      origins,
+      // The backend checked the call before a takeover, or sends anySite only for a turn that does not ask.
+      checked: () => {
+        if (origins === undefined && !anySite && this.signedIn)
+          throw new OperationError(
+            "site_not_allowed",
+            "The user took control of the browser after Onyx checked this call. Call again, so Onyx asks the user about the site.",
+          );
+      },
+    };
+    gate.checked();
+    const result = await this.dispatch(chat, method, params, gate, timeoutMs);
+    gate.checked();
+    return result;
+  }
+
+  /** The backend asks about a site only after a sign-in, and names it as the browser does. */
+  private async site(chat: ChatState, params: Record<string, unknown>) {
+    const url = optString(params, "url");
+    const history = optString(params, "history");
+    const id = optString(params, "tab") ?? chat.current;
+    const tab = id === null ? undefined : chat.tabs.get(id);
+    let origin: string | null = null;
+    try {
+      if (url !== undefined) origin = originOf(normalizeUrl(url));
+      else if (tab && (history === "back" || history === "forward"))
+        origin = await this.destinationOrigin(tab, { history });
+      else if (tab) origin = originOf(tab.page.url());
+    } catch {
+      // The call that follows reports the bad URL or the closed tab.
+    }
+    return { signedIn: this.signedIn, origin };
+  }
+
+  /** The origin of the page that a navigation goes to, before it starts; null when there is none. */
+  private async destinationOrigin(
+    tab: Tab,
+    target: { readonly url: string } | { readonly history: HistoryStep },
+  ): Promise<string | null> {
+    if ("url" in target) return originOf(target.url);
+    if (target.history === "reload") return originOf(tab.page.url());
+    const { currentIndex, entries } = await tab.cdp.send("Page.getNavigationHistory");
+    const entry = entries[currentIndex + (target.history === "back" ? -1 : 1)];
+    return entry === undefined ? null : originOf(entry.url);
+  }
+
+  private async dispatch(
+    chat: ChatState,
+    method: string,
+    params: Record<string, unknown>,
+    gate: SiteGate,
+    timeoutMs: number,
+  ): Promise<unknown> {
+    const deadlineMs = performance.now() + timeoutMs;
+    const { origins } = gate;
     switch (method) {
       case "status": {
         const current = chat.current;
         const tabs = await Promise.all([...chat.tabs.values()].map((tab) => this.freshTabJson(tab, origins)));
         return { tabs, current };
       }
-      case "site": {
-        // The backend asks about a site only after a sign-in, and names it as the browser does.
-        const url = optString(params, "url");
-        const id = optString(params, "tab") ?? chat.current;
-        const tab = id === null ? undefined : chat.tabs.get(id);
-        let origin: string | null = null;
-        try {
-          origin = url !== undefined ? originOf(normalizeUrl(url)) : tab ? originOf(tab.page.url()) : null;
-        } catch {
-          // The call that follows reports the bad URL.
-        }
-        return { signedIn: this.signedIn, origin };
-      }
       case "open":
-        return this.open(chat, params, origins, deadlineMs);
+        return this.open(chat, params, gate, deadlineMs);
       case "navigate": {
         const tab = this.resolveTab(chat, params);
         const url = optString(params, "url");
@@ -820,8 +879,10 @@ export class BrowserService {
         const target =
           url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
         await this.agentWrite(tab, deadlineMs, async () => {
+          // Before the tab moves; the check after it catches a redirect.
+          checkOrigin(gate, await this.destinationOrigin(tab, target));
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
-          checkSite(tab, origins);
+          checkSite(gate, tab);
         });
         return { tab: await this.freshTabJson(tab, origins) };
       }
@@ -829,12 +890,12 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          checkSite(tab, origins);
+          checkSite(gate, tab);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
-          checkSite(tab, origins);
+          checkSite(gate, tab);
           return {
             text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
               0,
@@ -848,7 +909,7 @@ export class BrowserService {
       case "act": {
         const tab = this.resolveTab(chat, params);
         const message = await this.agentWrite(tab, deadlineMs, () => {
-          checkSite(tab, origins);
+          checkSite(gate, tab);
           return this.act(tab, params, deadlineMs);
         });
         return {
@@ -861,7 +922,7 @@ export class BrowserService {
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
         const value = await this.agentWrite(tab, deadlineMs, () => {
-          checkSite(tab, origins);
+          checkSite(gate, tab);
           return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
         });
         return { value };
@@ -876,7 +937,7 @@ export class BrowserService {
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
         await this.agentRead(tab, deadlineMs, () => {
-          checkSite(tab, origins);
+          checkSite(gate, tab);
           return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab, origins) };
@@ -888,7 +949,7 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
-        checkSite(tab, origins);
+        checkSite(gate, tab);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab, origins) };
@@ -901,9 +962,10 @@ export class BrowserService {
   private async open(
     chat: ChatState,
     params: Record<string, unknown>,
-    origins: ReadonlyArray<string> | undefined,
+    gate: SiteGate,
     deadlineMs: number,
   ) {
+    const { origins } = gate;
     const rawUrl = optString(params, "url");
     const url = rawUrl === undefined ? undefined : normalizeUrl(rawUrl);
     const newTab = optBoolean(params, "newTab") ?? false;
@@ -911,8 +973,9 @@ export class BrowserService {
     if (existing) {
       await this.agentWrite(existing, deadlineMs, async () => {
         if (url === undefined) return;
+        checkOrigin(gate, originOf(url));
         await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
-        checkSite(existing, origins);
+        checkSite(gate, existing);
       });
       return { tab: await this.freshTabJson(existing, origins) };
     }
@@ -922,7 +985,7 @@ export class BrowserService {
       try {
         await this.agentWrite(tab, deadlineMs, async () => {
           await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
-          checkSite(tab, origins);
+          checkSite(gate, tab);
         });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
@@ -1614,10 +1677,12 @@ export class BrowserService {
       case "newTab": {
         const raw = optString(message, "url");
         const url = raw !== undefined && raw.trim() !== "" ? normalizeUrl(raw) : undefined;
+        // Before the tab exists, so a failed write leaves no tab behind.
+        await this.markSignedIn();
         const tab = await this.createTab(chat, false);
         // A viewer that left meanwhile was already released; it must not take the new tab.
         if (viewer.closed) return;
-        await this.takeControl(tab, viewer);
+        await tab.control.take(viewer.id);
         await this.selectTab(viewer, tab);
         this.broadcastControl(tab);
         if (url !== undefined && url !== "about:blank")
@@ -1642,7 +1707,7 @@ export class BrowserService {
       throw new OperationError("tab_required", "No tab is selected.");
     switch (message.type) {
       case "takeControl":
-        await this.takeControl(tab, viewer);
+        await this.takeSelectedControl(viewer, tab);
         return;
       case "releaseControl": {
         const releasing = tab.control.release(viewer.id, () =>

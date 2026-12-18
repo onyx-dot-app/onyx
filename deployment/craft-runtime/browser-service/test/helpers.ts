@@ -95,13 +95,15 @@ export const call = (
   chat: string,
   method: string,
   params: Record<string, unknown> = {},
+  options: { readonly raw?: boolean } = {},
 ): Promise<CallReply> =>
   new Promise((resolve, reject) => {
     const socket = NodeNet.connect(socketPath);
     const decoder = new FrameDecoder();
     let reply: CallReply | null = null;
-    // The backend sends anySite on a turn that does not ask about sites; a test passes origins or anySite to change it.
-    const sent = "origins" in params || "anySite" in params ? params : { ...params, anySite: true };
+    // The backend sends anySite on a turn that does not ask about sites; a test passes origins or anySite to
+    // change it, or `raw` to send the params as they are, as a call that the backend checked before a takeover.
+    const sent = options.raw || "origins" in params || "anySite" in params ? params : { ...params, anySite: true };
     socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params: sent })));
     socket.on("data", (chunk: Buffer) => {
       for (const message of decoder.push(chunk))

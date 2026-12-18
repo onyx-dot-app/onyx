@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, JsonValue
 BROWSER_SERVICE_PORT = 3011
 # The browser service protocol that this client speaks; BrowserStart
 # reports the one the daemon relays (0: none).
-BROWSER_SERVICE_PROTOCOL = 2
+BROWSER_SERVICE_PROTOCOL = 3
 MAX_FRAME_BYTES = 16 << 20
 # One upload's files in all: Playwright gives them to Chrome in one
 # message. The guest daemon (browser.UploadMaxBytes) and the service

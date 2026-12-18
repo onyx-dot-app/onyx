@@ -44,7 +44,7 @@ const RelayPort = 3011
 // HealthResponse.browser_service_protocol. The API server refuses a VM with
 // another protocol until it restarts, so a change needs the VMs of the older
 // image stopped or drained (guest daemon README, Browser).
-const ServiceProtocol = 2
+const ServiceProtocol = 3
 
 const socketName = "service.sock"
 

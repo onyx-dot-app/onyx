@@ -301,6 +301,8 @@ class _FakeService:
     def __init__(self, url: str) -> None:
         self.signed_in = False
         self.url = url
+        # The page that back goes to.
+        self.back_url = url
         self.calls: list[tuple[str, dict[str, JsonValue]]] = []
 
     def __call__(
@@ -314,7 +316,7 @@ class _FakeService:
     ) -> dict[str, JsonValue]:
         self.calls.append((method, params))
         if method == "site":
-            url = params.get("url", self.url)
+            url = params.get("url", self.back_url if "history" in params else self.url)
             return {"signedIn": self.signed_in, "origin": _origin(str(url))}
         if method == "open":
             self.url = str(params["url"])
@@ -423,9 +425,21 @@ def test_a_failed_site_check_gives_the_call_the_sandbox_error(
     """An older image cannot answer the check: the call refuses with the
     sandbox's message, which says that a restart updates it."""
     turn, sandbox = _turn({})
-    sandbox.browser_call.side_effect = HarnessSandboxError(
-        "This sandbox runs an older image"
-    )
+    methods: list[str] = []
+
+    def older_service(
+        ref: HarnessSandboxRef,  # noqa: ARG001
+        method: str,
+        params: dict[str, JsonValue],  # noqa: ARG001
+        *,
+        timeout_seconds: float,  # noqa: ARG001
+    ) -> dict[str, JsonValue]:
+        methods.append(method)
+        if method == "site":
+            raise HarnessSandboxError("This sandbox runs an older image")
+        return {"tab": {"id": "t1"}}
+
+    sandbox.browser_call.side_effect = older_service
     turn.tenant_id = "public"
     turn.chat_session_id = uuid4()
     cache = _FakeCache()
@@ -436,3 +450,33 @@ def test_a_failed_site_check_gives_the_call_the_sandbox_error(
     assert snapshot.approval_details({}) is None
     with pytest.raises(ToolCallException, match="older image"):
         snapshot._run(_invocation({}), MagicMock())
+    # The service would take the snapshot, but the call never sends it.
+    assert methods == ["site"]
+
+
+def test_the_site_check_names_the_page_that_the_call_uses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    service = _FakeService("https://mail.example/inbox")
+    service.signed_in = True
+    service.back_url = "https://bank.example/home"
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = service
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: _FakeCache())
+    browser = SandboxBrowser(turn, asks_sites=True)
+
+    # A blank new tab uses no site, so it asks about none.
+    assert BrowserOpenTool(browser).approval_details({"new_tab": True}) is None
+    # Reusing the current tab still asks about its site.
+    reuse = BrowserOpenTool(browser).approval_details({})
+    assert reuse is not None
+    assert reuse.builtin_action == "onyx:browser.site:https://mail.example"
+
+    # Back asks about the page that it goes to, before the tab moves.
+    back = BrowserNavigateTool(browser).approval_details({"history": "back"})
+    assert back is not None
+    assert back.builtin_action == "onyx:browser.site:https://bank.example"
+    assert service.calls[-1] == ("site", {"history": "back"})

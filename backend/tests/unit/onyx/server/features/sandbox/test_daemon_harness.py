@@ -283,6 +283,31 @@ def test_a_resumed_view_finds_a_browser_only_where_it_started_for_the_chat(
     assert not backend.browser_running(ref)
 
 
+@pytest.mark.parametrize(
+    ("protocol", "message"),
+    [
+        # Protocol 2 has no `site` method, which the site approval needs.
+        (2, daemon_harness._OLDER_BROWSER_IMAGE),
+        # A backend rolled back behind its runtime.
+        (
+            daemon_harness.BROWSER_SERVICE_PROTOCOL + 1,
+            daemon_harness._NEWER_BROWSER_IMAGE,
+        ),
+    ],
+)
+def test_a_browser_on_another_protocol_does_not_start(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+    protocol: int,
+    message: str,
+) -> None:
+    backend = _Backend(None)
+    backend.daemon.browser_start.return_value = protocol
+    with pytest.raises(HarnessSandboxError) as raised:
+        backend._browser_instance(ref)
+    assert str(raised.value) == message
+
+
 def test_an_exec_session_ends_with_its_instance(
     cache: FakeCache, ref: HarnessSandboxRef
 ) -> None:

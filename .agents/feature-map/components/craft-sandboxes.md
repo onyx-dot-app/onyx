@@ -100,9 +100,17 @@ This component owns:
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`; a
   call with `origins` acts only on a tab whose main frame is on one of
-  those sites, see code-execution.md; a takeover (Take control or New tab)
-  writes `<profile>/onyx-signed-in` before the user gets control and fails
-  if the write fails; "clear browser data" deletes it with the profile), and
+  those sites, see code-execution.md. This is a site approval, not a network
+  allowlist: `open` and `navigate` check the URL or history destination
+  before the tab moves, but a redirect reaches its site and then the call
+  is refused, and a refused `open` on the current tab leaves the tab on that
+  page. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
+  before the user gets control and fails if the write fails; "clear browser
+  data" deletes it with the profile. Before Chrome starts, the service
+  stamps the profile with `onyx-profile-version`; a profile with data but no
+  stamp was saved before the marker existed, so it gets the marker. A
+  runtime without the `site` check reports an older `service_protocol`, and
+  `BrowserStart` refuses it), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,

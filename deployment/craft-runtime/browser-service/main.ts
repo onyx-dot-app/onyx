@@ -4,6 +4,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { chromium } from "playwright-core";
 import { launchContext } from "./src/launch.ts";
+import { prepareProfile, SIGN_IN_MARKER } from "./src/profile.ts";
 import { BrowserService } from "./src/service.ts";
 import type { Log } from "./src/service.ts";
 
@@ -39,6 +40,7 @@ const main = async () => {
     log("uncaught_exception", { error: String(error), stack: error.stack?.split("\n").slice(0, 5).join(" | ") }),
   );
 
+  await prepareProfile(profile);
   const context = await launchContext({ binary, profile, args });
   let stopping = false;
   context.on("close", () => {
@@ -56,7 +58,7 @@ const main = async () => {
     if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
   }
   const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
-  const signInMarker = NodePath.join(profile, "onyx-signed-in");
+  const signInMarker = NodePath.join(profile, SIGN_IN_MARKER);
   const service = new BrowserService({ context, sessionsRoot, uploadsRoot, downloadDir, log, signInMarker });
   await service.start();
 

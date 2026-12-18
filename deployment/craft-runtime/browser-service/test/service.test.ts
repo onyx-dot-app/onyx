@@ -1,4 +1,5 @@
 import * as assert from "node:assert/strict";
+import * as NodeChild from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -7,6 +8,7 @@ import { after, before, describe, test } from "node:test";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
 import { normalizeUrl } from "../src/paths.ts";
+import { prepareProfile, PROFILE_STAMP, SIGN_IN_MARKER } from "../src/profile.ts";
 import {
   call,
   launchTestContext,
@@ -36,6 +38,24 @@ const stage = async (uploadsRoot: string, chat: string, files: Record<string, st
   }
   return paths;
 };
+
+/** A takeover and release in the live view, which marks the profile as signed in. */
+const takeOverOnce = async (socketPath: string, chat: string) => {
+  const viewer = await ViewerClient.connect(socketPath, chat);
+  viewer.autoAck = true;
+  try {
+    viewer.send({ type: "takeControl" });
+    await viewer.message("control", (m) => m.controller === "you");
+    viewer.send({ type: "releaseControl" });
+    await viewer.waitFor(() =>
+      viewer.messages.findLast((m) => m.type === "control")?.controller !== "you" ? true : undefined,
+    );
+  } finally {
+    viewer.close();
+  }
+};
+
+const errorCode = (reply: Awaited<ReturnType<typeof call>>) => (reply.ok ? "ok" : reply.error.code);
 
 const refFor = (text: string, label: string) => {
   const line = text.split("\n").find((each) => each.includes(label) && each.includes("[ref="));
@@ -67,6 +87,38 @@ describe("framing", () => {
       ),
       [{ a: 1 }, { b: 2 }],
     );
+  });
+});
+
+describe("prepareProfile", () => {
+  const exists = (path: string) => NodeFSP.access(path).then(() => true, () => false);
+
+  test("a profile saved before the stamp can hold sign-ins, so it gets the marker once", async () => {
+    const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-profile-"));
+    try {
+      await NodeFSP.mkdir(NodePath.join(profile, "Default"));
+      await NodeFSP.writeFile(NodePath.join(profile, "Default", "Cookies"), "x");
+      await prepareProfile(profile);
+      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), true);
+      assert.equal(await exists(NodePath.join(profile, PROFILE_STAMP)), true);
+    } finally {
+      await NodeFSP.rm(profile, { recursive: true, force: true });
+    }
+  });
+
+  test("a new profile gets the stamp and no marker, and keeps no marker after Chrome writes to it", async () => {
+    const parent = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-profile-"));
+    const profile = NodePath.join(parent, "chrome");
+    try {
+      await prepareProfile(profile);
+      assert.equal(await exists(NodePath.join(profile, PROFILE_STAMP)), true);
+      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), false);
+      await NodeFSP.writeFile(NodePath.join(profile, "Local State"), "{}");
+      await prepareProfile(profile);
+      assert.equal(await exists(NodePath.join(profile, SIGN_IN_MARKER)), false);
+    } finally {
+      await NodeFSP.rm(parent, { recursive: true, force: true });
+    }
   });
 });
 
@@ -268,24 +320,13 @@ describe("browser service", () => {
       origin: site.url,
     });
     await ok(own.socketPath, chat, "open", { url: `${site.crossUrl}/form` });
-    const viewer = await ViewerClient.connect(own.socketPath, chat);
-    viewer.autoAck = true;
-    try {
-      viewer.send({ type: "takeControl" });
-      await viewer.message("control", (m) => m.controller === "you");
-      viewer.send({ type: "releaseControl" });
-      await viewer.waitFor(() =>
-        viewer.messages.findLast((m) => m.type === "control")?.controller !== "you" ? true : undefined,
-      );
-    } finally {
-      viewer.close();
-    }
+    await takeOverOnce(own.socketPath, chat);
     await NodeFSP.access(own.signInMarker);
     assert.deepEqual(await ok(own.socketPath, chat, "site", {}), { signedIn: true, origin: site.crossUrl });
 
-    // A call checked before the takeover has no origins, so it does not run.
-    assert.equal(await refusedCode("snapshot", { anySite: false }), "site_not_allowed");
-    assert.equal(await refusedCode("status", { anySite: false }), "site_not_allowed");
+    // A call checked before the takeover has neither origins nor anySite, so it does not run.
+    assert.equal(errorCode(await call(own.socketPath, chat, "snapshot", {}, { raw: true })), "site_not_allowed");
+    assert.equal(errorCode(await call(own.socketPath, chat, "status", {}, { raw: true })), "site_not_allowed");
 
     // A tab on another site: no act, no read, and status shows its origin only.
     assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "site_not_allowed");
@@ -300,6 +341,98 @@ describe("browser service", () => {
     assert.equal(await refusedCode("act", { action: "click", selector: "#btn", origins: approved }), "ok");
     const redirect = `${site.url}/redirect?to=${encodeURIComponent(`${site.crossUrl}/second`)}`;
     assert.equal(await refusedCode("open", { url: redirect, origins: approved }), "site_not_allowed");
+  });
+
+  test("a call that waits in the tab's queue is checked again after a takeover", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      const busy = ok(own.socketPath, chat, "evaluate", {
+        expression: "new Promise((resolve) => setTimeout(() => resolve(1), 1500))",
+      });
+      // Checked before the takeover: no sign-in then, so the backend sent no origins.
+      const read = call(own.socketPath, chat, "snapshot", {}, { raw: true });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      assert.equal((await busy).value, 1);
+      assert.equal(errorCode(await read), "site_not_allowed");
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("back and forward check the history destination before the tab moves", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(own.socketPath, chat, "navigate", { url: `${site.crossUrl}/second` });
+    await takeOverOnce(own.socketPath, chat);
+    assert.deepEqual(await ok(own.socketPath, chat, "site", { history: "back" }), {
+      signedIn: true,
+      origin: site.url,
+    });
+    const onlyCross = [site.crossUrl];
+    assert.equal(
+      errorCode(await call(own.socketPath, chat, "navigate", { history: "back", origins: onlyCross })),
+      "site_not_allowed",
+    );
+    const status = await ok(own.socketPath, chat, "status", { origins: onlyCross });
+    assert.equal((status.tabs as Array<TabJson>)[0]?.url, `${site.crossUrl}/second`);
+    // A granted destination still works.
+    const back = await ok(own.socketPath, chat, "navigate", { history: "back", origins: [site.url] });
+    assert.equal((back.tab as TabJson).url, `${site.url}/form`);
+  });
+
+  test("a viewer that selects another tab while the marker is written does not get the tab it left", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const first = await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    const tabA = (first.tab as TabJson).id;
+    const second = await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, newTab: true });
+    const tabB = (second.tab as TabJson).id;
+    // A FIFO holds the marker write until the test reads it.
+    NodeChild.execFileSync("mkfifo", [own.signInMarker]);
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      viewer.send({ type: "selectTab", tab: tabA });
+      await viewer.message("tabs", (m) => m.selected === tabA);
+      viewer.messages.length = 0;
+      viewer.send({ type: "takeControl" });
+      viewer.send({ type: "selectTab", tab: tabB });
+      await viewer.message("tabs", (m) => m.selected === tabB);
+      await NodeFSP.readFile(own.signInMarker);
+      await waitUntil(async () => (await ok(own.socketPath, chat, "site", {})).signedIn === true);
+      const act = await call(own.socketPath, chat, "act", { tab: tabA, action: "click", selector: "#btn" });
+      assert.equal(errorCode(act), "ok");
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("a new tab from the live view that cannot write the marker leaves no tab", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    await NodeFSP.mkdir(own.signInMarker);
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      viewer.send({ type: "newTab" });
+      await viewer.message("error");
+      const status = await ok(own.socketPath, chat, "status");
+      assert.deepEqual(status.tabs, []);
+    } finally {
+      viewer.close();
+    }
   });
 
   test("a new tab from the live view also marks the profile as signed in", async () => {
