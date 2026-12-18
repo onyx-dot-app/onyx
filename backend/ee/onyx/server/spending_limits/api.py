@@ -33,6 +33,7 @@ from ee.onyx.server.spending_limits.models import (
     GroupSpendingLimitsResponse,
     SpendingLimitCard,
     SpendingLimitCardUpdate,
+    SpendingLimitExpectation,
     SpendingLimitRequest,
     SpendingLimitsResponse,
     SpendingLimitUpdate,
@@ -351,16 +352,21 @@ def delete_spending_limit(
 @router.post("/limits/{limit_id}/reset-usage")
 def reset_spending_limit_usage(
     limit_id: int,
+    expectation: SpendingLimitExpectation | None = None,
     user: User = Depends(
         require_permission(Permission.MANAGE_USER_GROUPS, allow_scope=True)
     ),
     db_session: Session = Depends(get_session),
 ) -> SpendingLimitCard:
     """Count one limit's usage from now until its next reset. Usage rows stay,
-    so history and exports are unchanged."""
+    so history and exports are unchanged. The optional body names the period
+    and models the caller saw; another change since is a conflict."""
     _authorized_limit(user, db_session, limit_id)
     limit = reset_token_rate_limit_usage(
-        db_session, limit_id, datetime.now(timezone.utc)
+        db_session,
+        limit_id,
+        datetime.now(timezone.utc),
+        expectation.expected if expectation else None,
     )
     return _card(db_session, limit.scope, limit.user_group_id)
 

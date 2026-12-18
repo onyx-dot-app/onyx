@@ -11173,7 +11173,8 @@ export interface paths {
         /**
          * Reset Spending Limit Usage
          * @description Count one limit's usage from now until its next reset. Usage rows stay,
-         *     so history and exports are unchanged.
+         *     so history and exports are unchanged. The optional body names the period
+         *     and models the caller saw; another change since is a conflict.
          */
         post: operations["reset_spending_limit_usage"];
         delete?: never;
@@ -25611,10 +25612,23 @@ export interface components {
             enabled: boolean;
         };
         /**
+         * SpendingLimitExpectation
+         * @description The limit's period and models as the caller last saw them. When set,
+         *     a change or reset is refused if another change gave the limit another
+         *     period or other models since, so it cannot act on a different budget.
+         */
+        SpendingLimitExpectation: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
+        };
+        /**
          * SpendingLimitRequest
          * @description One limit on a card. A BLOCK row or an absolute ALERT_ONLY row sets a
          *     token budget (thousands), a cost budget, or both; a percentage ALERT_ONLY
-         *     row sets only `threshold_percent`. No model ids: all models.
+         *     row sets only `threshold_percent`. No model ids: all models. An unknown
+         *     field is refused: the retired `model_configuration_id` must not read as
+         *     an all-models request.
          */
         SpendingLimitRequest: {
             period: components["schemas"]["TokenRateLimitPeriod"];
@@ -25631,13 +25645,12 @@ export interface components {
         };
         /**
          * SpendingLimitUpdate
-         * @description A change to one limit. `expected_period` and
-         *     `expected_model_configuration_ids`: the limit's period and models as the
-         *     caller last saw them. When set, the change is refused if another change
-         *     gave the limit another period or other models since, so a stale edit
-         *     cannot overwrite a different budget.
+         * @description A change to one limit, with the state it was based on.
          */
         SpendingLimitUpdate: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
             period: components["schemas"]["TokenRateLimitPeriod"];
             /** Model Configuration Ids */
             model_configuration_ids?: number[];
@@ -25649,9 +25662,6 @@ export interface components {
             action: components["schemas"]["TokenRateLimitAction"];
             /** Threshold Percent */
             threshold_percent?: number | null;
-            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
-            /** Expected Model Configuration Ids */
-            expected_model_configuration_ids?: number[] | null;
         };
         /** SpendingLimitView */
         SpendingLimitView: {
@@ -29619,6 +29629,7 @@ export type SourceSummary = components['schemas']['SourceSummary'];
 export type SourceTag = components['schemas']['SourceTag'];
 export type SpendingLimitCard = components['schemas']['SpendingLimitCard'];
 export type SpendingLimitCardUpdate = components['schemas']['SpendingLimitCardUpdate'];
+export type SpendingLimitExpectation = components['schemas']['SpendingLimitExpectation'];
 export type SpendingLimitRequest = components['schemas']['SpendingLimitRequest'];
 export type SpendingLimitUpdate = components['schemas']['SpendingLimitUpdate'];
 export type SpendingLimitView = components['schemas']['SpendingLimitView'];
@@ -50653,7 +50664,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitExpectation"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

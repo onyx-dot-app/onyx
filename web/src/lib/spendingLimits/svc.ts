@@ -4,15 +4,22 @@ import type {
   CardPath,
   SpendingLimitCard,
   SpendingLimitCardUpdate,
+  SpendingLimit,
+  SpendingLimitExpectation,
   SpendingLimitRequest,
   SpendingLimitUpdate,
 } from "@/lib/spendingLimits/types";
+import { spendingLimitModelIds } from "@/lib/spendingLimits/types";
 
 /** Sends one write and returns the card it changed. */
 async function send(
   route: string,
   method: "POST" | "PATCH" | "DELETE",
-  body?: SpendingLimitRequest | SpendingLimitUpdate | SpendingLimitCardUpdate
+  body?:
+    | SpendingLimitRequest
+    | SpendingLimitUpdate
+    | SpendingLimitExpectation
+    | SpendingLimitCardUpdate
 ): Promise<SpendingLimitCard> {
   const response = await fetch(`${SWR_KEYS.spendingLimits}/${route}`, {
     method,
@@ -44,6 +51,10 @@ export const deleteSpendingLimit = (limitId: number) =>
 export const setSpendingLimitCardEnabled = (path: CardPath, enabled: boolean) =>
   send(path, "PATCH", { enabled });
 
-/** Counts one limit's usage from now until its next reset. */
-export const resetSpendingLimitUsage = (limitId: number) =>
-  send(`limits/${limitId}/reset-usage`, "POST");
+/** Counts one limit's usage from now until its next reset. The server refuses
+ *  the reset if another change moved the limit to another period or models. */
+export const resetSpendingLimitUsage = (limit: SpendingLimit) =>
+  send(`limits/${limit.id}/reset-usage`, "POST", {
+    expected_period: limit.period,
+    expected_model_configuration_ids: [...spendingLimitModelIds(limit)],
+  });

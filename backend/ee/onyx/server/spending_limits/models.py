@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Self
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from onyx.configs.constants import (
     TokenRateLimitAction,
@@ -25,7 +25,11 @@ MAX_MODELS_PER_LIMIT = 500
 class SpendingLimitRequest(BaseModel):
     """One limit on a card. A BLOCK row or an absolute ALERT_ONLY row sets a
     token budget (thousands), a cost budget, or both; a percentage ALERT_ONLY
-    row sets only `threshold_percent`. No model ids: all models."""
+    row sets only `threshold_percent`. No model ids: all models. An unknown
+    field is refused: the retired `model_configuration_id` must not read as
+    an all-models request."""
+
+    model_config = ConfigDict(extra="forbid")
 
     period: TokenRateLimitPeriod
     model_configuration_ids: list[int] = Field(
@@ -62,12 +66,10 @@ class SpendingLimitRequest(BaseModel):
         return self
 
 
-class SpendingLimitUpdate(SpendingLimitRequest):
-    """A change to one limit. `expected_period` and
-    `expected_model_configuration_ids`: the limit's period and models as the
-    caller last saw them. When set, the change is refused if another change
-    gave the limit another period or other models since, so a stale edit
-    cannot overwrite a different budget."""
+class SpendingLimitExpectation(BaseModel):
+    """The limit's period and models as the caller last saw them. When set,
+    a change or reset is refused if another change gave the limit another
+    period or other models since, so it cannot act on a different budget."""
 
     expected_period: TokenRateLimitPeriod | None = None
     expected_model_configuration_ids: list[int] | None = None
@@ -90,6 +92,10 @@ class SpendingLimitUpdate(SpendingLimitRequest):
         return self.expected_period, tuple(
             sorted(self.expected_model_configuration_ids)
         )
+
+
+class SpendingLimitUpdate(SpendingLimitRequest, SpendingLimitExpectation):
+    """A change to one limit, with the state it was based on."""
 
 
 class SpendingLimitCardUpdate(BaseModel):

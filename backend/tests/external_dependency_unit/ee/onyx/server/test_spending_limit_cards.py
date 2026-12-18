@@ -16,6 +16,7 @@ from ee.onyx.db.token_limit import (
     delete_token_rate_limit,
     fetch_card_token_rate_limits,
     fetch_unpriced_model_ids,
+    reset_token_rate_limit_usage,
     set_card_enabled,
     update_token_rate_limit,
 )
@@ -412,6 +413,95 @@ def test_a_token_change_keeps_a_cost_budget_on_a_model_that_lost_its_price(
         )
     )
     assert code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_a_stale_reset_of_a_changed_limit_is_a_conflict(
+    db_session: Session, group_id: int
+) -> None:
+    limit = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, cost=100)
+    )
+    update_token_rate_limit(db_session, limit.id, _request(WEEKLY, cost=100))
+    now = datetime.now(timezone.utc)
+    code = _error(
+        lambda: reset_token_rate_limit_usage(db_session, limit.id, now, (DAILY, ()))
+    )
+    assert code is OnyxErrorCode.CONFLICT
+    db_session.rollback()
+    reset_token_rate_limit_usage(db_session, limit.id, now, (WEEKLY, ()))
+
+
+def test_turning_on_a_card_needs_a_price_for_its_model_cost_budgets(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    db_session.add(
+        TokenRateLimit(
+            enabled=False,
+            scope=_MEMBER,
+            user_group_id=group_id,
+            period=DAILY,
+            cost_budget_cents=100,
+            all_models=False,
+            model_links=[
+                TokenRateLimit__ModelConfiguration(
+                    model_configuration_id=unpriced_models[0]
+                )
+            ],
+        )
+    )
+    db_session.commit()
+    code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
+    assert code is OnyxErrorCode.INVALID_INPUT
+
+
+def test_a_router_priced_at_zero_by_its_own_override_is_unpriced(
+    db_session: Session, unpriced_models: list[int]
+) -> None:
+    router_id = unpriced_models[0]
+    router = db_session.get(ModelConfiguration, router_id)
+    assert router is not None
+    router.is_router = True
+    db_session.commit()
+    assert router_id not in fetch_unpriced_model_ids(db_session)
+
+    db_session.add(
+        ModelCostOverride(
+            model_configuration_id=router_id,
+            input_cost_per_mtok=0.0,
+            output_cost_per_mtok=0.0,
+        )
+    )
+    db_session.commit()
+    invalidate_override_cache()
+    assert router_id in fetch_unpriced_model_ids(db_session)
+
+
+def test_turning_a_card_off_drops_the_disabled_rows_it_hid(
+    db_session: Session, group_id: int
+) -> None:
+    """Turning the card on again enables only the rows the admin saw."""
+    for period, enabled in ((DAILY, False), (MONTHLY, True)):
+        db_session.add(
+            TokenRateLimit(
+                enabled=enabled,
+                cost_budget_cents=100,
+                period=period,
+                scope=_MEMBER,
+                user_group_id=group_id,
+            )
+        )
+    db_session.commit()
+    set_card_enabled(db_session, _MEMBER, group_id, False)
+    set_card_enabled(db_session, _MEMBER, group_id, True)
+    rows = fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
+    assert [(row.period, row.enabled) for row in rows] == [(MONTHLY, True)]
+
+
+def test_the_retired_single_model_field_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        SpendingLimitRequest.model_validate(
+            {"period": "DAILY", "model_configuration_id": 1, "cost_budget_cents": 1}
+        )
 
 
 def test_card_with_any_enabled_row_lists_only_enabled_rows(

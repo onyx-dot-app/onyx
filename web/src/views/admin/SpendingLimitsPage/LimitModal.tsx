@@ -28,6 +28,7 @@ import {
   PERIODS,
   type CardPath,
   type GroupSpendingLimitCards,
+  type SpendingLimit,
   type SpendingLimitCard,
   spendingLimitModelIds,
 } from "@/lib/spendingLimits/types";
@@ -191,9 +192,9 @@ export default function LimitModal({
     );
   const remove = (id: number) =>
     run(() => deleteSpendingLimit(id), t("modal.deleted"), "card.saveFailed");
-  const resetUsage = (id: number) =>
+  const resetUsage = (limit: SpendingLimit) =>
     run(
-      () => resetSpendingLimitUsage(id),
+      () => resetSpendingLimitUsage(limit),
       t("row.resetUsage.done"),
       "row.resetUsage.failed"
     );
@@ -454,7 +455,7 @@ export default function LimitModal({
                     prominence="secondary"
                     size="md"
                     disabled={busy}
-                    onClick={() => current && void resetUsage(current.id)}
+                    onClick={() => current && void resetUsage(current)}
                   >
                     {t("row.resetUsage.label")}
                   </Button>

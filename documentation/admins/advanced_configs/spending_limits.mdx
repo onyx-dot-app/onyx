@@ -145,7 +145,7 @@ The `/admin/spending-limits` API manages the same cards. It replaces the `/admin
 
 Each write returns the card that holds the limit, except `DELETE /admin/spending-limits/groups/{group_id}`, which returns no card. A group manager can call the routes for their group's shared budget and its limits. All other writes need an admin.
 
-`PATCH /admin/spending-limits/limits/{limit_id}` can also take `expected_period` and `expected_model_configuration_ids`, the period and models you last read. If another change moved the limit to a different period or different models since, Onyx refuses the change with status 409. Read the limit again and retry.
+`PATCH /admin/spending-limits/limits/{limit_id}` and `POST /admin/spending-limits/limits/{limit_id}/reset-usage` can also take `expected_period` and `expected_model_configuration_ids`, the period and models you last read. If another change moved the limit to a different period or different models since, Onyx refuses the change with status 409. Read the limit again and retry.
 
 <Warning>
   Onyx removed the `PUT` routes that replaced every limit on a card, and the `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` route. Update scripts and Terraform to add, change, and remove one limit at a time, and to reset usage through `POST /admin/spending-limits/limits/{limit_id}/reset-usage`.

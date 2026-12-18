@@ -21,6 +21,7 @@ export type {
   GroupSpendingLimitsResponse,
   SpendingLimitCard,
   SpendingLimitCardUpdate,
+  SpendingLimitExpectation,
   SpendingLimitRequest,
   SpendingLimitsResponse,
   SpendingLimitUpdate,
