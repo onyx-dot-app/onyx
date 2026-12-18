@@ -3,7 +3,7 @@
 import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
-import { Button, Text } from "@opal/components";
+import { Button, Tabs, Text } from "@opal/components";
 import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { useUrlPathname, useSearchParams } from "@opal/navigation";
@@ -129,68 +129,81 @@ export function DevMode({ children }: { children: ReactNode }) {
             <Section
               height="fit"
               alignItems="stretch"
-              width={23}
-              padding={3}
+              width={24}
+              padding={4}
               justifyContent="start"
-              gap={3}
-              className="max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-16 border border-border-01 bg-background-tint-00 shadow-lg"
+              gap={4}
+              className="max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-16 border border-border-02 bg-linear-to-b from-theme-blue-01 to-background-tint-00 to-30% shadow-xl"
             >
               <Section
                 height="fit"
                 flexDirection="row"
-                wrap
-                justifyContent="between"
-                gap={2}
+                gap={3}
+                justifyContent="start"
               >
-                <Section flexDirection="row" width="fit" height="fit" gap={2}>
-                  <SvgDevKit className="size-5 stroke-theme-primary-05" />
-                  <Text font="main-content-emphasis">{t("title")}</Text>
-                </Section>
-                <Text
-                  font="secondary-body"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
+                <Section
+                  width="fit"
+                  height="fit"
+                  padding={2}
+                  shrink={false}
+                  className="rounded-12 bg-theme-blue-01 border border-border-01"
                 >
-                  {path}
-                </Text>
+                  <SvgDevKit className="size-5 stroke-theme-blue-05" />
+                </Section>
+                <Section
+                  height="fit"
+                  alignItems="start"
+                  gap={0}
+                  className="min-w-0 flex-1"
+                >
+                  <Text as="h2" font="heading-section" color="text-05">
+                    {t("title")}
+                  </Text>
+                  <Text
+                    as="p"
+                    font="secondary-mono"
+                    color="text-03"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {path}
+                  </Text>
+                </Section>
                 <Button
-                  size="sm"
+                  size="md"
                   prominence="tertiary"
                   icon={SvgX}
                   aria-label={t("close")}
                   onClick={() => setOpen(false)}
                 />
               </Section>
-              <Section
-                height="fit"
-                alignItems="stretch"
-                gap={2}
-                padding={2}
-                className="rounded-12 bg-background-tint-01"
-              >
-                <Section
-                  height="fit"
-                  flexDirection="row"
-                  wrap
-                  justifyContent="between"
-                  gap={1}
+              <Section height="fit" alignItems="stretch" gap={2}>
+                <Tabs
+                  variant="contained"
+                  value={view}
+                  onValueChange={(value) => {
+                    const option = views.find((item) => item === value);
+                    if (option) setPreview({ id, view: option });
+                  }}
                 >
-                  {views.map((option) => (
-                    <Button
-                      key={option}
-                      size="md"
-                      prominence={option === view ? "primary" : "tertiary"}
-                      aria-pressed={option === view}
-                      onClick={() => setPreview({ id, view: option })}
-                    >
-                      {t(option)}
-                    </Button>
-                  ))}
-                </Section>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("notice", { email: actual.user?.email ?? "" })}
-                </Text>
+                  <Tabs.List>
+                    {views.map((option) => (
+                      <Tabs.Trigger key={option} value={option}>
+                        {t(option)}
+                      </Tabs.Trigger>
+                    ))}
+                  </Tabs.List>
+                </Tabs>
+                {view !== "actual" && (
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {t("notice", { email: actual.user?.email ?? "" })}
+                  </Text>
+                )}
               </Section>
               {showReplay && <div ref={setSlot} className="empty:hidden" />}
               {path === customizeTabHref("integrations") && (

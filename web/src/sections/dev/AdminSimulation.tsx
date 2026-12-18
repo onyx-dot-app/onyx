@@ -18,12 +18,16 @@ const categories = new Map<string, string>([
   [ADMIN_ROUTES.EXPORT_LOGS.path, "Audit log"],
 ]);
 
+export function adminDemoCategory(pathname: string) {
+  return categories.get(pathname.replace(/^\/ee\//, "/"));
+}
+
 export function AdminSimulation({ pathname }: { pathname: string }) {
   const t = useTranslations("devMode");
   const { workspace, transition } = useSeeds();
   const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
-  const category = categories.get(pathname.replace(/^\/ee\//, "/"));
+  const category = adminDemoCategory(pathname);
   const rows = workspace?.records.filter(
     (row) => row.scope === "admin" && row.category === category
   );

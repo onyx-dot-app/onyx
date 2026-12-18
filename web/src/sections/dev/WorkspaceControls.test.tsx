@@ -4,7 +4,7 @@ import { SeedContext } from "@/lib/dev/hooks";
 import { automations } from "@/lib/dev/catalogExamples";
 import { recordedRuns, recordedTask } from "@/lib/dev/runs";
 import { useScheduledTaskActions } from "@/sections/scheduledTasks/ScheduledTaskMenu";
-import { destinationAfterChange } from "./WorkspaceControls";
+import WorkspaceControls, { destinationAfterChange } from "./WorkspaceControls";
 
 const empty: WorkspaceSeedState = {
   profiles: {},
@@ -103,4 +103,42 @@ it("links only successful demo runs to saved reports and bounds large histories"
   expect(recordedRuns(task).every((row) => row.chat_session_id === null)).toBe(
     true
   );
+});
+
+jest.mock("@/hooks/useChatSessions", () => () => ({
+  refreshChatSessions: jest.fn(),
+}));
+
+it("sends actions only for the selected simulation", async () => {
+  const user = setupUser();
+  const change = jest.fn().mockResolvedValue(undefined);
+  const state: WorkspaceSeedState = {
+    ...seeded,
+    records: [
+      ...seeded.records,
+      {
+        ...seeded.records[0]!,
+        id: "dev-task-1",
+        title: "Weekly review",
+        state: "Failed",
+        actions: ["retry"],
+      },
+    ],
+  };
+  window.history.replaceState(null, "", "/app/automations");
+  try {
+    render(<WorkspaceControls state={state} saving={false} change={change} />);
+    expect(screen.queryByText("Retry")).not.toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: task.name })[0]!);
+    await user.click(
+      await screen.findByRole("option", { name: /Weekly review/ })
+    );
+    expect(screen.queryByText("Run")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(change.mock.calls).toEqual([
+      [{ id: "dev-task-1", action: "retry" }],
+    ]);
+  } finally {
+    window.history.replaceState(null, "", "/");
+  }
 });
