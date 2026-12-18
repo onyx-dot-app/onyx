@@ -452,3 +452,56 @@ def test_concurrent_save_snapshots_inside_ownership_lock(
     assert len(saved_results) == 1
     assert saved_results[0] is not None
     assert saved_results[0].content == "done"
+
+
+def test_root_intermediate_save_keeps_checkpoint_for_root_response_finalization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An intermediate `_save_output` on the root run must not delete the
+    checkpoint when `_root_response` owns finalization, even if the snapshot
+    taken inside `_ownership_lock` observes a terminal status."""
+    cache = MagicMock(spec=CacheBackend)
+    root_response = MagicMock()
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        control_cache=cache,
+        user=User(),
+        persona_id=0,
+        root_response=root_response,
+    )
+    terminal = RunState(
+        run_id="1",
+        agent_id="root",
+        status=RunStatus.COMPLETE,
+        steps=[
+            StepRecord(
+                message=AssistantMessage(id="1:0", content=[]),
+                generation_status=ExecutionStatus.COMPLETE,
+            )
+        ],
+    )
+    run = MagicMock(spec=Run)
+    run.id = "1"
+    run.snapshot.return_value = terminal
+    lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    cache.get.return_value = lease.owner.model_dump_json().encode()
+    finished: list[int] = []
+    monkeypatch.setattr(run_store, "_ownership_lock", lambda *_: nullcontext())
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "check_checkpoint_owner__no_commit", lambda *_: None)
+    monkeypatch.setattr(
+        run_store,
+        "finish_checkpoint__no_commit",
+        lambda _session, response_id: finished.append(response_id) or [],
+    )
+    monkeypatch.setattr(run_store, "save_response_record__no_commit", lambda *_: None)
+
+    store._save_output(_OwnedRun(run, lease))
+    assert finished == []

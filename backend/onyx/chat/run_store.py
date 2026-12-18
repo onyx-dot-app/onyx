@@ -1140,7 +1140,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 check_checkpoint_owner__no_commit(
                     session, response_id, owned.owner.ownership_version
                 )
-                if snapshot.status.is_terminal:
+                if snapshot.status.is_terminal and not (
+                    response_id == self.response_id and self._root_response is not None
+                ):
                     dumps = finish_checkpoint__no_commit(session, response_id)
                 if display is None:
                     save_response_record__no_commit(
