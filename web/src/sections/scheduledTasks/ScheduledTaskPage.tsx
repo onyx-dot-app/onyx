@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import { SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
@@ -44,14 +46,16 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const timeFormat = useScheduledTaskFormat();
   const tasksCrumb = useTasksCrumb();
   const {
-    data: task,
+    data: loadedTask,
     error,
     isLoading,
   } = useSWR<ScheduledTaskDetail>(
     SWR_KEYS.chatScheduledTask(taskId),
     errorHandlingFetcher,
-    { refreshInterval: TASK_REFRESH_INTERVAL_MS }
+    { refreshInterval: isFixtureId(taskId) ? 0 : TASK_REFRESH_INTERVAL_MS }
   );
+  const task =
+    useSeeds().automations?.find((row) => row.id === taskId) ?? loadedTask;
   // A task deleted elsewhere is gone even while its old data is cached.
   const notFound =
     error instanceof FetchError &&
@@ -134,15 +138,19 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
       }
       header={
         task && {
-          edit: {
-            label: headerCopy("edit", { kind: "automation" }),
-            href: editScheduledTaskHref(task.id),
-          },
-          remove: {
-            label: headerCopy("delete", { kind: "automation" }),
-            disabled: actions.busy,
-            onClick: actions.requestDelete,
-          },
+          edit: actions.demo
+            ? undefined
+            : {
+                label: headerCopy("edit", { kind: "automation" }),
+                href: editScheduledTaskHref(task.id),
+              },
+          remove: actions.demo
+            ? undefined
+            : {
+                label: headerCopy("delete", { kind: "automation" }),
+                disabled: actions.busy,
+                onClick: actions.requestDelete,
+              },
           overflow: {
             label: t("menu"),
             items:
@@ -159,14 +167,14 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                       title: tActions(
                         task.status === "ACTIVE" ? "pause" : "resume"
                       ),
-                      disabled: actions.busy,
+                      disabled: actions.busy || !actions.canToggle,
                       onSelect: actions.toggleStatus,
                     },
                   ],
           },
           secondary: {
             label: tActions("runNow"),
-            disabled: actions.busy,
+            disabled: actions.busy || !actions.canRun,
             onClick: actions.runNow,
           },
         }

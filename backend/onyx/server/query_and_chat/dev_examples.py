@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from onyx.auth.permissions import require_permission
+from onyx.auth.permissions import request_token_allows, require_permission
 from onyx.configs.constants import MessageType
 from onyx.context.search.models import SavedSearchDoc
 from onyx.db.engine.sql_engine import get_session
@@ -20,7 +20,20 @@ from onyx.db.seeding.chat_history_seeding import (
     dev_chat_status,
     examples_by_id,
 )
-from onyx.db.seeding.models import SeedState, Turn
+from onyx.db.seeding.models import (
+    DemoCommand,
+    SeedState,
+    Turn,
+    WorkspaceSeedRequest,
+    WorkspaceSeedState,
+)
+from onyx.db.seeding.workspace import (
+    change_workspace,
+    require_demo_user,
+    workspace_status,
+)
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import ChatMessageDetail
 from onyx.server.query_and_chat.placement import Placement
 from onyx.server.query_and_chat.session_loading import (
@@ -43,11 +56,45 @@ if LOCAL_SEEDING:
     router.include_router(integrations_router)
 
 
+@router.get("/workspace")
+def get_workspace(
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> WorkspaceSeedState:
+    return workspace_status(db_session, user)
+
+
+@router.post("/workspace")
+def update_workspace(
+    request: WorkspaceSeedRequest | DemoCommand,
+    user: User = Depends(require_permission(Permission.WRITE_CHAT)),
+    db_session: Session = Depends(get_session),
+) -> WorkspaceSeedState:
+    if (
+        isinstance(request, WorkspaceSeedRequest)
+        and "revision" not in request.model_fields_set
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Include the workspace revision from the panel.",
+        )
+    try:
+        return change_workspace(
+            db_session,
+            user,
+            request,
+            allowed={p for p in Permission if request_token_allows(p)},
+        )
+    except ValueError as exc:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(exc)) from exc
+
+
 @router.get("/chats")
 def chat_seed_status(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> SeedState:
+    require_demo_user(user)
     return dev_chat_status(db_session, user.id)
 
 
@@ -57,6 +104,7 @@ def change_chat_seed(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> SeedState:
+    require_demo_user(user)
     return dev_chat_history(db_session, user.id, action)
 
 

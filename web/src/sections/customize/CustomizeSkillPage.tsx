@@ -1,8 +1,10 @@
 "use client";
 
-import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
+import { hasExampleContent } from "@/lib/dev/catalogSimulation";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import useSWR, { useSWRConfig } from "swr";
 import { Button, MessageCard } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -129,16 +131,18 @@ export default function CustomizeSkillPage({
       listed?.user_permission === "EDITOR");
   const locked = listed?.content_locked === true;
   const canChangeContent = canEdit && !locked;
+  const example =
+    canEdit && isFixtureId(skillId) && hasExampleContent(listed)
+      ? listed
+      : undefined;
   const detail = useSWR<SkillEditableDetail>(
-    canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
-    errorHandlingFetcher
+    canEdit && !example ? SWR_KEYS.editablePlugin(skillId) : null,
+    errorHandlingFetcher,
+    { fallbackData: example }
   );
   // A viewer gets the version they run and the earlier ones, read-only.
   const versioned = canEdit || (listed?.source === "custom" && !isPlugin);
-  const versions = useSWR<SkillVersionResponse[]>(
-    versioned ? SWR_KEYS.pluginVersions(skillId) : null,
-    errorHandlingFetcher
-  );
+  const versions = useSkillVersions(versioned ? skillId : null);
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
   const pluginSkillPath = searchParams.get("skill");
   useEffect(() => {

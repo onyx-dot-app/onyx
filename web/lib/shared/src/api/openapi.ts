@@ -28371,6 +28371,39 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoCommand */
+        DemoCommand: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "run" | "pause" | "resume" | "sync" | "install" | "remove";
+        };
+        /** DemoRecord */
+        DemoRecord: {
+            /** Id */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin";
+            /** Category */
+            category: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** State */
+            state: string;
+        };
         /** LocalEndpoint */
         LocalEndpoint: {
             /** Name */
@@ -28401,6 +28434,28 @@ export interface components {
              */
             providers: components["schemas"]["LocalEndpoint"][];
         };
+        /** MockRun */
+        MockRun: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Chat Session Id
+             * Format: uuid
+             */
+            chat_session_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
         /** SeedState */
         SeedState: {
             /** Ids */
@@ -28409,6 +28464,62 @@ export interface components {
             total: number;
             /** Kept */
             kept: number;
+        };
+        /** WorkspaceSeedRequest */
+        WorkspaceSeedRequest: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Scope */
+            scope: ("chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin") | "all";
+            /**
+             * Preset
+             * @enum {string}
+             */
+            preset: "populated" | "large" | "degraded" | "restricted" | "empty";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "seed" | "clear" | "reset";
+            /**
+             * Include Modified
+             * @default false
+             */
+            include_modified: boolean;
+        };
+        /** WorkspaceSeedState */
+        WorkspaceSeedState: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Profiles */
+            profiles: {
+                [key: string]: "populated" | "large" | "degraded" | "restricted" | "empty";
+            };
+            /** Ids */
+            ids: {
+                [key: string]: string[];
+            };
+            /** Run Chats */
+            run_chats: {
+                [key: string]: string;
+            };
+            /** Records */
+            records: components["schemas"]["DemoRecord"][];
+            /** Mock Chats */
+            mock_chats: string[];
+            /** Runs */
+            runs: components["schemas"]["MockRun"][];
+            gallery: components["schemas"]["SeedState"];
+            /** Retained */
+            retained?: {
+                [key: string]: string[];
+            };
         };
     };
     responses: never;
@@ -29508,9 +29619,14 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoCommand = components['schemas']['DemoCommand'];
+export type DemoRecord = components['schemas']['DemoRecord'];
 export type LocalEndpoint = components['schemas']['LocalEndpoint'];
 export type LocalServices = components['schemas']['LocalServices'];
+export type MockRun = components['schemas']['MockRun'];
 export type SeedState = components['schemas']['SeedState'];
+export type WorkspaceSeedRequest = components['schemas']['WorkspaceSeedRequest'];
+export type WorkspaceSeedState = components['schemas']['WorkspaceSeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
     change_my_password: {

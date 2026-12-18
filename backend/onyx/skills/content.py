@@ -14,7 +14,7 @@ from onyx.db.plugin import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import FileStore, get_default_file_store
+from onyx.file_store.file_store import FileStore
 from onyx.prompts.skill_prompts import SKILL_FILES_LINE
 from onyx.server.features.sandbox.models import chat_skill_folder
 from onyx.skills.built_in import (
@@ -83,9 +83,8 @@ def read_skill_bundle_blob(
             OnyxErrorCode.INTERNAL_ERROR,
             f"Custom skill '{skill_name}' has no bundle.",
         )
-    store = file_store or get_default_file_store()
     try:
-        bundle_bytes = read_stored_bundle_bytes(bundle_file_id, store)
+        bundle_bytes = read_stored_bundle_bytes(bundle_file_id, file_store)
     except OnyxError:
         raise
     except Exception as exc:

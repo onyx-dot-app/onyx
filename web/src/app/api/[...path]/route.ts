@@ -1,4 +1,4 @@
-import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { isFixtureRoute } from "@/lib/dev/fixtureIds";
 import {
   INTERNAL_URL,
   SERVER_SIDE_ONLY__AUTH_COOKIE_NAME,
@@ -82,7 +82,7 @@ async function handleRequest(request: NextRequest, path: string[]) {
     );
   }
 
-  if (process.env.NODE_ENV === "development" && path.some(isFixtureId)) {
+  if (process.env.NODE_ENV === "development" && isFixtureRoute(path)) {
     if (path.join("/") === "chat/file/dev-file-4" && request.method === "GET")
       return NextResponse.redirect(new URL("/logo-dark.png", request.url));
     const { fixtureResponse } = await import("@/lib/dev/fixtureRoutes");

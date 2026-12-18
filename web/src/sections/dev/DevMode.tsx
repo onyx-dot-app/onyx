@@ -1,16 +1,34 @@
 "use client";
 
+import { isMockChatId } from "@/lib/dev/fixtureIds";
 import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { Section } from "@opal/layouts";
-import { Button, Text } from "@opal/components";
-import { SvgTerminal, SvgDevKit, SvgX } from "@opal/icons";
+import { ContentAction, Section, toast } from "@opal/layouts";
+import {
+  Button,
+  Dropdown,
+  Keycap,
+  LineItemButton,
+  Popover,
+  Text,
+} from "@opal/components";
+import {
+  SvgTerminal,
+  SvgMessageCircle,
+  SvgChevronDown,
+  SvgUser,
+  SvgX,
+} from "@opal/icons";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import { SeedContext, useExamples } from "@/lib/dev/hooks";
+import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { LocalIntegrations } from "./LocalIntegrations";
+import useChatSessions from "@/hooks/useChatSessions";
+import { useWorkspace } from "@/lib/dev/workspace";
+import WorkspaceControls from "./WorkspaceControls";
 import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
@@ -86,7 +104,29 @@ export function DevMode({ children }: { children: ReactNode }) {
   const id = actual.user?.id;
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
-  const examples = useExamples(id);
+  const workspace = useWorkspace(id);
+  const { refreshChatSessions } = useChatSessions();
+  const navigation = useNavigation();
+  const chatId = params.get(SEARCH_PARAM_NAMES.CHAT_ID);
+  const mock = showReplay && isMockChatId(chatId);
+  async function newMockChat() {
+    try {
+      await workspace.change({ id: "chat", action: "create" }, (next) => {
+        const created = next.mock_chats[0];
+        if (created)
+          navigation.go(`/app?${SEARCH_PARAM_NAMES.CHAT_ID}=${created}`);
+      });
+      await refreshChatSessions();
+    } catch {
+      toast.error(t("seedFailed"));
+    }
+  }
+  const examples = useExamples(
+    id,
+    hasPermission(context.permissions, Permission.MANAGE_PLUGINS),
+    workspace.data,
+    workspace.data ? workspace.change : undefined
+  );
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
       if (
@@ -109,80 +149,113 @@ export function DevMode({ children }: { children: ReactNode }) {
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
       </SeedContext.Provider>
       {id && (
-        <Section
-          height="fit"
-          width="fit"
-          alignItems="end"
-          gap={2}
-          className="fixed bottom-4 end-4 z-50"
-        >
-          {open && (
+        <Popover open={open} onOpenChange={setOpen}>
+          <Section
+            width="fit"
+            height="fit"
+            className="fixed bottom-4 end-4 z-50"
+          >
+            <Popover.Trigger asChild>
+              <Button
+                icon={SvgTerminal}
+                variant={!mock && view === "actual" ? "default" : "action"}
+                size="lg"
+                tooltip={t("title") + " · Alt ⇧ D"}
+                aria-label={t("title")}
+              >
+                {mock ? t("mock") : view === "actual" ? undefined : t(view)}
+              </Button>
+            </Popover.Trigger>
+          </Section>
+          <Popover.Content
+            side="top"
+            align="end"
+            sideOffset={8}
+            width={80}
+            padding={1}
+            aria-label={t("title")}
+            onInteractOutside={(event) => event.preventDefault()}
+          >
             <Section
               height="fit"
               alignItems="stretch"
-              width={23}
-              padding={3}
               justifyContent="start"
-              gap={3}
-              className="max-h-[calc(100dvh-6rem)] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-16 border border-border-01 bg-background-tint-00 shadow-lg"
+              gap={0}
+              className="min-h-0 overflow-y-auto overscroll-contain"
             >
-              <Section
-                height="fit"
-                flexDirection="row"
-                wrap
-                justifyContent="between"
-                gap={2}
-              >
-                <Section flexDirection="row" width="fit" height="fit" gap={2}>
-                  <SvgDevKit className="size-5 stroke-theme-primary-05" />
-                  <Text font="main-content-emphasis">{t("title")}</Text>
+              <ContentAction
+                title={t("title")}
+                badge={mock ? { title: t("mock"), color: "info" } : undefined}
+                font="main-content-emphasis"
+                rightChildren={
+                  <Section height="fit" width="fit" flexDirection="row" gap={1}>
+                    {["Alt", "⇧", "D"].map((key) => (
+                      <Keycap key={key}>{key}</Keycap>
+                    ))}
+                    <Popover.Close asChild>
+                      <Button
+                        size="md"
+                        prominence="tertiary"
+                        icon={SvgX}
+                        aria-label={t("close")}
+                      />
+                    </Popover.Close>
+                  </Section>
+                }
+              />
+              <ContentAction
+                icon={SvgUser}
+                title={t("viewAs")}
+                font="main-ui-body"
+                rightChildren={
+                  <Dropdown>
+                    <Dropdown.Trigger asChild>
+                      <Button
+                        prominence="tertiary"
+                        size="md"
+                        rightIcon={SvgChevronDown}
+                      >
+                        {t(view)}
+                      </Button>
+                    </Dropdown.Trigger>
+                    <Dropdown.Data
+                      label={t("viewAs")}
+                      value={view}
+                      items={views.map((value) => ({
+                        kind: "option",
+                        value,
+                        title: t(value),
+                      }))}
+                      onSelect={({ value }) => {
+                        const option = views.find((item) => item === value);
+                        if (option) setPreview({ id, view: option });
+                      }}
+                    />
+                  </Dropdown>
+                }
+              />
+              {view !== "actual" && (
+                <Section height="fit" padding={[0, 2, 2, 2]} alignItems="start">
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {t("notice", { email: actual.user?.email ?? "" })}
+                  </Text>
                 </Section>
-                <Text
-                  font="secondary-body"
-                  color="text-03"
-                  maxLines={1}
-                  overflowTooltip
-                >
-                  {path}
-                </Text>
-                <Button
-                  size="sm"
-                  prominence="tertiary"
-                  icon={SvgX}
-                  aria-label={t("close")}
-                  onClick={() => setOpen(false)}
+              )}
+              {showReplay && workspace.data && (
+                <LineItemButton
+                  icon={SvgMessageCircle}
+                  font="main-ui-body"
+                  title={t("newMockChat")}
+                  description={t("safe")}
+                  disabled={workspace.saving}
+                  onClick={newMockChat}
                 />
-              </Section>
-              <Section
-                height="fit"
-                alignItems="stretch"
-                gap={2}
-                padding={2}
-                className="rounded-12 bg-background-tint-01"
-              >
-                <Section
-                  height="fit"
-                  flexDirection="row"
-                  wrap
-                  justifyContent="between"
-                  gap={1}
-                >
-                  {views.map((option) => (
-                    <Button
-                      key={option}
-                      size="md"
-                      prominence={option === view ? "primary" : "tertiary"}
-                      aria-pressed={option === view}
-                      onClick={() => setPreview({ id, view: option })}
-                    >
-                      {t(option)}
-                    </Button>
-                  ))}
-                </Section>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {t("notice", { email: actual.user?.email ?? "" })}
-                </Text>
-              </Section>
+              )}
               {showReplay && <div ref={setSlot} className="empty:hidden" />}
               {path === customizeTabHref("integrations") && (
                 <LocalIntegrations
@@ -193,21 +266,19 @@ export function DevMode({ children }: { children: ReactNode }) {
                   }
                 />
               )}
-              <SeedControls {...examples} />
+              {workspace.data ? (
+                <WorkspaceControls
+                  state={workspace.data}
+                  reseedMarketplaces={examples.rows.marketplaceDemo?.reseed}
+                  change={workspace.change}
+                  saving={workspace.saving}
+                />
+              ) : (
+                !workspace.isLoading && <SeedControls {...examples} />
+              )}
             </Section>
-          )}
-          <Button
-            icon={SvgTerminal}
-            variant={view === "actual" ? "default" : "action"}
-            size="lg"
-            tooltip={t("title") + " · Alt ⇧ D"}
-            aria-label={t("title")}
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {view === "actual" ? undefined : t(view)}
-          </Button>
-        </Section>
+          </Popover.Content>
+        </Popover>
       )}
     </UserContext.Provider>
   );

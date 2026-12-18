@@ -348,6 +348,8 @@ def test_dev_chat_routes() -> None:
     app = FastAPI()
     app.include_router(dev_chat_router, prefix="/chat")
     manifest = build_manifest(app)
+    assert manifest["GET /chat/dev/workspace"] == "write:chat"
+    assert manifest["POST /chat/dev/workspace"] == "write:chat"
     assert manifest["GET /chat/dev/chats"] == "write:chat"
     assert manifest["POST /chat/dev/chats/{action}"] == "write:chat"
     assert not get_write_violations(app)

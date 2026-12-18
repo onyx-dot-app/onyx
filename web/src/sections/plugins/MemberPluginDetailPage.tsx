@@ -12,6 +12,7 @@ import {
 } from "@/lib/skills/sharing";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
 import useSWR from "swr";
 import {
   Button,
@@ -279,10 +280,7 @@ function FilesTab({ skill, current }: FilesTabProps) {
     data: versions,
     error: versionsError,
     mutate: refreshVersions,
-  } = useSWR<SkillVersionResponse[], Error>(
-    SWR_KEYS.pluginVersions(skill.id),
-    errorHandlingFetcher
-  );
+  } = useSkillVersions(skill.id);
   // Only the labels: this tab does not restore or publish a version.
   const labels = useSkillVersionActions({
     skill,
@@ -411,10 +409,7 @@ function PluginSkillContents({
   onVersionChange,
 }: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  const versions = useSWR<SkillVersionResponse[], Error>(
-    versioned ? SWR_KEYS.pluginVersions(pluginId) : null,
-    errorHandlingFetcher
-  );
+  const versions = useSkillVersions(versioned ? pluginId : null);
   const runsVersionId =
     versions.data?.find((version) => version.user_runs)?.id ?? null;
   // The version that Contents reads by its ID, so the body, the files and

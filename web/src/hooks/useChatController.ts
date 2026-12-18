@@ -47,6 +47,7 @@ import {
   UserKnowledgeFilePacket,
 } from "@/app/app/types";
 import { StreamStopReason } from "@/lib/search/types";
+import { isMockChatId } from "@/lib/dev/fixtureIds";
 import { createChatSession, endIncognitoSession } from "@/app/app/services/lib";
 import {
   getFinalLLM,
@@ -129,6 +130,8 @@ export interface OnSubmitProps extends ComposedMessage {
    * gives the text back here instead of to the composer.
    */
   returnTo?: (unsent: UnsentMessage) => void;
+  /** Clear the composer only after the synchronous submission checks pass. */
+  onAccepted?: () => void;
 }
 
 interface RegenerationRequest {
@@ -149,6 +152,18 @@ interface UseChatControllerProps {
   restoreInputBar: (unsent: UnsentMessage) => void;
 }
 
+// During navigation the URL, store and composer can refer to different chats.
+// Keep drafts and uploads local until they agree on the destination.
+function mockChatTarget(composer: string | null | undefined) {
+  if (process.env.NODE_ENV === "production") return "live";
+  const store = useChatSessionStore.getState().currentSessionId;
+  const url = new URLSearchParams(window.location.search).get(
+    SEARCH_PARAM_NAMES.CHAT_ID
+  );
+  if (![composer, store, url].some(isMockChatId)) return "live";
+  return composer === url && store === url ? "local" : "changing";
+}
+
 export default function useChatController({
   llmManager,
   toolConfiguration,
@@ -159,6 +174,7 @@ export default function useChatController({
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -351,8 +367,24 @@ export default function useChatController({
       additionalContext,
       selectedModels,
       returnTo,
+      onAccepted,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
+      const target = mockChatTarget(existingChatSessionId);
+      const mockChat = target === "local";
+      if (
+        target === "changing" ||
+        (mockChat && (currentMessageFiles.length || mentions.length))
+      ) {
+        if (mockChat) toast.error(tDev("textOnly"));
+        (returnTo ?? restoreInputBar)({
+          message,
+          mentions,
+          files: currentMessageFiles,
+        });
+        return;
+      }
+      if (mockChat) selectedModels = undefined;
       if (
         (submissionStore.sessions.get(getCurrentSessionId())?.chatState ??
           "input") !== "input"
@@ -362,6 +394,7 @@ export default function useChatController({
         returnTo?.({ message, mentions, files: currentMessageFiles });
         return;
       }
+      onAccepted?.();
       const newSessionAtSubmit = getNewSessionNavigation();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
@@ -542,15 +575,16 @@ export default function useChatController({
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
       const finalLLM = llmManager.currentLlm;
-      updateLlmOverrideForChatSession(
-        currChatSessionId,
-        structureValue(
-          finalLLM.name || "",
-          finalLLM.provider || "",
-          finalLLM.modelName || "",
-          finalLLM.modelConfigurationId
-        )
-      );
+      if (!mockChat)
+        updateLlmOverrideForChatSession(
+          currChatSessionId,
+          structureValue(
+            finalLLM.name || "",
+            finalLLM.provider || "",
+            finalLLM.modelName || "",
+            finalLLM.modelConfigurationId
+          )
+        );
 
       // Publish the first send as a live session before the URL or the
       // composer can observe it. There is no earlier history to load.
@@ -567,6 +601,7 @@ export default function useChatController({
       if (stillOnComposer()) setCurrentSession(currChatSessionId);
 
       const shouldAutoNameChatSessionAfterResponse =
+        !mockChat &&
         !searchParamBasedChatSessionName &&
         !hadAnyUserMessagesBeforeSubmit &&
         !sessions.get(currChatSessionId)?.description;
@@ -774,7 +809,8 @@ export default function useChatController({
       if (isNewSession && stillOnComposer()) {
         handleNewSessionNavigation(currChatSessionId);
       }
-      if (stillOnComposer() && !messageToResend && !returnTo) resetInputBar();
+      if (stillOnComposer() && !messageToResend && !returnTo && !onAccepted)
+        resetInputBar();
       // The server saved nothing for this turn: drop its nodes, restore the
       // links of the node they hung from, and give the text back for a retry.
       // Other live changes, such as a preference pick, stay.
@@ -1057,7 +1093,7 @@ export default function useChatController({
         // so the backend's session-row read during the send sees the current
         // selections. A failed write surfaces as a chat error and the next
         // send re-persists.
-        await llmManager.persistOverrides(currChatSessionId);
+        if (!mockChat) await llmManager.persistOverrides(currChatSessionId);
         if (controller.signal.aborted || !ownsStream()) return;
 
         // The send's mainline walk must see the assumed preference. An
@@ -1130,20 +1166,24 @@ export default function useChatController({
             internal_search_filters: searchFilters,
             approval_mode: toolConfiguration.approvalMode,
           },
-          modelProvider: isMultiModel ? undefined : finalLLM.name || undefined,
-          modelVersion: isMultiModel
-            ? undefined
-            : finalLLM.modelName ||
-              searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
-              undefined,
-          modelConfigurationId: isMultiModel
-            ? undefined
-            : (finalLLM.modelConfigurationId ?? undefined),
+          modelProvider:
+            mockChat || isMultiModel ? undefined : finalLLM.name || undefined,
+          modelVersion:
+            mockChat || isMultiModel
+              ? undefined
+              : finalLLM.modelName ||
+                searchParams?.get(SEARCH_PARAM_NAMES.MODEL_VERSION) ||
+                undefined,
+          modelConfigurationId:
+            mockChat || isMultiModel
+              ? undefined
+              : (finalLLM.modelConfigurationId ?? undefined),
           // Only a chosen temperature is sent, zero included. Without one the
           // backend resolves the admin default, then GEN_AI_TEMPERATURE.
-          temperature: llmManager.hasTemperatureOverride
-            ? llmManager.temperature
-            : undefined,
+          temperature:
+            !mockChat && llmManager.hasTemperatureOverride
+              ? llmManager.temperature
+              : undefined,
           origin: messageOrigin,
           additionalContext,
           chromeContext: sentChromeContext,
@@ -1593,6 +1633,7 @@ export default function useChatController({
       restoreInputBar,
       showPendingRequest,
       t,
+      tDev,
       updateSelectedNodeForDocDisplay,
       currentMessageTree,
       tReadiness,
@@ -1607,6 +1648,10 @@ export default function useChatController({
 
   const handleMessageSpecificFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
+      if (mockChatTarget(existingChatSessionId) !== "live") {
+        toast.error(tDev("textOnly"));
+        return;
+      }
       const [_, llmModel] = getFinalLLM(
         llmManager.llmProviders || [],
         activeAgent || null,
@@ -1645,7 +1690,7 @@ export default function useChatController({
         updateChatStateAction(uploadSessionId, "input");
       }
     },
-    [activeAgent, beginUpload, llmManager, toolConfiguration]
+    [activeAgent, beginUpload, existingChatSessionId, llmManager, tDev]
   );
 
   useEffect(() => {

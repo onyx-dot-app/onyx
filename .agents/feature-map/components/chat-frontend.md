@@ -1661,23 +1661,46 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
-**Development chat examples.** On a local single-tenant development server,
-the panel calls `/api/chat/dev/chats` for status and posts to its `seed` and
-`clear` actions. `backend/onyx/db/seeding/chat_history_seeding.py` stores the
-signed-in user's example chats. `backend/onyx/server/query_and_chat/dev_examples.py`
-rebuilds simulated tool steps when that user loads a seeded chat. Project
-examples and the other catalogs stay in browser memory.
+**Development workspace.** On a local single-tenant development server,
+the panel reads and posts to `/api/chat/dev/workspace`. The panel and
+`ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
+for one personal account. Seed repairs missing examples. If the preset
+changes, the panel asks before rebuilding the affected categories.
+The server checks the panel revision under the user lock. A conflict
+refreshes the panel and requires a new confirmation.
+Reset rebuilds the selected scope and clear removes tracked examples.
+Both preserve edits by default. The seeding modules use
+`backend/onyx/db/seeding/snapshots.py` to detect changes before cleanup.
+The optional title reset only applies to otherwise unchanged private
+gallery chats. The gallery stores chats. The scenario and catalog modules
+store projects, private agents, skills, plugins and disabled integrations.
+`backend/onyx/server/query_and_chat/dev_examples.py` rebuilds simulated tool
+steps when the owner opens a gallery chat. The chat-only endpoint at
+`/api/chat/dev/chats` manages the same gallery.
+
+**Local model.** New mock chats and demo automation runs use
+`backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
+`DemoLLM`, presents the response and saves it in chat history. The chat API
+recognizes these sessions by their UUID and blocks live provider selection.
+The composer accepts text only and blocks uploads before any file transfer.
+The panel can also replay the last saved answer without running the agent.
+Demo connector sync parses built-in documents in memory. No demo action
+queues a worker or schedules a task. The browser renders marketplace,
+file and catalog examples. Marketplace edits last for the browser session.
 
 **Local integration providers.** On Customize → Integrations, the panel
 reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`
 actions. `backend/onyx/server/query_and_chat/dev_integrations.py` owns a
 loopback listener per creator in the local API process. The providers serve
 read-only MCP, OpenAPI, and GraphQL examples. Private registration uses the
-workspace network policy. Clearing catalog previews leaves services running.
+workspace network policy. While providers are registered, the panel hides
+the matching visual examples. Teardown restores them. Clearing catalog
+previews leaves services running.
 
 **The development `/api` proxy.**
 `web/src/app/api/[...path]/route.ts` handles development examples locally
-when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.
+when a resource ID on a supported route matches a reserved ID in
+`web/src/lib/dev/fixtureIds.ts`. Download filenames pass through.
 `web/src/lib/dev/fixtureRoutes.ts` serves read-only details and uses the
 `path` query parameter to select a bundled skill. Writes to example paths
 return 409. The proxy forwards other requests under `/api` to

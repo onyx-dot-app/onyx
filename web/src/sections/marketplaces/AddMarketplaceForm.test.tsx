@@ -1,3 +1,6 @@
+import { SeedContext } from "@/lib/dev/hooks";
+import { skills } from "@/lib/dev/catalogExamples";
+import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
@@ -389,4 +392,39 @@ test("the official marketplace button fills in Anthropic's marketplace and clear
   );
   expect(screen.getByLabelText("Folder")).toHaveValue("");
   expect(screen.getByLabelText("Branch, Tag or Commit")).toHaveValue("");
+});
+
+test("previews and adds the workshop locally without sending a repository to GitHub", async () => {
+  const fetchMock = mockFetch({});
+  const onAdded = jest.fn();
+  const now = Date.now();
+  function Demo() {
+    const { marketplaceDemo } = useMarketplaceExamples(
+      skills,
+      now,
+      false,
+      true,
+      "basic"
+    );
+    return (
+      <SeedContext.Provider value={{ marketplaceDemo }}>
+        <AddMarketplaceForm onClose={jest.fn()} onAdded={onAdded} page={page} />
+      </SeedContext.Provider>
+    );
+  }
+  render(<Demo />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    screen.getByRole("button", { name: "demo-studio/workshop" })
+  );
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("Confirm Marketplace");
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+  expect(onAdded).toHaveBeenCalledWith(
+    expect.objectContaining({
+      repository: "demo-studio/workshop",
+      scope: "personal",
+    })
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
 });

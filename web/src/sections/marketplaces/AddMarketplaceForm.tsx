@@ -14,10 +14,16 @@ import {
 } from "@opal/components";
 import { InputVertical, Section } from "@opal/layouts";
 import { SvgArrowLeft } from "@opal/icons";
+import { useSeeds } from "@/lib/dev/hooks";
+import {
+  demoRepository,
+  workshopRepository,
+} from "@/lib/dev/marketplaceExamples";
 import { createMarketplace, previewMarketplace } from "@/lib/marketplaces/api";
 import { useMarketplaceCopy } from "@/lib/marketplaces/hooks";
 import { usePanel } from "@/lib/customize/hooks";
 import type {
+  MarketplaceCreateRequest,
   MarketplaceDefaultPolicy,
   MarketplaceDetail,
   MarketplacePreview as Preview,
@@ -70,6 +76,8 @@ export function AddMarketplaceForm({
   const [busy, setBusy] = useState<"preview" | "add" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const copy = useMarketplaceCopy();
+  const { marketplaceDemo } = useSeeds();
+  const [local, setLocal] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     errorRef.current?.scrollIntoView?.({ block: "nearest" });
@@ -92,30 +100,41 @@ export function AddMarketplaceForm({
   }
 
   const resolve = () =>
-    run("preview", t("previewFailed"), async () =>
+    run("preview", t("previewFailed"), async () => {
+      const source = {
+        repository: fields.repository.trim(),
+        folder: fields.folder.trim() || null,
+        ref: fields.ref.trim() || null,
+      };
+      const demo =
+        marketplaceDemo && demoRepository(source.repository)
+          ? marketplaceDemo
+          : undefined;
+      setLocal(!!demo);
       setPreview(
-        await previewMarketplace({
-          repository: fields.repository.trim(),
-          folder: fields.folder.trim() || null,
-          ref: fields.ref.trim() || null,
-        })
-      )
-    );
+        demo ? demo.preview(source) : await previewMarketplace(source)
+      );
+    });
 
   const add = (resolved: Preview) => {
     const company = isGlobalHolder && scope === "company";
-    return run("add", t("addFailed"), async () =>
+    return run("add", t("addFailed"), async () => {
+      const request: MarketplaceCreateRequest = {
+        repository: resolved.repository,
+        folder: resolved.folder,
+        ref: resolved.ref,
+        scope: company ? "company" : "personal",
+        name: resolved.name,
+        default_installation_policy: company ? policy : null,
+      };
+      if (local && !marketplaceDemo)
+        throw new Error("Marketplace examples are off.");
       onAdded(
-        await createMarketplace({
-          repository: resolved.repository,
-          folder: resolved.folder,
-          ref: resolved.ref,
-          scope: company ? "company" : "personal",
-          name: resolved.name,
-          default_installation_policy: company ? policy : null,
-        })
-      )
-    );
+        local && marketplaceDemo
+          ? marketplaceDemo.create(request)
+          : await createMarketplace(request)
+      );
+    });
   };
 
   const disabled = busy !== null;
@@ -184,6 +203,20 @@ export function AddMarketplaceForm({
                     >
                       {t("official")}
                     </TextButton>
+                    {marketplaceDemo && (
+                      <TextButton
+                        disabled={disabled}
+                        onClick={() =>
+                          setFields({
+                            repository: workshopRepository,
+                            folder: "",
+                            ref: "",
+                          })
+                        }
+                      >
+                        {workshopRepository}
+                      </TextButton>
+                    )}
                   </Section>
                   <Collapsible title={t("advanced")} defaultOpen={false}>
                     <Section gap={3} alignItems="stretch" height="auto">

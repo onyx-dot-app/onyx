@@ -406,3 +406,29 @@ def test_cleared_chat_cannot_enable_chrome(gallery: Session, owner_id: UUID) -> 
     seeding.dev_chat_history(gallery, owner_id, "clear")
     with pytest.raises(OnyxError, match="Chat session not found"):
         set_chat_session_use_chrome(gallery, seeded.ids[0], owner_id, True)
+
+
+def test_gallery_rejects_service_accounts_with_chat_access(gallery: Session) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from onyx.auth.permissions import has_global_permission
+    from onyx.auth.users import optional_user
+    from onyx.db.engine.sql_engine import get_session
+    from onyx.db.enums import AccountType, Permission
+    from onyx.error_handling.exceptions import register_onyx_exception_handlers
+    from onyx.server.query_and_chat.dev_examples import router
+
+    user = create_test_user(
+        gallery, "service", account_type=AccountType.SERVICE_ACCOUNT
+    )
+    assert has_global_permission(user, Permission.WRITE_CHAT)
+    app = FastAPI()
+    app.include_router(router)
+    register_onyx_exception_handlers(app)
+    app.dependency_overrides[optional_user] = lambda: user
+    app.dependency_overrides[get_session] = lambda: gallery
+    with TestClient(app) as client:
+        assert client.get("/dev/chats").status_code == 403
+        assert client.post("/dev/chats/seed").status_code == 403
+        assert client.post("/dev/chats/clear").status_code == 403

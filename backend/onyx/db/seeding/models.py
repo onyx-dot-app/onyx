@@ -1,3 +1,4 @@
+from datetime import datetime
 from threading import Event, Thread
 from typing import Any, Literal
 from uuid import UUID
@@ -92,3 +93,61 @@ class Listener(BaseModel):
     thread: Thread
     retired: Event
     registered: bool = False
+
+
+SeedScope = Literal[
+    "chats",
+    "projects",
+    "agents",
+    "automations",
+    "skills",
+    "integrations",
+    "plugins",
+    "admin",
+]
+SeedPreset = Literal["populated", "large", "degraded", "restricted", "empty"]
+
+
+class MockRun(BaseModel):
+    task_id: str
+    chat_session_id: UUID
+    summary: str
+    started_at: datetime
+    finished_at: datetime
+
+
+class DemoRecord(BaseModel):
+    id: str
+    scope: SeedScope
+    category: str
+    title: str
+    detail: str
+    state: str
+
+
+class WorkspaceSeedState(BaseModel):
+    revision: UUID | None = None
+    profiles: dict[str, SeedPreset]
+    ids: dict[str, list[str]]
+    run_chats: dict[str, UUID]
+    records: list[DemoRecord]
+    mock_chats: list[UUID]
+    runs: list[MockRun]
+    gallery: SeedState
+    retained: dict[str, list[str]] = Field(default_factory=dict)
+
+
+class WorkspaceSeedRequest(BaseModel):
+    revision: UUID | None = None
+    model_config = ConfigDict(extra="forbid")
+    scope: SeedScope | Literal["all"]
+    preset: SeedPreset
+    action: Literal["seed", "clear", "reset"]
+    include_modified: bool = Field(default=False, strict=True)
+
+
+class DemoCommand(BaseModel):
+    revision: UUID | None = None
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=100)
+    action: Literal["create", "run", "pause", "resume", "sync", "install", "remove"]

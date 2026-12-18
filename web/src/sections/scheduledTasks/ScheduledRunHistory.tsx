@@ -1,4 +1,7 @@
 "use client";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
+import { recordedRuns } from "@/lib/dev/runs";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import useSWR, { mutate } from "swr";
@@ -121,6 +124,7 @@ export default function ScheduledRunHistory({
   const t = useTranslations("scheduledTasks.runs");
   const { isMobile } = useScreenSize();
   const tTasks = useTranslations("scheduledTasks");
+  const demo = isFixtureId(taskId);
   const appPosition = useAppPosition();
   const timeFormat = useScheduledTaskFormat();
   const [markingViewed, setMarkingViewed] = useState(false);
@@ -138,15 +142,17 @@ export default function ScheduledRunHistory({
     mutate: refreshRuns,
   } = useSWRInfinite<ScheduledRunListResponse>(
     (index, previous: ScheduledRunListResponse | null) =>
-      index === 0
-        ? SWR_KEYS.chatScheduledTaskRunsPage(taskId, RUNS_PAGE_SIZE)
-        : previous?.next_cursor
-          ? SWR_KEYS.chatScheduledTaskRunsPage(
-              taskId,
-              RUNS_PAGE_SIZE,
-              previous.next_cursor
-            )
-          : null,
+      demo
+        ? null
+        : index === 0
+          ? SWR_KEYS.chatScheduledTaskRunsPage(taskId, RUNS_PAGE_SIZE)
+          : previous?.next_cursor
+            ? SWR_KEYS.chatScheduledTaskRunsPage(
+                taskId,
+                RUNS_PAGE_SIZE,
+                previous.next_cursor
+              )
+            : null,
     errorHandlingFetcher,
     {
       refreshInterval: REFRESH_INTERVAL_MS,
@@ -165,14 +171,25 @@ export default function ScheduledRunHistory({
     }
   );
   const { data: unviewedProbe } = useSWR<ScheduledRunListResponse>(
-    SWR_KEYS.chatScheduledTaskHasUnviewedRuns(taskId),
+    demo ? null : SWR_KEYS.chatScheduledTaskHasUnviewedRuns(taskId),
     errorHandlingFetcher,
     { refreshInterval: REFRESH_INTERVAL_MS }
   );
 
-  const runs: ScheduledRunSummary[] = [];
+  const { automations, workspace } = useSeeds();
+  const example = automations?.find((row) => row.id === taskId);
+  const runs: ScheduledRunSummary[] = example
+    ? recordedRuns(
+        example,
+        workspace?.run_chats,
+        workspace?.profiles.automations === "large",
+        workspace?.runs
+      )
+    : [];
   const seen = new Set<string>();
-  for (const run of (pages ?? []).flatMap((page) => page.items)) {
+  for (const run of (example ? [] : (pages ?? [])).flatMap(
+    (page) => page.items
+  )) {
     if (seen.has(run.id)) continue;
     seen.add(run.id);
     runs.push(run);
@@ -192,6 +209,7 @@ export default function ScheduledRunHistory({
   }
 
   async function markAllViewed() {
+    if (demo) return;
     setMarkingViewed(true);
     let marked = false;
     try {
@@ -387,7 +405,7 @@ export default function ScheduledRunHistory({
         <Button
           prominence="tertiary"
           size="sm"
-          disabled={markingViewed || !hasUnviewed}
+          disabled={demo || markingViewed || !hasUnviewed}
           onClick={() => void markAllViewed()}
         >
           {t("markAllViewed")}
