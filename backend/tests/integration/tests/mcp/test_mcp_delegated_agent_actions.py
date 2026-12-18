@@ -10,6 +10,7 @@ import pytest
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import IntegrationActionPolicyValue
 from onyx.db.models import ChatSession
+from onyx.tools.models import ToolOptions
 from tests.integration.common_utils.integration_rows import (
     action_ids,
     link_persona,
@@ -110,8 +111,13 @@ def test_an_ask_action_of_a_delegated_agent_waits_for_approval(
     )
     nonce, task = _delegate_hello(mock_llm, connected_mcp_server, agent)
     chat = ChatSessionManager.create(user_performing_action=admin_user)
+    # The user turned off each of Onyx's tools; the agent keeps its own.
     started = ChatSessionManager.send_message(
-        chat.id, f"Greet them. {nonce}", admin_user, accepts_follow_ups=True
+        chat.id,
+        f"Greet them. {nonce}",
+        admin_user,
+        accepts_follow_ups=True,
+        tool_options=ToolOptions(allowed=[]),
     )
     assert started.error is None, started.error
 
