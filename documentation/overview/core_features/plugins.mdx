@@ -33,24 +33,15 @@ Integrations and [connectors](/overview/core_features/connectors) give agents di
 
 Click **Customize** in the rail, the thin column at the far left. The Customize sidebar has three pages: **Skills**, **Integrations** and **Plugins**. It opens on **Skills**. A plugin packages skills that you turn on together. Each skill that you add comes in its own plugin. You can also [upload a plugin](#upload-a-plugin) from Claude Code or Codex, or [add a marketplace](#add-a-marketplace) from GitHub. A plugin can name the integrations that it needs, but it does not hold them. Integrations are on the **Integrations** page.
 
-Each Customize page shows its items in these sections. A section with no items does not show.
+What you use is under **Your skills**, **Your integrations** or **Your plugins**. To find more, look under **From your organization**, **From your marketplaces** and **From Onyx**, or use the search box. Click **Show all** to see all the items of a section. Click an item to open it.
 
-- **Your skills**, **Your integrations** or **Your plugins**: the items that are on for you, the items from Onyx that are always on, and the items that you created.
-- **From your organization**: the items that your organization gives you and the items that other people shared with you, that you did not turn on.
-- **From your marketplaces**: on **Skills** and **Plugins**, the items of your marketplaces and of the company marketplaces that you did not turn on. Each card names its marketplace.
-- **From Onyx**: on **Integrations**, the apps from the Onyx catalog that you can connect for yourself.
+You can delete only your personal items. Your admin deletes the items of your organization in the Admin Panel.
 
-Each section shows 8 items. Click **Show all** next to the section title to open the section on its own page, 12 items to a page. The page of **Your plugins** has two sections: **Active** and **Not active**. The page of **From your marketplaces** has one section for each marketplace, with its own **Show all**. Use the search box to find an item in all sections.
-
-Each item is a card with an icon, a name, a description and a line with its source and its state, for example **From your organization · Required**. Click the card to open the item on its own page. To turn on an item, point to its card and click **\+**. The other actions, such as **Disable** and **Share**, are in the **...** menu of the card. **Delete** shows only for your personal items. Your admin deletes the items of your organization in the Admin Panel. For all the states, see the tables for [skills](/overview/core_features/skills#browse-and-inspect-skills), [plugins](#enable-or-disable-a-plugin) and [integrations](#connect-an-integration).
-
-The sidebar has links to the three pages. An item opens on its own page. The path at the top, for example **Skills > report-writer** or **Plugins > Marketplaces**, takes you back.
-
-A plugin that holds only a `SKILL.md` at its root is not on this page. It is on the **Skills** page. Open a plugin that needs integrations to see how many of them you can use, for example **3 of 5 integrations available** on its **Overview** tab. To see your marketplaces, click **Add**, then **Manage marketplaces**. If you can only view the marketplaces, the menu item is **View marketplaces**. An admin also has a settings button next to **Add** that opens **Admin Panel → Plugins**. Each skill of a plugin has the name `plugin:skill`, for example `review-kit:review`. When two plugins that you have on have the same name, each skill also gets its source in front, for example `acme-tools:review-kit:review`. If two skills still have the same name, both load. One of them gets a suffix of 6 characters, for example `acme-tools:review-kit:review-3f9a1c`.
+A plugin that holds only a `SKILL.md` at its root is not on this page. It is on the **Skills** page. Open a plugin that needs integrations to see how many of them you can use, for example **3 of 5 integrations available** on its **Overview** tab. To see your marketplaces, click **Add**, then **Manage marketplaces**. An admin also has a settings button next to **Add** that opens **Admin Panel → Plugins**. Each skill of a plugin has the name `plugin:skill`, for example `review-kit:review`. When two plugins that you have on have the same name, each skill also gets its source in front, for example `acme-tools:review-kit:review`. If two skills still have the same name, both load. One of them gets a suffix of 6 characters, for example `acme-tools:review-kit:review-3f9a1c`.
 
 Admins see only the plugins that they can use here. The private plugins of other users are on **Admin Panel → Plugins**.
 
-Onyx has built-in plugins, for example **deep-research**. A built-in plugin is in **Your plugins**, and its card shows **From Onyx · Always on**. You can read its skills, but you cannot turn it off, change it or share it. An admin turns deep research off for everyone in **Admin Panel → Chat Preferences**.
+Onyx has built-in plugins, for example **deep-research**. A built-in plugin is always on for you. You can read its skills, but you cannot turn it off, change it or share it. An admin turns deep research off for everyone in **Admin Panel → Chat Preferences**.
 
 <img
   className="rounded-image"
@@ -58,7 +49,7 @@ Onyx has built-in plugins, for example **deep-research**. A built-in plugin is i
   alt="The Plugins page of Customize with the Your plugins, From your organization and From your marketplaces sections"
 />
 
-Click a plugin to open it. The **Plugins** link at the top takes you back to the list, with your search. The plugin page has these tabs. A tab with nothing to show does not appear.
+Click a plugin to open it. The plugin page has these tabs. A tab with nothing to show does not appear.
 
 | Tab | What it shows |
 | --- | --- |
@@ -152,7 +143,7 @@ When you turn a plugin on, or save a new plugin, Onyx also turns on each needed 
 
 ### Enable or disable a plugin
 
-To enable a plugin, point to its card and click **\+**. To disable it, click **...** on its card, then **Disable**. The plugin page has **Enable** or **Disable** in its header. The default agent uses only the plugins that you enable.
+To enable a plugin, point to its card and click **\+**, or open the plugin and click **Enable**. To disable it, open the plugin and click **Disable**. The default agent uses only the plugins that you enable.
 
 | Install setting | What you see |
 | --- | --- |
@@ -350,13 +341,7 @@ The content of a plugin from a marketplace comes only from GitHub. To change a s
 
 ## Connect an integration
 
-Click **Customize → Integrations**. The page has these sections:
-
-| Section | Integrations |
-| --- | --- |
-| **Your integrations** | The integrations that you connected. **Not active** holds the integrations that need you or your admin, for example after your sign-in expires. |
-| **From your organization** | The integrations that your admin gave to everyone, to your groups, or to you, that you did not connect |
-| **From Onyx** | The apps from the Onyx catalog that you can set up for yourself. Point to a card and click **\+**, or click the card, to open the **Connect** _app_ page. You can set up one app more than once. |
+Click **Customize → Integrations**. Your connected integrations are under **Your integrations**. To connect an integration that your admin gave you, find it under **From your organization**, point to it and click **\+**. If it needs your own account, Onyx also signs you in. Apps that you can set up for yourself are under **From Onyx**. You can set up one app more than once.
 
 To connect an app from the catalog:
 
@@ -392,21 +377,13 @@ The gear icon opens the **Configuration** tab. The trash icon deletes the integr
 
 If you can open the Admin Panel, the gear icon on the page of an integration opens it in **Admin Panel → Integrations**, where you change it. This includes your own private integration, which then has no **Configuration** tab.
 
-Each card shows your state and one action:
+If your sign-in expires, click **Reconnect**. If you did not finish a sign-in, click **Finish setup**. If an integration says **Your admin must finish setup**, only an admin can fix it.
 
-| Card | State |
-| --- | --- |
-| **\+** | Not connected. Point to the card and click **\+** to connect the integration. If it needs your own account, **\+** also signs you in. |
-| **...** in **Your integrations** | Connected. To disconnect, click **...**, then click **Disconnect**. |
-| **Reconnect** or **Finish setup** | Your sign-in expired, or you did not finish the sign-in. Click the button and sign in. |
-| **Your admin must finish setup** | Only an admin can fix this. |
-| **Required** | Your admin requires the integration. You cannot disconnect it. |
-
-If a plugin that you enabled needs the integration, Onyx asks you to confirm before it disconnects, and names those plugins. They may not work as expected until you connect the integration again. If you added a private integration, its **...** menu also has **Delete**.
+To disconnect an integration, click **...** on it, then **Disconnect**. If a plugin that you enabled needs the integration, Onyx asks you to confirm first. The plugin may not work as expected until you connect the integration again. You cannot disconnect a **Required** integration.
 
 Integrations that your admin did not give to you do not show.
 
-Click an integration to open its page. The page shows your state under the name, and **Connect** or **Disconnect**. The **Overview** tab shows the description, the type, the sign-in, the server URL, and the plugins that use it. For an integration from the Onyx catalog, the **Overview** tab does not show a server URL. The **Actions** tab lists the actions, and shows when the integration has actions. If the actions do not load, the tab shows an error and **Retry**. Click **Integrations** in the path at the top to go back.
+Click an integration to open its page. The page shows your state under the name, and **Connect** or **Disconnect**. The **Overview** tab shows the description, the type, the sign-in, the server URL, and the plugins that use it. For an integration from the Onyx catalog, the **Overview** tab does not show a server URL. The **Actions** tab lists the actions, and shows when the integration has actions. If the actions do not load, the tab shows an error and **Retry**.
 
 On **Overview**, the **Sign-in** fact **Shared account** means that you use a shared account, so the integration can do what that account can do. **Your key** and **Your account** mean that Onyx uses your own key or your own account, so the integration can do only what you can do.
 
