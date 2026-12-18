@@ -40,15 +40,17 @@ for scenario in mixed legacy missing failure success; do
   output="$(bash .github/scripts/promote-release.sh beta v1)" || status=$?
   case "$scenario" in
     success)
-      [[ $status == 0 && $(wc -l < "$writes") == 5 ]]
+      [[ $status == 0 && $(wc -l < "$writes") -eq 5 ]] || exit 1
       grep -q '@sha256:v1-container$' "$writes"
       grep -q '@sha256:v1$' "$writes"
       ;;
     failure)
-      [[ $status != 0 ]]
+      [[ $status != 0 ]] || exit 1
       grep -q '@sha256:beta-container$' "$writes"
       grep -q '@sha256:beta$' "$writes"
       ;;
-    *) [[ $status != 0 && ! -s "$writes" && "$output" == *"sandbox-gated build"* ]] ;;
+    *)
+      [[ $status != 0 && ! -s "$writes" && "$output" == *"sandbox-gated build"* ]] || exit 1
+      ;;
   esac
 done
