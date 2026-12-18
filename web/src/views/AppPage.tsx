@@ -989,7 +989,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         </RootLayout.RightPanel>
       </ShownOnly>
 
-      <div className="w-full h-full overflow-hidden">
+      {/* The input bar can sit at the very end of the page. The extra
+          1.25rem is the main area's bleed under the footer, so the bar's
+          shadow is not cut there; the page's content keeps its height. */}
+      <div
+        data-bleed-bottom
+        className="w-full h-full box-content pb-5 -mb-5 overflow-hidden"
+      >
         <Dropzone
           disabled={example}
           onDrop={(acceptedFiles) =>
