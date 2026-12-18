@@ -104,3 +104,64 @@ it("keeps quoted and list text off the content rail", () => {
     ranges.mockRestore();
   }
 });
+
+it("measures padding on step title wrappers and list items", () => {
+  localStorage.setItem(storageKey, '["textPadding"]');
+  const createRange = document.createRange.bind(document);
+  const style = window.getComputedStyle.bind(window);
+  const ranges = jest.spyOn(document, "createRange").mockImplementation(() => {
+    const range = createRange();
+    range.getClientRects = () => {
+      const x = Number(range.startContainer.parentElement?.dataset.x);
+      if (!x) return Object.assign([], { item: () => null });
+      const rect = DOMRect.fromRect({ x, y: 30, width: 100, height: 20 });
+      return Object.assign([rect], { item: () => rect });
+    };
+    return range;
+  });
+  const styles = jest
+    .spyOn(window, "getComputedStyle")
+    .mockImplementation((element, pseudo) => {
+      const computed = style(element);
+      computed.overflowX = "visible";
+      computed.overflowY = "visible";
+      if (pseudo) computed.content = "none";
+      return computed;
+    });
+  const visibility = Element.prototype.checkVisibility;
+  const elementsFromPoint = document.elementsFromPoint;
+  Element.prototype.checkVisibility = () => true;
+  document.elementsFromPoint = () => [document.body];
+  try {
+    render(
+      <>
+        <div
+          className="opal-line-card-title-text"
+          style={{ paddingInlineStart: 2 }}
+        >
+          <p data-x="182">Step title</p>
+        </div>
+        <ul>
+          <li style={{ paddingInlineStart: 2 }}>
+            <p data-x="202">List item</p>
+          </li>
+        </ul>
+        <ChatAlignmentGuides slot={null} />
+      </>
+    );
+    const overlay = screen.getByTestId("chat-alignment-guides");
+    expect(Array.from(overlay.querySelectorAll("[data-text-pad]"))).toEqual([
+      expect.objectContaining({
+        style: expect.objectContaining({ left: "180px", width: "2px" }),
+      }),
+      expect.objectContaining({
+        style: expect.objectContaining({ left: "200px", width: "2px" }),
+      }),
+    ]);
+  } finally {
+    ranges.mockRestore();
+    styles.mockRestore();
+    Element.prototype.checkVisibility = visibility;
+    document.elementsFromPoint = elementsFromPoint;
+  }
+});

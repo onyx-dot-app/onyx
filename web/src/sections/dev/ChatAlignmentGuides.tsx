@@ -161,6 +161,27 @@ function isSeeThrough(element: Element): boolean {
 /** Caps the work per frame on long chats. */
 const MAX_TEXT_PADS = 400;
 
+function textPaddingStart(owner: Element): number {
+  const boundary = owner.closest(".opal-line-card-title-text, li");
+  for (
+    let element: Element | null = owner;
+    element;
+    element = element.parentElement
+  ) {
+    const style = getComputedStyle(element);
+    if (
+      style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+      parseFloat(style.borderInlineStartWidth) > 0
+    )
+      return 0;
+    const width = parseFloat(style.paddingInlineStart);
+    if (width > 0) return width;
+    if (element === boundary || (!boundary && style.display !== "inline"))
+      break;
+  }
+  return 0;
+}
+
 /** The start padding of each visible text on the page. */
 function measureTextPads(): TextPad[] {
   const pads: TextPad[] = [];
@@ -172,15 +193,7 @@ function measureTextPads(): TextPad[] {
     const owner = node.parentElement;
     if (!owner || seen.has(owner) || !node.textContent?.trim()) continue;
     seen.add(owner);
-    const style = getComputedStyle(owner);
-    // A filled or bordered owner is a chip: its padding is not a text
-    // setback.
-    if (
-      style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
-      parseFloat(style.borderInlineStartWidth) > 0
-    )
-      continue;
-    const width = parseFloat(style.paddingInlineStart);
+    const width = textPaddingStart(owner);
     if (!(width > 0)) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
