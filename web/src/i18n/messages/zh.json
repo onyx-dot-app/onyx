@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "卡片参考线",
+      "flow": "聊天气泡参考线",
+      "content": "内容参考线",
+      "indent": "缩进级别",
+      "action": "操作参考线",
+      "header": "标题栏分隔线",
+      "textLines": "文本基准线",
+      "textPadding": "文本内边距",
+      "iconBoxes": "图标边框",
+      "allOn": "全部开启",
+      "allOff": "全部关闭",
+      "indentLevel": "缩进 {level}"
+    },
     "viewAs": "切换视角",
     "demoData": "演示数据",
     "workspace": "本地工作区",

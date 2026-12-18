@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "Guía de tarjeta",
+      "flow": "Guía de burbuja de chat",
+      "content": "Guía de contenido",
+      "indent": "Niveles de sangría",
+      "action": "Guía de acciones",
+      "header": "Línea de encabezado",
+      "textLines": "Líneas de texto",
+      "textPadding": "Relleno de texto",
+      "iconBoxes": "Recuadros de iconos",
+      "allOn": "Activar todo",
+      "allOff": "Desactivar todo",
+      "indentLevel": "Sangría {level}"
+    },
     "viewAs": "Ver como",
     "demoData": "Datos de prueba",
     "workspace": "Espacio de trabajo local",

@@ -31,6 +31,7 @@ import { useWorkspace } from "@/lib/dev/workspace";
 import WorkspaceControls from "./WorkspaceControls";
 import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
+import { ChatAlignmentGuides } from "@/sections/dev/ChatAlignmentGuides";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
 
@@ -148,6 +149,7 @@ export function DevMode({ children }: { children: ReactNode }) {
       <SeedContext.Provider value={examples.rows}>
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
       </SeedContext.Provider>
+      {id && showReplay && <ChatAlignmentGuides slot={slot} />}
       {id && (
         <Popover open={open} onOpenChange={setOpen}>
           <Section

@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "Guia do cartão",
+      "flow": "Guia do balão de chat",
+      "content": "Guia de conteúdo",
+      "indent": "Níveis de recuo",
+      "action": "Guia de ações",
+      "header": "Linha do cabeçalho",
+      "textLines": "Linhas de texto",
+      "textPadding": "Preenchimento do texto",
+      "iconBoxes": "Caixas de ícones",
+      "allOn": "Ativar tudo",
+      "allOff": "Desativar tudo",
+      "indentLevel": "Recuo {level}"
+    },
     "viewAs": "Ver como",
     "demoData": "Dados de demonstração",
     "workspace": "Espaço de trabalho local",

@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "Kartenlinie",
+      "flow": "Chatblasenlinie",
+      "content": "Inhaltslinie",
+      "indent": "Einzugsebenen",
+      "action": "Aktionslinie",
+      "header": "Kopfzeilenlinie",
+      "textLines": "Textlinien",
+      "textPadding": "Textinnenabstand",
+      "iconBoxes": "Symbolrahmen",
+      "allOn": "Alle einschalten",
+      "allOff": "Alle ausschalten",
+      "indentLevel": "Einzug {level}"
+    },
     "viewAs": "Anzeigen als",
     "demoData": "Demodaten",
     "workspace": "Lokaler Arbeitsbereich",

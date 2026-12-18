@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "Repère de carte",
+      "flow": "Repère de bulle de chat",
+      "content": "Repère de contenu",
+      "indent": "Niveaux de retrait",
+      "action": "Repère des actions",
+      "header": "Ligne d’en-tête",
+      "textLines": "Lignes du texte",
+      "textPadding": "Marge intérieure du texte",
+      "iconBoxes": "Cadres des icônes",
+      "allOn": "Tout activer",
+      "allOff": "Tout désactiver",
+      "indentLevel": "Retrait {level}"
+    },
     "viewAs": "Afficher en tant que",
     "demoData": "Données de démo",
     "workspace": "Espace de travail local",

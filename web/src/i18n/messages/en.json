@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "Card rail",
+      "flow": "Chat bubble rail",
+      "content": "Content rail",
+      "indent": "Indent levels",
+      "action": "Action rail",
+      "header": "Header rule",
+      "textLines": "Text lines",
+      "textPadding": "Text padding",
+      "iconBoxes": "Icon boxes",
+      "allOn": "Turn all on",
+      "allOff": "Turn all off",
+      "indentLevel": "Indent {level}"
+    },
     "viewAs": "View as",
     "demoData": "Demo data",
     "workspace": "Local workspace",

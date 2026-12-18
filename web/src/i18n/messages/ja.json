@@ -1,5 +1,19 @@
 {
   "devMode": {
+    "guides": {
+      "edge": "カードのガイド",
+      "flow": "チャット吹き出しのガイド",
+      "content": "コンテンツのガイド",
+      "indent": "インデントレベル",
+      "action": "操作のガイド",
+      "header": "ヘッダーの罫線",
+      "textLines": "テキストの基準線",
+      "textPadding": "テキストの余白",
+      "iconBoxes": "アイコンの枠",
+      "allOn": "すべてオン",
+      "allOff": "すべてオフ",
+      "indentLevel": "インデント {level}"
+    },
     "viewAs": "表示する権限",
     "demoData": "デモデータ",
     "workspace": "ローカルワークスペース",
