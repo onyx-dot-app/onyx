@@ -123,8 +123,7 @@ interface ScheduledTaskMenuProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** Where the button is. In a card it is the card's action button: it has
-   * the size that aligns with the card's title, and it is not a tab stop.
-   * @default "row" */
+   * the size that aligns with the card's title. @default "row" */
   placement?: "row" | "card";
 }
 
@@ -145,7 +144,7 @@ export default function ScheduledTaskMenu({
           <Button
             icon={SvgMoreHorizontal}
             {...(placement === "card"
-              ? { prominence: "tertiary", tabIndex: -1 }
+              ? { prominence: "tertiary" }
               : { prominence: "internal", size: "sm" })}
             interaction={open ? "hover" : "rest"}
             aria-label={label}
