@@ -1,10 +1,12 @@
 package auditcmd
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,22 +20,9 @@ type AuditGateOptions struct {
 	Script    string
 }
 
-// gateScan is one image the gate scans: the base-image-ref.sh component and
-// the browser inventory it carries.
-type gateScan struct {
-	component string
-	sbom      string
-	// updatePolicy applies the sandbox browser's update deadlines.
-	updatePolicy bool
-}
-
-// gateScans are the images whose OS layer ships, in scan order.
-var gateScans = []gateScan{
-	{component: "web"},
-	{component: "model-server"},
-	{component: "backend", sbom: "/app/.cache/ms-playwright/browser.cdx.json"},
-	{component: "sandbox", sbom: "/opt/chrome/browser.cdx.json", updatePolicy: true},
-}
+// Resolve the container first. Release branches through v6.0 carry Chrome
+// on the sandbox OS target and do not have a separate container target.
+var gateImages = []string{"web", "model-server", "backend", "sandbox-container", "sandbox", "craft-fc-host-agent", "sandbox-rootfs"}
 
 var (
 	runDeps  = audit.Run
@@ -47,14 +36,13 @@ func newAuditGateCommand() *cobra.Command {
 		Short: "Run the deploy audit gate on the checked-out tree, as a tag build would",
 		Long: `Run the deploy audit gate on the checked-out tree, as a tag build would.
 
-Scans what deployment.yml's audit-gate scans: the lockfiles, the open Dependabot
-alerts, the pinned Actions, and the OS layer each shipped image carries (the
-pinned runtime base for web and model-server, the apt stages of backend and
-the sandbox built from their Dockerfiles, with the browser each of them
-carries). Run it from the repository root on the commit you are
-about to tag; a critical here is the one that would fail the tag build. Every
-scan is strict, so a source that cannot be read (gh not signed in, no
-docker login dhi.io) fails the gate instead of passing silently.
+Check dependencies, Dependabot alerts, Actions, application bases and the
+sandbox images built from this checkout. Scan the sandbox browser inventory
+once and enforce its update policy. Check the host Go module and the guest
+kernel and Firecracker pins. Critical image findings, high or critical pin
+findings, reachable Go vulnerabilities and failed scans stop the gate.
+
+Run from the repository root with Docker, Go, gh and registry access.
 
 Example usage:
 
@@ -83,22 +71,28 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 		return failf("Audit failed: %v", err)
 	}
 	blocking := len(result.Blocking)
-	for _, scan := range gateScans {
-		resolve := exec.Command(opts.Script, scan.component)
-		resolve.Stderr = stderr
+	var hasContainer, hasHost bool
+	for _, component := range gateImages {
+		resolve := exec.Command(opts.Script, component)
+		var diagnostic bytes.Buffer
+		resolve.Stderr = io.MultiWriter(stderr, &diagnostic)
 		out, err := resolve.Output()
-		// The resolver exits 2 for a component it does not know: a release
-		// branch from before that component joined the gate ships without it.
 		var exit *exec.ExitError
-		if errors.As(err, &exit) && exit.ExitCode() == 2 {
-			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", scan.component)
+		// An image build can also exit 2. Only the resolver's explicit
+		// unknown-component response identifies an older branch.
+		if !hasContainer && errors.As(err, &exit) && exit.ExitCode() == 2 &&
+			strings.TrimSpace(diagnostic.String()) == "unknown component: "+component {
+			_, _ = fmt.Fprintf(stderr, "\nSkipping %s: this branch's gate does not scan it\n", component)
 			continue
 		}
 		if err != nil {
-			return failf("Failed to resolve the %s image: %v", scan.component, err)
+			return failf("Failed to resolve the %s image: %v", component, err)
 		}
 		ref := strings.TrimSpace(string(out))
-		_, _ = fmt.Fprintf(stderr, "\nScanning %s: %s\n", scan.component, ref)
+		if ref == "" {
+			return failf("No image returned for %s", component)
+		}
+		_, _ = fmt.Fprintf(stderr, "\nScanning %s: %s\n", component, ref)
 		imageOpts := audit.ImageOptions{
 			Image:     ref,
 			Format:    "text",
@@ -108,20 +102,38 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 			Stdout:    stdout,
 			Stderr:    stderr,
 		}
-		if scan.sbom != "" {
-			imageOpts.SBOMs = []string{scan.sbom}
+		switch component {
+		case "backend":
+			imageOpts.SBOMs = []string{"/app/.cache/ms-playwright/browser.cdx.json"}
+		case "craft-fc-host-agent":
+			hasHost = true
+		case "sandbox-container":
+			hasContainer = true
 		}
-		if scan.updatePolicy {
+		if component == "sandbox-container" || (component == "sandbox" && !hasContainer) {
+			imageOpts.SBOMs = []string{"/opt/chrome/browser.cdx.json"}
 			imageOpts.UpdatePolicyURL = audit.DefaultUpdatePolicyURL
 		}
 		res, err := runImage(imageOpts)
 		if err != nil {
-			return failf("Image audit of %s failed: %v", scan.component, err)
+			return failf("Image audit of %s failed: %v", component, err)
 		}
 		if res.BlockingUpdates() > 0 {
-			return failf("%s has overdue package updates", scan.component)
+			return failf("%s has overdue package updates", component)
 		}
 		blocking += len(res.Blocking)
+	}
+	if hasContainer {
+		check := exec.Command("bash", filepath.Join(filepath.Dir(opts.Script), "check-sandbox-go.sh"))
+		check.Stdout, check.Stderr = stdout, stderr
+		if err := check.Run(); err != nil {
+			return failf("Sandbox Go vulnerability check failed: %v", err)
+		}
+	}
+	if hasHost {
+		if err := runAuditCraftFC(&AuditCraftFCOptions{FailOn: "high", Format: "text", IgnoreURL: opts.IgnoreURL}, stdout, stderr); err != nil {
+			return err
+		}
 	}
 	if blocking > 0 {
 		return &blockingError{count: blocking, failOn: audit.SeverityCritical}

@@ -1,0 +1,62 @@
+name: Audit sandbox host-agent
+description: Build and audit the image with the installed Go toolchain and ods-audit. Stage it by digest only.
+inputs:
+  version:
+    description: Onyx release tag or manual version.
+    required: true
+outputs:
+  digest:
+    description: Digest to check and tag after the gate passes.
+    value: ${{ steps.push.outputs.digest }}
+runs:
+  using: composite
+  steps:
+    - id: versions
+      uses: ./.github/actions/validate-sandbox-host-agent
+
+    # A published agent must use a published artifacts image, never a local build.
+    - name: Require the published artifacts image
+      env:
+        ARTIFACTS_TAG: ${{ steps.versions.outputs.artifacts-tag }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        ref="docker.io/onyxdotapp/craft-fc-artifacts:${ARTIFACTS_TAG}"
+        if ! docker buildx imagetools inspect "${ref}" >/dev/null; then
+          echo "::error::${ref} is not published. Publish it with sandbox-artifacts.yml first."
+          exit 1
+        fi
+
+    - name: Push host agent by digest
+      id: push
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+      with:
+        context: microvm
+        file: microvm/Dockerfile
+        platforms: linux/amd64
+        build-args: |
+          BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+          ARTIFACTS_TAG=${{ steps.versions.outputs.artifacts-tag }}
+          VERSION=${{ inputs.version }}
+        labels: |
+          org.opencontainers.image.revision=${{ github.sha }}
+          org.opencontainers.image.version=${{ inputs.version }}
+          app.onyx.craft-fc-artifacts=${{ steps.versions.outputs.artifacts-tag }}
+        outputs: type=image,name=onyxdotapp/craft-fc-host-agent,push-by-digest=true,name-canonical=true,push=true
+        cache-from: type=gha,scope=sandbox-host-agent
+
+    # An unignored critical in the image stops the tag, as for the other
+    # release images. Amazon rates kernel advisories "important" (high), so
+    # the kernel and Firecracker pins gate at high.
+    - name: Audit the pushed image, the guest kernel and Firecracker
+      env:
+        DIGEST: ${{ steps.push.outputs.digest }}
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        docker pull --platform linux/amd64 "onyxdotapp/craft-fc-host-agent@${DIGEST}"
+        status=0
+        ods-audit image "onyxdotapp/craft-fc-host-agent@${DIGEST}" --fail-on=critical --strict || status=1
+        ods-audit craft-fc --fail-on=high || status=1
+        exit "${status}"

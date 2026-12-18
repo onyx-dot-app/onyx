@@ -26,7 +26,7 @@ current_digest() {
 
 runtime_repo=onyxdotapp/craft-runtime
 
-# Only the publication job sets this label, after the sandbox gate passes.
+# Both audited variants must come from the same release build.
 sandbox_build() {
   docker buildx imagetools inspect "$runtime_repo@$1" --format '{{json .Image}}' |
     jq -r '.config.Labels["app.onyx.sandbox-build"] // empty'
@@ -84,8 +84,7 @@ copy_digest() {
 # writing and roll back attempted writes, including an ambiguous failed push.
 publish_images() (
   set -euo pipefail
-  # Each row contains the destination tag and either a pinned digest or
-  # a checked local image. Keep the rollback state inside this subshell.
+  # Each row contains a destination tag and the digest to publish.
   plan="$1"
   edge_remote="${2:-}"
   targets=() sources=() previous=()
@@ -121,12 +120,7 @@ publish_images() (
   for i in "${!targets[@]}"; do
     last=$i
     target="${targets[i]}"
-    if [[ "${sources[i]}" == sha256:* ]]; then
-      copy_digest "$target" "${sources[i]}"
-    else
-      docker tag "${sources[i]}" "$target"
-      docker push "$target"
-    fi
+    copy_digest "$target" "${sources[i]}"
   done
   # Once Git can accept the push, a local error can no longer prove that
   # rollback is safe. Only restore after confirming the old ref remotely.
@@ -153,10 +147,31 @@ publish_images() (
 )
 
 publish_runtime() {
-  local tag plan=""
+  local runtime="$1" container="$2" tag plan=""
+  shift 2
+  if [[ ! "$runtime" =~ ^sha256:[a-f0-9]{64}$ || ! "$container" =~ ^sha256:[a-f0-9]{64}$ || "$runtime" == "$container" ]]; then
+    echo "::error::Expected two distinct audited sandbox digests" >&2
+    return 1
+  fi
   for tag in "$@"; do
-    plan+="$tag-container $runtime_repo:release-check-container"$'\n'
-    plan+="$tag $runtime_repo:release-check"$'\n'
+    plan+="$tag-container $container"$'\n'
+    plan+="$tag $runtime"$'\n'
   done
   publish_images "${plan%$'\n'}"
+}
+
+# A retry may find that the previous attempt already tagged the audited image.
+# Host agent and root drive tags never move to a different digest.
+tag_sandbox_image() {
+  local target=$1 digest=$2 current
+  [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]] || return 1
+  current="$(current_digest "$target")" || return 1
+  if [[ "$current" == "$digest" ]]; then
+    echo "$target already points to $digest."
+  elif [[ -n "$current" ]]; then
+    echo "::error::Refusing to replace $target at $current. Publish a new version." >&2
+    return 1
+  else
+    docker buildx imagetools create --prefer-index=false -t "$target" "${target%:*}@$digest"
+  fi
 }

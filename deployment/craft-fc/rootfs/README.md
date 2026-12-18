@@ -165,9 +165,11 @@ the deployment CA.
 
 ## Delivery to nodes
 
-`.github/workflows/sandbox-rootfs.yml` converts the source image without
-`--ca`, audits the drive and publishes `onyxdotapp/craft-fc-artifacts:rootfs-<version>`.
-Before tagging, the publisher pulls the pushed digest and runs the installer.
+The release audit converts the runtime by digest without `--ca`, scans the files on the
+drive and stages the image by digest. Manual runs of `.github/workflows/sandbox-rootfs.yml`
+resolve the source tag to a digest and run the same audit.
+Before tagging `onyxdotapp/craft-fc-artifacts:rootfs-<version>`, the publisher pulls
+the audited digest and runs the installer.
 It checks the installed drive against the manifest and verifies that a second install skips the copy.
 The host agent then boots that digest in Firecracker and checks guest permissions and CA trust.
 The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.

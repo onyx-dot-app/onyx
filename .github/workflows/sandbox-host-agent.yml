@@ -1,19 +1,3 @@
-# Builds the sandbox host agent image, onyxdotapp/craft-fc-host-agent.
-# See microvm/Dockerfile.
-#
-# Pull requests and pushes to main build and check the image, with no push.
-# Two paths publish it to Docker Hub:
-# - a manual dispatch on main, with a numeric version (for example 0.5.0);
-# - deployment.yml on each stable, beta, nightly and cloud Onyx tag, with the
-#   Onyx tag as the image tag (for example v5.3.0). The chart defaults to it.
-# A publish first audits the image (OS packages and Go modules), the guest
-# kernel and Firecracker pins (ods audit craft-fc). The validation job runs
-# govulncheck on the Go module and fails on a reachable vulnerability.
-#
-# The image copies /craft-fc/ from onyxdotapp/craft-fc-artifacts. Until that tag
-# is published (sandbox-artifacts.yml), the build job builds
-# deployment/craft-fc/Dockerfile.artifacts and passes it as the "artifacts"
-# build context. The publish job always uses the published artifacts image.
 name: Sandbox Host Agent
 concurrency:
   group: Sandbox-Host-Agent-${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -31,6 +15,10 @@ on:
         description: "Onyx release tag to publish as the image tag, for example v5.3.0."
         type: string
         required: true
+      audited-digest:
+        description: Image digest from the successful release audit.
+        type: string
+        required: true
     secrets:
       AWS_OIDC_ROLE_ARN:
         required: true
@@ -40,19 +28,70 @@ permissions:
 
 env:
   REGISTRY_IMAGE: onyxdotapp/craft-fc-host-agent
-  ARTIFACTS_IMAGE: onyxdotapp/craft-fc-artifacts
   AGENT_DIR: microvm
 
 jobs:
-  validate:
-    uses: ./.github/workflows/pr-sandbox-host-agent-tests.yml
-    with:
-      validate-only: true
+  # Tag builds already ran the same action in deployment.yml.
+  audit-gate:
+    name: Audit Sandbox Host Agent
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.audit.outputs.digest }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the manual version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a numeric version such as 0.1.0."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-sandbox-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - name: Build audit from this revision
+        working-directory: tools/ods
+        run: |
+          go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+      - id: audit
+        uses: ./.github/actions/audit-sandbox-host-agent
+        with:
+          version: ${{ inputs.version }}
 
   publish:
     name: Publish Sandbox Host Agent
-    needs: validate
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
+    needs: audit-gate
+    if: >-
+      !cancelled() &&
+      ((inputs.release-tag != '' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.audit-gate.result == 'success'))
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -65,8 +104,7 @@ jobs:
       id-token: write
     env:
       IMAGE_TAG: ${{ inputs.release-tag || inputs.version }}
-      RELEASE: ${{ inputs.release-tag != '' }}
-      ARTIFACTS_TAG: ${{ needs.validate.outputs.artifacts-tag }}
+      DIGEST: ${{ inputs.audited-digest || needs.audit-gate.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -75,126 +113,32 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the version input
+      - name: Check the release tag and audited digest
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          set -euo pipefail
-          if [ "${RELEASE}" = true ]; then
-            pattern='^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$'
-          else
-            pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+          if [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+            echo "::error::Expected an Onyx release or nightly tag."
+            exit 1
           fi
-          if ! [[ "${IMAGE_TAG}" =~ ${pattern} ]]; then
-            echo "::error::${IMAGE_TAG} is not a version: use 0.1.0 for a dispatch, or an Onyx tag such as v5.3.0 or nightly-latest-20261123 for a release."
+          if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid audited digest."
             exit 1
           fi
 
-      - name: Log in to ECR pull-through cache
-        uses: ./.github/actions/login-ecr-pullthrough-cache
+      - uses: ./.github/actions/setup-sandbox-registry
         with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-
-      # A published agent must use a published artifacts image, never a local build.
-      - name: Require the published artifacts image
-        run: |
-          set -euo pipefail
-          ref="docker.io/${ARTIFACTS_IMAGE}:${ARTIFACTS_TAG}"
-          if ! docker buildx imagetools inspect "${ref}" >/dev/null; then
-            echo "::error::${ref} is not published. Publish it with sandbox-artifacts.yml first."
-            exit 1
-          fi
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      # Never replace an existing tag. Only a clear "not found" counts as
-      # absent; any other error stops the job.
-      - name: Refuse to replace a published tag
-        run: |
-          set -euo pipefail
-          ref="${REGISTRY_IMAGE}:${IMAGE_TAG}"
-          if out="$(docker buildx imagetools inspect "${ref}" 2>&1)"; then
-            echo "::error::${ref} already exists. Publish a new version."
-            exit 1
-          fi
-          if grep -qiE 'not found|manifest unknown|repository does not exist' <<<"${out}"; then
-            echo "${ref} does not exist yet."
-          else
-            echo "::error::Could not check whether ${ref} exists: ${out}"
-            exit 1
-          fi
-
-      # Push by digest only (no tag), check the pushed image, then tag that
-      # exact digest. So the tag always points at a checked image.
-      - name: Push host agent by digest
-        id: push
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ${{ env.AGENT_DIR }}
-          file: ${{ env.AGENT_DIR }}/Dockerfile
-          platforms: linux/amd64
-          build-args: |
-            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-            ARTIFACTS_TAG=${{ env.ARTIFACTS_TAG }}
-            VERSION=${{ env.IMAGE_TAG }}
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.IMAGE_TAG }}
-            app.onyx.craft-fc-artifacts=${{ env.ARTIFACTS_TAG }}
-          outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          cache-from: type=gha,scope=sandbox-host-agent
-
       - name: Check the host agent and disk tools by digest
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
           bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
-        with:
-          go-version-file: tools/ods/go.mod
-          cache: false
-
-      - name: Build audit from this revision
-        working-directory: tools/ods
-        run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
-
-      # An unignored critical in the image stops the tag, as for the other
-      # release images. Amazon rates kernel advisories "important" (high), so
-      # the kernel and Firecracker pins gate at high.
-      - name: Audit the pushed image, the guest kernel and Firecracker
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-          GH_TOKEN: ${{ github.token }}
+      - name: Tag the checked image
         run: |
           set -euo pipefail
-          status=0
-          "${RUNNER_TEMP}/ods-audit" image "${REGISTRY_IMAGE}@${DIGEST}" --fail-on=critical --strict || status=1
-          "${RUNNER_TEMP}/ods-audit" craft-fc --fail-on=high || status=1
-          exit "${status}"
-
-      - name: Tag the checked image
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: docker buildx imagetools create -t "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${REGISTRY_IMAGE}@${DIGEST}"
+          source .github/scripts/runtime-tags.sh
+          tag_sandbox_image "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${DIGEST:?}"

@@ -113,21 +113,30 @@ jobs:
             --sha "${GITHUB_SHA}" \
             --event "${EVENT_NAME}" >> "$GITHUB_OUTPUT"
 
-  # Block the release when dependencies carry unignored critical vulnerabilities.
-  # Runs the same `ods audit` gate used on PRs and nightly. Always runs (no skip
-  # condition) so the build jobs that depend on it aren't skipped on test runs;
-  # the audit itself degrades gracefully when the S3 allowlist or Dependabot API
-  # is unavailable.
+  # Stage untagged sandbox images. Only a successful gate can supply
+  # the digests that the publishers check and tag.
   audit-gate:
     needs: [determine-builds]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - volume=100gb
+      - run-id=${{ github.run_id }}-audit-gate
+      - extras=ecr-cache
+    environment: release
+    timeout-minutes: 90
     permissions:
-      contents: read # checkout + read lockfiles
-      id-token: write # OIDC for fetching the S3 allowlist and the registry credentials
-      vulnerability-alerts: read # read Dependabot alerts
-      security-events: write # SARIF uploads of the image audits
+      contents: read
+      id-token: write
+      vulnerability-alerts: read
+      security-events: write
+    outputs:
+      runtime-digest: ${{ steps.sandbox-build.outputs.runtime }}
+      container-digest: ${{ steps.sandbox-build.outputs.container }}
+      host-agent-digest: ${{ steps.host-agent.outputs.digest }}
+      rootfs-digest: ${{ steps.rootfs.outputs.digest }}
     steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
@@ -135,7 +144,7 @@ jobs:
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
-          go-version-file: tools/ods/go.mod
+          go-version-file: microvm/go.mod
           cache: false
 
       - name: Build audit from this revision
@@ -144,34 +153,15 @@ jobs:
           go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
           echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
 
-      - name: Configure AWS credentials
-        continue-on-error: true # the audit still runs (with no suppressions) if creds are unavailable
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # ratchet:aws-actions/configure-aws-credentials@v6.2.3
+      - uses: ./.github/actions/setup-sandbox-registry
         with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
 
       - name: Run dependency audit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ods-audit --fail-on=critical
-
-      # The same registry credentials the builds use, fetched the same way, so
-      # the bases scanned are the bases shipped. Missing credentials fail the
-      # gate, since the builds would ship hardened bases the gate never saw.
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
 
       - name: Login to the hardened base images
         uses: ./.github/actions/dhi-base-images
@@ -179,8 +169,6 @@ jobs:
           docker-username: ${{ env.DOCKER_USERNAME }}
           docker-token: ${{ env.DOCKER_TOKEN }}
 
-      # Scan all application bases before failing. The sandbox publisher
-      # audits both final images so its findings block only sandbox tags.
       - name: Run base image audit
         run: |
           status=0
@@ -256,19 +244,106 @@ jobs:
           ref: ${{ needs.determine-builds.outputs.is-test-run == 'true' && github.ref || 'refs/heads/main' }}
           sha: ${{ github.sha }}
 
+      - name: Stage sandbox runtime images by digest
+        id: sandbox-build
+        if: needs.determine-builds.outputs.build-sandbox == 'true'
+        env:
+          IMAGE_VERSION: ${{ github.ref_name }}
+          TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
+          NO_CACHE: ${{ vars.DOCKER_NO_CACHE == 'true' }}
+        run: |
+          set -euo pipefail
+          repo=onyxdotapp/craft-runtime
+          if [[ "$TEST_RUN" == true ]]; then repo="${RUNS_ON_ECR_CACHE:?}"; fi
+          cache="${BASE_IMAGE_REGISTRY}/onyxdotapp/craft-runtime"
+          metadata="${RUNNER_TEMP}/runtime.json"
+          docker buildx bake -f deployment/craft-runtime/docker-bake.hcl runtime container \
+            --metadata-file "$metadata" --no-cache="$NO_CACHE" --provenance=false \
+            --set '*.tags=' \
+            --set "*.output=type=image,name=$repo,push-by-digest=true,name-canonical=true,push=true" \
+            --set "*.labels.app.onyx.sandbox-build=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
+            --set '*.cache-to=type=inline' \
+            --set "runtime.cache-from=type=registry,ref=$cache:edge" \
+            --set "runtime.cache-from+=type=registry,ref=$cache:latest" \
+            --set "container.cache-from=type=registry,ref=$cache:edge-container" \
+            --set "container.cache-from+=type=registry,ref=$cache:latest-container"
+          for target in runtime container; do
+            digest="$(jq -er --arg target "$target" '.[$target]["containerimage.digest"]' "$metadata")"
+            if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Missing or invalid $target digest from Bake"
+              exit 1
+            fi
+            echo "$target=$digest" >> "$GITHUB_OUTPUT"
+            echo "$target-image=$repo@$digest" >> "$GITHUB_OUTPUT"
+          done
+
+      # The container inherits the runtime and its Chrome installation.
+      # Include the container packages and the shared inventory in SARIF.
+      - name: Audit sandbox images
+        id: sandbox-audit
+        if: needs.determine-builds.outputs.build-sandbox == 'true'
+        env:
+          RUNTIME_IMAGE: ${{ steps.sandbox-build.outputs.runtime-image }}
+          CONTAINER_IMAGE: ${{ steps.sandbox-build.outputs.container-image }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "${RUNTIME_IMAGE}"
+          docker pull --platform linux/amd64 "${CONTAINER_IMAGE}"
+          status=0
+          ods-audit image "${RUNTIME_IMAGE}" --fail-on=critical --strict || status=1
+          ods-audit image "${CONTAINER_IMAGE}" \
+            --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
+            --fail-on=critical --strict --format=sarif,text > image-audit-sandbox.sarif || status=1
+          jq -e --arg uri deployment/craft-runtime/Dockerfile \
+            '(.runs[]?.results[]?.locations[]?.physicalLocation.artifactLocation.uri) |= $uri' \
+            image-audit-sandbox.sarif > image-audit-sandbox.sarif.tmp
+          mv image-audit-sandbox.sarif.tmp image-audit-sandbox.sarif
+          exit "${status}"
+
+      - name: Upload the sandbox image audit to the GitHub Security tab
+        id: upload-sandbox
+        continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
+        if: >-
+          always() && steps.sandbox-audit.outcome != 'skipped' &&
+          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
+           needs.determine-builds.outputs.is-test-run == 'true')
+        uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
+        with:
+          sarif_file: image-audit-sandbox.sarif
+          category: image-audit-sandbox
+          ref: ${{ needs.determine-builds.outputs.is-test-run == 'true' && github.ref || 'refs/heads/main' }}
+          sha: ${{ github.sha }}
+
+      - name: Audit the sandbox host agent, guest kernel and Firecracker
+        id: host-agent
+        if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
+        uses: ./.github/actions/audit-sandbox-host-agent
+        with:
+          version: ${{ github.ref_name }}
+
+      - name: Audit the sandbox root drive
+        id: rootfs
+        if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
+        uses: ./.github/actions/audit-sandbox-rootfs
+        with:
+          version: ${{ github.ref_name }}
+          source-image: ${{ steps.sandbox-build.outputs.runtime-image }}
+
       # A rejected upload leaves the Security tab stale without failing the
       # job, so it is called out where the run is read.
       - name: Report failed uploads
-        if: always() && (steps.upload-web.outcome == 'failure' || steps.upload-model-server.outcome == 'failure' || steps.upload-backend.outcome == 'failure')
+        if: always() && (steps.upload-web.outcome == 'failure' || steps.upload-model-server.outcome == 'failure' || steps.upload-backend.outcome == 'failure' || steps.upload-sandbox.outcome == 'failure')
         env:
           WEB: ${{ steps.upload-web.outcome }}
           MODEL_SERVER: ${{ steps.upload-model-server.outcome }}
           BACKEND: ${{ steps.upload-backend.outcome }}
+          SANDBOX: ${{ steps.upload-sandbox.outcome }}
         run: |
           failed=""
           [ "${WEB}" = failure ] && failed="${failed} web"
           [ "${MODEL_SERVER}" = failure ] && failed="${failed} model-server"
           [ "${BACKEND}" = failure ] && failed="${failed} backend"
+          [ "${SANDBOX}" = failure ] && failed="${failed} sandbox"
           echo "::warning::The Security tab upload failed for:${failed}. The tab is stale until the next nightly upload succeeds."
           echo "Security tab upload failed for:${failed}" >> "${GITHUB_STEP_SUMMARY}"
 
@@ -2001,125 +2076,42 @@ jobs:
     permissions:
       contents: read
       id-token: write
-      security-events: write
-    outputs:
-      build-status: ${{ steps.sandbox-build.outcome }}
-      audit-status: ${{ steps.sandbox-audit.outcome }}
     env:
       REGISTRY_IMAGE: onyxdotapp/craft-runtime
+      RUNTIME_DIGEST: ${{ needs.audit-gate.outputs.runtime-digest }}
+      CONTAINER_DIGEST: ${{ needs.audit-gate.outputs.container-digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: ./.github/actions/login-ecr-pullthrough-cache
+      - uses: ./.github/actions/setup-sandbox-registry
         with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-      - name: Build runtime and container images
-        id: sandbox-build
-        uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
-        env:
-          IMAGE_VERSION: ${{ github.ref_name }}
-          TAG: release-check
-        with:
-          source: .
-          files: deployment/craft-runtime/docker-bake.hcl
-          targets: runtime,container
-          load: true
-          no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
-          set: |
-            *.labels.app.onyx.sandbox-build=${{ github.run_id }}-${{ github.run_attempt }}
-            runtime.platform=linux/amd64
-            runtime.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge
-            runtime.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest
-            runtime.cache-to=type=inline
-            container.platform=linux/amd64
-            container.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge-container
-            container.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest-container
-            container.cache-to=type=inline
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
-        with:
-          go-version-file: tools/ods/go.mod
-          cache: false
-      - name: Build audit from this revision
-        working-directory: tools/ods
-        run: |
-          go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
-          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
-
-      # The container inherits the runtime and its Chrome installation.
-      # Include the container packages and the shared inventory in SARIF.
-      - name: Audit sandbox images
-        id: sandbox-audit
-        run: |
-          set -euo pipefail
-          status=0
-          ods-audit image onyxdotapp/craft-runtime:release-check --fail-on=critical --strict || status=1
-          ods-audit image onyxdotapp/craft-runtime:release-check-container \
-            --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
-            --fail-on=critical --strict --format=sarif,text > image-audit-sandbox.sarif || status=1
-          jq -e --arg uri deployment/craft-runtime/Dockerfile \
-            '(.runs[]?.results[]?.locations[]?.physicalLocation.artifactLocation.uri) |= $uri' \
-            image-audit-sandbox.sarif > image-audit-sandbox.sarif.tmp
-          mv image-audit-sandbox.sarif.tmp image-audit-sandbox.sarif
-          exit "${status}"
-
-      - name: Flag sandbox findings for review
-        if: failure() && steps.sandbox-audit.outcome == 'failure'
-        run: |
-          echo "Check both image scans in the Audit sandbox images step. CVE Alerts scans only the sandbox OS target and can miss findings in the final images." >> "${GITHUB_STEP_SUMMARY}"
-
-      - name: Upload the sandbox image audit to the GitHub Security tab
-        id: upload-sandbox
-        continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
-        if: >-
-          always() && steps.sandbox-audit.outcome != 'skipped' &&
-          ((needs.determine-builds.outputs.edge-candidate == 'true' && needs.determine-builds.outputs.is-test-run != 'true') ||
-           needs.determine-builds.outputs.is-test-run == 'true')
-        uses: github/codeql-action/upload-sarif@ba454b8ab46733eb6145342877cd148270bb77ab
-        with:
-          sarif_file: image-audit-sandbox.sarif
-          category: image-audit-sandbox
-          ref: ${{ needs.determine-builds.outputs.is-test-run == 'true' && github.ref || 'refs/heads/main' }}
-          sha: ${{ github.sha }}
-
-      - name: Report failed sandbox upload
-        if: always() && steps.upload-sandbox.outcome == 'failure'
-        run: |
-          echo "::warning::The sandbox Security tab upload failed."
-          echo "Security tab upload failed for sandbox" >> "${GITHUB_STEP_SUMMARY}"
-
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:
           go-version-file: microvm/go.mod
           cache: false
       - name: Check sandbox container isolation
-        run: bash deployment/craft-runtime/check-container.sh onyxdotapp/craft-runtime:release-check-container
+        id: isolation
+        env:
+          TEST_RUN: ${{ needs.determine-builds.outputs.is-test-run }}
+        run: |
+          set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [[ "$TEST_RUN" == true ]]; then repo="${RUNS_ON_ECR_CACHE:?}"; fi
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          image="$repo@${CONTAINER_DIGEST:?}"
+          docker pull --platform linux/amd64 "$image"
+          bash deployment/craft-runtime/check-container.sh "$image"
 
       - name: Docker meta
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
         with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
+          images: ${{ steps.isolation.outputs.repo }}
           flavor: |
             latest=false
           tags: |
@@ -2133,7 +2125,7 @@ jobs:
         id: meta-dev
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302
         with:
-          images: ${{ needs.determine-builds.outputs.is-test-run == 'true' && env.RUNS_ON_ECR_CACHE || env.REGISTRY_IMAGE }}
+          images: ${{ steps.isolation.outputs.repo }}
           flavor: |
             latest=false
           tags: |
@@ -2155,28 +2147,30 @@ jobs:
             exit 1
           fi
           source .github/scripts/runtime-tags.sh
-          publish_runtime "${tags[@]}"
+          publish_runtime "$RUNTIME_DIGEST" "$CONTAINER_DIGEST" "${tags[@]}"
 
   publish-sandbox-host-agent:
-    needs: determine-builds
+    needs: [determine-builds, audit-gate]
     if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/sandbox-host-agent.yml
     with:
+      audited-digest: ${{ needs.audit-gate.outputs.host-agent-digest }}
       release-tag: ${{ github.ref_name }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
   publish-sandbox-rootfs:
-    needs: [determine-builds, publish-sandbox-runtime]
+    needs: [determine-builds, audit-gate, publish-sandbox-runtime]
     if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
     permissions:
       contents: read
       id-token: write
     uses: ./.github/workflows/sandbox-rootfs.yml
     with:
+      audited-digest: ${{ needs.audit-gate.outputs.rootfs-digest }}
       release-tag: ${{ github.ref_name }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
@@ -2252,17 +2246,14 @@ jobs:
     # Environment secrets reach a reusable workflow only when the caller passes them.
     secrets: inherit # zizmor: ignore[secrets-inherit] docs-publish.yml reads only its release-environment secrets
 
-  # An image build failure can prevent the sandbox audit from running.
   # CVE Alerts rescans the branch. The source run supplies a link only.
   # Release branches have no schedule, so each release also requests a scan
   # to close issues after a fix ships.
   dispatch-cve-alerts:
-    needs: [determine-builds, audit-gate, merge-web, merge-backend, merge-model-server, publish-sandbox-runtime]
+    needs: [determine-builds, audit-gate, merge-web, merge-backend, merge-model-server]
     if: >-
       always() && !cancelled() && needs.determine-builds.outputs.is-test-run != 'true' &&
       (needs.audit-gate.result == 'failure' ||
-       needs.publish-sandbox-runtime.outputs.build-status == 'failure' ||
-       needs.publish-sandbox-runtime.outputs.audit-status == 'failure' ||
        startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-slim
     timeout-minutes: 5

@@ -1,21 +1,3 @@
-# Builds the sandbox root drive image:
-# onyxdotapp/craft-fc-artifacts:rootfs-<version>. See
-# deployment/craft-fc/rootfs/README.md ("Delivery to nodes").
-#
-# The root drive has no egress CA, so one image serves every deployment. The
-# host agent sends the deployment CA to the guest daemon, which installs it
-# at Init.
-#
-# Pull requests and pushes to main check Dockerfile.image and
-# install-rootfs.sh with a small test drive, with no push. Conversion and
-# KVM boot of the real image are checked by pr-sandbox-runtime-tests.yml.
-# Two paths convert a source image and publish it:
-# - a manual dispatch on main, as rootfs-<version> (for example rootfs-0.2.1);
-# - deployment.yml on each stable, beta, nightly and cloud Onyx tag: it converts
-#   onyxdotapp/craft-runtime:<tag> and publishes rootfs-<tag> (for example
-#   rootfs-v5.3.0). The chart defaults to it.
-# A publish audits the root drive files (OS packages and the Go binaries)
-# before the push. An unignored critical stops it.
 name: Sandbox Rootfs
 concurrency:
   group: Sandbox-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -34,7 +16,11 @@ on:
   workflow_call:
     inputs:
       release-tag:
-        description: "Onyx release tag. Converts onyxdotapp/craft-runtime:<tag> and publishes rootfs-<tag>."
+        description: "Onyx release tag to publish as rootfs-<tag>."
+        type: string
+        required: true
+      audited-digest:
+        description: Image digest from the successful release audit.
         type: string
         required: true
     secrets:
@@ -49,9 +35,84 @@ env:
   ROOTFS_DIR: deployment/craft-fc/rootfs
 
 jobs:
+  # Tag builds already ran the same action in deployment.yml.
+  audit-gate:
+    name: Audit Sandbox Rootfs
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.audit.outputs.digest }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the manual version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a numeric version such as 0.1.0."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-sandbox-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - name: Build audit from this revision
+        working-directory: tools/ods
+        run: |
+          go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
+          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
+
+      - name: Pin the manual source tag
+        id: source
+        env:
+          SOURCE_IMAGE: ${{ inputs.source_image }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+            || [[ "${SOURCE_IMAGE}" =~ :(latest|edge|beta)(-dev)?$ ]]; then
+            echo "::error::source_image must be onyxdotapp/craft-runtime:<tag> with a pinned tag."
+            exit 1
+          fi
+          source .github/scripts/runtime-tags.sh
+          digest="$(current_digest "${SOURCE_IMAGE}")"
+          echo "image=${runtime_repo}@${digest:?Source image not found}" >> "$GITHUB_OUTPUT"
+
+      - id: audit
+        uses: ./.github/actions/audit-sandbox-rootfs
+        with:
+          version: ${{ inputs.version }}
+          source-image: ${{ steps.source.outputs.image }}
+
   publish:
     name: Publish Sandbox Rootfs
-    if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
+    needs: audit-gate
+    if: >-
+      !cancelled() &&
+      ((inputs.release-tag != '' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.audit-gate.result == 'success'))
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -68,10 +129,8 @@ jobs:
       contents: read
       id-token: write
     env:
-      SOURCE_IMAGE: ${{ inputs.release-tag != '' && format('onyxdotapp/craft-runtime:{0}', inputs.release-tag) || inputs.source_image }}
       IMAGE_TAG: rootfs-${{ inputs.release-tag || inputs.version }}
-      VERSION: ${{ inputs.release-tag || inputs.version }}
-      RELEASE: ${{ inputs.release-tag != '' }}
+      DIGEST: ${{ inputs.audited-digest || needs.audit-gate.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -80,136 +139,41 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the inputs
+      - name: Check the release tag and audited digest
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          set -euo pipefail
-          if [ "${RELEASE}" = true ]; then
-            pattern='^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$'
-          else
-            pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
-          fi
-          if ! [[ "${VERSION}" =~ ${pattern} ]]; then
-            echo "::error::${VERSION} is not a version: use 0.1.0 for a dispatch, or an Onyx tag such as v5.3.0 or nightly-latest-20261123 for a release."
+          if [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+            echo "::error::Expected an Onyx release or nightly tag."
             exit 1
           fi
-          # A pinned tag: the published drive must name the image it came from.
-          if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
-            || [[ "${SOURCE_IMAGE}" =~ :(latest|edge|beta)(-dev)?$ ]]; then
-            echo "::error::source_image must be onyxdotapp/craft-runtime:<tag> with a pinned tag."
+          if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid audited digest."
             exit 1
           fi
 
-      - name: Log in to ECR pull-through cache
-        uses: ./.github/actions/login-ecr-pullthrough-cache
+      - uses: ./.github/actions/setup-sandbox-registry
         with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c
-        with:
-          role-to-assume: ${{ secrets.AWS_OIDC_ROLE_ARN }}
-          aws-region: us-east-2
-
-      - name: Get AWS Secrets
-        uses: aws-actions/aws-secretsmanager-get-secrets@2cb1a461cbd4865ac4299648312e4704c646cd53
-        with:
-          secret-ids: |
-            DOCKER_USERNAME, deploy/docker-username
-            DOCKER_TOKEN, deploy/docker-token
-          parse-json-secrets: true
-
-      - name: Login to Docker Hub
-        uses: docker/login-action@c99871dec2022cc055c062a10cc1a1310835ceb4
-        with:
-          username: ${{ env.DOCKER_USERNAME }}
-          password: ${{ env.DOCKER_TOKEN }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-
-      # Never replace an existing tag. Only a clear "not found" counts as
-      # absent; any other error stops the job.
-      - name: Refuse to replace a published tag
-        run: |
-          set -euo pipefail
-          ref="${REGISTRY_IMAGE}:${IMAGE_TAG}"
-          if out="$(docker buildx imagetools inspect "${ref}" 2>&1)"; then
-            echo "::error::${ref} already exists. Publish a new version."
-            exit 1
-          fi
-          if grep -qiE 'not found|manifest unknown|repository does not exist' <<<"${out}"; then
-            echo "${ref} does not exist yet."
-          else
-            echo "::error::Could not check whether ${ref} exists: ${out}"
-            exit 1
-          fi
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:
           go-version-file: microvm/go.mod
           cache: false
 
-      - name: Install rootfs build tools
+      - name: Install root drive test tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3 xfsprogs
 
-      - name: Pull the source image
-        run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
-
-      - name: Build the root drive
-        run: |
-          set -euo pipefail
-          out="${RUNNER_TEMP}/rootfs"
-          (
-            cd microvm
-            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "${RUNNER_TEMP}/bin/guest-daemon" ./cmd/guest-daemon
-            CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "${RUNNER_TEMP}/bin/egress-relay" ./cmd/egress-relay
-          )
-          sudo env "PATH=$PATH" bash "${ROOTFS_DIR}/build-rootfs.sh" --image "${SOURCE_IMAGE}" \
-            --daemon-bin "${RUNNER_TEMP}/bin/guest-daemon" --relay-bin "${RUNNER_TEMP}/bin/egress-relay" --out "${out}"
-          bash "${ROOTFS_DIR}/check-image.sh" --context-from "${out}" "${RUNNER_TEMP}/context"
-
-      - name: Give the Docker config back to the runner user
-        run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
-
-      - name: Build audit from this revision
-        working-directory: tools/ods
-        run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
-
-      - name: Audit the root drive
-        run: |
-          set -euo pipefail
-          mnt="$(mktemp -d)"
-          sudo mount -o loop,ro "${RUNNER_TEMP}/rootfs/rootfs.ext4" "${mnt}"
-          trap 'sudo umount "${mnt}"' EXIT
-          sudo tar -C "${mnt}" -c . | docker import - sandbox-rootfs:audit
-          "${RUNNER_TEMP}/ods-audit" image sandbox-rootfs:audit --fail-on=critical --strict
-
-      - name: Push the root drive image by digest
-        id: push
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: ${{ runner.temp }}/context
-          file: ${{ runner.temp }}/context/Dockerfile.image
-          platforms: linux/amd64
-          labels: |
-            org.opencontainers.image.revision=${{ github.sha }}
-            org.opencontainers.image.version=${{ env.IMAGE_TAG }}
-            app.onyx.craft-fc-rootfs.source=${{ env.SOURCE_IMAGE }}
-          outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
-
       - name: Verify root drive installation by digest
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
           bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
 
       - name: Boot the verified drive with the host agent
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
@@ -223,6 +187,7 @@ jobs:
             bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
 
       - name: Tag the checked image
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: docker buildx imagetools create -t "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${REGISTRY_IMAGE}@${DIGEST}"
+        run: |
+          set -euo pipefail
+          source .github/scripts/runtime-tags.sh
+          tag_sandbox_image "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${DIGEST:?}"

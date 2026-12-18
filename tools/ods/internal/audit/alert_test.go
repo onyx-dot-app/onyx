@@ -497,10 +497,12 @@ func TestSync_failingListsEveryBlockingAlertWithItsImages(t *testing.T) {
 	dir := t.TempDir()
 	chromium := Finding{ID: "DEBIAN-CVE-1", Ecosystem: "Debian:13", Package: "chromium", Severity: SeverityCritical}
 	sandbox := writeResultFile(t, dir, "image-sandbox.json", chromium)
+	container := writeResultFile(t, dir, "image-sandbox-container.json", chromium)
+	rootfs := writeResultFile(t, dir, "image-sandbox-rootfs.json", chromium)
 	backend := writeResultFile(t, dir, "image-backend.json", chromium)
 	deps := writeResultFile(t, dir, "deps.json", Finding{ID: "GHSA-n", Ecosystem: "npm", Package: "next", Severity: SeverityCritical})
 
-	res, err := Sync(SyncAlertsOptions{ResultFiles: []string{deps, sandbox, backend}, DryRun: true})
+	res, err := Sync(SyncAlertsOptions{ResultFiles: []string{deps, sandbox, container, rootfs, backend}, DryRun: true})
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
@@ -511,8 +513,8 @@ func TestSync_failingListsEveryBlockingAlertWithItsImages(t *testing.T) {
 		t.Fatalf("expected both blocking packages failing, got %+v", res.Failing)
 	}
 	got := res.Failing[0]
-	if got.Key != "Debian:13/chromium" || got.Issue != 5 || !reflect.DeepEqual(got.Advisories[0].Images, []string{"backend", "sandbox"}) {
-		t.Fatalf("expected the known alert with its issue and both images, got %+v", got)
+	if got.Key != "Debian:13/chromium" || got.Issue != 5 || !reflect.DeepEqual(got.Advisories[0].Images, []string{"backend", "sandbox", "sandbox-container", "sandbox-rootfs"}) {
+		t.Fatalf("expected the known alert with its issue and all images, got %+v", got)
 	}
 	if res.Failing[1].Advisories[0].Images != nil {
 		t.Fatalf("a lockfile finding names no image, got %+v", res.Failing[1].Advisories[0].Images)

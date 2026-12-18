@@ -5,9 +5,12 @@
 # Usage (Linux, as root, with Docker):
 #   build-rootfs.sh --image onyxdotapp/craft-runtime:v5.2.0 [--ca egress-ca.crt] \
 #     --daemon-bin guest-daemon --relay-bin egress-relay [--daemon-cmd "<argv>"] \
-#     [--registry PREFIX] [--out DIR]
+#     [--registry PREFIX] [--out DIR] [--audit-image TAG]
 #
 #   --image       Sandbox image tag or digest. The build pins it to its digest.
+#   --audit-image TAG  Convert a locally built image and tag its guest filesystem
+#                 for scanning. Skip the registry pull, ext4 export and manifest.
+#                 This mode does not require root.
 #   --registry    Pull the image through this registry prefix (for example an
 #                 ECR pull-through cache, <account>.dkr.ecr.<region>.amazonaws.com/docker-hub).
 #   --ca          Optional. PEM certificate of the egress proxy CA (public
@@ -31,10 +34,11 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-image="" registry="" ca="" daemon_bin="" daemon_cmd="" relay_bin="" python_relay="" out="./out"
+image="" audit_image="" registry="" ca="" daemon_bin="" daemon_cmd="" relay_bin="" python_relay="" out="./out"
 while [ $# -gt 0 ]; do
   case "$1" in
     --image) image=$2 ;;
+    --audit-image) audit_image=$2 ;;
     --registry) registry=${2%/} ;;
     --ca) ca=$2 ;;
     --daemon-bin) daemon_bin=$2 ;;
@@ -54,14 +58,18 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 [ -n "${image}" ] && [ -n "${daemon_bin}" ] || {
-  echo "usage: build-rootfs.sh --image IMAGE [--ca CA.pem] --daemon-bin F (--relay-bin F | --python-relay) [--daemon-cmd CMD] [--registry PREFIX] [--out DIR]" >&2
+  echo "usage: build-rootfs.sh --image IMAGE [--ca CA.pem] --daemon-bin F (--relay-bin F | --python-relay) [--daemon-cmd CMD] [--registry PREFIX] [--out DIR] [--audit-image TAG]" >&2
   exit 2
 }
-[ "$(id -u)" = 0 ] || {
-  echo "run as root: the root tree keeps its owners" >&2
-  exit 1
-}
-for tool in docker tar mkfs.ext4 e2fsck python3 openssl sha256sum file; do
+tools=(docker file)
+if [ -z "${audit_image}" ]; then
+  [ "$(id -u)" = 0 ] || {
+    echo "run as root: the root tree keeps its owners" >&2
+    exit 1
+  }
+  tools+=(tar mkfs.ext4 e2fsck python3 openssl sha256sum)
+fi
+for tool in "${tools[@]}"; do
   command -v "${tool}" >/dev/null || {
     echo "missing tool: ${tool}" >&2
     exit 1
@@ -144,8 +152,6 @@ if [ -n "${ca}" ]; then
   ca_not_after=$(openssl x509 -in "${ca}" -noout -enddate | cut -d= -f2)
 fi
 
-mkdir -p "${out}"
-out="$(cd "${out}" && pwd)"
 work="$(mktemp -d)"
 cid="" iid=""
 cleanup() {
@@ -155,13 +161,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pull_ref=${image}
-[ -n "${registry}" ] && pull_ref="${registry}/${image}"
-log "pull ${pull_ref}"
-docker pull --quiet --platform linux/amd64 "${pull_ref}" >/dev/null
-pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "${pull_ref}")
-digest=${pinned#*@}
-log "pinned ${pinned}"
+if [ -n "${audit_image}" ]; then
+  pinned="${image}"
+else
+  mkdir -p "${out}"
+  out="$(cd "${out}" && pwd)"
+  pull_ref=${image}
+  [ -n "${registry}" ] && pull_ref="${registry}/${image}"
+  log "pull ${pull_ref}"
+  docker pull --quiet --platform linux/amd64 "${pull_ref}" >/dev/null
+  pinned=$(docker image inspect --format '{{index .RepoDigests 0}}' "${pull_ref}")
+  digest=${pinned#*@}
+  log "pinned ${pinned}"
+fi
 
 # guest.env: the image's ENV (docker export drops it) plus the proxy settings.
 ctx="${work}/ctx"
@@ -247,6 +259,11 @@ RUN chown -R root:root /craft-fc \\
 EOF
 
 log "convert"
+if [ -n "${audit_image}" ]; then
+  # The Docker context's own builder can resolve the locally loaded runtime.
+  docker build --builder "$(docker context show)" --platform linux/amd64 --tag "${audit_image}" "${ctx}"
+  exit 0
+fi
 # No tag: two builds on one Docker host must not share an image name. Export,
 # check and remove this build's own image ID.
 docker build --quiet --platform linux/amd64 --iidfile "${work}/iid" "${ctx}" >/dev/null

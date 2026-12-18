@@ -76,7 +76,7 @@ func TestRunAuditGate_sumsBlockingAcrossScans(t *testing.T) {
 		"onyx-backend-os:audit":       {},
 		"onyx-sandbox-os:audit":       {Blocking: []audit.Finding{critical}},
 	}, nil)
-	script := writeGateScript(t, `case "$1" in web) echo "dhi.io/node:24@sha256:a ";; model-server) echo dhi.io/python:3.13@sha256:b;; backend) echo onyx-backend-os:audit;; sandbox) echo onyx-sandbox-os:audit;; esac`)
+	script := writeGateScript(t, `case "$1" in web) echo "dhi.io/node:24@sha256:a ";; model-server) echo dhi.io/python:3.13@sha256:b;; backend) echo onyx-backend-os:audit;; sandbox) echo onyx-sandbox-os:audit;; *) echo "unknown component: $1" >&2; exit 2;; esac`)
 
 	var stdout, stderr bytes.Buffer
 	err := runAuditGate(&AuditGateOptions{Script: script}, &stdout, &stderr)
@@ -94,9 +94,17 @@ func TestRunAuditGate_sumsBlockingAcrossScans(t *testing.T) {
 	}
 }
 
+const legacyGateScript = `case "$1" in
+  web) echo a;;
+  model-server) echo b;;
+  backend) echo c;;
+  sandbox) echo d;;
+  *) echo "unknown component: $1" >&2; exit 2;;
+esac`
+
 func TestRunAuditGate_cleanPasses(t *testing.T) {
 	fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
-	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+	script := writeGateScript(t, legacyGateScript)
 	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("expected a clean gate to pass, got %v", err)
 	}
@@ -113,7 +121,7 @@ func TestRunAuditGate_backendBrowserCriticalFails(t *testing.T) {
 		}
 		return scanImage(opts)
 	}
-	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+	script := writeGateScript(t, legacyGateScript)
 
 	err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{})
 
@@ -123,9 +131,9 @@ func TestRunAuditGate_backendBrowserCriticalFails(t *testing.T) {
 	}
 }
 
-func TestRunAuditGate_updatePolicyIsSandboxOnly(t *testing.T) {
+func TestRunAuditGate_legacySandboxBrowser(t *testing.T) {
 	scanned := fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"a": {}, "b": {}, "c": {}, "d": {}}, nil)
-	script := writeGateScript(t, `case "$1" in web) echo a;; model-server) echo b;; backend) echo c;; sandbox) echo d;; esac`)
+	script := writeGateScript(t, legacyGateScript)
 	if err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
 		t.Fatalf("expected a clean gate to pass, got %v", err)
 	}
@@ -178,4 +186,66 @@ func TestRunAuditGate_failures(t *testing.T) {
 			t.Fatalf("expected the image audit error, got %v", err)
 		}
 	})
+}
+
+func TestRunAuditGate_sandboxRelease(t *testing.T) {
+	for _, failure := range []string{"clean", "sandbox", "sandbox-container", "sandbox-rootfs", "craft-fc-host-agent", "pins", "go", "missing-rootfs", "overdue", "docker-error"} {
+		t.Run(failure, func(t *testing.T) {
+			script := writeGateScript(t, `
+if [ "$1" = sandbox-container ] && [ "$FAIL" = docker-error ]; then
+  echo "build failed" >&2
+  exit 2
+fi
+if [ "$1" = sandbox-rootfs ] && [ "$FAIL" = missing-rootfs ]; then
+  echo "unknown component: $1" >&2
+  exit 2
+fi
+echo "$1"`)
+			t.Setenv("FAIL", failure)
+			goCheck := filepath.Join(filepath.Dir(script), "check-sandbox-go.sh")
+			if err := os.WriteFile(goCheck, []byte(`test "$FAIL" != go`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			images := map[string]*audit.Result{}
+			for _, name := range []string{"web", "model-server", "backend", "sandbox", "sandbox-container", "craft-fc-host-agent", "sandbox-rootfs"} {
+				images[name] = &audit.Result{}
+				if failure == name {
+					images[name].Blocking = []audit.Finding{{ID: "critical"}}
+				}
+			}
+			if failure == "overdue" {
+				images["sandbox-container"].Updates = []audit.UpdateStatus{{Blocking: true}}
+			}
+			result := &audit.Result{}
+			if failure == "pins" {
+				result.Blocking = []audit.Finding{{ID: "high"}}
+			}
+			pins := stubCraftFC(t, result, nil)
+			scanned := fakeGateScans(t, &audit.Result{}, nil, images, nil)
+			err := runAuditGate(&AuditGateOptions{Script: script, IgnoreURL: "allow"}, &bytes.Buffer{}, &bytes.Buffer{})
+			if (err != nil) != (failure != "clean") {
+				t.Fatalf("failure=%q err=%v", failure, err)
+			}
+			switch failure {
+			case "missing-rootfs", "go", "overdue", "docker-error":
+				return
+			}
+			if pins.FailOn != audit.SeverityHigh || pins.IgnoreURL != "allow" {
+				t.Fatalf("wrong pin audit: %+v", pins)
+			}
+			for name := range images {
+				got := scanOf(t, *scanned, name)
+				if got.FailOn != audit.SeverityCritical || got.IgnoreURL != "allow" {
+					t.Fatalf("wrong gate options: %+v", got)
+				}
+				if name == "sandbox-container" {
+					if !slices.Equal(got.SBOMs, []string{"/opt/chrome/browser.cdx.json"}) || got.UpdatePolicyURL != audit.DefaultUpdatePolicyURL {
+						t.Fatalf("wrong browser audit: %+v", got)
+					}
+				} else if name != "backend" && (len(got.SBOMs) > 0 || got.UpdatePolicyURL != "") {
+					t.Fatalf("duplicate browser audit: %+v", got)
+				}
+			}
+		})
+	}
 }

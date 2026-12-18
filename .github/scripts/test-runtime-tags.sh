@@ -7,14 +7,6 @@ trap 'rm -f "$writes" "$pointer"' EXIT
 export writes
 
 docker() {
-  case "$1" in
-    tag) return 0 ;;
-    push)
-      echo "$*" >> "$writes"
-      [[ "$2" == *-container ]]
-      return
-      ;;
-  esac
   case "$3" in
     inspect)
       case "$4" in
@@ -39,6 +31,7 @@ docker() {
       ;;
     create)
       echo "$*" >> "$writes"
+      if [[ "$scenario" == ecr && "$*" == *"@$runtime" ]]; then return 1; fi
       if [[ "$scenario" == app_failure && "$*" == *'onyx-model-server@sha256:v1' ]]; then return 1; fi
       if [[ "$scenario" == failure && "$*" == *'@sha256:v1' ]]; then return 1; fi
       ;;
@@ -89,16 +82,26 @@ for repo in onyx-web-server onyx-backend onyx-model-server; do
   grep -Fqx "buildx imagetools create --prefer-index=false -t onyxdotapp/$repo:latest onyxdotapp/$repo@sha256:v1" "$writes"
 done
 
-# Fail the base push after the container push succeeds. Both saved digests
-# belong to the test registry, including when its host has a port.
-export scenario=ecr
+# Only audited digests can enter the tag plan, even for a test registry
+# whose host has a port. A failed second write restores both prior digests.
+export runtime container
+runtime="sha256:$(printf '%064d' 1)"
+container="sha256:$(printf '%064d' 2)"
+repo=registry.example.org:5000/cache/runtime
+tag=$repo:test
 : > "$writes"
-tag=registry.example.org:5000/cache/runtime:test
+for bad in "" "latest" "sha256:short" "$container"; do
+  if bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$bad" "$container" "$tag"; then exit 1; fi
+  [[ ! -s "$writes" ]] || exit 1
+done
+export scenario=ecr
 status=0
-bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$1"' _ "$tag" || status=$?
-[[ $status != 0 && $(wc -l < "$writes") -eq 4 ]] || exit 1
+bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$@"' _ "$runtime" "$container" "$tag" || status=$?
+[[ $status != 0 && $(wc -l < "$writes") -eq 6 ]] || exit 1
+grep -Fqx "buildx imagetools create --prefer-index=false -t $tag-container $repo@$container" "$writes"
+grep -Fqx "buildx imagetools create --prefer-index=false -t $tag $repo@$runtime" "$writes"
 for suffix in -container ""; do
-  grep -Fqx "buildx imagetools create --prefer-index=false -t $tag$suffix registry.example.org:5000/cache/runtime@sha256:test$suffix" "$writes"
+  grep -Fqx "buildx imagetools create --prefer-index=false -t $tag$suffix $repo@sha256:test$suffix" "$writes"
 done
 
 # Simulate a remote that accepts the push but loses its acknowledgment.

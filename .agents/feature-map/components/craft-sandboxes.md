@@ -660,9 +660,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
-  The release workflow audits both final images before publication. The container
+  The release audit gate scans both final images by digest before tagging. The container
   audit checks the shared Chrome inventory and supplies the sandbox SARIF report.
-  CVE Alerts uses the Bake `os` target with the container’s extra apt packages.
+  CVE Alerts and local ODS scan the runtime, container and converted guest filesystem.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow
   to update main and the four newest release lines every four hours. Older

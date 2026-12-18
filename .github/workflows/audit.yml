@@ -24,9 +24,14 @@ on:
       - ".github/scripts/*playwright*"
       - ".github/scripts/base-image-ref.sh"
       - ".github/scripts/*runtime-tags.sh"
+      - ".github/scripts/test-tag-sandbox-image.sh"
+      - ".github/scripts/check-sandbox-go.sh"
       - ".github/scripts/promote-release.sh"
       - ".github/scripts/chrome-stable-version.sh"
       - ".github/scripts/test_base_image_ref.py"
+      - ".github/scripts/test_sandbox_images.py"
+      - ".github/scripts/test_cve_alerts.py"
+      - "deployment/craft-fc/rootfs/build-rootfs.sh"
       - ".github/scripts/*supported*release*"
       - "deployment/craft-runtime/Dockerfile"
       - "deployment/craft-runtime/Dockerfile.dockerignore"
@@ -164,7 +169,10 @@ jobs:
       - name: Test image resolver and gate failures
         run: |
           bash .github/scripts/test-runtime-tags.sh
+          bash .github/scripts/test-tag-sandbox-image.sh
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
+          python3 -m unittest discover -s .github/scripts -p test_sandbox_images.py -v
+          python3 -m unittest discover -s .github/scripts -p test_cve_alerts.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
           python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v
