@@ -17,12 +17,7 @@ if [ "${1:-}" = "--require-images" ]; then
   require_images=true
 fi
 
-images_exist() {
-  local image
-  for image in onyx-backend onyx-web-server onyx-model-server; do
-    docker manifest inspect "onyxdotapp/${image}:$1" >/dev/null 2>&1 || return 1
-  done
-}
+images_published="$(dirname "${BASH_SOURCE[0]}")/onyx-images-published.sh"
 
 tags="$(
   git tag --list 'v*' \
@@ -41,7 +36,7 @@ fi
 
 checked=0
 while IFS= read -r tag; do
-  if images_exist "${tag}"; then
+  if "${images_published}" "${tag}"; then
     printf '%s\n' "${tag}"
     exit 0
   fi

@@ -103,6 +103,10 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if ! .github/scripts/onyx-images-published.sh "${tag}"; then
+            echo "::error::${tag} has no published backend, web-server or model-server image. A chart for it would not start."
+            exit 1
+          fi
           {
             echo "publish=true"
             echo "ref=refs/tags/${tag}"

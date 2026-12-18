@@ -21,6 +21,7 @@ from tests.external_dependency_unit.craft_helm.rendering import (
 _SCRIPTS = CHART_DIR.parents[3] / ".github" / "scripts"
 _SCRIPT = _SCRIPTS / "chart-app-version.sh"
 _RELEASE_VERSION_SCRIPT = _SCRIPTS / "chart-release-version.sh"
+_IMAGES_PUBLISHED_SCRIPT = _SCRIPTS / "onyx-images-published.sh"
 _REGISTRATION = [
     "--set",
     "auth.sandboxNodeRegistration.enabled=true",
@@ -373,3 +374,17 @@ def test_release_tag_chart_version(tag: str, chart_version: str) -> None:
         check=True,
     )
     assert result.stdout.strip() == chart_version
+
+
+@pytest.mark.parametrize(("tag", "published"), [("v6.0.1", True), ("v6.0.2", False)])
+def test_images_published_gates_a_release_chart(
+    tmp_path: Path, tag: str, published: bool
+) -> None:
+    """A dispatched release_tag publishes only when its images exist."""
+    result = subprocess.run(
+        ["bash", str(_IMAGES_PUBLISHED_SCRIPT), tag],
+        capture_output=True,
+        text=True,
+        env=_env_with_images(tmp_path, ["v6.0.1"]),
+    )
+    assert (result.returncode == 0) == published
