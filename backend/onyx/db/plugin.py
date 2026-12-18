@@ -583,8 +583,7 @@ def list_plugin_activity(
 ) -> list[PluginActivityEvent]:
     """What the version and review request rows of a plugin record, newest
     first: each saved version, each request to publish, and each approval or
-    denial. A publish with no review leaves no row, so it is not listed; a
-    publish over a denial leaves an approval by the publisher.
+    denial. A publish with no review is not listed.
     Without ``with_deciders`` a decision does not name the admin who made it."""
     events = [
         PluginActivityEvent(
@@ -617,7 +616,10 @@ def list_plugin_activity(
             requester, requester.c.id == PluginReviewRequest.requested_by_user_id
         )
         .outerjoin(decider, decider.c.id == PluginReviewRequest.decided_by_user_id)
-        .where(PluginReviewRequest.plugin_id == plugin_id)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status != PluginReviewStatus.PUBLISHED,
+        )
     ).tuples():
         events.append(
             PluginActivityEvent(
@@ -1318,17 +1320,14 @@ def publish_or_request_review__no_commit(
         )
     if action == "publish" or actor is None:
         publish_version__no_commit(plugin, version_id, db_session)
-        # A publish over a denial is the actor's approval of the version, so
-        # that ``version_held_back`` no longer hides it. The approval has no
-        # requester: only a decision names the actor, and only to managers.
-        if actor is not None and db_session.scalar(
-            select(version_held_back()).where(PluginVersion.id == version_id)
-        ):
+        # The publish is the version's newest decision, so a denial no longer
+        # hides it (``version_held_back``).
+        if actor is not None:
             db_session.add(
                 PluginReviewRequest(
                     plugin_id=plugin.id,
                     version_id=version_id,
-                    status=PluginReviewStatus.APPROVED,
+                    status=PluginReviewStatus.PUBLISHED,
                     decided_by_user_id=actor.id,
                     decided_at=func.now(),
                 )

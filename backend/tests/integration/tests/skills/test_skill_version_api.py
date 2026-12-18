@@ -276,8 +276,9 @@ def test_a_denied_version_stays_hidden_after_a_newer_publish(
 def test_a_denied_version_that_an_admin_publishes_stays_readable(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
-    """An admin's direct publish overrides the denial of its version. The
-    author's activity does not name the admin."""
+    """A direct publish overrides the denial of its version. The author's
+    activity lists only the real request and its denial, and does not name
+    the admin."""
     SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
     org_member = UserManager.create(name=f"versions_member_{uuid4().hex[:8]}")
     skill = SkillManager.create_custom(owner)
@@ -305,6 +306,11 @@ def test_a_denied_version_that_an_admin_publishes_stays_readable(
     )
     activity.raise_for_status()
     assert admin_user.email not in activity.text
+    assert sorted(
+        (event["kind"], event["version_number"])
+        for event in activity.json()
+        if event["kind"] != "version_saved"
+    ) == [("denied", 2), ("review_requested", 2)]
 
 
 def test_users_who_cannot_view_the_skill_get_its_not_found(
