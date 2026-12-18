@@ -331,6 +331,9 @@ def test_put_of_an_active_user_counts_seats_without_a_join(
         "tenant_commit",
         "membership.commit",
     ]
+    assert cloud.membership.bill_added_seats.call_args.kwargs == {
+        "user_activated": False
+    }
 
 
 def test_patch_deactivation_takes_no_seat(
