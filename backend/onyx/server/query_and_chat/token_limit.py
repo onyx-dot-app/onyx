@@ -650,8 +650,9 @@ def _enforced_limit_exists(is_model_limit: bool) -> bool:
 
 
 def any_rate_limit_exists() -> bool:
-    """Whether the current tenant enforces any all-models limit. Cached per
-    tenant so the common no-limits case stays cheap on every chat request."""
+    """Whether the current tenant has a limit the check before a request picks
+    its model reads: an all-models limit or a model alert. Cached per tenant so
+    the common no-limits case stays cheap on every chat request."""
     return _enforced_limit_exists(is_model_limit=False)
 
 

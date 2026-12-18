@@ -387,13 +387,17 @@ def fetch_token_rate_limits_applying_to_user(
 
 def enforced_token_rate_limit_exists(db_session: Session, is_model_limit: bool) -> bool:
     """True when an enabled limit exists in any scope: on a model, or for
-    False, on all models."""
+    False, one the check before a request picks its model reads: an
+    all-models limit or a model alert."""
+    checked_first = or_(
+        _ALL_MODELS, TokenRateLimit.action == TokenRateLimitAction.ALERT_ONLY
+    )
     return bool(
         db_session.scalar(
             select(
                 exists().where(
                     TokenRateLimit.enabled.is_(True),
-                    ~_ALL_MODELS if is_model_limit else _ALL_MODELS,
+                    ~_ALL_MODELS if is_model_limit else checked_first,
                 )
             )
         )

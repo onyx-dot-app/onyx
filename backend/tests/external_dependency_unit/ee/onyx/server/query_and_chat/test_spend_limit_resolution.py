@@ -41,6 +41,7 @@ from onyx.db.models import (
     UserUsage,
 )
 from onyx.db.token_limit import (
+    enforced_token_rate_limit_exists,
     fetch_enforced_token_rate_limits,
     fetch_user_group_enforced_token_rate_limits,
     lock_limit_card,
@@ -769,3 +770,30 @@ def test_a_workspace_block_does_not_hide_a_model_alert(
         _user_is_rate_limited_by_global(None)
     assert exc_info.value.error_code is OnyxErrorCode.RATE_LIMITED
     assert admin.id in _alerts(db_session, alert.id)
+
+
+def test_a_model_alert_alone_turns_on_the_check_before_the_model(
+    db_session: Session, created: _Created
+) -> None:
+    """Without it, a model alert is checked only when a request uses that
+    model again."""
+    model = _model(db_session, created)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        50,
+        model_configuration_id=model,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    # Uncommitted: only this session sees the other limits turned off.
+    db_session.execute(
+        update(TokenRateLimit)
+        .where(TokenRateLimit.id != alert.id)
+        .values(enabled=False)
+    )
+    try:
+        assert enforced_token_rate_limit_exists(db_session, is_model_limit=False)
+    finally:
+        db_session.rollback()
