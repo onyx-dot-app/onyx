@@ -9836,7 +9836,7 @@
         "perMember": {
           "title": "Limite par membre",
           "description": "Limite individuelle pour chaque membre de ce groupe. Définissez une limite de coût ou de jetons, ou les deux.",
-          "adminOnly": "Seul un administrateur peut modifier les limites par membre, car elles peuvent placer un membre au-dessus de la limite de l'espace de travail."
+          "adminOnly": "Seul un administrateur peut modifier les limites par membre, car elles s’appliquent aussi aux responsables du groupe."
         },
         "kind": {
           "placeholder": "Sélectionnez un type de limite"

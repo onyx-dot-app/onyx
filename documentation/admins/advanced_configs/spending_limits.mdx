@@ -105,8 +105,10 @@ Onyx checks these rules before each LLM request. The user must pass all of them:
 
 - **Workspace shared budget.** The budget must have room. When it is full, Onyx blocks all users.
 - **Group shared budgets.** When the user's groups have shared budgets for a period, one of them must have room. A user in several groups can continue while any one of these budgets has room.
-- **Per-user allowance.** Onyx compares budgets with the same period, unit, and model selection. It uses the largest per-member limit among the user's groups. If no group sets that budget, Onyx uses the workspace per-user limit.
+- **Per-user limits.** Each workspace per-user limit and each per-member limit of the user's groups must have room. Only the user's own usage counts. A per-member limit can lower a user's budget, but it cannot raise it above the workspace per-user limit.
 - **Model budgets.** A model budget adds usage across its selected models and blocks requests for those models when full.
+
+To give some users a larger budget than others, do not set a workspace per-user limit for that budget. Set a per-member limit on each group instead.
 
 API keys and other shared accounts use only the workspace shared budget.
 
@@ -119,7 +121,7 @@ API keys and other shared accounts use only the workspace shared budget.
 Each group's page under **Groups** has a **Spending Limits** section. One card lists the group's shared budget and per-member limits. Click **Add Limit** on the card to add a limit to that group.
 
 - Group managers can change the **Shared Group Budget**.
-- Only admins can change the **Per-Member Limit**, because it can give a member more than the workspace per-user limit.
+- Only admins can change the **Per-Member Limit**, because it also applies to the group's managers.
 
 ## API
 

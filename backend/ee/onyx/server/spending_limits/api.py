@@ -6,7 +6,6 @@ a card is only turned on or off as a whole."""
 from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timezone
-from typing import cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
@@ -76,7 +75,6 @@ from onyx.server.query_and_chat.token_limit import (
     BudgetWindow,
     budget_windows,
     invalidate_any_rate_limit_exists_cache,
-    resolve_member_allowance,
 )
 
 router = APIRouter(
@@ -479,29 +477,20 @@ def get_effective_spending_limits(
             group_name=groups.get(group_id) if group_id is not None else None,
         )
 
-    defaults = []
-    members: dict[int, list[TokenRateLimit]] = defaultdict(list)
+    allowances = []
     pools = []
     for limit in limits:
-        if limit.scope == TokenRateLimitScope.USER:
-            defaults.append(limit)
-        elif limit.scope == TokenRateLimitScope.USER_GROUP_MEMBER:
-            members[cast(int, limit.user_group_id)].append(limit)
+        windows = [
+            effective(window, limit.scope)
+            for window in budget_windows([limit], limit.user_group_id)
+        ]
+        if limit.scope in (
+            TokenRateLimitScope.USER,
+            TokenRateLimitScope.USER_GROUP_MEMBER,
+        ):
+            allowances.extend(windows)
         else:
-            pools.extend(
-                effective(window, limit.scope)
-                for window in budget_windows([limit], limit.user_group_id)
-            )
-
-    allowances = [
-        effective(
-            window,
-            TokenRateLimitScope.USER_GROUP_MEMBER
-            if window.user_group_id is not None
-            else TokenRateLimitScope.USER,
-        )
-        for window in resolve_member_allowance(defaults, members)
-    ]
+            pools.extend(windows)
     return EffectiveSpendingLimitsResponse(
         user_id=str(user_id), allowances=allowances, pools=pools
     )

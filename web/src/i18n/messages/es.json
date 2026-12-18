@@ -9836,7 +9836,7 @@
         "perMember": {
           "title": "Límite por miembro",
           "description": "Límite individual para cada miembro de este grupo. Establece un límite de costo o de tokens, o ambos.",
-          "adminOnly": "Solo un administrador puede cambiar los límites por miembro, porque pueden subir a un miembro por encima del límite del espacio de trabajo."
+          "adminOnly": "Solo un administrador puede cambiar los límites por miembro, porque también se aplican a los responsables del grupo."
         },
         "kind": {
           "placeholder": "Selecciona un tipo de límite"

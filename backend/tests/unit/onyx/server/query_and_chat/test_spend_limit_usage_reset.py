@@ -22,7 +22,6 @@ from onyx.db.user_usage import (
 from onyx.server.query_and_chat.token_limit import (
     budget_windows,
     exhausted_windows,
-    resolve_member_allowance,
     usage_scope,
 )
 
@@ -130,33 +129,3 @@ def test_per_user_limit_uses_user_baseline() -> None:
     )
     # Without the user's baseline the whole reset day counts.
     assert exhausted_windows(budget_windows([limit]), usage)
-
-
-def test_member_allowance_keeps_chosen_row_reset() -> None:
-    group_reset = _NOW - timedelta(minutes=5)
-    default_reset = _NOW - timedelta(minutes=10)
-    allowance = resolve_member_allowance(
-        [
-            _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1),
-            _limit(MONTHLY, 500, default_reset, TokenRateLimitScope.USER, limit_id=2),
-        ],
-        {
-            _GROUP_ID: [
-                _limit(
-                    DAILY,
-                    200,
-                    group_reset,
-                    TokenRateLimitScope.USER_GROUP_MEMBER,
-                    limit_id=3,
-                )
-            ]
-        },
-        {3: UsageBaseline(cost_cents=40), 2: UsageBaseline(cost_cents=60)},
-    )
-    by_period = {window.period: window for window in allowance}
-    assert by_period[DAILY].user_group_id == _GROUP_ID
-    assert by_period[DAILY].usage_reset_at == group_reset
-    assert by_period[DAILY].usage_baseline == 40
-    assert by_period[MONTHLY].user_group_id is None
-    assert by_period[MONTHLY].usage_reset_at == default_reset
-    assert by_period[MONTHLY].usage_baseline == 60

@@ -3,9 +3,9 @@
 - workspace pool (GLOBAL): every budget must have room.
 - group pools (USER_GROUP): the user passes if any of their groups with an
   applicable pool has room; pools never block across groups.
-- per-user allowance: for each (period, unit), the largest USER_GROUP_MEMBER
-  budget among the user's groups, else the workspace default (USER). Only the
-  user's own usage counts against it.
+- per-user limits: the workspace default (USER) and every USER_GROUP_MEMBER
+  limit of the user's groups. Each must have room, against the user's own
+  usage.
 
 A check on one model reads the limits that include it. Each check reads usage
 once, by day and model, and each limit sums its own models."""

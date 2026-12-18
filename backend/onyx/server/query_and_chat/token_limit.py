@@ -174,33 +174,12 @@ def budget_windows(
     return windows
 
 
-def resolve_member_allowance(
-    default_limits: list[TokenRateLimit],
-    member_limits_by_group: dict[int, list[TokenRateLimit]],
-    user_baselines: Mapping[int, UsageBaseline] | None = None,
-) -> list[BudgetWindow]:
-    """The user's budget for each (period, unit): the largest among their
-    groups that set it, else the workspace default. A group that doesn't set a
-    bucket has no say in it."""
-    allowance: dict[
-        tuple[tuple[int, ...], TokenRateLimitPeriod, BudgetUnit], BudgetWindow
-    ] = {}
-    for group_id, limits in member_limits_by_group.items():
-        for window in budget_windows(limits, group_id, user_baselines):
-            key = (window.model_ids, window.period, window.unit)
-            current = allowance.get(key)
-            if current is None or window.budget > current.budget:
-                allowance[key] = window
-    for window in budget_windows(default_limits, None, user_baselines):
-        allowance.setdefault((window.model_ids, window.period, window.unit), window)
-    return list(allowance.values())
-
-
 def fetch_member_allowance(
     db_session: Session, user_id: UUID, model_configuration_id: int | None
 ) -> list[BudgetWindow]:
-    """The user's per-user allowance (`resolve_member_allowance`), with the
-    user's reset baselines."""
+    """The user's per-user limits: the workspace default and each of their
+    groups' per-member limits. Every one applies, against the user's own
+    usage, with the user's reset baselines."""
     defaults = list(
         fetch_enforced_token_rate_limits(
             db_session, TokenRateLimitScope.USER, model_configuration_id
@@ -218,11 +197,15 @@ def fetch_member_allowance(
         for limit in [*defaults, *(row for rows in members.values() for row in rows)]
         if limit.usage_reset_at is not None
     ]
-    return resolve_member_allowance(
-        defaults,
-        members,
-        fetch_user_usage_baselines(db_session, user_id, limit_ids),
-    )
+    baselines = fetch_user_usage_baselines(db_session, user_id, limit_ids)
+    return [
+        *budget_windows(defaults, None, baselines),
+        *(
+            window
+            for group_id, limits in members.items()
+            for window in budget_windows(limits, group_id, baselines)
+        ),
+    ]
 
 
 class UsageScope(BaseModel):

@@ -9836,7 +9836,7 @@
         "perMember": {
           "title": "Limit pro Mitglied",
           "description": "Eigenes Limit für jedes Mitglied dieser Gruppe. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
-          "adminOnly": "Nur ein Administrator kann Limits pro Mitglied ändern, da sie ein Mitglied über das Arbeitsbereichslimit heben können."
+          "adminOnly": "Nur ein Admin kann Limits pro Mitglied ändern, da sie auch für die Manager der Gruppe gelten."
         },
         "kind": {
           "placeholder": "Limittyp auswählen"

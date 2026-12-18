@@ -509,8 +509,8 @@ def test_manager_sets_pool_on_managed_group(env: _ScopedEnv) -> None:
     _assert_manager(env, "GET", group_path, "allowed")
 
 
-def test_manager_cannot_lift_member_allowances(env: _ScopedEnv) -> None:
-    """A group allowance beats the workspace per-user default, so only a full
+def test_manager_cannot_change_member_limits(env: _ScopedEnv) -> None:
+    """Per-member limits also apply to the group's managers, so only a full
     admin may set or delete one, even on the manager's own group."""
     group_path = f"/admin/spending-limits/groups/{env.managed_group.id}"
     _assert_manager(

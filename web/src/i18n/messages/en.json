@@ -9836,7 +9836,7 @@
         "perMember": {
           "title": "Per-Member Limit",
           "description": "Individual limit for each member of this group. Set a cost or token limit, or both.",
-          "adminOnly": "Only an admin can change per-member limits, because they can raise a member above the workspace limit."
+          "adminOnly": "Only an admin can change per-member limits, because they also apply to the group's managers."
         },
         "kind": {
           "placeholder": "Select a limit type"

@@ -132,10 +132,10 @@ combine like this
 - **USER_GROUP**, a group pool of all members' usage: the user passes if any
   of their groups with an applicable pool has room. Group pools never block
   across groups.
-- **USER_GROUP_MEMBER** and **USER**, the per-user allowance: for each
-  (model selection, period, unit) the largest group value among the user's
-  groups wins, and the workspace default (USER) fills each bucket no group sets
-  (`resolve_member_allowance`). Only the user's own usage counts.
+- **USER_GROUP_MEMBER** and **USER**, the per-user limits: the workspace
+  default and every per-member limit of the user's groups apply, and each must
+  have room (`fetch_member_allowance`). A group limit never raises the
+  workspace one. Only the user's own usage counts.
 
 There are two entry points. `check_token_rate_limits` checks the all-models
 rows before a request runs. `check_model_spend_limits` checks each budget
@@ -176,8 +176,7 @@ list `unpriced_model_configuration_ids` so the page can explain this before
 the admin saves. A
 card with any enabled row reads as enabled and lists only its enabled rows. A scoped `MANAGE_USER_GROUPS` holder can read their group's cards
 and edit its pool. Everything else needs full admin, including a group's
-per-member card: a group allowance beats the workspace default upward, so a
-manager could otherwise lift their own limit. `GET /users/{user_id}/effective` returns each budget a
+per-member card, because it also applies to the group's managers. `GET /users/{user_id}/effective` returns each budget a
 user is held to and the group it comes from; for a shared principal it returns
 only the GLOBAL pools ([[#shared-principals-global-only]]). Every write calls
 `invalidate_any_rate_limit_exists_cache`. A limit raised inside a chat turn
@@ -647,13 +646,13 @@ rejected signup attempt still counts.
   and mounts only in the EE app. CE enforcement can read a GLOBAL budget, but CE
   has no supported way to create one. The Community downgrade deletes every
   budget ([[billing]]).
-- **Group pools never block across groups, and the largest group allowance
-  wins.** A user in several groups should not be stopped by one team's pool while
-  another team pays for them, and a group exists to lift its members' limits.
-  The costs, documented for admins: joining a group can add a limit for a
-  (model selection, period, unit) the user had none for. A group must set that
-  bucket to lift the workspace default. If the user is in several groups,
-  the group with the highest limit sets the user's budget.
+- **Group pools never block across groups, and every per-user limit
+  applies.** A user in several groups should not be stopped by one team's pool
+  while another team pays for them. Per-user limits only restrict: a
+  per-member limit cannot raise a user above the workspace per-user limit, so
+  an admin reads each limit on its own. The cost, documented for admins: to
+  give one group more than other users, leave that budget off the workspace
+  per-user card and set it per group.
 - **Budgets read a rollup, not a live counter.** Budgets reuse the usage data
   that tracing already records. The cost of this choice is the short lag in
   [[#budgets-lag-usage]].

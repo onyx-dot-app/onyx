@@ -33,8 +33,8 @@ interface GroupCardProps {
   description: string | RichStr;
   /** Names the group in the edit modal, where the card has no group title. */
   groupName?: string;
-  /** Per-member limits can raise a member above the workspace limit, so only
-   *  an admin changes them. */
+  /** Per-member limits also apply to the group's managers, so only an admin
+   *  changes them. */
   canEditPerMember: boolean;
   modelOptions: SelectOption[];
   unpricedModelIds: readonly number[];

@@ -37,11 +37,7 @@ from onyx.db.models import (
     UserGroup,
     UserUsage,
 )
-from onyx.db.token_limit import (
-    fetch_enforced_token_rate_limits,
-    fetch_user_group_enforced_token_rate_limits,
-    release_models_from_limits__no_commit,
-)
+from onyx.db.token_limit import release_models_from_limits__no_commit
 from onyx.db.user_usage import get_period_window_start, record_user_usage
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -49,7 +45,7 @@ from onyx.server.features.usage.api import _user_cost_budget
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
     _user_is_rate_limited_by_global,
-    resolve_member_allowance,
+    fetch_member_allowance,
 )
 from onyx.tracing.flows import LLMFlow
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
@@ -208,9 +204,9 @@ def _blocked_scope(
     return None
 
 
-def test_largest_group_allowance_wins_per_bucket(
-    db_session: Session, created: _Created
-) -> None:
+def test_every_per_user_limit_applies(db_session: Session, created: _Created) -> None:
+    """The workspace per-user limits and each group's per-member limits all
+    apply. A group limit never raises the workspace one."""
     user = _user(db_session, created)
     group_a = _group(db_session, created, user)
     group_b = _group(db_session, created, user)
@@ -221,32 +217,31 @@ def test_largest_group_allowance_wins_per_bucket(
     _limit(db_session, created, TokenRateLimitScope.USER, DAILY, 5)
     _limit(db_session, created, TokenRateLimitScope.USER, WEEKLY, 50)
 
-    allowance = resolve_member_allowance(
-        list(fetch_enforced_token_rate_limits(db_session, TokenRateLimitScope.USER)),
-        fetch_user_group_enforced_token_rate_limits(db_session, user.id, member),
-    )
-    budgets = {
-        window.period: (window.budget, window.user_group_id)
+    allowance = fetch_member_allowance(db_session, user.id, None)
+    assert sorted(
+        (window.period.value, window.budget, window.user_group_id or 0)
         for window in allowance
         if window.unit == BudgetUnit.COST
-    }
-    assert budgets == {
-        DAILY: (10, group_a),
-        WEEKLY: (50, None),
-        MONTHLY: (300, group_b),
-    }
+    ) == sorted(
+        [
+            (DAILY.value, 10, group_a),
+            (DAILY.value, 5, 0),
+            (WEEKLY.value, 50, 0),
+            (MONTHLY.value, 200, group_a),
+            (MONTHLY.value, 300, group_b),
+        ]
+    )
     usage_budget = _user_cost_budget(db_session, str(user.id))
     assert usage_budget is not None
-    assert (usage_budget.period, usage_budget.budget_cents) == (DAILY, 10)
+    assert (usage_budget.period, usage_budget.budget_cents) == (DAILY, 5)
 
-    # The group's daily 10 replaces the default's 5, up and not only down.
-    _spend(db_session, user, 9)
+    _spend(db_session, user, 4)
     assert _blocked_scope(user) is None
     _spend(db_session, user, 1)
-    assert _blocked_scope(user) == member
+    assert _blocked_scope(user) == TokenRateLimitScope.USER
 
 
-def test_group_allowance_below_the_default_still_overrides_it(
+def test_a_group_limit_below_the_default_blocks_first(
     db_session: Session, created: _Created
 ) -> None:
     user = _user(db_session, created)
