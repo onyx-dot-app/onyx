@@ -444,8 +444,10 @@ def test_put_rename_moves_the_membership_before_the_seat_and_the_commit(
         "membership.move",
         "membership.bill_added_seats",
         "tenant_commit",
-        "membership.commit",
+        # Under the seat lock, so it cannot remove an invitation that an
+        # admin sends to the former address afterwards.
         "retire_invite",
+        "membership.commit",
     ]
 
 
