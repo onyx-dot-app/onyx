@@ -51,22 +51,31 @@ test.each([
 );
 
 test("a change of window keeps each tab mounted", () => {
-  const rail = (
+  // A new element each time: React skips a render of the same element.
+  const rail = () => (
     <SidebarStateProvider>
       <AppRail />
     </SidebarStateProvider>
   );
-  const { rerender } = render(rail);
+  const { rerender } = render(rail());
   const tabOf = (name: string) =>
     screen.getByTestId(`AppRail/${name}`).querySelector("a");
   const chat = tabOf("chat");
   const agents = tabOf("agents");
   expect(chat).not.toBeNull();
   expect(agents).not.toBeNull();
+  expect(screen.getByTestId("AppRail/chat")).toHaveAttribute("data-rail-peek");
 
   mockWindow = "agents";
-  rerender(rail);
+  rerender(rail());
 
+  // The window did change: the peek moved to the Agents tab.
+  expect(screen.getByTestId("AppRail/agents")).toHaveAttribute(
+    "data-rail-peek"
+  );
+  expect(screen.getByTestId("AppRail/chat")).not.toHaveAttribute(
+    "data-rail-peek"
+  );
   expect(tabOf("chat")).toBe(chat);
   expect(tabOf("agents")).toBe(agents);
 });
