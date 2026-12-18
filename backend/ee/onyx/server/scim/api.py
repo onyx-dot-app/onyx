@@ -289,6 +289,12 @@ def _take_seat_or_error(
         if e.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED:
             return scim_error_response(403, e.detail)
         return scim_error_response(503, e.detail)
+    except Exception:
+        dal.rollback()
+        logger.exception(
+            "Failed to take a seat for a SCIM user: tenant=%s", get_current_tenant_id()
+        )
+        return scim_error_response(500, "Failed to add the user to the workspace")
     return None
 
 
