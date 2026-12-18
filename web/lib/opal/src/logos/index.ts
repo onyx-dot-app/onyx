@@ -10,6 +10,7 @@ export { default as SvgBookStack } from "@opal/logos/bookstack";
 export { default as SvgBox } from "@opal/logos/box";
 export { default as SvgBraintrust } from "@opal/logos/braintrust";
 export { default as SvgBrave } from "@opal/logos/brave";
+export { default as SvgCalculatorLib } from "@opal/logos/calculatorlib";
 export { default as SvgCanvas } from "@opal/logos/canvas";
 export { default as SvgClaude } from "@opal/logos/claude";
 export { default as SvgClickUp } from "@opal/logos/clickup";
