@@ -226,6 +226,7 @@ function FoldRoot({
 
     // The resting styles; the animations play over them.
     rest();
+    delete box.dataset.moving;
     const container = scrollArea?.containerRef.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
     // Without the Web Animations API (jsdom, old browsers), the fold
@@ -240,6 +241,8 @@ function FoldRoot({
     if (open) to = content.offsetHeight;
     else if (peek !== undefined) to = box.getBoundingClientRect().height;
     const timing = { duration: FOLD_OPEN_MS, easing: FOLD_EASING };
+    // The box clips while its height moves (see styles.css).
+    box.dataset.moving = "";
     let height = box.animate(
       // An accordion moves layout: the content below and the scroll area
       // follow the fold's height.
@@ -270,6 +273,7 @@ function FoldRoot({
       // The opening fade can still run; a toggle or unmount must cancel it.
       animationsRef.current = fade ? [fade] : [];
       resize?.disconnect();
+      delete box.dataset.moving;
       if (!open) setClosing(false);
     };
     height.onfinish = onHeightFinish;
