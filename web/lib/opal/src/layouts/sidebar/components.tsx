@@ -349,7 +349,7 @@ function useRailPeek({
       if (peek !== null && focused && panelRef.current?.contains(focused)) {
         document
           .querySelector<HTMLElement>(
-            `[data-rail-peek="${CSS.escape(peek)}"] :is(a, button)`
+            `[data-rail-peek-tab="${CSS.escape(peek)}"] :is(a, button)`
           )
           ?.focus();
       }
@@ -962,6 +962,8 @@ function SidebarRailPeek({
       <div
         {...props}
         data-rail-peek={peekKey}
+        // The rail has the same peek key; Escape returns focus to the tab.
+        data-rail-peek-tab={peekKey}
         onPointerEnter={(event) => {
           setHovered(event.pointerType !== "touch");
           handlers.onPointerEnter?.(event);
