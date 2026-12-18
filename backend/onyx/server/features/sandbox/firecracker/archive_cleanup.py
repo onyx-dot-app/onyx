@@ -208,14 +208,20 @@ def delete_due_archives(deadline: float) -> None:
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
-    for file_id, session_id in due:
+    for file_id, session_id, delete_after in due:
         if time.monotonic() >= deadline:
             return
         try:
             if session_id is not None:
                 save = get_session_save(cache, session_id)
                 if save is not None and save.file_id == file_id:
-                    forget_archive(file_id, session_id)
+                    # A save that replaces this archive writes its row again
+                    # after the read above, and that row must stay.
+                    with get_session_with_current_tenant() as db_session:
+                        remove_archive_cleanup__no_commit(
+                            db_session, file_id, session_id, delete_after
+                        )
+                        db_session.commit()
                     continue
             _delete_stored_archive(file_id)
             forget_archive(file_id)

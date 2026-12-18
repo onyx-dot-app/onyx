@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.sandbox import tasks as sandbox_tasks
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheBackend
 from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
 from onyx.db.chat import create_chat_session, delete_chat_session
@@ -56,6 +57,7 @@ from onyx.server.features.sandbox.firecracker.models import (
 )
 from onyx.server.features.sandbox.firecracker.session_saves import (
     ARCHIVE_FILE_TYPE,
+    SAVE_CLEANUP_DELAY_SECONDS,
     SESSION_SAVE_MAX_SECONDS,
     FileStoreArchiveStore,
     delete_session_archives,
@@ -201,6 +203,45 @@ def test_an_archive_that_its_session_save_names_stays_and_its_row_goes(
     assert _cleanup_row(db_session, kept) is None
     assert not _has_file(store, orphaned)
     assert _cleanup_row(db_session, orphaned) is None
+
+
+def test_a_row_that_a_save_writes_again_during_the_cleanup_stays(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The cleanup reads that the save names the archive. Then another save
+    that replaces the archive writes its row again, before it publishes its
+    own archive. That row must stay, or nothing deletes the archive if the
+    save stops after it publishes."""
+    session_id = uuid4()
+    current = _save_archive(store)
+    schedule_archive_deletes([current], delay_seconds=-1, session_id=session_id)
+    _put_save(save_keys, session_id, current)
+    read_save = archive_cleanup.get_session_save
+
+    def save_writes_the_row_again(
+        cache: CacheBackend, read_session_id: UUID
+    ) -> SessionSave | None:
+        save = read_save(cache, read_session_id)
+        schedule_archive_deletes(
+            [current],
+            delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
+        return save
+
+    monkeypatch.setattr(archive_cleanup, "get_session_save", save_writes_the_row_again)
+    _run_cleanup_task()
+
+    row = _cleanup_row(db_session, current)
+    assert row is not None
+    assert row.session_id == session_id
+    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
+    assert _has_file(store, current)
+    db_session.delete(row)
+    db_session.commit()
 
 
 def test_a_superseded_archive_whose_save_did_not_commit_stays(

@@ -172,13 +172,19 @@ def schedule_archive_deletes__no_commit(
 
 
 def remove_archive_cleanup__no_commit(
-    db_session: Session, file_id: str, session_id: UUID | None = None
+    db_session: Session,
+    file_id: str,
+    session_id: UUID | None = None,
+    delete_after: datetime.datetime | None = None,
 ) -> None:
     """With `session_id`, only that session's row goes: a delete request
-    written since stays."""
+    written since stays. With `delete_after`, only a row that still has that
+    time goes: a save that wrote the row again since keeps it."""
     stmt = delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
     if session_id is not None:
         stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
+    if delete_after is not None:
+        stmt = stmt.where(SandboxArchiveCleanup.delete_after == delete_after)
     db_session.execute(stmt)
 
 
@@ -194,14 +200,18 @@ def postpone_archive_cleanup__no_commit(
 
 def get_due_archive_cleanups(
     db_session: Session, now: datetime.datetime, limit: int
-) -> list[tuple[str, UUID | None]]:
+) -> list[tuple[str, UUID | None, datetime.datetime]]:
     rows = db_session.execute(
-        select(SandboxArchiveCleanup.file_id, SandboxArchiveCleanup.session_id)
+        select(
+            SandboxArchiveCleanup.file_id,
+            SandboxArchiveCleanup.session_id,
+            SandboxArchiveCleanup.delete_after,
+        )
         .where(SandboxArchiveCleanup.delete_after <= now)
         .order_by(SandboxArchiveCleanup.delete_after)
         .limit(limit)
     ).all()
-    return [(row.file_id, row.session_id) for row in rows]
+    return [(row.file_id, row.session_id, row.delete_after) for row in rows]
 
 
 def add_sandbox_purge_requests__no_commit(
