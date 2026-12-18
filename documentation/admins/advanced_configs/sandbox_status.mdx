@@ -17,9 +17,9 @@ The page refreshes automatically every 20 seconds. If a background refresh fails
 The top card reports whether chat sessions currently offer sandbox tools, along with the active **Runtime** (`SANDBOX_RUNTIME`) and **Template** (`SANDBOX_FC_TEMPLATE`):
 
 - **Chat Sandbox Tools Are On**:
-  - Under `auto`, at least one sandbox node is live and has the configured template.
+  - Under `auto`, either the container backend is enabled (`SANDBOX_CONTAINER_HARNESS=true`, such as Docker Compose with `--include-sandbox`) or at least one Firecracker sandbox node is live and has the configured template.
   - Under `firecracker`, chats always offer sandbox tools. A sandbox still fails to start if no live node can serve it.
-- **Chat Sandbox Tools Are Off**: Onyx displays one of the following reasons:
+- **Chat Sandbox Tools Are Off**: When neither the container backend nor a ready Firecracker backend is available, Onyx displays one of the following Firecracker status reasons (these do not turn tools off while the container backend is enabled):
 
 | Reason | Meaning and next step |
 | --- | --- |

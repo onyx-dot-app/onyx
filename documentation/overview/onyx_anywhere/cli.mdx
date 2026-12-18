@@ -178,7 +178,7 @@ onyx-cli ask --agent-id 5 "Summarize our Q4 roadmap"
 | `--approve <answer>` | Non-interactive approval policy: `fail` (default), `reject`, `once`, or `session`. |
 | `--questions <answer>` | Non-interactive question policy: `fail` (default) or `skip`. |
 
-When `stderr` is a terminal and neither `--approve` nor `--json` is set, `ask` prompts interactively for tool approvals (`[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject`) and Agent questions. Interrupting an interactive prompt exits with code `11` and leaves the request waiting so you can decide it later via `/resume`.
+When `stderr` is a terminal and `--json` is not set (and not running in CI), `ask` prompts interactively for tool approvals (`[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject`) unless `--approve` is set, and prompts interactively for Agent questions unless `--questions` is set — setting `--approve` alone does not disable Agent-question prompts. Interrupting an interactive prompt exits with code `11` and leaves the request waiting so you can decide it later via `/resume`.
 
 Without a terminal, in CI, or with `--json`, `ask` applies `--approve` (`fail` rejects and exits `10`; `reject` continues without the tool; `once` and `session` approve) and `--questions` (`fail` continues and exits `12`; `skip` continues and exits `0`).
 

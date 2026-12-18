@@ -120,7 +120,7 @@ Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent 
 - **User Groups (Business, Enterprise, or Onyx Cloud)**: Admins and group managers can share an Agent with specific [User Groups](/admins/user_management/users_and_groups).
 
 <Warning>
-  Sharing an Agent never shares access to its underlying documents. Internal Search always enforces each viewer's own document permissions.
+  Sharing an Agent never grants access to connector documents that a viewer does not already have permission to see — Internal Search always enforces each viewer's own source permissions. Files uploaded directly to an Agent follow the Agent's sharing permissions.
 </Warning>
 
 Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. When editing an existing Agent, admins can select **Unlist Agent** in the **Unlist This Agent** card at the bottom of the editor (alongside **Delete This Agent**) to hide it from the catalog while keeping direct links working.

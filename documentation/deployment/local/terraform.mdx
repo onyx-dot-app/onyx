@@ -226,7 +226,7 @@ The composed `onyx` module exposes the inputs you'll most often want to tune.
   On an existing cluster with hop limit `2`, apply two times: first with `node_imds_hop_limit = 2`, then without it. The first apply gives the AWS Load Balancer Controller its VPC ID and region before the nodes change. See the [module README](https://github.com/onyx-dot-app/onyx/blob/main/deployment/terraform/modules/aws/README.md#imds-hop-limit-1-on-all-node-groups).
 </ParamField>
 
-When calling the `vpc` module directly, you can also manage the VPC default network ACL with `manage_default_network_acl` (default `true`), `default_network_acl_ingress`, and `default_network_acl_egress`. The ingress and egress lists default to allow-all rules at `rule_no = 100` (IPv4) and `101` (IPv6). To block a CIDR range at the network edge, add a `deny` rule with a `rule_no` lower than `100` and keep the allow rules.
+When calling the `vpc` module directly (using module versions newer than `tf/v1.0.2`), you can also manage the VPC default network ACL with `manage_default_network_acl` (default `true`), `default_network_acl_ingress`, and `default_network_acl_egress`. The ingress and egress lists default to allow-all rules at `rule_no = 100` (IPv4) and `101` (IPv6). To block a CIDR range at the network edge, add a `deny` rule with a `rule_no` lower than `100` and keep the allow rules.
 
 ### Database & cache
 

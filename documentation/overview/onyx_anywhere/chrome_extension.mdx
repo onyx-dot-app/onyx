@@ -39,7 +39,7 @@ Use the Onyx Chrome extension to ask Onyx from any web page, open a per-tab side
 
 Version 1.3 adds the `debugger`, `tabGroups`, and `alarms` permissions so chats can control your Chrome tabs. After Chrome updates the extension, Chrome disables it and shows a prompt in the extensions menu. Accept the new permissions to turn the extension back on while keeping your settings. If your administrator installed the extension by policy, Chrome does not prompt you.
 
-If those permissions are withheld after an update, the extension continues to work for normal side panel and new-tab use, skips browser control, and hides the browser control row in the popup.
+If you decline those permissions after an update, Chrome keeps the extension disabled until you accept them or remove the extension.
 
 ## Using the Extension
 
@@ -123,7 +123,7 @@ The Agent does not type into standard password fields, run arbitrary page script
 
 ### Pausing and stopping access
 
-You can watch, move your pointer, and scroll without interrupting the Agent. If you click or press a key on the page, the Agent can still read the page, and it pauses actions in that tab for 3 seconds after your last click or key press.
+You can watch, move your pointer, and scroll without interrupting the Agent. If you click or press a key on the page, the Agent can still read the page, and it pauses actions in that tab for 3 seconds after your last click or key press — except during the Agent's own active input window (while it sends input and for 400 ms after). Select **Stop** to interrupt the Agent immediately during a continuous input sequence.
 
 To stop browser access immediately, do any of the following:
 

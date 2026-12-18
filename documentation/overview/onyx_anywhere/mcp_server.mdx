@@ -199,8 +199,10 @@ Table-specific filters (such as `source_type`, `title_contains`, `owned_by`, `up
 Notes for `content_contains`:
 
 - Matches whole words or phrases across document text, title start, and indexed metadata (including AI-generated summaries when contextual retrieval is enabled).
-- Each value supports up to 200 characters, and each filter supports up to 20 values.
+- Each value supports up to 200 characters, and each filter supports up to 20 values. A value that the index analyzer reduces to no words (such as `the and` under default settings) returns an error.
 - Document lists with `content_contains` sort by date only and do not support `group_by`.
+- A broad count can return `"At least N matching documents"` instead of an exact number when it reaches a time or size limit, and a count can be higher than the total rows returned across list pages.
+- A slow list can return fewer rows than `limit` — or an empty page — together with a `next_cursor`. Continue paging as long as the result includes `next_cursor`.
 - Requires the document index; unavailable when `DISABLE_VECTOR_DB=true` or `DISABLE_POSTGRES_QUERY_CONTENT_FILTER=true`.
 
 ```json
