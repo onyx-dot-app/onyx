@@ -131,7 +131,13 @@ broker_pool_limit = CELERY_BROKER_POOL_LIMIT
 broker_transport_options = {
     "priority_steps": list(range(len(OnyxCeleryPriority))),
     "sep": CELERY_SEPARATOR,
-    "queue_order_strategy": "priority",
+    # kombu reads every queue's higher priority before any queue's lower one,
+    # whatever the strategy. The strategy orders the queues of one priority.
+    # "priority" keeps the order of a set (active_queues), which is random for
+    # each worker process and never changes, so on some workers one busy queue
+    # held off another queue of the same priority for hours. "round_robin"
+    # moves the queue it just read to the end.
+    "queue_order_strategy": "round_robin",
     "retry_on_timeout": True,
     "health_check_interval": REDIS_HEALTH_CHECK_INTERVAL,
     "socket_keepalive": True,
