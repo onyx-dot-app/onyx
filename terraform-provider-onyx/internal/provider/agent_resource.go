@@ -157,13 +157,18 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			"installation_policy": schema.StringAttribute{
 				Optional: true,
 				Computed: true,
-				Default:  stringdefault.StaticString("AVAILABLE"),
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 				Validators: []validator.String{
 					stringvalidator.OneOf("REQUIRED", "DEFAULT", "AVAILABLE"),
 				},
 				MarkdownDescription: "How users with access get a public agent: `REQUIRED` (on for " +
 					"everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) " +
-					"or `AVAILABLE` (a user adds it). Requires agent-management permission.",
+					"or `AVAILABLE` (a user adds it, the Onyx default). Setting it requires " +
+					"organization-wide agent-management permission; left out, Terraform does not " +
+					"send it and keeps the stored value. Onyx versions before agent availability " +
+					"do not return it, so it reads as null there.",
 			},
 			"display_priority": schema.Int64Attribute{
 				Optional: true,
@@ -285,18 +290,19 @@ func (r *agentResource) writeFromModel(
 	}
 
 	isPublic := model.IsPublic.ValueBool()
-	installationPolicy := model.InstallationPolicy.ValueString()
 	return client.AgentWrite{
-		Name:                        model.Name.ValueString(),
-		Description:                 model.Description.ValueString(),
-		DocumentSetIDs:              documentSetIDs,
-		ToolIDs:                     toolIDs,
-		SystemPrompt:                model.SystemPrompt.ValueString(),
-		TaskPrompt:                  model.TaskPrompt.ValueString(),
-		DatetimeAware:               model.DatetimeAware.ValueBool(),
-		ReplaceBaseSystemPrompt:     model.ReplaceBaseSystemPrompt.ValueBool(),
-		IsPublic:                    &isPublic,
-		InstallationPolicy:          &installationPolicy,
+		Name:                    model.Name.ValueString(),
+		Description:             model.Description.ValueString(),
+		DocumentSetIDs:          documentSetIDs,
+		ToolIDs:                 toolIDs,
+		SystemPrompt:            model.SystemPrompt.ValueString(),
+		TaskPrompt:              model.TaskPrompt.ValueString(),
+		DatetimeAware:           model.DatetimeAware.ValueBool(),
+		ReplaceBaseSystemPrompt: model.ReplaceBaseSystemPrompt.ValueBool(),
+		IsPublic:                &isPublic,
+		// Only an organization-wide agent manager may set it. An unset value
+		// goes as null, which keeps the stored value.
+		InstallationPolicy:          stringPointer(model.InstallationPolicy),
 		IconName:                    stringPointer(model.IconName),
 		DisplayPriority:             int64Pointer(model.DisplayPriority),
 		StarterMessages:             starterMessages,
@@ -369,7 +375,11 @@ func applyRemoteAgent(ctx context.Context, model *agentResourceModel, remote *cl
 	model.ToolIDs = toolIDs
 	model.IsPublic = types.BoolValue(remote.IsPublic)
 	model.IsListed = types.BoolValue(remote.IsListed)
-	model.InstallationPolicy = types.StringValue(remote.InstallationPolicy)
+	if remote.InstallationPolicy == "" {
+		model.InstallationPolicy = types.StringNull()
+	} else {
+		model.InstallationPolicy = types.StringValue(remote.InstallationPolicy)
+	}
 	model.BuiltinAgent = types.BoolValue(remote.BuiltinAgent)
 	model.StarterMessages = starterMessages
 	model.LabelIDs = labelIDs
