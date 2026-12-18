@@ -28,7 +28,7 @@ Skills use consistent identifiers so you can target the exact skill you want:
 
 - **Standalone skills**: use their identifier, such as `weekly-customer-update`.
 - **Plugin skills**: use `plugin:skill`, such as `review-kit:review`. When two enabled plugins share a name, Onyx prefixes the source (`acme-tools:review-kit:review`) and appends a six-character suffix if a collision remains.
-- **Built-in Onyx skills**: use `onyx:` prefixes where namespaced, such as `onyx:deep-research:run` for Deep Research, plus `pptx` for Presentations.
+- **Built-in Onyx skills**: use the reserved `onyx:` prefix, such as `onyx:pptx` for Presentations and `onyx:deep-research:run` for Deep Research.
 
 Typing `/` matches from the start of any `:` segment and ignores the `command-` prefix on plugin commands. For example, `/deep`, `/run`, and `/onyx:deep` all find `onyx:deep-research:run`, and `/rev` finds `kit:command-review`.
 
@@ -38,7 +38,7 @@ Typing `/` matches from the start of any `:` segment and ignores the `command-` 
 
 Built-in skill availability depends on the chat type:
 
-- **Presentations (`pptx`)** appears only in chats with sandbox tools. Multi-model chats, incognito chats, Slack or Discord chats, and another user's chats do not have sandbox tools.
+- **Presentations (`onyx:pptx`)** appears only in chats with sandbox tools. Multi-model chats, incognito chats, Slack or Discord chats, and another user's chats do not have sandbox tools.
 - **Deep Research (`onyx:deep-research:run`)** needs no sandbox and can load automatically for research requests. The `/` menu omits it in multi-model and incognito chats.
 
 ## Browse and inspect skills
