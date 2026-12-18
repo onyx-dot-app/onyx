@@ -314,7 +314,7 @@ def _resync_key(
     target: "S3Client",
     bucket: str,
     key: str,
-    marker: "ObjectTypeDef",
+    marked_at: datetime,
 ) -> None:
     source_head = _head(source, bucket, key)
     # An unmarked legacy object newer than the marker came from an older
@@ -324,7 +324,7 @@ def _resync_key(
     if (
         source_head is not None
         and DUAL_WRITE_METADATA_KEY not in source_head["Metadata"]
-        and source_head["LastModified"] > marker["LastModified"]
+        and source_head["LastModified"] > marked_at
     ):
         return
     # An app save can land between the read and the put. MinIO ignores
@@ -362,6 +362,36 @@ def _resync_key(
     raise RuntimeError(f"{bucket}/{key} kept changing while it was replayed")
 
 
+def _resync_marker(
+    source: "S3Client",
+    target: "S3Client",
+    bucket: str,
+    key: str,
+    marker: "ObjectTypeDef",
+) -> None:
+    """Replay the key and remove its marker. A write or delete that fails in
+    MinIO during the replay puts a new marker, and the replay runs again for
+    it, because the new marker can come after the replay read the object."""
+    marker_key, etag, marked_at = marker["Key"], marker["ETag"], marker["LastModified"]
+    for _ in range(_REPLAY_ATTEMPTS):
+        _resync_key(source, target, bucket, key, marked_at)
+        # Some stores, such as MinIO, ignore If-Match on a delete. This check
+        # finds most new markers on those stores too.
+        current = _head(target, bucket, marker_key)
+        if current is not None and current["ETag"] == etag:
+            try:
+                target.delete_object(Bucket=bucket, Key=marker_key, IfMatch=etag)
+                return
+            except ClientError as e:
+                if s3_error_code(e) != "PreconditionFailed":
+                    raise
+            current = _head(target, bucket, marker_key)
+        if current is None:
+            return
+        etag, marked_at = current["ETag"], current["LastModified"]
+    raise RuntimeError(f"{bucket}/{key} was marked again while it was replayed")
+
+
 def _resync_out_of_sync(source: "S3Client", target: "S3Client", bucket: str) -> int:
     """Replay every write that failed in the legacy store. Returns the number of
     keys still out of sync."""
@@ -371,10 +401,7 @@ def _resync_out_of_sync(source: "S3Client", target: "S3Client", bucket: str) -> 
         for marker in page.get("Contents", []):
             key = marker["Key"].removeprefix(LEGACY_OUT_OF_SYNC_PREFIX)
             try:
-                _resync_key(source, target, bucket, key, marker)
-                target.delete_object(
-                    Bucket=bucket, Key=marker["Key"], IfMatch=marker["ETag"]
-                )
+                _resync_marker(source, target, bucket, key, marker)
             except Exception:
                 logger.warning(
                     "Failed to resync %s/%s with the legacy MinIO store",

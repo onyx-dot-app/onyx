@@ -66,13 +66,15 @@ def delete_during_outage(store: S3BackedFileStore, file_id: str) -> str:
     return key
 
 
-def write_during_outage(store: S3BackedFileStore, content: bytes) -> tuple[str, str]:
+def write_during_outage(
+    store: S3BackedFileStore, content: bytes, file_id: str | None = None
+) -> tuple[str, str]:
     """Saves a file while MinIO refuses writes. Returns its id and key."""
     legacy = store._get_legacy_s3_client()
     assert legacy is not None
     outage = ClientError({"Error": {"Code": "503"}}, "PutObject")
     with patch.object(legacy, "put_object", side_effect=outage):
-        file_id = save(store, content)
+        file_id = save(store, content, file_id)
     return file_id, store.read_file_record(file_id).object_key
 
 

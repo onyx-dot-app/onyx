@@ -596,6 +596,31 @@ def test_a_replay_that_stops_after_its_put_removes_its_copy_on_the_next_pass(
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
+def test_a_replay_takes_a_save_that_fails_in_minio_after_its_last_check(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """A save of the same ID fails in MinIO after the replay found MinIO in
+    sync and before the replay removes the marker. The save puts a new
+    marker, and the replay must write that save into MinIO."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    real_resync_key = legacy_copy._resync_key
+    saves: list[str] = []
+
+    def resync_then_save(*args: Any) -> None:
+        real_resync_key(*args)
+        if not saves:
+            saves.append(write_during_outage(new_release, b"saved again", file_id)[0])
+
+    with patch.object(legacy_copy, "_resync_key", side_effect=resync_then_save):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert saves == [file_id]
+    assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
 def test_a_replay_keeps_a_file_saved_again_before_it_removes_its_copy(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:

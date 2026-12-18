@@ -515,7 +515,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   out-of-sync marker before its second MinIO delete (the replay drops it
   for a deleted object), and marks it again when its check after that
   delete finds a save of the same ID or fails; a failed check does not
-  undo the delete.
+  undo the delete. The replay (`legacy_copy._resync_marker`) removes a
+  marker only when its ETag is the one it replayed (a HEAD, then an
+  If-Match delete); a new marker, such as one this delete wrote, starts the
+  replay again in the same pass. MinIO ignores If-Match on a delete and
+  SeaweedFS enforces it, so the HEAD covers the object store that ignores it.
   `delete_session_archives` removes the save record before it deletes the
   archive. The delete transactions do not read the cache: a chat delete
   (`db/chat.py`) adds a session row due after `SESSION_SAVE_MAX_SECONDS`,
