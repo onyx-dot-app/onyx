@@ -5,7 +5,7 @@ const storageKey = "onyx.chatAlignmentGuides";
 
 beforeEach(() => localStorage.removeItem(storageKey));
 
-it("toggles and persists individual layers without enabling the other layers", async () => {
+it("toggles and persists individual groups without enabling the other groups", async () => {
   const user = setupUser();
   const slot = document.createElement("div");
   document.body.append(slot);
@@ -13,24 +13,31 @@ it("toggles and persists individual layers without enabling the other layers", a
   const configure = () =>
     screen.getByRole("button", { name: "Configure visual guides" });
   const master = () => screen.getByRole("switch", { name: "Visual guides" });
-  const card = () => screen.getByRole("switch", { name: "Card rail" });
-  const content = () => screen.getByRole("switch", { name: "Content rail" });
+  const edge = () => screen.getByRole("switch", { name: "Edge rails" });
+  const content = () => screen.getByRole("switch", { name: "Content rails" });
 
   expect(master()).not.toBeChecked();
   expect(
-    screen.queryByRole("switch", { name: "Card rail" })
+    screen.queryByRole("switch", { name: "Edge rails" })
   ).not.toBeInTheDocument();
   expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
   await user.click(configure());
-  expect(card()).toBeChecked();
+  expect(edge()).toBeChecked();
   expect(content()).toBeChecked();
+  expect(
+    screen.getByRole("switch", { name: "Text lines & padding" })
+  ).toBeChecked();
+  expect(screen.getByRole("switch", { name: "Icon boxes" })).toBeChecked();
+  expect(
+    screen.queryByRole("switch", { name: "Header rule" })
+  ).not.toBeInTheDocument();
   expect(screen.getByRole("switch", { name: "Radius" })).not.toBeChecked();
   expect(screen.getByRole("switch", { name: "Spacing" })).not.toBeChecked();
   await user.click(content());
   await user.click(master());
   expect(screen.getByTestId("chat-alignment-guides")).toBeInTheDocument();
   await user.click(configure());
-  expect(card()).toBeChecked();
+  expect(edge()).toBeChecked();
   expect(content()).not.toBeChecked();
   await user.click(master());
   expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
@@ -38,7 +45,7 @@ it("toggles and persists individual layers without enabling the other layers", a
   render(<ChatAlignmentGuides slot={slot} />);
   expect(master()).not.toBeChecked();
   await user.click(configure());
-  expect(card()).toBeChecked();
+  expect(edge()).toBeChecked();
   expect(content()).not.toBeChecked();
   slot.remove();
 });
@@ -52,7 +59,7 @@ it("turns all layers on and off from the panel or keyboard", async () => {
     screen.getByRole("button", { name: "Configure visual guides" })
   );
   await user.click(screen.getByRole("button", { name: "Turn all on" }));
-  expect(screen.getAllByRole("switch", { checked: true })).toHaveLength(12);
+  expect(screen.getAllByRole("switch", { checked: true })).toHaveLength(7);
   await user.keyboard("{Alt>}{Shift>}[KeyG]{/Shift}{/Alt}");
   expect(
     screen.getByRole("switch", { name: "Visual guides" })
@@ -61,8 +68,35 @@ it("turns all layers on and off from the panel or keyboard", async () => {
   slot.remove();
 });
 
-it("uses the transcript width when the composer has no width", () => {
-  localStorage.setItem(storageKey, '["edge"]');
+it("mounts the submenu in the Dev mode panel and dismisses it without closing Dev mode", async () => {
+  const user = setupUser();
+  const panel = document.createElement("div");
+  const slot = document.createElement("div");
+  panel.append(slot);
+  document.body.append(panel);
+  render(<ChatAlignmentGuides slot={slot} panel={panel} />);
+  const trigger = screen.getByRole("button", {
+    name: "Configure visual guides",
+  });
+  const submenu = () => screen.queryByRole("region", { name: "Visual guides" });
+  await user.click(trigger);
+  expect(submenu()?.parentElement).toBe(panel);
+  expect(submenu()).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(submenu()).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  await user.click(trigger);
+  await user.click(trigger);
+  expect(submenu()).not.toBeInTheDocument();
+  await user.click(trigger);
+  await user.click(document.body);
+  expect(submenu()).not.toBeInTheDocument();
+  expect(trigger).toBeInTheDocument();
+  panel.remove();
+});
+
+it("uses the transcript width for Edge rails and restores old header selections", () => {
+  localStorage.setItem(storageKey, '["header"]');
   const columnRect = jest
     .spyOn(Element.prototype, "getBoundingClientRect")
     .mockImplementation(function (this: Element) {

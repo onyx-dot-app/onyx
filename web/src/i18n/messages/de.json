@@ -1,6 +1,9 @@
 {
   "devMode": {
     "guides": {
+      "edgeRails": "Kantenlinien",
+      "contentRails": "Inhaltslinien",
+      "textLinesAndPadding": "Textlinien und Innenabstand",
       "title": "Visuelle Hilfslinien",
       "configure": "Visuelle Hilfslinien konfigurieren",
       "radius": "Radius",

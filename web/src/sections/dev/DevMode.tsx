@@ -32,6 +32,7 @@ import WorkspaceControls from "./WorkspaceControls";
 import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 import { ChatAlignmentGuides } from "@/sections/dev/ChatAlignmentGuides";
+import "./dev-mode.css";
 
 export const ChatToolsSlot = createContext<HTMLDivElement | null>(null);
 
@@ -172,6 +173,7 @@ export function DevMode({ children }: { children: ReactNode }) {
           </Section>
           <Popover.Content
             ref={setPanel}
+            data-dev-mode-panel
             side="top"
             align="end"
             sideOffset={8}

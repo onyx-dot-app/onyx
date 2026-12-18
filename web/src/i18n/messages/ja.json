@@ -1,6 +1,9 @@
 {
   "devMode": {
     "guides": {
+      "edgeRails": "エッジのガイド",
+      "contentRails": "コンテンツのガイド",
+      "textLinesAndPadding": "テキストの基準線と余白",
       "title": "視覚ガイド",
       "configure": "視覚ガイドを設定",
       "radius": "角の半径",

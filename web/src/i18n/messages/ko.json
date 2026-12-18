@@ -1,6 +1,9 @@
 {
   "devMode": {
     "guides": {
+      "edgeRails": "가장자리 안내선",
+      "contentRails": "콘텐츠 안내선",
+      "textLinesAndPadding": "텍스트 기준선 및 여백",
       "title": "시각 가이드",
       "configure": "시각 가이드 설정",
       "radius": "모서리 반경",

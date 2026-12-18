@@ -1,6 +1,9 @@
 {
   "devMode": {
     "guides": {
+      "edgeRails": "Guias de borda",
+      "contentRails": "Guias de conteúdo",
+      "textLinesAndPadding": "Linhas e preenchimento do texto",
       "title": "Guias visuais",
       "configure": "Configurar guias visuais",
       "radius": "Raio",

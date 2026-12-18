@@ -1,6 +1,9 @@
 {
   "devMode": {
     "guides": {
+      "edgeRails": "أدلة محاذاة الحواف",
+      "contentRails": "أدلة محاذاة المحتوى",
+      "textLinesAndPadding": "خطوط النص والمسافة حوله",
       "title": "الأدلة المرئية",
       "configure": "إعداد الأدلة المرئية",
       "radius": "نصف القطر",

@@ -1,13 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { Button, InputSwitch, Popover, Text } from "@opal/components";
+import { Button, InputSwitch, Text } from "@opal/components";
 import { SvgChevronRight, SvgColumn } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
-import useScreenSize from "@/hooks/useScreenSize";
 
 const STORAGE_KEY = "onyx.chatAlignmentGuides";
 
@@ -28,6 +27,27 @@ const defaultLayers = [
 const layers = [...defaultLayers, "radius", "spacing"] as const;
 type RailKind = (typeof railKinds)[number];
 type Layer = (typeof layers)[number];
+
+const groups = [
+  "edgeRails",
+  "contentRails",
+  "textLinesAndPadding",
+  "iconBoxes",
+  "radius",
+  "spacing",
+] as const;
+type Group = (typeof groups)[number];
+const groupLayers: Record<Group, readonly Layer[]> = {
+  edgeRails: ["edge", "flow", "header"],
+  contentRails: ["content", "indent", "action"],
+  textLinesAndPadding: ["textLines", "textPadding"],
+  iconBoxes: ["iconBoxes"],
+  radius: ["radius"],
+  spacing: ["spacing"],
+};
+const defaultGroups = groups.filter(
+  (group) => group !== "radius" && group !== "spacing"
+);
 
 interface Rail {
   kind: RailKind;
@@ -881,17 +901,24 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
   );
 }
 
-function readLayers(): { on: boolean; selected: Layer[] } {
-  const defaults = { on: false, selected: [...defaultLayers] };
+function readGroups() {
+  const defaults = { on: false, selected: defaultGroups };
+  function restore(selected: unknown[]) {
+    return groups.filter(
+      (group) =>
+        selected.includes(group) ||
+        groupLayers[group].some((layer) => selected.includes(layer))
+    );
+  }
   if (typeof window === "undefined") return defaults;
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    if (value === "1") return { on: true, selected: [...railKinds] };
+    if (value === "1") return { on: true, selected: restore([...railKinds]) };
     const saved: unknown = JSON.parse(value ?? "null");
     if (Array.isArray(saved) && saved.length > 0) {
       return {
         on: true,
-        selected: layers.filter((layer) => saved.includes(layer)),
+        selected: restore(saved),
       };
     }
     if (
@@ -904,7 +931,7 @@ function readLayers(): { on: boolean; selected: Layer[] } {
       if (typeof on === "boolean" && Array.isArray(selected)) {
         return {
           on,
-          selected: layers.filter((layer) => selected.includes(layer)),
+          selected: restore(selected),
         };
       }
     }
@@ -922,10 +949,45 @@ export function ChatAlignmentGuides({
   panel?: HTMLDivElement | null;
 }) {
   const t = useTranslations("devMode.guides");
-  const { isMobile } = useScreenSize();
-  const [settings, setSettings] = useState(readLayers);
+  const submenuId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const [expandedSlot, setExpandedSlot] = useState<HTMLDivElement | null>(null);
+  const submenuOpen = slot !== null && expandedSlot === slot;
+  const [settings, setSettings] = useState(readGroups);
   const { on, selected } = settings;
-  const allOn = on && selected.length === layers.length;
+  const allOn = on && selected.length === groups.length;
+
+  useEffect(() => {
+    if (!submenuOpen) return;
+    submenuRef.current?.focus();
+
+    function dismissOutside(event: PointerEvent) {
+      const target = event.target;
+      if (
+        target instanceof Node &&
+        !submenuRef.current?.contains(target) &&
+        !triggerRef.current?.contains(target)
+      ) {
+        setExpandedSlot(null);
+      }
+    }
+
+    function dismissOnEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setExpandedSlot(null);
+      triggerRef.current?.focus();
+    }
+
+    document.addEventListener("pointerdown", dismissOutside, true);
+    window.addEventListener("keydown", dismissOnEscape, true);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      window.removeEventListener("keydown", dismissOnEscape, true);
+    };
+  }, [submenuOpen]);
 
   useEffect(() => {
     try {
@@ -937,9 +999,9 @@ export function ChatAlignmentGuides({
 
   function toggleAll() {
     setSettings((current) =>
-      current.on && current.selected.length === layers.length
+      current.on && current.selected.length === groups.length
         ? { ...current, on: false }
-        : { on: true, selected: [...layers] }
+        : { on: true, selected: [...groups] }
     );
   }
 
@@ -963,86 +1025,106 @@ export function ChatAlignmentGuides({
     <>
       {slot &&
         createPortal(
-          <Section width="full" height="fit" data-chat-guides>
-            <Popover>
-              {panel && <Popover.Anchor virtualRef={{ current: panel }} />}
-              <ContentAction
-                icon={SvgColumn}
-                title={t("title")}
-                font="main-ui-body"
-                rightChildren={
-                  <Section width="fit" height="fit" flexDirection="row" gap={1}>
-                    <InputSwitch
-                      aria-label={t("title")}
-                      checked={on}
-                      onCheckedChange={(next) =>
-                        setSettings((current) => ({ ...current, on: next }))
-                      }
-                    />
-                    <Popover.Trigger asChild>
-                      <Button
-                        size="md"
-                        prominence="tertiary"
-                        icon={SvgChevronRight}
-                        aria-label={t("configure")}
-                      />
-                    </Popover.Trigger>
-                  </Section>
-                }
-              />
-              <Popover.Content
-                side={isMobile ? "top" : "left"}
-                align="start"
-                sideOffset={4}
-                width={60}
-                aria-label={t("title")}
-                data-chat-guides
-              >
-                <ContentAction
-                  title={t("title")}
-                  font="main-content-emphasis"
-                  rightChildren={
-                    <Button size="sm" prominence="tertiary" onClick={toggleAll}>
-                      {allOn ? t("allOff") : t("allOn")}
-                    </Button>
-                  }
-                />
-                <Section
-                  height="fit"
-                  alignItems="stretch"
-                  gap={0}
-                  className="min-h-0 overflow-y-auto"
-                >
-                  {layers.map((layer) => (
-                    <ContentAction
-                      key={layer}
-                      title={t(layer)}
-                      font="main-ui-body"
-                      rightChildren={
-                        <InputSwitch
-                          aria-label={t(layer)}
-                          checked={selected.includes(layer)}
-                          onCheckedChange={(checked) =>
-                            setSettings((current) => ({
-                              ...current,
-                              selected: checked
-                                ? [...current.selected, layer]
-                                : current.selected.filter(
-                                    (entry) => entry !== layer
-                                  ),
-                            }))
-                          }
-                        />
-                      }
-                    />
-                  ))}
+          <Section
+            width="full"
+            height="fit"
+            alignItems="stretch"
+            data-chat-guides
+          >
+            <ContentAction
+              icon={SvgColumn}
+              title={t("title")}
+              font="main-ui-body"
+              rightChildren={
+                <Section width="fit" height="fit" flexDirection="row" gap={1}>
+                  <InputSwitch
+                    aria-label={t("title")}
+                    checked={on}
+                    onCheckedChange={(next) =>
+                      setSettings((current) => ({ ...current, on: next }))
+                    }
+                  />
+                  <Button
+                    ref={triggerRef}
+                    size="md"
+                    prominence="tertiary"
+                    icon={SvgChevronRight}
+                    aria-label={t("configure")}
+                    aria-controls={submenuOpen ? submenuId : undefined}
+                    aria-expanded={submenuOpen}
+                    onClick={() => setExpandedSlot(submenuOpen ? null : slot)}
+                  />
                 </Section>
-              </Popover.Content>
-            </Popover>
+              }
+            />
           </Section>,
           slot
         )}
-      {on && selected.length > 0 && <GuideOverlay enabled={selected} />}
+      {submenuOpen &&
+        (panel ?? slot) &&
+        createPortal(
+          <Section
+            ref={submenuRef}
+            id={submenuId}
+            role="region"
+            aria-label={t("title")}
+            tabIndex={-1}
+            height="fit"
+            alignItems="stretch"
+            justifyContent="start"
+            gap={0}
+            padding={1}
+            className="overflow-hidden rounded-12 border bg-background-neutral-00 shadow-md"
+            data-chat-guides
+            data-dev-guides-submenu
+          >
+            <ContentAction
+              title={t("title")}
+              font="main-content-emphasis"
+              rightChildren={
+                <Button size="sm" prominence="tertiary" onClick={toggleAll}>
+                  {allOn ? t("allOff") : t("allOn")}
+                </Button>
+              }
+            />
+            <Section
+              height="fit"
+              alignItems="stretch"
+              gap={0}
+              className="min-h-0 overflow-y-auto"
+            >
+              {groups.map((group) => (
+                <ContentAction
+                  key={group}
+                  title={t(group)}
+                  font="main-ui-body"
+                  rightChildren={
+                    <InputSwitch
+                      aria-label={t(group)}
+                      checked={selected.includes(group)}
+                      onCheckedChange={(checked) =>
+                        setSettings((current) => ({
+                          ...current,
+                          selected: checked
+                            ? [...current.selected, group]
+                            : current.selected.filter(
+                                (entry) => entry !== group
+                              ),
+                        }))
+                      }
+                    />
+                  }
+                />
+              ))}
+            </Section>
+          </Section>,
+          panel ?? slot
+        )}
+      {on && selected.length > 0 && (
+        <GuideOverlay
+          enabled={selected.flatMap((group) => groupLayers[group])}
+        />
+      )}
     </>
   );
 }
