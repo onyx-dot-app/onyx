@@ -830,6 +830,12 @@ go mod tidy
   registry, API or proxy run the full suite.
   Other changes under `microvm/` run the smoke tests. Documentation-only changes skip both.
   The full suite also runs nightly and on `v*.*.*` tags. Manual runs can select either suite.
+  Smoke tests use one host. The full suite runs four groups on separate hosts.
+  `kit` runs the smoke tests and VM count limit test. `proxy` covers network access,
+  saves and root drive delivery. `template` covers template builds, managed drives
+  and out-of-memory handling. `admission` fills host memory to test VM admission.
+  Set `KVM_SHARD` to a group name to run it locally with the full lane.
+  Without this variable, the script runs the selected lane on one host.
   `TestSavesKVM` skips in CI because it needs an S3 bucket.
 
 ```bash
