@@ -108,6 +108,50 @@ def test_an_unrecorded_object_goes_from_both_stores(
     assert not object_exists(source, key)
 
 
+def test_a_strict_delete_that_minio_rejects_keeps_the_file(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    old_release, new_release = stores
+    file_id = save(new_release, b"delete me")
+    key = new_release.read_file_record(file_id).object_key
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    legacy = new_release._get_legacy_s3_client()
+    assert legacy is not None
+    outage = ClientError({"Error": {"Code": "503"}}, "DeleteObject")
+
+    with patch.object(legacy, "delete_object", side_effect=outage):
+        with pytest.raises(ClientError):
+            new_release.delete_file(file_id, strict=True)
+
+    assert new_release.has_file(file_id, FileOrigin.OTHER, "application/octet-stream")
+    assert object_exists(source, key)
+    assert object_exists(target, key)
+
+    new_release.delete_file(file_id, strict=True)
+
+    assert not object_exists(source, key)
+    assert not object_exists(target, key)
+
+
+def test_an_unrecorded_object_that_minio_keeps_raises(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    old_release, new_release = stores
+    file_id = str(uuid.uuid4())
+    key = new_release._get_s3_key(file_id)
+    source = old_release._get_s3_client()
+    source.put_object(Bucket=BUCKET, Key=key, Body=b"never recorded")
+    legacy = new_release._get_legacy_s3_client()
+    assert legacy is not None
+    outage = ClientError({"Error": {"Code": "503"}}, "DeleteObject")
+
+    with patch.object(legacy, "delete_object", side_effect=outage):
+        with pytest.raises(ClientError):
+            new_release.delete_unrecorded_object(file_id)
+
+    assert object_exists(source, key)
+
+
 def test_a_failed_record_write_removes_the_object_from_both_stores(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:

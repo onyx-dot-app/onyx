@@ -305,12 +305,14 @@ def _resync_key(
         return
     # An app save can land between the read and the put. MinIO ignores
     # conditional puts, so the mirror is repeated until the target holds still.
-    for _ in range(_REPLAY_ATTEMPTS):
+    for attempt in range(_REPLAY_ATTEMPTS):
         try:
             obj = target.get_object(Bucket=bucket, Key=key)
         except ClientError as e:
             # Deleted since the write failed, so there is nothing to mirror.
             if is_missing_object(e):
+                if attempt > 0:
+                    source.delete_object(Bucket=bucket, Key=key)
                 return
             raise
         with _spooled_body(obj) as (buffer, _):
@@ -324,7 +326,12 @@ def _resync_key(
                 Metadata={DUAL_WRITE_METADATA_KEY: "1"},
             )
         target_head = _head(target, bucket, key)
-        if target_head is None or target_head["ETag"] == obj["ETag"]:
+        if target_head is None:
+            # A delete that ran after a read above can finish before its put,
+            # so the put wrote back a copy of a deleted object.
+            source.delete_object(Bucket=bucket, Key=key)
+            return
+        if target_head["ETag"] == obj["ETag"]:
             return
     raise RuntimeError(f"{bucket}/{key} kept changing while it was replayed")
 

@@ -497,8 +497,15 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `sandbox_session_cleanup`): an upload start (both archive stores) adds a
   row that names its session, due after twice `SESSION_SAVE_MAX_SECONDS`;
   `save_session` removes it after the save commits, and records the
-  superseded archive (with the session) before the commit. Every archive
-  delete adds a row due now and removes it when the delete succeeds.
+  superseded archive (with the session, due at the same delay) before the
+  commit. Two rows of a session keep the later time; a row without a
+  session wins and keeps the earlier time. Every archive delete adds a row
+  due now and removes it when the delete succeeds. Archive deletes use
+  `delete_file(strict=True)`, so a failed legacy MinIO delete raises and
+  keeps the row; `S3BackedFileStore` deletes the MinIO copy before and
+  after the object store copy, and the legacy write replay
+  (`legacy_copy._resync_key`) deletes its MinIO copy when the object is
+  gone after its put, so a replay cannot bring back a deleted archive.
   `delete_session_archives` removes the save record before it deletes the
   archive. The delete transactions do not read the cache: a chat delete
   (`db/chat.py`) adds a session row due after `SESSION_SAVE_MAX_SECONDS`,
@@ -510,9 +517,11 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   rows for the sandbox's save records), then adds archive rows for the due
   session rows' save records, then deletes the due archives
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
-  without a file record). A failed row, a cache that fails, or a row whose
-  session's save still names its archive, moves one hour forward. The
-  migration's downgrade refuses while any of the three tables has rows.
+  without a file record). A failed row or a cache that fails moves one hour
+  forward. A due row whose session's save still names its archive is
+  obsolete: it goes, and the archive stays. The migration's downgrade locks
+  the three tables (`with_bounded_lock_wait`) and refuses while any of
+  them has rows.
   Like the other sandbox tasks, it has no entry in the Lite poller
   (`backend/onyx/background/periodic_poller.py`).
 - Purge (`.../firecracker/purge.py`, delete hooks, all after the DB

@@ -718,10 +718,12 @@ def _patch_deletes(
         file_id: str,
         error_on_missing: bool = True,
         db_session: Session | None = None,
+        *,
+        strict: bool = False,
     ) -> None:
         if file_id.startswith(ARTIFACT_TEXT_FILE_PREFIX):
             after_delete(file_id)
-        real_delete(self, file_id, error_on_missing, db_session)
+        real_delete(self, file_id, error_on_missing, db_session, strict=strict)
         if not file_id.startswith(ARTIFACT_TEXT_FILE_PREFIX):
             after_delete(file_id)
 

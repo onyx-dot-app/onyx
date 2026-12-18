@@ -29,10 +29,14 @@ from onyx.db.models import (
     SandboxSessionCleanup,
 )
 from onyx.db.users import delete_user_from_db
-from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
+from onyx.file_store.file_store import (
+    PresignableFileStore,
+    S3BackedFileStore,
+    get_default_file_store,
+)
 from onyx.microvm.models import FileType
 from onyx.server.features.sandbox import harness_factory
-from onyx.server.features.sandbox.firecracker import archive_cleanup
+from onyx.server.features.sandbox.firecracker import archive_cleanup, session_saves
 from onyx.server.features.sandbox.firecracker import purge as purge_module
 from onyx.server.features.sandbox.firecracker.archive_cleanup import (
     schedule_archive_deletes,
@@ -181,11 +185,11 @@ def test_an_orphaned_upload_is_deleted_after_its_time(
     assert _cleanup_row(db_session, file_id) is None
 
 
-def test_an_archive_that_its_session_save_names_stays(
+def test_an_archive_that_its_session_save_names_stays_and_its_row_goes(
     db_session: Session, store: PresignableFileStore, save_keys: list[str]
 ) -> None:
-    """An upload whose save committed but did not drop its row, or a
-    superseded archive whose save did not commit."""
+    """An upload whose save committed but did not drop its row. The row is
+    obsolete, so it does not stop the tables from draining."""
     session_id = uuid4()
     kept, orphaned = _save_archive(store), _save_archive(store)
     schedule_archive_deletes([kept, orphaned], delay_seconds=-1, session_id=session_id)
@@ -194,11 +198,105 @@ def test_an_archive_that_its_session_save_names_stays(
     _run_cleanup_task()
 
     assert _has_file(store, kept)
-    row = _cleanup_row(db_session, kept)
-    assert row is not None
-    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
+    assert _cleanup_row(db_session, kept) is None
     assert not _has_file(store, orphaned)
     assert _cleanup_row(db_session, orphaned) is None
+
+
+def test_a_superseded_archive_whose_save_did_not_commit_stays(
+    db_session: Session,
+    store: PresignableFileStore,
+    save_keys: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The row for the replaced archive is due only after the save has
+    ended. The save did not commit, so its record still names the archive:
+    the archive stays and the row goes."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
+    sandbox_id, session_id = uuid4(), uuid4()
+    previous, new = _save_archive(store), _save_archive(store)
+    _put_save(save_keys, session_id, previous)
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise ConnectionError("cache down")
+
+    with monkeypatch.context() as down, pytest.raises(ConnectionError):
+        down.setattr(session_saves, "set_session_save", fail)
+        _save_new_archive_during(store, sandbox_id, session_id, new, lambda: None)
+
+    row = _cleanup_row(db_session, previous)
+    assert row is not None
+    assert row.session_id == session_id
+    now = datetime.datetime.now(datetime.timezone.utc)
+    assert row.delete_after > now + datetime.timedelta(seconds=SESSION_SAVE_MAX_SECONDS)
+    save = get_session_save(tenant_cache, session_id)
+    assert save is not None and save.file_id == previous
+
+    row.delete_after = now
+    db_session.commit()
+    _run_cleanup_task()
+
+    assert _has_file(store, previous)
+    assert _cleanup_row(db_session, previous) is None
+
+
+def test_two_rows_of_a_session_keep_the_later_time(
+    db_session: Session,
+    store: PresignableFileStore,  # noqa: ARG001
+) -> None:
+    session_id, file_id = uuid4(), str(uuid4())
+    schedule_archive_deletes([file_id], delay_seconds=60, session_id=session_id)
+    schedule_archive_deletes([file_id], delay_seconds=3600, session_id=session_id)
+
+    row = _cleanup_row(db_session, file_id)
+    assert row is not None
+    now = datetime.datetime.now(datetime.timezone.utc)
+    assert row.delete_after > now + datetime.timedelta(seconds=1800)
+
+    # A delete request wins and keeps the earlier time.
+    schedule_archive_deletes([file_id], delay_seconds=0)
+    row = _cleanup_row(db_session, file_id)
+    assert row is not None
+    assert row.session_id is None
+    assert row.delete_after <= datetime.datetime.now(datetime.timezone.utc)
+    db_session.delete(row)
+    db_session.commit()
+
+
+def test_a_failed_mirror_delete_keeps_the_row(
+    db_session: Session,
+    store: PresignableFileStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a legacy MinIO mirror, a mirror copy that fails to delete keeps
+    the file record and the row, and the task tries again later."""
+    if not isinstance(store, S3BackedFileStore):
+        pytest.skip("only the S3 store has a legacy MinIO mirror")
+    file_id = _save_archive(store)
+    mirror_deletes: list[str] = []
+
+    def fail(**kwargs: str) -> None:
+        mirror_deletes.append(kwargs["Key"])
+        raise ConnectionError("MinIO down")
+
+    mirror = SimpleNamespace(delete_object=fail)
+    with monkeypatch.context() as down:
+        down.setattr(S3BackedFileStore, "_get_legacy_write_client", lambda _s: mirror)
+        schedule_archive_deletes([file_id])
+        _run_cleanup_task()
+
+    assert mirror_deletes
+    assert _has_file(store, file_id)
+    row = _cleanup_row(db_session, file_id)
+    assert row is not None
+    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
+
+    row.delete_after = datetime.datetime.now(datetime.timezone.utc)
+    db_session.commit()
+    _run_cleanup_task()
+
+    assert not _has_file(store, file_id)
+    assert _cleanup_row(db_session, file_id) is None
 
 
 def test_a_failed_archive_delete_is_retried_by_the_cleanup_task(

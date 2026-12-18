@@ -505,6 +505,58 @@ def test_a_write_marker_for_a_deleted_file_is_dropped(
     assert not object_exists(source, key)
 
 
+def test_a_replay_removes_its_copy_of_a_file_deleted_during_it(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """The replay reads the object, the delete removes both copies, and the
+    replay then writes its copy into MinIO."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    real_put = source.put_object
+
+    def delete_then_put(**kwargs: Any) -> Any:
+        new_release.delete_file(file_id, strict=True)
+        return real_put(**kwargs)
+
+    with patch.object(source, "put_object", side_effect=delete_then_put):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert not object_exists(source, key)
+    assert not object_exists(target, key)
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
+def test_a_delete_removes_a_copy_a_replay_writes_during_it(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """The whole replay runs after the delete's first MinIO delete and
+    before its object store delete, so the replay finds the object still in
+    the object store."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    legacy = new_release._get_legacy_s3_client()
+    assert legacy is not None
+    real_delete = legacy.delete_object
+    replays: list[int] = []
+
+    def delete_then_replay(**kwargs: Any) -> Any:
+        result = real_delete(**kwargs)
+        if not replays:
+            replays.append(legacy_copy._resync_out_of_sync(source, target, BUCKET))
+            assert object_exists(source, key)
+        return result
+
+    with patch.object(legacy, "delete_object", side_effect=delete_then_replay):
+        new_release.delete_file(file_id, strict=True)
+
+    assert replays == [0]
+    assert not object_exists(source, key)
+    assert not object_exists(target, key)
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
 def test_a_key_that_stays_out_of_sync_counts_as_failed(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:

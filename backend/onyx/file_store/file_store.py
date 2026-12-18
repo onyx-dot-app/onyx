@@ -468,6 +468,8 @@ class FileStore(ABC):
         file_id: str,
         error_on_missing: bool = True,
         db_session: Session | None = None,
+        *,
+        strict: bool = False,
     ) -> None:
         """
         Delete a file by its ID.
@@ -478,6 +480,9 @@ class FileStore(ABC):
           does not exist instead of raising.
         - db_session: The session whose transaction deletes the record; the
           delete commits it. A new session when None.
+        - strict: Raise, and keep the record, when a mirror copy of the file
+          (the legacy MinIO store) fails to delete, so the caller can try
+          again. Otherwise the failure is logged.
         """
 
     @abstractmethod
@@ -585,7 +590,8 @@ class PresignableFileStore(FileStore):
 
     def delete_unrecorded_object(self, file_id: str) -> None:
         """Delete the object of `file_id` that has no file record: an upload
-        that was never finalized or recorded."""
+        that was never finalized or recorded. A mirror copy that fails to
+        delete raises, as `delete_file(strict=True)` does."""
         self._delete_object(
             self._presign_bucket_name(), self._presign_object_key(file_id)
         )
@@ -900,16 +906,39 @@ class S3BackedFileStore(PresignableFileStore):
 
     # A copy of MinIO into the object store takes only objects a file record
     # points at, so an object a failed delete leaves in MinIO never comes back.
-    def _delete_legacy_object(self, bucket: str, key: str) -> None:
+    def _delete_legacy_object(
+        self, bucket: str, key: str, strict: bool = False
+    ) -> None:
         try:
             legacy_client = self._get_legacy_write_client()
             if legacy_client is None:
                 return
             legacy_client.delete_object(Bucket=bucket, Key=key)
-        except Exception:
+        except Exception as e:
+            # A legacy bucket that no write has created holds nothing.
+            if isinstance(e, ClientError) and s3_error_code(e) == "NoSuchBucket":
+                return
+            if strict:
+                raise
             logger.warning(
                 "Failed to delete %s from the legacy MinIO store", key, exc_info=True
             )
+
+    # The replay of a failed legacy write can read the object before this
+    # delete and write it into MinIO after the first legacy delete. The replay
+    # removes its copy when it finds the object gone afterwards, and the
+    # second legacy delete removes a copy written before that check.
+    def _delete_with_legacy_copy(self, bucket: str, key: str, strict: bool) -> None:
+        self._delete_legacy_object(bucket, key, strict)
+        try:
+            self._get_s3_client().delete_object(Bucket=bucket, Key=key)
+        except ClientError as e:
+            if not is_missing_object(e):
+                raise
+            logger.warning(
+                "Object %s is not in the file store; deleting its record", key
+            )
+        self._delete_legacy_object(bucket, key, strict)
 
     def _mark_legacy_out_of_sync(self, bucket: str, key: str) -> None:
         try:
@@ -1118,6 +1147,8 @@ class S3BackedFileStore(PresignableFileStore):
         file_id: str,
         error_on_missing: bool = True,
         db_session: Session | None = None,
+        *,
+        strict: bool = False,
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as db_session:
             try:
@@ -1142,27 +1173,9 @@ class S3BackedFileStore(PresignableFileStore):
                     db_session.commit()
                     return
 
-                # Delete from external storage
-                self._delete_legacy_object(
-                    file_record.bucket_name, file_record.object_key
+                self._delete_with_legacy_copy(
+                    file_record.bucket_name, file_record.object_key, strict
                 )
-                s3_client = self._get_s3_client()
-                try:
-                    s3_client.delete_object(
-                        Bucket=file_record.bucket_name, Key=file_record.object_key
-                    )
-                except ClientError as e:
-                    # If the object doesn't exist in file store, treat it as success
-                    # since the end goal (object not existing) is achieved
-                    if is_missing_object(e):
-                        logger.warning(
-                            "delete_file: File %s not found in file store (key: %s), cleaning up database record.",
-                            file_id,
-                            file_record.object_key,
-                        )
-                    else:
-                        raise
-
                 db_session.commit()
 
             except Exception:
@@ -1351,10 +1364,11 @@ class S3BackedFileStore(PresignableFileStore):
     # `save_file` writes the legacy copy before the file record, so an upload
     # without a record can have one, as delete_file finds for a recorded file.
     def delete_unrecorded_object(self, file_id: str) -> None:
-        self._delete_legacy_object(
-            self._presign_bucket_name(), self._presign_object_key(file_id)
+        self._delete_with_legacy_copy(
+            self._presign_bucket_name(),
+            self._presign_object_key(file_id),
+            strict=True,
         )
-        super().delete_unrecorded_object(file_id)
 
     # A presigned PUT skips the dual write, so the object is marked out of
     # sync, and the legacy replay loop copies it into MinIO.

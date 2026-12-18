@@ -371,6 +371,8 @@ class AzureBlobBackedFileStore(PresignableFileStore):
         file_id: str,
         error_on_missing: bool = True,
         db_session: Session | None = None,
+        *,
+        strict: bool = False,  # noqa: ARG002 - this store has no mirror copy
     ) -> None:
         with get_session_with_current_tenant_if_none(db_session) as db_session:
             try:

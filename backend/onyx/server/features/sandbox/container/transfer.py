@@ -26,7 +26,7 @@ from onyx.server.features.sandbox.firecracker.models import (
 from onyx.server.features.sandbox.firecracker.session_saves import (
     ARCHIVE_DISPLAY_NAME,
     ARCHIVE_FILE_TYPE,
-    UPLOAD_CLEANUP_DELAY_SECONDS,
+    SAVE_CLEANUP_DELAY_SECONDS,
     ArchiveStorage,
     SessionSaveCancelledError,
     SessionSaveError,
@@ -48,7 +48,7 @@ class FileStoreArchives(ArchiveStorage):
         file_id = str(uuid.uuid4())
         schedule_archive_deletes(
             [file_id],
-            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
             session_id=session_id,
         )
         return self._store.save_file(
@@ -64,7 +64,8 @@ class FileStoreArchives(ArchiveStorage):
 
     def delete(self, file_id: str) -> None:
         delete_archive(
-            lambda f: self._store.delete_file(f, error_on_missing=False), file_id
+            lambda f: self._store.delete_file(f, error_on_missing=False, strict=True),
+            file_id,
         )
 
 

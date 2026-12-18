@@ -185,7 +185,7 @@ def resolve_session_cleanups(deadline: float) -> None:
 
 def _delete_stored_archive(file_id: str) -> None:
     store = get_default_file_store()
-    store.delete_file(file_id, error_on_missing=False)
+    store.delete_file(file_id, error_on_missing=False, strict=True)
     # An upload that was never finalized has an object and no file record.
     if isinstance(store, PresignableFileStore):
         store.delete_unrecorded_object(file_id)
@@ -201,8 +201,10 @@ def _postpone(file_id: str) -> None:
 
 def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose rows are due, until `deadline` (monotonic).
-    A failed delete, and an archive that its session's save names, keep the
-    row and wait `_RETRY_SECONDS`."""
+    A failed delete keeps the row, which waits `_RETRY_SECONDS`. A session's
+    row is due after its save has ended, so when the session's save record
+    names the archive, the archive is in use: the row goes and the archive
+    stays. A later save or a delete of the session writes a new row."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
@@ -213,7 +215,7 @@ def delete_due_archives(deadline: float) -> None:
             if session_id is not None:
                 save = get_session_save(cache, session_id)
                 if save is not None and save.file_id == file_id:
-                    _postpone(file_id)
+                    forget_archive(file_id, session_id)
                     continue
             _delete_stored_archive(file_id)
             forget_archive(file_id)

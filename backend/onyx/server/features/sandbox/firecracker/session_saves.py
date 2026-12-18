@@ -140,8 +140,10 @@ BROWSER_PROFILE_EXCLUDED_NAMES: tuple[str, ...] = (
     "Crashpad",
 )
 SESSION_SAVE_MAX_SECONDS = 35 * 60.0
-# An upload whose save has not committed by then is orphaned.
-UPLOAD_CLEANUP_DELAY_SECONDS = 2 * SESSION_SAVE_MAX_SECONDS
+# The rows that a save writes for its upload and for the archive it replaces
+# are due after that save has ended, so the cleanup task can trust the save
+# record: an archive that it names is in use, and the row is obsolete.
+SAVE_CLEANUP_DELAY_SECONDS = 2 * SESSION_SAVE_MAX_SECONDS
 ARCHIVE_FILE_TYPE = "application/zstd"
 ARCHIVE_DISPLAY_NAME = "craft-session-save.tar.zst"
 
@@ -238,7 +240,7 @@ class FileStoreArchiveStore(SessionArchiveStore):
         )
         schedule_archive_deletes(
             [upload.file_id],
-            delay_seconds=UPLOAD_CLEANUP_DELAY_SECONDS,
+            delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
             session_id=session_id,
         )
         return upload.pending_upload_id, _agent_request(upload.request)
@@ -251,7 +253,8 @@ class FileStoreArchiveStore(SessionArchiveStore):
 
     def delete(self, file_id: str) -> None:
         delete_archive(
-            lambda f: self._store.delete_file(f, error_on_missing=False), file_id
+            lambda f: self._store.delete_file(f, error_on_missing=False, strict=True),
+            file_id,
         )
 
 
@@ -446,7 +449,11 @@ def save_session(
     )
     if superseded is not None:
         # Before the commit, so a stop after it still deletes the old archive.
-        schedule_archive_deletes([superseded], session_id=session_id)
+        schedule_archive_deletes(
+            [superseded],
+            delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
+            session_id=session_id,
+        )
     set_session_save(cache, session_id, save)
     try:
         if save.file_id is not None:

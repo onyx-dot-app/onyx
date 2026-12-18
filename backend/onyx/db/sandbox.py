@@ -132,8 +132,9 @@ def schedule_archive_deletes__no_commit(
     delete_after: datetime.datetime,
     session_id: UUID | None = None,
 ) -> None:
-    """A file ID that has a row keeps the earlier time. A row without a
-    session wins: a delete request must not wait for a save."""
+    """A row without a session wins and keeps the earlier time: a delete
+    request must not wait for a save. Two rows of a session keep the later
+    time, so the row is due after the later save has ended."""
     if not file_ids:
         return
     stmt = pg_insert(SandboxArchiveCleanup).values(
@@ -142,20 +143,28 @@ def schedule_archive_deletes__no_commit(
             for f in sorted(set(file_ids))
         ]
     )
+    without_session = SandboxArchiveCleanup.session_id.is_(
+        None
+    ) | stmt.excluded.session_id.is_(None)
     db_session.execute(
         stmt.on_conflict_do_update(
             index_elements=[SandboxArchiveCleanup.file_id],
             set_={
-                "delete_after": func.least(
-                    SandboxArchiveCleanup.delete_after, stmt.excluded.delete_after
+                "delete_after": case(
+                    (
+                        without_session,
+                        func.least(
+                            SandboxArchiveCleanup.delete_after,
+                            stmt.excluded.delete_after,
+                        ),
+                    ),
+                    else_=func.greatest(
+                        SandboxArchiveCleanup.delete_after,
+                        stmt.excluded.delete_after,
+                    ),
                 ),
                 "session_id": case(
-                    (
-                        SandboxArchiveCleanup.session_id.is_(None)
-                        | stmt.excluded.session_id.is_(None),
-                        None,
-                    ),
-                    else_=stmt.excluded.session_id,
+                    (without_session, None), else_=stmt.excluded.session_id
                 ),
             },
         )
