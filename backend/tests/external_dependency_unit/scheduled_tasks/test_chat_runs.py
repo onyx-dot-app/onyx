@@ -24,8 +24,8 @@ from onyx.agents.models import (
 )
 from onyx.agents.tools import ToolInvocation
 from onyx.background.celery.tasks.scheduled_tasks.tasks import (
+    _APPROVAL_WAIT_ENDED,
     NO_RESPONSE_OLDER_THAN,
-    _cancel_parked_runs,
     _sync_chat_runs,
     cleanup_stuck_scheduled_runs,
     dispatch_due_scheduled_tasks,
@@ -33,7 +33,7 @@ from onyx.background.celery.tasks.scheduled_tasks.tasks import (
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.presentation import overall_stop
-from onyx.chat.run_store import _owner_key
+from onyx.chat.run_store import _owner_key, _stop_key
 from onyx.configs.constants import (
     DEFAULT_PERSONA_ID,
     MessageType,
@@ -92,7 +92,9 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    lock_task_of_run,
     mark_run_status,
+    pause_scheduled_task__no_commit,
     resume_needs_integration_run__no_commit,
     soft_delete_scheduled_task,
     sync_chat_run__no_commit,
@@ -119,8 +121,11 @@ from onyx.llm.models import (
     ToolCall,
     ToolResultMessage,
 )
+from onyx.scheduled_tasks import operations
+from onyx.scheduled_tasks.cancel import cancel_parked_runs__no_commit
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
+from onyx.scheduled_tasks.models import TaskUpdate
 from onyx.server.query_and_chat.chat_backend import answer_questions
 from onyx.server.query_and_chat.models import (
     ChatQuestionAnswersRequest,
@@ -963,11 +968,12 @@ def test_a_fire_does_not_cancel_a_run_that_an_approval_resumed(
     cache = get_cache_backend()
     cache.set(_owner_key(response.id), "{}", ex=60)
     try:
-        _cancel_parked_runs(
+        cancel_parked_runs__no_commit(
             db_session,
             POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             [run],
             ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE,
+            _APPROVAL_WAIT_ENDED[ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE],
         )
         db_session.commit()
     finally:
@@ -1365,7 +1371,7 @@ def test_a_fire_that_hits_a_passing_error_keeps_its_schedule(
     due_at = task.next_run_at
 
     with patch(
-        "onyx.background.celery.tasks.scheduled_tasks.tasks._cancel_parked_runs",
+        "onyx.background.celery.tasks.scheduled_tasks.tasks.cancel_parked_runs__no_commit",
         side_effect=RuntimeError("cache down"),
     ):
         sent = _dispatch_with_fake_broker()
@@ -1495,7 +1501,7 @@ def test_a_run_that_needs_an_integration_fails_and_the_next_fire_runs(
     ]
 
 
-def test_a_fire_that_deadlocks_with_a_pausing_sync_records_no_failed_fire(
+def test_a_fire_and_a_sync_that_fails_its_parked_run_do_not_deadlock(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
@@ -1535,7 +1541,7 @@ def test_a_fire_that_deadlocks_with_a_pausing_sync_records_no_failed_fire(
                 ).scalar_one()
             )
             thread.join(timeout=0.1)
-        # The fifth failure pauses the task, which waits for the fire.
+        # The fifth failure does not wait for the task that the fire holds.
         mark_run_status(
             db_session=db_session,
             run_id=run.id,
@@ -1549,10 +1555,14 @@ def test_a_fire_that_deadlocks_with_a_pausing_sync_records_no_failed_fire(
     assert blocked
     assert not thread.is_alive()
     db_session.expire_all()
-    assert task.status == ScheduledTaskStatus.PAUSED
-    assert [r.status for r in _task_runs(db_session, task)].count(
-        ScheduledTaskRunStatus.FAILED
-    ) == 5
+    # The fire cancels the run that it replaces and queues its own; the
+    # task stays active, and the next failure pauses it.
+    assert task.status == ScheduledTaskStatus.ACTIVE
+    statuses = [r.status for r in _task_runs(db_session, task)]
+    assert sorted(statuses) == sorted(
+        [ScheduledTaskRunStatus.FAILED] * 4
+        + [ScheduledTaskRunStatus.CANCELLED, ScheduledTaskRunStatus.QUEUED]
+    )
 
 
 def test_a_task_deleted_during_the_streak_check_sends_no_pause_notice(
@@ -2284,4 +2294,434 @@ def test_a_run_of_an_earlier_version_resumes_on_any_connect_answer(
     resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner)
     db_session.commit()
     db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+
+
+def _pause(db_session: Session, owner: User, task: ScheduledTask) -> None:
+    operations.update_task(
+        db_session, owner, task.id, TaskUpdate(status=ScheduledTaskStatus.PAUSED)
+    )
+
+
+def test_a_pause_between_the_fire_and_the_start_cancels_the_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner, due=True)
+    [message] = _dispatch_with_fake_broker()
+    [run] = _task_runs(db_session, task)
+    assert run.status == ScheduledTaskRunStatus.QUEUED
+
+    _pause(db_session, owner, task)
+    run_scheduled_task_logic(UUID(message["kwargs"]["run_id"]))
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.CANCELLED
+    assert run.error_class == ScheduledTaskErrorClass.USER_CANCELLED
+    assert run.error_detail == "The automation was paused before the run started"
+    assert run.chat_session_id is None
+
+
+def test_a_fire_of_a_paused_task_does_not_start(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A pause that does not cancel the queued fire (a pause after five
+    failed runs) still stops it at the start."""
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+
+    assert _start_run(run.id) is None
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.CANCELLED
+    assert run.chat_session_id is None
+
+
+def test_run_once_of_a_paused_task_starts(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    _pause(db_session, owner, task)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+
+    assert _start_run(run.id) is not None
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+
+
+def _blocked_by(db_session: Session, thread: threading.Thread) -> bool:
+    """Wait until `thread` waits for a lock that this session holds."""
+    deadline = time.monotonic() + 10
+    while thread.is_alive() and time.monotonic() < deadline:
+        if db_session.execute(
+            text(
+                "SELECT count(*) FROM pg_locks WHERE NOT granted "
+                "AND pg_backend_pid() = ANY(pg_blocking_pids(pid))"
+            )
+        ).scalar_one():
+            return True
+        thread.join(timeout=0.1)
+    return False
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_a_start_waits_for_a_pause_or_delete_that_holds_the_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+    delete: bool,
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    db_session.commit()
+    # A pause or a delete holds the task; the run is still QUEUED.
+    get_scheduled_task(
+        db_session=db_session, task_id=task.id, user_id=owner.id, lock=True
+    )
+    if delete:
+        task.deleted = True
+    else:
+        task.status = ScheduledTaskStatus.PAUSED
+    db_session.flush()
+    thread = threading.Thread(target=_start_run, args=(run.id,))
+    thread.start()
+    try:
+        blocked = _blocked_by(db_session, thread)
+    finally:
+        db_session.commit()
+        thread.join(timeout=10)
+
+    assert blocked
+    assert not thread.is_alive()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.CANCELLED
+    assert run.chat_session_id is None
+
+
+def test_a_pause_cancels_a_parked_fire_and_leaves_other_runs(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    parked, parked_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, parked)
+    running, running_response = _run_with_response(db_session, task, RunStatus.RUNNING)
+    manual = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    assert parked.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+    _pause(db_session, owner, task)
+
+    db_session.expire_all()
+    assert parked.status == ScheduledTaskRunStatus.CANCELLED
+    assert parked.error_class == ScheduledTaskErrorClass.USER_CANCELLED
+    assert parked_response.response_status == RunStatus.CANCELLED
+    assert parked_response.response_failure is not None
+    assert parked_response.response_failure.message == "The automation was paused."
+    assert _approval_notification_dismissed(db_session, owner, parked)
+    assert running.status == ScheduledTaskRunStatus.RUNNING
+    assert running_response.response_status == RunStatus.RUNNING
+    assert manual.status == ScheduledTaskRunStatus.QUEUED
+
+
+def test_a_delete_ends_every_pending_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    parked, parked_response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, parked)
+    running, running_response = _run_with_response(db_session, task, RunStatus.RUNNING)
+    queued = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    db_session.commit()
+    cache = get_cache_backend()
+    # An executor runs the running response.
+    cache.set(_owner_key(running_response.id), "{}", ex=60)
+    try:
+        operations.delete_task(db_session, owner, task.id)
+        stop_requested = cache.exists(_stop_key(running_response.id))
+    finally:
+        cache.delete(_owner_key(running_response.id))
+        cache.delete(_stop_key(running_response.id))
+
+    db_session.expire_all()
+    assert queued.status == ScheduledTaskRunStatus.CANCELLED
+    assert queued.error_detail == "The automation was deleted before the run started"
+    assert parked.status == ScheduledTaskRunStatus.CANCELLED
+    assert parked_response.response_status == RunStatus.CANCELLED
+    assert _approval_notification_dismissed(db_session, owner, parked)
+    # The executor stops the response, then records the end.
+    assert stop_requested
+    assert running.status == ScheduledTaskRunStatus.RUNNING
+
+
+def test_a_pause_cancels_a_fire_that_parked_before_its_status_followed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+
+    _pause(db_session, owner, task)
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.CANCELLED
+    assert response.response_status == RunStatus.CANCELLED
+
+
+def test_a_repeated_pause_cancels_a_parked_fire(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """The first Pause committed the task, then stopped before it cancelled
+    the parked fire."""
+    task = _task(db_session, owner)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+
+    _pause(db_session, owner, task)
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.CANCELLED
+    assert response.response_status == RunStatus.CANCELLED
+
+
+def test_a_change_of_a_paused_task_does_not_cancel_its_runs(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+
+    operations.update_task(db_session, owner, task.id, TaskUpdate(name="Renamed"))
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+
+def test_the_sweep_cancels_parked_runs_that_a_pause_or_delete_missed(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    paused = _task(db_session, owner)
+    paused_fire, paused_response = _run_with_response(
+        db_session, paused, RunStatus.SUSPENDED
+    )
+    manual, _ = _run_with_response(db_session, paused, RunStatus.SUSPENDED)
+    manual.trigger_source = ScheduledTaskTriggerSource.MANUAL_RUN_NOW
+    deleted = _task(db_session, owner)
+    deleted_run, deleted_response = _run_with_response(
+        db_session, deleted, RunStatus.SUSPENDED
+    )
+    active = _task(db_session, owner)
+    active_run, _ = _run_with_response(db_session, active, RunStatus.SUSPENDED)
+    for run in (paused_fire, manual, deleted_run, active_run):
+        sync_chat_run__no_commit(db_session, run)
+    pause_scheduled_task__no_commit(db_session, paused.id)
+    deleted.deleted = True
+    db_session.commit()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.expire_all()
+    assert paused_fire.status == ScheduledTaskRunStatus.CANCELLED
+    assert paused_fire.error_class == ScheduledTaskErrorClass.USER_CANCELLED
+    assert paused_response.response_failure is not None
+    assert paused_response.response_failure.message == "The automation was paused."
+    assert deleted_run.status == ScheduledTaskRunStatus.CANCELLED
+    assert deleted_response.response_failure is not None
+    assert deleted_response.response_failure.message == "The automation was deleted."
+    assert manual.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    assert active_run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+
+def test_a_late_pause_of_a_resumed_task_cancels_nothing(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """The Pause commits, a Resume and a new fire that parks come next, then
+    the Pause cancels its parked fires."""
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+
+    operations._cancel_parked_fires(db_session, owner, task.id)
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+
+def test_a_failure_does_not_wait_to_pause_a_task_that_another_session_holds(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    with get_session_with_current_tenant() as other:
+        get_scheduled_task(
+            db_session=other, task_id=task.id, user_id=owner.id, lock=True
+        )
+        assert not pause_scheduled_task__no_commit(db_session, task.id)
+        db_session.rollback()
+        other.rollback()
+
+    assert pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+    db_session.expire_all()
+    assert task.status == ScheduledTaskStatus.PAUSED
+
+
+def test_the_sweep_leaves_a_parked_fire_of_a_task_that_a_resume_holds(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    sync_chat_run__no_commit(db_session, run)
+    pause_scheduled_task__no_commit(db_session, task.id)
+    db_session.commit()
+    # A Resume holds the task.
+    get_scheduled_task(
+        db_session=db_session, task_id=task.id, user_id=owner.id, lock=True
+    )
+    task.status = ScheduledTaskStatus.ACTIVE
+    db_session.flush()
+
+    cleanup_stuck_scheduled_runs.run(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE  # ty: ignore[invalid-argument-type]
+    )
+
+    db_session.commit()
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+
+
+def test_a_connect_answer_locks_the_task_before_the_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    """A start that holds the task waits for the run; the Connect answer
+    must not hold that run while it waits for the task."""
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        status=ScheduledTaskRunStatus.FAILED,
+    )
+    chat = create_chat_session(
+        db_session,
+        description=task.name,
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    run.chat_session_id = chat.id
+    run.error_class = ScheduledTaskErrorClass.NEEDS_INTEGRATION
+    db_session.commit()
+    lock_task_of_run(db_session, run.id)
+
+    def answer() -> None:
+        with get_session_with_current_tenant() as other:
+            resume_needs_integration_run__no_commit(other, chat.id, owner)
+            other.rollback()
+
+    thread = threading.Thread(target=answer)
+    thread.start()
+    try:
+        blocked = _blocked_by(db_session, thread)
+        with get_session_with_current_tenant() as probe:
+            probe.execute(text("SET LOCAL lock_timeout = '1s'"))
+            get_run(db_session=probe, run_id=run.id, for_update=True)
+            probe.rollback()
+    finally:
+        db_session.commit()
+        thread.join(timeout=10)
+
+    assert blocked
+    assert not thread.is_alive()
+
+
+def test_a_connect_answer_does_not_resume_a_run_of_a_deleted_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    run, _, _ = _needs_failed_run(db_session, owner, (11, "Linear"))
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.chat_session_id is not None
+    operations.delete_task(db_session, owner, run.task_id)
+
+    with patch("onyx.db.scheduled_task.signed_in", return_value=True):
+        resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner)
+    db_session.commit()
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+
+
+def test_a_stop_that_fails_does_not_block_the_delete(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.RUNNING)
+
+    with patch(
+        "onyx.scheduled_tasks.cancel.stop_response",
+        side_effect=RuntimeError("cache down"),
+    ):
+        operations.delete_task(db_session, owner, task.id)
+
+    db_session.expire_all()
+    assert task.deleted
     assert run.status == ScheduledTaskRunStatus.RUNNING
