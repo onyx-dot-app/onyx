@@ -2525,6 +2525,34 @@ def get_chat_session_agent_ids(
     return {id for id in [chat_session.persona_id, *answered] if id is not None}
 
 
+def get_responding_agent_id(
+    db_session: Session, chat_session: ChatSession, response_id: int | None = None
+) -> int | None:
+    """The agent of the chat's response `response_id`, which can be a
+    subagent's (its conversation has the agent of its root response), or of
+    the chat's latest response when None. A response saved before agent
+    handoff, and a chat with no response, have their conversation's agent."""
+    if response_id is not None:
+        row = db_session.execute(
+            select(ChatMessage.persona_id, ChatSession.persona_id)
+            .join(ChatSession, ChatSession.id == ChatMessage.chat_session_id)
+            .where(ChatMessage.id == response_id)
+        ).one_or_none()
+        if row is not None:
+            return row[0] if row[0] is not None else row[1]
+        return chat_session.persona_id
+    persona_id = db_session.scalar(
+        select(ChatMessage.persona_id)
+        .where(
+            ChatMessage.chat_session_id == chat_session.id,
+            ChatMessage.message_type == MessageType.ASSISTANT,
+        )
+        .order_by(ChatMessage.id.desc())
+        .limit(1)
+    )
+    return persona_id if persona_id is not None else chat_session.persona_id
+
+
 def reserve_chat_response_ids(
     db_session: Session,
     chat_session_id: UUID,

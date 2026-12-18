@@ -2666,6 +2666,7 @@ def decide_approval(
                     scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
+                    response_id=approval.chat_message_id,
                 )
             ),
         )

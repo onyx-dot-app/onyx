@@ -586,6 +586,18 @@ def read_chat_inbox(session: Session, chat_session_id: UUID) -> ChatInbox:
                 parent_tool_call_id=parent_tool_call_id,
             )
         )
+    if inbox.child_work:
+        agents = dict(
+            session.execute(
+                select(ChatSession.id, ChatSession.persona_id).where(
+                    ChatSession.id.in_(
+                        [UUID(work.agent_id) for work in inbox.child_work]
+                    )
+                )
+            ).tuples()
+        )
+        for work in inbox.child_work:
+            work.persona_id = agents.get(UUID(work.agent_id))
     return inbox
 
 
