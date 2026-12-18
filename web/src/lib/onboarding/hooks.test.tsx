@@ -25,7 +25,7 @@ jest.mock("@/providers/UserProvider", () => ({
 }));
 
 const mockProviderStatus = {
-  llmProviders: [] as unknown[],
+  llmProviders: [] as unknown[] | undefined,
   isLoadingProviders: false,
   hasProviders: false,
   refreshProviderInfo: jest.fn(),
@@ -54,6 +54,8 @@ function renderUseShowOnboarding(
   overrides: {
     isLoadingProviders?: boolean;
     hasAnyProvider?: boolean;
+    /** A failed provider request leaves no list. */
+    providersFailed?: boolean;
     isLoadingChatSessions?: boolean;
     chatSessionsCount?: number;
     userId?: string;
@@ -61,9 +63,11 @@ function renderUseShowOnboarding(
 ) {
   mockProviderStatus.isLoadingProviders = overrides.isLoadingProviders ?? false;
   mockProviderStatus.hasProviders = overrides.hasAnyProvider ?? false;
-  mockProviderStatus.llmProviders = overrides.hasAnyProvider
-    ? [{ provider: "openai" }]
-    : [];
+  mockProviderStatus.llmProviders = overrides.providersFailed
+    ? undefined
+    : overrides.hasAnyProvider
+      ? [{ provider: "openai" }]
+      : [];
 
   const defaultParams = {
     activeAgent: undefined as undefined,
@@ -106,10 +110,14 @@ describe("useShowOnboarding", () => {
   it("self-corrects showOnboarding to false when providers arrive late", () => {
     const { result, rerender } = renderUseShowOnboarding({
       hasAnyProvider: false,
+      providersFailed: true,
       chatSessionsCount: 0,
       userId: "user-1",
     });
+    // Onboarding shows, and no progress is saved, so the late list can still
+    // hide it.
     expect(result.current.showOnboarding).toBe(true);
+    expect(localStorage.getItem("onyx:onboardingProgress:user-1")).toBeNull();
 
     mockProviderStatus.hasProviders = true;
     mockProviderStatus.llmProviders = [{ provider: "openai" }];
