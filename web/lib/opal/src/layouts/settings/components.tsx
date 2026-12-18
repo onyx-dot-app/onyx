@@ -251,7 +251,7 @@ export type SettingsHeaderProps = (
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
   /** Called when the user commits a title edit; see `Content`. */
-  onTitleChange?: (newTitle: string) => void;
+  onTitleChange?: (newTitle: string) => void | Promise<void>;
   /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
   onTitleSave?: ContentProps["onTitleSave"];
   description?: string | RichStr;
