@@ -79,13 +79,18 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     payload,
     onChange,
     timeZone,
+    savedRuns,
   }: {
     payload: unknown;
     onChange: (mode: string, payload: unknown) => void;
     timeZone: string;
+    savedRuns?: string[];
   }) {
     return (
       <>
+        <output data-testid="schedule-saved-runs">
+          {JSON.stringify(savedRuns ?? null)}
+        </output>
         <output data-testid="schedule-payload">
           {JSON.stringify(payload)}
         </output>
@@ -538,5 +543,26 @@ it("keeps a long prompt out of the chat URL", async () => {
   expect(window.location.search.length).toBeLessThan(100);
   expect(chatPrompt()).toBe(
     `Create an automation that runs this prompt:\n\n${long.trim()}`
+  );
+});
+
+it("drops the saved runs when a refresh brings a schedule saved elsewhere", () => {
+  mockTask = savedTask({ next_runs: ["2026-01-01T10:00:00Z"] });
+  const { rerender } = render(<ScheduledTaskEditor taskId="task" />);
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent(
+    '["2026-01-01T10:00:00Z"]'
+  );
+
+  mockTask = savedTask({
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=DAILY",
+    timezone: OTHER_ZONE,
+    next_runs: ["2026-01-02T00:00:00Z"],
+  });
+  rerender(<ScheduledTaskEditor taskId="task" />);
+
+  // The fields still show the loaded schedule, so its runs are not known.
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent("null");
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    mockBrowserZone
   );
 });

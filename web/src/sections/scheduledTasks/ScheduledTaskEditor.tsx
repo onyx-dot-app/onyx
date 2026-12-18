@@ -169,6 +169,15 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ? { mode: draft.mode, payload: draft.payload }
         : DEFAULT_SCHEDULE
   );
+  // The schedule the form loaded. A refresh can bring one that another tab
+  // saved; its runs do not match the fields.
+  const [loaded] = useState(() =>
+    task ? { rrule: task.rrule, timeZone: task.timezone } : null
+  );
+  const savedRuns =
+    task && loaded?.rrule === task.rrule && loaded.timeZone === task.timezone
+      ? task.next_runs
+      : undefined;
   // A completed task keeps its schedule.
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
@@ -474,10 +483,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
                     : null
                 }
                 allowAdvanced
-                timeZone={task && !scheduleChanged ? task.timezone : timeZone}
-                savedRuns={
-                  task && !scheduleChanged ? task.next_runs : undefined
+                timeZone={
+                  loaded && !scheduleChanged ? loaded.timeZone : timeZone
                 }
+                savedRuns={scheduleChanged ? undefined : savedRuns}
               />
             )}
             {(scheduleReadOnly ||
