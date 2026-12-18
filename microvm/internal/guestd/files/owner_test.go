@@ -471,7 +471,7 @@ func TestCopyOut(t *testing.T) {
 	}
 	defer func() { _ = dst.Close() }()
 	o := selfOwner()
-	got, err := s.CopyOut(sid, []string{"d/a.txt", "/a.txt"}, 3, dst, &o)
+	got, err := s.CopyOut(sid, []string{"d/a.txt", "/a.txt"}, 3, dst, &o, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,13 +485,13 @@ func TestCopyOut(t *testing.T) {
 		t.Fatalf("copy mode %v", fi.Mode())
 	}
 	for name, paths := range map[string][]string{"link out": {"out"}, "dotdot": {"../other"}, "dir": {"d"}, "none": nil} {
-		if _, err := s.CopyOut(sid, paths, 10, dst, nil); !errors.Is(err, ErrInvalid) {
+		if _, err := s.CopyOut(sid, paths, 10, dst, nil, nil); !errors.Is(err, ErrInvalid) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
 	empty, _ := os.OpenRoot(t.TempDir())
 	defer func() { _ = empty.Close() }()
-	if _, err := s.CopyOut(sid, []string{"d/a.txt", "a.txt"}, 2, empty, nil); !errors.Is(err, ErrLimit) {
+	if _, err := s.CopyOut(sid, []string{"d/a.txt", "a.txt"}, 2, empty, nil, nil); !errors.Is(err, ErrLimit) {
 		t.Fatalf("over the cap: %v", err)
 	}
 	if ents, _ := fs.ReadDir(empty.FS(), "."); len(ents) != 0 {

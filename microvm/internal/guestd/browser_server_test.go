@@ -189,6 +189,10 @@ func TestBrowserStageUpload(t *testing.T) {
 	if fi, err := os.Stat(stage); err != nil || fi.Mode().Perm() != 0o700 {
 		t.Fatalf("stage dir: %v %v", fi, err)
 	}
+	// The service takes a stage only for the chat in its path.
+	if chatDir := filepath.Dir(stage); filepath.Base(chatDir) != "chat-1" || filepath.Base(filepath.Dir(chatDir)) != "uploads" {
+		t.Fatalf("stage %s is not in the chat's folder of the uploads", stage)
+	}
 	for name, req := range map[string]*pb.BrowserStageUploadRequest{
 		"profile": {ChatSessionId: "sbx-1", Paths: []string{"chrome/" + browsertest.LaunchedFile}},
 		"outside": {ChatSessionId: "chat-1", Paths: []string{"../sbx-1/chrome/" + browsertest.LaunchedFile}},

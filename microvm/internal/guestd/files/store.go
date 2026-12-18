@@ -409,7 +409,8 @@ func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
 // can keep a handle to a file of a session directory that was open to other
 // users, and an owner change does not close that handle. So such a
 // directory is replaced by a private copy of its directories and regular
-// files, and the old files are deleted. Callers hold the session lock.
+// files, and the old files are deleted (see adoptSession). Callers hold the
+// session lock.
 func (s *Store) privateSession(id string, o Owner) (*os.Root, error) {
 	if err := ValidSessionID(id); err != nil {
 		return nil, err
@@ -419,6 +420,7 @@ func (s *Store) privateSession(id string, o Owner) (*os.Root, error) {
 		return nil, err
 	}
 	defer func() { _ = sessions.Close() }()
+	removeAdoptLeftovers(sessions, id)
 	if err := sessions.Mkdir(id, 0o700); err == nil {
 		if err := s.ownPrivate(sessions, id, o); err != nil {
 			_ = sessions.Remove(id)
@@ -468,27 +470,125 @@ func (s *Store) ownPrivate(root *os.Root, name string, o Owner) error {
 	return f.Chmod(mode)
 }
 
-// adoptSession copies the directories and the regular files with one link
-// of session id into a new directory that only the daemon user can open,
-// gives the copy to o, and puts it in the place of the session directory.
-// The old files are deleted, so a handle that another process kept names
-// no file of the copy.
-func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
-	tmp := randName(adoptPrefix)
-	if err := sessions.Mkdir(tmp, 0o700); err != nil {
-		return fsErr(err)
+// adoptStep runs at the steps of an adoption when it is set. Tests stop
+// the process there.
+var adoptStep func(step string)
+
+func adoptAt(step string) {
+	if adoptStep != nil {
+		adoptStep(step)
 	}
-	defer func() { _ = sessions.RemoveAll(tmp) }()
-	dst, err := sessions.OpenRoot(tmp)
+}
+
+// adoptTries is how many copies adoptSession makes before it fails when
+// the old tree changes during each copy.
+const adoptTries = 3
+
+var errAdoptChanged = errors.New("the session changed during each copy")
+
+// adoptName is the prefix of the copy, and after the swap of the old tree,
+// of session id in the sessions root.
+func adoptName(id string) string { return adoptPrefix + id + "-" }
+
+// removeAdoptLeftovers removes what an adoption of session id left when the
+// daemon stopped: a copy that was not swapped in, or the old tree after the
+// swap. The session name holds the old tree or the private copy, never
+// nothing. Callers hold the session lock.
+func removeAdoptLeftovers(sessions *os.Root, id string) {
+	ents, err := fs.ReadDir(sessions.FS(), ".")
 	if err != nil {
-		return fsErr(err)
+		return
 	}
-	defer func() { _ = dst.Close() }()
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), adoptName(id)) {
+			_ = sessions.RemoveAll(e.Name())
+		}
+	}
+}
+
+// adoptSession puts a private copy of session id, given to o, in the place
+// of the session directory, and deletes the old files: a handle that
+// another process kept names no file of the copy. First the old tree is
+// closed to its users, so no file appears, goes or moves in it. A command
+// can still write through a handle that it kept; the copy is made again
+// when a copied file changed. The copy and the old tree change names in one
+// step, so a daemon that stops at any time leaves one of them in place.
+func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 	src, err := s.openChildDir(sessions, id, false)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
+	if err := closeTree(src); err != nil {
+		return fmt.Errorf("close the old session to its users: %w", fsErr(err))
+	}
+	for try := 1; ; try++ {
+		tmp := randName(adoptName(id))
+		copied, err := s.copySession(sessions, src, tmp, o)
+		adoptAt("copied")
+		if err == nil {
+			err = sameFiles(src, copied)
+		}
+		if err == nil {
+			if err = exchange(sessions, tmp, id); err == nil {
+				adoptAt("exchanged")
+				_ = sessions.RemoveAll(tmp)
+				return nil
+			}
+		}
+		_ = sessions.RemoveAll(tmp)
+		if !errors.Is(err, errAdoptChanged) || try == adoptTries {
+			return fsErr(err)
+		}
+	}
+}
+
+// closeTree gives every directory and regular file in r to the daemon user
+// and takes the group and other bits off it, parents before their
+// children. After it, another user cannot open, make, remove or rename a
+// file in r, also through a directory handle that it kept.
+func closeTree(r *os.Root) error {
+	uid, gid := os.Geteuid(), os.Getegid()
+	return fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && (d.IsDir() || d.Type().IsRegular()) {
+			var fi fs.FileInfo
+			if fi, err = d.Info(); err == nil {
+				mode := fi.Mode().Perm() & 0o700
+				if d.IsDir() {
+					mode = 0o700
+				}
+				// The parent is closed already, so p cannot become a link.
+				err = errors.Join(r.Lchown(p, uid, gid), r.Chmod(p, mode))
+			}
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	})
+}
+
+// copiedFile is the state of a source file when it was copied.
+type copiedFile struct {
+	path  string
+	ino   uint64
+	ctime syscall.Timespec
+	size  int64
+}
+
+// copySession copies the directories and the regular files with one link
+// of src into the new directory tmp of sessions, which only the daemon user
+// can open until it is given to o.
+func (s *Store) copySession(sessions, src *os.Root, tmp string, o Owner) ([]copiedFile, error) {
+	if err := sessions.Mkdir(tmp, 0o700); err != nil {
+		return nil, fsErr(err)
+	}
+	dst, err := sessions.OpenRoot(tmp)
+	if err != nil {
+		return nil, fsErr(err)
+	}
+	defer func() { _ = dst.Close() }()
+	var copied []copiedFile
 	err = fs.WalkDir(src.FS(), ".", func(p string, d fs.DirEntry, err error) error {
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
@@ -502,54 +602,62 @@ func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 				return err
 			}
 		case d.Type().IsRegular():
-			if copied, err := copyPrivate(src, dst, p); err != nil || !copied {
+			fi, err := copyPrivate(src, dst, p)
+			if err != nil || fi == nil {
 				return err
 			}
+			st := fi.Sys().(*syscall.Stat_t)
+			copied = append(copied, copiedFile{path: p, ino: st.Ino, ctime: changeTime(st), size: fi.Size()})
 		default:
 			return nil
 		}
 		return s.ownPrivate(dst, p, o)
 	})
 	if err != nil {
-		return fsErr(err)
+		return nil, fsErr(err)
 	}
-	if err := s.ownPrivate(sessions, tmp, o); err != nil {
-		return err
+	return copied, s.ownPrivate(sessions, tmp, o)
+}
+
+// sameFiles returns errAdoptChanged when a copied file of src changed after
+// the copy read it.
+func sameFiles(src *os.Root, copied []copiedFile) error {
+	for _, c := range copied {
+		fi, err := src.Lstat(c.path)
+		if err != nil {
+			return fmt.Errorf("%w: %v", errAdoptChanged, err)
+		}
+		st := fi.Sys().(*syscall.Stat_t)
+		if st.Ino != c.ino || changeTime(st) != c.ctime || fi.Size() != c.size {
+			return fmt.Errorf("%w: %s", errAdoptChanged, c.path)
+		}
 	}
-	old := randName(adoptPrefix)
-	if err := sessions.Rename(id, old); err != nil {
-		return fsErr(err)
-	}
-	if err := sessions.Rename(tmp, id); err != nil {
-		_ = sessions.Rename(old, id)
-		return fsErr(err)
-	}
-	_ = sessions.RemoveAll(old)
 	return nil
 }
 
 // copyPrivate copies the regular file p of src to a new file in dst with
-// mode 0600. It skips (false) a file that is not regular when it is open,
-// or that has a second link, which can name a file outside the session.
-func copyPrivate(src, dst *os.Root, p string) (bool, error) {
+// the owner bits of p. It returns the state of p before the read, or nil
+// for a file that is not regular when it is open or that has a second
+// link, which can name a file outside the session.
+func copyPrivate(src, dst *os.Root, p string) (fs.FileInfo, error) {
 	in, err := src.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
-		return false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer func() { _ = in.Close() }()
 	fi, err := in.Stat()
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	if st, ok := fi.Sys().(*syscall.Stat_t); !fi.Mode().IsRegular() || (ok && st.Nlink > 1) {
-		return false, nil
+		return nil, nil
 	}
 	out, err := dst.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	_, err = io.Copy(out, in)
 	if cerr := out.Close(); err == nil {
@@ -558,17 +666,21 @@ func copyPrivate(src, dst *os.Root, p string) (bool, error) {
 	if err == nil {
 		err = dst.Chmod(p, fi.Mode().Perm()&0o700)
 	}
-	return err == nil, err
+	if err != nil {
+		return nil, err
+	}
+	return fi, nil
 }
 
 // CopyOut copies regular files of session id into dst, the n-th one as
 // "<n>/<its base name>", and gives the copies to o (nil: no owner change).
-// It reads as the daemon user, through the session's os.Root, so a path or
-// a link never leaves the session directory. The files hold at most
+// It opens each file through the session's os.Root, so a path or a link
+// never leaves the session directory, and as reader (nil: the daemon user),
+// so it copies only a file that reader can open. The files hold at most
 // maxBytes in all; it checks that before it copies. A file that grows
 // meanwhile is cut at its checked size. It returns the copies' paths in
 // dst.
-func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root, o *Owner) ([]string, error) {
+func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root, o *Owner, reader *syscall.Credential) ([]string, error) {
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("%w: no paths", ErrInvalid)
 	}
@@ -597,7 +709,10 @@ func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root,
 		if rel == "." {
 			return nil, fmt.Errorf("%w: %q is not a file", ErrInvalid, p)
 		}
-		f, err := sr.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		f, err := openAs(reader, func() (*os.File, error) { return sr.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0) })
+		if errors.Is(err, fs.ErrPermission) {
+			return nil, fmt.Errorf("%w: the command user cannot read %s", ErrInvalid, rel)
+		}
 		if err != nil {
 			return nil, fsErr(err)
 		}
@@ -640,6 +755,15 @@ func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root,
 		out = append(out, name)
 	}
 	return out, nil
+}
+
+// openAs runs open with the file system identity c. The daemon's own
+// identity (nil c, or c is the daemon user) needs no thread of its own.
+func openAs(c *syscall.Credential, open func() (*os.File, error)) (*os.File, error) {
+	if c == nil || (int(c.Uid) == os.Geteuid() && int(c.Gid) == os.Getegid()) {
+		return open()
+	}
+	return openAsThread(c, open)
 }
 
 // BrowserDownloads makes the session directory and its downloads folder.

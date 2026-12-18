@@ -23,10 +23,10 @@ type TabJson = { id: string; url: string; title: string; controller: string };
 
 const newChat = () => NodeCrypto.randomUUID();
 
-// The guest daemon copies an upload's chat files into a new folder of the uploads root
-// (BrowserStageUpload) and passes the paths of the copies.
-const stage = async (uploadsRoot: string, files: Record<string, string>): Promise<Array<string>> => {
-  const dir = NodePath.join(uploadsRoot, NodeCrypto.randomUUID());
+// The guest daemon copies an upload's chat files into a new folder in the chat's folder of the
+// uploads root (BrowserStageUpload) and passes the paths of the copies.
+const stage = async (uploadsRoot: string, chat: string, files: Record<string, string>): Promise<Array<string>> => {
+  const dir = NodePath.join(uploadsRoot, chat, NodeCrypto.randomUUID());
   const paths: Array<string> = [];
   for (const [name, content] of Object.entries(files)) {
     const path = NodePath.join(dir, String(paths.length), name);
@@ -450,7 +450,7 @@ describe("browser service", () => {
 
   test("the file chooser goes to the controlling viewer", async () => {
     const chat = newChat();
-    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -475,7 +475,7 @@ describe("browser service", () => {
 
   test("a file chooser answer sent before a release does not set files", async () => {
     const chat = newChat();
-    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -501,7 +501,7 @@ describe("browser service", () => {
 
   test("a file chooser closes on a new document but stays on a history rewrite", async () => {
     const chat = newChat();
-    const [notes] = await stage(service.uploadsRoot, { "notes.txt": "hello" });
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload-rewrite` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -528,13 +528,13 @@ describe("browser service", () => {
 
   test("agent upload sets the files that the daemon staged, once", async () => {
     const chat = newChat();
-    const paths = await stage(service.uploadsRoot, { "data.csv": "a,b" });
+    const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const result = await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
     assert.equal(result.message, "Uploaded 1 file.");
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
     // The service deletes the stage folder when it takes the files.
-    assert.ok(!(await NodeFSP.readdir(service.uploadsRoot)).includes(NodePath.basename(NodePath.dirname(NodePath.dirname(paths[0]!)))));
+    assert.deepEqual(await NodeFSP.readdir(NodePath.join(service.uploadsRoot, chat)), []);
     const again = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
     assert.equal(again.ok ? "ok" : again.error.code, "invalid_argument");
   });
@@ -545,7 +545,7 @@ describe("browser service", () => {
     const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
     try {
       await NodeFSP.writeFile(NodePath.join(outside, "Cookies"), "secret");
-      const paths = await stage(service.uploadsRoot, { "data.csv": "a,b" });
+      const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
       await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
       await NodeFSP.mkdir(NodePath.dirname(paths[0]!), { recursive: true });
@@ -556,7 +556,7 @@ describe("browser service", () => {
       });
       assert.equal(read.value, "text/csv a,b");
 
-      const [big] = await stage(service.uploadsRoot, { "big.bin": "" });
+      const [big] = await stage(service.uploadsRoot, chat, { "big.bin": "" });
       await NodeFSP.truncate(big!, 50 * 1024 * 1024 + 1);
       const refused = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [big] });
       assert.equal(refused.ok ? "ok" : refused.error.code, "invalid_argument");
@@ -794,8 +794,8 @@ describe("browser service", () => {
 
   test("an agent upload by selector closes the pending file chooser", async () => {
     const chat = newChat();
-    const a = await stage(service.uploadsRoot, { "a.csv": "a" });
-    const b = await stage(service.uploadsRoot, { "b.csv": "b" });
+    const a = await stage(service.uploadsRoot, chat, { "a.csv": "a" });
+    const b = await stage(service.uploadsRoot, chat, { "b.csv": "b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -817,8 +817,8 @@ describe("browser service", () => {
     }
   });
 
-  // The browser never opens a chat file, and a link never takes an upload out of the uploads root.
-  test("an upload takes only regular files that the daemon staged", async () => {
+  // The browser never opens a chat file, and a link never takes an upload out of the chat's stages.
+  test("an upload takes only regular files that the daemon staged for the chat", async () => {
     const chat = newChat();
     const dir = NodePath.join(service.sessionsRoot, chat);
     const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
@@ -826,21 +826,31 @@ describe("browser service", () => {
       await NodeFSP.writeFile(NodePath.join(outside, "secret.txt"), "secret");
       await NodeFSP.mkdir(dir, { recursive: true });
       await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
-      const stageDir = NodePath.join(service.uploadsRoot, NodeCrypto.randomUUID());
-      await NodeFSP.mkdir(stageDir);
-      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(stageDir, "link.txt"));
-      await NodeFSP.symlink(outside, NodePath.join(stageDir, "out"));
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-      for (const path of [
-        "data.csv",
-        NodePath.join(dir, "data.csv"),
-        NodePath.join(stageDir, "link.txt"),
-        NodePath.join(stageDir, "out", "secret.txt"),
-      ]) {
+      // A refused file removes its stage, so each case gets a new one.
+      const newStage = async () => {
+        const stageDir = NodePath.join(service.uploadsRoot, chat, NodeCrypto.randomUUID());
+        await NodeFSP.mkdir(stageDir, { recursive: true });
+        return stageDir;
+      };
+      const linkStage = await newStage();
+      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(linkStage, "link.txt"));
+      const dirLinkStage = await newStage();
+      await NodeFSP.symlink(outside, NodePath.join(dirLinkStage, "out"));
+      const [otherChat] = await stage(service.uploadsRoot, newChat(), { "other.csv": "c" });
+      for (const [path, message] of [
+        ["data.csv", /not a file that the sandbox staged/],
+        [NodePath.join(dir, "data.csv"), /not a file that the sandbox staged/],
+        [NodePath.join(linkStage, "link.txt"), /not a file that the sandbox staged/],
+        [NodePath.join(dirLinkStage, "out", "secret.txt"), /not a file that the sandbox staged/],
+        [otherChat!, /staged for another chat/],
+      ] as const) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
+        assert.match(reply.ok ? "" : reply.error.message, message, path);
       }
       assert.deepEqual(await NodeFSP.readdir(outside), ["secret.txt"]);
+      assert.equal(await NodeFSP.readFile(otherChat!, "utf8"), "c");
     } finally {
       await NodeFSP.rm(outside, { recursive: true, force: true });
     }

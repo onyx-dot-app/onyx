@@ -13675,7 +13675,8 @@ export interface components {
         BrowserTarget: "sandbox" | "chrome";
         /**
          * BrowserUploadResponse
-         * @description Paths of uploaded files, relative to the chat session directory.
+         * @description Paths of the staged copies of the uploaded files, which only the
+         *     browser can open. The `fileChooser` answer passes them; each is used once.
          */
         BrowserUploadResponse: {
             /** Paths */

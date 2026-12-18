@@ -4,9 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -26,11 +28,17 @@ func (b *Browser) UploadsDir() string {
 	return filepath.Join(b.cfg.SocketDir, uploadsName)
 }
 
-// NewUploadStage makes a new directory in UploadsDir that only the browser
-// user can open, and removes stages older than stageMaxAge. It returns the
+// NewUploadStage makes a new directory in UploadsDir/<chat> that only the
+// browser user can open, and removes stages older than stageMaxAge. The
+// service takes a stage only for the chat in its path. It returns the
 // directory, opened as an os.Root, its path, and a function that removes
 // it.
-func (b *Browser) NewUploadStage() (stage *os.Root, dir string, remove func(), err error) {
+func (b *Browser) NewUploadStage(chat string) (stage *os.Root, dir string, remove func(), err error) {
+	if chat == "" || chat == "." || chat == ".." || strings.ContainsAny(chat, "/\x00") {
+		return nil, "", nil, fmt.Errorf("bad chat name %q", chat)
+	}
+	b.stages.Lock()
+	defer b.stages.Unlock()
 	if err := b.makeSocketDir(); err != nil {
 		return nil, "", nil, err
 	}
@@ -52,30 +60,65 @@ func (b *Browser) NewUploadStage() (stage *os.Root, dir string, remove func(), e
 	if err := b.ownDir(up, "."); err != nil {
 		return nil, "", nil, err
 	}
-	if ents, err := fs.ReadDir(up.FS(), "."); err == nil {
-		for _, e := range ents {
-			if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > stageMaxAge {
-				_ = up.RemoveAll(e.Name())
-			}
-		}
+	removeOldStages(up)
+	if err := up.Mkdir(chat, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return nil, "", nil, err
+	}
+	cr, err := up.OpenRoot(chat)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	defer func() { _ = cr.Close() }()
+	// The service removes the stages in it.
+	if err := b.ownDir(cr, "."); err != nil {
+		return nil, "", nil, err
 	}
 	var r [16]byte
 	_, _ = rand.Read(r[:])
 	name := hex.EncodeToString(r[:])
-	if err := up.Mkdir(name, 0o700); err != nil {
+	if err := cr.Mkdir(name, 0o700); err != nil {
 		return nil, "", nil, err
 	}
-	remove = func() { b.removeUploadStage(name) }
-	if err := b.ownDir(up, name); err != nil {
+	remove = func() { b.removeUploadStage(chat + "/" + name) }
+	if err := b.ownDir(cr, name); err != nil {
 		remove()
 		return nil, "", nil, err
 	}
-	stage, err = up.OpenRoot(name)
+	stage, err = cr.OpenRoot(name)
 	if err != nil {
 		remove()
 		return nil, "", nil, err
 	}
-	return stage, filepath.Join(b.UploadsDir(), name), remove, nil
+	return stage, filepath.Join(b.UploadsDir(), chat, name), remove, nil
+}
+
+// removeOldStages removes the stages older than stageMaxAge, and the chat
+// folders with no stage that are as old.
+func removeOldStages(up *os.Root) {
+	chats, err := fs.ReadDir(up.FS(), ".")
+	if err != nil {
+		return
+	}
+	for _, c := range chats {
+		if !c.IsDir() {
+			continue
+		}
+		stages, err := fs.ReadDir(up.FS(), c.Name())
+		if err != nil {
+			continue
+		}
+		left := 0
+		for _, st := range stages {
+			if fi, err := st.Info(); err == nil && time.Since(fi.ModTime()) > stageMaxAge {
+				_ = up.RemoveAll(c.Name() + "/" + st.Name())
+			} else {
+				left++
+			}
+		}
+		if fi, err := c.Info(); err == nil && left == 0 && time.Since(fi.ModTime()) > stageMaxAge {
+			_ = up.Remove(c.Name())
+		}
+	}
 }
 
 // removeUploadStage removes one stage. It opens the uploads directory again

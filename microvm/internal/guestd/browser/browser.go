@@ -89,6 +89,8 @@ type Browser struct {
 	// not block the next launch. Daemon start-up removes leftovers.
 	launches int
 	run      *running // nil: no browser
+	// stages serializes NewUploadStage, which removes old stages.
+	stages sync.Mutex
 }
 
 // proc is a started browser service.

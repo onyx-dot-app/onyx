@@ -160,14 +160,22 @@ function browserViewReducer(
               message.controller === "you" ? state.fileChooser : null,
           };
         case "fileChooser":
+          // The service offers the same chooser again with each control
+          // message: a pending answer and its error stay.
           return {
             ...state,
             fileChooser: {
               id: message.id,
               multiple: message.multiple,
               origin: message.origin,
-              sending: false,
-              error: null,
+              sending:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.sending
+                  : false,
+              error:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.error
+                  : null,
             },
           };
         case "fileChooserClosed":

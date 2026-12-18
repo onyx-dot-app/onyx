@@ -1,6 +1,7 @@
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
+import * as NodeStream from "node:stream";
 import { OperationError } from "./errors.ts";
 
 const MAX_ECHO_CHARS = 200;
@@ -129,14 +130,18 @@ const stagedOutside = (path: string) =>
 
 /**
  * Reads the files of an upload. The browser user never opens a chat file: the guest daemon copies
- * the chat's files into its own folder in `uploadsRoot` (BrowserStageUpload), and passes their
- * paths. Each one is used once, so the stage folders are deleted after the read.
+ * the chat's files into a new folder in the chat's folder of `uploadsRoot` (BrowserStageUpload),
+ * and passes their paths. Only a stage of `chatId` goes to that chat's page. Each one is used once,
+ * so the stage folders are deleted after the read.
  */
 export const readStagedFiles = async (
   uploadsRoot: string,
+  chatId: string,
   paths: ReadonlyArray<string>,
 ): Promise<Array<UploadFile>> => {
   const realRoot = await NodeFSP.realpath(uploadsRoot).catch(() => uploadsRoot);
+  // The daemon stages a chat's files in <uploads root>/<chat>/<stage>/<n>/<name>.
+  const chatRoot = NodePath.join(realRoot, chatId);
   const stages = new Set<string>();
   const files: Array<UploadFile> = [];
   let total = 0;
@@ -144,7 +149,14 @@ export const readStagedFiles = async (
     for (const path of paths) {
       const relative = NodePath.isAbsolute(path) ? NodePath.relative(realRoot, path) : "";
       if (relative === "" || relative.startsWith("..") || NodePath.isAbsolute(relative)) throw stagedOutside(path);
-      stages.add(NodePath.join(realRoot, relative.split(NodePath.sep)[0] ?? ""));
+      const [stagedFor, stage, ...rest] = relative.split(NodePath.sep);
+      if (stage === undefined || rest.length === 0) throw stagedOutside(path);
+      if (stagedFor !== chatId)
+        throw new OperationError(
+          "invalid_argument",
+          `${path.slice(0, MAX_ECHO_CHARS)} was staged for another chat. Pass this chat's file paths.`,
+        );
+      stages.add(NodePath.join(chatRoot, stage));
       // O_NOFOLLOW and O_NONBLOCK: a link or a FIFO in place of the file fails.
       const handle = await NodeFSP.open(
         path,
@@ -157,7 +169,7 @@ export const readStagedFiles = async (
       });
       try {
         const stat = await handle.stat();
-        if (!stat.isFile() || !isWithin(realRoot, await realPathOf(handle))) throw stagedOutside(path);
+        if (!stat.isFile() || !isWithin(chatRoot, await realPathOf(handle))) throw stagedOutside(path);
         total += stat.size;
         if (total > UPLOAD_MAX_BYTES)
           throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
@@ -242,11 +254,14 @@ export const saveDownloadFile = async (
   dir: string,
   expectedDir: string,
   suggested: string,
-  source: Parameters<NodeFSP.FileHandle["writeFile"]>[0],
+  openSource: () => Parameters<NodeFSP.FileHandle["writeFile"]>[0],
 ): Promise<string> => {
   const reserved = await reserveUniqueFile(dir, suggested, expectedDir);
+  // Opened only after the name is reserved, and always closed: an open stream keeps its file.
+  let source: Parameters<NodeFSP.FileHandle["writeFile"]>[0] | undefined;
   try {
     await reserved.handle.chmod(0o644);
+    source = openSource();
     await reserved.handle.writeFile(source);
     const [mine, found] = await Promise.all([
       reserved.handle.stat(),
@@ -260,6 +275,7 @@ export const saveDownloadFile = async (
     await reserved.handle.truncate(0).catch(() => {});
     throw error;
   } finally {
+    if (source instanceof NodeStream.Readable) source.destroy();
     await reserved.handle.close().catch(() => {});
   }
 };

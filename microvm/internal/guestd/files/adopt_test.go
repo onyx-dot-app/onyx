@@ -1,0 +1,206 @@
+//go:build linux
+
+package files
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"testing"
+)
+
+// legacySession makes a profile session that an older daemon left open to
+// commands, as the command user 1000 when the test runs as root. It returns
+// the sessions root and the path of its cookies.
+func legacySession(t *testing.T) (string, string) {
+	t.Helper()
+	sessions := filepath.Join(t.TempDir(), "sessions")
+	chrome := filepath.Join(sessions, sid, "chrome")
+	cookies := filepath.Join(chrome, "Cookies")
+	err := errors.Join(os.MkdirAll(chrome, 0o755), os.WriteFile(cookies, []byte("v1"), 0o644),
+		os.Chmod(chrome, 0o777), os.Chmod(filepath.Dir(chrome), 0o755))
+	if err == nil && os.Geteuid() == 0 {
+		err = errors.Join(os.Chown(filepath.Dir(chrome), 1000, 1000), os.Chown(chrome, 1000, 1000), os.Chown(cookies, 1000, 1000))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sessions, cookies
+}
+
+// TestAdoptionStopHelper runs in a child process of TestAdoptionSurvivesAStop,
+// which kills it at a step of the adoption.
+func TestAdoptionStopHelper(t *testing.T) {
+	sessions := os.Getenv("ONYX_TEST_ADOPT_SESSIONS")
+	if sessions == "" {
+		t.Skip("runs only in TestAdoptionSurvivesAStop")
+	}
+	adoptStep = func(step string) {
+		if step == os.Getenv("ONYX_TEST_ADOPT_STOP") {
+			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			select {}
+		}
+	}
+	s, err := New(Config{SessionsRoot: sessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := selfOwner()
+	t.Fatalf("not stopped: %v", s.OwnSession(sid, o.UID, o.GID))
+}
+
+// A daemon that stops at any step of an adoption leaves the old profile or
+// its private copy at the session name, never nothing: the next launch
+// keeps the sign-ins and removes what the stop left.
+func TestAdoptionSurvivesAStop(t *testing.T) {
+	for _, step := range []string{"copied", "exchanged"} {
+		t.Run(step, func(t *testing.T) {
+			sessions, cookies := legacySession(t)
+			cmd := exec.Command(os.Args[0], "-test.run=^TestAdoptionStopHelper$")
+			cmd.Env = append(os.Environ(), "ONYX_TEST_ADOPT_SESSIONS="+sessions, "ONYX_TEST_ADOPT_STOP="+step)
+			var ee *exec.ExitError
+			if err := cmd.Run(); !errors.As(err, &ee) || ee.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+				t.Fatalf("the helper was not stopped: %v", err)
+			}
+			if b, err := os.ReadFile(cookies); err != nil || string(b) != "v1" {
+				t.Fatalf("after the stop the profile has cookies %q, %v", b, err)
+			}
+			s, err := New(Config{SessionsRoot: sessions})
+			if err != nil {
+				t.Fatal(err)
+			}
+			o := selfOwner()
+			if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(cookies); err != nil || string(b) != "v1" {
+				t.Fatalf("cookies %q, %v", b, err)
+			}
+			if got := perm(t, filepath.Join(sessions, sid)); got != 0o700 {
+				t.Fatalf("session dir %v", got)
+			}
+			if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
+				t.Fatalf("sessions root holds %v", ents)
+			}
+		})
+	}
+}
+
+// Before the copy, the old tree is closed to its old owner, so no file
+// appears or moves in it. A write through a handle that a command kept
+// makes the copy go again, so Chrome never gets files from different
+// times.
+func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
+	t.Cleanup(func() { adoptStep = nil })
+	sessions, cookies := legacySession(t)
+	kept, err := os.OpenFile(cookies, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = kept.Close() }()
+	old := filepath.Join(sessions, sid)
+	copies := 0
+	adoptStep = func(step string) {
+		if step != "copied" {
+			return
+		}
+		copies++
+		for p, want := range map[string]os.FileMode{old: 0o700, filepath.Join(old, "chrome"): 0o700, cookies: 0o600} {
+			fi, err := os.Lstat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st := fi.Sys().(*syscall.Stat_t); fi.Mode().Perm() != want || int(st.Uid) != os.Geteuid() {
+				t.Errorf("%s is %v of %d during the copy, want %v of the daemon user", p, fi.Mode().Perm(), st.Uid, want)
+			}
+		}
+		if copies == 1 {
+			if _, err := kept.WriteAt([]byte("v2"), 0); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	s, err := New(Config{SessionsRoot: sessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := selfOwner()
+	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(cookies); err != nil || string(b) != "v2" {
+		t.Fatalf("cookies %q, %v: the copy is older than the profile", b, err)
+	}
+	if copies != 2 {
+		t.Fatalf("%d copies, want 2", copies)
+	}
+
+	// A profile that changes during each copy is not taken.
+	sessions, cookies = legacySession(t)
+	kept2, err := os.OpenFile(cookies, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = kept2.Close() }()
+	adoptStep = func(step string) {
+		if step == "copied" {
+			_, _ = kept2.WriteAt([]byte("v3"), 0)
+		}
+	}
+	s, err = New(Config{SessionsRoot: sessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.OwnSession(sid, o.UID, o.GID); !errors.Is(err, errAdoptChanged) {
+		t.Fatalf("a profile that always changes: %v", err)
+	}
+	if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
+		t.Fatalf("sessions root holds %v", ents)
+	}
+}
+
+// The upload broker reads as the command user: it never copies a chat file
+// that the agent's commands cannot read.
+func TestCopyOutReadsAsTheCommandUser(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root")
+	}
+	s, _ := newStore(t, Config{})
+	sd, err := s.SessionDir(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := func(name string, mode os.FileMode, uid, gid int) error {
+		p := filepath.Join(sd, name)
+		return errors.Join(os.WriteFile(p, []byte(name), mode), os.Chown(p, uid, gid), os.Chmod(p, mode))
+	}
+	err = errors.Join(file("mine.txt", 0o600, 1000, 1000), file("group.txt", 0o640, 0, 4242),
+		file("root.txt", 0o600, 0, 0), os.Mkdir(filepath.Join(sd, "secret"), 0o700),
+		file("secret/open.txt", 0o644, 0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader := &syscall.Credential{Uid: 1000, Gid: 1000, Groups: []uint32{4242}}
+	newDst := func() *os.Root {
+		dst, err := os.OpenRoot(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = dst.Close() })
+		return dst
+	}
+	if _, err := s.CopyOut(sid, []string{"mine.txt", "group.txt"}, 100, newDst(), nil, reader); err != nil {
+		t.Fatalf("files that the command user can read: %v", err)
+	}
+	for _, p := range []string{"root.txt", "secret/open.txt"} {
+		if _, err := s.CopyOut(sid, []string{p}, 100, newDst(), nil, reader); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	// The daemon's own reads stay root's.
+	if _, err := os.ReadFile(filepath.Join(sd, "root.txt")); err != nil {
+		t.Fatal(err)
+	}
+}

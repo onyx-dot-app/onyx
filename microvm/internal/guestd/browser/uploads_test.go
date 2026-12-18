@@ -1,9 +1,11 @@
 package browser
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func openFDs(t *testing.T) int {
@@ -21,7 +23,7 @@ func TestUploadStageKeepsNoHandle(t *testing.T) {
 	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
 	before := openFDs(t)
 	for range 5 {
-		stage, dir, remove, err := b.NewUploadStage()
+		stage, dir, remove, err := b.NewUploadStage("chat-1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -34,12 +36,46 @@ func TestUploadStageKeepsNoHandle(t *testing.T) {
 			t.Fatalf("stage stayed after remove: %v", err)
 		}
 	}
-	stage, _, _, err := b.NewUploadStage()
+	stage, _, _, err := b.NewUploadStage("chat-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	_ = stage.Close()
 	if after := openFDs(t); after != before {
 		t.Fatalf("open handles %d, want %d", after, before)
+	}
+}
+
+// Each stage is in the folder of its chat, so the service can refuse a
+// stage of another chat. Old stages and empty old chat folders go.
+func TestUploadStagesArePerChat(t *testing.T) {
+	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
+	for _, bad := range []string{"", ".", "..", "a/b"} {
+		if _, _, _, err := b.NewUploadStage(bad); err == nil {
+			t.Fatalf("chat %q: no error", bad)
+		}
+	}
+	stage, dir, _, err := b.NewUploadStage("chat-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stage.Close()
+	if want := filepath.Join(b.UploadsDir(), "chat-1"); filepath.Dir(dir) != want {
+		t.Fatalf("stage %s, want one in %s", dir, want)
+	}
+	old := time.Now().Add(-2 * stageMaxAge)
+	oldChat := filepath.Join(b.UploadsDir(), "chat-old")
+	if err := errors.Join(os.Mkdir(oldChat, 0o700), os.Chtimes(dir, old, old), os.Chtimes(oldChat, old, old)); err != nil {
+		t.Fatal(err)
+	}
+	stage, _, _, err = b.NewUploadStage("chat-2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stage.Close()
+	for _, gone := range []string{dir, oldChat} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("%s stayed: %v", gone, err)
+		}
 	}
 }

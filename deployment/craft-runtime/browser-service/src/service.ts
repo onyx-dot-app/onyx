@@ -1019,7 +1019,7 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const files = await readStagedFiles(this.uploadsRoot, paths);
+        const files = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
         await this.uploadFiles(tab, { ...target, files, timeoutMs });
         return `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.`;
       }
@@ -1148,7 +1148,9 @@ export class BrowserService {
       // The daemon makes the folder in a VM, where the browser cannot write in the chat's directory.
       await NodeFSP.mkdir(dir, { recursive: true });
       const expected = NodePath.join(await NodeFSP.realpath(chatDir(this.sessionsRoot, chat.id)), "downloads");
-      const fileName = await saveDownloadFile(dir, expected, download.fileName, NodeFS.createReadStream(temporary));
+      const fileName = await saveDownloadFile(dir, expected, download.fileName, () =>
+        NodeFS.createReadStream(temporary),
+      );
       this.log("download_saved", { chat: chat.id, fileName, size });
       for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;
@@ -1582,7 +1584,7 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await readStagedFiles(this.uploadsRoot, paths);
+        const files = await readStagedFiles(this.uploadsRoot, chat.id, paths);
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));

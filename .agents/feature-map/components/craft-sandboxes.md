@@ -69,9 +69,10 @@ This component owns:
   snapshot returns its screenshot as data and the API server writes it
   (`SandboxBrowser.call`). The browser never opens a chat file: for an
   upload the API server calls `BrowserStageUpload`, and the daemon (root)
-  copies the chat files into a folder that only the browser user can open
-  (at most 50 MiB in all, the same cap in the daemon, the service and the
-  file chooser route). The profile session is private to the browser user
+  copies the chat files that the command user can read into a folder of
+  that chat that only the browser user can open (at most 50 MiB in all, the
+  same cap in the daemon, the service and the file chooser route). The
+  service takes a staged file only for the chat of its folder. The profile session is private to the browser user
   from the time it appears, also on a restore (`browser_profile`). The daemon
   relays vsock port 3011 to the service. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:

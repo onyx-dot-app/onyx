@@ -330,12 +330,20 @@ test("a file chooser answer that the page refuses keeps the prompt to pick again
     })
   );
   expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  // The service offers the same chooser again with a control message
+  act(() =>
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false })
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
   act(() =>
     socket().receive({
       type: "fileChooserFailed",
       id: "f1",
       message: "One upload may hold at most 50 MiB.",
     })
+  );
+  act(() =>
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false })
   );
   expect(screen.getByRole("alert")).toHaveTextContent(
     "One upload may hold at most 50 MiB."

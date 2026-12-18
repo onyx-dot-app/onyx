@@ -605,8 +605,9 @@ class SandboxDaemonClient:
     ) -> list[str]:
         """Copy chat files (relative to the chat session directory) into a
         folder that only the browser user can open, for an upload in the
-        browser. The daemon reads them as root, so a file that only the
-        command user can read goes too. Returns the paths of the copies for
+        browser. The daemon reads them as the command user, so a file that
+        only the command user can read goes too, and one that it cannot read
+        fails. Returns the paths of the copies for
         the browser service. Raises INVALID_ARGUMENT for a path that is not
         a regular file in the chat directory and LIMIT_EXCEEDED over 50
         MiB."""

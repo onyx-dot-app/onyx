@@ -676,7 +676,8 @@ class ChatSearchResponse(BaseModel):
 
 
 class BrowserUploadResponse(BaseModel):
-    """Paths of uploaded files, relative to the chat session directory."""
+    """Paths of the staged copies of the uploaded files, which only the
+    browser can open. The `fileChooser` answer passes them; each is used once."""
 
     paths: list[str]
 

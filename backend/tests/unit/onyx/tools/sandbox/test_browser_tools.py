@@ -132,6 +132,26 @@ def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
     assert result.content == '{"tab":{"id":"t1"}}'
 
 
+def test_an_upload_of_no_files_clears_the_input_without_staging() -> None:
+    turn, sandbox = _turn({"tab": {"id": "t1"}})
+    BrowserActTool(SandboxBrowser(turn))._run(
+        _invocation(
+            {
+                "action": "upload",
+                "ref": "e2_5",
+                "paths": [],
+                "modifiers": None,
+                "timeout_ms": 30_000,
+            }
+        ),
+        MagicMock(),
+    )
+
+    sandbox.browser_stage_upload.assert_not_called()
+    args, _ = sandbox.browser_call.call_args
+    assert args[2]["paths"] == []
+
+
 @pytest.mark.parametrize("timeout_ms", [0, 60_001])
 def test_a_timeout_out_of_range_is_a_tool_error(timeout_ms: int) -> None:
     turn, sandbox = _turn({})

@@ -279,9 +279,13 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		}
 	}
 	base := baseEnv(os.Environ(), ident)
+	var cmdCred *syscall.Credential
+	if ident != nil {
+		cmdCred = ident.cred
+	}
 	srv, err := guestd.NewServer(guestd.Config{
 		Version: version, GrowMounts: mounts, StateFile: stateFile, BaseEnv: base, Managed: managed, Browser: br,
-		BrowserRelay: br != nil && lc.Spec == "", Reclaimer: reclaimer, Files: fstore, Key: key, Log: log,
+		BrowserRelay: br != nil && lc.Spec == "", CommandCredential: cmdCred, Reclaimer: reclaimer, Files: fstore, Key: key, Log: log,
 	}, sys, m)
 	if err != nil {
 		return err

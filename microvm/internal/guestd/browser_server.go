@@ -91,12 +91,14 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 			}
 		}
 	}
-	stage, stageDir, remove, err := b.NewUploadStage()
+	stage, stageDir, remove, err := b.NewUploadStage(chat)
 	if err != nil {
 		return nil, apiError(pb.ErrorReason_INTERNAL, "make the upload folder: %v", err)
 	}
 	defer func() { _ = stage.Close() }()
-	names, err := s.files.CopyOut(chat, req.GetPaths(), browser.UploadMaxBytes, stage, owner)
+	// The daemon reads as the command user: the agent may upload only what
+	// its commands can read.
+	names, err := s.files.CopyOut(chat, req.GetPaths(), browser.UploadMaxBytes, stage, owner, s.cfg.CommandCredential)
 	if err != nil {
 		remove()
 		return nil, fileError(err)

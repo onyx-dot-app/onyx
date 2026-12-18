@@ -198,8 +198,13 @@ Browser (`internal/guestd/browser`):
   that user. A `RestoreSession` with `browser_profile` does the same before it extracts, and gives the
   browser user all that it makes. A profile session directory that other users could open (an older
   daemon made it) can hold a file that a command keeps open, and an owner change does not close that
-  handle. So the daemon copies its directories and its regular files with one link into a new private
-  directory, puts the copy in its place and deletes the old files. Before each launch, the daemon
+  handle. So the daemon first gives that tree to root and takes the group and other bits off it (parents
+  first), so no command can make, remove or rename a file in it. Then it copies its directories and its
+  regular files with one link into a new private directory. If a copied file changed meanwhile (a
+  command wrote through a kept handle), it copies again, at most 3 times, else the launch fails. The
+  copy and the old tree change names in one step (`renameat2` with `RENAME_EXCHANGE`), and the daemon
+  deletes the old files. A daemon that stops at any time leaves the old tree or the copy at the session
+  name, and the next launch removes the other (`.craft-adopt-<id>-*` in the sessions root). Before each launch, the daemon
   (root) gives that session directory and everything in it to the browser user, closes it to other
   users (directories 0700, files without group and other bits) and removes links, other special files
   and files with a second link. It never follows a link. So no command can open a profile file. The profile stays after `BrowserStop` and after a daemon
@@ -229,13 +234,14 @@ Browser (`internal/guestd/browser`):
   and the API server writes it with `WriteFile`.
 - The service never reads a chat file. For an upload, the API server calls
   `BrowserStageUpload(chat_session_id, paths)`. The daemon (root) opens each path in the chat session
-  directory as for the file calls (a path or a link that leaves it fails with `INVALID_ARGUMENT`), so
-  a file that only the command user can read goes too. It checks that the files are regular and hold at
-  most 50 MiB in all (`LIMIT_EXCEEDED`) before it copies them to
-  `/run/onyx-browser/uploads/<random>/<n>/<name>` (directories 0700, files 0600, owned by the browser
-  user). It refuses a session that is private to the browser user (the profile). The service
-  (`ONYX_BROWSER_UPLOADS`) reads only copies in that folder, gives Chrome the bytes and deletes the
-  copies. The daemon deletes a copy that waits more than 10 minutes.
+  directory as for the file calls (a path or a link that leaves it fails with `INVALID_ARGUMENT`). It
+  opens each file as the command user (on a thread with that user's file system ID and groups), so a
+  file that the agent's commands cannot read fails with `INVALID_ARGUMENT`. It checks that the files
+  are regular and hold at most 50 MiB in all (`LIMIT_EXCEEDED`) before it copies them to
+  `/run/onyx-browser/uploads/<chat_session_id>/<random>/<n>/<name>` (directories 0700, files 0600,
+  owned by the browser user). It refuses a session that is private to the browser user (the profile).
+  The service (`ONYX_BROWSER_UPLOADS`) reads only copies in the folder of the chat that asks, gives
+  Chrome the bytes and deletes the copies. The daemon deletes a copy that waits more than 10 minutes.
 - All chats in the VM belong to one user and share one profile. The service keeps the tabs of each chat
   apart.
 - The wire format (length-prefixed JSON and JPEG frames) is the service's: see

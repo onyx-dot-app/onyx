@@ -60,6 +60,9 @@ type Config struct {
 	// BrowserRelay is true when vsock port browser.RelayPort relays to the
 	// browser service.
 	BrowserRelay bool
+	// CommandCredential is the user that runs commands. BrowserStageUpload
+	// copies only the chat files that it can read. Nil: the daemon user.
+	CommandCredential *syscall.Credential
 	// Reclaimer drops the guest page cache when the VM is idle. Nil: off.
 	Reclaimer *Reclaimer
 	// Files serves the file calls and session saves. Nil means a store

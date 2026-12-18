@@ -190,13 +190,15 @@ type SandboxdClient interface {
 	// The profile stays.
 	BrowserStop(ctx context.Context, in *BrowserStopRequest, opts ...grpc.CallOption) (*BrowserStopResponse, error)
 	// BrowserStageUpload copies chat files for an upload in the browser into
-	// a new folder that only the browser user can open, and returns the paths
-	// of the copies for the browser service. The daemon reads the files as
-	// root through the chat session directory, so a path or a link never
-	// leaves it, and a file that only the command user can read is sent too.
-	// At most 50 MiB in all (LIMIT_EXCEEDED), checked before the copy. The
-	// service deletes the folder when it takes the files; the daemon deletes
-	// a folder that waits more than 10 minutes.
+	// a new folder of the chat that only the browser user can open, and
+	// returns the paths of the copies for the browser service, which takes
+	// them only for that chat. The daemon opens the files as the command user
+	// through the chat session directory, so a path or a link never leaves
+	// it, a file that only the command user can read is sent too, and a file
+	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
+	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
+	// folder when it takes the files; the daemon deletes a folder that waits
+	// more than 10 minutes.
 	BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.
@@ -671,13 +673,15 @@ type SandboxdServer interface {
 	// The profile stays.
 	BrowserStop(context.Context, *BrowserStopRequest) (*BrowserStopResponse, error)
 	// BrowserStageUpload copies chat files for an upload in the browser into
-	// a new folder that only the browser user can open, and returns the paths
-	// of the copies for the browser service. The daemon reads the files as
-	// root through the chat session directory, so a path or a link never
-	// leaves it, and a file that only the command user can read is sent too.
-	// At most 50 MiB in all (LIMIT_EXCEEDED), checked before the copy. The
-	// service deletes the folder when it takes the files; the daemon deletes
-	// a folder that waits more than 10 minutes.
+	// a new folder of the chat that only the browser user can open, and
+	// returns the paths of the copies for the browser service, which takes
+	// them only for that chat. The daemon opens the files as the command user
+	// through the chat session directory, so a path or a link never leaves
+	// it, a file that only the command user can read is sent too, and a file
+	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
+	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
+	// folder when it takes the files; the daemon deletes a folder that waits
+	// more than 10 minutes.
 	BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.

@@ -134,9 +134,10 @@ class SandboxBrowser(BrowserBackend):
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
             paths = params.get("paths")
-            if isinstance(paths, list):
-                # The browser user may not read the chat's files: the daemon
-                # copies them to a folder that only the browser can open.
+            # An empty list clears the input's files: there is nothing to
+            # stage. The browser user may not read the chat's files: the
+            # daemon copies them to a folder that only the browser can open.
+            if isinstance(paths, list) and paths:
                 params["paths"] = list[JsonValue](
                     self._turn.sandbox.browser_stage_upload(
                         ref,
