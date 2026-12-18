@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "Automatisations",
+      "description": "Des tâches que l'agent exécute pour vous selon un calendrier.",
       "explore": "Explorer les automatisations",
       "search": "Rechercher des automatisations",
       "empty": "automatisations",
       "sections": {
         "mine": "Vos automatisations",
-        "suggested": "Suggestions"
+        "suggested": "Automatisations suggérées",
+        "suggestedDescription": "Partez d'un modèle, puis modifiez son calendrier et son prompt."
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "Ajouter"
       },
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",

@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "Automatizaciones",
+      "description": "Tareas que el agente ejecuta por ti según un horario.",
       "explore": "Explorar automatizaciones",
       "search": "Buscar automatizaciones",
       "empty": "automatizaciones",
       "sections": {
         "mine": "Tus automatizaciones",
-        "suggested": "Sugerencias"
+        "suggested": "Automatizaciones sugeridas",
+        "suggestedDescription": "Empieza con una plantilla y luego cambia su horario y su prompt."
       },
       "row": {
         "nextRun": "{schedule} · Próxima ejecución {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "Añadir"
       },
       "sidebarTitle": "Automatizaciones",
       "noTasks": "No hay automatizaciones",

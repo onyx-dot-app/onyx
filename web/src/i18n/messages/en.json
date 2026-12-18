@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "Automations",
+      "description": "Tasks that the agent runs for you on a schedule.",
       "explore": "Explore Automations",
       "search": "Search automations",
       "empty": "automations",
       "sections": {
         "mine": "Your Automations",
-        "suggested": "Suggested"
+        "suggested": "Suggested Automations",
+        "suggestedDescription": "Start from a template, then change its schedule and prompt."
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "Add"
       },
       "sidebarTitle": "Automations",
       "noTasks": "No automations",

@@ -2,10 +2,16 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { LineItemButton } from "@opal/components";
+import { Button, SelectCard } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
-import { Section, SettingsLayouts } from "@opal/layouts";
-import { SvgClock } from "@opal/icons";
+import {
+  CardGrid,
+  Content,
+  ContentAction,
+  Section,
+  SettingsLayouts,
+} from "@opal/layouts";
+import { SvgClock, SvgPlus } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import { SearchableListBody } from "@/lib/common/components";
 import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
@@ -21,7 +27,6 @@ import {
   SCHEDULED_TASK_TEMPLATE_IDS,
   SCHEDULED_TASK_TEMPLATES,
 } from "@/lib/scheduledTasks/templates";
-import CustomizeGroup from "@/sections/customize/CustomizeGroup";
 import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
 import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
@@ -53,7 +58,6 @@ export default function ScheduledTasksPage() {
 
   return (
     <SettingsLayouts.Root
-      width="lg"
       loading={isLoading}
       // A failed refresh keeps the tasks already shown.
       error={!!error && !data}
@@ -74,64 +78,130 @@ export default function ScheduledTasksPage() {
             item={t("home.empty")}
             emptyDescription={t("home.noTasks")}
           >
-            <CustomizeGroup title={t("home.sections.mine")}>
-              {tasks.map((task) => (
-                <LineItemButton
-                  key={task.id}
-                  data-customize-item=""
-                  icon={SvgClock}
-                  title={task.name}
-                  titleMaxLines={1}
-                  description={
-                    task.status === "ACTIVE" && task.next_run_at
-                      ? t("home.row.nextRun", {
-                          schedule: fmt.schedule(task),
-                          time: fmt.relative(task.next_run_at),
-                        })
-                      : fmt.schedule(task)
-                  }
-                  descriptionMaxLines={1}
-                  onClick={() => navigation.go(scheduledTaskHref(task.id))}
-                  rightChildren={
-                    <Section
-                      flexDirection="row"
-                      width="auto"
-                      height="auto"
-                      gap={0.5}
+            {tasks.length > 0 && (
+              <Section
+                gap={3}
+                height="fit"
+                alignItems="stretch"
+                justifyContent="start"
+                role="region"
+                aria-label={t("home.sections.mine")}
+              >
+                <Content
+                  font="main-content-emphasis"
+                  title={t("home.sections.mine")}
+                />
+                <Section gap={2} alignItems="stretch" height="fit">
+                  {tasks.map((task) => (
+                    <SelectCard
+                      key={task.id}
+                      state="filled"
+                      padding={2}
+                      rounding={4}
+                      aria-label={task.name}
+                      data-customize-item=""
+                      onClick={() => navigation.go(scheduledTaskHref(task.id))}
                     >
-                      {task.status !== "ACTIVE" && (
-                        <TaskStatusBadge status={task.status} />
+                      <ContentAction
+                        font="main-ui-action"
+                        icon={SvgClock}
+                        title={task.name}
+                        description={
+                          task.status === "ACTIVE" && task.next_run_at
+                            ? t("home.row.nextRun", {
+                                schedule: fmt.schedule(task),
+                                time: fmt.relative(task.next_run_at),
+                              })
+                            : fmt.schedule(task)
+                        }
+                        titleMaxLines={1}
+                        descriptionMaxLines={1}
+                        padding={2}
+                        rightChildren={
+                          <Section
+                            flexDirection="row"
+                            width="auto"
+                            height="auto"
+                            gap={0.5}
+                            onClick={(event) => event.stopPropagation()}
+                          >
+                            {task.status !== "ACTIVE" && (
+                              <TaskStatusBadge status={task.status} />
+                            )}
+                            <ScheduledTaskMenu task={task} />
+                          </Section>
+                        }
+                      />
+                    </SelectCard>
+                  ))}
+                </Section>
+              </Section>
+            )}
+            {suggestions.length > 0 && (
+              <Section
+                gap={3}
+                height="fit"
+                alignItems="stretch"
+                justifyContent="start"
+                role="region"
+                aria-label={t("home.sections.suggested")}
+              >
+                <Content
+                  font="main-content-emphasis"
+                  title={t("home.sections.suggested")}
+                  description={t("home.sections.suggestedDescription")}
+                />
+                <CardGrid>
+                  {suggestions.map((id) => (
+                    <SelectCard
+                      key={id}
+                      state="empty"
+                      padding={2}
+                      rounding={4}
+                      aria-label={t(`templates.${id}.title`)}
+                      data-customize-item=""
+                      {...navigation.linkTo(
+                        newScheduledTaskFromTemplateHref(id)
                       )}
-                      <ScheduledTaskMenu task={task} />
-                    </Section>
-                  }
-                />
-              ))}
-            </CustomizeGroup>
-            <CustomizeGroup title={t("home.sections.suggested")}>
-              {suggestions.map((id) => (
-                <LineItemButton
-                  key={id}
-                  data-customize-item=""
-                  icon={SCHEDULED_TASK_TEMPLATES[id].icon}
-                  title={t(`templates.${id}.title`)}
-                  titleMaxLines={1}
-                  description={t("home.row.suggestion", {
-                    schedule: fmt.schedule({
-                      editor_state: {
-                        mode: "daily_weekly",
-                        payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
-                      },
-                      human_readable_schedule: "",
-                    }),
-                    description: t(`templates.${id}.description`),
-                  })}
-                  descriptionMaxLines={1}
-                  {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
-                  data-testid={`scheduled-task-template-${id}`}
-                />
-              ))}
-            </CustomizeGroup>
+                      data-testid={`scheduled-task-template-${id}`}
+                    >
+                      <ContentAction
+                        font="main-ui-action"
+                        icon={SCHEDULED_TASK_TEMPLATES[id].icon}
+                        title={t(`templates.${id}.title`)}
+                        description={t("home.row.suggestion", {
+                          schedule: fmt.schedule({
+                            editor_state: {
+                              mode: "daily_weekly",
+                              payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
+                            },
+                            human_readable_schedule: "",
+                          }),
+                          description: t(`templates.${id}.description`),
+                        })}
+                        titleMaxLines={1}
+                        descriptionMaxLines={2}
+                        padding={2}
+                        rightChildren={
+                          // The card is the tab stop; the button only repeats
+                          // its action.
+                          <Button
+                            rightIcon={SvgPlus}
+                            prominence="tertiary"
+                            tabIndex={-1}
+                            {...navigation.linkTo(
+                              newScheduledTaskFromTemplateHref(id)
+                            )}
+                          >
+                            {t("home.row.add")}
+                          </Button>
+                        }
+                      />
+                    </SelectCard>
+                  ))}
+                </CardGrid>
+              </Section>
+            )}
           </SearchableListBody>
         </Section>
       </SettingsLayouts.Body>

@@ -26,7 +26,7 @@ export function AutomationsLoading() {
     itemSelector: CUSTOMIZE_ITEM_SELECTOR,
   });
   return (
-    <SettingsLayouts.Root width="lg" loading>
+    <SettingsLayouts.Root loading>
       <ScheduledTasksHeader
         search={search}
         query=""

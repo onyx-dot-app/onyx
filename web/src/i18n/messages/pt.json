@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "Automações",
+      "description": "Tarefas que o agente executa para você em um horário definido.",
       "explore": "Explorar automações",
       "search": "Pesquisar automações",
       "empty": "automações",
       "sections": {
         "mine": "Suas automações",
-        "suggested": "Sugestões"
+        "suggested": "Automações sugeridas",
+        "suggestedDescription": "Comece com um modelo e depois altere o horário e o prompt."
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "Adicionar"
       },
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",

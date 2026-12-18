@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "Automatisierungen",
+      "description": "Aufgaben, die der Agent nach einem Zeitplan für dich ausführt.",
       "explore": "Automatisierungen entdecken",
       "search": "Automatisierungen suchen",
       "empty": "Automatisierungen",
       "sections": {
         "mine": "Deine Automatisierungen",
-        "suggested": "Vorschläge"
+        "suggested": "Vorgeschlagene Automatisierungen",
+        "suggestedDescription": "Beginne mit einer Vorlage und ändere dann Zeitplan und Prompt."
       },
       "row": {
         "nextRun": "{schedule} · Nächste Ausführung {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "Hinzufügen"
       },
       "sidebarTitle": "Automatisierungen",
       "noTasks": "Keine Automatisierungen",

@@ -18114,16 +18114,19 @@
     },
     "home": {
       "title": "オートメーション",
+      "description": "エージェントがスケジュールに従って実行するタスクです。",
       "explore": "オートメーションを探す",
       "search": "オートメーションを検索",
       "empty": "オートメーション",
       "sections": {
         "mine": "あなたのオートメーション",
-        "suggested": "おすすめ"
+        "suggested": "おすすめのオートメーション",
+        "suggestedDescription": "テンプレートから始めて、スケジュールとプロンプトを変更します。"
       },
       "row": {
         "nextRun": "{schedule} · 次回実行 {time}",
-        "suggestion": "{schedule} · {description}"
+        "suggestion": "{schedule} · {description}",
+        "add": "追加"
       },
       "sidebarTitle": "オートメーション",
       "noTasks": "オートメーションはありません",
