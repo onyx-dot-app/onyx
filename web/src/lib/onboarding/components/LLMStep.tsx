@@ -7,8 +7,11 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { Button, SelectCard, useCreateModal } from "@opal/components";
 import LLMProviderCard from "@/lib/onboarding/components/LLMProviderCard";
 import { OnboardingActions, OnboardingState } from "@/lib/onboarding/types";
-import { WellKnownLLMProviderDescriptor } from "@/lib/languageModels/types";
-import { getProvider } from "@/lib/languageModels/utils";
+import {
+  LLMProviderPurpose,
+  WellKnownLLMProviderDescriptor,
+} from "@/lib/languageModels/types";
+import { getProvider, providerPurpose } from "@/lib/languageModels/utils";
 import {
   useAdminLanguageModel,
   useAdminLanguageModels,
@@ -29,6 +32,10 @@ import { useLLMProviderOptions } from "@/lib/hooks/useLLMProviderOptions";
 import { useSettings } from "@/lib/settings/hooks";
 import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { useSWRConfig } from "swr";
+
+function isChatProvider(provider: { purpose?: LLMProviderPurpose }): boolean {
+  return providerPurpose(provider) === "chat";
+}
 
 interface LLMStepProps {
   state: OnboardingState;
@@ -60,8 +67,11 @@ const LLMStep = memo(
     // modal as Connect, on this page, in edit mode. The modal needs the full
     // provider (every model), which loads on demand.
     const { mutate } = useSWRConfig();
-    const { llmProviders: configuredProviders, refetch: refetchProviders } =
+    const { llmProviders: savedProviders, refetch: refetchProviders } =
       useAdminLanguageModels({ revalidateIfStale: true });
+    // This step connects chat models: a voice or decision row of the same
+    // type is not a chat connection.
+    const configuredProviders = savedProviders?.filter(isChatProvider);
     const [editingProviderId, setEditingProviderId] = useState<number | null>(
       null
     );
@@ -84,9 +94,9 @@ const LLMStep = memo(
       if (configuredId === undefined) {
         try {
           const fresh = await refetchProviders();
-          configuredId = fresh?.providers.find(
-            (provider) => provider.provider === name
-          )?.id;
+          configuredId = fresh?.providers
+            .filter(isChatProvider)
+            .find((provider) => provider.provider === name)?.id;
         } catch {
           toast.error(t("llmStep.providerCard.settingsLoadError"));
           return;

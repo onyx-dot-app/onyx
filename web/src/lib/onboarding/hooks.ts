@@ -348,14 +348,27 @@ export function useShowOnboarding({
     ) {
       return;
     }
+    // The correction above hides an intro shown by mistake, but this run
+    // still sees it showing. Saving it would bring it back on a reload.
+    if (
+      hasAnyProvider &&
+      !needsName &&
+      onboardingState.stepIndex === 0 &&
+      readOnboardingProgress(userId) === null
+    ) {
+      return;
+    }
     writeOnboardingProgress(userId, onboardingState.currentStep);
   }, [
     showOnboarding,
     isAdmin,
     userId,
     onboardingState.currentStep,
+    onboardingState.stepIndex,
     isLoadingProviders,
     providersKnown,
+    hasAnyProvider,
+    needsName,
   ]);
 
   const dismissOnboarding = useCallback(() => {
