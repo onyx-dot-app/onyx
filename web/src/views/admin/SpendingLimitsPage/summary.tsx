@@ -49,7 +49,7 @@ export function useModelsLabel(modelOptions: SelectOption[]) {
     if (names.length <= NAMED_MODELS) return { title: format.list(names) };
     return {
       title: t("someModels", {
-        models: names.slice(0, NAMED_MODELS).join(", "),
+        models: format.list(names.slice(0, NAMED_MODELS), { type: "unit" }),
         count: names.length - NAMED_MODELS,
       }),
       full: format.list(names),

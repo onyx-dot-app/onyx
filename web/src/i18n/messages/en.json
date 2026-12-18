@@ -9939,9 +9939,9 @@
             "WEEKLY": "week",
             "MONTHLY": "month"
           },
-          "separator": " • ",
           "used": "{percent}% used"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Off • } other {}}<summary></summary>",
         "allModels": "All Models",
         "someModels": "{models} and {count, plural, one {# more model} other {# more models}}",
         "menu": "More Actions",
@@ -9950,12 +9950,11 @@
           "description": "Keep the limits but stop enforcing them."
         },
         "inactive": "Off. These limits don't block usage.",
-        "editLimit": "Edit limit: {models}",
+        "editLimit": "Edit limit: {models}{part, select, none {} other {, {part}}}, {period}",
         "allLimits": "Limits",
         "turnOn": {
           "title": "Turn On {name}"
-        },
-        "off": "Off"
+        }
       },
       "alerts": {
         "description": "Alert-only limits set through the API. They don't block usage, and saving here keeps them unchanged.",

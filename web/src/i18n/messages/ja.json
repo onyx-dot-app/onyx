@@ -9939,9 +9939,9 @@
             "WEEKLY": "週",
             "MONTHLY": "月"
           },
-          "separator": " • ",
           "used": "{percent}% 使用済み"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {オフ • } other {}}<summary></summary>",
         "allModels": "すべてのモデル",
         "someModels": "{models} ほか {count, plural, other {# モデル}}",
         "menu": "その他の操作",
@@ -9953,8 +9953,7 @@
           "title": "{name}をオンにする"
         },
         "inactive": "オフ。これらの上限は使用をブロックしません。",
-        "editLimit": "上限を編集: {models}",
-        "off": "オフ",
+        "editLimit": "上限を編集: {models}{part, select, none {} other {、{part}}}、{period}",
         "allLimits": "上限"
       },
       "alerts": {
