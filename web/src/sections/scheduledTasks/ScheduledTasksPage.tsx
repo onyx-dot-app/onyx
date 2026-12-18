@@ -130,7 +130,9 @@ export default function ScheduledTasksPage() {
                         <Section
                           alignItems="start"
                           height="fit"
-                          padding={[0, 2, 2, 2]}
+                          // The left side is the icon and its gap, so the line starts
+                          // where the title starts.
+                          padding={[0, 2, 2, 8]}
                         >
                           <Text
                             as="p"
