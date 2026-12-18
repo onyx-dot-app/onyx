@@ -127,19 +127,28 @@ class BrowserBackend(abc.ABC):
 
     @abc.abstractmethod
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        call_key: str,
+        timeout_seconds: float,
     ) -> dict[str, JsonValue]:
-        """The result of one call. Raises ToolCallException with a message
-        for the model when the browser refuses or does not answer."""
+        """The result of the tool call `call_key` (`browser_call_key`).
+        Raises ToolCallException with a message for the model when the
+        browser refuses or does not answer."""
         raise NotImplementedError
 
     def site_approval(
         self,
         method: str,  # noqa: ARG002
         params: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        call_key: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
-        """The approval card of a call that acts on a site that the user has
-        not allowed yet, or None when the call needs none."""
+        """The approval card of the tool call `call_key` (`browser_call_key`)
+        when it acts on a site that the user has not allowed yet, or None
+        when it needs none."""
         return None
 
 
@@ -153,8 +162,16 @@ def granted_sites(tenant_id: str, chat_session_id: UUID, prefix: str) -> set[str
     }
 
 
+def browser_call_key(run_id: str | None, call_id: str) -> str:
+    """The key of one tool call, the same for its approval and for its run.
+    Provider call IDs can repeat in other runs of the chat."""
+    return f"{run_id}:{call_id}"
+
+
 def call_digest(method: str, params: dict[str, JsonValue]) -> str:
-    """A key for one call, the same for its approval and for its run."""
+    """A key for a call's method and params, the same for its approval and
+    for its run. Two tool calls can have the same digest, so a record of one
+    tool call also names its `browser_call_key`."""
     call = json.dumps([method, params], sort_keys=True)
     return hashlib.sha256(call.encode()).hexdigest()
 
@@ -177,15 +194,18 @@ class SandboxBrowser(BrowserBackend):
         # False when the turn runs without asking: no call is checked.
         self._asks_sites = asks_sites
 
-    def _checked_key(self, method: str, params: dict[str, JsonValue]) -> str:
+    def _checked_key(
+        self, call_key: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
         digest = call_digest(method, params)
-        return f"sandbox_browser:checked:{self._turn.chat_session_id}:{digest}"
+        chat = self._turn.chat_session_id
+        return f"sandbox_browser:checked:{chat}:{call_key}:{digest}"
 
     def site_approval(
-        self, method: str, params: dict[str, JsonValue]
+        self, method: str, params: dict[str, JsonValue], *, call_key: str
     ) -> ToolApprovalDetails | None:
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
-        key = self._checked_key(method, params)
+        key = self._checked_key(call_key, method, params)
         try:
             origin, allowed = self._check(method, params)
             usable = (
@@ -260,14 +280,14 @@ class SandboxBrowser(BrowserBackend):
         return origin, allowed
 
     def _checked_origins(
-        self, method: str, params: dict[str, JsonValue]
+        self, call_key: str, method: str, params: dict[str, JsonValue]
     ) -> list[str] | None:
         """The sites that `site_approval` let the call use. A call gets here
         only when the user approved its site, so that site is in the list."""
         if not self._asks_sites:
             return None
         cache = get_cache_backend(tenant_id=self._turn.tenant_id)
-        checked = cache.get(self._checked_key(method, params))
+        checked = cache.get(self._checked_key(call_key, method, params))
         if checked is None:
             raise tool_error(_NOT_CHECKED_MESSAGE)
         origins = json.loads(checked)
@@ -276,9 +296,14 @@ class SandboxBrowser(BrowserBackend):
         return origins if isinstance(origins, list) else None
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        call_key: str,
+        timeout_seconds: float,
     ) -> dict[str, JsonValue]:
-        origins = self._checked_origins(method, params)
+        origins = self._checked_origins(call_key, method, params)
         with sandbox_errors_as_tool_errors():
             ref = self._turn.start_call()
             params = _with_session_paths(ref, params)
@@ -490,14 +515,16 @@ class BrowserTool[ArgumentsT: BrowserArguments](_BrowserFunction[ArgumentsT]):
         return params, wait_ms
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self, arguments: dict[str, JsonValue], *, run_id: str, call_id: str
     ) -> ToolApprovalDetails | None:
         try:
             parsed = parse_tool_arguments(self.ARGUMENTS, arguments)
         except ToolCallException:
             return None
         params, _ = self._params(parsed)
-        return self._backend.site_approval(self.METHOD, params)
+        return self._backend.site_approval(
+            self.METHOD, params, call_key=browser_call_key(run_id, call_id)
+        )
 
     def _content(self, result: dict[str, JsonValue]) -> str:
         return json.dumps(result, ensure_ascii=False, separators=(",", ":"))
@@ -508,6 +535,7 @@ class BrowserTool[ArgumentsT: BrowserArguments](_BrowserFunction[ArgumentsT]):
         result = self._backend.call(
             self.METHOD,
             params,
+            call_key=browser_call_key(invocation.run_id, invocation.call_id),
             timeout_seconds=wait_ms / 1000 + _CALL_MARGIN_SECONDS,
         )
         content = self._content(result)

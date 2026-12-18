@@ -257,14 +257,14 @@ class StorelessAutoApprovals(ToolApprovals):
 
     def request_approval(
         self,
-        run: Run,  # noqa: ARG002
+        run: Run,
         tool_call: ToolCall,
         nested_call: ToolCall | None,
         tool: object,
     ) -> ToolResult | ToolProgress | None:
         tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        details = tool.approval_details(call.arguments)
+        details = tool.approval_details(call.arguments, run_id=run.id, call_id=call.id)
         if details is None:
             return None
         if not scope.auto:

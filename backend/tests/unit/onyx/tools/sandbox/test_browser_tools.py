@@ -52,9 +52,12 @@ def _turn(result: dict[str, JsonValue] | Exception) -> tuple[MagicMock, MagicMoc
     return turn, sandbox
 
 
-def _invocation(arguments: dict[str, JsonValue]) -> ToolInvocation:
+def _invocation(
+    arguments: dict[str, JsonValue], run_id: str | None = "run"
+) -> ToolInvocation:
     return ToolInvocation(
         call_id="call",
+        run_id=run_id,
         arguments=arguments,
         cancellation=CancellationSignal(),
         update=lambda _progress: None,
@@ -277,7 +280,8 @@ def test_a_refused_call_and_bad_arguments_become_tool_errors() -> None:
 def test_invalid_switch_opens_no_card(browser: str, reason: str, error: str) -> None:
     tool = BrowserSwitchTool(uuid4(), BrowserTarget.SANDBOX)
     result = tool.run(
-        _invocation({"browser": browser, "reason": reason}), ToolContext()
+        _invocation({"browser": browser, "reason": reason}, run_id=None),
+        ToolContext(),
     )
     assert isinstance(result, ToolResult) and result.is_error
     assert error in result.content
@@ -364,12 +368,12 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
 
     # Before a takeover, no call asks and the service gets no site list.
-    assert snapshot.approval_details({}) is None
+    assert snapshot.approval_details({}, run_id="run", call_id="call") is None
     snapshot._run(_invocation({}), MagicMock())
     assert "origins" not in service.calls[-1][1]
 
     # A check from before a takeover does not let the call run after it.
-    assert act.approval_details(click) is None
+    assert act.approval_details(click, run_id="run", call_id="call") is None
     service.signed_in = True
     with pytest.raises(ToolCallException):
         act._run(_invocation(click), MagicMock())
@@ -382,17 +386,19 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
 
     # After a takeover, a call on a site that the chat has not approved asks.
     service.signed_in = True
-    card = act.approval_details(click)
+    card = act.approval_details(click, run_id="run", call_id="call")
     assert card is not None
     assert card.builtin_action == "onyx:browser.site:https://mail.example"
     assert card.payload == {"site": "https://mail.example"}
 
-    docs = BrowserOpenTool(browser).approval_details({"url": "https://docs.example/a"})
+    docs = BrowserOpenTool(browser).approval_details(
+        {"url": "https://docs.example/a"}, run_id="run", call_id="call"
+    )
     assert docs is not None
     assert docs.builtin_action == "onyx:browser.site:https://docs.example"
 
     # A rejected card runs nothing, so the site stays unapproved and asks again.
-    assert act.approval_details(click) is not None
+    assert act.approval_details(click, run_id="run", call_id="call") is not None
 
     # An approved call runs with that site.
     act._run(_invocation(click), MagicMock())
@@ -400,11 +406,11 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
 
     # "Approve for this chat" asks no more.
     granted.add("https://mail.example")
-    assert act.approval_details(click) is None
+    assert act.approval_details(click, run_id="run", call_id="call") is None
 
     # A tab that moves to another site while the approval waits is refused.
     service.url = "https://bank.example/home"
-    assert act.approval_details(click) is not None
+    assert act.approval_details(click, run_id="run", call_id="call") is not None
     service.url = "https://evil.example/"
     with pytest.raises(ToolCallException):
         act._run(_invocation(click), MagicMock())
@@ -417,6 +423,49 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     cache.values.clear()
     with pytest.raises(ToolCallException):
         act._run(_invocation(click), MagicMock())
+
+
+def test_a_site_check_belongs_to_one_tool_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two runs of a chat make the same call, with the same provider call ID.
+    The approval of one call does not let it use the site that the check of
+    the other call found."""
+    service = _FakeService("https://mail.example/inbox")
+    service.signed_in = True
+    turn, sandbox = _turn({})
+    sandbox.browser_call.side_effect = service
+    turn.tenant_id = "public"
+    turn.chat_session_id = uuid4()
+    cache = _FakeCache()
+    monkeypatch.setattr(browser_tools, "granted_sites", lambda *_args: set())
+    monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
+    act = BrowserActTool(SandboxBrowser(turn, asks_sites=True))
+    click: dict[str, JsonValue] = {"action": "click", "ref": "e1"}
+
+    mail = act.approval_details(click, run_id="1", call_id="call")
+    assert mail is not None
+    assert mail.payload == {"site": "https://mail.example"}
+    # The tab moves, and the other run's card asks about the new site. The
+    # user does not approve that card.
+    service.url = "https://bank.example/home"
+    bank = act.approval_details(click, run_id="2", call_id="call")
+    assert bank is not None
+    assert bank.payload == {"site": "https://bank.example"}
+
+    # The user approves the first card: that call may use mail.example only.
+    with pytest.raises(ToolCallException):
+        act._run(_invocation(click, run_id="1"), MagicMock())
+    assert service.calls[-1] == (
+        "act",
+        {**click, "timeoutMs": 15_000, "origins": ["https://mail.example"]},
+    )
+
+    # A call that no check recorded sends nothing to the browser.
+    sent = len(service.calls)
+    with pytest.raises(ToolCallException):
+        act._run(_invocation(click, run_id="3"), MagicMock())
+    assert len(service.calls) == sent
 
 
 def test_a_failed_site_check_gives_the_call_the_sandbox_error(
@@ -447,7 +496,7 @@ def test_a_failed_site_check_gives_the_call_the_sandbox_error(
     monkeypatch.setattr(browser_tools, "get_cache_backend", lambda **_kw: cache)
     snapshot = BrowserSnapshotTool(SandboxBrowser(turn, asks_sites=True))
 
-    assert snapshot.approval_details({}) is None
+    assert snapshot.approval_details({}, run_id="run", call_id="call") is None
     with pytest.raises(ToolCallException, match="older image"):
         snapshot._run(_invocation({}), MagicMock())
     # The service would take the snapshot, but the call never sends it.
@@ -469,14 +518,21 @@ def test_the_site_check_names_the_page_that_the_call_uses(
     browser = SandboxBrowser(turn, asks_sites=True)
 
     # A blank new tab uses no site, so it asks about none.
-    assert BrowserOpenTool(browser).approval_details({"new_tab": True}) is None
+    assert (
+        BrowserOpenTool(browser).approval_details(
+            {"new_tab": True}, run_id="run", call_id="call"
+        )
+        is None
+    )
     # Reusing the current tab still asks about its site.
-    reuse = BrowserOpenTool(browser).approval_details({})
+    reuse = BrowserOpenTool(browser).approval_details({}, run_id="run", call_id="call")
     assert reuse is not None
     assert reuse.builtin_action == "onyx:browser.site:https://mail.example"
 
     # Back asks about the page that it goes to, before the tab moves.
-    back = BrowserNavigateTool(browser).approval_details({"history": "back"})
+    back = BrowserNavigateTool(browser).approval_details(
+        {"history": "back"}, run_id="run", call_id="call"
+    )
     assert back is not None
     assert back.builtin_action == "onyx:browser.site:https://bank.example"
     assert service.calls[-1] == ("site", {"history": "back"})

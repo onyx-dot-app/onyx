@@ -785,7 +785,12 @@ def test_a_call_that_does_not_delete_asks_nothing_and_reads_no_database(
     monkeypatch.setattr(
         artifact_operations, "get_session_with_current_tenant", no_lookup
     )
-    assert tool(_mock_turn(ToolFamily.CLAUDE)).approval_details(arguments) is None
+    assert (
+        tool(_mock_turn(ToolFamily.CLAUDE)).approval_details(
+            arguments, run_id="run", call_id="call"
+        )
+        is None
+    )
 
 
 @pytest.mark.parametrize(
@@ -1423,4 +1428,9 @@ def test_the_approval_hook_asks_nothing_for_a_read_without_files() -> None:
     """The hook runs before every call of the gated tool; arguments that the
     call refuses never fail it."""
     tool = ArtifactTool(_mock_turn(ToolFamily.CLAUDE))
-    assert tool.approval_details({"action": "read", "paths": []}) is None
+    assert (
+        tool.approval_details(
+            {"action": "read", "paths": []}, run_id="run", call_id="call"
+        )
+        is None
+    )

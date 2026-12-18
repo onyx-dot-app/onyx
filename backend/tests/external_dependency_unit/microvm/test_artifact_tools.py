@@ -3102,7 +3102,9 @@ def test_a_delete_of_the_version_that_an_earlier_update_makes_asks(
                     },
                 },
             ]
-        }
+        },
+        run_id="run",
+        call_id="call",
     )
 
     assert card is not None
@@ -3479,7 +3481,9 @@ def test_the_delete_card_lists_the_other_operations_of_the_call(
                     "version_number": 1,
                 },
             ]
-        }
+        },
+        run_id="run",
+        call_id="call",
     )
 
     assert details is not None

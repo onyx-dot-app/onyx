@@ -1930,7 +1930,11 @@ class _LibraryTool(FakeTool):
     """A built-in tool whose `delete` operation asks the user."""
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         name = arguments.get("name")
         if arguments.get("operation") != "delete" or not isinstance(name, str):
