@@ -1,27 +1,9 @@
 # Validates the compose merge + exercises DockerEventsLookup against a real
 # docker socket. This lane stays narrow and fast.
-name: Craft Docker-Compose Sandbox Tests
-concurrency:
-  group: Craft-Compose-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
-  cancel-in-progress: true
+name: Sandbox Compose Tests
 
 on:
-  pull_request:
-    paths:
-      - "backend/onyx/sandbox_proxy/**"
-      - "backend/onyx/configs/sandbox_configs.py"
-      - "backend/onyx/server/features/sandbox/docker/**"
-      - "deployment/craft-runtime/**"
-      - "backend/onyx/server/features/sandbox/labels.py"
-      - "backend/tests/unit/sandbox_proxy/**"
-      - "backend/tests/external_dependency_unit/sandbox_proxy/**"
-      - "deployment/docker_compose/docker-compose.yml"
-      - "deployment/docker_compose/docker-compose.sandbox.yml"
-      - "backend/tests/unit/onyx/server/features/sandbox/container/test_harness_compose_overlay.py"
-      - "deployment/docker_compose/env.template"
-      - "deployment/docker_compose/install.sh"
-      - ".github/workflows/pr-craft-compose-tests.yml"
-      - ".github/actions/setup-python-and-install-dependencies/**"
+  workflow_call:
 
 permissions:
   contents: read
@@ -32,15 +14,8 @@ env:
   POSTGRES_USER: "postgres"
 
 jobs:
-  cancel-superseded:
-    # Keeps only the newest run for a same-repo PR (see the called workflow).
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-    permissions:
-      actions: write
-      contents: read
-    uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
-
-  craft-compose-tests:
+  sandbox-compose-tests:
+    name: Sandbox Compose Tests
     runs-on: ubuntu-latest
     timeout-minutes: 8
 

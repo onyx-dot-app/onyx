@@ -110,17 +110,17 @@ The check starts the daemon two times and calls it over TLS (`microvm/internal/g
 as UID 1000 with no capabilities (the pod shape), and through `firewall-init` in entrypoint mode
 (the Docker shape). Each case checks Init, a command, a file write, a skill install, the root-owned
 programs, and that PID 1 reaps orphaned children. A server next to the sandboxes checks egress: the pod
-case reaches it, and the lockdown in the Docker case rejects it. The image workflows run this check before they publish.
+case reaches it, and the lockdown in the Docker case rejects it. The Sandbox Runtime Tests workflow runs this check on pull requests and pushes to main that change the runtime.
 Set `CHECK_CONTAINER_RUNTIME` (for example `runsc`) to run the sandbox containers on another OCI runtime.
 
-`.github/workflows/pr-craft-container-backend-tests.yml` runs the harness tests on this image:
+`.github/workflows/pr-sandbox-container-backend-tests.yml` runs the harness tests on this image:
 `backend/tests/external_dependency_unit/sandbox_container` with real Docker containers and with pods on kind.
 It runs on pull requests that change the container backend, and every night.
 
 ### gVisor (runsc)
 
-The `gvisor` job of that workflow runs the image on gVisor (`runsc`, release 20261116.0). It does not block
-pull requests. Results:
+Nightly and manual runs also test the image on gVisor (`runsc`, release 20261116.0).
+The `gvisor` job reports the results of each probe in the job summary.
 
 | Check | runsc | Notes |
 |---|---|---|
@@ -173,7 +173,7 @@ It configures the daemon on vsock port 52 and the guest proxy on `127.0.0.1:3128
 Rootfs compatibility comes from its manifest, not a separate runtime protocol file.
 
 The node template work consumes the converter's disk files and manifest, not this OCI image directly.
-`.github/workflows/craft-fc-rootfs.yml` converts a tag of this image and publishes the files as
+`.github/workflows/sandbox-rootfs.yml` converts a tag of this image and publishes the files as
 `onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The Helm chart copies them to each node
 (`craft.hostAgent.rootfs`, see `../craft-fc/rootfs/README.md`).
 
@@ -193,9 +193,11 @@ This validates conversion without KVM; it does not test VM boot, mTLS routing, o
 
 ## Verify the image inside Firecracker
 
-The image workflows use an Intel m8i nested-KVM runner with an 80 GB root disk.
-They build the pinned kernel and Firecracker from `Dockerfile.artifacts`, then run
-`check-kvm.sh`. Both container smoke and real VM smoke must pass before publishing.
+The Sandbox Runtime Tests workflow uses an Intel m8i nested-KVM runner with an 80 GB root disk.
+Docker Bake builds the runtime and container images in parallel with the pinned
+kernel and Firecracker from `Dockerfile.artifacts`. The workflow runs
+`check-kvm.sh` with those files on the same runner.
+Run this workflow manually to test a specific ref.
 The rootfs converter needs space for Docker layers, the exported tree, and the ext4 disk.
 
 For a complete local check on a prepared Linux x86-64 KVM host:
@@ -266,10 +268,27 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 ## Release versioning
 
 The runtime uses the Onyx application release tag.
-The application release workflow builds the base image and its `-container` variant after the sandbox audit passes.
-It runs the runtime checks and both image audits before it pushes either image.
-A failure blocks the root drive build, edge promotion and Cloud dispatch.
+The release workflow builds the runtime and its `-container` variant after the application audit passes.
+It audits both images before it pushes either one. The container inherits Chrome from the runtime.
+The container audit checks the shared browser inventory and update policy once.
+Before either push, the publisher runs `check-container.sh` on the container image to verify
+the guest daemon's permissions and egress restrictions.
+A failed audit or isolation check blocks the root drive build, edge promotion and Cloud dispatch.
 Other application images can still publish.
+
+Edge candidates and test runs attempt a Security tab upload only when they reach
+the sandbox audit. An application-only tag or a failed application audit leaves
+the previous sandbox report in place. Check the run and commit before using that report.
+
+The upload covers the container and Chrome. The publisher log includes both image scans.
+If the image build fails before the audit, the release workflow still requests a CVE scan.
+Manual test runs and cancelled workflows skip this request.
+CVE Alerts scans the smaller OS target and links to the release run.
+If the sandbox audit fails, check both scans and report any finding that CVE Alerts missed.
+
+Sandbox Runtime Tests runs the VM tests separately. Before tagging the pushed images,
+the host agent publisher checks the agent command and disk tools, and the root drive
+publisher verifies installation and the installed checksum, then boots the same digest in Firecracker.
 
 Both variants carry the same `app.onyx.sandbox-build` label with the workflow run ID and attempt.
 Edge, beta and latest promotions check the pair by digest.

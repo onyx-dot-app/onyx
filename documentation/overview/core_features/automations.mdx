@@ -38,9 +38,11 @@ Each run starts in a fresh chat and does not inherit messages or files from the 
 Select **Automations** in the left rail (or **Explore Automations** in the sidebar) to open the **Automations** page. The page has two card sections and a search bar that filters both:
 
 - **Your Automations**: Cards for each automation you own, showing its prompt preview, schedule, next run time, status badge (when paused or completed), and actions menu.
-- **Suggested Automations**: Ready-made templates (**Industry News**, **Competitor Watch**, **Morning Briefing**, **Weekly Team Update**, **Research Digest**, and **Customer Feedback**). Select **Add** on a template card to open the form pre-filled with a name, prompt, and schedule; replace bracketed placeholders such as `[your industry]` before saving.
+- **Suggested Automations**: Ready-made templates (**Industry News**, **Competitor Watch**, **Morning Briefing**, **Weekly Team Update**, **Research Digest**, and **Customer Feedback**). Select **Add** on a template card to open the form pre-filled with a name, prompt, and schedule; replace bracketed placeholders such as `[your industry]` before saving. A line under **Prompt** names each bracketed phrase still in the prompt, and each run sends the phrase as written.
 
-To build an automation from scratch, select **New → Start from scratch**. The single-column **New Automation** form stacks **Name** and **Prompt**, then **Schedule**, then **Integrations**.
+To build an automation from scratch, select **New → Start from scratch**. To start from one of your existing automations, select **Duplicate** in its actions menu — the form opens with **Copy of** plus the original name, prompt, schedule, and integrations. The copy is a new automation whose schedule uses your browser's time zone and starts on the day you save it (even if the original starts later); if the form cannot represent the original schedule, the copy starts with the default schedule, so check the schedule before saving.
+
+The single-column **New Automation** form stacks **Name** and **Prompt**, then **Schedule**, then **Integrations**.
 
 <Steps>
   <Step title="Name the automation and write a self-contained prompt">
@@ -186,7 +188,7 @@ Run chats do not appear in your normal chat history or chat search. Open them fr
 | **Awaiting approval** | The run paused at an **Ask** action and waits for your response in the run chat. |
 | **Succeeded** | The run finished normally. |
 | **Failed** | The run hit an error, needed a disconnected integration, or reached the one-hour turn limit. Open the run chat to inspect. |
-| **Cancelled** | You stopped the run, or an approval timed out or was superseded by the next fire. |
+| **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or an approval timed out or was superseded by the next fire. |
 | **Skipped** | The run did not start because the previous run of the automation was still queued or running. |
 
 Failed runs send an Onyx notification and do not retry automatically. If 5 consecutive non-skipped runs fail, Onyx automatically pauses the automation and notifies you. Fix the issue, then select **Resume**.
@@ -200,14 +202,17 @@ Use the actions menu on an automation card, in the **Automations** sidebar, or i
 | Action | What it does |
 | --- | --- |
 | **Run once** | Starts an immediate one-off run without changing the schedule (works even while paused or completed). |
-| **Pause** | Stops future scheduled runs without cancelling a run that is already queued or running. |
+| **Pause** | Stops future scheduled runs and cancels any scheduled run that is queued or awaiting approval. A run that is already running continues to completion, and a **Run once** run continues. |
 | **Resume** | Restarts the schedule and computes the next run from now; missed runs do not fire. |
 | **Edit** | Opens the editor to change the name, prompt, schedule, or integrations. |
-| **Delete** | Removes the automation and stops future runs (does not cancel an already running turn). |
+| **Duplicate** | Opens a new automation form pre-filled with a copy of the name, prompt, schedule, and integrations. Check the copy's schedule; nothing is saved until you select **Save**. |
+| **Delete** | Removes the automation and its run history from Automations and stops future runs. |
 
-An automation with an end date or run-count limit transitions to **Completed** after its final run (or if resumed after its end time). Completed automations keep their run history and still support **Run once**, but cannot be resumed or rescheduled. Create a new automation to schedule the prompt again.
+Deleting an automation cancels each of its runs that is queued, running, or awaiting approval. A run that is still starting, or about to continue after you connect an integration, can run to completion; Onyx cancels such a run within an hour if it then waits for approval.
 
-On an automation's detail page, the header provides the gear icon (**Edit**), trash icon (**Delete**), **Run once**, and the **More actions** menu (**Pause** or **Resume**).
+An automation with an end date or run-count limit transitions to **Completed** after its final run (or if resumed after its end time). Completed automations keep their run history and still support **Run once**, but cannot be resumed or rescheduled. To run the prompt on a schedule again, select **Duplicate** to create a new automation from it.
+
+On an automation's detail page, the header provides the gear icon (**Edit**), trash icon (**Delete**), **Run once**, and the **More actions** menu (**Pause** or **Resume**, and **Duplicate**).
 
 ## Troubleshooting
 

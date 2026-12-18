@@ -4,7 +4,7 @@ import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeeds } from "@/lib/dev/hooks";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
-import { SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
+import { SvgCopy, SvgPauseCircle, SvgPlayCircle } from "@opal/icons";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import TaskActionPoliciesSummary from "@/sections/scheduledTasks/TaskActionPoliciesSummary";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
@@ -14,6 +14,7 @@ import {
   useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
 import {
+  duplicateScheduledTaskHref,
   editScheduledTaskHref,
   SCHEDULED_TASKS_PATH,
   scheduledTaskHref,
@@ -161,12 +162,12 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
               },
           overflow: {
             label: t("menu"),
-            items:
-              task.status === "COMPLETED"
+            items: [
+              ...(task.status === "COMPLETED"
                 ? []
                 : [
                     {
-                      kind: "action",
+                      kind: "action" as const,
                       id: "status",
                       icon:
                         task.status === "ACTIVE"
@@ -178,7 +179,16 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
                       disabled: actions.busy || !actions.canToggle,
                       onSelect: actions.toggleStatus,
                     },
-                  ],
+                  ]),
+              {
+                kind: "action",
+                id: "duplicate",
+                icon: SvgCopy,
+                title: tActions("duplicate"),
+                onSelect: () =>
+                  navigation.go(duplicateScheduledTaskHref(task.id)),
+              },
+            ],
           },
           secondary: {
             label: tActions("runNow"),

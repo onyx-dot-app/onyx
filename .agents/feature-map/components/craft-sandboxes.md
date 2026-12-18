@@ -217,13 +217,13 @@ of it in memory admission (`--starting-mem-divisor`) and owns admission;
 placement only ranks nodes by free memory. Every VM has a Firecracker balloon
 with free page reporting.
 
-Rootfs delivery (Firecracker only): `.github/workflows/craft-fc-rootfs.yml` converts a
+Rootfs delivery (Firecracker only): `.github/workflows/sandbox-rootfs.yml` converts a
 `craft-runtime` tag with no egress CA and publishes
 `onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
 it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
 The chart takes `<version>` from `craft.hostAgent.rootfs.version` (default: the
-pinned `global.version`, else, with `global.version` latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
-Onyx tag there with `.github/scripts/chart-app-version.sh`) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
+pinned `global.version`, else, with `global.version` empty (the default) or latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable
+Onyx tag there with `.github/scripts/chart-app-version.sh`, or the tag itself for a chart published from a release tag) and sets `SANDBOX_FC_TEMPLATE` to it, so the drive
 and the template tag move together (`onyx.craftFcRootfsVersion`). An explicit
 `craft.hostAgent.rootfs.image.tag` needs an explicit `configMap.SANDBOX_FC_TEMPLATE`
 (without it, `firecracker` fails the render and `auto` renders no Firecracker parts); the operator keeps those two aligned. Without
@@ -660,8 +660,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
-  Deployment records sandbox audit status separately and requires success before
-  runtime publication. The Bake `os` target audits the shared base and the container’s extra apt packages.
+  The release workflow audits both final images before publication. The container
+  audit checks the shared Chrome inventory and supplies the sandbox SARIF report.
+  CVE Alerts uses the Bake `os` target with the container’s extra apt packages.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow
   to update main and the four newest release lines every four hours. Older
@@ -713,7 +714,16 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 ## Verification
 
-- Integrated harness image: `deployment/craft-runtime/check-kvm.sh` converts
+- `.github/workflows/pr-sandbox-tests.yml` selects Compose, root drive, host agent,
+  container backend and KVM smoke tests on each ready PR. The `sandbox-required`
+  check waits for the selected suites. The merge queue selects and runs the fast suites again
+  against the queued changes.
+  Full KVM reports separately on the ready stack tip.
+- Host agent: `.github/workflows/pr-sandbox-host-agent-kvm-tests.yml` runs smoke tests
+  on microVM changes and the full suite for changes to the KVM harness and its integrations.
+  Nightly and version-tag runs use the full suite. Manual runs can select either suite.
+- Integrated harness image: `.github/workflows/pr-sandbox-runtime-tests.yml` runs on relevant
+  pull requests, pushes to main and manual requests. `deployment/craft-runtime/check-kvm.sh` converts
   the image and runs the daemon, init, restore, and tool smoke tests on x86
   KVM with the pinned guest kernel. Container smoke and rootfs conversion
   alone do not establish VM tool coverage.
@@ -721,9 +731,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   daemon in the `container` target (as uid 1000, and through `firewall-init`)
   and calls it over TLS (`microvm/internal/guestd/containertest`).
   `CHECK_CONTAINER_RUNTIME` runs it on another OCI runtime, such as `runsc`.
-- Container harness backend: `.github/workflows/pr-craft-container-backend-tests.yml`
+- Container harness backend: `.github/workflows/pr-sandbox-container-backend-tests.yml`
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
-  against Docker and kind. Its `gvisor` job does not block; the results are in
+  against Docker and kind. Nightly and manual runs also probe gVisor. See
   `deployment/craft-runtime/README.md`.
 - Unit: `backend/tests/unit/onyx/server/features/sandbox/`, including firewall and Compose tests.
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.

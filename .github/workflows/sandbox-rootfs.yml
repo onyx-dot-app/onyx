@@ -1,4 +1,4 @@
-# Builds the Craft Firecracker root drive image:
+# Builds the sandbox root drive image:
 # onyxdotapp/craft-fc-artifacts:rootfs-<version>. See
 # deployment/craft-fc/rootfs/README.md ("Delivery to nodes").
 #
@@ -8,7 +8,7 @@
 #
 # Pull requests and pushes to main check Dockerfile.image and
 # install-rootfs.sh with a small test drive, with no push. Conversion and
-# KVM boot of the real image are checked by craft-runtime.yml.
+# KVM boot of the real image are checked by pr-sandbox-runtime-tests.yml.
 # Two paths convert a source image and publish it:
 # - a manual dispatch on main, as rootfs-<version> (for example rootfs-0.2.1);
 # - deployment.yml on each stable, beta, nightly and cloud Onyx tag: it converts
@@ -16,22 +16,11 @@
 #   rootfs-v5.3.0). The chart defaults to it.
 # A publish audits the root drive files (OS packages and the Go binaries)
 # before the push. An unignored critical stops it.
-name: Craft Firecracker Rootfs
+name: Sandbox Rootfs
 concurrency:
-  group: Craft-FC-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: Sandbox-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
 
 on:
-  pull_request:
-    paths:
-      - "deployment/craft-fc/rootfs/**"
-      - ".github/workflows/craft-fc-rootfs.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "deployment/craft-fc/rootfs/**"
-      - ".github/workflows/craft-fc-rootfs.yml"
   workflow_dispatch:
     inputs:
       source_image:
@@ -60,34 +49,8 @@ env:
   ROOTFS_DIR: deployment/craft-fc/rootfs
 
 jobs:
-  check-image:
-    runs-on:
-      - runs-on
-      - runner=2cpu-linux-x64
-      - run-id=${{ github.run_id }}-craft-fc-rootfs-check
-      - extras=ecr-cache
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
-
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
-        with:
-          persist-credentials: false
-
-      - name: Log in to ECR pull-through cache
-        uses: ./.github/actions/login-ecr-pullthrough-cache
-        with:
-          ecr-registry: ${{ vars.ECR_REGISTRY }}
-
-      - name: Check the image and the install script
-        run: bash "${ROOTFS_DIR}/check-image.sh"
-
   publish:
-    needs:
-      - check-image
+    name: Publish Sandbox Rootfs
     if: (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || inputs.release-tag != ''
     runs-on:
       - runs-on
@@ -96,8 +59,8 @@ jobs:
       - ram=32
       - nested-virt=true
       - spot=false
-      - volume=80gb
-      - run-id=${{ github.run_id }}-craft-fc-rootfs-publish
+      - volume=100gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-publish
       - extras=ecr-cache
     timeout-minutes: 90
     environment: release
@@ -189,26 +152,10 @@ jobs:
       - name: Install rootfs build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3
+          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3 xfsprogs
 
       - name: Pull the source image
         run: docker pull --platform linux/amd64 "${SOURCE_IMAGE}"
-
-      - name: Get the Firecracker artifacts
-        run: |
-          set -euo pipefail
-          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
-          cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag}" /none)"
-          mkdir -p "${RUNNER_TEMP}/artifacts"
-          docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
-          docker rm "${cid}" >/dev/null
-
-      - name: Check the source image in Firecracker KVM
-        run: |
-          sudo modprobe kvm_intel
-          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
-            bash deployment/craft-runtime/check-kvm.sh "${SOURCE_IMAGE}" "${RUNNER_TEMP}/artifacts/craft-fc"
 
       - name: Build the root drive
         run: |
@@ -226,11 +173,6 @@ jobs:
       - name: Give the Docker config back to the runner user
         run: sudo chown -R "$(id -u):$(id -g)" "${DOCKER_CONFIG:-$HOME/.docker}"
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
-        with:
-          go-version-file: tools/ods/go.mod
-          cache: false
-
       - name: Build audit from this revision
         working-directory: tools/ods
         run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
@@ -241,8 +183,8 @@ jobs:
           mnt="$(mktemp -d)"
           sudo mount -o loop,ro "${RUNNER_TEMP}/rootfs/rootfs.ext4" "${mnt}"
           trap 'sudo umount "${mnt}"' EXIT
-          sudo tar -C "${mnt}" -c . | docker import - craft-fc-rootfs:audit
-          "${RUNNER_TEMP}/ods-audit" image craft-fc-rootfs:audit --fail-on=critical --strict
+          sudo tar -C "${mnt}" -c . | docker import - sandbox-rootfs:audit
+          "${RUNNER_TEMP}/ods-audit" image sandbox-rootfs:audit --fail-on=critical --strict
 
       - name: Push the root drive image by digest
         id: push
@@ -257,13 +199,28 @@ jobs:
             app.onyx.craft-fc-rootfs.source=${{ env.SOURCE_IMAGE }}
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-      - name: Check the pushed image
+      - name: Verify root drive installation by digest
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
           bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
+
+      - name: Boot the verified drive with the host agent
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
+          cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag:?}" /none)"
+          trap 'docker rm "${cid}" >/dev/null' EXIT
+          mkdir -p "${RUNNER_TEMP}/artifacts"
+          docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
+          sudo modprobe kvm_intel
+          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
+            bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
 
       - name: Tag the checked image
         env:

@@ -18072,6 +18072,7 @@
       "pause": "إيقاف مؤقت",
       "resume": "استئناف",
       "edit": "تعديل",
+      "duplicate": "تكرار",
       "delete": "حذف",
       "menu": "إجراءات {name}",
       "toasts": {
@@ -18152,6 +18153,7 @@
       "loadFailed": "تعذّر تحميل هذه الأتمتة.",
       "save": "حفظ",
       "saveAndRun": "حفظ وتشغيل الآن",
+      "copyName": "نسخة من {name}",
       "errors": {
         "nameRequired": "أدخل اسمًا.",
         "promptRequired": "أدخل موجّهًا.",
@@ -18171,7 +18173,8 @@
         "prompt": {
           "label": "الموجّه",
           "description": "يرسل كل تشغيل هذه الرسالة إلى محادثة جديدة.",
-          "placeholder": "صف ما يجب فعله في كل تشغيل"
+          "placeholder": "صف ما يجب فعله في كل تشغيل",
+          "placeholders": "استبدل {placeholders} بكلماتك الخاصة."
         },
         "schedule": {
           "label": "الجدول الزمني",
