@@ -1,10 +1,10 @@
 ---
 title: "Welcome to Onyx"
-description: "Open-source AI platform for enterprise search, chat, agents, and automations"
+description: "Open-source AI workspace for enterprise search, browser use, code sandboxes, artifacts, agents, and automations"
 icon: "house"
 ---
 
-Onyx is an open-source AI platform for work. It connects to your team's applications, indexes your knowledge, and makes it available in chat, custom Agents, Skills, Plugins, and Automations.
+Onyx is an open-source AI workspace for work. It connects to your team's applications, indexes your knowledge, and lets agents search documents, browse the web in a private sandbox or Your Chrome, run code to produce previewable artifacts, remember your context, and automate recurring work.
 
 Every answer cites its sources, respects document permissions, and works with the language models you choose.
 
@@ -14,7 +14,7 @@ Every answer cites its sources, respects document permissions, and works with th
 
 <Columns cols={2}>
   <Card title="Use Onyx" icon="comment" href="/overview/getting_started/quickstart">
-    Start chatting, attach files, run Skills, and schedule your first Automation in 5 minutes.
+    Start chatting, build sandbox artifacts, try Browser Use, run Skills, and schedule your first Automation in 5 minutes.
   </Card>
 
   <Card title="Deploy Onyx" icon="server" href="/deployment/getting_started/quickstart">
@@ -37,28 +37,36 @@ Every answer cites its sources, respects document permissions, and works with th
 ## Core Capabilities
 
 <Columns cols={2}>
-  <Card title="Chat and Visuals" icon="messages" href="/overview/core_features/chat">
-    Chat with any configured LLM, attach files, format text, run code in sandboxes, and render inline charts.
+  <Card title="Browser Use" icon="globe" href="/overview/core_features/browser_agent">
+    Let agents browse in an isolated Sandbox Browser with live human takeover, or control tabs in Your Chrome using your existing SSO sign-ins and per-site approvals.
   </Card>
 
-  <Card title="Internal Search" icon="magnifying-glass" href="/overview/core_features/internal_search">
-    Search indexed documents across connected applications with hybrid keyword and vector retrieval.
+  <Card title="Code Sandboxes and Artifacts" icon="terminal" href="/overview/core_features/code_and_files">
+    Run Python and shell commands in private Firecracker or container sandboxes, generate spreadsheets, PDFs, slides, and HTML files, and preview versioned artifacts in the Output Panel and File Library.
   </Card>
 
-  <Card title="Agents" icon="robot" href="/overview/core_features/agents">
-    Build custom Agents with instructions, knowledge sources, and linked integrations for repeatable team tasks.
+  <Card title="Chat, Visuals, and Projects" icon="messages" href="/overview/core_features/chat">
+    Chat with any configured LLM, render inline charts and Mermaid diagrams, organize ongoing work in Projects, and switch models mid-thread.
   </Card>
 
-  <Card title="Skills and Plugins" icon="plug" href="/overview/core_features/plugins">
-    Connect MCP servers, OpenAPI tools, and apps, and reuse Skills for consistent workflows.
+  <Card title="Internal Search and Deep Research" icon="magnifying-glass" href="/overview/core_features/internal_search">
+    Search indexed documents across connected apps with OpenSearch hybrid retrieval and permission sync, or launch multi-source Deep Research reports.
   </Card>
 
   <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
-    Run prompts on a recurring schedule, deliver outputs to connected apps, and review run history.
+    Run prompts on a recurring schedule, connect only the integrations needed, deliver outputs to your tools, and inspect run history.
+  </Card>
+
+  <Card title="Memory and Personalization" icon="brain" href="/overview/core_features/memory">
+    Inspect and edit Markdown memory documents in the Memory Explorer, search past chats, and customize themes, fonts, and model defaults.
+  </Card>
+
+  <Card title="Agents, Skills, and Plugins" icon="plug" href="/overview/core_features/plugins">
+    Build custom Agents, share reusable Skills, and connect MCP servers, OpenAPI tools, built-in apps, and plugin hooks.
   </Card>
 
   <Card title="Onyx Anywhere" icon="laptop" href="/overview/onyx_anywhere/desktop_app">
-    Use Onyx in the desktop app, Chrome extension, Slack, Discord, CLI, website widget, and MCP clients.
+    Use Onyx in the Desktop app, Chrome Extension, Mobile app, CLI, Slack, Discord, Website Widget, and MCP clients.
   </Card>
 </Columns>
 

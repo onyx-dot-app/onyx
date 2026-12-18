@@ -35,6 +35,14 @@ This guide walks you through your first 5 minutes in Onyx as an end user.
 
     To browse or create skills, open **Customize → Skills** in the sidebar.
   </Step>
+  <Step title="Build artifacts in a sandbox and try Browser Use">
+    In deployments with chat sandboxes enabled, ask Onyx to analyze an attached spreadsheet, run Python scripts, or generate a deliverable (such as an XLSX workbook, PDF report, slide deck, or static HTML page). Onyx executes commands in your private sandbox, publishes versioned files to your **File Library**, and previews them natively in the right-hand **Output Panel** (**Cmd/Ctrl+Shift+E**). See [Code and Files](/overview/core_features/code_and_files).
+
+    When a task needs a live website, Onyx can browse for you in two modes:
+
+    - **Sandbox Browser**: Watch headless Chrome work live in the right panel and select **Take control** whenever a site needs a sign-in or manual step.
+    - **Your Chrome**: Install the [Chrome Extension](/overview/onyx_anywhere/chrome_extension) and turn on **Your Chrome** in the chat **Actions** menu to let Onyx work in your local browser with your existing SSO sign-ins and per-site approvals. See [Browser Agent](/overview/core_features/browser_agent).
+  </Step>
   <Step title="Connect an integration and run an automation">
     Open **Customize → Integrations** in the sidebar to turn on apps your admin has made available, such as Slack, Gmail, GitHub, or Linear, and sign in to your account.
 
@@ -47,19 +55,19 @@ This guide walks you through your first 5 minutes in Onyx as an end user.
 ## Next Steps
 
 <Columns cols={2}>
-  <Card title="Personalize Onyx" icon="sliders" href="/overview/getting_started/personalization">
-    Configure your profile, theme colors, fonts, default model, and memory settings.
+  <Card title="Browser Agent" icon="globe" href="/overview/core_features/browser_agent">
+    Use the isolated Sandbox Browser with live takeover or let chats work in Your Chrome.
   </Card>
 
-  <Card title="Chat UI" icon="comment" href="/overview/core_features/chat">
-    Learn about Projects, Inline Visuals, Activity tracking, and Incognito Chats.
+  <Card title="Code Sandboxes and Artifacts" icon="terminal" href="/overview/core_features/code_and_files">
+    Run Python data analysis in private sandboxes and preview versioned files in the Output Panel.
   </Card>
 
-  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
-    Create and share reusable instructions and supporting files for repeatable work.
+  <Card title="Memory and Personalization" icon="brain" href="/overview/core_features/memory">
+    Inspect Markdown memory documents, search past chats, and customize your workspace theme.
   </Card>
 
-  <Card title="Agents" icon="robot" href="/overview/core_features/agents">
-    Build custom Agents with dedicated instructions, knowledge, and integrations.
+  <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
+    Schedule recurring prompts, manage action approvals, and review run history.
   </Card>
 </Columns>
