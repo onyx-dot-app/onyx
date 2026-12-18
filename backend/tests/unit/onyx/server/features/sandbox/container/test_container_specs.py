@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from docker import APIClient
 from kubernetes import client
 
 from onyx.server.features.sandbox.container.docker_runtime import (
@@ -140,45 +141,52 @@ def test_the_pod_overlay_sets_the_daemon_contract() -> None:
 def test_the_docker_container_is_hardened_and_labeled() -> None:
     spec = _spec()
 
-    kwargs = build_harness_container_kwargs(
-        spec,
-        image="img:container",
-        network="onyx_craft_sandbox",
-        proxy_host="sandbox-proxy",
-        proxy_ca_volume="sandbox_proxy_ca",
-        memory_limit="2g",
-        cpu_limit=1.5,
-        pids_limit=2048,
-        oci_runtime="",
-        publish_daemon_port=False,
-        compose_project="onyx",
-    )
+    with APIClient(base_url="http://127.0.0.1:2375", version="1.44") as api:
+        kwargs = build_harness_container_kwargs(
+            api,
+            spec,
+            image="img:container",
+            network="onyx_craft_sandbox",
+            proxy_host="sandbox-proxy",
+            proxy_ca_volume="sandbox_proxy_ca",
+            memory_limit="2g",
+            cpu_limit=1.5,
+            pids_limit=2048,
+            oci_runtime="",
+            publish_daemon_port=False,
+            compose_project="onyx",
+        )
 
     assert kwargs["name"] == spec.name
     assert kwargs["entrypoint"] == ["/usr/local/bin/firewall-init"]
     assert kwargs["command"] == ["/usr/local/bin/sandbox-entrypoint", *_DAEMON_ARGS]
     assert kwargs["user"] == "0:0"
-    assert kwargs["cap_drop"] == ["ALL"]
-    assert sorted(kwargs["cap_add"]) == [
+    host = kwargs["host_config"]
+    assert host["CapDrop"] == ["ALL"]
+    assert sorted(host["CapAdd"]) == [
         "CHOWN",
         "NET_ADMIN",
         "SETGID",
         "SETPCAP",
         "SETUID",
     ]
-    assert kwargs["security_opt"] == ["no-new-privileges:true"]
-    assert kwargs["privileged"] is False
-    assert kwargs["network"] == "onyx_craft_sandbox"
-    assert kwargs["mem_limit"] == "2g"
-    assert kwargs["nano_cpus"] == 1_500_000_000
-    assert kwargs["pids_limit"] == 2048
-    assert kwargs["restart_policy"] == {"Name": "unless-stopped"}
-    assert "runtime" not in kwargs
-    assert "ports" not in kwargs
+    assert host["SecurityOpt"] == ["no-new-privileges:true"]
+    assert host.get("Privileged", False) is False
+    assert host["NetworkMode"] == "onyx_craft_sandbox"
+    assert kwargs["networking_config"] == {"onyx_craft_sandbox": None}
+    assert host["Memory"] == 2 * 1024**3
+    assert host["NanoCpus"] == 1_500_000_000
+    assert host["PidsLimit"] == 2048
+    assert host["RestartPolicy"] == {"Name": "unless-stopped"}
+    assert host["ShmSize"] == 1024**3
+    assert host["ReadonlyRootfs"] is False
+    assert "/tmp" in host["Tmpfs"]
+    assert "Runtime" not in host
+    assert "PortBindings" not in host
+    assert kwargs["ports"] is None
     # Only the proxy CA, read-only: no Docker socket, no host paths.
-    assert kwargs["volumes"] == {
-        "sandbox_proxy_ca": {"bind": "/sandbox-ca", "mode": "ro"}
-    }
+    assert host["Binds"] == ["sandbox_proxy_ca:/sandbox-ca:ro"]
+    assert kwargs["volumes"] == ["/sandbox-ca"]
     env = kwargs["environment"]
     assert env["SANDBOX_PROXY_HOST"] == "sandbox-proxy"
     assert env["SANDBOX_PROXY_BOOTSTRAP_MODE"] == "entrypoint"
@@ -192,20 +200,26 @@ def test_the_docker_container_is_hardened_and_labeled() -> None:
 
 
 def test_docker_options_for_gvisor_and_host_run_dev() -> None:
-    kwargs = build_harness_container_kwargs(
-        _spec(),
-        image="img:container",
-        network="net",
-        proxy_host="sandbox-proxy",
-        proxy_ca_volume="ca",
-        memory_limit="2g",
-        cpu_limit=1.0,
-        pids_limit=512,
-        oci_runtime="runsc",
-        publish_daemon_port=True,
-        compose_project=None,
-    )
+    with APIClient(base_url="http://127.0.0.1:2375", version="1.44") as api:
+        kwargs = build_harness_container_kwargs(
+            api,
+            _spec(),
+            image="img:container",
+            network="net",
+            proxy_host="sandbox-proxy",
+            proxy_ca_volume="ca",
+            memory_limit="2g",
+            cpu_limit=1.0,
+            pids_limit=512,
+            oci_runtime="runsc",
+            publish_daemon_port=True,
+            compose_project=None,
+        )
 
-    assert kwargs["runtime"] == "runsc"
-    assert kwargs["ports"] == {"8052/tcp": ("127.0.0.1", None)}
+    host = kwargs["host_config"]
+    assert host["Runtime"] == "runsc"
+    assert host["PortBindings"] == {
+        "8052/tcp": [{"HostIp": "127.0.0.1", "HostPort": ""}]
+    }
+    assert kwargs["ports"] == [(8052, "tcp")]
     assert "com.docker.compose.project" not in kwargs["labels"]

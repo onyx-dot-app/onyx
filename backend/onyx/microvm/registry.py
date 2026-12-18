@@ -618,6 +618,11 @@ def list_indexed_placements(
     return placements
 
 
+def _daemon_key_value(attempt: int, key: SecretStr) -> str:
+    sealed = encrypt_string_to_bytes(key.get_secret_value())
+    return json.dumps({"attempt": attempt, "key": base64.b64encode(sealed).decode()})
+
+
 def set_sandbox_daemon_key(
     tenant_cache: CacheBackend,
     sandbox_id: UUID,
@@ -626,11 +631,31 @@ def set_sandbox_daemon_key(
     key: SecretStr,
 ) -> None:
     """Store the guest daemon key of one attempt; it replaces any other. No TTL."""
-    sealed = encrypt_string_to_bytes(key.get_secret_value())
     tenant_cache.set(
-        _DAEMON_KEY_PREFIX + str(sandbox_id),
-        json.dumps({"attempt": attempt, "key": base64.b64encode(sealed).decode()}),
+        _DAEMON_KEY_PREFIX + str(sandbox_id), _daemon_key_value(attempt, key)
     )
+
+
+def publish_sandbox_daemon_key(
+    tenant_cache: CacheBackend,
+    sandbox_id: UUID,
+    *,
+    attempt: int,
+    key: SecretStr,
+) -> bool:
+    """Publish a newly created container's key unless a later attempt won."""
+    cache_key = _DAEMON_KEY_PREFIX + str(sandbox_id)
+    value = _daemon_key_value(attempt, key)
+    for _ in range(_CAS_TRIES):
+        raw = tenant_cache.get(cache_key)
+        if raw is None:
+            if tenant_cache.set_if_absent(cache_key, value):
+                return True
+        elif json.loads(raw)["attempt"] > attempt:
+            return False
+        elif tenant_cache.replace_if_value(cache_key, raw, value):
+            return True
+    return False
 
 
 def claim_sandbox_daemon_key(

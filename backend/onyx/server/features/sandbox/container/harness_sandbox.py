@@ -34,7 +34,7 @@ from onyx.microvm.models import DaemonHealth, HarnessBackend
 from onyx.microvm.registry import (
     clear_sandbox_daemon_key,
     get_sandbox_daemon_key,
-    set_sandbox_daemon_key,
+    publish_sandbox_daemon_key,
 )
 from onyx.server.features.sandbox.container.models import (
     ContainerRecord,
@@ -258,10 +258,15 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
             credentials,
             deadline,
         )
+        # If the lease expired during creation, the orphan sweep owns cleanup.
+        _renew_lock(lock, _LOCK_LEASE_SECONDS)
         try:
-            set_sandbox_daemon_key(
+            if not publish_sandbox_daemon_key(
                 tenant_cache, sandbox_id, attempt=attempt, key=credentials.key
-            )
+            ):
+                raise CacheLockLostError(
+                    "sandbox daemon key changed during container creation"
+                )
             record = ContainerRecord(
                 runtime=self.runtime.kind,
                 name=name,
@@ -279,6 +284,8 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
                     "The sandbox started, but its daemon did not answer in time. "
                     "Run the call again."
                 )
+        except CacheLockLostError:
+            raise
         except BaseException:
             self._discard(tenant_cache, sandbox_id, name, attempt)
             raise
