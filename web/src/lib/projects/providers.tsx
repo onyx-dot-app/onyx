@@ -105,6 +105,8 @@ interface ProjectsContextType {
    * loads them again. They are for display: an edit must wait for the load.
    */
   isProjectDetailsRetained: boolean;
+  /** The last read of the current project's details failed. */
+  isProjectDetailsLoadFailed: boolean;
   setCurrentMessageFiles: Dispatch<SetStateAction<ProjectFile[]>>;
   upsertInstructions: (instructions: string) => Promise<void>;
   fetchProjects: () => Promise<Project[]>;
@@ -198,6 +200,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
     ProjectFile[]
   >([]);
   const [isLoadingProjectDetails, setIsLoadingProjectDetails] = useState(false);
+  const [isProjectDetailsLoadFailed, setIsProjectDetailsLoadFailed] =
+    useState(false);
   const projectToUploadFilesMapRef = useRef<Map<number, ProjectFile[]>>(
     new Map()
   );
@@ -239,6 +243,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       // as an upload that ends late, starts no read.
       if (!isCurrent()) return;
       setIsLoadingProjectDetails(true);
+      setIsProjectDetailsLoadFailed(false);
       try {
         const details = await svcGetProjectDetails(currentProjectId);
         await fetchProjects();
@@ -252,6 +257,9 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
             ...(projectToUploadFilesMapRef.current.get(currentProjectId) || []),
           ]);
         }
+      } catch (error) {
+        if (isCurrent()) setIsProjectDetailsLoadFailed(true);
+        throw error;
       } finally {
         if (isCurrent()) setIsLoadingProjectDetails(false);
       }
@@ -701,6 +709,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
   useEffect(() => {
     setCurrentProjectDetails(null);
     setAllCurrentProjectFiles((prev) => (prev.length === 0 ? prev : []));
+    setIsProjectDetailsLoadFailed(false);
     // A read for the project that was left does not end the loading state.
     if (currentProjectId === null) setIsLoadingProjectDetails(false);
   }, [currentProjectId]);
@@ -912,6 +921,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       allCurrentProjectFiles,
       isLoadingProjectDetails,
       isProjectDetailsRetained: false,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -985,6 +995,7 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
       allRecentFiles,
       allCurrentProjectFiles,
       isLoadingProjectDetails,
+      isProjectDetailsLoadFailed,
       beginUpload,
       setCurrentMessageFiles,
       upsertInstructions,
@@ -1034,16 +1045,32 @@ interface LastProjectProps {
 export function LastProject({ current, children }: LastProjectProps) {
   const projects = useProjectsContext();
   const [last, setLast] = useState(projects);
+  // A read that failed has no details to wait for: the page shows the
+  // provider's state, as it does on a first load that fails.
   const reloads =
     projects.currentProjectId === last.currentProjectId &&
     !projects.currentProjectDetails &&
+    !projects.isProjectDetailsLoadFailed &&
     !!last.currentProjectDetails;
   const live = current && projects.currentProjectId !== null && !reloads;
   if (live && last !== projects) setLast(projects);
-  const retained = useMemo(
-    () => ({ ...last, isProjectDetailsRetained: true }),
-    [last]
-  );
+  // Only the details and the files are the last ones. The actions and the
+  // rest are the provider's, and a file that an action adds during the
+  // reload shows at once.
+  const retained = useMemo(() => {
+    const lastFileIds = new Set(last.allCurrentProjectFiles.map((f) => f.id));
+    return {
+      ...projects,
+      currentProjectDetails: last.currentProjectDetails,
+      allCurrentProjectFiles: [
+        ...last.allCurrentProjectFiles,
+        ...projects.allCurrentProjectFiles.filter(
+          (f) => !lastFileIds.has(f.id)
+        ),
+      ],
+      isProjectDetailsRetained: true,
+    };
+  }, [projects, last]);
   return (
     <ProjectsContext.Provider
       value={live ? projects : reloads ? retained : last}
