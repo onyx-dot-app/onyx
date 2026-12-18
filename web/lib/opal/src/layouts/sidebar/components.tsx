@@ -75,6 +75,8 @@ interface RailPeek {
   onColumnLeave: (() => void) | undefined;
   /** Closes the peek at once; the next hover opens it again. */
   dismiss: () => void;
+  /** Opens the peek at once, without a hover. */
+  open: (key: string) => void;
   /** Drops a hover that has not opened its peek yet. */
   cancelOpen: () => void;
 }
@@ -88,6 +90,7 @@ const RailPeekContext = createContext<RailPeek>({
   isBlocked: () => false,
   onColumnLeave: undefined,
   dismiss: () => {},
+  open: () => {},
   cancelOpen: () => {},
 });
 
@@ -379,6 +382,13 @@ function useRailPeek({
     isBlocked,
     onColumnLeave: enabled ? closePeekLater : undefined,
     dismiss: () => fadeOut(true),
+    open: (key) => {
+      if (!enabled) return;
+      window.clearTimeout(openTimer.current);
+      keepPeek();
+      cancelFade(true);
+      onPeekChange?.(key);
+    },
     cancelOpen,
   };
 }
@@ -386,14 +396,16 @@ function useRailPeek({
 const SidebarFoldableContext = createContext(false);
 
 const SidebarRailedContext = createContext(false);
-/** The rail's sidebar shows by hover: a small screen, where the sidebar cannot
- * stay open beside the page, with a rail that peeks. The rail's fold button
- * then only closes: it folds an open overlay and dismisses a peek. */
-const SidebarRailCloseOnlyContext = createContext(false);
+/** On a small screen with a `Root` that peeks, the sidebar cannot stay open
+ * beside the page, so the rail's fold button opens a peek, not the overlay. */
+const SidebarRailPeekOnlyContext = createContext(false);
 
 /** Whether the last sidebar mounted was an overlay. A page change can mount
  * another `SidebarRoot`; only a change of screen size closes the overlay. */
 let lastOverlaid: boolean | undefined;
+/** The fold state the user set at full width, kept while an overlay shows:
+ * folding and opening the overlay must not change it. */
+let foldedAtFullWidth: boolean | undefined;
 
 interface SidebarRootProps {
   /**
@@ -500,9 +512,16 @@ function SidebarRoot({
       // The overlay hides the page behind it, so it starts closed. One that
       // the user opened stays open across a page change that mounts another
       // sidebar, such as between the app and the admin panel.
-      if (lastOverlaid !== true) setFolded(true);
+      if (lastOverlaid !== true) {
+        setFolded((prev) => {
+          foldedAtFullWidth = prev;
+          return true;
+        });
+      }
     } else if (!canFold) {
       setFolded(false);
+    } else if (lastOverlaid === true && foldedAtFullWidth !== undefined) {
+      setFolded(foldedAtFullWidth);
     }
     lastOverlaid = nowOverlaid;
   }, [isMounted, isMobile, isSmallScreen, canFold, setFolded]);
@@ -545,7 +564,7 @@ function SidebarRoot({
     <SidebarRailedContext.Provider value={true}>
       <RailPeekContext.Provider value={railPeek}>
         <SidebarFoldedContext.Provider value={true}>
-          <SidebarRailCloseOnlyContext.Provider
+          <SidebarRailPeekOnlyContext.Provider
             value={isSmallScreen && onPeekChange !== undefined}
           >
             <div
@@ -554,7 +573,7 @@ function SidebarRoot({
             >
               {rail}
             </div>
-          </SidebarRailCloseOnlyContext.Provider>
+          </SidebarRailPeekOnlyContext.Provider>
         </SidebarFoldedContext.Provider>
       </RailPeekContext.Provider>
       {panel}
@@ -883,10 +902,11 @@ interface SidebarRailProps {
 function SidebarRail({ logo, footer, children, peekKey }: SidebarRailProps) {
   const { folded, setFolded } = useSidebarState();
   const railPeek = useContext(RailPeekContext);
-  const closeOnly = useContext(SidebarRailCloseOnlyContext);
+  const peekOnly = useContext(SidebarRailPeekOnlyContext);
   const strings = useOpalStrings();
-  const foldLabel =
-    folded && !closeOnly ? strings.sidebarOpen : strings.sidebarClose;
+  // The button reverses what shows: a peek counts as an open sidebar.
+  const shown = !folded || (peekOnly && railPeek.peeking && !railPeek.closing);
+  const foldLabel = shown ? strings.sidebarClose : strings.sidebarOpen;
   const handlers = peekKey !== undefined ? railPeek.handlersFor(peekKey) : {};
   return (
     // A tab inside takes the pointer for its own sidebar; the rest of the
@@ -917,9 +937,10 @@ function SidebarRail({ logo, footer, children, peekKey }: SidebarRailProps) {
             tooltipSide="end"
             size="md"
             onClick={() => {
-              if (!closeOnly) setFolded((prev) => !prev);
-              else if (folded) railPeek.dismiss();
-              else setFolded(true);
+              if (!peekOnly) setFolded((prev) => !prev);
+              else if (!folded) setFolded(true);
+              else if (shown) railPeek.dismiss();
+              else if (peekKey !== undefined) railPeek.open(peekKey);
             }}
           />
         </div>

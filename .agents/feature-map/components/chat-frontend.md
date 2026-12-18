@@ -1706,7 +1706,7 @@ rail peeks the shown window's sidebar as a card over the page, on a backdrop tha
 and `AdminSidebar` hold the peek; `SidebarLayouts.Root`
 `peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Only the
 shown window's tab peeks, and it shows no name tooltip under the pointer; another window's tab shows its tooltip, as keyboard focus and an open sidebar do. The admin sidebar
-peeks too. At middle widths the fold button only closes, and a plain click on a link in the panel ends the peek. Clicking a window's rail tab, or the admin gear, opens the
+peeks too. At middle widths the fold button closes the peek and, with nothing open, opens it; the fold state set at full width comes back when the window is wide again, and a plain click on a link in the panel ends the peek. Clicking a window's rail tab, or the admin gear, opens the
 sidebar; a click while peeking docks the card in place. A window's tab returns
 to the page the user last had in that window, and the tab of the window shown
 goes to its home (Chats: a new session); folded, that click only opens the

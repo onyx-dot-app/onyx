@@ -61,7 +61,8 @@ pointer leaves the rail and the panel, on Escape, or when the sidebar unfolds.
 A peek takes the same blurred backdrop as the open overlay. The pointer passes
 through it, so leaving the rail and the panel still closes the peek.
 
-An overlay starts closed when the screen becomes small. One that the user
+An overlay starts closed when the screen becomes small. The fold state set at full width is kept
+meanwhile and comes back when the screen is wide again, whatever the overlay did. One that the user
 opened stays open when a page change mounts another `Root`, such as between
 the app and the admin panel; a plain click on a panel link closes it.
 It stays open while a menu opened from the panel is open. Touch and the
@@ -96,8 +97,9 @@ mark, and hovering or focusing anywhere on the rail (or a peek) shows the open b
 A touch device has no hover, so there the corner is always the open button.
 With no `logo` (for example, a whitelabel `name_only` style), the folded corner
 is always the open button too. On a small screen with a `Root` that peeks,
-hover shows the sidebar, so the button only closes: it folds an open overlay
-and dismisses a peek. The rail's
+the sidebar cannot stay open beside the page, so the button closes and opens
+the peek: it closes a peek (or folds an open overlay), and with nothing open it
+opens the peek, which closes when the pointer leaves it. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |
