@@ -907,7 +907,7 @@ class S3BackedFileStore(PresignableFileStore):
     # A copy of MinIO into the object store takes only objects a file record
     # points at, so an object a failed delete leaves in MinIO never comes back.
     def _delete_legacy_object(
-        self, bucket: str, key: str, strict: bool = False
+        self, bucket: str, key: str, *, strict: bool = False
     ) -> None:
         try:
             legacy_client = self._get_legacy_write_client()
@@ -928,8 +928,8 @@ class S3BackedFileStore(PresignableFileStore):
     # delete and write it into MinIO after the first legacy delete. The replay
     # removes its copy when it finds the object gone afterwards, and the
     # second legacy delete removes a copy written before that check.
-    def _delete_with_legacy_copy(self, bucket: str, key: str, strict: bool) -> None:
-        self._delete_legacy_object(bucket, key, strict)
+    def _delete_with_legacy_copy(self, bucket: str, key: str, *, strict: bool) -> None:
+        self._delete_legacy_object(bucket, key, strict=strict)
         try:
             self._get_s3_client().delete_object(Bucket=bucket, Key=key)
         except ClientError as e:
@@ -938,7 +938,16 @@ class S3BackedFileStore(PresignableFileStore):
             logger.warning(
                 "Object %s is not in the file store; deleting its record", key
             )
-        self._delete_legacy_object(bucket, key, strict)
+        self._delete_legacy_object(bucket, key, strict=strict)
+        # A save of the same key after the object store delete can write its
+        # MinIO copy before the second legacy delete. save_file writes the
+        # object store first, so the object shows here, and the replay
+        # writes the MinIO copy again.
+        if (
+            self._get_legacy_write_client() is not None
+            and self._stat_object(bucket, key) is not None
+        ):
+            self._mark_legacy_out_of_sync(bucket, key)
 
     def _mark_legacy_out_of_sync(self, bucket: str, key: str) -> None:
         try:
@@ -1174,7 +1183,7 @@ class S3BackedFileStore(PresignableFileStore):
                     return
 
                 self._delete_with_legacy_copy(
-                    file_record.bucket_name, file_record.object_key, strict
+                    file_record.bucket_name, file_record.object_key, strict=strict
                 )
                 db_session.commit()
 

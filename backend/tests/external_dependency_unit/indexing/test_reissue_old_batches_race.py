@@ -7,7 +7,7 @@ lost, and a new batch must not reuse a re-issued batch's number."""
 import contextvars
 import threading
 import time
-from collections.abc import Callable, Generator
+from collections.abc import Generator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -253,15 +253,17 @@ def test_batch_deleted_while_being_moved(
         finally:
             cursor.close()
 
-    delete_legacy_object: Callable[[S3BackedFileStore, str, str], None] = (
-        S3BackedFileStore._delete_legacy_object
-    )
+    delete_legacy_object = S3BackedFileStore._delete_legacy_object
 
     # The delete has read the batch's record and is about to remove its object.
-    def reissue_during_delete(store: S3BackedFileStore, bucket: str, key: str) -> None:
-        reissue_thread.start()
-        _wait_until_lock_wait(reissue_thread, reissue_pids)
-        delete_legacy_object(store, bucket, key)
+    # The delete calls this again after the object store delete.
+    def reissue_during_delete(
+        store: S3BackedFileStore, bucket: str, key: str, *, strict: bool = False
+    ) -> None:
+        if reissue_thread.ident is None:
+            reissue_thread.start()
+            _wait_until_lock_wait(reissue_thread, reissue_pids)
+        delete_legacy_object(store, bucket, key, strict=strict)
 
     engine = db_session.get_bind()
     event.listen(engine, "checkout", record_reissue_pid)

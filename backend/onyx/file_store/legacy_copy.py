@@ -291,6 +291,18 @@ def _copy_object_logged(
         return CopyOutcome.FAILED, 0
 
 
+def _delete_replayed_copy(
+    source: "S3Client", target: "S3Client", bucket: str, key: str
+) -> bool:
+    """Delete the MinIO copy of an object that the app deleted. Returns False
+    when the object is back: a save of the same key after the missing-object
+    check can write its MinIO copy before this delete. save_file writes the
+    object store first, so the check after the delete finds that save, and
+    the replay must mirror the object again."""
+    source.delete_object(Bucket=bucket, Key=key)
+    return _head(target, bucket, key) is None
+
+
 def _resync_key(
     source: "S3Client",
     target: "S3Client",
@@ -309,12 +321,12 @@ def _resync_key(
         try:
             obj = target.get_object(Bucket=bucket, Key=key)
         except ClientError as e:
+            if not is_missing_object(e):
+                raise
             # Deleted since the write failed, so there is nothing to mirror.
-            if is_missing_object(e):
-                if attempt > 0:
-                    source.delete_object(Bucket=bucket, Key=key)
+            if attempt == 0 or _delete_replayed_copy(source, target, bucket, key):
                 return
-            raise
+            continue
         with _spooled_body(obj) as (buffer, _):
             # The dual-write mark stops the forward copy from treating this as a
             # newer legacy version.
@@ -329,8 +341,9 @@ def _resync_key(
         if target_head is None:
             # A delete that ran after a read above can finish before its put,
             # so the put wrote back a copy of a deleted object.
-            source.delete_object(Bucket=bucket, Key=key)
-            return
+            if _delete_replayed_copy(source, target, bucket, key):
+                return
+            continue
         if target_head["ETag"] == obj["ETag"]:
             return
     raise RuntimeError(f"{bucket}/{key} kept changing while it was replayed")

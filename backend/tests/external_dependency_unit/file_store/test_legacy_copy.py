@@ -557,6 +557,76 @@ def test_a_delete_removes_a_copy_a_replay_writes_during_it(
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
+def test_a_replay_keeps_a_file_saved_again_before_it_removes_its_copy(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """The replay finds the object gone after its put. Before the replay
+    removes its MinIO copy, a save of the same ID writes both stores."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    real_put, real_delete = source.put_object, source.delete_object
+    saves: list[str] = []
+
+    def delete_then_put(**kwargs: Any) -> Any:
+        if not saves:
+            new_release.delete_file(file_id, strict=True)
+        return real_put(**kwargs)
+
+    def save_then_delete(**kwargs: Any) -> Any:
+        if not saves:
+            saves.append(save(new_release, b"saved again", file_id))
+        return real_delete(**kwargs)
+
+    with (
+        patch.object(source, "put_object", side_effect=delete_then_put),
+        patch.object(source, "delete_object", side_effect=save_then_delete),
+    ):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert saves == [file_id]
+    assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
+    assert target.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
+
+
+def test_a_delete_marks_a_file_saved_again_before_its_last_minio_delete(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """A save of the same ID writes both stores after the delete's object
+    store delete and before its second MinIO delete. The delete marks the
+    key, and the replay writes the MinIO copy again."""
+    old_release, new_release = stores
+    file_id = save(new_release, b"delete me")
+    key = new_release.read_file_record(file_id).object_key
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    legacy = new_release._get_legacy_s3_client()
+    assert legacy is not None
+    real_delete = legacy.delete_object
+    deletes: list[int] = []
+
+    def save_before_the_second_delete(**kwargs: Any) -> Any:
+        deletes.append(1)
+        if len(deletes) == 2:
+            # save_file writes the object store first, then MinIO.
+            target.put_object(Bucket=BUCKET, Key=key, Body=b"saved again")
+            source.put_object(Bucket=BUCKET, Key=key, Body=b"saved again")
+        return real_delete(**kwargs)
+
+    with patch.object(
+        legacy, "delete_object", side_effect=save_before_the_second_delete
+    ):
+        new_release.delete_file(file_id, strict=True)
+
+    assert len(deletes) == 2
+    assert not object_exists(source, key)
+    assert object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+    assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert source.get_object(Bucket=BUCKET, Key=key)["Body"].read() == b"saved again"
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
 def test_a_key_that_stays_out_of_sync_counts_as_failed(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:
