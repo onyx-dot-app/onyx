@@ -290,11 +290,11 @@ export default function MultiModelSelector({
               {canAdd && (
                 <Divider
                   orientation="vertical"
-                  paddingParallel={2}
+                  paddingParallel={0}
                   paddingPerpendicular={1}
                 />
               )}
-              <div className="flex items-center shrink-0">
+              <div className="flex items-center gap-1 shrink-0">
                 {selectedModels.map((model, index) => {
                   const isAutoModel: boolean =
                     routingEnabled &&
@@ -314,12 +314,12 @@ export default function MultiModelSelector({
                       data-model-picker-pill={
                         isPresent && index === 0 ? "" : undefined
                       }
-                      className="flex items-center"
+                      className="flex items-center gap-1"
                     >
                       {index > 0 && (
                         <Divider
                           orientation="vertical"
-                          paddingParallel={2}
+                          paddingParallel={0}
                           paddingPerpendicular={1}
                         />
                       )}

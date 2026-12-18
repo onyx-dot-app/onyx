@@ -1,9 +1,8 @@
 "use client";
 
-import { Section } from "@opal/layouts";
-import { FoldableLogo } from "@/lib/app/components";
+import { Content, Section } from "@opal/layouts";
+import { Logo } from "@/lib/app/components";
 import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
-import { Text } from "@opal/components";
 import { MinimalAgent } from "@/lib/agents/types";
 import { useState, useEffect } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -39,51 +38,42 @@ export default function WelcomeMessage({
 
   const { incognitoEnabled } = useIncognito();
 
+  // The icon box and the title are one headline line (36px) each, so the
+  // greeting lines up with the model selector's buttons beside it.
   let content: React.ReactNode = null;
 
   if (incognitoEnabled) {
     content = (
-      <Section
-        data-testid="incognito-intro"
-        flexDirection="column"
-        alignItems="start"
-        gap={0.5}
-        width="fit"
-      >
-        <SvgEyeClosed size={32} className="text-text-04" />
-        <Text as="p" dir="auto" font="heading-headline" color="text-05">
-          {t("incognito.title")}
-        </Text>
+      <Section data-testid="incognito-intro" alignItems="start" width="fit">
+        <Content
+          orientation="stacked"
+          font="heading-headline"
+          icon={SvgEyeClosed}
+          title={t("incognito.title")}
+        />
       </Section>
     );
   } else if (isDefaultAgent) {
     content = (
-      <Section
-        data-testid="onyx-logo"
-        flexDirection="column"
-        alignItems="start"
-        gap={2}
-        width="fit"
-      >
-        <FoldableLogo folded size={32} />
-        <Text as="p" dir="auto" font="heading-headline" color="text-05">
-          {greeting}
-        </Text>
+      <Section data-testid="onyx-logo" alignItems="start" width="fit">
+        <Content
+          orientation="stacked"
+          font="heading-headline"
+          icon={Logo}
+          title={greeting}
+        />
       </Section>
     );
   } else if (agent) {
     content = (
-      <Section
-        data-testid="agent-name-display"
-        flexDirection="column"
-        alignItems="start"
-        gap={2}
-        width="fit"
-      >
-        <AgentAvatar agent={agent} size={36} />
-        <Text as="p" dir="auto" font="heading-headline" color="text-05">
-          {agent.name}
-        </Text>
+      <Section data-testid="agent-name-display" alignItems="start" width="fit">
+        <Content
+          orientation="stacked"
+          font="heading-headline"
+          icon={(props) => <AgentAvatar agent={agent} {...props} size={36} />}
+          enlargedIcon
+          title={agent.name}
+        />
       </Section>
     );
   }

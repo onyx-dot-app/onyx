@@ -396,7 +396,9 @@ export default function ChatShell({
             >
               <div className="*:pb-6">{greeting}</div>
               {composerTop && (
-                <div ref={topRowRef} className="pb-6">
+                // 0.25rem less than the greeting: the selector's own padding
+                // is below its buttons, which share the greeting's line.
+                <div ref={topRowRef} className="pb-5">
                   <div ref={setSelector}>{composerTop}</div>
                 </div>
               )}
@@ -408,8 +410,10 @@ export default function ChatShell({
                 className={cn(
                   rows === "welcome"
                     ? // Out of the flow: the bar, not the row with it, is
-                      // in the middle of the page.
-                      "absolute bottom-full inset-x-0 pb-6"
+                      // in the middle of the page. 0.25rem less than the
+                      // greeting: the selector's own padding is below its
+                      // buttons, which share the greeting's line.
+                      "absolute bottom-full inset-x-0 pb-5"
                     : "pb-1"
                 )}
               >
