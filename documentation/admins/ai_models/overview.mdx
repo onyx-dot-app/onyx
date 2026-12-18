@@ -13,14 +13,18 @@ For voice providers, see [Voice](/admins/actions/voice_mode).
 
 ## AI Providers
 
-Open the **Admin Panel** and go to **AI Providers**. The page has these sections:
+Open **Admin Panel → AI Providers**. The page has these sections:
+
+<video className="rounded-image" src="/assets/admins/ai_models/ai_providers_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of AI Providers and Default Models in the Admin Panel" />
 
 - **Available Providers**: every provider you have connected. A card shows a badge for each default its models hold, such as **Default Chat** or **Default Image**.
-- **Add Provider**: the providers you can connect directly, for chat, decision and voice models. For voice, see [Voice](/admins/actions/voice_mode).
+- **Add Provider**: the providers you can connect directly, for chat, decision, and voice models. For voice, see [Voice](/admins/actions/voice_mode).
 - **Gateways & Routers** and **Self-hosted & Custom**: more chat providers you can connect.
 - **Voice**: the providers that serve only speech to text and text to speech (ElevenLabs and Azure Speech).
 
-Connect a provider once for all of its models. For example, the OpenAI provider lists its chat models, its decision models, and its voice models (Whisper, GPT Transcribe, TTS-1 and TTS-1 HD) together. Select the models to use in its **Models** list. Providers that you connected before keep their cards.
+Connect a provider once for all of its models. For example, the OpenAI provider lists its chat models, its decision models, and its voice models (Whisper, GPT Transcribe, TTS-1, and TTS-1 HD) together. Select the models to use in its **Models** list. Providers that you connected before keep their cards.
+
+When you connect a provider or change its key, Onyx runs a test call before saving. If a provider later rejects a workspace API key (for example, after rotation or revocation), requests fail with an invalid-credential error (`CREDENTIAL_INVALID` on the Search API) without exposing the provider's raw error text. Open **Admin Panel → AI Providers** and update the provider's key to restore service.
 
 ## Default Models
 
@@ -178,8 +182,7 @@ Voice runs outside agents, so you cannot limit a provider to agents while it has
 
 Some tasks use their own model setting instead of the default chat model:
 
-- **Index Settings**: choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval).
-- **Voice** has its own provider page.
+- **Index Settings**: choose the model for [Contextual Retrieval](/admins/advanced_configs/search_configs#contextual-retrieval) and image captioning.
 
 ## LLM Gateway
 

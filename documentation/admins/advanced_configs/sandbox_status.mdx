@@ -1,0 +1,46 @@
+---
+title: "Sandbox Status"
+description: "Check chat sandbox runtime availability, registered KVM nodes, and template readiness"
+icon: "terminal"
+---
+
+The **Sandbox Status** page shows where chat sandbox tools run and why chats do or do not receive them. Open **Admin Panel → Usage → Sandbox Status** (`/admin/sandbox`). The page requires full admin panel access and is available on self-hosted deployments in all editions.
+
+<Note>
+  Sandbox Status is not available on Onyx Cloud.
+</Note>
+
+The page refreshes automatically every 20 seconds. If a background refresh fails, Onyx keeps the last status it read and displays a refresh warning.
+
+## Summary Card
+
+The top card reports whether chat sessions currently offer sandbox tools, along with the active **Runtime** (`SANDBOX_RUNTIME`) and **Template** (`SANDBOX_FC_TEMPLATE`):
+
+- **Chat Sandbox Tools Are On**:
+  - Under `auto`, at least one sandbox node is live and has the configured template.
+  - Under `firecracker`, chats always offer sandbox tools. A sandbox still fails to start if no live node can serve it.
+- **Chat Sandbox Tools Are Off**: Onyx displays one of the following reasons:
+
+| Reason | Meaning and next step |
+| --- | --- |
+| Runtime is not Firecracker | `SANDBOX_RUNTIME` is not set to `auto` or `firecracker`. Set the runtime to `auto` or `firecracker` on a cluster with KVM nodes. |
+| Template not configured | `SANDBOX_FC_TEMPLATE` is empty. Configure the sandbox template version for your deployment. |
+| No registered node | No KVM host agent has registered with Onyx. Add KVM nodes with the label `onyx.app/kvm=true`. |
+| No live node with template | Registered nodes are either stale or do not have the configured template. Check the host agent pods and their reports. |
+| Node state unreadable | Onyx could not read the sandbox node registry. Check backend logs and cache connectivity. |
+
+## Nodes
+
+The **Nodes** section lists each registered Firecracker host-agent node with its current badges and capacity:
+
+| Field or badge | Description |
+| --- | --- |
+| **Live** / **Not Reporting** | Whether the node reported within `SANDBOX_FC_NODE_REPORT_TIMEOUT_SECONDS` (default 180 seconds). |
+| **Draining** | Shown when the node is draining and will not accept new VMs. |
+| **Template Ready** / **No Template** | Whether the node has the configured sandbox template ready to boot. |
+| **Last report** | Time since the host agent's last status report, or **No report yet**. |
+| **Agent version** | Running version of the host agent on that node. |
+| **VMs** | Active VM count, shown against the node's VM cap when configured. |
+| **Templates** | List of template versions available on the node. |
+
+For deployment setup, see [chat sandboxes on Kubernetes](/deployment/local/kubernetes#chat-sandboxes) and [on Docker Compose](/deployment/local/docker#chat-sandboxes).
