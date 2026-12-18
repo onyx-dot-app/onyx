@@ -18210,7 +18210,13 @@
       "sidebarTitle": "Automatisierungen",
       "noTasks": "Keine Automatisierungen",
       "loadFailed": "Deine Automatisierungen konnten nicht geladen werden.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "categories": {
+        "briefings": "Tägliche Briefings",
+        "engineering": "Entwicklung",
+        "customers": "Kunden und Vertrieb",
+        "research": "Recherche und Berichte"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18242,6 +18248,46 @@
         "title": "Kundenfeedback",
         "description": "Finde Themen in dem, was Kunden diese Woche gesagt haben.",
         "prompt": "Durchsuche unsere Unternehmensdokumente nach Kundenfeedback der letzten Woche, etwa Support-Tickets, Gesprächsnotizen und Umfrageantworten. Gruppiere es nach Themen, zähle, wie oft jedes vorkommt, und zitiere jeweils ein Beispiel."
+      },
+      "inboxSummary": {
+        "title": "Posteingang-Zusammenfassung",
+        "description": "Die E-Mails, die eine Antwort brauchen, und was warten kann.",
+        "prompt": "Lies die E-Mails in meinem Gmail-Posteingang seit dieser Uhrzeit am letzten Arbeitstag. Liste zuerst die E-Mails auf, die eine Antwort oder Aktion von mir brauchen: Absender, eine Zusammenfassung in einer Zeile, was ich tun muss und die Frist, falls es eine gibt. Liste danach die E-Mails, die nur zur Information sind, je eine Zeile. Überspringe Newsletter, Werbung und automatische Benachrichtigungen. Wenn keine E-Mail eine Antwort oder Aktion braucht, sag das in einem Satz und liste die anderen nicht auf."
+      },
+      "meetingPrep": {
+        "title": "Meeting-Vorbereitung",
+        "description": "Eine kurze Vorbereitung für jedes Meeting heute.",
+        "prompt": "Sieh dir meinen Google Calendar für heute an. Gib für jedes Meeting mit anderen Personen die Uhrzeit, den Titel, die Teilnehmenden und den Zweck des Meetings an. Durchsuche unsere Unternehmensdokumente nach passendem Kontext, etwa früheren Meeting-Notizen und offenen Themen, und liste bis zu drei Punkte auf, die ich vorbereiten sollte. Überspringe ganztägige Termine, Fokuszeit und abgelehnte Meetings. Wenn ich heute keine Meetings mit anderen Personen habe, antworte nur: Heute gibt es keine Meetings vorzubereiten."
+      },
+      "slackDigest": {
+        "title": "Slack-Kanal-Digest",
+        "description": "Entscheidungen, offene Fragen und Erwähnungen aus deinen Kanälen.",
+        "prompt": "Lies die Nachrichten seit dieser Uhrzeit am letzten Arbeitstag in diesen Slack-Kanälen: [#kanal-1, #kanal-2]. Liste für jeden Kanal die getroffenen Entscheidungen, die noch offenen Fragen und die Nachrichten auf, die mich erwähnen oder meine Meinung erfragen, jeweils mit einem Link zur Nachricht. Überspringe Smalltalk und Bot-Nachrichten. Lass einen Kanal weg, in dem nichts davon vorkommt. Wenn in keinem Kanal etwas davon vorkommt, antworte nur: In Slack braucht heute nichts deine Aufmerksamkeit."
+      },
+      "prReviewQueue": {
+        "title": "Pull-Request-Review-Warteschlange",
+        "description": "Die Pull Requests, die auf dein Review warten.",
+        "prompt": "Finde auf GitHub die offenen Pull Requests in [Owner/Repository], die ein Review von mir oder meinem Team anfordern. Sortiere sie danach, wie lange sie schon warten, die ältesten zuerst. Gib für jeden den Titel und Link, den Autor, die Wartezeit, die Größe in geänderten Dateien und Zeilen und ob die Checks erfolgreich sind an. Markiere die, die länger als zwei Arbeitstage warten. Lass Entwurfs-Pull-Requests weg. Wenn kein Pull Request auf mein Review wartet, antworte nur: Kein Pull Request wartet auf dein Review."
+      },
+      "weeklyShipped": {
+        "title": "Wöchentlich ausgeliefert",
+        "description": "Was diese Woche in deinem Repository gemergt wurde.",
+        "prompt": "Liste auf GitHub die Pull Requests auf, die in den letzten 7 Tagen in den Standard-Branch von [Owner/Repository] gemergt wurden. Beginne mit einer Zusammenfassung der Änderungen, die für Nutzer am wichtigsten sind, in höchstens drei Sätzen. Gruppiere die Pull Requests danach in Features, Fixes und interne Änderungen, je eine Zeile mit Link und Autor. Lass Abhängigkeits-Updates und andere automatische Pull Requests weg. Wenn nichts gemergt wurde, antworte nur: Diese Woche wurde nichts gemergt."
+      },
+      "linearTriage": {
+        "title": "Linear-Triage",
+        "description": "Neue Issues ohne Zuständigen oder Priorität.",
+        "prompt": "Finde in Linear die Issues des Teams [Teamname], die in Triage sind oder seit dieser Uhrzeit am letzten Arbeitstag erstellt wurden und keinen Zuständigen oder keine Priorität haben. Gib für jedes die Kennung und den Link, den Titel, eine Zusammenfassung in einem Satz sowie eine vorgeschlagene Priorität und einen vorgeschlagenen Zuständigen mit Begründung an. Markiere Issues, die mögliche Duplikate offener Issues sind. Ändere kein Issue. Wenn kein Issue eine Triage braucht, antworte nur: Heute brauchen keine Issues eine Triage."
+      },
+      "cycleStatus": {
+        "title": "Zyklus-Status",
+        "description": "Fortschritt und Risiken im aktuellen Linear-Zyklus.",
+        "prompt": "Sieh dir in Linear den aktuellen Zyklus des Teams [Teamname] an. Gib die Anzahl der erledigten, laufenden und nicht begonnenen Issues an und vergleiche den Fortschritt mit der verbleibenden Zeit im Zyklus. Liste die Issues auf, die blockiert sind, sich seit 3 Tagen oder länger nicht geändert haben oder keinen Zuständigen haben, jeweils mit Link und Grund. Schließe mit den Issues, die den Zyklus am wahrscheinlichsten verfehlen. Wenn kein Issue blockiert, ins Stocken geraten oder gefährdet ist, sag in einem Satz, dass der Zyklus im Plan ist."
+      },
+      "dealPipeline": {
+        "title": "Deal-Pipeline-Review",
+        "description": "Deine Deals, die sich bewegt haben, bald schließen oder stocken.",
+        "prompt": "Prüfe in HubSpot die offenen Deals, die mir gehören. Liste die Deals auf, deren Phase sich in den letzten 7 Tagen geändert hat, die Deals mit einem Abschlussdatum in den nächsten 14 Tagen und die Deals ohne Aktivität seit 14 Tagen oder länger. Gib für jeden Deal den Namen, den Betrag, die Phase, das Abschlussdatum und meinen nächsten Schritt an. Wenn kein Deal die Phase gewechselt hat, bald schließt oder stockt, antworte nur: Deine Pipeline hat diese Woche keine Änderungen oder Risiken."
       }
     },
     "scheduleEditor": {
@@ -18349,6 +18395,10 @@
         "off": "In Anpassen ausgeschaltet",
         "signIn": "Anmeldung erforderlich"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "Diese Automatisierung nutzt {name}. Verbinde es, damit die Ausführungen darauf zugreifen können.",
+      "unavailable": "Diese Automatisierung nutzt {name}, aber {name} ist für dich nicht verfügbar. Bitte einen Admin, es einzurichten."
     }
   },
   "profile": {

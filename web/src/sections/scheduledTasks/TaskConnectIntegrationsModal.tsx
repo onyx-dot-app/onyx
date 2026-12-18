@@ -116,7 +116,12 @@ interface CandidateRowProps {
   onRedirect?: (integrationId: number) => boolean | void;
 }
 
-function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
+/** An integration that Connect can turn on or sign in to. */
+export function CandidateRow({
+  integration,
+  onReady,
+  onRedirect,
+}: CandidateRowProps) {
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const returnPath = useReturnPath();
   const stateCopy = useIntegrationStateCopy();

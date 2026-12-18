@@ -57,6 +57,12 @@ it("lists the user's tasks, then the suggestions", () => {
   expect(
     screen.getByRole("region", { name: "Suggested Automations" })
   ).toHaveTextContent("Industry News");
+  expect(
+    screen.getByRole("region", { name: "Research and Reporting" })
+  ).toHaveTextContent("Industry News");
+  expect(screen.getByRole("region", { name: "Engineering" })).toHaveTextContent(
+    "Pull Request Review Queue"
+  );
 });
 
 it("filters the tasks and the suggestions by the search", async () => {
@@ -68,11 +74,26 @@ it("filters the tasks and the suggestions by the search", async () => {
   expect(
     screen.queryByRole("region", { name: "Your Automations" })
   ).not.toBeInTheDocument();
-  const suggested = screen.getByRole("region", {
-    name: "Suggested Automations",
-  });
-  expect(suggested).toHaveTextContent("Industry News");
-  expect(suggested).not.toHaveTextContent("Morning Briefing");
+  expect(
+    screen.getByRole("region", { name: "Research and Reporting" })
+  ).toHaveTextContent("Industry News");
+  expect(
+    screen.queryByRole("region", { name: "Daily Briefings" })
+  ).not.toBeInTheDocument();
+});
+
+it("finds a suggestion by the name of its integration", async () => {
+  const user = setupUser();
+  render(<ScheduledTasksPage />);
+
+  await user.type(screen.getByRole("searchbox"), "hubspot");
+
+  expect(
+    screen.getByRole("region", { name: "Customers and Sales" })
+  ).toHaveTextContent("Deal Pipeline Review");
+  expect(
+    screen.queryByRole("region", { name: "Engineering" })
+  ).not.toBeInTheDocument();
 });
 
 it("creates from scratch or with the chat from the New Automation menu", async () => {

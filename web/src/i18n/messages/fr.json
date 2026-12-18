@@ -18210,7 +18210,13 @@
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",
       "loadFailed": "Impossible de charger vos automatisations.",
-      "retry": "Réessayer"
+      "retry": "Réessayer",
+      "categories": {
+        "briefings": "Briefings quotidiens",
+        "engineering": "Ingénierie",
+        "customers": "Clients et ventes",
+        "research": "Recherche et rapports"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18242,6 +18248,46 @@
         "title": "Retours clients",
         "description": "Repérez les thèmes de ce que les clients ont dit cette semaine.",
         "prompt": "Recherche dans les documents de l’entreprise les retours clients de la semaine passée, comme les tickets de support, les notes d’appel et les réponses aux enquêtes. Regroupe-les par thème, compte la fréquence de chacun et cite un exemple pour chaque thème."
+      },
+      "inboxSummary": {
+        "title": "Résumé de la boîte de réception",
+        "description": "Les e-mails qui demandent une réponse, et ce qui peut attendre.",
+        "prompt": "Lis les e-mails de ma boîte de réception Gmail depuis cette heure-ci le dernier jour ouvré. Liste d'abord les e-mails qui demandent une réponse ou une action de ma part : l'expéditeur, un résumé en une ligne, ce que je dois faire et l'échéance s'il y en a une. Liste ensuite les e-mails qui sont seulement pour information, une ligne chacun. Ignore les newsletters, les promotions et les notifications automatiques. Si aucun e-mail ne demande de réponse ni d'action, dis-le en une phrase et ne liste pas les autres."
+      },
+      "meetingPrep": {
+        "title": "Préparation des réunions",
+        "description": "Une courte note pour chaque réunion du jour.",
+        "prompt": "Regarde mon Google Calendar pour aujourd'hui. Pour chaque réunion avec d'autres personnes, donne l'heure, le titre, les participants et l'objet de la réunion. Cherche dans les documents de l'entreprise le contexte utile, comme les notes de réunions précédentes et les sujets en cours, et liste jusqu'à trois points que je dois préparer. Ignore les événements sur la journée entière, les plages de concentration et les réunions que j'ai refusées. Si je n'ai aucune réunion avec d'autres personnes aujourd'hui, réponds seulement : Aucune réunion à préparer aujourd'hui."
+      },
+      "slackDigest": {
+        "title": "Résumé des canaux Slack",
+        "description": "Décisions, questions ouvertes et mentions de vos canaux.",
+        "prompt": "Lis les messages depuis cette heure-ci le dernier jour ouvré dans ces canaux Slack : [#canal-1, #canal-2]. Pour chaque canal, liste les décisions prises, les questions encore ouvertes et les messages qui me mentionnent ou demandent mon avis, avec un lien vers chaque message. Ignore les discussions informelles et les messages de bots. Omets un canal qui n'a rien de tout cela. Si aucun canal n'a rien, réponds seulement : Rien dans Slack ne demande votre attention aujourd'hui."
+      },
+      "prReviewQueue": {
+        "title": "File de revue des pull requests",
+        "description": "Les pull requests qui attendent votre revue.",
+        "prompt": "Sur GitHub, trouve les pull requests ouvertes dans [propriétaire/dépôt] qui demandent une revue de ma part ou de mon équipe. Trie-les selon leur temps d'attente, les plus anciennes d'abord. Pour chacune, donne le titre et le lien, l'auteur, le temps d'attente, sa taille en fichiers et lignes modifiés, et si ses vérifications réussissent. Signale celles qui attendent depuis plus de deux jours ouvrés. Omets les pull requests en brouillon. Si aucune pull request n'attend ma revue, réponds seulement : Aucune pull request n'attend votre revue."
+      },
+      "weeklyShipped": {
+        "title": "Livré cette semaine",
+        "description": "Ce qui a été fusionné dans votre dépôt cette semaine.",
+        "prompt": "Sur GitHub, liste les pull requests fusionnées dans la branche par défaut de [propriétaire/dépôt] au cours des 7 derniers jours. Commence par un résumé des changements les plus importants pour les utilisateurs, en trois phrases au plus. Regroupe ensuite les pull requests en fonctionnalités, corrections et changements internes, une ligne chacune avec son lien et son auteur. Omets les mises à jour de dépendances et les autres pull requests automatiques. Si rien n'a été fusionné, réponds seulement : Rien n'a été fusionné cette semaine."
+      },
+      "linearTriage": {
+        "title": "Triage Linear",
+        "description": "Les nouveaux tickets sans responsable ni priorité.",
+        "prompt": "Dans Linear, trouve les tickets de l'équipe [nom de l'équipe] qui sont en Triage, ou qui ont été créés depuis cette heure-ci le dernier jour ouvré et n'ont pas de responsable ou pas de priorité. Pour chacun, donne l'identifiant et le lien, le titre, un résumé en une phrase, ainsi qu'une priorité et un responsable que tu suggères, avec la raison. Signale les tickets qui sont peut-être des doublons de tickets ouverts. Ne modifie aucun ticket. Si aucun ticket n'a besoin de triage, réponds seulement : Aucun ticket n'a besoin de triage aujourd'hui."
+      },
+      "cycleStatus": {
+        "title": "État du cycle",
+        "description": "Progrès et risques du cycle Linear en cours.",
+        "prompt": "Dans Linear, examine le cycle en cours de l'équipe [nom de l'équipe]. Donne le nombre de tickets terminés, en cours et non commencés, et compare l'avancement au temps restant dans le cycle. Liste les tickets bloqués, ceux qui n'ont pas changé depuis 3 jours ou plus, ou qui n'ont pas de responsable, avec le lien et la raison pour chacun. Termine par les tickets qui risquent le plus de ne pas tenir le cycle. Si aucun ticket n'est bloqué, à l'arrêt ou à risque, dis en une phrase que le cycle est dans les temps."
+      },
+      "dealPipeline": {
+        "title": "Revue du pipeline commercial",
+        "description": "Vos affaires qui ont avancé, se concluent bientôt ou stagnent.",
+        "prompt": "Dans HubSpot, examine les affaires ouvertes dont je suis propriétaire. Liste les affaires qui ont changé d'étape au cours des 7 derniers jours, celles dont la date de clôture est dans les 14 prochains jours et celles sans activité depuis 14 jours ou plus. Pour chaque affaire, donne le nom, le montant, l'étape, la date de clôture et la prochaine action à faire. Si aucune affaire n'a changé d'étape, ne se conclut bientôt ou ne stagne, réponds seulement : Votre pipeline n'a ni changements ni risques cette semaine."
       }
     },
     "scheduleEditor": {
@@ -18349,6 +18395,10 @@
         "off": "Désactivée dans Personnaliser",
         "signIn": "Connexion requise"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "Cette automatisation utilise {name}. Connectez-le pour que les exécutions puissent y accéder.",
+      "unavailable": "Cette automatisation utilise {name}, mais {name} n'est pas disponible pour vous. Demandez à un administrateur de le configurer."
     }
   },
   "profile": {
