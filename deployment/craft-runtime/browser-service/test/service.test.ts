@@ -842,40 +842,72 @@ describe("browser service", () => {
     await ok(own.socketPath, chat, "evaluate", {
       expression: "window.keys = 0; addEventListener('keydown', () => window.keys++); 1",
     });
-    hooks.set("page:Fetch.enable", () => new Promise((resolve) => setTimeout(resolve, 800)));
+    hooks.set("browser:Fetch.enable", () => new Promise((resolve) => setTimeout(resolve, 800)));
     const reply = await call(own.socketPath, chat, "act", { action: "press", key: "a", origins: approved, timeoutMs: 300 });
     assert.equal(errorCode(reply), "timeout");
     await new Promise((resolve) => setTimeout(resolve, 1000));
     assert.equal((await ok(own.socketPath, chat, "evaluate", { expression: "window.keys" })).value, 0);
   });
 
-  test("a write to a guarded popup that cannot start its own check keeps the popup's check", async () => {
-    const { own, hooks } = await startHookedService();
+  test("a blank popup of a guarded write keeps the write's sites after the write, until its first document", async () => {
     const chat = newChat();
     const approved = [site.url];
     const crossHost = new URL(site.crossUrl).host;
     const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
-    const opened = await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
     const openerId = (opened.tab as TabJson).id;
-    const popup = await openBlankPopup(own.socketPath, chat, {
-      expression: "(window.w = window.open('')) && 1",
-      origins: approved,
-    });
-    hooks.set("page:Fetch.enable", () => Promise.reject(new Error("injected failure")));
-    const failed = await call(own.socketPath, chat, "evaluate", {
-      tab: popup.id,
-      expression: "1",
-      origins: [site.url, site.crossUrl],
-    });
-    assert.notEqual(errorCode(failed), "ok");
+    await openBlankPopup(service.socketPath, chat, { expression: "(window.w = window.open('')) && 1", origins: approved });
     const before = crossRequests();
-    // A call with no origins, as before a takeover, from the popup's opener.
-    await ok(own.socketPath, chat, "evaluate", {
+    // A call with no origins, as before a sign-in, from the popup's opener.
+    await ok(service.socketPath, chat, "evaluate", {
       tab: openerId,
       expression: `(window.w.location.href = ${JSON.stringify(`${site.crossUrl}/second`)}) && 1`,
     });
     await new Promise((resolve) => setTimeout(resolve, 1000));
     assert.equal(crossRequests(), before);
+  });
+
+  test("a later guarded write cannot move a loaded popup of an earlier write to another site", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    await ok(service.socketPath, chat, "evaluate", { expression: "(window.w = window.open('/second')) && 1", origins: approved });
+    await waitUntil(async () => {
+      const { value } = await ok(service.socketPath, chat, "evaluate", {
+        expression: "window.w.location.pathname === '/second' && window.w.document.readyState === 'complete'",
+        origins: approved,
+      });
+      return value === true;
+    });
+    const before = crossRequests();
+    const reply = await call(service.socketPath, chat, "evaluate", {
+      origins: approved,
+      expression: `(async () => {
+        window.w.location.href = ${JSON.stringify(`${site.crossUrl}/second`)};
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return 1;
+      })()`,
+    });
+    assert.equal(errorCode(reply), "site_not_allowed");
+    assert.equal(crossRequests(), before);
+  });
+
+  test("a guarded write of one chat does not check the pages of another chat", async () => {
+    const approved = [site.url];
+    const guarded = newChat();
+    const other = newChat();
+    await ok(service.socketPath, guarded, "open", { url: `${site.url}/second`, origins: approved });
+    await ok(service.socketPath, other, "open", { url: `${site.url}/second` });
+    const write = ok(service.socketPath, guarded, "evaluate", {
+      origins: approved,
+      expression: "new Promise((resolve) => setTimeout(() => resolve(1), 3000))",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const moved = await ok(service.socketPath, other, "navigate", { url: `${site.crossUrl}/second` });
+    assert.equal((moved.tab as TabJson).url, `${site.crossUrl}/second`);
+    await write;
   });
 
   /** A blank popup whose tab session gets no page context events, so its site check reads the page. */

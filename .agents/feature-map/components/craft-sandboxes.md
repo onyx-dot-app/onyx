@@ -104,21 +104,24 @@ This component owns:
   allowlist: `navigate` and `open` in the current tab check the URL or
   history destination before the tab moves; `open` with a new tab checks
   it after the tab exists and before its request, since a takeover can come
-  while the tab opens. While an agent write with `origins` runs, the tab's
-  main frame requests no document from another site (CDP `Fetch`, since
-  Playwright routes do not see redirects), so a redirect stops before its
-  request, the call is refused and the tab shows Chrome's error page. A
-  takeover during the write does not lift the check: viewer input waits
-  behind the write, so the check ends when the write ends. A
-  popup that the write opens gets the same check (browser-wide `Fetch` on
-  the browser session) while the write runs and after it until the popup
-  commits a document with a URL other than about:blank, so a popup to an
-  unapproved site sends no request and saves no download. After the write
-  ends, a takeover of the popup or the next agent write to it drops that
-  check. A takeover or an agent write while the write runs ends it when
-  the write ends, and the viewer's input in the popup waits until then. The
-  next agent write replaces it only after its own check is on, so a failed
-  setup keeps it.
+  while the tab opens. One rule covers redirects, popups and scripts that
+  move other windows (`withSiteGuard` and `checkDocumentRequest`): while
+  a chat has agent writes with `origins` (guarded
+  writes) running, no page of that chat (tab or popup) requests a
+  main-frame document of a site that none of those writes allows. The
+  check is a browser-wide CDP `Fetch` on the browser session, since
+  Playwright routes do not see redirects. A blocked request fails the
+  chat's running guarded writes with `site_not_allowed`, and the page shows
+  Chrome's error page. Iframes and subresources are not checked, and pages
+  of other chats are not checked. A tab that a viewer controls goes to any
+  site, but a takeover frees the tab only after the guarded writes of its
+  chat that ran at that time end, and the viewer's input waits behind
+  them. With no guarded write, nothing is blocked: the next agent call
+  checks the site of its own page. One case needs more: a popup's first
+  request can leave after the write that opened it ends, so a page that a
+  guarded write opens keeps that write's sites until it commits a document
+  with a URL other than about:blank (`openingPopups`), or until an agent
+  write uses it.
   The site of a main frame is its URL's origin; a URL with no origin
   (about:blank, data:) uses the origin that Chrome gives the main frame's
   page context (`Runtime.executionContextCreated`), so a blank popup counts

@@ -157,6 +157,8 @@ type Tab = {
   titleWatch: { readonly contextId: number; readonly title: string } | null;
   agentUsed: boolean;
   closing: boolean;
+  /** Set when a viewer's control starts to count: a guarded write no longer checks this tab's documents. */
+  viewerFree: boolean;
   captureLock: Promise<void>;
   capturing: number;
   readonly frames: Set<string>;
@@ -350,12 +352,6 @@ type SiteGuard = {
   readonly ended: PromiseWithResolvers<void>;
 };
 
-/**
- * A popup that a guarded write opened. `endsWithWrite` is set when the popup's first document commits
- * or a viewer takes control of it: the check then ends when the write ends.
- */
-type PopupGuard = { readonly guard: SiteGuard; endsWithWrite: boolean };
-
 export class BrowserService {
   private readonly context: BrowserContext;
   private readonly sessionsRoot: string;
@@ -368,8 +364,13 @@ export class BrowserService {
   private readonly activeDownloads = new Map<string, ActiveDownload>();
   private browserSession: CDPSession | null = null;
   private readonly siteGuards = new Set<SiteGuard>();
-  // Popups that a guarded write opened, by target ID: the browser-wide Fetch guard checks their documents.
-  private readonly popupGuards = new Map<string, PopupGuard>();
+  // Target IDs of all pages, also popups that are not tabs yet. A page's main frame ID is its target ID.
+  private readonly pageTargets = new Set<string>();
+  /**
+   * Pages that a guarded write opened, with that write's sites, until their first document commits.
+   * The request of a popup can leave after the write that opened it ends.
+   */
+  private readonly openingPopups = new Map<string, ReadonlyArray<string>>();
   private browserFetchOn = false;
   private browserFetchSync: Promise<void> = Promise.resolve();
   private readonly downloadDir: string;
@@ -421,17 +422,17 @@ export class BrowserService {
     await this.markSignedIn();
     const run = viewer.selecting.then(() => {
       if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
+      tab.viewerFree = false;
       const taking = tab.control.take(viewer.id);
       this.broadcastControl(tab);
-      // The user navigates freely, also in a popup that a guarded write opened. While that write runs,
-      // its check stays and the user's input waits, as it does behind an agent action in the tab.
-      const popup = this.popupGuards.get(tab.targetId);
-      if (popup === undefined || !this.siteGuards.has(popup.guard)) {
-        this.unguardPopup(tab.targetId);
-        return { taking };
-      }
-      popup.endsWithWrite = true;
-      return { taking: Promise.all([taking, tab.control.human(viewer.id, () => popup.guard.ended.promise)]) };
+      // A guarded write that runs now can still move this tab (also a popup, from its opener), so the
+      // tab keeps the site check until those writes end, and the user's input waits behind them.
+      const running = [...this.siteGuards].filter((guard) => guard.tab.chat === tab.chat).map((guard) => guard.ended.promise);
+      const free = tab.control.human(viewer.id, async () => {
+        await Promise.all(running);
+        tab.viewerFree = true;
+      });
+      return { taking: Promise.all([taking, free]) };
     });
     viewer.selecting = run.then(noop, noop);
     const taken = await run;
@@ -451,27 +452,34 @@ export class BrowserService {
     const session = await browser.newBrowserCDPSession();
     this.browserSession = session;
     session.on("Target.targetCreated", ({ targetInfo }) => {
-      const { openerId, openerFrameId, parentId, parentFrameId } = targetInfo;
-      if (targetInfo.type === "page") this.guardPopup(targetInfo.targetId, [openerId, openerFrameId]);
+      const { targetId, openerId, openerFrameId, parentId, parentFrameId } = targetInfo;
       for (const owner of [openerFrameId, openerId, parentFrameId, parentId]) {
         const chat = owner === undefined ? undefined : this.frameChats.get(owner);
         if (!chat) continue;
-        this.frameChats.set(targetInfo.targetId, chat);
-        return;
+        this.frameChats.set(targetId, chat);
+        break;
+      }
+      if (targetInfo.type !== "page") return;
+      this.pageTargets.add(targetId);
+      const chat = this.frameChats.get(targetId);
+      const origins = [
+        ...[...this.siteGuards].filter((guard) => guard.tab.chat === chat).flatMap((guard) => guard.origins),
+        ...[openerId, openerFrameId].flatMap((opener) => (opener === undefined ? [] : (this.openingPopups.get(opener) ?? []))),
+      ];
+      if (chat !== undefined && origins.length > 0) {
+        this.openingPopups.set(targetId, origins);
+        void this.syncBrowserFetch();
       }
     });
     session.on("Target.targetInfoChanged", ({ targetInfo }) => {
-      if (targetInfo.url === "" || targetInfo.url === "about:blank") return;
-      const popup = this.popupGuards.get(targetInfo.targetId);
-      if (!popup) return;
-      popup.endsWithWrite = true;
-      if (!this.siteGuards.has(popup.guard)) this.unguardPopup(targetInfo.targetId);
+      if (targetInfo.url !== "" && targetInfo.url !== "about:blank") this.endOpening(targetInfo.targetId);
     });
     session.on("Target.targetDestroyed", ({ targetId }) => {
       this.frameChats.delete(targetId);
-      this.unguardPopup(targetId);
+      this.pageTargets.delete(targetId);
+      this.endOpening(targetId);
     });
-    session.on("Fetch.requestPaused", (event) => this.checkPopupRequest(event));
+    session.on("Fetch.requestPaused", (event) => this.checkDocumentRequest(event));
     session.on("Browser.downloadWillBegin", (event) => this.beginDownload(event));
     session.on("Browser.downloadProgress", (event) => void this.trackDownload(event));
     await session.send("Target.setDiscoverTargets", { discover: true });
@@ -795,6 +803,7 @@ export class BrowserService {
       titleWatch: null,
       agentUsed,
       closing: false,
+      viewerFree: false,
       captureLock: Promise.resolve(),
       capturing: 0,
       frames: new Set(),
@@ -1192,44 +1201,30 @@ export class BrowserService {
   }
 
   /**
-   * With `origins`, the main frame requests no document from another site while `run` runs, so a
-   * redirect stops before it reaches that site. A popup that the write opens gets the same check while
-   * the write runs, and after it until the popup's first document commits. The check stays until the
-   * write ends, also when a viewer takes control meanwhile: viewer input waits behind the write. Only
-   * agent calls pass origins: the live view moves freely between them. Playwright routes do not see
-   * redirects, so this uses the Fetch domain.
-   *
-   * This call's sites replace those of the write that opened the tab, but only once its own check is
-   * on, so a failed setup keeps the earlier check, and only after that write ends: while it runs, its
-   * script can still move the tab, so its check stays until it ends.
+   * With `origins`, the write is a guarded write while `run` runs. While a chat has guarded writes, no
+   * page of that chat requests a main-frame document of a site that none of them allows: not the
+   * write's own tab, not a popup, not a tab that an earlier write opened. So a redirect, or a script
+   * that moves another window, stops before the request leaves. A tab that a viewer controls goes to
+   * any site, but a takeover frees the tab only after the guarded writes that ran at that time end.
+   * With no guarded write, nothing is blocked: the next agent call checks the site of its own page.
+   * The one other check is for a page that a guarded write opened (see `openingPopups`). Playwright
+   * routes do not see redirects, so this uses the Fetch domain.
    */
   private async withSiteGuard<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     const { origins } = gate;
     if (origins === undefined) {
-      this.releasePopup(tab.targetId);
+      this.endOpening(tab.targetId);
       return run();
     }
-    const { frameTree } = await tab.cdp.send("Page.getFrameTree");
     const guard: SiteGuard = { tab, origins, blocked: null, ended: Promise.withResolvers() };
-    const onPaused = (event: { requestId: string; frameId: string; request: { url: string } }) => {
-      const origin = event.frameId === frameTree.frame.id ? originOf(event.request.url) : null;
-      if (origin === null || origins.includes(origin)) {
-        void tab.cdp.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
-        return;
-      }
-      guard.blocked ??= origin;
-      void tab.cdp.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(noop);
-    };
-    tab.cdp.on("Fetch.requestPaused", onPaused);
     this.siteGuards.add(guard);
     let result: A;
     try {
       await this.syncBrowserFetch();
-      // Without it, a popup that the write opens is not checked.
       if (!this.browserFetchOn)
         throw new OperationError("failed", "The browser could not start its site check. Call again.");
-      await tab.cdp.send("Fetch.enable", documentRequests());
-      this.releasePopup(tab.targetId);
+      // This write's own sites apply to the page from now on.
+      this.endOpening(tab.targetId);
       // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
       assertTimeLeft(deadlineMs);
       result = await run();
@@ -1238,10 +1233,6 @@ export class BrowserService {
       throw cause;
     } finally {
       this.siteGuards.delete(guard);
-      for (const [targetId, popup] of this.popupGuards)
-        if (popup.guard === guard && popup.endsWithWrite) this.popupGuards.delete(targetId);
-      tab.cdp.off("Fetch.requestPaused", onPaused);
-      await tab.cdp.send("Fetch.disable").catch(noop);
       void this.syncBrowserFetch();
       guard.ended.resolve();
     }
@@ -1249,35 +1240,14 @@ export class BrowserService {
     return result;
   }
 
-  /** A new page whose opener is a guarded tab, or a popup that one opened, gets that guard. */
-  private guardPopup(targetId: string, openers: ReadonlyArray<string | undefined>) {
-    for (const opener of openers) {
-      if (opener === undefined) continue;
-      const guard =
-        this.popupGuards.get(opener)?.guard ??
-        [...this.siteGuards].find(({ tab }) => tab.targetId === opener || tab.frames.has(opener));
-      if (!guard) continue;
-      this.popupGuards.set(targetId, { guard, endsWithWrite: false });
-      void this.syncBrowserFetch();
-      return;
-    }
+  private endOpening(targetId: string) {
+    if (this.openingPopups.delete(targetId)) void this.syncBrowserFetch();
   }
 
-  /** An agent write to a popup ends the popup's guard: now, or when the write that opened it ends. */
-  private releasePopup(targetId: string) {
-    const popup = this.popupGuards.get(targetId);
-    if (popup !== undefined && this.siteGuards.has(popup.guard)) popup.endsWithWrite = true;
-    else this.unguardPopup(targetId);
-  }
-
-  private unguardPopup(targetId: string) {
-    if (this.popupGuards.delete(targetId)) void this.syncBrowserFetch();
-  }
-
-  /** The browser-wide Fetch guard is on while a guarded write runs or a guarded popup has not loaded. */
+  /** The browser-wide Fetch check is on while a guarded write runs or a page that one opened has not loaded. */
   private syncBrowserFetch(): Promise<void> {
     this.browserFetchSync = this.browserFetchSync.then(async () => {
-      const want = this.siteGuards.size > 0 || this.popupGuards.size > 0;
+      const want = this.siteGuards.size > 0 || this.openingPopups.size > 0;
       if (want === this.browserFetchOn || !this.browserSession) return;
       // The flag changes only after Chrome agrees, so the next sync tries again after a failure.
       await (want
@@ -1293,17 +1263,28 @@ export class BrowserService {
     return this.browserFetchSync;
   }
 
-  private checkPopupRequest(event: { requestId: string; frameId: string; request: { url: string } }) {
+  private checkDocumentRequest(event: { requestId: string; frameId: string; request: { url: string } }) {
     const session = this.browserSession;
     if (!session) return;
-    const guard = this.popupGuards.get(event.frameId)?.guard;
     const origin = originOf(event.request.url);
-    if (!guard || origin === null || guard.origins.includes(origin)) {
+    const chat = this.frameChats.get(event.frameId);
+    // A page of no known chat is checked against every guarded write.
+    const guards = [...this.siteGuards].filter((guard) => chat === undefined || guard.tab.chat === chat);
+    const opening = this.openingPopups.get(event.frameId);
+    const tab = chat === undefined ? undefined : [...chat.tabs.values()].find((each) => each.targetId === event.frameId);
+    const free =
+      origin === null ||
+      !this.pageTargets.has(event.frameId) ||
+      (guards.length === 0 && opening === undefined) ||
+      (tab !== undefined && tab.control.controller !== null && tab.viewerFree) ||
+      guards.some((guard) => guard.origins.includes(origin)) ||
+      opening?.includes(origin) === true;
+    if (free) {
       void session.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
       return;
     }
-    if (this.siteGuards.has(guard)) guard.blocked ??= origin;
-    this.log("popup_request_blocked", { chat: guard.tab.chat.id, tab: guard.tab.id });
+    if (chat !== undefined) for (const guard of guards) guard.blocked ??= origin;
+    this.log("document_request_blocked", { chat: chat?.id, tab: tab?.id });
     void session.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(noop);
   }
 
@@ -1979,6 +1960,8 @@ export class BrowserService {
         // A viewer that left meanwhile was already released; it must not take the new tab.
         if (viewer.closed) return;
         await tab.control.take(viewer.id);
+        // No write ran in a new tab, and no page script holds it.
+        tab.viewerFree = true;
         await this.selectTab(viewer, tab);
         this.broadcastControl(tab);
         if (url !== undefined && url !== "about:blank")
