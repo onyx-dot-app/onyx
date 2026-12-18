@@ -290,8 +290,8 @@ export default function MultiModelSelector({
               {canAdd && (
                 <Divider
                   orientation="vertical"
-                  paddingParallel={0}
-                  paddingPerpendicular={1}
+                  paddingParallel={2}
+                  paddingPerpendicular={0}
                 />
               )}
               <div className="flex items-center gap-1 shrink-0">
@@ -319,8 +319,8 @@ export default function MultiModelSelector({
                       {index > 0 && (
                         <Divider
                           orientation="vertical"
-                          paddingParallel={0}
-                          paddingPerpendicular={1}
+                          paddingParallel={2}
+                          paddingPerpendicular={0}
                         />
                       )}
                       <Button
