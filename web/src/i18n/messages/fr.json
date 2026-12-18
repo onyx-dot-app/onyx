@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "Guides visuels",
+      "configure": "Configurer les guides visuels",
+      "radius": "Rayon",
+      "spacing": "Espacement",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "Repère de carte",
       "flow": "Repère de bulle de chat",
       "content": "Repère de contenu",

@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "Visuelle Hilfslinien",
+      "configure": "Visuelle Hilfslinien konfigurieren",
+      "radius": "Radius",
+      "spacing": "Abstände",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "Kartenlinie",
       "flow": "Chatblasenlinie",
       "content": "Inhaltslinie",

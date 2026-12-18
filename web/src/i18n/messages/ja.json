@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "視覚ガイド",
+      "configure": "視覚ガイドを設定",
+      "radius": "角の半径",
+      "spacing": "間隔",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "カードのガイド",
       "flow": "チャット吹き出しのガイド",
       "content": "コンテンツのガイド",

@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "视觉参考线",
+      "configure": "配置视觉参考线",
+      "radius": "圆角半径",
+      "spacing": "间距",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "卡片参考线",
       "flow": "聊天气泡参考线",
       "content": "内容参考线",

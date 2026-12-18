@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "الأدلة المرئية",
+      "configure": "إعداد الأدلة المرئية",
+      "radius": "نصف القطر",
+      "spacing": "التباعد",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "دليل محاذاة البطاقة",
       "flow": "دليل محاذاة فقاعة المحادثة",
       "content": "دليل محاذاة المحتوى",

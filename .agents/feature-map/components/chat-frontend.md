@@ -1684,8 +1684,11 @@ steps when the owner opens a gallery chat. The chat-only endpoint at
 recognizes these sessions by their UUID and blocks live provider selection.
 The composer accepts text only and blocks uploads before any file transfer.
 The panel can also replay the last saved answer without running the agent.
-Its chat tools slot also holds alignment guide toggles. Each layer is off by
-default and persists in browser storage. Alt+Shift+G turns all layers on or off.
+Its chat tools slot holds a Visual guides switch and a secondary panel with
+individual layer switches. Guides start off. The main switch first enables
+the rails, baseline and cap-height lines, text padding, and icon boxes.
+Radius and spacing are optional. Layer selections persist in browser storage.
+Alt+Shift+G turns all layers on or off.
 Demo connector sync parses built-in documents in memory. No demo action
 queues a worker or schedules a task. The browser renders marketplace,
 file and catalog examples. Marketplace edits last for the browser session.

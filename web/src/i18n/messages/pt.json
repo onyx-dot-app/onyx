@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "Guias visuais",
+      "configure": "Configurar guias visuais",
+      "radius": "Raio",
+      "spacing": "Espaçamento",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "Guia do cartão",
       "flow": "Guia do balão de chat",
       "content": "Guia de conteúdo",

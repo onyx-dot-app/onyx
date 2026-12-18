@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "Guías visuales",
+      "configure": "Configurar guías visuales",
+      "radius": "Radio",
+      "spacing": "Espaciado",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "Guía de tarjeta",
       "flow": "Guía de burbuja de chat",
       "content": "Guía de contenido",

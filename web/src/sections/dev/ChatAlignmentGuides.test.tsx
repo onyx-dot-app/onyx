@@ -10,20 +10,36 @@ it("toggles and persists individual layers without enabling the other layers", a
   const slot = document.createElement("div");
   document.body.append(slot);
   const guide = render(<ChatAlignmentGuides slot={slot} />);
-  const card = () => screen.getByRole("button", { name: "Card rail" });
-  const content = () => screen.getByRole("button", { name: "Content rail" });
+  const configure = () =>
+    screen.getByRole("button", { name: "Configure visual guides" });
+  const master = () => screen.getByRole("switch", { name: "Visual guides" });
+  const card = () => screen.getByRole("switch", { name: "Card rail" });
+  const content = () => screen.getByRole("switch", { name: "Content rail" });
 
-  expect(card()).toHaveAttribute("aria-pressed", "false");
+  expect(master()).not.toBeChecked();
+  expect(
+    screen.queryByRole("switch", { name: "Card rail" })
+  ).not.toBeInTheDocument();
   expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
-  await user.click(card());
-  expect(card()).toHaveAttribute("aria-pressed", "true");
-  expect(content()).toHaveAttribute("aria-pressed", "false");
+  await user.click(configure());
+  expect(card()).toBeChecked();
+  expect(content()).toBeChecked();
+  expect(screen.getByRole("switch", { name: "Radius" })).not.toBeChecked();
+  expect(screen.getByRole("switch", { name: "Spacing" })).not.toBeChecked();
+  await user.click(content());
+  await user.click(master());
   expect(screen.getByTestId("chat-alignment-guides")).toBeInTheDocument();
-  expect(localStorage.getItem(storageKey)).toBe('["edge"]');
+  await user.click(configure());
+  expect(card()).toBeChecked();
+  expect(content()).not.toBeChecked();
+  await user.click(master());
+  expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
   guide.unmount();
   render(<ChatAlignmentGuides slot={slot} />);
-  expect(card()).toHaveAttribute("aria-pressed", "true");
-  expect(content()).toHaveAttribute("aria-pressed", "false");
+  expect(master()).not.toBeChecked();
+  await user.click(configure());
+  expect(card()).toBeChecked();
+  expect(content()).not.toBeChecked();
   slot.remove();
 });
 
@@ -32,10 +48,15 @@ it("turns all layers on and off from the panel or keyboard", async () => {
   const slot = document.createElement("div");
   document.body.append(slot);
   render(<ChatAlignmentGuides slot={slot} />);
+  await user.click(
+    screen.getByRole("button", { name: "Configure visual guides" })
+  );
   await user.click(screen.getByRole("button", { name: "Turn all on" }));
-  expect(screen.getAllByRole("button", { pressed: true })).toHaveLength(9);
+  expect(screen.getAllByRole("switch", { checked: true })).toHaveLength(12);
   await user.keyboard("{Alt>}{Shift>}[KeyG]{/Shift}{/Alt}");
-  expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(9);
+  expect(
+    screen.getByRole("switch", { name: "Visual guides" })
+  ).not.toBeChecked();
   expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
   slot.remove();
 });

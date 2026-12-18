@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "Visual guides",
+      "configure": "Configure visual guides",
+      "radius": "Radius",
+      "spacing": "Spacing",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "Card rail",
       "flow": "Chat bubble rail",
       "content": "Content rail",

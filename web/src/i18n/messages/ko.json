@@ -1,6 +1,12 @@
 {
   "devMode": {
     "guides": {
+      "title": "시각 가이드",
+      "configure": "시각 가이드 설정",
+      "radius": "모서리 반경",
+      "spacing": "간격",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
       "edge": "카드 안내선",
       "flow": "채팅 말풍선 안내선",
       "content": "콘텐츠 안내선",

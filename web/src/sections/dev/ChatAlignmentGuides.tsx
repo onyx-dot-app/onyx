@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
-import { Button, Text } from "@opal/components";
-import { SvgColumn } from "@opal/icons";
-import { Section } from "@opal/layouts";
+import { Button, InputSwitch, Popover, Text } from "@opal/components";
+import { SvgChevronRight, SvgColumn } from "@opal/icons";
+import { ContentAction, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
 
 const STORAGE_KEY = "onyx.chatAlignmentGuides";
@@ -18,7 +18,13 @@ const railKinds = [
   "action",
   "header",
 ] as const;
-const layers = [...railKinds, "textLines", "textPadding", "iconBoxes"] as const;
+const defaultLayers = [
+  ...railKinds,
+  "textLines",
+  "textPadding",
+  "iconBoxes",
+] as const;
+const layers = [...defaultLayers, "radius", "spacing"] as const;
 type RailKind = (typeof railKinds)[number];
 type Layer = (typeof layers)[number];
 
@@ -122,6 +128,7 @@ function clipOf(element: Element, cache: Map<Element, Clip>): Clip {
 /** Whether a box of an element shows: inside its clip and not under
  * something painted on top, such as the composer or the header. */
 function isShown(element: Element, rect: DOMRect, clip: Clip): boolean {
+  if (rect.width < 1 || rect.height < 1) return false;
   if (
     !element.checkVisibility({
       opacityProperty: true,
@@ -259,6 +266,97 @@ function boxOf(rect: DOMRect): Box {
   };
 }
 
+const SURFACES =
+  '.opal-card, .opal-line[data-opal-line-flavour="card"], .opal-code-panel, [data-testid="human-message-bubble"], #onyx-chat-input';
+const corners = [
+  ["borderTopLeftRadius", false, false],
+  ["borderTopRightRadius", true, false],
+  ["borderBottomRightRadius", true, true],
+  ["borderBottomLeftRadius", false, true],
+] as const;
+
+interface RadiusGuide {
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  radius: number;
+  error: boolean;
+}
+
+function measureRadii(): RadiusGuide[] {
+  const guides: RadiusGuide[] = [];
+  const clips = new Map<Element, Clip>();
+  const surfaces = new Map<Element, RadiusGuide[]>();
+  for (const element of document.querySelectorAll(SURFACES)) {
+    if (element.closest(`[${GUIDES_ATTR}]`)) continue;
+    if (guides.length >= 300) break;
+    const rect = element.getBoundingClientRect();
+    if (!isShown(element, rect, clipOf(element, clips))) continue;
+    const style = getComputedStyle(element);
+    const outer = element.parentElement?.closest(SURFACES);
+    const parent = outer ? surfaces.get(outer) : undefined;
+    const measured: RadiusGuide[] = [];
+    for (const [property, right, bottom] of corners) {
+      const value = style[property];
+      const radius = parseFloat(value);
+      if (!(radius > 0) || !/^\d+(?:\.\d+)?px$/.test(value)) continue;
+      const x = right ? rect.right : rect.left;
+      const y = bottom ? rect.bottom : rect.top;
+      const dx = right ? -1 : 1;
+      const dy = bottom ? -1 : 1;
+      const match = parent?.find(
+        (corner) => corner.dx === dx && corner.dy === dy
+      );
+      const insetX = match ? dx * (x - match.x) : 0;
+      const insetY = match ? dy * (y - match.y) : 0;
+      const error =
+        !!match &&
+        insetX >= 0 &&
+        insetY >= 0 &&
+        insetX < match.radius &&
+        insetY < match.radius &&
+        (Math.abs(insetX + radius - match.radius) > 0.5 ||
+          Math.abs(insetY + radius - match.radius) > 0.5);
+      measured.push({ x, y, dx, dy, radius, error });
+    }
+    surfaces.set(element, measured);
+    guides.push(...measured);
+  }
+  return guides;
+}
+
+interface SpacingGuide {
+  x: number;
+  top: number;
+  height: number;
+}
+
+function measureSpacing(): SpacingGuide[] {
+  const gaps: SpacingGuide[] = [];
+  const clips = new Map<Element, Clip>();
+  for (const group of document.querySelectorAll(
+    "[data-chat-turn], .response-text"
+  )) {
+    if (group.closest(`[${GUIDES_ATTR}]`)) continue;
+    let previous: DOMRect | undefined;
+    for (const element of group.children) {
+      if (gaps.length >= 100) return gaps;
+      const rect = element.getBoundingClientRect();
+      if (!isShown(element, rect, clipOf(element, clips))) continue;
+      if (previous && rect.top - previous.bottom >= 1) {
+        gaps.push({
+          x: Math.max(previous.left, rect.left),
+          top: previous.bottom,
+          height: rect.top - previous.bottom,
+        });
+      }
+      previous = rect;
+    }
+  }
+  return gaps;
+}
+
 /** Base boxes are at most this size; bigger wrappers are buttons or rows. */
 const MAX_BASE_PX = 24.5;
 
@@ -314,12 +412,11 @@ function measureIconBoxes(): IconBox[] {
   return boxes;
 }
 
-/** One line of text: its baseline and its x-height and cap-height lines. */
+/** The baseline and cap height of one line of text. */
 interface TextLine {
   left: number;
   width: number;
   baseline: number;
-  xHeight: number;
   capHeight: number;
 }
 
@@ -329,10 +426,10 @@ const MAX_TEXT_LINES = 1500;
 let metricsCanvas: CanvasRenderingContext2D | null = null;
 const fontMetrics = new Map<
   string,
-  { ascent: number; descent: number; xHeight: number; capHeight: number }
+  { ascent: number; descent: number; capHeight: number }
 >();
 
-/** The ascent, descent, x-height and cap height of a font, from canvas metrics. */
+/** The ascent, descent and cap height of a font, from canvas metrics. */
 function metricsOf(style: CSSStyleDeclaration) {
   const font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   const known = fontMetrics.get(font);
@@ -340,18 +437,17 @@ function metricsOf(style: CSSStyleDeclaration) {
   metricsCanvas ??= document.createElement("canvas").getContext("2d");
   if (!metricsCanvas) return null;
   metricsCanvas.font = font;
-  const box = metricsCanvas.measureText("x");
+  const box = metricsCanvas.measureText("H");
   const metrics = {
     ascent: box.fontBoundingBoxAscent,
     descent: box.fontBoundingBoxDescent,
-    xHeight: box.actualBoundingBoxAscent,
-    capHeight: metricsCanvas.measureText("H").actualBoundingBoxAscent,
+    capHeight: box.actualBoundingBoxAscent,
   };
   fontMetrics.set(font, metrics);
   return metrics;
 }
 
-/** The baseline, x-height and cap-height lines of visible page text. */
+/** The baseline and cap-height lines of visible page text. */
 function measureTextLines(): TextLine[] {
   const lines: TextLine[] = [];
   const clips = new Map<Element, Clip>();
@@ -378,7 +474,6 @@ function measureTextLines(): TextLine[] {
         left: rect.left,
         width: rect.width,
         baseline,
-        xHeight: baseline - metrics.xHeight,
         capHeight: baseline - metrics.capHeight,
       });
     }
@@ -547,6 +642,8 @@ interface Measurements {
   textLines: TextLine[];
   textPads: TextPad[];
   iconBoxes: IconBox[];
+  radii: RadiusGuide[];
+  gaps: SpacingGuide[];
 }
 
 function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
@@ -556,6 +653,8 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
     textLines: [],
     textPads: [],
     iconBoxes: [],
+    radii: [],
+    gaps: [],
   });
 
   useEffect(() => {
@@ -568,6 +667,8 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
         textLines: enabled.includes("textLines") ? measureTextLines() : [],
         textPads: enabled.includes("textPadding") ? measureTextPads() : [],
         iconBoxes: enabled.includes("iconBoxes") ? measureIconBoxes() : [],
+        radii: enabled.includes("radius") ? measureRadii() : [],
+        gaps: enabled.includes("spacing") ? measureSpacing() : [],
       };
       const fingerprint = JSON.stringify(next);
       if (fingerprint !== last) {
@@ -580,7 +681,7 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
     return () => window.clearInterval(timer);
   }, [enabled]);
 
-  const { rails, textLines, textPads, iconBoxes } = measurements;
+  const { rails, textLines, textPads, iconBoxes, radii, gaps } = measurements;
   const railName = (rail: Rail) =>
     rail.level === undefined
       ? t(rail.kind)
@@ -589,10 +690,69 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
   return createPortal(
     <div
       aria-hidden
-      className="fixed inset-0 z-[9998] pointer-events-none"
+      className="fixed inset-0 z-[calc(var(--z-popover)-1)] pointer-events-none"
       data-testid="chat-alignment-guides"
       data-chat-guides
     >
+      {radii.map(({ x, y, dx, dy, radius, error }, index) => (
+        <div
+          key={index}
+          data-radius-guide={radius}
+          className={cn(
+            "fixed",
+            error ? "text-status-error-05" : "text-status-info-05"
+          )}
+          style={{ left: x, top: y }}
+        >
+          <svg
+            width={radius + 1}
+            height={radius + 1}
+            aria-hidden
+            className="absolute overflow-visible"
+            style={{
+              transform: `scale(${dx}, ${dy})`,
+              transformOrigin: "top left",
+            }}
+          >
+            <path
+              d={`M 0 ${radius} A ${radius} ${radius} 0 0 1 ${radius} 0`}
+              fill="none"
+              stroke="currentColor"
+            />
+          </svg>
+          <div
+            className="absolute whitespace-nowrap"
+            style={{
+              left: dx * (radius + 4),
+              top: dy > 0 ? 0 : -20,
+              transform: dx < 0 ? "translateX(-100%)" : undefined,
+            }}
+          >
+            <Text font="secondary-mono" color="inherit">
+              {t("radiusValue", { value: radius })}
+            </Text>
+          </div>
+        </div>
+      ))}
+      {gaps.map(({ x, top, height }, index) => (
+        <div
+          key={index}
+          data-spacing-guide={height}
+          className={cn(
+            "fixed border-y border-s",
+            Math.abs(height - Math.round(height / 4) * 4) <= 0.25
+              ? "text-status-info-05"
+              : "text-status-error-05"
+          )}
+          style={{ left: x, top, height, width: 8 }}
+        >
+          <div className="absolute start-full top-1/2 -translate-y-1/2 ps-1 whitespace-nowrap">
+            <Text font="secondary-mono" color="inherit">
+              {t("spacingValue", { value: Math.round(height * 100) / 100 })}
+            </Text>
+          </div>
+        </div>
+      ))}
       {iconBoxes.map((icon, index) => (
         <div key={`icon-${index}`}>
           {icon.outer && (
@@ -641,14 +801,7 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
             }}
           />
           <div
-            className="fixed h-px opacity-50 bg-theme-purple-05"
-            style={{
-              left: line.left,
-              top: line.xHeight,
-              width: line.width,
-            }}
-          />
-          <div
+            data-cap-height={Math.round(line.capHeight)}
             className="fixed h-px opacity-50 bg-status-success-05"
             style={{
               left: line.left,
@@ -727,36 +880,58 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
   );
 }
 
-function readLayers(): Layer[] {
-  if (typeof window === "undefined") return [];
+function readLayers(): { on: boolean; selected: Layer[] } {
+  const defaults = { on: false, selected: [...defaultLayers] };
+  if (typeof window === "undefined") return defaults;
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    if (value === "1") return [...railKinds];
-    const saved: unknown = JSON.parse(value ?? "[]");
-    return Array.isArray(saved)
-      ? layers.filter((layer) => saved.includes(layer))
-      : [];
+    if (value === "1") return { on: true, selected: [...railKinds] };
+    const saved: unknown = JSON.parse(value ?? "null");
+    if (Array.isArray(saved) && saved.length > 0) {
+      return {
+        on: true,
+        selected: layers.filter((layer) => saved.includes(layer)),
+      };
+    }
+    if (
+      saved &&
+      typeof saved === "object" &&
+      "on" in saved &&
+      "selected" in saved
+    ) {
+      const { on, selected } = saved;
+      if (typeof on === "boolean" && Array.isArray(selected)) {
+        return {
+          on,
+          selected: layers.filter((layer) => selected.includes(layer)),
+        };
+      }
+    }
+    return defaults;
   } catch {
-    return [];
+    return defaults;
   }
 }
 
 export function ChatAlignmentGuides({ slot }: { slot: HTMLDivElement | null }) {
   const t = useTranslations("devMode.guides");
-  const [enabled, setEnabled] = useState<Layer[]>(readLayers);
-  const allOn = enabled.length === layers.length;
+  const [settings, setSettings] = useState(readLayers);
+  const { on, selected } = settings;
+  const allOn = on && selected.length === layers.length;
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(enabled));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
     } catch {
       // The preview also works when the browser blocks storage.
     }
-  }, [enabled]);
+  }, [settings]);
 
   function toggleAll() {
-    setEnabled((current) =>
-      current.length === layers.length ? [] : [...layers]
+    setSettings((current) =>
+      current.on && current.selected.length === layers.length
+        ? { ...current, on: false }
+        : { on: true, selected: [...layers] }
     );
   }
 
@@ -780,39 +955,94 @@ export function ChatAlignmentGuides({ slot }: { slot: HTMLDivElement | null }) {
     <>
       {slot &&
         createPortal(
-          <Section width="full" height="fit" gap={0.25} data-chat-guides>
-            <Button
-              icon={SvgColumn}
-              size="sm"
-              prominence="tertiary"
-              onClick={toggleAll}
-            >
-              {allOn ? t("allOff") : t("allOn")}
-            </Button>
-            {layers.map((layer) => {
-              const on = enabled.includes(layer);
-              return (
-                <Button
-                  key={layer}
-                  size="sm"
-                  prominence={on ? "secondary" : "tertiary"}
-                  aria-pressed={on}
-                  onClick={() =>
-                    setEnabled((current) =>
-                      current.includes(layer)
-                        ? current.filter((entry) => entry !== layer)
-                        : [...current, layer]
-                    )
+          <Section width="full" height="fit" data-chat-guides>
+            <Popover>
+              <Popover.Anchor asChild>
+                <div>
+                  <ContentAction
+                    icon={SvgColumn}
+                    title={t("title")}
+                    font="main-ui-body"
+                    rightChildren={
+                      <Section
+                        width="fit"
+                        height="fit"
+                        flexDirection="row"
+                        gap={1}
+                      >
+                        <InputSwitch
+                          aria-label={t("title")}
+                          checked={on}
+                          onCheckedChange={(next) =>
+                            setSettings((current) => ({ ...current, on: next }))
+                          }
+                        />
+                        <Popover.Trigger asChild>
+                          <Button
+                            size="md"
+                            prominence="tertiary"
+                            icon={SvgChevronRight}
+                            aria-label={t("configure")}
+                          />
+                        </Popover.Trigger>
+                      </Section>
+                    }
+                  />
+                </div>
+              </Popover.Anchor>
+              <Popover.Content
+                side="left"
+                align="start"
+                sideOffset={8}
+                width={60}
+                aria-label={t("title")}
+                data-chat-guides
+              >
+                <ContentAction
+                  title={t("title")}
+                  font="main-content-emphasis"
+                  rightChildren={
+                    <Button size="sm" prominence="tertiary" onClick={toggleAll}>
+                      {allOn ? t("allOff") : t("allOn")}
+                    </Button>
                   }
+                />
+                <Section
+                  height="fit"
+                  alignItems="stretch"
+                  gap={0}
+                  className="min-h-0 overflow-y-auto"
                 >
-                  {t(layer)}
-                </Button>
-              );
-            })}
+                  {layers.map((layer) => (
+                    <ContentAction
+                      key={layer}
+                      title={t(layer)}
+                      font="main-ui-body"
+                      rightChildren={
+                        <InputSwitch
+                          aria-label={t(layer)}
+                          checked={selected.includes(layer)}
+                          onCheckedChange={(checked) =>
+                            setSettings((current) => ({
+                              ...current,
+                              selected: checked
+                                ? [...current.selected, layer]
+                                : current.selected.filter(
+                                    (entry) => entry !== layer
+                                  ),
+                            }))
+                          }
+                        />
+                      }
+                    />
+                  ))}
+                </Section>
+              </Popover.Content>
+            </Popover>
           </Section>,
           slot
         )}
-      {enabled.length > 0 && <GuideOverlay enabled={enabled} />}
+      {on && selected.length > 0 && <GuideOverlay enabled={selected} />}
     </>
   );
 }
