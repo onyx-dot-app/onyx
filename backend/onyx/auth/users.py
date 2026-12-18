@@ -1517,6 +1517,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if user is None:
                 raise RuntimeError("OAuth callback has no user after account lookup.")
 
+            # The OAuth account write committed and released its provider lock.
+            # Reacquire it before either catalog write can create a subject link.
+            await self._hold_sso_provider(sso_provider_id)
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
@@ -1526,8 +1529,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.
-            # Held so a delete forgets this copy after it lands, not before.
-            await self._hold_sso_provider(sso_provider_id)
             fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "record_oauth_identity", None
             )(user.email, tenant_id, oauth_name, account_id)
