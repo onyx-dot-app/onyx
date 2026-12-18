@@ -24,6 +24,16 @@ from shared_configs.contextvars import get_optional_tenant_id
 T = TypeVar("T", bound=tuple[Any, ...])
 
 
+async def lock_user_for_password_change(
+    db_session: AsyncSession, user_id: UUID
+) -> str | None:
+    """Lock the user before their PATs and return the current email, if present."""
+    users = User.__table__.c
+    return await db_session.scalar(
+        select(users.email).where(users.id == user_id).with_for_update()
+    )
+
+
 async def reload_user_oidc_expiry(db_session: AsyncSession, user: User) -> None:
     """Re-reads only oidc_expiry, which a concurrent request may have rewritten."""
     await db_session.refresh(user, attribute_names=["oidc_expiry"])

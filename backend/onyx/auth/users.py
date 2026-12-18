@@ -5,7 +5,7 @@ import secrets
 import string
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
-from contextlib import asynccontextmanager, contextmanager, nullcontext
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import (
@@ -146,6 +146,7 @@ from onyx.db.auth import (
     get_default_admin_user_emails,
     get_user_count,
     get_user_db,
+    lock_user_for_password_change,
 )
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import (
@@ -1516,6 +1517,9 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if user is None:
                 raise RuntimeError("OAuth callback has no user after account lookup.")
 
+            # The OAuth account write committed and released its provider lock.
+            # Reacquire it before either catalog write can create a subject link.
+            await self._hold_sso_provider(sso_provider_id)
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
@@ -1525,8 +1529,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.
-            # Held so a delete forgets this copy after it lands, not before.
-            await self._hold_sso_provider(sso_provider_id)
             fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "record_oauth_identity", None
             )(user.email, tenant_id, oauth_name, account_id)
@@ -1653,7 +1655,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     is_registration=True,
                 )
                 try:
-                    new_user = await self._insert_web_user(email, is_verified=True)
+                    user = await self._insert_web_user(email, is_verified=True)
                 except IntegrityError as error:
                     # Another request inserted a row for this address after the
                     # lookup above, as in ``create``: a second link, a password
@@ -1669,15 +1671,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         raise error
                 else:
                     await seed_pinned_personas_from_featured(
-                        db_session=db_session, user=new_user
+                        db_session=db_session, user=user
                     )
-                    await self.on_after_register(new_user, request)
-                    remove_user_from_invited_users_after_login(
-                        new_user.email, new_user.id, tenant_id
-                    )
-                    return new_user
+                    await self.on_after_register(user, request)
 
-            # An existing account: found above, or inserted by another request.
             if user.oidc_expiry and user.oidc_expiry < datetime.now(timezone.utc):
                 # The account's session follows its SSO provider, and that
                 # session has ended. A session from the link would be refused
@@ -1923,22 +1920,20 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         ):
             raise exceptions.InvalidResetPasswordToken()
 
-        async with self._tenant_session_with_bound_user_db(tenant_id) as session:
-            try:
-                user = await self.get(self.parse_id(claims["sub"]))
-            except (KeyError, exceptions.InvalidID, exceptions.UserNotExists) as exc:
-                raise exceptions.InvalidResetPasswordToken() from exc
+        try:
+            user_id = self.parse_id(claims["sub"])
+        except (KeyError, exceptions.InvalidID) as exc:
+            raise exceptions.InvalidResetPasswordToken() from exc
 
-            # A workspace move can leave the old user and password intact.
-            lock_membership = fetch_ee_implementation_or_noop(
-                "onyx.db.user_tenant_mapping",
-                "lock_active_email_membership",
-                nullcontext(False),
+        async with self._tenant_session_with_bound_user_db(tenant_id) as session:
+            # Serialize redemptions before FastAPI Users reads the password fingerprint.
+            email = await lock_user_for_password_change(session, user_id)
+            check = fetch_ee_implementation_or_noop(
+                "onyx.db.user_tenant_mapping", "is_active_member", False
             )
-            async with lock_membership(session, tenant_id, user.email) as active:
-                if not active:
-                    raise exceptions.InvalidResetPasswordToken()
-                return await super().reset_password(token, password, request)
+            if email is None or not await asyncio.to_thread(check, tenant_id, email):
+                raise exceptions.InvalidResetPasswordToken()
+            return await super().reset_password(token, password, request)
 
     async def on_after_reset_password(
         self,
@@ -2115,6 +2110,10 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
 
         # Validate before staging, so a rejected password leaves nothing pending.
         await self.validate_password(new_password, user)
+        # Reset links already hold this lock during fingerprint validation.
+        # All password writers must take it before locking any PAT rows.
+        if await lock_user_for_password_change(self.user_db.session, user.id) is None:
+            raise exceptions.UserNotExists()
         revoked_pat_count = await revoke_all_pats_for_user__no_commit(
             self.user_db.session, user.id
         )

@@ -5,13 +5,11 @@ identifier for an account, which survives the user renaming their email address
 at that provider. It is the `(oauth_name, account_id)` pair.
 """
 
-from collections.abc import AsyncIterator, Sequence
-from contextlib import asynccontextmanager, nullcontext
+from collections.abc import Sequence
 
 from fastapi_users import exceptions
-from sqlalchemy import Select, delete, or_, select, tuple_
+from sqlalchemy import delete, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
@@ -21,8 +19,6 @@ from onyx.auth.invited_users import (
     write_invited_users,
     write_pending_users,
 )
-from onyx.db.engine.async_sql_engine import get_async_engine_for_shard
-from onyx.db.engine.shard_registry import get_catalog_shard_name
 from onyx.db.engine.sql_engine import (
     get_catalog_session,
     get_session_with_tenant,
@@ -224,21 +220,6 @@ def user_owns_a_tenant(email: str) -> bool:
         return result is not None
 
 
-def _active_membership(
-    tenant_id: str,
-    email: str,
-    oauth_subject: tuple[str, str] | None = None,
-) -> Select[tuple[str]]:
-    identity = UserTenantMapping.email == email.lower()
-    if oauth_subject is not None:
-        identity = or_(identity, _oauth_identity_matches_mapping(*oauth_subject))
-    return select(UserTenantMapping.tenant_id).where(
-        UserTenantMapping.tenant_id == tenant_id,
-        UserTenantMapping.active.is_(True),
-        identity,
-    )
-
-
 def is_active_member(
     tenant_id: str,
     email: str,
@@ -247,27 +228,16 @@ def is_active_member(
     """Check the authenticated address or subject without accepting an invitation."""
     if not MULTI_TENANT:
         return False
+    identity = UserTenantMapping.email == email.lower()
+    if oauth_subject is not None:
+        identity = or_(identity, _oauth_identity_matches_mapping(*oauth_subject))
+    query = select(UserTenantMapping.tenant_id).where(
+        UserTenantMapping.tenant_id == tenant_id,
+        UserTenantMapping.active.is_(True),
+        identity,
+    )
     with get_catalog_session() as session:
-        return (
-            session.scalar(_active_membership(tenant_id, email, oauth_subject))
-            is not None
-        )
-
-
-@asynccontextmanager
-async def lock_active_email_membership(
-    workspace_session: AsyncSession, tenant_id: str, email: str
-) -> AsyncIterator[bool]:
-    """Keep membership retirement from racing the password write."""
-    catalog = get_async_engine_for_shard(get_catalog_shard_name())
-    # Reuse the existing transaction when the catalog and workspace share a pool.
-    async with (
-        nullcontext(workspace_session)
-        if workspace_session.get_bind().engine.pool is catalog.pool
-        else AsyncSession(catalog)
-    ) as session:
-        query = _active_membership(tenant_id, email).with_for_update(read=True)
-        yield await session.scalar(query) is not None
+        return session.scalar(query) is not None
 
 
 def ensure_tenant_membership(
