@@ -29,6 +29,17 @@ from onyx.db.models import (
 from onyx.utils.datetime import datetime_to_utc, get_window_start
 
 USER_USAGE_BUCKET_SECONDS = 24 * 60 * 60
+# cost_cents is Numeric(18, 6). Sums of usage cost run in whole millionths of
+# a cent: float cents can land a hair under a budget they reached exactly, and
+# rounding a float sum to 6 decimals is not exact near the 1e9-cent cap.
+USAGE_COST_DECIMALS = 6
+COST_MICROS_PER_CENT = 10**USAGE_COST_DECIMALS
+
+
+def cost_micros(cost_cents: float) -> int:
+    return round(cost_cents * COST_MICROS_PER_CENT)
+
+
 # Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
 _CONFLICT_COLS = [
@@ -43,9 +54,13 @@ _CONFLICT_COLS = [
 _USER_ACTOR_INDEX_PREDICATE = text("actor_kind = 'USER'")
 
 
-class TokenUsageBucket(BaseModel):
-    window_start: datetime
-    tokens: int
+def _rows_of_user(user_id: str) -> list[ColumnElement[bool]]:
+    """The actor kind lets Postgres use the partial user index
+    (uq_user_usage_dims); without it a user's read scans every user's rows."""
+    return [
+        UserUsage.actor_kind == UsageActorKind.USER,
+        UserUsage.user_id == user_id,
+    ]
 
 
 def get_period_window_start(now: datetime, period: TokenRateLimitPeriod) -> datetime:
@@ -111,6 +126,27 @@ def sum_limit_usage(
     return used + max(0.0, reset_day - baseline)
 
 
+def sum_limit_cost_micros(
+    buckets: Iterable[tuple[datetime, float]],
+    now: datetime,
+    period: TokenRateLimitPeriod,
+    usage_reset_at: datetime | None,
+    baseline_cents: float,
+) -> int:
+    """`sum_limit_usage` of cost buckets, in whole micro-cents: exact up to the
+    budget cap, where float cents are not. Each bucket is one cost, summed in
+    SQL, not a float sum of several."""
+    return int(
+        sum_limit_usage(
+            [(start, cost_micros(cents)) for start, cents in buckets],
+            now,
+            period,
+            usage_reset_at,
+            cost_micros(baseline_cents),
+        )
+    )
+
+
 def get_period_window_reset(now: datetime, period: TokenRateLimitPeriod) -> datetime:
     window_start = get_period_window_start(now, period)
     if period == TokenRateLimitPeriod.DAILY:
@@ -130,15 +166,6 @@ def period_fetch_cutoff(
         get_limit_usage_start(now, limit.period, limit.usage_reset_at)
         for limit in rate_limits
     )
-
-
-def token_budget_limits(rate_limits: Sequence[TokenRateLimit]) -> list[TokenRateLimit]:
-    # A non-positive budget can only come from legacy rows; never block on it.
-    return [
-        limit
-        for limit in rate_limits
-        if limit.token_budget is not None and limit.token_budget > 0
-    ]
 
 
 def cost_budget_limits(rate_limits: Sequence[TokenRateLimit]) -> list[TokenRateLimit]:
@@ -224,7 +251,7 @@ def get_user_usage_by_day_and_model(
             func.sum(UserUsage.cost_cents),
         )
         .where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start >= since,
             UserUsage.window_start < until,
         )
@@ -384,7 +411,7 @@ def reset_user_usage(db_session: Session, user_id: str, window_start: datetime) 
         CursorResult[Any],
         db_session.execute(
             delete(UserUsage).where(
-                UserUsage.user_id == user_id,
+                *_rows_of_user(user_id),
                 UserUsage.window_start >= window_start,
             )
         ),
@@ -401,7 +428,7 @@ def get_user_cost_cents_in_window(
     """Exact-window total for display; enforcement uses get_user_cost_cents_since."""
     total = db_session.execute(
         select(func.coalesce(func.sum(UserUsage.cost_cents), 0.0)).where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start == window_start,
         )
     ).scalar_one()
@@ -417,37 +444,18 @@ def get_user_cost_cents_since(
     (fixed grid → range scan, not exact-window match)."""
     total = db_session.execute(
         select(func.coalesce(func.sum(UserUsage.cost_cents), 0.0)).where(
-            UserUsage.user_id == user_id,
+            *_rows_of_user(user_id),
             UserUsage.window_start >= cutoff,
         )
     ).scalar_one()
     return float(total)
 
 
-ModelFilter = int | tuple[int, ...] | None
-
-
-def _model_clause(
-    model_configuration_id: ModelFilter,
-) -> list[ColumnElement[bool]]:
+def _model_clause(model_ids: Sequence[int] | None) -> list[ColumnElement[bool]]:
     """No filter for None: all-models limits count usage of every model."""
-    if model_configuration_id is None:
+    if model_ids is None:
         return []
-    if isinstance(model_configuration_id, int):
-        return [UserUsage.model_configuration_id == model_configuration_id]
-    return [UserUsage.model_configuration_id.in_(model_configuration_id)]
-
-
-def get_user_cost_cents_buckets_since(
-    db_session: Session,
-    user_id: str,
-    cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
-) -> list[tuple[datetime, float]]:
-    """Per-window cost buckets for one user — Python-side multi-period windowing."""
-    return get_total_cost_cents_buckets_since(
-        db_session, cutoff, model_configuration_id, user_id=user_id
-    )
+    return [UserUsage.model_configuration_id.in_(model_ids)]
 
 
 def get_total_cost_cents_since(
@@ -464,24 +472,17 @@ def get_total_cost_cents_since(
 
 
 def get_total_cost_cents_buckets_since(
-    db_session: Session,
-    cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
-    *,
-    user_id: str | None = None,
+    db_session: Session, cutoff: datetime
 ) -> list[tuple[datetime, float]]:
-    """Workspace or user per-window cost buckets for multi-period global budgets."""
-    query = (
+    """Workspace per-window cost buckets for multi-period global budgets."""
+    rows = db_session.execute(
         select(
             UserUsage.window_start,
             func.coalesce(func.sum(UserUsage.cost_cents), 0.0),
         )
-        .where(*_model_clause(model_configuration_id), UserUsage.window_start >= cutoff)
+        .where(UserUsage.window_start >= cutoff)
         .group_by(UserUsage.window_start)
     )
-    if user_id is not None:
-        query = query.where(UserUsage.user_id == user_id)
-    rows = db_session.execute(query)
     return [(datetime_to_utc(window_start), float(cost)) for window_start, cost in rows]
 
 
@@ -506,7 +507,6 @@ def get_group_cost_cents_buckets_since(
     db_session: Session,
     user_group_ids: list[int],
     cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
 ) -> dict[int, list[tuple[datetime, float]]]:
     """Per-group (window_start, cents) buckets in one query for Python windowing."""
     rows = db_session.execute(
@@ -517,7 +517,6 @@ def get_group_cost_cents_buckets_since(
         )
         .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
         .where(
-            *_model_clause(model_configuration_id),
             User__UserGroup.user_group_id.in_(user_group_ids),
             UserUsage.window_start >= cutoff,
         )
@@ -530,114 +529,64 @@ def get_group_cost_cents_buckets_since(
     return result
 
 
-def get_user_token_buckets_since(
-    db_session: Session,
-    user_id: str,
-    cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
-) -> list[TokenUsageBucket]:
-    """Provider input + output tokens across all recorded flows for one user."""
-    return get_total_token_buckets_since(
-        db_session, cutoff, model_configuration_id, user_id=user_id
-    )
+class ModelUsageBucket(BaseModel):
+    """Tokens and cents one model used in one daily bucket. Keyed by model so
+    each limit sums only its own models, from one query for every limit."""
+
+    window_start: datetime
+    model_configuration_id: int | None
+    tokens: int
+    cost_cents: float
 
 
-def get_total_token_buckets_since(
+def get_model_usage_buckets_since(
     db_session: Session,
     cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
+    model_ids: Sequence[int] | None,
     *,
     user_id: str | None = None,
-) -> list[TokenUsageBucket]:
-    """Workspace or user provider input + output tokens across all recorded flows."""
-    query = (
-        select(
-            UserUsage.window_start,
-            func.sum(UserUsage.input_tokens + UserUsage.output_tokens),
-        )
-        .where(*_model_clause(model_configuration_id), UserUsage.window_start >= cutoff)
-        .group_by(UserUsage.window_start)
-        .order_by(UserUsage.window_start)
-    )
-    if user_id is not None:
-        query = query.where(UserUsage.user_id == user_id)
-    rows = db_session.execute(query)
-    return [
-        TokenUsageBucket(window_start=datetime_to_utc(window_start), tokens=int(tokens))
-        for window_start, tokens in rows
+    user_group_ids: Sequence[int] | None = None,
+) -> dict[int | None, list[ModelUsageBucket]]:
+    """Usage since `cutoff` per daily bucket and model, by group for
+    `user_group_ids` and under the key None otherwise. `model_ids=None` reads
+    every model."""
+    by_day_and_model = [UserUsage.window_start, UserUsage.model_configuration_id]
+    sums = [
+        func.sum(UserUsage.input_tokens + UserUsage.output_tokens),
+        func.coalesce(func.sum(UserUsage.cost_cents), 0.0),
     ]
-
-
-def get_group_token_buckets_since(
-    db_session: Session,
-    user_group_ids: list[int],
-    cutoff: datetime,
-    model_configuration_id: ModelFilter = None,
-) -> dict[int, list[TokenUsageBucket]]:
-    """Provider input + output tokens across all recorded flows per group."""
-    rows = db_session.execute(
-        select(
-            User__UserGroup.user_group_id,
-            UserUsage.window_start,
-            func.sum(UserUsage.input_tokens + UserUsage.output_tokens),
+    if user_group_ids is None:
+        query = select(literal(None), *by_day_and_model, *sums).group_by(
+            *by_day_and_model
         )
-        .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
-        .where(
-            *_model_clause(model_configuration_id),
-            User__UserGroup.user_group_id.in_(user_group_ids),
-            UserUsage.window_start >= cutoff,
+    else:
+        query = (
+            select(User__UserGroup.user_group_id, *by_day_and_model, *sums)
+            .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
+            .where(User__UserGroup.user_group_id.in_(user_group_ids))
+            .group_by(User__UserGroup.user_group_id, *by_day_and_model)
         )
-        .group_by(User__UserGroup.user_group_id, UserUsage.window_start)
-        .order_by(User__UserGroup.user_group_id, UserUsage.window_start)
-    ).all()
-
-    result: dict[int, list[TokenUsageBucket]] = defaultdict(list)
-    for group_id, window_start, tokens in rows:
+    query = query.where(*_model_clause(model_ids), UserUsage.window_start >= cutoff)
+    if user_id is not None:
+        query = query.where(*_rows_of_user(user_id))
+    result: dict[int | None, list[ModelUsageBucket]] = defaultdict(list)
+    for group_id, window_start, model_id, tokens, cost in db_session.execute(query):
         result[group_id].append(
-            TokenUsageBucket(
-                window_start=datetime_to_utc(window_start), tokens=int(tokens)
+            ModelUsageBucket(
+                window_start=datetime_to_utc(window_start),
+                model_configuration_id=model_id,
+                tokens=int(tokens),
+                cost_cents=float(cost),
             )
         )
     return result
-
-
-class PoolUsageBuckets(BaseModel):
-    tokens: list[tuple[datetime, float]]
-    cost_cents: list[tuple[datetime, float]]
-
-
-def get_pool_usage_buckets_since(
-    db_session: Session,
-    cutoff: datetime,
-    model_configuration_id: ModelFilter,
-    user_group_id: int | None,
-) -> PoolUsageBuckets:
-    """Per-bucket usage of the workspace pool, or of one group's pool."""
-    if user_group_id is None:
-        token_rows = get_total_token_buckets_since(
-            db_session, cutoff, model_configuration_id
-        )
-        cost = get_total_cost_cents_buckets_since(
-            db_session, cutoff, model_configuration_id
-        )
-    else:
-        token_rows = get_group_token_buckets_since(
-            db_session, [user_group_id], cutoff, model_configuration_id
-        ).get(user_group_id, [])
-        cost = get_group_cost_cents_buckets_since(
-            db_session, [user_group_id], cutoff, model_configuration_id
-        ).get(user_group_id, [])
-    return PoolUsageBuckets(
-        tokens=[(bucket.window_start, float(bucket.tokens)) for bucket in token_rows],
-        cost_cents=cost,
-    )
 
 
 def insert_user_usage_baselines__no_commit(
     db_session: Session,
     token_rate_limit_id: int,
     bucket_start: datetime,
-    model_configuration_id: ModelFilter,
+    model_ids: Sequence[int] | None,
 ) -> None:
     """Store every user's usage in one bucket as the limit's reset baselines.
     Every user, not only those the limit covers now: one who joins a group
@@ -651,7 +600,7 @@ def insert_user_usage_baselines__no_commit(
             func.coalesce(func.sum(UserUsage.cost_cents), 0.0),
         )
         .where(
-            *_model_clause(model_configuration_id),
+            *_model_clause(model_ids),
             UserUsage.window_start == bucket_start,
         )
         .group_by(UserUsage.user_id)

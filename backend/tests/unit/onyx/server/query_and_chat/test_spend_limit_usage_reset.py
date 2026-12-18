@@ -13,18 +13,17 @@ from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
 from onyx.db.models import TokenRateLimit
 from onyx.db.token_limit import UsageBaseline
 from onyx.db.user_usage import (
+    ModelUsageBucket,
     get_limit_usage_start,
     get_period_window_start,
     get_usage_bucket_start,
     sum_limit_usage,
 )
 from onyx.server.query_and_chat.token_limit import (
-    BudgetUnit,
-    WindowUsage,
     budget_windows,
     exhausted_windows,
     resolve_member_allowance,
-    usage_cutoff,
+    usage_scope,
 )
 
 DAILY = TokenRateLimitPeriod.DAILY
@@ -33,6 +32,17 @@ _GROUP_ID = 7
 _NOW = datetime(2026, 11, 18, 15, 0, tzinfo=timezone.utc)
 _RESET = datetime(2026, 11, 10, 9, 30, tzinfo=timezone.utc)
 _RESET_DAY = datetime(2026, 11, 10, tzinfo=timezone.utc)
+
+
+def _cost(window_start: datetime, cost_cents: float) -> list[ModelUsageBucket]:
+    return [
+        ModelUsageBucket(
+            window_start=window_start,
+            model_configuration_id=None,
+            tokens=0,
+            cost_cents=cost_cents,
+        )
+    ]
 
 
 class _FixedDatetime(datetime):
@@ -104,14 +114,15 @@ def test_pool_limit_counts_usage_after_reset() -> None:
         None,
         {12: UsageBaseline(cost_cents=150)},
     )
-    assert usage_cutoff(_NOW, windows, BudgetUnit.COST) == today
+    scope = usage_scope(windows, _NOW)
+    assert scope is not None and scope.cutoff == today
 
-    assert not exhausted_windows(windows, WindowUsage(cost_cents=[(today, 249.0)]))
-    assert exhausted_windows(windows, WindowUsage(cost_cents=[(today, 250.0)]))
+    assert not exhausted_windows(windows, _cost(today, 249.0))
+    assert exhausted_windows(windows, _cost(today, 250.0))
 
 
 def test_per_user_limit_uses_user_baseline() -> None:
-    usage = WindowUsage(cost_cents=[(get_usage_bucket_start(_NOW), 150.0)])
+    usage = _cost(get_usage_bucket_start(_NOW), 150.0)
     limit = _limit(DAILY, 100, _NOW, TokenRateLimitScope.USER, limit_id=11)
 
     assert not exhausted_windows(

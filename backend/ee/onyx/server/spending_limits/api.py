@@ -65,9 +65,11 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_group import assert_group_config_is_editable
 from onyx.db.user_usage import (
+    COST_MICROS_PER_CENT,
+    cost_micros,
     get_limit_usage_start,
+    get_model_usage_buckets_since,
     get_period_window_reset,
-    get_pool_usage_buckets_since,
     sum_limit_usage,
 )
 from onyx.db.users import fetch_user_by_id
@@ -112,20 +114,37 @@ def _pool_usage(
     db_session: Session, limit: TokenRateLimit, now: datetime
 ) -> tuple[int, float]:
     """Tokens and cents that count toward the pool limit this period."""
-    usage = get_pool_usage_buckets_since(
+    group_id = limit.user_group_id
+    usage = get_model_usage_buckets_since(
         db_session,
         get_limit_usage_start(now, limit.period, limit.usage_reset_at),
         limit.model_ids or None,
-        limit.user_group_id,
-    )
+        user_group_ids=None if group_id is None else [group_id],
+    ).get(group_id, [])
     baseline = usage_baseline(limit, fetch_pool_usage_baselines(db_session, [limit]))
-    tokens = sum_limit_usage(
-        usage.tokens, now, limit.period, limit.usage_reset_at, baseline.tokens
+    tokens: dict[datetime, float] = defaultdict(float)
+    cost_cents: dict[datetime, float] = defaultdict(float)
+    for bucket in usage:
+        tokens[bucket.window_start] += bucket.tokens
+        cost_cents[bucket.window_start] += cost_micros(bucket.cost_cents)
+    return int(
+        sum_limit_usage(
+            list(tokens.items()),
+            now,
+            limit.period,
+            limit.usage_reset_at,
+            baseline.tokens,
+        )
+    ), (
+        sum_limit_usage(
+            list(cost_cents.items()),
+            now,
+            limit.period,
+            limit.usage_reset_at,
+            cost_micros(baseline.cost_cents),
+        )
+        / COST_MICROS_PER_CENT
     )
-    cost_cents = sum_limit_usage(
-        usage.cost_cents, now, limit.period, limit.usage_reset_at, baseline.cost_cents
-    )
-    return int(tokens), cost_cents
 
 
 def _card(

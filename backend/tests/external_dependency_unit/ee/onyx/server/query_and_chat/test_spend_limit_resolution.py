@@ -5,10 +5,12 @@ ALERT_ONLY rows that never block."""
 
 from collections.abc import Generator
 from datetime import datetime, timezone
+from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, event, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -378,6 +380,86 @@ def test_shared_model_budget_sums_only_selected_configurations(
     assert _blocked_scope(user, first) is None
     _spend(db_session, user, 50, first)
     assert _blocked_scope(user, second) == scope
+
+
+def test_a_check_reads_usage_once_for_every_limit(
+    db_session: Session, created: _Created
+) -> None:
+    """The group pool check reads usage once for limits on different model
+    sets, periods and units."""
+    user = _user(db_session, created)
+    group_id = _group(db_session, created, user)
+    first, second = _model(db_session, created), _model(db_session, created)
+    pool = TokenRateLimitScope.USER_GROUP
+    _limit(
+        db_session,
+        created,
+        pool,
+        DAILY,
+        100,
+        group_id=group_id,
+        model_configuration_ids=[first],
+    )
+    _limit(
+        db_session,
+        created,
+        pool,
+        WEEKLY,
+        100,
+        group_id=group_id,
+        model_configuration_ids=[first, second],
+    )
+    monthly = _limit(db_session, created, pool, MONTHLY, 100, group_id=group_id)
+    monthly.token_budget = 1_000
+    db_session.commit()
+    _spend(db_session, user, 60, first)
+    _spend(db_session, user, 60, second)
+
+    usage_queries: list[str] = []
+
+    def _count(_conn: object, _cursor: object, statement: str, *_: object) -> None:
+        if "FROM user_usage" in statement:
+            usage_queries.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", _count)
+    try:
+        with pytest.raises(OnyxError):
+            ee_token_limit._user_is_rate_limited_by_group(user.id, first)
+    finally:
+        event.remove(Engine, "before_cursor_execute", _count)
+    assert len(usage_queries) == 1
+
+
+def test_a_user_check_reads_usage_through_the_user_index(
+    db_session: Session, created: _Created
+) -> None:
+    """The per-user check must reach the partial user index, or it scans the
+    usage of every user in the period."""
+    user = _user(db_session, created)
+    _limit(db_session, created, TokenRateLimitScope.USER, MONTHLY, 100)
+    _spend(db_session, user, 1)
+
+    usage_queries: list[tuple[str, Any]] = []
+
+    def _capture(
+        _conn: object, _cursor: object, statement: str, parameters: Any, *_: object
+    ) -> None:
+        if "FROM user_usage" in statement:
+            usage_queries.append((statement, parameters))
+
+    event.listen(Engine, "before_cursor_execute", _capture)
+    try:
+        ee_token_limit._user_is_rate_limited(user.id, None)
+    finally:
+        event.remove(Engine, "before_cursor_execute", _capture)
+
+    [(statement, parameters)] = usage_queries
+    cursor = db_session.connection().connection.cursor()
+    cursor.execute("SET LOCAL enable_seqscan = off")
+    cursor.execute(f"EXPLAIN {statement}", parameters)
+    plan = "\n".join(row[0] for row in cursor.fetchall())
+    db_session.rollback()
+    assert "uq_user_usage_dims" in plan, plan
 
 
 def test_deleting_a_model_shrinks_its_limits_and_drops_a_limit_left_empty(
