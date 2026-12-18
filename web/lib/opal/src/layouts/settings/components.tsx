@@ -1,7 +1,7 @@
 "use client";
 
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation/hooks";
+import { isAppRoute, useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
 import {
   Badge,
@@ -13,6 +13,7 @@ import {
   Text,
   TextButton,
 } from "@opal/components";
+import SvgArrowLeft from "@opal/icons/arrow-left";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {
@@ -209,6 +210,16 @@ export interface SettingsTrailItem {
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
+/** The link back to the parent page, above a header's title: a link with
+ * `href`, else a button. The header draws it; a page sets only these. */
+export interface SettingsHeaderBack {
+  title: string | RichStr;
+  /** Opens the page through the app's navigation. */
+  href?: string;
+  /** Runs first; `event.preventDefault()` keeps a link from opening. */
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
 /** A title row with an icon. */
 interface SettingsHeaderTitle {
   trail?: undefined;
@@ -253,8 +264,11 @@ export type SettingsHeaderProps = (
    */
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
-  /** A link back to the parent page, above the title. */
-  back?: React.ReactNode;
+  /**
+   * A link back to the parent page, above the title. It takes its height
+   * from the space above the title, so the title keeps its place.
+   */
+  back?: SettingsHeaderBack;
   /**
    * Renders a secondary Cancel as the first action. `true` goes back within
    * the app (`clampedBack`), or to `/` when the page was not reached within
@@ -271,6 +285,11 @@ export type SettingsHeaderProps = (
   /** Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks. */
   width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
+
+/** The space above a header's title, and the height of its back button
+ * (a `md` button), which comes out of that space. */
+const TOP_SPACE_REM = 3.25;
+const BACK_BUTTON_REM = 1.75;
 
 /**
  * Header for settings pages. It scrolls with the page: no header is sticky.
@@ -318,6 +337,10 @@ function SettingsHeader({
                 ? cancel
                 : "/") as Route
             );
+  const backLink =
+    back?.href !== undefined && isAppRoute(back.href)
+      ? navigation.linkTo(back.href)
+      : undefined;
   const hasActions = !!onCancel || (!!actions && actions.length > 0);
 
   // Sticky content in the body (e.g. a side panel) reads this to fit the
@@ -358,10 +381,29 @@ function SettingsHeader({
         ]
       )}
     >
-      {topSpace && <Spacer rem={3.25} />}
+      {topSpace && (
+        <Spacer rem={back ? TOP_SPACE_REM - BACK_BUTTON_REM : TOP_SPACE_REM} />
+      )}
+      {/* The button has 0.25rem of padding of its own, so its text starts
+          where the title does. */}
+      {back && (
+        <div className="flex px-3 @max-[51rem]/settings-page:px-1">
+          <Button
+            prominence="tertiary"
+            size="md"
+            icon={SvgArrowLeft}
+            href={back.href}
+            onClick={(event) => {
+              back.onClick?.(event);
+              if (!event.defaultPrevented) backLink?.onClick(event);
+            }}
+          >
+            {back.title}
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
-        {back && <div className="-mb-4 self-start">{back}</div>}
         <div
           className={cn(
             "flex w-full items-start justify-between gap-4",

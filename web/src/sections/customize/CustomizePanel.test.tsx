@@ -1,5 +1,4 @@
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   CreatePage,
   type DetailHeader,
@@ -124,7 +123,7 @@ test("a back link in place of a trail sits above the title and asks canLeave fir
   let leave = false;
   render(
     <CustomizePanel
-      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      back={{ href: "/app/customize/plugins", title: "Plugins" }}
       title="Add Marketplace"
       canLeave={() => leave}
       loading={false}
@@ -152,7 +151,7 @@ test("a back link in place of a trail sits above the title and asks canLeave fir
 test("a create page shows its back link in place of a trail", () => {
   render(
     <CreatePage
-      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      back={{ href: "/app/customize/plugins", title: "Plugins" }}
       parts={{
         title: "Upload Plugin",
         body: <p>Fields</p>,

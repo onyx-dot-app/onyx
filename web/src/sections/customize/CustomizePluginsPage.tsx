@@ -46,7 +46,6 @@ import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
 import { useListBack } from "@/sections/customize/useListCrumb";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeCatalog,
@@ -212,7 +211,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
-        page={{ back: <BackLink {...pluginsBack} /> }}
+        page={{ back: pluginsBack }}
       />
     );
   if (marketplacesView)
