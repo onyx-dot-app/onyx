@@ -509,10 +509,13 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   replay that stops after its put leaves its marker, and the next replay
   checks the object store for a MinIO copy that carries the dual-write mark
   even when it is newer than the marker; only an unmarked newer copy (an
-  older release's write) skips the check.
-  Both check the object store again after their MinIO delete: when a save
-  of the same ID wrote it since, the replay mirrors it again and the store
-  marks the key for the replay.
+  older release's write) skips the check. The replay deletes only a MinIO
+  copy with the dual-write mark, so an older release's MinIO-only save
+  stays. With the legacy store in use, the store writes the key's
+  out-of-sync marker before its second MinIO delete (the replay drops it
+  for a deleted object), and marks it again when its check after that
+  delete finds a save of the same ID or fails; a failed check does not
+  undo the delete.
   `delete_session_archives` removes the save record before it deletes the
   archive. The delete transactions do not read the cache: a chat delete
   (`db/chat.py`) adds a session row due after `SESSION_SAVE_MAX_SECONDS`,
@@ -521,14 +524,21 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   `purge_harness_sandboxes` removes. `clean_up_sandbox_archives_task` (beat
   `clean-up-sandbox-archives`, every 15 min, `sandbox` queue, 600 s budget)
   runs the purge requests older than 15 min (each try first adds archive
-  rows for the sandbox's save records), then marks each due session row's
-  session purged (`mark_purged`, so a save that commits later drops its own
-  archive) and adds archive rows for its save record, then deletes the due archives
+  rows for the sandbox's save records) for at most half the budget, then
+  marks each due session row's session purged (`mark_purged`, so no save
+  starts later) and adds archive rows for its save record, then deletes the
+  due archives
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
   without a file record). A failed row or a cache that fails moves one hour
   forward. A due row whose session's save still names its archive is
   obsolete: it goes, only if it still has the time the task read (a save
-  can write it again), and the archive stays. The migration's downgrade locks
+  can write it again), and the archive stays. The task acts on a session
+  row and on a session's archive row only while it holds
+  `session_save_lock` of that session (otherwise the row waits for the next
+  run), and `save_session(lock=...)` publishes only while it still owns
+  that lock (otherwise it deletes its new archive and raises), so no save
+  uploads or publishes after the task decided about its rows. A failed
+  delete postpones only the row the task read. The migration's downgrade locks
   the three tables (`with_bounded_lock_wait`) and refuses while any of
   them has rows.
   Like the other sandbox tasks, it has no entry in the Lite poller
