@@ -128,21 +128,29 @@ export function useSchedulePreview(
   schedule: SchedulePreviewRequest | null
 ): string[] | null {
   const key = schedule ? JSON.stringify(schedule) : null;
-  const [settled, setSettled] = useState(schedule);
+  // The schedule that the editor last asked for, and when it asked. A
+  // cached answer from before that shows only after a new answer comes.
+  const [asked, setAsked] = useState({ schedule, at: 0 });
   useEffect(() => {
-    const timer = setTimeout(
-      () => setSettled(schedule),
-      SCHEDULE_PREVIEW_DELAY_MS
-    );
+    const timer = setTimeout(() => {
+      const at = Date.now();
+      setAsked((was) =>
+        JSON.stringify(was.schedule) === key ? was : { schedule, at }
+      );
+    }, SCHEDULE_PREVIEW_DELAY_MS);
     return () => clearTimeout(timer);
   }, [key]);
-  const { data, error, isLoading } = useSWR<
-    string[],
+  const settled = asked.schedule;
+  const { data, error } = useSWR<
+    { runs: string[]; fetchedAt: number },
     Error,
     readonly [string, SchedulePreviewRequest] | null
   >(
     settled ? [SWR_KEYS.chatScheduledTaskSchedulePreview, settled] : null,
-    ([, body]) => previewSchedule(body),
+    async ([, body]) => ({
+      runs: await previewSchedule(body),
+      fetchedAt: Date.now(),
+    }),
     {
       revalidateOnFocus: false,
       // The server refuses the same schedule each time; the user must edit it.
@@ -152,7 +160,9 @@ export function useSchedulePreview(
     }
   );
   const current = key !== null && key === JSON.stringify(settled);
-  return current && !isLoading && !error ? (data ?? null) : null;
+  return current && !error && data && data.fetchedAt >= asked.at
+    ? data.runs
+    : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import { previewSchedule } from "@/lib/scheduledTasks/svc";
 import type { EditorMode, EditorPayload } from "@/lib/scheduledTasks/taskTypes";
@@ -71,11 +71,11 @@ it("shows the preset of a stored schedule and sums it up with its time zone", as
 it("shows the next runs that the server gives for the schedule", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValue(["2026-12-18T17:00:00Z", "2026-12-21T17:00:00Z"]);
+    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-21T17:00:00Z"]);
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
 
   expect(
-    await screen.findByText(/^Next runs: Dec 18, 2026, 9:00\sAM · Dec 21/)
+    await screen.findByText(/^Next runs: Dec 18, 2099, 9:00\sAM · Dec 21/)
   ).toBeVisible();
   expect(previewSchedule).toHaveBeenCalledWith({
     editor_mode: "daily_weekly",
@@ -197,12 +197,12 @@ it("shows the saved next runs, not a preview, while the schedule is unchanged", 
       payload={{ every: 2, unit: "hours" }}
       onChange={() => {}}
       timeZone="UTC"
-      savedRuns={["2026-12-18T11:15:00Z", "2026-12-18T13:15:00Z"]}
+      savedRuns={["2099-12-18T11:15:00Z", "2099-12-18T13:15:00Z"]}
     />
   );
 
   expect(
-    await screen.findByText(/^Next runs: Dec 18, 2026, 11:15\sAM · Dec 18/)
+    await screen.findByText(/^Next runs: Dec 18, 2099, 11:15\sAM · Dec 18/)
   ).toBeVisible();
   expect(previewSchedule).not.toHaveBeenCalled();
 });
@@ -210,11 +210,11 @@ it("shows the saved next runs, not a preview, while the schedule is unchanged", 
 it("says that the runs of a new interval hold for a save now", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValue(["2026-12-18T17:00:00Z", "2026-12-18T19:00:00Z"]);
+    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-18T19:00:00Z"]);
   render(<Editor mode="interval" payload={{ every: 2, unit: "hours" }} />);
 
   expect(
-    await screen.findByText(/^Next runs if you save now: Dec 18, 2026/)
+    await screen.findByText(/^Next runs if you save now: Dec 18, 2099/)
   ).toBeVisible();
 });
 
@@ -230,13 +230,49 @@ it("hides the runs of the earlier schedule while the new one loads", async () =>
   const user = setupUser();
   jest
     .mocked(previewSchedule)
-    .mockResolvedValueOnce(["2026-12-18T17:00:00Z"])
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
     .mockReturnValue(new Promise(() => {}));
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
-  await screen.findByText(/^Next runs: Dec 18, 2026/);
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
 
   await pick(user, "Cron expression");
 
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
+
+it("drops run times that have passed", async () => {
+  render(
+    <ScheduleEditor
+      mode="interval"
+      payload={{ every: 2, unit: "hours" }}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={["2020-01-01T00:00:00Z", "2099-01-01T09:00:00Z"]}
+    />
+  );
+
+  const summary = await screen.findByText(/^Next runs: Jan 1, 2099/);
+  expect(summary).not.toHaveTextContent("2020");
+});
+
+it("does not show cached runs again until a new answer comes", async () => {
+  const user = setupUser();
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
+
+  await pick(user, "Cron expression");
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  await pick(user, "Every weekday");
+
+  expect(schedule()).toEqual({ mode: "daily_weekly", payload: WEEKDAYS });
+  // The weekday answer is in the cache; a new request checks it again.
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(3));
   expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
     "Next runs"
   );

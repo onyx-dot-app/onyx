@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import {
   Card,
@@ -83,6 +83,8 @@ function cronOf(payload: DailyWeeklyPayload): string {
       .join(",") || "*";
   return `${Number(minute)} ${Number(hour)} * * ${days}`;
 }
+
+const RUNS_CLOCK_MS = 60_000;
 
 interface ScheduleEditorProps {
   mode: EditorMode;
@@ -176,7 +178,15 @@ export default function ScheduleEditor({
       ? null
       : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
   );
-  const nextRuns = savedRuns ?? preview;
+  // A run time that passes drops off; the preview brings later ones.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), RUNS_CLOCK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  const nextRuns = (savedRuns ?? preview)?.filter(
+    (run) => Date.parse(run) > now
+  );
   // The error takes the place of the summary, so the card keeps its height
   // while the user types. The next runs show once the server gives them.
   const status =

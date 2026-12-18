@@ -87,8 +87,6 @@ interface TaskDraft {
   payload: EditorPayload;
 }
 
-const SAVED_RUNS_REFRESH_MS = 60_000;
-
 export default function ScheduledTaskEditor({
   taskId,
 }: ScheduledTaskEditorProps) {
@@ -108,9 +106,7 @@ export default function ScheduledTaskEditor({
   const { data, error, isLoading } = useSWR<ScheduledTaskDetail>(
     taskId ? SWR_KEYS.chatScheduledTask(taskId) : null,
     errorHandlingFetcher,
-    // The form copies its fields once; a refresh moves only the next runs
-    // of the saved schedule on, after one passes.
-    { revalidateOnFocus: false, refreshInterval: SAVED_RUNS_REFRESH_MS }
+    { revalidateOnFocus: false }
   );
   // The form reads its sign-in draft once, under the user's key, so it waits
   // for the user that a full-page sign-in return loads again.
@@ -169,15 +165,6 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ? { mode: draft.mode, payload: draft.payload }
         : DEFAULT_SCHEDULE
   );
-  // The schedule the form loaded. A refresh can bring one that another tab
-  // saved; its runs do not match the fields.
-  const [loaded] = useState(() =>
-    task ? { rrule: task.rrule, timeZone: task.timezone } : null
-  );
-  const savedRuns =
-    task && loaded?.rrule === task.rrule && loaded.timeZone === task.timezone
-      ? task.next_runs
-      : undefined;
   // A completed task keeps its schedule.
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");
@@ -483,10 +470,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
                     : null
                 }
                 allowAdvanced
-                timeZone={
-                  loaded && !scheduleChanged ? loaded.timeZone : timeZone
+                timeZone={task && !scheduleChanged ? task.timezone : timeZone}
+                savedRuns={
+                  task && !scheduleChanged ? task.next_runs : undefined
                 }
-                savedRuns={scheduleChanged ? undefined : savedRuns}
               />
             )}
             {(scheduleReadOnly ||
