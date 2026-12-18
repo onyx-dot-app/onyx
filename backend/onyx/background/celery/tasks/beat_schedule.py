@@ -335,6 +335,8 @@ beat_task_templates: list[dict] = [
             "priority": OnyxCeleryPriority.LOW,
             "expires": BEAT_EXPIRES_DEFAULT,
             "queue": OnyxCeleryQueues.SANDBOX,
+            # A delete that failed before the tenant was gated must still finish.
+            "skip_gated": False,
         },
     },
     {

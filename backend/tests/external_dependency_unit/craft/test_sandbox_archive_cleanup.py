@@ -22,7 +22,7 @@ from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
 from onyx.db.chat import create_chat_session, delete_chat_session
 from onyx.db.enums import SandboxStatus
-from onyx.db.models import SandboxArchiveCleanup, SandboxPurgeRequest
+from onyx.db.models import ChatSession, SandboxArchiveCleanup, SandboxPurgeRequest
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
@@ -258,9 +258,13 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     archives = FileStoreArchiveStore(store)
     purges: list[UUID] = []
+    mine: list[UUID] = []
 
     def purge_sandbox(*, tenant_id: str, sandbox_id: UUID) -> None:  # noqa: ARG001
-        """The archive part of the real purge. The first try fails."""
+        """The archive part of the real purge. The first try fails. Due
+        requests of other tests stay due."""
+        if sandbox_id not in mine:
+            raise RuntimeError("not this test's sandbox")
         purges.append(sandbox_id)
         if len(purges) == 1:
             raise RuntimeError("host agent down")
@@ -275,6 +279,7 @@ def test_a_save_that_commits_during_a_user_delete_leaves_no_archive(
     )
     user = make_user(db_session, standard_account=True)
     sandbox_id = make_sandbox(db_session, user, status=SandboxStatus.RUNNING).id
+    mine.append(sandbox_id)
     db_session.commit()
     session_id, old, new = uuid4(), _save_archive(store), _save_archive(store)
     _put_save(save_keys, session_id, old, sandbox_id=sandbox_id)
@@ -326,3 +331,20 @@ def test_a_chat_delete_whose_purge_is_lost_leaves_no_archive(
 
     assert not _has_file(store, file_id)
     assert _cleanup_row(db_session, file_id) is None
+
+
+def test_a_chat_delete_goes_on_when_the_cache_fails(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    harness_on: None,  # noqa: ARG001
+) -> None:
+    def cache_down(*_args: object, **_kwargs: object) -> None:
+        raise ConnectionError("cache down")
+
+    monkeypatch.setattr(archive_cleanup, "get_session_save", cache_down)
+    user = make_user(db_session, standard_account=True)
+    chat_id = create_chat_session(db_session, None, user.id, None).id
+
+    delete_chat_session(user.id, chat_id, db_session, hard_delete=True)
+
+    assert db_session.get(ChatSession, chat_id) is None
