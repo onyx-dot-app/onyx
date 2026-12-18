@@ -311,20 +311,27 @@ def _resync_key(
     marker: "ObjectTypeDef",
 ) -> None:
     source_head = _head(source, bucket, key)
-    # A legacy object newer than the marker came from an older release writing
-    # it again, and the forward copy takes it.
-    if source_head is not None and source_head["LastModified"] > marker["LastModified"]:
+    # An unmarked legacy object newer than the marker came from an older
+    # release writing it again, and the forward copy takes it. A marked one
+    # came from this release, such as a replay that stopped after its put, so
+    # the object store decides.
+    if (
+        source_head is not None
+        and DUAL_WRITE_METADATA_KEY not in source_head["Metadata"]
+        and source_head["LastModified"] > marker["LastModified"]
+    ):
         return
     # An app save can land between the read and the put. MinIO ignores
     # conditional puts, so the mirror is repeated until the target holds still.
-    for attempt in range(_REPLAY_ATTEMPTS):
+    for _ in range(_REPLAY_ATTEMPTS):
         try:
             obj = target.get_object(Bucket=bucket, Key=key)
         except ClientError as e:
             if not is_missing_object(e):
                 raise
-            # Deleted since the write failed, so there is nothing to mirror.
-            if attempt == 0 or _delete_replayed_copy(source, target, bucket, key):
+            # Deleted since the write failed. A replay that stopped after its
+            # put can have left a copy in MinIO.
+            if _delete_replayed_copy(source, target, bucket, key):
                 return
             continue
         with _spooled_body(obj) as (buffer, _):

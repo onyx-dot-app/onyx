@@ -557,6 +557,41 @@ def test_a_delete_removes_a_copy_a_replay_writes_during_it(
     assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
 
 
+def test_a_replay_that_stops_after_its_put_removes_its_copy_on_the_next_pass(
+    stores: tuple[S3BackedFileStore, S3BackedFileStore],
+) -> None:
+    """The replay reads the object, the delete removes both copies, and the
+    replay writes its copy into MinIO and stops before its check. The next
+    pass finds a MinIO copy newer than the marker, checks the object store,
+    and removes the copy before it drops the marker."""
+    old_release, new_release = stores
+    file_id, key = write_during_outage(new_release, b"MinIO was down")
+    source, target = old_release._get_s3_client(), new_release._get_s3_client()
+    real_put, real_head = source.put_object, source.head_object
+
+    def delete_put_then_stop(**kwargs: Any) -> Any:
+        new_release.delete_file(file_id, strict=True)
+        real_put(**kwargs)
+        raise EndpointConnectionError(endpoint_url="replay stopped")
+
+    with patch.object(source, "put_object", side_effect=delete_put_then_stop):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 1
+    assert object_exists(source, key)
+    assert object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+    # S3 times have one-second steps, so the head shows the put as newer.
+    def head_after_the_marker(**kwargs: Any) -> Any:
+        head = real_head(**kwargs)
+        return {**head, "LastModified": head["LastModified"] + timedelta(hours=1)}
+
+    with patch.object(source, "head_object", side_effect=head_after_the_marker):
+        assert run_pass(source, target, [BUCKET], workers=4).failed == 0
+
+    assert not object_exists(source, key)
+    assert not object_exists(target, key)
+    assert not object_exists(target, LEGACY_OUT_OF_SYNC_PREFIX + key)
+
+
 def test_a_replay_keeps_a_file_saved_again_before_it_removes_its_copy(
     stores: tuple[S3BackedFileStore, S3BackedFileStore],
 ) -> None:
