@@ -2096,6 +2096,42 @@ def test_a_builtin_call_that_asks_in_a_run_with_no_approver_does_not_wait(
     assert "this run cannot ask for it" in owned.first_result("report")
 
 
+def test_a_chat_grant_runs_the_builtin_call_in_a_run_with_no_approver(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A run with no approver cannot ask, but "Approve for this chat" given
+    earlier in the chat still approves the action."""
+    pending = open_tool_approval(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat_session_id=chat.chat_session_id,
+        response_id=chat.response_id,
+        user_id=chat.user.id,
+        tool_call_id="earlier",
+        tool_name="library",
+        details=ToolApprovalDetails(display_name="Delete earlier.pdf"),
+        arguments={},
+        scope=ToolApprovalScope(builtin_action=BUILTIN_ACTION),
+        can_wait=True,
+    )
+    assert isinstance(pending, PendingToolInput)
+    chat.decide(db_session, pending.request_id, ApprovalChoice.APPROVE_SESSION)
+    ran: list[str] = []
+    tool = _library(ran)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(AssistantMessage(content=[_library_call("report", "delete")])),
+        tools=[tool.bind(ToolContext)],
+        gated=[tool],
+        approval_mode=ApprovalMode.NO_APPROVER,
+    )
+    assert owned.run.result(timeout=10).output.text == "done"
+    until(lambda: not owned.owner.has_owned_work)
+
+    assert ran == ["delete report.pdf"]
+    assert len(chat.rows(db_session)) == 1
+
+
 def test_a_chat_grant_of_a_builtin_action_runs_later_calls_of_that_chat_only(
     db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
 ) -> None:
@@ -2531,6 +2567,7 @@ def _ask_for_request_tool(
         details=ToolApprovalDetails(display_name="Any other request"),
         arguments={},
         scope=scope,
+        can_wait=True,
     )
 
 

@@ -91,11 +91,13 @@ def open_tool_approval(
     details: ToolApprovalDetails,
     arguments: dict[str, JsonValue],
     scope: ToolApprovalScope,
+    can_wait: bool,
 ) -> PendingToolInput | ToolResult | None:
     """A request for the call to wait for, an error result for a call that
     cannot run or wait, or None when a session grant approves the action.
     `arguments` are the call's, as its card shows them when the details give
-    no payload.
+    no payload. Without `can_wait` (a run that no person can answer), a call
+    that a grant does not approve gets the cannot-ask result.
 
     `tool_call_id` is the call of the response's step that the request
     belongs to: the call that waits, or the call whose tool made it."""
@@ -132,6 +134,8 @@ def open_tool_approval(
             and get_integration_action(scope.integration_action_id, db_session) is None
         ):
             return disabled_result(details.display_name or tool_name)
+        if not can_wait:
+            return cannot_ask_result(tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
         shown_arguments = arguments if details.payload is None else details.payload

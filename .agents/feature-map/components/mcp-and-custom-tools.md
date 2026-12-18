@@ -1167,10 +1167,11 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
           -> ToolProgress(ToolAutoApproval) -> decide_call publishes
           it on the call's card (tool_approval_request + tool_approval_resolved
           "approved", auto_approved, reason) and the call runs
-        requires_input, run with no approver -> agents/tool_execution.py:
-          cannot_ask_result; interactive -> the Ask path below
-     -> chat/tool_approvals.py:open_tool_approval
-        session grant (action_now_blocked is false) -> run
+        requires_input -> the Ask path below
+     -> chat/tool_approvals.py:open_tool_approval(can_wait: interactive run)
+        session grant (action_now_blocked is false) -> run, also in a run
+        with no approver
+        else no approver -> agents/tool_execution.py:cannot_ask_result
         else ApprovalRequest row (headline, payload)
           -> PendingToolInput(display_name, display_arguments)
      the runtime marks the request PendingToolInput.approval
