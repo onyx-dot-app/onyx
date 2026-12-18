@@ -7,6 +7,7 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
+  findSaved,
   keepsSavedBucket,
   newDraft,
   toDraft,
@@ -127,4 +128,12 @@ test("usage applies only while the models and period stay the same", () => {
   expect(keepsSavedBucket(draft)).toBe(true);
   expect(keepsSavedBucket({ ...draft, period: Period.DAILY })).toBe(false);
   expect(keepsSavedBucket(newDraft(card))).toBe(false);
+});
+
+test("a saved limit is found by id, then by its models and period after a replace", () => {
+  const replaced = card.map((l) => ({ ...l, id: l.id + 100 }));
+
+  expect(findSaved(card, opusMonthly)).toBe(opusMonthly);
+  expect(findSaved(replaced, opusMonthly)?.id).toBe(102);
+  expect(findSaved([allModelsDaily, alert], opusMonthly)).toBeUndefined();
 });

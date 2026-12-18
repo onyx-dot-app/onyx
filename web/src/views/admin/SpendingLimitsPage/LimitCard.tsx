@@ -109,7 +109,9 @@ export default function LimitCard({
   const t = useTranslations("admin.spendingLimits");
   const summarize = useLimitSummary();
   const modelsLabel = useModelsLabel(modelOptions);
-  const [editing, setEditing] = useState<[LimitCardPart, number] | null>(null);
+  // The path, not the part: the modal must see the card as last fetched.
+  const [editing, setEditing] = useState<[CardPath, number] | null>(null);
+  const editingPart = editing && parts.find((p) => p.path === editing[0]);
   const [saving, setSaving] = useState(false);
   const filled = parts.filter((part) => part.card.limits.length > 0);
   const toggles = filled.filter((part) => part.canEdit);
@@ -177,7 +179,9 @@ export default function LimitCard({
             </>
           )}
           disabled={!editable}
-          onClick={editable ? () => setEditing([part, limit.id]) : undefined}
+          onClick={
+            editable ? () => setEditing([part.path, limit.id]) : undefined
+          }
           aria-label={
             editable
               ? t("card.editLimit", {
@@ -230,16 +234,19 @@ export default function LimitCard({
     });
   }
 
+  const reenable = allOff && toggles.length > 0 && (
+    <Button
+      prominence="secondary"
+      disabled={saving}
+      onClick={() => void enableAll()}
+    >
+      {t("card.reenable")}
+    </Button>
+  );
+  // A single fully-off part needs only Re-enable; parts can be turned on
+  // one at a time from the menu.
   const toggleMenu =
-    toggles.length === 0 ? null : allOff ? (
-      <Button
-        prominence="secondary"
-        disabled={saving}
-        onClick={() => void enableAll()}
-      >
-        {t("card.reenable")}
-      </Button>
-    ) : (
+    toggles.length === 0 || (allOff && toggles.length === 1) ? null : (
       <Dropdown>
         <Dropdown.Trigger asChild>
           <Button
@@ -295,6 +302,7 @@ export default function LimitCard({
                   {t("card.addLimit")}
                 </Button>
               )}
+              {reenable}
               {toggleMenu}
             </Section>
           }
@@ -316,16 +324,16 @@ export default function LimitCard({
           ))}
         {filled.flatMap(rows)}
       </Section>
-      {editing !== null && (
+      {editing && editingPart && (
         <LimitModal
           target={{
             kind: "card",
-            path: editing[0].path,
-            card: editing[0].card,
+            path: editingPart.path,
+            card: editingPart.card,
             limitId: editing[1],
-            description: editing[0].modalDescription,
+            description: editingPart.modalDescription,
             icon,
-            showUsage: editing[0].showUsage,
+            showUsage: editingPart.showUsage,
           }}
           modelOptions={modelOptions}
           onClose={() => setEditing(null)}

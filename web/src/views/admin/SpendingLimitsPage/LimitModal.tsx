@@ -38,6 +38,7 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
+  findSaved,
   keepsSavedBucket,
   newDraft,
   toDraft,
@@ -127,7 +128,9 @@ export default function LimitModal({
       (groupKind === GroupCardKind.POOL ? cards?.pool : cards?.per_member) ??
       EMPTY_CARD;
   }
-  const others = card.limits.filter((limit) => limit.id !== limitId);
+  // The edited limit as the card holds it now, after any refetch.
+  const current = row.saved ? findSaved(card.limits, row.saved) : undefined;
+  const others = card.limits.filter((limit) => limit !== current);
   const error = draftError(row, others);
   const shownError = edited ? error : undefined;
   const ids = row.modelConfigurationIds;
@@ -170,9 +173,11 @@ export default function LimitModal({
       (p) =>
         saveSpendingLimitCard(p, card.enabled, [
           ...card.limits.map((l) =>
-            l.id === limitId ? draftRequest(row) : toRequest(l)
+            l === current ? draftRequest(row) : toRequest(l)
           ),
-          ...(limitId === undefined ? [draftRequest(row)] : []),
+          // A new limit, or one another admin deleted since the modal
+          // opened, goes in as a new limit; the other rows stay as fetched.
+          ...(current ? [] : [draftRequest(row)]),
         ]),
       t("card.saved"),
       "card.saveFailed"
@@ -185,26 +190,28 @@ export default function LimitModal({
     );
   const resetUsage = () =>
     run(
-      (p) => resetSpendingLimitUsage(p, limitId!),
+      (p) => resetSpendingLimitUsage(p, (current ?? row.saved)!.id),
       t("row.resetUsage.done"),
       "row.resetUsage.failed"
     );
 
   const saved = row.saved;
   const usageLines =
-    !isGroup && target.showUsage && saved && keepsSavedBucket(row)
+    !isGroup && saved && keepsSavedBucket(row)
       ? [
-          saved.cost_budget_cents !== null && [
-            t("modal.spent"),
-            format.number((saved.used_cost_cents ?? 0) / 100, {
-              style: "currency",
-              currency: "USD",
-            }),
-          ],
-          saved.token_budget !== null && [
-            t("modal.tokensUsed"),
-            format.number(saved.used_tokens ?? 0, { notation: "compact" }),
-          ],
+          target.showUsage &&
+            saved.cost_budget_cents !== null && [
+              t("modal.spent"),
+              format.number((saved.used_cost_cents ?? 0) / 100, {
+                style: "currency",
+                currency: "USD",
+              }),
+            ],
+          target.showUsage &&
+            saved.token_budget !== null && [
+              t("modal.tokensUsed"),
+              format.number(saved.used_tokens ?? 0, { notation: "compact" }),
+            ],
           [
             t("row.nextReset"),
             `${format.dateTime(new Date(saved.reset_at), {
@@ -395,6 +402,7 @@ export default function LimitModal({
                       onChange={(tokenThousands) => update({ tokenThousands })}
                       min={1}
                       max={MAX_TOKEN_BUDGET_THOUSANDS}
+                      nullOnClear
                       plain
                       valueSuffix={t("row.tokens.suffix")}
                       suffix={
