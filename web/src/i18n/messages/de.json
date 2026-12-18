@@ -18008,7 +18008,7 @@
         "deleteFailed": "Die Automatisierung konnte nicht gelöscht werden."
       },
       "confirmDelete": {
-        "title": "„{name}“ löschen?",
+        "title": "*{name}* löschen",
         "description": "Die Automatisierung wird nicht mehr ausgeführt. Chats früherer Ausführungen bleiben erhalten.",
         "submit": "Löschen"
       }

@@ -18008,7 +18008,7 @@
         "deleteFailed": "无法删除自动化。"
       },
       "confirmDelete": {
-        "title": "删除“{name}”？",
+        "title": "删除 *{name}*",
         "description": "自动化将停止运行。其过往运行的聊天会被保留。",
         "submit": "删除"
       }

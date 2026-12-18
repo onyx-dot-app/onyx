@@ -18008,7 +18008,7 @@
         "deleteFailed": "オートメーションを削除できませんでした。"
       },
       "confirmDelete": {
-        "title": "「{name}」を削除しますか？",
+        "title": "*{name}* を削除",
         "description": "オートメーションの実行は停止します。過去の実行のチャットは保持されます。",
         "submit": "削除"
       }

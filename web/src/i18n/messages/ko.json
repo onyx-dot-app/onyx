@@ -18008,7 +18008,7 @@
         "deleteFailed": "자동화를 삭제하지 못했습니다."
       },
       "confirmDelete": {
-        "title": "\"{name}\"을(를) 삭제할까요?",
+        "title": "*{name}* 삭제",
         "description": "자동화 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
         "submit": "삭제"
       }

@@ -18008,7 +18008,7 @@
         "deleteFailed": "Não foi possível excluir a automação."
       },
       "confirmDelete": {
-        "title": "Excluir \"{name}\"?",
+        "title": "Excluir *{name}*",
         "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
