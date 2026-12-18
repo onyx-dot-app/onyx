@@ -70,8 +70,9 @@ fragment.
 ## CI and publishing
 
 `.github/workflows/sandbox-artifacts.yml` runs on pull requests and pushes to
-`main` that change this directory or the workflow. Those runs build and check
-the image. They do not push it.
+`main` that change `Dockerfile.artifacts`, `check-artifacts.sh`, the `kernel/`
+directory or the workflow. Those runs build and check the image and its source
+bundle. They do not push either image.
 
 To publish, run the workflow manually on `main`. The publish job:
 
