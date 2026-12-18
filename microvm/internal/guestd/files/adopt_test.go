@@ -186,9 +186,13 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 
 	// A profile that changes during each copy is not taken.
 	sessions, cookies = legacySession(t)
+	writes := 0
 	adoptStep = func(step string) {
 		if step == "copied" {
-			writeFile(t, cookies, "v3")
+			// New bytes each time: a write of the same bytes within one tick
+			// of a coarse change-time clock is no change.
+			writes++
+			writeFile(t, cookies, fmt.Sprintf("w%d", writes))
 		}
 	}
 	s, err = New(Config{SessionsRoot: sessions})
