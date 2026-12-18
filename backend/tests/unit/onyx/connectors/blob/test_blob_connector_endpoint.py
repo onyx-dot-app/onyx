@@ -11,7 +11,7 @@ from botocore.stub import Stubber
 from pydantic import ValidationError
 
 from onyx.configs.app_configs import S3_FILE_STORE_BUCKET_NAME
-from onyx.configs.constants import BlobType
+from onyx.configs.constants import BlobType, FileStoreType
 from onyx.connectors.blob.config import (
     ENDPOINT_URL_FORMAT_ERROR,
     BlobStorageConnectorConfig,
@@ -194,8 +194,26 @@ def test_endpoint_refuses_a_bucket_that_is_not_the_admins_to_read(
         bucket_type=BlobType.S3.value, bucket_name=bucket_name, endpoint_url=ENDPOINT
     )
 
-    with pytest.raises(ConnectorValidationError, match=refusal):
+    with (
+        patch("onyx.connectors.blob.connector.FILE_STORE_BACKEND", FileStoreType.S3),
+        pytest.raises(ConnectorValidationError, match=refusal),
+    ):
         _load_credentials(connector, CREDENTIALS)
+
+
+def test_file_store_bucket_name_is_free_when_the_file_store_is_not_on_s3() -> None:
+    connector = BlobStorageConnector(
+        bucket_type=BlobType.S3.value,
+        bucket_name=S3_FILE_STORE_BUCKET_NAME,
+        endpoint_url=ENDPOINT,
+    )
+
+    with patch(
+        "onyx.connectors.blob.connector.FILE_STORE_BACKEND", FileStoreType.POSTGRES
+    ):
+        mock_client = _load_credentials(connector, CREDENTIALS)
+
+    mock_client.assert_called_once()
 
 
 def test_multi_tenant_refuses_an_endpoint() -> None:

@@ -19,10 +19,11 @@ from urllib3.util.retry import Retry
 
 from onyx.configs.app_configs import (
     BLOB_STORAGE_SIZE_THRESHOLD,
+    FILE_STORE_BACKEND,
     INDEX_BATCH_SIZE,
     S3_FILE_STORE_BUCKET_NAME,
 )
-from onyx.configs.constants import BlobType, DocumentSource
+from onyx.configs.constants import BlobType, DocumentSource, FileStoreType
 from onyx.connectors.blob.config import normalize_endpoint_url
 from onyx.connectors.cross_connector_utils.storage_file_document import (
     build_storage_file_document,
@@ -406,8 +407,12 @@ class BlobStorageConnector(LoadConnector, PollConnector, SlimConnector):
                 "With an endpoint URL, enter the name of the bucket, not an ARN."
             )
         # The store behind the endpoint can be the one that holds every
-        # user's uploaded files.
-        if self.bucket_name == S3_FILE_STORE_BUCKET_NAME:
+        # user's uploaded files. The bucket name decides, not the endpoint:
+        # any other name for the same store would pass an address match.
+        if (
+            FILE_STORE_BACKEND == FileStoreType.S3
+            and self.bucket_name == S3_FILE_STORE_BUCKET_NAME
+        ):
             raise ConnectorValidationError(
                 "Onyx may not index the bucket of its own file store."
             )
