@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.15.5
+version: 0.15.6
 appVersion: latest
 annotations:
   category: Productivity
@@ -21,9 +21,8 @@ annotations:
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
     - kind: added
-      description: New configMap keys EMAIL_PROVIDER, SES_REGION and
-        SES_CONFIGURATION_SET. Set EMAIL_PROVIDER to ses to send email through
-        Amazon SES with the pod's AWS credentials.
+      description: Set MARKETPLACE_RESYNC_INTERVAL_HOURS to change how often
+        Onyx syncs GitHub marketplaces. The default is 24 hours.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
