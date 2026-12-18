@@ -203,11 +203,18 @@ def test_next_stops_at_first_matching_item() -> None:
     assert result.result == "'first match'"
 
 
-def test_next_advances_generator_until_exhausted() -> None:
+def test_next_resumes_generator_after_worker_reload(
+    always_dumped: list[float], two_workers: Monty
+) -> None:
     result = run(
-        "items = (n for n in range(2))\n[next(items), next(items), next(items, None)]"
+        "items = (n for n in range(2))\n"
+        "first = next(items)\n"
+        "await tools.slow(seconds=0.1)\n"
+        "[first, next(items), next(items, None)]",
+        pool=two_workers,
     )
     assert result.status == "completed", result
+    assert always_dumped
     assert result.result == "[0, 1, None]"
 
 
