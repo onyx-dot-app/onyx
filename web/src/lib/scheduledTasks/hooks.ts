@@ -121,8 +121,9 @@ const SCHEDULE_PREVIEW_DELAY_MS = 300;
 const SCHEDULE_PREVIEW_REFRESH_MS = 60_000;
 
 /** The next run times of the schedule in the editor, from the server, which
- * compiles it as a save does. Null while the first answer loads, when the
- * schedule has an error, and when the server refuses it. */
+ * compiles it as a save does. Null until the answer for this schedule
+ * arrives, when the schedule has an error, and when the server refuses it:
+ * the runs of an earlier schedule do not show under the current fields. */
 export function useSchedulePreview(
   schedule: SchedulePreviewRequest | null
 ): string[] | null {
@@ -135,7 +136,7 @@ export function useSchedulePreview(
     );
     return () => clearTimeout(timer);
   }, [key]);
-  const { data, error } = useSWR<
+  const { data, error, isLoading } = useSWR<
     string[],
     Error,
     readonly [string, SchedulePreviewRequest] | null
@@ -143,7 +144,6 @@ export function useSchedulePreview(
     settled ? [SWR_KEYS.chatScheduledTaskSchedulePreview, settled] : null,
     ([, body]) => previewSchedule(body),
     {
-      keepPreviousData: true,
       revalidateOnFocus: false,
       // The server refuses the same schedule each time; the user must edit it.
       shouldRetryOnError: false,
@@ -151,7 +151,8 @@ export function useSchedulePreview(
       refreshInterval: SCHEDULE_PREVIEW_REFRESH_MS,
     }
   );
-  return key && !error ? (data ?? null) : null;
+  const current = key !== null && key === JSON.stringify(settled);
+  return current && !isLoading && !error ? (data ?? null) : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

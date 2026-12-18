@@ -225,3 +225,19 @@ it("shows a cron that has no words as typed while its runs load", () => {
     "*/15 9-17 * * 1-5"
   );
 });
+
+it("hides the runs of the earlier schedule while the new one loads", async () => {
+  const user = setupUser();
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2026-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  await screen.findByText(/^Next runs: Dec 18, 2026/);
+
+  await pick(user, "Cron expression");
+
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
