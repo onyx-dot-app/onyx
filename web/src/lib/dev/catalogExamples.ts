@@ -3,7 +3,7 @@ import type {
   MemberIntegration,
   IntegrationStateReason,
 } from "@/lib/integrations/types";
-import { marketplacePlugins } from "./marketplaceExamples";
+import { exampleInstallation, marketplacePlugins } from "./marketplaceExamples";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 
 const agentExamples = [
@@ -522,10 +522,11 @@ export const skills: SkillEditableDetail[] = library.map(
     i
   ) => {
     const marketplace = entry?.marketplace ?? null;
-    const effective = policy ?? entry?.defaultPolicy;
     const personal = marketplace?.personal ?? policy === "AVAILABLE";
-    const required = effective === "REQUIRED";
-    const unavailable = effective === "NOT_AVAILABLE";
+    const installation = exampleInstallation(
+      personal,
+      policy ?? entry?.defaultPolicy ?? null
+    );
     const pending = !entry && policy === null;
     return {
       source: "custom",
@@ -534,20 +535,14 @@ export const skills: SkillEditableDetail[] = library.map(
       description,
       instructions_markdown,
       files: [],
-      is_available: !unavailable,
-      unavailable_reason: unavailable
-        ? "Disabled in the organization library."
-        : null,
+      ...installation,
       is_valid: true,
-      is_personal: personal,
-      enabled: required || personal || effective === "DEFAULT",
       can_toggle: false,
       installation_policy: policy,
       default_installation_policy: pending
         ? "AVAILABLE"
         : (entry?.defaultPolicy ?? null),
       can_delete: false,
-      required_for_user: required,
       author_user_id: null,
       author_email: "team@example.com",
       owner: null,
@@ -653,7 +648,7 @@ export const skills: SkillEditableDetail[] = library.map(
             }
           : null,
       marketplace,
-      content_locked: !!marketplace || required,
+      content_locked: !!marketplace || installation.required_for_user,
     };
   }
 );

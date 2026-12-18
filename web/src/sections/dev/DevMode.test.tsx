@@ -34,6 +34,7 @@ jest.mock("next/navigation", () => ({
 it.each([
   ["/app", true],
   ["/app?chatId=gallery-chat", true],
+  ["/app?chatId=4f4e5958-feca-8aaa-7bbb-000000000001", true],
   ["/app?chatId=4f4e5958-feca-8aaa-bbbb-000000000001", false],
   ["/app?chatId=dev-chat-1", false],
   ["/app?agentId=9860000001", false],
@@ -65,7 +66,7 @@ it.each([
         expect(warning).toBeVisible();
         expect(within(panel).getByText("Live LLM")).toBeVisible();
       } else expect(warning).not.toBeInTheDocument();
-      if (path.includes("4f4e5958"))
+      if (path.includes("4f4e5958") && !live)
         expect(within(panel).getByText("Mock LLM")).toBeVisible();
     } finally {
       fetch.mockRestore();
@@ -73,3 +74,39 @@ it.each([
     }
   }
 );
+
+it("retries a failed workspace load without switching seeders", async () => {
+  const previous = window.location.href;
+  window.history.replaceState(null, "", "/app");
+  const workspace = jest
+    .fn()
+    .mockReturnValueOnce(new Response(null, { status: 500 }))
+    .mockReturnValue({
+      profiles: {},
+      ids: {},
+      gallery: { ids: [], total: 1, kept: 0 },
+      records: [],
+      runs: [],
+      mock_chats: [],
+      run_chats: {},
+    });
+  const fetch = mockFetch({ [SWR_KEYS.devWorkspace]: workspace });
+  try {
+    const user = setupUser();
+    render(<DevMode>{null}</DevMode>);
+    await user.click(screen.getByRole("button", { name: "Dev mode" }));
+    const retry = await screen.findByRole("button", { name: /Retry/ });
+    expect(
+      screen.queryByRole("button", { name: "Local workspace" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Seed all")).not.toBeInTheDocument();
+    await user.click(retry);
+    expect(
+      await screen.findByRole("button", { name: "Local workspace" })
+    ).toBeVisible();
+    expect(workspace).toHaveBeenCalledTimes(2);
+  } finally {
+    fetch.mockRestore();
+    window.history.replaceState(null, "", previous);
+  }
+});

@@ -12,20 +12,20 @@ from onyx.db.models import (
     User,
     UserProject,
 )
-from onyx.db.seeding import catalog, chat_history_seeding, scenarios
+from onyx.db.seeding import catalog, environment, scenarios
 from onyx.db.seeding.snapshots import snapshot_rows
 from tests.external_dependency_unit.conftest import create_test_user
 
 
 @pytest.fixture
 def owner(db_session: Session, monkeypatch: pytest.MonkeyPatch) -> User:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     return create_test_user(db_session, "scenarios", assign_default_group=False)
 
 
 def test_scenarios_require_local_development(db_session: Session, owner: User) -> None:
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        patch.object(environment, "LOCAL_SEEDING", False),
         pytest.raises(ValueError),
     ):
         scenarios.apply_scenarios(db_session, owner, {"agents"}, "populated")
@@ -196,10 +196,9 @@ def test_clear_preserves_edits_in_original_project_snapshots(
 
 @pytest.mark.parametrize("change", ["none", "edit", "restricted", "manual"])
 def test_repair_only_restores_demo_owned_agent_links(
-    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch, change: str
+    db_session: Session, owner: User, change: str
 ) -> None:
     db = db_session
-    monkeypatch.setattr(catalog, "LOCAL_SEEDING", True)
     scopes = {"agents", "integrations"}
     catalog.apply_catalog(db, owner, scopes, "populated")
     scenarios.apply_scenarios(db, owner, scopes, "populated")

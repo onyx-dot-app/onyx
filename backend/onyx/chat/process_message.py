@@ -84,7 +84,7 @@ from onyx.chat.run_store import (
     interrupt_ownerless_responses,
     resume_failure,
 )
-from onyx.chat.session_model import session_model
+from onyx.chat.session_model import allows_external_processing, session_model
 from onyx.chat.stream_buffer import ChatStream
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
@@ -335,7 +335,11 @@ def process_chat_query(
     """Apply query hooks before user text enters chat history or the pending queue."""
     # The hook sends query text and email externally; respect content egress policy.
     mode = chat_session.incognito_record_mode
-    if not message_text.strip() or (mode is not None and not mode.fires_hooks):
+    if (
+        not message_text.strip()
+        or (mode is not None and not mode.fires_hooks)
+        or not allows_external_processing(chat_session.id)
+    ):
         return message_text
     hook_result = execute_hook(
         db_session=db_session,

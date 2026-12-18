@@ -66,6 +66,7 @@ export default function CustomizeIntegrationPage({
   const searchParams = useSearchParams();
   const { data, error, isLoading, isValidating } = useMemberIntegrations(true, {
     includeExamples: true,
+    detailId: integrationId,
   });
   const integration = data?.find((item) => item.id === integrationId);
   // The Actions tab shows once the integration is known to have actions,

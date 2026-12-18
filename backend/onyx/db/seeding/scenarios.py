@@ -26,7 +26,7 @@ from onyx.db.models import (
     UserProject,
 )
 from onyx.db.projects import create_user_project__no_commit
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import chat_history_seeding, environment
 from onyx.db.seeding.catalog import (
     can_detach_demo_link,
     first_demo_integration_id,
@@ -129,7 +129,7 @@ def _key(user: User) -> str:
 
 
 def _state(db: Session, user: User) -> _State:
-    if not chat_history_seeding.LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Demo scenarios require a local development database")
     record = db.get(KVStore, _key(user))
     return _State.model_validate(record.value) if record else _State()

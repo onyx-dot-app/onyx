@@ -1,5 +1,5 @@
 "use client";
-import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
+import { pendingExample, useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import { useMemo } from "react";
 import useSWR from "swr";
@@ -7,7 +7,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import type { SkillsList } from "@/lib/skills/types";
 
-export default function useUserSkills(enabled = true) {
+export default function useUserSkills(enabled = true, detailId?: string) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<
     SkillsList,
     Error
@@ -24,5 +24,12 @@ export default function useUserSkills(enabled = true) {
       data && customs && customs !== data.customs ? { ...data, customs } : data,
     [data, customs]
   );
-  return { data: merged, error, isLoading, isValidating, refresh: mutate };
+  return {
+    data: merged,
+    error,
+    isLoading,
+    isValidating,
+    refresh: mutate,
+    ...pendingExample(seeds, detailId),
+  };
 }

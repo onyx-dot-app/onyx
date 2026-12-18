@@ -20,6 +20,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.seeding import chat_history_seeding as gallery
+from onyx.db.seeding import environment
 from onyx.db.seeding.admin_examples import admin_examples
 from onyx.db.seeding.automations import AUTOMATIONS, automation_views
 from onyx.db.seeding.catalog import (
@@ -61,7 +62,6 @@ class _Preview(BaseModel):
     profiles: dict[str, SeedPreset] = {}
     records: list[DemoRecord] = []
     automation_seeded_at: datetime | None = None
-    statuses: dict[str, ScheduledTaskStatus] = {}
     runs: list[MockRun] = []
     run_chats: dict[str, UUID] = {}
     snapshots: dict[UUID, str] = {}
@@ -79,8 +79,23 @@ def require_demo_user(user: User) -> None:
         )
 
 
+def _restore_automation_time(db: Session, user: User, preview: _Preview) -> None:
+    # Existing workspaces saved reports and task choices before they saved a
+    # schedule anchor. Include soft-deleted reports so repair keeps the timeline.
+    if "automations" in preview.profiles and preview.automation_seeded_at is None:
+        preview.automation_seeded_at = (
+            db.scalar(
+                select(func.min(ChatSession.time_created)).where(
+                    ChatSession.user_id == user.id,
+                    ChatSession.id.in_(preview.run_chats.values()),
+                )
+            )
+            or user.created_at
+        )
+
+
 def _load(db: Session, user: User, *, lock: bool) -> tuple[str, _Preview]:
-    if not gallery.LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError(
             "Workspace demos require DEV_MODE and a local single-tenant database."
         )
@@ -92,6 +107,7 @@ def _load(db: Session, user: User, *, lock: bool) -> tuple[str, _Preview]:
     key = f"dev/workspace/{user.id}"
     row = db.get(KVStore, key, populate_existing=lock)
     preview = _Preview.model_validate(row.value) if row else _Preview()
+    _restore_automation_time(db, user, preview)
     if not preview.snapshots:
         return key, preview
 
@@ -143,18 +159,34 @@ def _clear_mock_chats(
         del preview.snapshots[chat_id]
     if "automations" in scopes:
         preview.automation_seeded_at = None
-        preview.statuses.clear()
         preview.runs.clear()
         preview.run_chats.clear()
     return retained
 
 
+def _automation_record(preview: _Preview, key: str) -> DemoRecord:
+    # The panel and ODS share the saved pause/resume choice across checkouts.
+    for row in preview.records:
+        if row.scope == "automations" and row.id == key:
+            return row
+    task = AUTOMATIONS[key]
+    row = DemoRecord(
+        scope="automations",
+        category="Automations",
+        id=key,
+        title=task.name,
+        detail=task.prompt,
+        state="",
+    )
+    preview.records.append(row)
+    return row
+
+
 def _seed_reports(db: Session, user: User, preview: _Preview) -> None:
     from onyx.db.seeding.mock_turn import run_mock_turn
 
-    if preview.automation_seeded_at is None:
-        preview.automation_seeded_at = datetime.now(timezone.utc)
     for key, task in AUTOMATIONS.items():
+        _automation_record(preview, key)
         if key in preview.run_chats:
             continue
         chat_id, _ = run_mock_turn(
@@ -167,6 +199,7 @@ def _seed_reports(db: Session, user: User, preview: _Preview) -> None:
         db.flush()
         preview.run_chats[key] = chat_id
         preview.snapshots[chat_id] = chat_snapshot(db, chat_id)
+    _restore_automation_time(db, user, preview)
 
 
 def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -> None:
@@ -200,11 +233,8 @@ def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -
             command.action in ("pause", "resume")
             and task.status != ScheduledTaskStatus.COMPLETED
         ):
-            preview.statuses[command.id] = (
-                ScheduledTaskStatus.PAUSED
-                if command.action == "pause"
-                else ScheduledTaskStatus.ACTIVE
-            )
+            row = _automation_record(preview, command.id)
+            row.state = "Paused" if command.action == "pause" else "Ready"
             return
         if command.action != "run":
             raise ValueError("Unsupported demo command.")
@@ -255,7 +285,6 @@ def _status(db: Session, user: User, preview: _Preview) -> WorkspaceSeedState:
                 sort_keys=True,
             ),
         )
-    # The chat-only endpoint can change the gallery outside the workspace.
     profiles = preview.profiles.copy()
     if chats.kept == len(chats.ids):
         profiles.pop("chats", None)
@@ -265,12 +294,16 @@ def _status(db: Session, user: User, preview: _Preview) -> WorkspaceSeedState:
     return WorkspaceSeedState(
         revision=revision,
         profiles=profiles,
-        records=preview.records,
+        records=[row for row in preview.records if row.scope == "admin"],
         automations=automation_views(
             profiles["automations"],
             preview.automation_seeded_at,
             datetime.now(timezone.utc),
-            preview.statuses,
+            {
+                row.id: row.state
+                for row in preview.records
+                if row.scope == "automations"
+            },
             preview.run_chats,
             preview.runs,
         )
@@ -365,7 +398,7 @@ def change_workspace(
             elif scope in reset:
                 preview.profiles[scope] = request.preset
                 if scope == "admin":
-                    preview.records = admin_examples(request.preset)
+                    preview.records.extend(admin_examples(request.preset))
         if not clear and "automations" in selected:
             _seed_reports(db, user, preview)
         if reset and not clear:
@@ -391,7 +424,7 @@ def main() -> None:
     )
     parser.add_argument("--include-modified", action="store_true")
     args = parser.parse_args()
-    if not gallery.LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         parser.error(
             "Workspace demos require DEV_MODE and a local single-tenant database."
         )

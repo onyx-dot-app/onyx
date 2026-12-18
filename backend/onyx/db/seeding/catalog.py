@@ -46,8 +46,8 @@ from onyx.db.plugin import (
     lock_plugin,
     set_plugin_preferences__no_commit,
 )
+from onyx.db.seeding import environment
 from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.db.skill import delete_skill
 from onyx.integrations.service import create_integration__no_commit
@@ -414,7 +414,7 @@ def clear_catalog(
     db: Session, user: User, collections: set[str]
 ) -> dict[str, list[str]]:
     retained: dict[str, list[str]] = {}
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
     for collection in _COLLECTIONS:
         if collection not in collections:
@@ -473,7 +473,7 @@ def _repair_slots(
 
 
 def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -> None:
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
     for collection in _COLLECTIONS:
         if collection not in collections:

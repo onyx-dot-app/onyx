@@ -3,7 +3,7 @@
 import re
 from itertools import product
 
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import environment
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.local import LocalLLM
@@ -71,7 +71,7 @@ def _sample(request: GenerationRequest) -> str:
 
 class DemoLLM(LocalLLM):
     def __init__(self, answer: str | None = None) -> None:
-        if not chat_history_seeding.LOCAL_SEEDING:
+        if not environment.LOCAL_SEEDING:
             raise ValueError("Demo responses require a local development database.")
         if answer is not None and (len(answer) > _MAX_CHARS or not answer.strip()):
             raise ValueError("Invalid demo response length.")

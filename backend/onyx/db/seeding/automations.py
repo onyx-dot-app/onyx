@@ -204,7 +204,7 @@ def automation_views(
     preset: SeedPreset,
     seeded_at: datetime,
     now: datetime,
-    statuses: dict[str, Status],
+    choices: dict[str, str],
     reports: dict[str, UUID],
     runs: list[MockRun],
 ) -> list[DemoAutomation]:
@@ -218,9 +218,12 @@ def automation_views(
             if task.schedule
             else seeded_at - timedelta(days=2)
         ).replace(minute=0, second=0, microsecond=0)
-        status = statuses.get(key, task.status)
-        if preset == "restricted" and status != Status.COMPLETED:
-            status = Status.PAUSED
+        status = task.status
+        if status != Status.COMPLETED:
+            if preset == "restricted" or choices.get(key) == "Paused":
+                status = Status.PAUSED
+            elif choices.get(key) == "Ready":
+                status = Status.ACTIVE
         rule = (
             compile_to_rrule(task.schedule.payload, "UTC", created)
             if task.schedule

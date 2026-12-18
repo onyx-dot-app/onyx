@@ -194,7 +194,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding import environment
 from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
@@ -675,7 +675,7 @@ def get_chat_session(
         db_session, session_id, user_id, page_message_ids
     )
     if (
-        LOCAL_SEEDING
+        environment.LOCAL_SEEDING
         and session_id.version == 5
         and user_id is not None
         and not is_shared

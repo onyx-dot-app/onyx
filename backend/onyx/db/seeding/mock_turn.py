@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from onyx.agents.runtime import Agent
+from onyx.agents.runtime import Agent, validate_run_completion
 from onyx.chat.presentation import project_response
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import (
@@ -58,11 +58,10 @@ def run_mock_turn(
         max_steps=1,
         background=False,
     )
-    run.result(timeout=5)
-    if not run.wait_for_idle(timeout=5) or run.delivery_failed:
-        raise RuntimeError("Local model stream did not finish")
+    snapshot = run.snapshot()
+    validate_run_completion(snapshot)
     # Standalone runs get a UUID. Stored root runs use their assistant row's ID.
-    snapshot = run.snapshot().model_copy(update={"run_id": str(response.id)})
+    snapshot.run_id = str(response.id)
     projected = project_response(snapshot, tool_ids={})
     if projected.error or not projected.answer or not projected.response:
         raise RuntimeError("Local model produced no answer")

@@ -10,6 +10,7 @@ import type {
   WorkspaceSeedState,
 } from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
+import { isFixtureId } from "./fixtureIds";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
@@ -27,14 +28,6 @@ interface SeedData {
 }
 
 export type Collection = keyof SeedData;
-const localCollections: Collection[] = [
-  "projects",
-  "agents",
-  "automations",
-  "skills",
-  "integrations",
-  "plugins",
-];
 type SeedRows = Partial<SeedData> & {
   marketplaces?: MarketplaceDetail[];
   marketplaceDemo?: ReturnType<
@@ -42,6 +35,7 @@ type SeedRows = Partial<SeedData> & {
   >["marketplaceDemo"];
   workspace?: WorkspaceSeedState;
   workspaceLoading?: boolean;
+  workspaceFailed?: boolean;
   executeDemo?: (change: WorkspaceCommand) => Promise<void>;
 };
 export const SeedContext = createContext<SeedRows>({});
@@ -58,6 +52,19 @@ export function useSeeds() {
   return useContext(SeedContext);
 }
 
+// A real list can arrive before the workspace that supplies the example.
+export function pendingExample(seeds: SeedRows, id?: string | number | null) {
+  if (!isFixtureId(id) || seeds.workspace) return;
+  if (seeds.workspaceLoading)
+    return { data: undefined, isLoading: true, error: undefined };
+  if (seeds.workspaceFailed)
+    return {
+      data: undefined,
+      isLoading: false,
+      error: new Error("Could not load the demo workspace."),
+    };
+}
+
 export function useLocalIntegrations(enabled = true) {
   return useSWR<LocalServices>(
     enabled ? SWR_KEYS.devIntegrations : null,
@@ -68,73 +75,70 @@ export function useLocalIntegrations(enabled = true) {
   );
 }
 
-export function useExamples(
-  id: string | undefined,
+const skillExamples = skills.filter((s) => s.kind === "skill");
+const pluginExamples = skills.filter((s) => s.kind === "plugin");
+
+export function useExamples({
+  id,
   canManagePlugins = false,
-  workspace?: WorkspaceSeedState,
-  executeDemo?: SeedRows["executeDemo"],
-  workspaceLoading = false
-) {
-  const [local, setEnabled] = useState<Collection[]>([]);
+  workspace,
+  executeDemo,
+  workspaceLoading,
+  workspaceFailed,
+}: Pick<
+  SeedRows,
+  "workspace" | "executeDemo" | "workspaceLoading" | "workspaceFailed"
+> & {
+  id?: string;
+  canManagePlugins?: boolean;
+}) {
   const [now] = useState(Date.now);
   // Registered providers replace the same 17 visual fixtures until teardown.
   const { data: services } = useLocalIntegrations(
     !!workspace?.profiles.integrations
   );
-  const registered = services?.registered;
-  const enabled = useMemo(
+  const profiles = workspace?.profiles;
+  const projects = useMemo(
     () =>
-      workspace
-        ? localCollections.filter(
-            (key) =>
-              workspace.profiles[key] && !(key === "integrations" && registered)
-          )
-        : local,
-    [workspace, local, registered]
+      profiles?.projects ? chatExamples(now, id ?? "").projects : undefined,
+    [profiles?.projects, id, now]
   );
-  const catalog = useMemo(() => {
-    const { projects } = chatExamples(now, id ?? "");
-    return {
-      projects,
-      agents,
-      skills: skills.filter((s) => s.kind === "skill"),
-      plugins: skills.filter((s) => s.kind === "plugin"),
-      integrations,
-    };
-  }, [id, now]);
   const { marketplaces, plugins, marketplaceDemo } = useMarketplaceExamples(
-    catalog.plugins,
+    pluginExamples,
     now,
     canManagePlugins,
-    enabled.includes("plugins"),
+    !!profiles?.plugins,
     id
   );
-  const data = useMemo(
+  return useMemo<SeedRows>(
     () => ({
-      ...catalog,
-      plugins,
-      automations: workspace?.automations ?? [],
-    }),
-    [catalog, plugins, workspace?.automations]
-  );
-  const rows = useMemo<SeedRows>(
-    () => ({
-      ...Object.fromEntries(enabled.map((key) => [key, data[key]])),
+      projects,
+      agents: profiles?.agents ? agents : undefined,
+      integrations:
+        profiles?.integrations && !services?.registered
+          ? integrations
+          : undefined,
+      automations: profiles?.automations ? workspace?.automations : undefined,
+      skills: profiles?.skills ? skillExamples : undefined,
+      plugins: profiles?.plugins ? plugins : undefined,
+      marketplaces: profiles?.plugins ? marketplaces : undefined,
       workspace,
       workspaceLoading,
+      workspaceFailed,
       executeDemo,
       marketplaceDemo,
-      marketplaces: enabled.includes("plugins") ? marketplaces : undefined,
     }),
     [
-      enabled,
-      data,
+      projects,
+      profiles,
+      services?.registered,
+      plugins,
       marketplaces,
-      marketplaceDemo,
       workspace,
       workspaceLoading,
+      workspaceFailed,
       executeDemo,
+      marketplaceDemo,
     ]
   );
-  return { data, enabled, setEnabled, rows, marketplaces };
 }

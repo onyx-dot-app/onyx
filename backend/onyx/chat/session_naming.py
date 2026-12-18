@@ -19,6 +19,7 @@ from uuid import UUID
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock
 from onyx.chat.chat_utils import convert_chat_history_basic
+from onyx.chat.session_model import allows_external_processing
 from onyx.configs.constants import MessageType
 from onyx.db.chat import (
     create_chat_history_chain,
@@ -28,7 +29,6 @@ from onyx.db.chat import (
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ModelRole, record_mode_persists_content
 from onyx.db.models import ChatMessage, User
-from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.llm.factory import (
     get_default_utility_llm,
@@ -104,7 +104,7 @@ def generate_chat_session_name_or_fallback(
     `raise_on_failure` a failure raises instead."""
     user_id = user.id
     fallback_name = get_fallback_chat_session_name(chat_history)
-    if is_mock_chat_id(chat_session_id):
+    if not allows_external_processing(chat_session_id):
         return fallback_name
 
     try:

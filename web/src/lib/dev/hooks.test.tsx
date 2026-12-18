@@ -36,10 +36,10 @@ it("renders the workspace automation schedule without recalculating it in the br
     gallery: { ids: [], total: 0, kept: 0 },
   };
   const { result, rerender } = renderHook(
-    (workspace: WorkspaceSeedState) => useExamples("dev", false, workspace),
+    (workspace: WorkspaceSeedState) => useExamples({ id: "dev", workspace }),
     { initialProps: state }
   );
-  expect(result.current.rows.automations).toBe(state.automations);
+  expect(result.current.automations).toBe(state.automations);
   rerender({ ...state, profiles: {}, automations: [] });
-  expect(result.current.rows.automations).toBeUndefined();
+  expect(result.current.automations).toBeUndefined();
 });

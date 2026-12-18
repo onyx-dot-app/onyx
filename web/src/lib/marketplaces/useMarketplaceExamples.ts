@@ -1,13 +1,13 @@
 "use client";
 
 import { FetchError } from "@/lib/fetcher";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   demoRepository,
+  demoRevision,
   marketplaceExamples,
   marketplaceInstance,
   marketplacePluginCopy,
-  normalizeDemoSource,
   marketplacePreviewExample,
   workshopRepository,
 } from "@/lib/dev/marketplaceExamples";
@@ -18,6 +18,15 @@ import type {
   MarketplaceLoginUser,
   MarketplaceSource,
 } from "./types";
+
+function synced(ref: string | null) {
+  return {
+    syncing: false,
+    last_synced_at: new Date().toISOString(),
+    last_synced_revision: demoRevision(ref),
+    last_error: null,
+  };
+}
 
 export function useMarketplaceExamples(
   catalog: Skill[],
@@ -36,31 +45,6 @@ export function useMarketplaceExamples(
     edits: Map<string, MarketplaceDetail | null>;
   }>({ session, edits: new Map() });
   if (state.session !== session) setState({ session, edits: new Map() });
-
-  useEffect(() => {
-    if (![...state.edits.values()].some((row) => row?.syncing)) return;
-    const timer = setTimeout(() => {
-      setState((current) => {
-        if (current.session !== session) return current;
-        const edits = new Map(current.edits);
-        for (const [id, row] of edits) {
-          if (!row?.syncing) continue;
-          edits.set(id, {
-            ...row,
-            syncing: false,
-            last_synced_at: new Date().toISOString(),
-            last_synced_revision:
-              row.ref && /^[a-f0-9]{40}$/i.test(row.ref)
-                ? row.ref
-                : "f27428b6c736f25530d9a5bec57527e3279ca819",
-            last_error: null,
-          });
-        }
-        return { session, edits };
-      });
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [session, state.edits]);
 
   return useMemo(() => {
     const defaults = new Map(
@@ -159,24 +143,22 @@ export function useMarketplaceExamples(
               (preview.added_personal && request.scope === "personal")
             )
               throw new Error("This marketplace has already been added.");
-            const source = normalizeDemoSource(request);
+            const { repository, ref, folder } = preview;
             const row: MarketplaceDetail = {
               ...marketplaceInstance(
                 template,
-                source,
+                preview,
                 request.scope,
                 marketplaces
               ),
               ...request,
-              ...source,
+              repository,
+              ref,
+              folder,
               name: template.name,
               can_manage: true,
               created_at: new Date().toISOString(),
-              last_synced_at: null,
-              last_synced_revision: null,
-              repository: template.repository,
-              syncing: true,
-              last_error: null,
+              ...synced(ref),
             };
             save(row.id, row);
             return row;
@@ -185,8 +167,7 @@ export function useMarketplaceExamples(
             const row = editable(id);
             const next = {
               ...row,
-              syncing: true,
-              last_error: null,
+              ...synced(row.ref),
               login_user: login ?? row.login_user,
               login_has_github: !!login || row.login_has_github,
             };

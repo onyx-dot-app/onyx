@@ -26,4 +26,5 @@ def allows_model_history(
     session_id: InstrumentedAttribute[UUID],
 ) -> ColumnElement[bool]:
     """Keep local reports out of paid model context, including background memory."""
-    return cast(session_id, Text).not_like(f"{_PREFIX:08x}-____-8%")
+    # UUID.version is defined only for the RFC variant (8, 9, a or b).
+    return ~cast(session_id, Text).regexp_match(f"^{_PREFIX:08x}-....-8...-[89ab]")

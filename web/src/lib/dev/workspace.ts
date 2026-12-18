@@ -7,6 +7,8 @@ import type {
 } from "@onyx-ai/shared/api";
 import {
   FetchError,
+  isAuthStatusError,
+  isNotFoundError,
   errorHandlingFetcher,
   errorHandlingFetchWith,
 } from "@/lib/fetcher";
@@ -15,7 +17,13 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 export type WorkspaceCommand = Omit<DemoCommand, "revision">;
 
 export function useWorkspace(userId: string | undefined) {
-  const { data, mutate, isLoading } = useSWR<WorkspaceSeedState>(
+  const {
+    data: cached,
+    mutate,
+    isLoading,
+    error,
+    isValidating,
+  } = useSWR<WorkspaceSeedState>(
     userId ? [SWR_KEYS.devWorkspace, userId] : null,
     () => errorHandlingFetcher(SWR_KEYS.devWorkspace),
     {
@@ -31,6 +39,8 @@ export function useWorkspace(userId: string | undefined) {
       },
     }
   );
+  const unavailable = isAuthStatusError(error) || isNotFoundError(error);
+  const data = unavailable ? undefined : cached;
   const revision = data?.revision ?? null;
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
@@ -68,5 +78,13 @@ export function useWorkspace(userId: string | undefined) {
     },
     [mutate, revision]
   );
-  return { data, change, saving, isLoading };
+  return {
+    data,
+    change,
+    saving,
+    isLoading,
+    failed: !!error && !unavailable,
+    retry: mutate,
+    isValidating,
+  };
 }

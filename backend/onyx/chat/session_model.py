@@ -1,11 +1,19 @@
 """Session-bound models take precedence over user and organization defaults."""
 
+from uuid import UUID
+
 from onyx.db.models import ChatSession
+from onyx.db.seeding import environment
 from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import MessageOrigin, SendMessageRequest
+
+
+def allows_external_processing(session_id: UUID) -> bool:
+    """Local model turns must not reach query hooks, plugins or trace exporters."""
+    return not is_mock_chat_id(session_id)
 
 
 def validate_session_request(request: SendMessageRequest) -> None:
@@ -36,11 +44,10 @@ def validate_session_request(request: SendMessageRequest) -> None:
 def session_model(chat: ChatSession, request: SendMessageRequest) -> LLM | None:
     if not is_mock_chat_id(chat.id):
         return None
-    from onyx.db.seeding import chat_history_seeding
     from onyx.db.seeding.mock_llm import DemoLLM
 
     if (
-        not chat_history_seeding.LOCAL_SEEDING
+        not environment.LOCAL_SEEDING
         or chat.incognito_record_mode is not None
         or request.chat_session_id != chat.id
     ):

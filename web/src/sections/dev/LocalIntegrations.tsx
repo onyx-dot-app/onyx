@@ -28,11 +28,7 @@ const protocols = {
   openapi: "OpenAPI",
 };
 
-interface LocalIntegrationsProps {
-  onRegistered: () => void;
-}
-
-export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
+export function LocalIntegrations() {
   const t = useTranslations("devMode.local");
   const { mutate } = useSWRConfig();
   const refreshLists = useRefreshIntegrationLists();
@@ -60,7 +56,6 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
       // An owner can still tear down services after losing launch access.
       await update(result, { revalidate: canTeardown });
       if (request.signal.aborted) return;
-      if (result.running && result.registered) onRegistered();
       setExpanded(false);
       await Promise.all([
         refreshLists(),

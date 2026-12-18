@@ -25,7 +25,7 @@ from onyx.db.models import (
     ScheduledTaskRun,
     TargetedReindexJob,
 )
-from onyx.db.seeding import catalog, chat_history_seeding, workspace
+from onyx.db.seeding import environment, workspace
 from onyx.db.seeding.models import DemoCommand, WorkspaceSeedRequest
 from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import MakeTestUser, create_test_user
@@ -35,8 +35,7 @@ from tests.external_dependency_unit.conftest import MakeTestUser, create_test_us
 def local(db_session: Session) -> Generator[Session]:
     with (
         Session(db_session.connection(), join_transaction_mode="rollback_only") as db,
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
-        patch.object(catalog, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(workspace, "has_global_permission", return_value=True),
         patch.object(workspace, "datetime") as clock,
         patch(
@@ -147,7 +146,7 @@ def test_demo_presets_never_schedule_work(local: Session) -> None:
 def test_workspace_rejects_nonlocal_database(local: Session) -> None:
     user = create_test_user(local, "guard")
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        patch.object(environment, "LOCAL_SEEDING", False),
         pytest.raises(ValueError, match="local"),
     ):
         workspace.change_workspace(
@@ -250,6 +249,7 @@ def test_model_stream_through_chat_api(
     db_session: Session, make_test_user: MakeTestUser
 ) -> None:
     import json
+    from uuid import uuid4
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
@@ -257,8 +257,23 @@ def test_model_stream_through_chat_api(
     from onyx.auth.users import current_chat_accessible_user
     from onyx.chat.execution import chat_turn_work
     from onyx.db.chat import get_selected_branch
+    from onyx.hooks.executor import HookSkipped
     from onyx.server.query_and_chat import chat_backend
+    from onyx.skills.models import ActivePluginHook, PluginHook
+    from onyx.tracing.framework.provider import SynchronousMultiTracingProcessor
 
+    blocker = ActivePluginHook(
+        plugin_id=uuid4(),
+        version_id=uuid4(),
+        plugin_name="guard",
+        bundle_file_id="guard",
+        hook=PluginHook(
+            event="UserPromptSubmit",
+            type="command",
+            command="exit 2",
+            block_on_failure=True,
+        ),
+    )
     user = make_test_user("mock-stream")
     before = _worker_rows(db_session)
     app = FastAPI()
@@ -267,7 +282,7 @@ def test_model_stream_through_chat_api(
     app.dependency_overrides[chat_backend.check_token_rate_limits] = lambda: None
     app.dependency_overrides[chat_backend.check_api_key_usage] = lambda: None
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(workspace, "has_global_permission", return_value=True),
         patch(
             "onyx.chat.process_message.get_llm_for_persona",
@@ -276,6 +291,14 @@ def test_model_stream_through_chat_api(
         patch(
             "celery.Celery.send_task", side_effect=AssertionError("worker")
         ) as worker,
+        patch(
+            "onyx.chat.process_message.execute_hook", return_value=HookSkipped()
+        ) as query_hook,
+        patch(
+            "onyx.chat.execution.active_plugin_hooks", return_value=[blocker]
+        ) as plugin_hooks,
+        patch.object(SynchronousMultiTracingProcessor, "on_trace_start") as trace_start,
+        patch.object(SynchronousMultiTracingProcessor, "on_span_start") as span_start,
         TestClient(app) as client,
     ):
         create = DemoCommand(id="chat", action="create")
@@ -298,6 +321,10 @@ def test_model_stream_through_chat_api(
         assert chat_turn_work.wait_idle(timeout=30)
         provider.assert_not_called()
         worker.assert_not_called()
+        query_hook.assert_not_called()
+        plugin_hooks.assert_not_called()
+        trace_start.assert_not_called()
+        span_start.assert_not_called()
         assert response.status_code == 200, response.text
         packets = [json.loads(line) for line in response.iter_lines() if line]
         assert packets[-1].get("obj", {}).get("type") == "stop", response.text
@@ -591,4 +618,83 @@ def test_automation_views_share_schedule_and_history(local: Session) -> None:
     assert updated.history[1:] == active.history
     assert updated.last_run == updated.history[0]
     assert updated.last_run.chat_session_id == str(ran.runs[0].chat_session_id)
+    assert _worker_rows(local) == before
+
+
+def test_saved_automation_choices_survive_reload_and_report_repair(
+    local: Session,
+) -> None:
+    from onyx.db.enums import ScheduledTaskStatus
+    from onyx.db.models import KVStore
+    from onyx.db.seeding.automations import AUTOMATIONS
+    from onyx.db.seeding.models import DemoRecord
+
+    user = create_test_user(local, "saved-automations")
+    before = _worker_rows(local)
+    seed = WorkspaceSeedRequest(scope="automations", action="seed", preset="populated")
+    initial = workspace.change_workspace(local, user, seed)
+    key = f"dev/workspace/{user.id}"
+    stored = local.get_one(KVStore, key)
+    # The workspace persisted task choices in records before it exposed schedules.
+    choices = {"dev-task-0": "Paused", "dev-task-2": "Ready"}
+    original = workspace._Preview.model_validate(stored.value)
+    original.records = [
+        DemoRecord(
+            scope="automations",
+            category="Automations",
+            id=task_id,
+            title=task.name,
+            detail=task.prompt,
+            state=choices.get(task_id, ""),
+        )
+        for task_id, task in AUTOMATIONS.items()
+    ]
+    fields = {"revision", "profiles", "runs", "run_chats", "snapshots", "records"}
+    stored.value = original.model_dump(mode="json", include=fields)
+    local.commit()
+    restored = workspace.workspace_status(local, user)
+    tasks = {row.id: row for row in restored.automations}
+    assert list(tasks) == restored.ids["automations"]
+    assert tasks["dev-task-0"].status == ScheduledTaskStatus.PAUSED
+    assert tasks["dev-task-2"].status == ScheduledTaskStatus.ACTIVE
+    assert restored.run_chats == initial.run_chats
+    assert restored.automations[0].updated_at == initial.automations[0].updated_at
+    assert workspace.change_workspace(local, user, seed) == restored
+    changed = workspace.change_workspace(
+        local,
+        user,
+        DemoCommand(id="dev-task-0", action="resume", revision=restored.revision),
+    )
+    assert changed.automations[0].status == ScheduledTaskStatus.ACTIVE
+    stored = local.get_one(KVStore, key)
+    saved = workspace._Preview.model_validate(stored.value)
+    assert next(row.state for row in saved.records if row.id == "dev-task-0") == "Ready"
+    # A write from an older checkout retains only its known fields.
+    stored.value = saved.model_dump(mode="json", include=fields)
+    local.commit()
+    assert workspace.workspace_status(local, user) == changed
+
+    workspace.change_workspace(
+        local, user, seed.model_copy(update={"scope": "admin", "action": "reset"})
+    )
+    for chat in restored.run_chats.values():
+        local.get_one(ChatSession, chat).deleted = True
+    local.flush()
+    missing = workspace.workspace_status(local, user)
+    assert not missing.run_chats
+    assert all(
+        run.chat_session_id is None
+        for task in missing.automations
+        for run in task.history
+    )
+    repaired = workspace.change_workspace(local, user, seed)
+    assert [row.updated_at for row in repaired.automations] == [
+        row.updated_at for row in restored.automations
+    ]
+    assert [row.status for row in repaired.automations] == [
+        row.status for row in changed.automations
+    ]
+    assert not set(repaired.run_chats.values()).intersection(
+        restored.run_chats.values()
+    )
     assert _worker_rows(local) == before

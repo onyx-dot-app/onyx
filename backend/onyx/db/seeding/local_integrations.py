@@ -27,7 +27,7 @@ from onyx.db.models import (
     User,
     UserIntegrationPreference,
 )
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding import environment
 from onyx.db.seeding.local_providers import (
     GRAPHQL_SCHEMA,
     PROVIDERS,
@@ -56,7 +56,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
 
 
 def can_register_local_integrations() -> bool:
-    return LOCAL_SEEDING and (
+    return environment.LOCAL_SEEDING and (
         get_security_settings(allow_fallback=False).ssrf_protection_level
         == SSRFProtectionLevel.DISABLED
     )
@@ -176,7 +176,7 @@ def _retire_endpoint(db: Session, integration: Integration, url: str) -> None:
 
 def remove_local_integrations(db: Session, user_id: UUID) -> int:
     """Retire this owner's cleanup record atomically with its unchanged registrations."""
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Local providers need a development database.")
     removed = 0
     try:

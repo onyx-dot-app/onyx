@@ -45,7 +45,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const searchParams = useSearchParams();
   const timeFormat = useScheduledTaskFormat();
   const tasksCrumb = useTasksCrumb();
-  const { automations, workspaceLoading = false } = useSeeds();
+  const { automations, workspaceLoading = false, workspaceFailed } = useSeeds();
   const demo = isFixtureId(taskId);
   const {
     data: loadedTask,
@@ -61,7 +61,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
     : loadedTask;
   // A task deleted elsewhere is gone even while its old data is cached.
   const notFound = demo
-    ? !workspaceLoading && !task
+    ? !workspaceLoading && !workspaceFailed && !task
     : error instanceof FetchError &&
       (error.status === 404 || error.status === 422);
   const actions = useScheduledTaskActions(task, () =>
@@ -131,7 +131,11 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
       description={schedule}
       loading={demo ? workspaceLoading : isLoading}
       notFound={notFound ? t("notFound") : false}
-      error={!notFound && error && !task ? t("loadFailed") : false}
+      error={
+        !notFound && (demo ? workspaceFailed : error) && !task
+          ? t("loadFailed")
+          : false
+      }
       tabs={tabs}
       tab={parseTab(searchParams.get("tab"))}
       onTabChange={(next) =>

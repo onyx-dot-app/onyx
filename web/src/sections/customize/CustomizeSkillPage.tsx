@@ -87,7 +87,7 @@ export default function CustomizeSkillPage({
   const { user } = useUser();
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const list = useUserSkills();
+  const list = useUserSkills(true, skillId);
   const enablement = usePluginEnablement(list.refresh);
   const listHref =
     from === "admin" ? "/admin/skills" : customizeTabHref("skills");

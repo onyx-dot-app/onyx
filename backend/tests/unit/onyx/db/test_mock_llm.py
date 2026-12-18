@@ -3,7 +3,7 @@ from unittest.mock import patch
 import pytest
 
 from onyx.agents.runtime import Agent
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import environment
 from onyx.db.seeding.mock_llm import DemoLLM
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.interfaces import GenerationContext
@@ -13,7 +13,7 @@ from onyx.tracing.flows import LLMFlow
 
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch) -> DemoLLM:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     return DemoLLM("## Release notes\n\n• Ready for review. ✅")
 
 
@@ -53,7 +53,7 @@ def test_cancellation_stops_the_stream(model: DemoLLM) -> None:
 
 
 def test_non_local_demos_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", False)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", False)
     with pytest.raises(ValueError, match="local"):
         DemoLLM("An answer")
 
@@ -71,7 +71,7 @@ def test_non_local_demos_are_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_prompt_samples_do_not_echo_arbitrary_input(
     keyword: str, expected: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(chat_history_seeding, "LOCAL_SEEDING", True)
+    monkeypatch.setattr(environment, "LOCAL_SEEDING", True)
     response = DemoLLM().invoke(
         GenerationRequest(messages=[UserMessage(content=f"Show {keyword} <example>")])
     )

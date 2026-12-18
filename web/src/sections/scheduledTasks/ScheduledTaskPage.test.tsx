@@ -1,3 +1,4 @@
+import { SeedContext } from "@/lib/dev/hooks";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import ScheduledTaskPage from "@/sections/scheduledTasks/ScheduledTaskPage";
@@ -110,4 +111,16 @@ it("has the gear, the trash and Run once, with Pause in the menu at the end", ()
     "href",
     expect.stringContaining("task")
   );
+});
+
+it("distinguishes a failed demo workspace from a removed automation", () => {
+  const page = (workspaceFailed: boolean) => (
+    <SeedContext.Provider value={{ workspaceFailed }}>
+      <ScheduledTaskPage taskId="dev-task-0" />
+    </SeedContext.Provider>
+  );
+  const view = render(page(true));
+  expect(screen.getByText("Could not load this automation.")).toBeVisible();
+  view.rerender(page(false));
+  expect(screen.getByText(/This automation was deleted/)).toBeVisible();
 });

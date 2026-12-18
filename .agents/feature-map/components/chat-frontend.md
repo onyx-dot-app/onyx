@@ -1661,8 +1661,9 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
-**Development workspace.** On a local single-tenant development server,
-the panel reads and posts to `/api/chat/dev/workspace`. The panel and
+**Development workspace.** `backend/onyx/db/seeding/environment.py` checks
+that the server uses a local single-tenant development database.
+The panel reads and posts to `/api/chat/dev/workspace`. The panel and
 `ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
 for one personal account. Seed repairs missing examples. If the preset
 changes, the panel asks before rebuilding the affected categories.
@@ -1675,8 +1676,8 @@ The optional title reset only applies to otherwise unchanged private
 gallery chats. The gallery stores chats. The scenario and catalog modules
 store projects, private agents, skills, plugins and disabled integrations.
 `backend/onyx/server/query_and_chat/dev_examples.py` rebuilds simulated tool
-steps when the owner opens a gallery chat. The chat-only endpoint at
-`/api/chat/dev/chats` manages the same gallery.
+steps when the owner opens a gallery chat. A failed workspace load offers a
+retry. An unavailable or unauthorized workspace hides seed controls.
 
 **Local model.** The panel and composer use `web/src/lib/dev/chatPolicy.ts`
 to distinguish configured models, local text chats and read-only examples.
@@ -1687,8 +1688,9 @@ saved answer without running the agent.
 workspace transaction. Follow-ups use the regular chat stream, history,
 run store and response writer. `backend/onyx/chat/session_model.py` binds
 the session to a local text model before provider selection. The model
-does not support tools. Memory and model history searches exclude local
-reports. The owner's sidebar search still finds them.
+does not support tools. Local turns bypass query hooks, plugin hooks and
+trace export. Memory, recent chats and history searches for the model
+exclude local reports. The owner's sidebar search still finds them.
 
 **Demo automations.** `backend/onyx/db/seeding/automations.py` builds task
 details and run history with the scheduler's recurrence and editor helpers.

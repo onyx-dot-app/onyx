@@ -24,7 +24,7 @@ from onyx.db.models import (
     UserIntegrationPreference,
     UserPluginPreference,
 )
-from onyx.db.seeding import catalog, catalog_bundles, chat_history_seeding
+from onyx.db.seeding import catalog, catalog_bundles, environment
 from onyx.db.seeding.models import WorkspaceSeedRequest
 from onyx.db.seeding.workspace import change_workspace
 from onyx.db.skill import delete_skill
@@ -44,8 +44,7 @@ def db(db_session: Session) -> Generator[Session]:
         Session(
             db_session.connection(), join_transaction_mode="create_savepoint"
         ) as session,
-        patch.object(catalog, "LOCAL_SEEDING", True),
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(
             catalog_bundles,
             "get_session_with_current_tenant",
@@ -138,7 +137,7 @@ def test_catalog_round_trip(db: Session, owner: User) -> None:
             assert "README.md" in archive.namelist()
             assert any(f.endswith("SKILL.md") for f in archive.namelist())
     with (
-        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        patch.object(environment, "LOCAL_SEEDING", False),
         pytest.raises(OnyxError),
     ):
         read_skill_bundle_blob(blobs[0], "demo")

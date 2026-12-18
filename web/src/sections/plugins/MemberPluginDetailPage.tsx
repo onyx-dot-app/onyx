@@ -554,7 +554,7 @@ export default function MemberPluginDetailPage({
   const base = pluginHref(pluginId, undefined, panel);
   const pluginsCrumb = useListCrumb("plugins");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const skills = useUserSkills();
+  const skills = useUserSkills(true, pluginId);
   const listed = panelPluginSkills(skills.data, panel).find(
     (skill) => skill.id === pluginId
   );

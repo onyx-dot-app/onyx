@@ -60,6 +60,7 @@ from onyx.chat.run_store import (
     fail_suspended_response,
     resume_failure,
 )
+from onyx.chat.session_model import allows_external_processing
 from onyx.chat.session_naming import name_new_chat_session
 from onyx.chat.stop_signal_checker import clear_stop, is_stop_requested
 from onyx.chat.stream_buffer import ChatDelivery, ChatStream, StreamBufferWriter
@@ -359,6 +360,7 @@ def _chat_trace(setup: ChatTurnSetup) -> Trace:
     return trace(
         "chat",
         trace_id=setup.trace_id,
+        disabled=not allows_external_processing(setup.chat_session_id),
         root_trace_id=setup.root_trace_id,
         group_id=str(setup.chat_session_id),
         metadata=ChatTraceMetadata(
@@ -866,6 +868,7 @@ class ChatTurnExecution:
                     isinstance(feature, ChatFeature)
                     and index == 0
                     and self.setup.user_message_id is not None
+                    and allows_external_processing(self.setup.chat_session_id)
                 ):
                     with get_session_with_current_tenant() as db_session:
                         hooks = active_plugin_hooks(self.user.id, db_session)
