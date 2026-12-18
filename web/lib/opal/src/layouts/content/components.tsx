@@ -438,7 +438,16 @@ function Content({
 
   // By its text: a rich title is a new object on each render of the caller.
   const titleText = toPlainString(title);
-  useEffect(() => setHeldTitle(null), [titleText]);
+  // The caller's title as of the last render, for a save that settles later.
+  const titleTextRef = useRef(titleText);
+  // The number of the hold whose save is still pending, or 0.
+  const pendingHoldRef = useRef(0);
+  useEffect(() => {
+    titleTextRef.current = titleText;
+    // A pending save keeps its hold: an earlier save that publishes its title
+    // must not show under a newer one.
+    if (pendingHoldRef.current === 0) setHeldTitle(null);
+  }, [titleText]);
   // What the user sees, and so what an edit starts from and is compared with.
   const shownTitle = heldTitle ?? titleText;
 
@@ -447,10 +456,13 @@ function Content({
   const holdRef = useRef(0);
   function hold(value: string, saved?: Promise<void>) {
     const held = ++holdRef.current;
+    pendingHoldRef.current = saved ? held : 0;
     setHeldTitle(value);
     if (!saved) return;
     const release = () => {
-      if (holdRef.current === held) setHeldTitle(null);
+      if (holdRef.current !== held) return;
+      pendingHoldRef.current = 0;
+      setHeldTitle(null);
     };
     saved.then(release, release);
   }
@@ -475,12 +487,14 @@ function Content({
       return;
     }
     setSaving(true);
+    const titleAtSave = titleText;
     const error = await saveTitle(value);
     setSaving(false);
     setEditError(error);
     if (error === null) {
-      // The caller's data can get the new title a moment after the save.
-      hold(value);
+      // The caller's data can get the new title a moment after the save. A
+      // title that already changed is the caller's answer, so nothing is held.
+      if (titleTextRef.current === titleAtSave) hold(value);
       setEditing(false);
     } else inputRef.current?.focus();
   }
