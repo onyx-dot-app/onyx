@@ -374,9 +374,9 @@ def upload_chat_browser_files(
     directory, and stage copies that the browser can read; returns their
     paths for the `fileChooser` answer. The files hold at most
     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
-    anything is written. When a write or the staging fails, the files that
-    this request wrote are deleted: the caller gets no paths to them, and a
-    retry writes new ones."""
+    anything is written. When a write or the staging fails, the folders that
+    this request made are deleted with their files: the caller gets no paths
+    to them, and a retry writes new ones."""
     ref = _browser_ref(chat_session_id, user)
     if not files or len(files) > BROWSER_UPLOAD_MAX_FILES:
         raise OnyxError(
@@ -393,13 +393,15 @@ def upload_chat_browser_files(
             f"The files must be at most {BROWSER_UPLOAD_MAX_BYTES >> 20} MiB in all.",
         )
     sandbox = get_harness_sandbox()
+    folders: list[str] = []
     paths: list[str] = []
     with _sandbox_errors_as_onyx_errors():
         try:
             for upload in files:
                 # A unique folder keeps two uploads apart.
-                name = safe_file_name((upload.filename or "",))
-                path = f"{BROWSER_UPLOADS_DIR}/{uuid4().hex[:8]}/{name}"
+                folder = f"{BROWSER_UPLOADS_DIR}/{uuid4().hex[:8]}"
+                folders.append(folder)
+                path = f"{folder}/{safe_file_name((upload.filename or '',))}"
                 paths.append(path)
                 sandbox.write_file(
                     ref, path, upload.file, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
@@ -408,22 +410,23 @@ def upload_chat_browser_files(
                 ref, paths, timeout_seconds=_UPLOAD_TIMEOUT_SECONDS
             )
         except Exception:
-            _delete_upload_files(sandbox, ref, paths)
+            _delete_upload_folders(sandbox, ref, folders)
             raise
     return BrowserUploadResponse(paths=staged)
 
 
-def _delete_upload_files(
-    sandbox: HarnessSandbox, ref: HarnessSandboxRef, paths: list[str]
+def _delete_upload_folders(
+    sandbox: HarnessSandbox, ref: HarnessSandboxRef, folders: list[str]
 ) -> None:
-    """Deletes the files of an upload that failed. A file that cannot be
-    deleted is logged: the original error goes to the caller."""
-    for path in paths:
+    """Deletes the folders, and the files in them, of an upload that failed.
+    The request made each folder, so nothing else is in it. A folder that
+    cannot be deleted is logged: the original error goes to the caller."""
+    for folder in folders:
         try:
-            sandbox.delete_file(ref, path)
+            sandbox.delete_file(ref, folder, recursive=True)
         except Exception:
             logger.warning(
-                "chat_browser_upload_cleanup_failed path=%s", path, exc_info=True
+                "chat_browser_upload_cleanup_failed folder=%s", folder, exc_info=True
             )
 
 

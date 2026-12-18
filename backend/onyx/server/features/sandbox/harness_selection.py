@@ -279,8 +279,10 @@ class SelectingHarnessSandbox(HarnessSandbox):
     ) -> list[SandboxPathInfo]:
         return self.backend_for(ref).stat_files(ref, paths)
 
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        return self.backend_for(ref).delete_file(ref, path)
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        return self.backend_for(ref).delete_file(ref, path, recursive=recursive)
 
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:
         return self.backend_for(ref).session_files(ref)

@@ -1163,8 +1163,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             for found in stats
         ]
 
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        return _delete(*self._file_target(ref, path))
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        return _delete(*self._file_target(ref, path), recursive=recursive)
 
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
@@ -1700,11 +1702,17 @@ def _read(
     return data
 
 
-def _delete(daemon: SandboxDaemonClient, session_id: str, target: str) -> bool:
+def _delete(
+    daemon: SandboxDaemonClient,
+    session_id: str,
+    target: str,
+    *,
+    recursive: bool = False,
+) -> bool:
     """The delete of delete_file and SessionFiles.delete."""
     if not target:
         raise SandboxPathError("cannot delete the session directory itself")
-    return daemon.delete_file(session_id=session_id, path=target)
+    return daemon.delete_file(session_id=session_id, path=target, recursive=recursive)
 
 
 class _SessionFiles(SessionFiles):

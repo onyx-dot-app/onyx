@@ -511,9 +511,11 @@ class HarnessSandbox(abc.ABC):
         a link out of the session and a link loop are reported, not raised."""
 
     @abc.abstractmethod
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        """Delete a file or a link (not a directory). False when nothing was
-        at the path."""
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        """Delete a file or a link, or a directory and its contents with
+        `recursive`. False when nothing was at the path."""
 
     @abc.abstractmethod
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:

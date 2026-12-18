@@ -232,7 +232,7 @@ func (p *Passthrough) InstallKey(ctx context.Context, vm agent.VM, key string, e
 	case status.Code(err) == codes.Unavailable, status.Code(err) == codes.DeadlineExceeded:
 		return apierr.New(pb.ErrorReason_GUEST_UNREACHABLE, "guest daemon of sandbox %s did not take the key: %s", vm.SandboxID, status.Convert(err).Message())
 	default:
-		return apierr.New(pb.ErrorReason_GUEST_KEY_REJECTED, "guest daemon of sandbox %s: %s", vm.SandboxID, status.Convert(err).Message())
+		return apierr.New(pb.ErrorReason_GUEST_KEY_REJECTED, "guest daemon of sandbox %s: %s", vm.SandboxID, guestMessage(err))
 	}
 }
 

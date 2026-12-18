@@ -895,9 +895,9 @@ export interface paths {
          *     directory, and stage copies that the browser can read; returns their
          *     paths for the `fileChooser` answer. The files hold at most
          *     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
-         *     anything is written. When a write or the staging fails, the files that
-         *     this request wrote are deleted: the caller gets no paths to them, and a
-         *     retry writes new ones.
+         *     anything is written. When a write or the staging fails, the folders that
+         *     this request made are deleted with their files: the caller gets no paths
+         *     to them, and a retry writes new ones.
          */
         post: operations["upload_chat_browser_files"];
         delete?: never;

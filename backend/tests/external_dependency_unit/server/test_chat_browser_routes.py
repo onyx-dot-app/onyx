@@ -8,6 +8,7 @@ import concurrent.futures
 import contextlib
 import io
 import json
+import posixpath
 import queue
 import threading
 from collections.abc import AsyncGenerator, Generator, Iterator
@@ -91,6 +92,7 @@ class FakeSandbox:
         self.renewed = threading.Event()
         self.opened: list[HarnessSandboxRef] = []
         self.files: dict[str, bytes] = {}
+        self.folders: set[str] = set()
         self.reads: list[tuple[str, int]] = []
         self.staged: list[list[str]] = []
         self.stage_error: Exception | None = None
@@ -116,6 +118,11 @@ class FakeSandbox:
         *,
         timeout_seconds: float,  # noqa: ARG002
     ) -> None:
+        # The daemon makes the parent folders of a file that it writes.
+        parent = posixpath.dirname(path)
+        while parent:
+            self.folders.add(parent)
+            parent = posixpath.dirname(parent)
         self.files[path] = data.read()
 
     def browser_stage_upload(
@@ -130,7 +137,21 @@ class FakeSandbox:
             raise self.stage_error
         return [f"/run/onyx-browser/uploads/s/{i}/x" for i in range(len(paths))]
 
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:  # noqa: ARG002
+    def delete_file(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        path: str,
+        *,
+        recursive: bool = False,
+    ) -> bool:
+        inside = [name for name in self.files if name.startswith(f"{path}/")]
+        if inside or path in self.folders:
+            if not recursive:
+                raise HarnessSandboxError(f"{path} is a directory")
+            for name in inside:
+                del self.files[name]
+            self.folders.discard(path)
+            return True
         return self.files.pop(path, None) is not None
 
     def stream_file(
@@ -614,10 +635,11 @@ def test_an_upload_that_the_daemon_does_not_stage_deletes_only_its_own_files(
 ) -> None:
     """The daemon can refuse a stage, for example when the uploads that wait
     for the browser are full. The caller gets no paths to the files that the
-    request wrote, so the request deletes them; files that were there before
-    stay."""
+    request wrote, so the request deletes them and the folders that it made;
+    files and folders that were there before stay."""
     earlier = f"{BROWSER_UPLOADS_DIR}/0badc0de/earlier.pdf"
     sandbox.files = {earlier: b"old", "notes.txt": b"n"}
+    sandbox.folders = {BROWSER_UPLOADS_DIR, f"{BROWSER_UPLOADS_DIR}/0badc0de"}
     sandbox.stage_error = HarnessSandboxError("the uploads that wait are full")
     files = [
         UploadFile(io.BytesIO(b"a"), size=1, filename="a.pdf"),
@@ -629,6 +651,7 @@ def test_an_upload_that_the_daemon_does_not_stage_deletes_only_its_own_files(
     [written] = sandbox.staged
     assert len(written) == 2
     assert sandbox.files == {earlier: b"old", "notes.txt": b"n"}
+    assert sandbox.folders == {BROWSER_UPLOADS_DIR, f"{BROWSER_UPLOADS_DIR}/0badc0de"}
 
 
 def test_an_unknown_chat_closes_with_4404(

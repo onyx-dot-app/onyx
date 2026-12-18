@@ -75,8 +75,9 @@ This component owns:
   files in all, the same caps in the daemon, the service and the file
   chooser route; the waiting copies share 200 MiB and 1024 files and
   folders). The file chooser route writes the viewer's files to
-  `browser-uploads/` of the chat first; when a write or the stage fails,
-  it deletes the files that it wrote. An agent upload stages its files in the
+  `browser-uploads/<8 hex>/` of the chat first, one new folder per file;
+  when a write or the stage fails, it deletes those folders with their
+  files (a recursive `delete_file`). An agent upload stages its files in the
   same `browser_call` (`upload_paths`), on the VM instance that it dials,
   in the call's time budget, and a stop of the turn ends the staging. The
   service takes a staged file only for the chat of its folder. The profile session is private to the browser user
