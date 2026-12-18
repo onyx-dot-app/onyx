@@ -45,7 +45,7 @@ With verification on, a self-hosted deployment gives admin access only to a veri
 
 - An account that is not verified cannot use Onyx or the API, and it is not an admin.
 - The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
-- Seeded admin emails (`admin_user_emails` in `ENV_SEED_CONFIGURATION` or `DEFAULT_ADMIN_USER_EMAILS`) also receive admin access only after verification. SSO accounts are verified at creation.
+- Seeded admin emails (`admin_user_emails` in `ENV_SEED_CONFIGURATION`) also receive admin access only after verification. SSO accounts are verified at creation.
 - Onyx checks the **Allowed Email Domains** again when a user verifies.
 
 Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
