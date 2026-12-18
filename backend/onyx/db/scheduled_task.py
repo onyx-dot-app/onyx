@@ -151,7 +151,9 @@ def get_scheduled_task(
     if lock:
         # Refresh a task that the session already holds, so the caller reads
         # the row that it locked.
-        query = query.with_for_update().execution_options(populate_existing=True)
+        query = query.with_for_update(key_share=True).execution_options(
+            populate_existing=True
+        )
     task = db_session.scalar(query)
     if task is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation not found")
@@ -195,8 +197,9 @@ def update_scheduled_task(
 
     A schedule change, a pause or a resume recomputes ``next_run_at`` from ``now``. A resumed
     task whose rule has no more fires becomes COMPLETED. A COMPLETED task
-    keeps its schedule and status. A pause cancels the QUEUED runs of fires;
-    the caller cancels the parked ones after the commit.
+    keeps its schedule and status. A pause, also of a task that is paused
+    already, cancels the QUEUED runs of fires; the caller cancels the parked
+    ones after the commit.
 
     Raises:
         OnyxError(INVALID_INPUT): the new rule is not valid or has no future
@@ -215,7 +218,6 @@ def update_scheduled_task(
             "Create a new automation to run it on a schedule again.",
         )
 
-    was_active = task.status == ScheduledTaskStatus.ACTIVE
     if name is not None:
         task.name = name
     if prompt is not None:
@@ -243,7 +245,10 @@ def update_scheduled_task(
             next_run_at if task.status == ScheduledTaskStatus.ACTIVE else None
         )
 
-    if was_active and task.status == ScheduledTaskStatus.PAUSED:
+    if (
+        status == ScheduledTaskStatus.PAUSED
+        and task.status == ScheduledTaskStatus.PAUSED
+    ):
         cancel_queued_runs__no_commit(
             db_session,
             task.id,
@@ -287,7 +292,7 @@ def soft_delete_scheduled_task(
             ScheduledTask.id == task_id,
             ScheduledTask.user_id == user_id,
         )
-        .with_for_update()
+        .with_for_update(key_share=True)
         .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if task is None:
@@ -309,13 +314,24 @@ def soft_delete_scheduled_task(
 
 def pause_scheduled_task__no_commit(db_session: Session, task_id: UUID) -> bool:
     """Pause an active task that cannot run, so it stops firing. A completed
-    task stays completed. Returns whether the task was paused."""
+    task stays completed. Returns whether the task was paused.
+
+    A caller that holds a run row lock can get here (a failure that is the
+    fifth in a row). A fire, a pause or a start that holds the task can wait
+    for a run row (`task-lock-first`), so this does not wait for the task: a
+    task that another transaction holds is not paused. The next failure
+    checks again."""
     result = cast(
         CursorResult[Any],
         db_session.execute(
             update(ScheduledTask)
             .where(
-                ScheduledTask.id == task_id,
+                ScheduledTask.id.in_(
+                    select(ScheduledTask.id)
+                    .where(ScheduledTask.id == task_id)
+                    .with_for_update(key_share=True, skip_locked=True)
+                    .scalar_subquery()
+                ),
                 ScheduledTask.status == ScheduledTaskStatus.ACTIVE,
                 ScheduledTask.deleted.is_(False),
             )
@@ -335,7 +351,7 @@ def lock_task_of_run(db_session: Session, run_id: UUID) -> ScheduledTask:
         select(ScheduledTask)
         .join(ScheduledTaskRun, ScheduledTaskRun.task_id == ScheduledTask.id)
         .where(ScheduledTaskRun.id == run_id)
-        .with_for_update(of=ScheduledTask)
+        .with_for_update(of=ScheduledTask, key_share=True)
         .execution_options(populate_existing=True)
     )
     if task is None:
@@ -352,7 +368,8 @@ def cancel_queued_runs__no_commit(
 ) -> list[ScheduledTaskRun]:
     """Cancel the QUEUED runs of a task (only those of ``trigger_source``
     when it is given). The executor then does not start them. The caller
-    holds the task row lock."""
+    holds the task row lock. A run that another transaction holds (the
+    stuck-run sweep fails it) is left, so this does not wait for a run row."""
     stmt = select(ScheduledTaskRun.id).where(
         ScheduledTaskRun.task_id == task_id,
         ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED,
@@ -367,7 +384,7 @@ def cancel_queued_runs__no_commit(
             error_class=ScheduledTaskErrorClass.USER_CANCELLED,
             error_detail=error_detail,
         )
-        for run_id in db_session.scalars(stmt.with_for_update()).all()
+        for run_id in db_session.scalars(stmt.with_for_update(skip_locked=True)).all()
     ]
 
 
@@ -414,7 +431,7 @@ def claim_due_scheduled_tasks(
         )
         .order_by(ScheduledTask.next_run_at)
         .limit(batch_size)
-        .with_for_update(skip_locked=True)
+        .with_for_update(key_share=True, skip_locked=True)
     )
     return list(db_session.execute(stmt).scalars())
 
@@ -820,6 +837,31 @@ def list_chat_runs_in_flight(
                 ApprovalRequest.chat_session_id == ScheduledTaskRun.chat_session_id,
                 ApprovalRequest.created_at >= parked_before,
             ),
+        )
+    return list(db_session.scalars(stmt))
+
+
+def list_parked_runs_of_stopped_tasks(
+    db_session: Session, *, deleted: bool
+) -> list[ScheduledTaskRun]:
+    """AWAITING_APPROVAL runs of deleted tasks, or (``deleted=False``) the
+    AWAITING_APPROVAL fires of paused tasks. A pause or a delete cancels
+    these runs; one that it missed stays here."""
+    stmt = (
+        select(ScheduledTaskRun)
+        .join(ScheduledTask, ScheduledTask.id == ScheduledTaskRun.task_id)
+        .where(
+            ScheduledTaskRun.chat_session_id.is_not(None),
+            ScheduledTaskRun.status == ScheduledTaskRunStatus.AWAITING_APPROVAL,
+        )
+    )
+    if deleted:
+        stmt = stmt.where(ScheduledTask.deleted.is_(True))
+    else:
+        stmt = stmt.where(
+            ScheduledTask.deleted.is_(False),
+            ScheduledTask.status == ScheduledTaskStatus.PAUSED,
+            ScheduledTaskRun.trigger_source == ScheduledTaskTriggerSource.SCHEDULED,
         )
     return list(db_session.scalars(stmt))
 

@@ -54,7 +54,10 @@ from onyx.db.scheduled_task import (
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
-from onyx.scheduled_tasks.cancel import cancel_parked_runs__no_commit
+from onyx.scheduled_tasks.cancel import (
+    cancel_parked_runs__no_commit,
+    cancel_parked_runs_of_stopped_tasks__no_commit,
+)
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
@@ -355,7 +358,8 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
 )
 def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
     """Fail runs that stayed QUEUED too long, and cancel runs that waited
-    for approval for ``APPROVAL_WAIT_LIMIT``.
+    for approval for ``APPROVAL_WAIT_LIMIT`` or whose task is paused (a
+    fire) or deleted.
     Returns the number of runs ended."""
     _ = self
     marked = 0
@@ -390,6 +394,8 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
             _APPROVAL_WAIT_ENDED[ScheduledTaskErrorClass.APPROVAL_TIMEOUT],
         )
         marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in expired)
+        stopped = cancel_parked_runs_of_stopped_tasks__no_commit(db_session, tenant_id)
+        marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in stopped)
         db_session.commit()
 
     if marked:
