@@ -1302,16 +1302,9 @@ export function useSendChatMessageFromURL({
  * can finish while other agents on the same branch keep working. */
 export function useAgentWaitProgress(
   sessionId: string | null,
-  messages: Message[],
-  status: ChatSessionStatus | undefined,
-  streaming: boolean
+  response: Message | undefined,
+  status: ChatSessionStatus | undefined
 ) {
-  const latest = messages.at(-1);
-  const followUp =
-    streaming &&
-    messages.at(-2)?.type === "agent_results" &&
-    latest?.packets.at(-1)?.obj.type !== PacketType.STOP;
-  const response = followUp ? messages.at(-3) : latest;
   const packets = response?.packets;
   const wait = useMemo(
     () =>
@@ -1329,20 +1322,8 @@ export function useAgentWaitProgress(
       response?.responseStatus,
     ]
   );
-  const { agents, loaded } = useChatSubagents(
-    wait && !followUp ? sessionId : null
-  );
-  if (!wait || latest?.type !== "assistant") return null;
-  if (followUp) {
-    const last = latest.packets.findLast(
-      (packet) => packet.obj.type !== PacketType.CITATION_INFO
-    )?.obj.type;
-    if (!last) return { phase: "reviewing" as const };
-    return last === PacketType.MESSAGE_START ||
-      last === PacketType.MESSAGE_DELTA
-      ? { phase: "writing" as const, research: wait.research }
-      : null;
-  }
+  const { agents, loaded } = useChatSubagents(wait ? sessionId : null);
+  if (!wait) return null;
   const selected = agents.filter((agent) =>
     wait.targets.size > 0
       ? wait.targets.has(agent.id) || wait.targets.has(agent.path)
@@ -1350,18 +1331,12 @@ export function useAgentWaitProgress(
         (isLiveSubagent(agent) && /^\/root\/[^/]+$/.test(agent.path))
   );
   const live = selected.filter(isLiveSubagent);
-  if (!live.length) {
-    // The agent list can settle one poll before the root starts its follow-up.
-    if (
-      status?.has_startable_input ||
-      status?.is_processing ||
-      (status?.has_active_subagents && loaded && !agents.some(isLiveSubagent))
-    )
-      return { phase: "reviewing" as const, start: wait.start };
-    if (!status?.has_active_subagents || loaded) return null;
-  }
+  // The agent list can settle one poll before the root starts its follow-up.
+  // Keep actions hidden during that gap, with no progress row.
+  const settling =
+    status?.has_active_subagents && (!loaded || !agents.some(isLiveSubagent));
+  if (!live.length && !settling) return null;
   return {
-    phase: "waiting" as const,
     start: wait.start,
     research: wait.research,
     selected,

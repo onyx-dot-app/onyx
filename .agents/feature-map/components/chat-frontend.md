@@ -1571,9 +1571,9 @@ steps keep their header, which names the agent by the last part of its path, as
 its card does. A wait step has no body. When the latest reply ends with a
 successful wait, `useAgentWaitProgress` matches its targets to the live agents
 on the branch. In the owner's chat, `AgentProgress` replaces the wait step
-and response actions until the selected agents finish. A follow-up that
-streams text shows a writing status. Other background work leaves the
-finished reply's actions available. Consecutive spawns of one turn form one step
+and response actions until the selected agents finish. While the follow-up
+streams, only the usual response cursor shows. Other background work leaves
+the finished reply's actions available. Consecutive spawns of one turn form one step
 (`lib/timeline/chat/transformers.ts:groupSpawnSteps`) that
 `lib/timeline/chat/renderers/agent/AgentGroupRenderer.tsx` draws as T3 Code's
 subagent group: the count, a summary such as "2 working · 1 done · 1 failed"

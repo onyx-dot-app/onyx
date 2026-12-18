@@ -202,10 +202,9 @@ const ChatUI = React.memo(function ChatUI({
   const sessionId = shared || source ? null : currentSessionId;
   const { data: sessionStatus } = useChatSessionStatus(sessionId);
   const progress = useAgentWaitProgress(
-    sessionId,
-    messages,
-    sessionStatus,
-    chatState === "streaming"
+    chatState === "input" ? sessionId : null,
+    messages.at(-1),
+    sessionStatus
   );
   const waitingToolRequests = useWaitingToolRequests();
   const turnInProgress =
@@ -472,11 +471,7 @@ const ChatUI = React.memo(function ChatUI({
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
-              activeWait={
-                isLatest && progress && "start" in progress
-                  ? progress.start
-                  : undefined
-              }
+              activeWait={isLatest ? progress?.start : undefined}
               rawPackets={message.packets}
               packetCount={message.packetCount}
               restoredPacketCount={message.restoredPacketCount}
@@ -510,7 +505,9 @@ const ChatUI = React.memo(function ChatUI({
               disableTTS={message.type === "error"}
             />
           )}
-          {isLatest && progress && <AgentProgress progress={progress} />}
+          {isLatest && progress && progress.live.length > 0 && (
+            <AgentProgress progress={progress} />
+          )}
           {message.type === "error" && (
             <ErrorBanner
               resubmit={

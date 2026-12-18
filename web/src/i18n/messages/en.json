@@ -13130,9 +13130,6 @@
         "agentProgress": {
           "researching": "Researching",
           "waiting": "Waiting for agents",
-          "reviewing": "Reviewing results",
-          "report": "Writing report",
-          "writing": "Writing answer",
           "finished": "{count, number} of {total, number} finished",
           "activity": "{name} · {activity}"
         },

@@ -13130,9 +13130,6 @@
         "agentProgress": {
           "researching": "調査中",
           "waiting": "エージェントを待機中",
-          "reviewing": "結果を確認中",
-          "report": "レポートを作成中",
-          "writing": "回答を作成中",
           "finished": "{total, number} 件中 {count, number} 件完了",
           "activity": "{name} · {activity}"
         },

@@ -12,14 +12,8 @@ interface AgentProgressProps {
 export default function AgentProgress({ progress }: AgentProgressProps) {
   const t = useTranslations("chat.messages.timeline.agentProgress");
   const tGroup = useTranslations("chat.messages.timeline.agentGroup");
-  const waiting = progress.phase === "waiting" ? progress : null;
-  const agent = waiting?.live.length === 1 ? waiting.live[0] : null;
-  const title =
-    progress.phase === "reviewing"
-      ? t("reviewing")
-      : progress.phase === "writing"
-        ? t(progress.research ? "report" : "writing")
-        : t(progress.research ? "researching" : "waiting");
+  const { live, selected, research } = progress;
+  const agent = live.length === 1 ? live[0] : null;
 
   return (
     <Section
@@ -43,13 +37,13 @@ export default function AgentProgress({ progress }: AgentProgressProps) {
           wrap
         >
           <TextLoader font="main-ui-action" color="info">
-            {title}
+            {t(research ? "researching" : "waiting")}
           </TextLoader>
-          {waiting && waiting.selected.length > 1 && (
+          {selected.length > 1 && (
             <Text font="secondary-body" color="text-03">
               {t("finished", {
-                count: waiting.selected.length - waiting.live.length,
-                total: waiting.selected.length,
+                count: selected.length - live.length,
+                total: selected.length,
               })}
             </Text>
           )}

@@ -1103,6 +1103,40 @@ test.each(["wait_agent", "wait_agents"])(
     });
     expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
     expect(screen.queryByText("1 of 2 finished")).toBeNull();
+
+    const followUp = savedAnswer(
+      4,
+      "Synthesizing results",
+      "Test model",
+      false
+    );
+    followUp.parentNodeId = 3;
+    followUp.packets = followUp.packets.slice(0, 1);
+    act(() => {
+      useChatSessionStore.getState().updateSessionData("session", {
+        chatState: "streaming",
+        messageTree: new Map<number, Message>([
+          [1, question],
+          [2, { ...answer, childrenNodeIds: [3], latestChildNodeId: 3 }],
+          [
+            3,
+            {
+              ...question,
+              nodeId: 3,
+              messageId: 3,
+              parentNodeId: 2,
+              type: "agent_results",
+              childrenNodeIds: [4],
+              latestChildNodeId: 4,
+            },
+          ],
+          [4, followUp],
+        ]),
+      });
+    });
+    expect(await screen.findByText("Synthesizing results")).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("AgentMessage/toolbar")).toBeNull();
   }
 );
 
