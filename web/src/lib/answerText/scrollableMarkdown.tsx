@@ -77,6 +77,8 @@ export function MarkdownTable({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<"fit" | "scroll" | "expand">("fit");
   const canExpand = layout === "expand";
+  // A table taller than its scroller pans down, also when it fits across.
+  const [tall, setTall] = useState(false);
   const [expandedScroller, setExpandedScroller] =
     useState<HTMLDivElement | null>(null);
   const expandedOverflows = useOverflow(expandedScroller);
@@ -121,6 +123,7 @@ export function MarkdownTable({
       } else {
         setLayout("fit");
       }
+      setTall(el.scrollHeight > el.clientHeight);
       updateFade();
     };
     measure();
@@ -164,6 +167,7 @@ export function MarkdownTable({
       dir={dir}
       className="markdown-table-card"
       data-copyable={node ? "" : undefined}
+      data-expandable={canExpand ? "" : undefined}
     >
       <Hoverable.Root group="markdownTable">
         {/* Before the scroller, so the keyboard reaches the actions first. */}
@@ -191,7 +195,7 @@ export function MarkdownTable({
           ref={scrollRef}
           className="markdown-table-breakout"
           {...horizontalScrollProps(
-            layout !== "fit",
+            layout !== "fit" || tall,
             t("markdownTable.scrollArea.label")
           )}
         >

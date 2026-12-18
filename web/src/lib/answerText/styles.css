@@ -495,6 +495,10 @@ pre[class*="language-"] {
 .markdown-table-breakout th:last-child {
   padding-inline-end: 2.75rem;
 }
+/* The expand button takes one more 24px button and the 2px gap. */
+.markdown-table-card[data-expandable] .markdown-table-breakout th:last-child {
+  padding-inline-end: 4.375rem;
+}
 .markdown-table-breakout table {
   width: max-content;
   min-width: 100%;
