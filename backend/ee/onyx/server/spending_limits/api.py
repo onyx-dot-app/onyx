@@ -166,6 +166,13 @@ def _card(
     names = _model_labels(db_session, limits)
     now = datetime.now(timezone.utc)
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
+    # A percentage alert counts its BLOCK limit's usage, from that limit's
+    # reset, as enforcement does.
+    blocks = {
+        (limit.model_ids, limit.period): limit
+        for limit in limits
+        if limit.action == TokenRateLimitAction.BLOCK
+    }
     views: list[SpendingLimitView] = []
     for limit in limits:
         view = SpendingLimitView(
@@ -179,8 +186,15 @@ def _card(
             threshold_percent=limit.threshold_percent,
             reset_at=get_period_window_reset(now, limit.period),
         )
-        if is_pool:
-            view.used_tokens, view.used_cost_cents = _pool_usage(db_session, limit, now)
+        source = (
+            limit
+            if limit.threshold_percent is None
+            else blocks.get((limit.model_ids, limit.period))
+        )
+        if is_pool and source is not None:
+            view.used_tokens, view.used_cost_cents = _pool_usage(
+                db_session, source, now
+            )
         views.append(view)
     return SpendingLimitCard(enabled=enabled, limits=views)
 

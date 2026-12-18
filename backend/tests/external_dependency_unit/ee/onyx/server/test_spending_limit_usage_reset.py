@@ -281,6 +281,31 @@ def test_the_usage_tab_counts_pool_cost_as_enforcement_does(
     assert budget.remaining_cents == 0
 
 
+def test_a_percent_alert_on_the_card_counts_from_its_limits_reset(
+    db_session: Session, created: _Created
+) -> None:
+    """The card reports a percentage alert's usage as enforcement counts it:
+    from its BLOCK limit's reset."""
+    manager = _user(db_session, created)
+    group_id = _group(db_session, created, manager)
+    block_id = _limit(db_session, created, _POOL, group_id)
+    alert = TokenRateLimit(
+        enabled=True,
+        period=DAILY,
+        scope=_POOL,
+        user_group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+        threshold_percent=50,
+    )
+    db_session.add(alert)
+    db_session.commit()
+    created.limit_ids.append(alert.id)
+    _spend(db_session, manager, 60)
+    reset_token_rate_limit_usage(db_session, block_id, datetime.now(timezone.utc))
+    views = {view.id: view for view in _card(db_session, _POOL, group_id).limits}
+    assert views[alert.id].used_cost_cents == views[block_id].used_cost_cents == 0
+
+
 def test_pool_still_counts_after_a_member_leaves(
     db_session: Session, created: _Created
 ) -> None:
