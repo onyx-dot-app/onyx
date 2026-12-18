@@ -332,6 +332,16 @@ def test_document_count_and_group_by(tool_env: ToolEnv) -> None:
     )
     assert f"owner_{tag}@example.com: 2" in by_owner
 
+    by_day = _run(
+        tool_env.tool,
+        table="document",
+        title_contains=tag,
+        count=True,
+        group_by="day",
+    )
+    assert "Matching documents by day:" in by_day
+    assert ": 1" in by_day
+
     dated = _run(
         tool_env.tool,
         table="document",

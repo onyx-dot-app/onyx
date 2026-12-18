@@ -12839,6 +12839,8 @@
             "countBy": {
               "source": "按来源统计",
               "owner": "按所有者统计",
+              "day": "按天统计",
+              "week": "按周统计",
               "month": "按月统计"
             },
             "titleContains": "标题包含“{text}”",

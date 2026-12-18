@@ -120,8 +120,16 @@ _FILTER_FIELDS_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
 }
 
 _GROUP_BY_BY_TABLE: dict[PostgresToolTable, frozenset[str]] = {
-    PostgresToolTable.DOCUMENT: frozenset({"source", "owner"}),
+    PostgresToolTable.DOCUMENT: frozenset({"source", "owner", "day", "week", "month"}),
 }
+
+_DATE_GROUP_BYS = frozenset(
+    {
+        DocumentGroupBy.DAY.value,
+        DocumentGroupBy.WEEK.value,
+        DocumentGroupBy.MONTH.value,
+    }
+)
 
 _DATE_FIELDS = frozenset({"updated_after", "updated_before"})
 
@@ -169,7 +177,7 @@ def _any_of_prop(
 _PARAMETER_SCHEMA: dict[str, dict[str, Any]] = {
     "table": _prop("string", "Which table to query.", [t.value for t in PostgresToolTable]),
     "count": _prop("boolean", "Return only the number of matching rows (default false)."),
-    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source' or 'owner'. Not with content_contains.", ["source", "owner"]),
+    "group_by": _prop("string", "Only with count=true: break the count down. document: 'source', 'owner', 'day', 'week', or 'month' (date buckets use UTC update time; week starts Monday). Not with content_contains.", ["source", "owner", "day", "week", "month"]),
     "limit": _prop("integer", f"Max rows to return (default {POSTGRES_TOOL_DEFAULT_LIMIT}, max {POSTGRES_TOOL_MAX_LIMIT}). For document listings, the page size."),
     "cursor": _prop("string", "document listings only: the next_cursor value from the previous page, to get the next page. Use the same filters and order_by as that call."),
     "order_by": _prop("string", "document listings only: row order (default 'updated_desc', newest first). With limit, gives the first N in that order in one call, e.g. the 10 oldest docs. Docs with no value sort last.", [o.value for o in DocumentOrder]),
@@ -546,13 +554,23 @@ def _format_group_counts(groups: list[GroupCount], noun: str, group_by: str) -> 
             f"No matching {noun} have a recorded owner. Use count=true without "
             f"group_by for the total."
         )
+    if not groups and group_by in _DATE_GROUP_BYS:
+        return (
+            f"No matching {noun} have a recorded update date. Use count=true without "
+            f"group_by for the total."
+        )
     if not groups:
         return f"0 matching {noun}."
     header = f"Matching {noun} by {group_by}:"
     if len(groups) > POSTGRES_TOOL_MAX_LIMIT:
         groups = groups[:POSTGRES_TOOL_MAX_LIMIT]
+        cap_label = (
+            f"latest {POSTGRES_TOOL_MAX_LIMIT} {group_by}s"
+            if group_by in _DATE_GROUP_BYS
+            else f"top {POSTGRES_TOOL_MAX_LIMIT} groups"
+        )
         header = (
-            f"Matching {noun} by {group_by}, top {POSTGRES_TOOL_MAX_LIMIT} groups "
+            f"Matching {noun} by {group_by}, {cap_label} "
             f"(there are more; narrow the filters to see the rest):"
         )
     lines = [f"{g.group}: {g.count}" for g in groups]

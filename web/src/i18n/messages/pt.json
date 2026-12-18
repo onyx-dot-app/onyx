@@ -12839,6 +12839,8 @@
             "countBy": {
               "source": "Contagem por fonte",
               "owner": "Contagem por proprietário",
+              "day": "Contagem por dia",
+              "week": "Contagem por semana",
               "month": "Contagem por mês"
             },
             "titleContains": "O título contém “{text}”",
