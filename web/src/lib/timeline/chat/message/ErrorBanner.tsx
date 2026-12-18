@@ -16,6 +16,7 @@ import {
 } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { Hoverable } from "@opal/core";
+import { cn } from "@opal/utils";
 import {
   getErrorIcon,
   getErrorTitle,
@@ -384,7 +385,9 @@ export function ErrorBanner({
 
   return (
     <Hoverable.Root group="message">
-      <div className="relative w-full">
+      {/* The response toolbar above hangs 0.625rem below its message; the
+          card keeps 0.75rem from it. */}
+      <div className={cn("relative w-full", hideFooter && "pt-5.5")}>
         <div data-testid="chat-error-banner">
           {/* Screen readers hear a new failure once: the card itself has no
               role, and its details hold a countdown that ticks. */}
