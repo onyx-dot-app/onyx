@@ -1179,14 +1179,16 @@ def resume_needs_integration_run__no_commit(
     Raises OnyxError(INVALID_INPUT) while another run of the task is in
     flight: the card shows the message and stays open. A 409 would close it."""
     # Lock the task first (`task-lock-first`), so that run-now cannot start
-    # a second run meanwhile. Then lock the run whatever its status: a sync
-    # that holds it can be about to fail it on this card.
-    db_session.execute(
-        select(ScheduledTask.id)
+    # a second run and a delete cannot pass meanwhile. A run of a deleted
+    # task stays failed. Then lock the run whatever its status: a sync that
+    # holds it can be about to fail it on this card.
+    if db_session.scalar(
+        select(ScheduledTask.deleted)
         .join(ScheduledTaskRun, ScheduledTaskRun.task_id == ScheduledTask.id)
         .where(ScheduledTaskRun.chat_session_id == chat_session_id)
         .with_for_update(of=ScheduledTask, key_share=True)
-    )
+    ):
+        return
     run = db_session.scalar(
         select(ScheduledTaskRun)
         .where(ScheduledTaskRun.chat_session_id == chat_session_id)
