@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
@@ -14,13 +14,15 @@ import {
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
-import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { originCounts } from "@/lib/customize/sources";
-import { skillSection } from "@/lib/customize/skills";
-import { usePanel, usePluginEntries } from "@/lib/customize/hooks";
 import {
-  isPluginId,
+  usePanel,
+  usePluginEntries,
+  useSkillActions,
+} from "@/lib/customize/hooks";
+import { placeItem } from "@/lib/customize/placement";
+import {
   createPluginHref,
   marketplacesHref,
   pluginAdminPageHref,
@@ -30,13 +32,12 @@ import {
   CUSTOMIZE_SUBVIEW_PARAMS,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
-import type { MemberPluginEntry } from "@/lib/plugins/directory";
 import {
+  usePluginDelete,
   usePluginEnablement,
   usePluginUserCounts,
   useRefreshPluginLists,
   useReviewRequests,
-  useSkillStatusBadge,
 } from "@/lib/skills/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -45,16 +46,17 @@ import { needsAttention } from "@/lib/plugins/needs";
 import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
-import { useListBack } from "@/sections/customize/useListCrumb";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
-  InstallControl,
   useCatalogQuery,
-  type CatalogCard,
+  type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import MarketplacesPages, {
   marketplacesViewParam,
@@ -72,7 +74,7 @@ import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
-import { useCanCreatePlugins } from "@/lib/plugins/hooks";
+import { useCanCreatePlugins, useUnsupportedParts } from "@/lib/plugins/hooks";
 
 /** The Plugins tab is the catalog of plugins to install. The admin panel
  * lists every plugin the admin sees in one table. A plugin, the marketplaces,
@@ -82,8 +84,7 @@ export default function CustomizePluginsPage() {
   const navigation = useNavigation();
   const panel = usePanel();
   const params = useParams<{ pluginId?: string }>();
-  const openId =
-    params.pluginId && isPluginId(params.pluginId) ? params.pluginId : null;
+  const openId = params.pluginId ?? null;
   const adminCopy = useTranslations("admin.plugins");
   const marketplaceCopy = useTranslations("plugins.marketplaces");
   const requestsCopy = useTranslations("plugins.requests");
@@ -95,8 +96,16 @@ export default function CustomizePluginsPage() {
   const canCreate = useCanCreatePlugins();
   const revalidate = useRefreshPluginLists();
   const { skills, entries } = usePluginEntries(panel);
-  const [sharing, setSharing] = useState<CustomSkill | null>(null);
+  // The share dialog, as Share or as Move or Request for organization.
+  const [sharing, setSharing] = useState<{
+    skill: CustomSkill;
+    toOrganization: boolean;
+  } | null>(null);
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
+  const deletion = usePluginDelete({ noun: "plugin" });
+  const placementCopy = useTranslations("customize.catalog.placement");
+  const unsupportedParts = useUnsupportedParts();
+  const format = useFormatter();
   const [adminFilters, setAdminFilters] = useState<AdminSkillsFilters>(
     NO_ADMIN_SKILLS_FILTERS
   );
@@ -119,7 +128,7 @@ export default function CustomizePluginsPage() {
   const showsPolicy =
     hasAdminPages && searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.policy) !== null;
   const [query, setQuery] = useCatalogQuery("plugins");
-  const pluginsBack = useListBack("plugins");
+  const pluginsCrumb = useListCrumb("plugins");
   const openPlugin = (id: string) =>
     navigation.go(pluginHref(id, undefined, panel));
   function openMarketplaces(view: MarketplacesView) {
@@ -131,12 +140,35 @@ export default function CustomizePluginsPage() {
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
   });
-  const statusBadge = useSkillStatusBadge();
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (skill, toOrganization) => setSharing({ skill, toOrganization }),
+    onDelete: deletion.ask,
+  });
+  // Manage for a user who may change the organization's marketplaces, even
+  // before one exists, or who owns one.
+  const marketplacesLabel = t(
+    isOrganizationManager ||
+      marketplaceList.marketplaces?.some(
+        (marketplace) => marketplace.can_manage
+      )
+      ? "plugins.manageMarketplaces"
+      : "plugins.viewMarketplaces"
+  );
   const addMenu = canCreate && (
     <AddSkillMenu
       upload="plugin"
       onUploadPlugin={uploadPlugin}
       onAddMarketplace={addMarketplace}
+      // The admin header has its own Marketplaces button.
+      marketplaces={
+        panel === "customize"
+          ? {
+              label: marketplacesLabel,
+              onOpen: () => openMarketplaces({ kind: "list" }),
+            }
+          : undefined
+      }
     />
   );
   // The admin panel also lists the marketplaces that no one adds, so its
@@ -165,23 +197,23 @@ export default function CustomizePluginsPage() {
     </Button>
   );
 
-  const adminPageButtons = hasAdminPages && (
-    <>
-      <Button
-        prominence="tertiary"
-        icon={SvgCheckSquare}
-        onClick={() => navigation.go(pluginAdminPageHref("requests"))}
-      >
-        {requestsCopy("button", { count: requestCount })}
-      </Button>
-      <Button
-        prominence="tertiary"
-        icon={SvgSliders}
-        onClick={() => navigation.go(pluginAdminPageHref("policy"))}
-      >
-        {policyCopy("button")}
-      </Button>
-    </>
+  const requestsButton = hasAdminPages && (
+    <Button
+      prominence="tertiary"
+      icon={SvgCheckSquare}
+      onClick={() => navigation.go(pluginAdminPageHref("requests"))}
+    >
+      {requestsCopy("button", { count: requestCount })}
+    </Button>
+  );
+  const policyButton = hasAdminPages && (
+    <Button
+      prominence="tertiary"
+      icon={SvgSliders}
+      onClick={() => navigation.go(pluginAdminPageHref("policy"))}
+    >
+      {policyCopy("button")}
+    </Button>
   );
 
   const modals = (
@@ -195,8 +227,9 @@ export default function CustomizePluginsPage() {
       {sharing && (
         <ShareSkillModal
           mode="edit"
-          skillId={sharing.id}
-          fallbackTitle={sharing.name}
+          skillId={sharing.skill.id}
+          fallbackTitle={sharing.skill.name}
+          toOrganization={sharing.toOrganization}
           open
           onClose={() => setSharing(null)}
           onSaved={revalidate}
@@ -211,7 +244,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
-        page={{ back: pluginsBack }}
+        page={{ trail: [pluginsCrumb] }}
       />
     );
   if (marketplacesView)
@@ -278,11 +311,11 @@ export default function CustomizePluginsPage() {
     return (
       <CustomizeLayout
         tab="plugins"
-        description={adminCopy("description")}
         controls={
           <>
+            {requestsButton}
             {manageMarketplaces}
-            {adminPageButtons}
+            {policyButton}
             {addMenu}
           </>
         }
@@ -347,7 +380,7 @@ export default function CustomizePluginsPage() {
               label={adminCopy("title")}
               userCounts={userCounts.counts}
               onOpen={(skill) => openPlugin(skill.id)}
-              onShare={setSharing}
+              onShare={(skill) => setSharing({ skill, toOrganization: false })}
               onUploadVersion={(skill) =>
                 navigation.go(uploadPluginVersionHref(skill.id, panel))
               }
@@ -362,54 +395,112 @@ export default function CustomizePluginsPage() {
     );
   }
 
-  function card({ skill, state }: MemberPluginEntry): CatalogCard {
+  function placedPlugin(skill: Skill): PlacedCard | null {
+    // An in-flight enable or disable moves the row at once.
+    const shown = { ...skill, enabled: enablement.enabledOf(skill) };
+    const placement = placeItem({ kind: "plugin", skill: shown });
+    if (!placement) return null;
+    const actions = skillActions(skill, placement);
+    const menu = [
+      actions.share,
+      actions.move,
+      actions.admin,
+      actions.marketplace,
+      actions.disable,
+      actions.delete,
+    ].filter((item) => item !== null);
+    const unsupported =
+      skill.plugin && isPartlySupported(skill.plugin)
+        ? unsupportedParts(skill.plugin)
+        : null;
+    // The line starts with what the plugin holds.
+    const contents = (
+      [
+        ["skills", skill.plugin?.skills.length ?? 0],
+        ["integrations", skill.plugin?.needs.length ?? 0],
+        ["hooks", skill.plugin?.hooks.length ?? 0],
+      ] as const
+    )
+      .filter(([, count]) => count > 0)
+      .map(([part, count]) => t(`plugins.contents.${part}`, { count }));
     return {
-      id: skill.id,
-      icon: skillIcon(skill),
-      title: skill.name,
-      description: skill.description || undefined,
-      badge: isPartlySupported(skill.plugin)
-        ? t("skills.partlySupported")
-        : undefined,
-      href: pluginHref(skill.id),
-      control: (
-        <InstallControl
-          state={state}
-          status={statusBadge(skill, state)}
-          name={skill.name}
-          disabled={enablement.isPending(skill.id)}
-          onInstall={() => void enablement.setEnabled(skill, true)}
-          onUninstall={() => void enablement.setEnabled(skill, false)}
-        />
-      ),
+      placement,
+      searchText: pluginSearchText({ skill }),
+      linePrefix:
+        contents.length > 0
+          ? contents.reduce((start, end) =>
+              placementCopy("join", { start, end })
+            )
+          : undefined,
+      card: {
+        id: skill.id,
+        icon: skillIcon(skill),
+        title: skill.name,
+        description: skill.description || undefined,
+        badge: unsupported ? t("skills.partlySupported") : undefined,
+        badgeTooltip: unsupported
+          ? t("skills.partlySupportedTooltip", {
+              parts: format.list(unsupported),
+            })
+          : undefined,
+        href: pluginHref(skill.id),
+        control: (
+          <RowControl
+            id={skill.id}
+            name={skill.name}
+            verb="enable"
+            placement={placement}
+            onPrimary={
+              placement.primary === "enable"
+                ? () => void enablement.setEnabled(skill, true)
+                : undefined
+            }
+            menu={
+              menu.length > 0 && (
+                <MoreMenu
+                  label={t("catalog.state.menuLabel", { name: skill.name })}
+                  items={menu}
+                  disabled={enablement.isPending(skill.id)}
+                />
+              )
+            }
+            disabled={enablement.isPending(skill.id)}
+          />
+        ),
+      },
     };
   }
-  // The plugins by section; the search filters them.
-  const sections = groupBySection(
-    searchItems(entries, query, locale, pluginSearchText),
-    (entry) => skillSection(entry.skill),
-    locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+
+  const rows = entries.flatMap(({ skill }) => {
+    const placed = placedPlugin(skill);
+    return placed ? [placed] : [];
+  });
   return (
     <CustomizeCatalog
       tab="plugins"
       query={query}
       onQueryChange={setQuery}
-      sections={sections}
-      canCreate={canCreate}
+      rows={rows}
       empty={entries.length === 0}
       emptyState={emptyState}
       loading={skills.isLoading}
       error={skills.error ? t("plugins.loadFailed") : false}
       adminLink={isAdmin}
       controls={
-        <>
-          {manageMarketplaces}
-          {addMenu}
-        </>
+        addMenu ||
+        (showMarketplaces && (
+          <Button
+            prominence="tertiary"
+            icon={SvgPackage}
+            onClick={() => openMarketplaces({ kind: "list" })}
+          >
+            {marketplacesLabel}
+          </Button>
+        ))
       }
     >
       {modals}
+      {deletion.modal}
     </CustomizeCatalog>
   );
 }

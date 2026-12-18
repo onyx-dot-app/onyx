@@ -2,6 +2,7 @@ import { loadPage } from "@opal/navigation";
 import { launchOAuth, OAuthLaunchError } from "@/lib/oauth/launch";
 import type {
   IntegrationAccess,
+  IntegrationStateReason,
   MemberIntegration,
 } from "@/lib/integrations/types";
 
@@ -49,6 +50,19 @@ export function signsInAgain(
     access.reason === "sign_in_revoked" ||
     access.reason === "sign_in_settings_changed" ||
     access.reason === "needs_more_access"
+  );
+}
+
+/** Whether only someone who sets the integration up can fix it: the
+ * organization's setup is missing or unfinished. */
+export function waitsForSetup(access: {
+  reason?: IntegrationStateReason | null;
+}): boolean {
+  return (
+    access.reason === "not_set_up" ||
+    access.reason === "missing_client" ||
+    access.reason === "missing_header_template" ||
+    access.reason === "organization_not_connected"
   );
 }
 

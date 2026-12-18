@@ -7,6 +7,7 @@ import {
   CompactMarkdown,
   FileTree,
   InputTextArea,
+  Text,
 } from "@opal/components";
 import { Section, SplitCard, toast } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
@@ -90,12 +91,14 @@ interface FilesCardProps {
   tree?: ReactNode;
   /** The open file, which names its pane. */
   path: string;
+  /** The controls of the open file, at the end of its header. */
+  controls?: ReactNode;
   children: ReactNode;
 }
 
 /** A tree of files beside a pane of the open file, in one card that takes
  * the free height of a flex column. A divider resizes the tree. */
-export function FilesCard({ tree, path, children }: FilesCardProps) {
+export function FilesCard({ tree, path, controls, children }: FilesCardProps) {
   const t = useTranslations("customize.skillPage.contents");
   return (
     <SplitCard
@@ -117,10 +120,40 @@ export function FilesCard({ tree, path, children }: FilesCardProps) {
         gap={1}
         grow={1}
         basis={0}
-        // Lines up the first line of the file with the first tree row.
-        padding={[1, 0, 0, 0]}
-        className="min-h-0 overflow-y-auto"
+        // The header lines up with the first tree row.
+        className="-mt-1 min-h-0 overflow-y-auto"
       >
+        {/* The open file's path and controls stay at the top while the file
+            scrolls under them, fading out at the header's bottom edge. 2rem:
+            the height of a tree row. */}
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+          minHeight={2}
+          gap={1}
+          className="sticky top-0 z-10 shrink-0 bg-linear-to-b from-background-tint-00 from-70% to-transparent"
+        >
+          <Section
+            alignItems="start"
+            height="auto"
+            grow={1}
+            basis={0}
+            className="min-w-0"
+          >
+            <Text
+              font="secondary-mono"
+              color="text-03"
+              dir="ltr"
+              maxLines={1}
+              overflowTooltip
+            >
+              {path}
+            </Text>
+          </Section>
+          {controls}
+        </Section>
         {children}
       </Section>
     </SplitCard>
@@ -149,9 +182,9 @@ interface SkillBundleEditorProps {
   /** The URL of a saved file's text; unset where every file is an upload, as
    * on the create page. */
   savedFileUrl?: (path: string) => string;
-  /** The rows above the card, given the controls for the shown file: the
-   * Rendered and Markdown toggle and, while editing, Remove. Unset, a row
-   * holds only those controls, at its end. */
+  /** The rows above the card. The controls of the shown file (the Rendered
+   * and Markdown toggle and, while editing, Remove) sit in the file's own
+   * header in the card, so the callback gets none. */
   header?: (controls: ReactNode) => ReactNode;
 }
 
@@ -199,6 +232,7 @@ export default function SkillBundleEditor({
       />
       {editing && selectedFile && (
         <Button
+          size="sm"
           prominence="tertiary"
           icon={SvgTrash}
           disabled={busy}
@@ -212,21 +246,10 @@ export default function SkillBundleEditor({
 
   return (
     <Section gap={2} alignItems="stretch" height="auto" grow={1}>
-      {header ? (
-        header(controls)
-      ) : (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          height="auto"
-          gap={0.5}
-        >
-          {controls}
-        </Section>
-      )}
+      {header?.(null)}
       <FilesCard
         path={shown}
+        controls={controls}
         tree={
           files === null ? undefined : (
             <>

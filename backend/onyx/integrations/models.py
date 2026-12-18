@@ -374,6 +374,8 @@ class PluginNeedView(PluginNeed):
     # The user can set the need up: the catalog entry, the integration or the
     # server.
     can_set_up: bool = False
+    # The user can set the catalog entry up as their own private integration.
+    can_set_up_personally: bool = False
 
 
 class RequestedPlugin(BaseModel):

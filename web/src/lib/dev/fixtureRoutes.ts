@@ -96,6 +96,7 @@ function versionResponse(
         created_at: at,
         created_by_email: by_email,
         is_current: true,
+        user_runs: skill.enabled,
         review_status: skill.denied_review
           ? "denied"
           : skill.pending_version_number

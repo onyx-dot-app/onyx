@@ -1085,12 +1085,15 @@ class PluginHooksPolicy(str, PyEnum):
 
 class PluginReviewStatus(str, PyEnum):
     """The state of one request to publish a plugin version. A newer request
-    or a publish without review supersedes a pending one."""
+    or a publish without review supersedes a pending one. PUBLISHED records
+    a publish without review: it is the version's newest decision, but it is
+    not a request, so the activity does not list it."""
 
     PENDING = "PENDING"
     APPROVED = "APPROVED"
     DENIED = "DENIED"
     SUPERSEDED = "SUPERSEDED"
+    PUBLISHED = "PUBLISHED"
 
 
 class PluginInstallationPolicy(str, PyEnum):

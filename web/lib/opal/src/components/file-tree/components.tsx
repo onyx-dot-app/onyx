@@ -201,8 +201,11 @@ function FileTree({
             icon={SvgFileText}
             description={describe?.(node.path)}
             aria-selected={node.path === selected}
-            state={node.path === selected ? "selected" : "empty"}
-            selectVariant="select-heavy"
+            // The open file: a neutral highlight and a bold name.
+            interaction={node.path === selected ? "hover" : undefined}
+            font={
+              node.path === selected ? "secondary-action" : "secondary-body"
+            }
             onClick={() => onSelect(node.path)}
           />
         );

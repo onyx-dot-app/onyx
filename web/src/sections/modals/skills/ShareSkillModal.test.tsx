@@ -289,7 +289,7 @@ describe("ShareSkillModal", () => {
     expect(
       screen.getByPlaceholderText("Add users, groups, and accounts")
     ).toBeInTheDocument();
-    await pickCompanySetting(/^Installed/);
+    await pickCompanySetting(/^On by default/);
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(mockUpdateSkillShares).toHaveBeenCalledWith("custom-1", {
@@ -915,6 +915,46 @@ describe("ShareSkillModal", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
+
+  it.each([
+    ["publish", "Move custom-1 to your organization", "Move to organization"],
+    [
+      "review",
+      "Request custom-1 for your organization",
+      "Request for organization",
+    ],
+  ] as const)(
+    "labels the confirm button like the title when it opens toward the organization (%s)",
+    async (publishAction, title, confirmLabel) => {
+      mockLoadSkill.mockResolvedValue(
+        customFixture({
+          id: "custom-1",
+          name: "custom-1",
+          user_permission: "OWNER",
+          public_permission: null,
+          publish_action: publishAction,
+        })
+      );
+      render(
+        <ShareSkillModal
+          mode="edit"
+          skillId="custom-1"
+          fallbackTitle="custom-1"
+          open
+          onClose={jest.fn()}
+          onSaved={jest.fn()}
+          toOrganization
+        />
+      );
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: confirmLabel })
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Save" })
+      ).not.toBeInTheDocument();
+    }
+  );
 
   it("tells a non-admin author when the server says a publish needs review", async () => {
     mockIsAdmin = false;

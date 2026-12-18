@@ -115,7 +115,7 @@ export default function AdminSkillsTable({
   const t = useTranslations("skills.adminTable");
   const format = useFormatter();
   const filterCopy = useTranslations("customize.adminSource");
-  const sectionCopy = useTranslations("customize.catalog.sections");
+  const sectionCopy = useTranslations("customize.catalog.placement.sections");
   const locale = useLocale();
   const { ref: searchRef, value: query, onChange, placeholder } = search;
 
@@ -172,7 +172,7 @@ export default function AdminSkillsTable({
       all: filterCopy("organizationAll"),
     },
     // Onyx has one marketplace, so it takes no row for all of them.
-    onyx: { title: sectionCopy("builtin") },
+    onyx: { title: sectionCopy("onyx") },
   });
   const source = keptMarketplaceFilter(
     filters.source,
@@ -345,15 +345,11 @@ export default function AdminSkillsTable({
       width: { weight: 10 },
       cell: (skill) => (
         <Text font="main-ui-body" color="text-03" maxLines={1} overflowTooltip>
-          {/* A built-in ships with Onyx and has no saved versions. */}
-          {isCustomSkill(skill)
-            ? t("version", {
-                current: skill.current_version_number ?? 1,
-                published:
-                  skill.published_version_number === null
-                    ? "none"
-                    : String(skill.published_version_number),
-              })
+          {/* The version the organization runs; the Versions tab has the
+              rest. A built-in ships with Onyx and has no saved versions, and
+              a private item has no live version. */}
+          {isCustomSkill(skill) && skill.published_version_number !== null
+            ? t("version", { number: skill.published_version_number })
             : "—"}
         </Text>
       ),

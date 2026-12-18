@@ -1,7 +1,9 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { SvgClock } from "@opal/icons";
+import { Button } from "@opal/components";
+import { useSearchableGrid } from "@opal/hooks";
+import { SvgPlus } from "@opal/icons";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { ChatInputLoader } from "@opal/loaders";
 import {
@@ -9,17 +11,29 @@ import {
   type CustomizeTab,
   customizeTabHref,
 } from "@/lib/customize/paths";
-import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import { useCustomizeTabAccess } from "@/lib/customize/hooks";
+import CustomizeLayout, {
+  CUSTOMIZE_ITEM_SELECTOR,
+} from "@/sections/customize/CustomizeLayout";
+import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 
-/** The automations list while its route loads. */
+/** The automations list while its route loads: the page's own header, so
+ * its button does not come in after the page. */
 export function AutomationsLoading() {
-  const t = useTranslations("scheduledTasks");
+  const search = useSearchableGrid({
+    query: "",
+    setQuery: ignoreQuery,
+    itemSelector: CUSTOMIZE_ITEM_SELECTOR,
+  });
   return (
-    <SettingsLayouts.Loading
-      icon={SvgClock}
-      width="lg"
-      title={t("home.title")}
-    />
+    <SettingsLayouts.Root loading>
+      <ScheduledTasksHeader
+        search={search}
+        query=""
+        onQueryChange={ignoreQuery}
+      />
+      <SettingsLayouts.Body />
+    </SettingsLayouts.Root>
   );
 }
 
@@ -38,11 +52,25 @@ function ignoreQuery() {}
  */
 export function CustomizeListLoading({ tab }: { tab: CustomizeTab }) {
   const t = useTranslations("customize");
+  const addSkillCopy = useTranslations("customize.skills.add");
+  const addIntegrationCopy = useTranslations("admin.integrations.add");
+  const { canAdd, canManage } = useCustomizeTabAccess(tab);
   return (
     <CustomizeLayout
       tab={tab}
-      description={t(`${tab}.description`)}
       onQueryChange={ignoreQuery}
+      adminLink={canManage}
+      // The page's Add, in its place, so the header keeps it while the
+      // route loads. It opens nothing until the page shows.
+      controls={
+        canAdd && (
+          <Button icon={SvgPlus} tabIndex={-1} aria-hidden>
+            {tab === "integrations"
+              ? addIntegrationCopy("label")
+              : addSkillCopy("label")}
+          </Button>
+        )
+      }
       loading
     >
       {null}

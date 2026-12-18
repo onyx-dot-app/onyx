@@ -175,23 +175,6 @@ export type SkillEditableDetail = CustomSkill & {
 
 export type PublishAction = "publish" | "review" | "off";
 
-export type SkillVersionReviewStatus =
-  | "draft"
-  | "pending"
-  | "denied"
-  | "published";
-
-export interface SkillVersion {
-  id: string;
-  version_number: number;
-  created_at: string;
-  created_by_email: string | null;
-  is_current: boolean;
-  review_status: SkillVersionReviewStatus;
-  /** The version in plugin.json, for a plugin version that has one. */
-  manifest_version: string | null;
-}
-
 export interface SkillVersionPreview {
   description: string;
   instructions_markdown: string;

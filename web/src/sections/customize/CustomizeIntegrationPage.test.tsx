@@ -20,6 +20,8 @@ import {
   makeMemberIntegration,
 } from "@tests/setup/memberIntegrationTestUtils";
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
+import { customFixture } from "@/lib/skills/__fixtures__/picker";
+import useUserSkills from "@/hooks/useUserSkills";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
 import type {
   CatalogIntegrationView,
@@ -47,6 +49,8 @@ const mockLoadPage = jest.fn();
 Element.prototype.scrollIntoView = jest.fn();
 let mockGlobalHolder = false;
 let mockCreator = true;
+// The permission the admin integrations page checks.
+let mockAdminCapabilities: string[] = [];
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
@@ -58,6 +62,19 @@ jest.mock("next/navigation", () => ({
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
   loadPage: (url: string) => mockLoadPage(url),
+}));
+jest.mock("@/providers/UserProvider", () => ({
+  ...jest.requireActual<typeof import("@/providers/UserProvider")>(
+    "@/providers/UserProvider"
+  ),
+  useUser: () => ({
+    ...jest
+      .requireActual<typeof import("@/providers/UserProvider")>(
+        "@/providers/UserProvider"
+      )
+      .useUser(),
+    adminCapabilities: mockAdminCapabilities,
+  }),
 }));
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: (permission: string) => ({
@@ -95,6 +112,7 @@ const connected = {
 } as const;
 
 afterEach(() => {
+  mockAdminCapabilities = [];
   jest.restoreAllMocks();
   mockLoadPage.mockClear();
   mockGlobalHolder = false;
@@ -145,9 +163,18 @@ test("shows the status, Connect and the admin setting of each action", async () 
       .map((button) => button.textContent);
   expect(pressed("List issues")).toEqual(["Allow"]);
   expect(pressed("Update issue")).toEqual(["Ask"]);
-  expect(
-    screen.getByRole("group", { name: "Admin setting for Create issue" })
-  ).toHaveTextContent("Blocked");
+  // The admin's setting is plain text in its own column.
+  const createRow = screen.getByRole("row", { name: /Create issue/ });
+  const adminColumn = screen
+    .getAllByRole("columnheader")
+    .findIndex(
+      (header) =>
+        header.textContent === messages.plugins.member.alwaysAllow.columns.admin
+    );
+  const adminCell = within(createRow).getAllByRole("cell")[adminColumn];
+  if (!adminCell) throw new Error("No admin cell for Create issue");
+  expect(adminCell).toHaveTextContent("Blocked");
+  expect(within(adminCell).queryByRole("group")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("group", { name: "How Create issue runs" })
   ).not.toBeInTheDocument();
@@ -216,6 +243,8 @@ test.each([
   [true, false, false, false],
   [true, false, true, false],
   [true, true, true, true],
+  // An admin's organization integration is deleted in Admin, not here.
+  [false, true, true, false],
 ])(
   "Delete shows on the user's own private integration while the member route accepts it (private %s, can add %s, manages %s)",
   async (privateToYou, canAdd, manages, shown) => {
@@ -294,6 +323,7 @@ test("the owner's header is the gear, the trash, then Disconnect as a plain seco
 });
 
 test("Connect in the header is primary, after the gear of a manager", async () => {
+  mockAdminCapabilities = ["manage:actions"];
   open(
     makeMemberIntegration({
       access: makeAccess({ can_manage: true }),
@@ -306,18 +336,44 @@ test("Connect in the header is primary, after the gear of a manager", async () =
   expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
 });
 
-test("a connected integration that a plugin needs says Used by in place of Disconnect", async () => {
-  open(
+test.each([
+  ["plugins use asks first, names them, then disconnects", ["Review kit"]],
+  ["no plugin uses needs no confirmation", []],
+])("Disconnect of an integration that %s", async (_, usedBy) => {
+  const fetchMock = open(
     makeMemberIntegration({
       status: connected,
-      used_by_plugins: ["Review kit"],
+      used_by_plugins: usedBy,
       access: makeAccess({ state: "connected", reason: null }),
-    })
+    }),
+    { "DELETE /api/integrations/1/connection": makeMemberIntegration() }
   );
-  expect(await screen.findByText("Used by Review kit")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Disconnect Linear" })
-  ).not.toBeInTheDocument();
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Disconnect Linear" })
+  );
+  if (usedBy.length) {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Disconnect Linear?" })
+    );
+    expect(
+      dialog.getByText(
+        "Review kit uses Linear. It may not work as expected until you connect it again."
+      )
+    ).toBeVisible();
+    await u.click(dialog.getByRole("button", { name: "Disconnect" }));
+  } else {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url) === "/api/integrations/1/connection" &&
+          init?.method === "DELETE"
+      )
+    ).toBe(true)
+  );
 });
 
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
@@ -669,7 +725,7 @@ test("Disconnect shows after the API key form connects", async () => {
   await u.type(within(dialog).getByLabelText("API Token"), "secret-1");
   await u.click(
     within(dialog).getByRole("button", {
-      name: messages.plugins.member.credentials.submit.label,
+      name: "Connect",
     })
   );
   expect(
@@ -857,7 +913,9 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-test("a manager's integration has the gear to the admin page, then Disconnect", async () => {
+test("a manager's organization integration has the gear to the admin page, then Disconnect, and no More", async () => {
+  mockAdminCapabilities = ["manage:actions"];
+  mockGlobalHolder = true;
   open(
     makeMemberIntegration({
       status: connected,
@@ -878,17 +936,20 @@ test("a manager's integration has the gear to the admin page, then Disconnect", 
 });
 
 test.each([
-  ["a member", false],
+  ["a member", false, false, []],
   // The owner changes a private integration here, on the member routes.
-  ["the owner of a private integration", true],
+  ["the owner of a private integration", true, false, []],
+  // Its admin page is read-only, as on its row.
+  ["an admin who does not manage it", false, false, ["manage:actions"]],
 ])(
-  "the page of %s who does not manage the integration has no menu and no admin gear",
-  async (_, privateToYou) => {
+  "the page of %s has no menu and no admin gear",
+  async (_, privateToYou, manages, capabilities) => {
+    mockAdminCapabilities = capabilities;
     open(
       makeMemberIntegration({
         created_by_you: privateToYou,
         private_to_you: privateToYou,
-        access: makeAccess({ can_manage: false }),
+        access: makeAccess({ can_manage: manages }),
       })
     );
     await screen.findAllByText("Linear");
@@ -918,6 +979,31 @@ test("a manager who owns a private integration gets the gear to Configuration an
     "Edit integration",
     "Delete integration",
   ]);
+});
+
+test("a manager who owns a private integration gets Move to organization in More, which opens its access in Admin", async () => {
+  mockGlobalHolder = true;
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      access: makeAccess({ can_manage: true }),
+    }),
+    { "/api/admin/integrations": [] }
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "More actions for Linear" })
+  );
+  await u.click(
+    screen.getByRole("menuitem", {
+      name: messages.skills.modals.share.moveButton.label,
+    })
+  );
+  await waitFor(() =>
+    expect(window.location.pathname).toBe("/admin/integrations/1")
+  );
+  expect(window.location.search).toBe("?tab=configuration&section=access");
 });
 
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
@@ -1090,12 +1176,6 @@ test.each([
     false,
     "You cannot add integrations now, so only an admin can change this integration.",
   ],
-  [
-    "a manager gave it to others",
-    true,
-    true,
-    "This integration is given to other users. Change it in the Admin panel.",
-  ],
 ])(
   "the user's own integration that they cannot change here says why: %s",
   async (_, canAdd, manages, note) => {
@@ -1113,6 +1193,137 @@ test.each([
     ).not.toBeInTheDocument();
   }
 );
+
+test("a manager's own shared integration has Manage in Admin and no note that repeats it", async () => {
+  mockAdminCapabilities = ["manage:actions"];
+  mockGlobalHolder = true;
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: false,
+      access: makeAccess({ can_manage: true }),
+    })
+  );
+  expect(
+    await screen.findByRole("link", {
+      name: messages.customize.detail.header.manageInAdmin,
+    })
+  ).toBeVisible();
+  expect(
+    screen.queryByText(/Admin panel|only an admin can change/)
+  ).not.toBeInTheDocument();
+});
+
+/** The count of the user's plugins, once they load. */
+function PluginCount() {
+  const { data } = useUserSkills();
+  return <output aria-label="plugins">{data?.customs.length ?? "none"}</output>;
+}
+
+test("a connected integration that a plugin needs names the plugin once, in its body", async () => {
+  window.history.replaceState(null, "", "/app/customize/integrations/1");
+  mockFetch({
+    "/api/integrations": [
+      makeMemberIntegration({
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
+        used_by_plugins: ["tracker"],
+      }),
+    ],
+    "/api/plugins": {
+      builtins: [],
+      customs: [
+        customFixture({ id: "p1", name: "tracker", integration_ids: [1] }),
+      ],
+    },
+  });
+  render(
+    <>
+      <CustomizeIntegrationPage integrationId={1} />
+      <PluginCount />
+    </>
+  );
+  expect(
+    await screen.findByRole("button", { name: "Disconnect Linear" })
+  ).toBeVisible();
+  // The plugins load, which the body lists under Used by.
+  await waitFor(() =>
+    expect(screen.getByRole("status", { name: "plugins" })).toHaveTextContent(
+      "1"
+    )
+  );
+  expect(screen.getAllByText(/tracker/)).toHaveLength(1);
+  // Used by is a card in the column of the description.
+  const usedBy = screen.getByRole("region", { name: /Used by/ });
+  expect(usedBy).toHaveClass("opal-card");
+  expect(usedBy.parentElement).toBe(
+    screen.getByRole("region", { name: messages.customize.detail.description })
+      .parentElement
+  );
+});
+
+test("an expired sign-in has Reconnect, Disconnect in More, and a key form that says Reconnect", async () => {
+  const fetchMock = open(
+    makeMemberIntegration({
+      auth_method: "api_key",
+      credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+      status: {
+        state: "needs_reconnect",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ reason: "sign_in_expired" }),
+    }),
+    { "DELETE /api/integrations/1/connection": null }
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", { name: "Reconnect Linear" })
+  );
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Reconnect Linear")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Reconnect" })).toBeVisible();
+  await u.click(dialog.getByRole("button", { name: "Cancel" }));
+
+  await u.click(
+    screen.getByRole("button", { name: "More actions for Linear" })
+  );
+  await u.click(
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
+  );
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url) === "/api/integrations/1/connection" &&
+          init?.method === "DELETE"
+      )
+    ).toBe(true)
+  );
+});
+
+test("Finish setup of the user's own integration opens a key form that says Finish setup", async () => {
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      auth_method: "api_key",
+      credential_fields: [{ key: "api_key", label: "API key", secret: true }],
+    })
+  );
+  const u = user();
+  await u.click(
+    await screen.findByRole("button", {
+      name: messages.customize.catalog.placement.actions.finishSetup,
+    })
+  );
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
+  const dialog = within(await screen.findByRole("dialog"));
+  expect(dialog.getByText("Finish setting up Linear")).toBeVisible();
+  expect(dialog.getByRole("button", { name: "Finish setup" })).toBeVisible();
+});
 
 test("the user's own private integration shows no note", async () => {
   open(makeMemberIntegration({ created_by_you: true, private_to_you: true }));
@@ -1175,7 +1386,7 @@ test("a key that the service refuses shows under the key field, and the form sta
   await u.type(within(dialog).getByLabelText("API Token"), "wrong");
   await u.click(
     within(dialog).getByRole("button", {
-      name: messages.plugins.member.credentials.submit.label,
+      name: "Connect",
     })
   );
   expect(
@@ -1200,7 +1411,7 @@ test("a failed connect with no key field shows the error in the dialog", async (
   const dialog = await screen.findByRole("dialog");
   await u.click(
     within(dialog).getByRole("button", {
-      name: messages.plugins.member.credentials.submit.label,
+      name: "Connect",
     })
   );
 
@@ -1612,3 +1823,43 @@ test("a change from No sign-in to Your API key says to connect with the key now"
     expect(saved).toHaveBeenCalledWith("Saved. Connect with your key now.")
   );
 });
+
+test("a user who opens the admin integrations has no Configuration tab, also on their own private integration, and the gear opens Admin", async () => {
+  mockAdminCapabilities = ["manage:actions"];
+  open(
+    makeMemberIntegration({
+      created_by_you: true,
+      private_to_you: true,
+      status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    })
+  );
+  const gear = await screen.findByRole("link", { name: "Manage in Admin" });
+  expect(gear).toHaveAttribute("href", "/admin/integrations/1");
+  expect(
+    screen.queryByRole("tab", { name: /Configuration/ })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Edit integration" })
+  ).not.toBeInTheDocument();
+});
+
+test.each([
+  [true, "Finish the setup."],
+  [false, "Ask your admin to set this up."],
+])(
+  "a setup that is not finished tells a user who manages it what it needs (manages %s)",
+  async (manages, line) => {
+    open(
+      makeMemberIntegration({
+        access: makeAccess({
+          state: "not_available",
+          reason: "not_set_up",
+          required: true,
+          can_manage: manages,
+        }),
+      })
+    );
+    expect(await screen.findByText(line)).toBeVisible();
+  }
+);

@@ -38,6 +38,20 @@
   outline: none;
 }
 
+/* A held hover state already shows the focus paint, so focus there draws a
+   ring instead. */
+.interactive:is(
+  [data-interactive-variant="select-heavy"],
+  [data-interactive-variant="select-light"],
+  [data-interactive-variant="select-filter"]
+)[data-interaction="hover"]:focus-visible:not(
+  [data-disabled],
+  [data-opal-nav-mode="pointer"] *
+) {
+  outline: 2px solid var(--border-04);
+  outline-offset: -2px;
+}
+
 .interactive[data-interactive-variant="select-heavy"][data-interactive-state="empty"] {
   @apply bg-transparent;
   --interactive-foreground: var(--text-04);
