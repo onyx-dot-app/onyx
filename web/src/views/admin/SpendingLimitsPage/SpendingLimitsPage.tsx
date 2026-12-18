@@ -28,15 +28,22 @@ const route = ADMIN_ROUTES.SPENDING_LIMITS;
 const SECTIONS = [
   { id: "workspace", icon: SvgOrganization },
   { id: "groups", icon: SvgUsers },
-  { id: "users", icon: SvgUser },
 ] as const;
 type SectionId = (typeof SECTIONS)[number]["id"];
 
-/** The workspace cards, each on its own tab. */
+/** The workspace tab's cards: the shared budget and the per-user default. */
 const WORKSPACE_CARDS = {
-  workspace: { path: "workspace/pool", kind: "pool", icon: SvgOrganization },
-  users: { path: "workspace/per-user", kind: "perUser", icon: SvgUser },
+  pool: { path: "workspace/pool", icon: SvgOrganization },
+  perUser: { path: "workspace/per-user", icon: SvgUser },
 } as const;
+type WorkspaceKind = keyof typeof WORKSPACE_CARDS;
+
+const ADD_OPTIONS = [
+  { id: "pool", icon: SvgOrganization },
+  { id: "perUser", icon: SvgUser },
+  { id: "groups", icon: SvgUsers },
+] as const;
+type AddId = (typeof ADD_OPTIONS)[number]["id"];
 
 export default function SpendingLimitsPage() {
   const t = useTranslations("admin.spendingLimits");
@@ -45,7 +52,7 @@ export default function SpendingLimitsPage() {
   const { data: groups = [] } = useGroups(false, false);
   const modelOptions = useModelOptions();
   const [section, setSection] = useState<SectionId>("workspace");
-  const [adding, setAdding] = useState<SectionId | null>(null);
+  const [adding, setAdding] = useState<AddId | null>(null);
   const ready = data !== undefined && !error;
 
   const header = (
@@ -62,7 +69,7 @@ export default function SpendingLimitsPage() {
                 </Dropdown.Trigger>
                 <Dropdown.Data
                   label={t("card.addLimit")}
-                  items={SECTIONS.map(({ id, icon }) => {
+                  items={ADD_OPTIONS.map(({ id, icon }) => {
                     const noGroups = id === "groups" && groups.length === 0;
                     return {
                       kind: "action",
@@ -123,10 +130,10 @@ export default function SpendingLimitsPage() {
 
   const loaded = data;
   const refresh = () => void mutate();
-  const workspaceCard = (tab: keyof typeof WORKSPACE_CARDS) =>
-    tab === "workspace" ? loaded.workspace_pool : loaded.workspace_per_user;
+  const workspaceCard = (kind: WorkspaceKind) =>
+    kind === "pool" ? loaded.workspace_pool : loaded.workspace_per_user;
 
-  function addTarget(level: SectionId): LimitModalTarget {
+  function addTarget(level: AddId): LimitModalTarget {
     if (level === "groups") {
       return {
         kind: "group",
@@ -139,12 +146,12 @@ export default function SpendingLimitsPage() {
         kinds: Object.values(GroupCardKind),
       };
     }
-    const { path, kind, icon } = WORKSPACE_CARDS[level];
+    const { path, icon } = WORKSPACE_CARDS[level];
     return {
       kind: "card",
       path,
       card: workspaceCard(level),
-      description: t(`workspace.${kind}.description`),
+      description: t(`workspace.${level}.description`),
       icon,
     };
   }
@@ -168,28 +175,30 @@ export default function SpendingLimitsPage() {
           />
         ));
     }
-    const { path, kind, icon } = WORKSPACE_CARDS[id];
-    const card = workspaceCard(id);
-    if (card.limits.length === 0) return [];
-    return [
-      <LimitCard
-        key={path}
-        title={t(`workspace.${kind}.title`)}
-        description={t(`workspace.${kind}.emptyDescription`)}
-        icon={icon}
-        parts={[
-          {
-            path,
-            card,
-            modalDescription: t(`workspace.${kind}.title`),
-            showUsage: kind === "pool",
-            canEdit: true,
-          },
-        ]}
-        modelOptions={modelOptions}
-        onSaved={refresh}
-      />,
-    ];
+    return (Object.keys(WORKSPACE_CARDS) as WorkspaceKind[])
+      .filter((kind) => workspaceCard(kind).limits.length > 0)
+      .map((kind) => {
+        const { path, icon } = WORKSPACE_CARDS[kind];
+        return (
+          <LimitCard
+            key={path}
+            title={t(`workspace.${kind}.title`)}
+            description={t(`workspace.${kind}.emptyDescription`)}
+            icon={icon}
+            parts={[
+              {
+                path,
+                card: workspaceCard(kind),
+                modalDescription: t(`workspace.${kind}.title`),
+                showUsage: kind === "pool",
+                canEdit: true,
+              },
+            ]}
+            modelOptions={modelOptions}
+            onSaved={refresh}
+          />
+        );
+      });
   }
 
   return (
@@ -226,7 +235,7 @@ export default function SpendingLimitsPage() {
           modelOptions={modelOptions}
           onClose={() => setAdding(null)}
           onSaved={() => {
-            setSection(adding);
+            setSection(adding === "groups" ? "groups" : "workspace");
             refresh();
           }}
         />

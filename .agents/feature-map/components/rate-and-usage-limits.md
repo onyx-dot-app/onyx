@@ -21,8 +21,9 @@ limits are CE.
   available. The banner has no retry button, because a retry trips the same budget.
 - **An Enterprise admin** sets budgets at Admin > Spending Limits: cost or
   thousands of tokens per day, week or month. A budget applies to all models
-  or to a selection of configured models. The Workspace Limits and Group
-  Limits tabs show the cards for their scopes. A group manager edits their
+  or to a selection of configured models. The Workspace Limits tab shows the
+  workspace pool and per-user cards; the Group Limits tab shows each group's
+  pool and per-member card. A group manager edits their
   group's pool on the group page. Admins set per-member limits. A CE workspace has no such page. On the playground the page,
   the group page's budgets and `POST /admin/usage/reset` are locked
   (`PlaygroundRestrictedFeature.SPENDING_LIMITS`): Onyx sets the playground's

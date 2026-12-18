@@ -31,13 +31,9 @@ export class AdminSpendingLimitsPage {
     return this.page.getByTestId(`spending-limit-card-${path}`);
   }
 
-  /** Selects the tab that holds a workspace card. */
-  async openTab(path: "workspace/pool" | "workspace/per-user"): Promise<void> {
-    await this.page
-      .getByRole("button", {
-        name: path === "workspace/pool" ? "Workspace Limits" : "User Limits",
-      })
-      .click();
+  /** Selects the tab that holds both workspace cards. */
+  async openWorkspaceTab(): Promise<void> {
+    await this.page.getByRole("button", { name: "Workspace Limits" }).click();
   }
 
   /** Opens the card's all-models limit in the edit modal. */
@@ -56,7 +52,7 @@ export class AdminSpendingLimitsPage {
     await this.addButton().click();
     await this.page
       .getByRole("menuitem", {
-        name: path === "workspace/pool" ? /Workspace Limit/ : /User Limit/,
+        name: path === "workspace/pool" ? /Shared Budget/ : /Per-User Limit/,
       })
       .click();
     const dialog = this.page.getByRole("dialog");
@@ -69,7 +65,7 @@ export class AdminSpendingLimitsPage {
     path: "workspace/pool" | "workspace/per-user",
     thousands: number
   ): Promise<void> {
-    await this.openTab(path);
+    await this.openWorkspaceTab();
     await this.openAllModelsLimit(path);
     await expect(
       this.page.getByRole("dialog").getByPlaceholder("No token limit")

@@ -9888,7 +9888,7 @@
           "emptyDescription": "Límite individual para cada usuario de la organización."
         },
         "empty": "No hay límite del espacio de trabajo",
-        "emptyDescription": "Haz clic en Añadir límite para definir un presupuesto para todo el espacio de trabajo."
+        "emptyDescription": "Haz clic en Añadir límite para definir un presupuesto compartido o un límite por usuario para el espacio de trabajo."
       },
       "groups": {
         "title": "Límites de grupo",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "Establece un límite de tokens de 1K a 1 billón de tokens."
         }
       },
-      "users": {
-        "title": "Límites de usuario",
-        "empty": "No hay límites de usuario",
-        "emptyDescription": "Haz clic en Añadir límite para definir un límite para cada usuario."
-      },
       "addMenu": {
-        "workspace": {
-          "title": "Límite del espacio de trabajo",
+        "pool": {
+          "title": "Presupuesto compartido",
           "description": "Un presupuesto compartido para todos en el espacio de trabajo."
         },
         "groups": {
@@ -10037,8 +10032,8 @@
           "description": "Un presupuesto compartido o por miembro para un grupo.",
           "noGroups": "Crea primero un grupo para añadir un límite de grupo."
         },
-        "users": {
-          "title": "Límite de usuario",
+        "perUser": {
+          "title": "Límite por usuario",
           "description": "Un presupuesto que se aplica a cada usuario por separado."
         }
       },

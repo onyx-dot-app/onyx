@@ -9888,7 +9888,7 @@
           "emptyDescription": "조직의 각 사용자에게 개별로 적용되는 한도입니다."
         },
         "empty": "워크스페이스 한도가 없습니다",
-        "emptyDescription": "한도 추가를 클릭하여 워크스페이스 전체 예산을 설정하세요."
+        "emptyDescription": "한도 추가를 클릭하여 워크스페이스의 공유 예산 또는 사용자별 한도를 설정하세요."
       },
       "groups": {
         "title": "그룹 한도",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "토큰 한도는 1K에서 1조 토큰 사이로 설정하세요."
         }
       },
-      "users": {
-        "title": "사용자 한도",
-        "empty": "사용자 한도가 없습니다",
-        "emptyDescription": "한도 추가를 클릭하여 사용자별 한도를 설정하세요."
-      },
       "addMenu": {
-        "workspace": {
-          "title": "워크스페이스 한도",
+        "pool": {
+          "title": "공유 예산",
           "description": "워크스페이스의 모두가 공유하는 예산입니다."
         },
         "groups": {
@@ -10037,8 +10032,8 @@
           "description": "한 그룹의 공유 예산 또는 구성원별 예산입니다.",
           "noGroups": "그룹 한도를 추가하려면 먼저 그룹을 만드세요."
         },
-        "users": {
-          "title": "사용자 한도",
+        "perUser": {
+          "title": "사용자별 한도",
           "description": "각 사용자에게 개별로 적용되는 예산입니다."
         }
       },

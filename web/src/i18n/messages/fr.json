@@ -9888,7 +9888,7 @@
           "emptyDescription": "Limite individuelle pour chaque utilisateur de l'organisation."
         },
         "empty": "Aucune limite d'espace de travail",
-        "emptyDescription": "Cliquez sur Ajouter une limite pour définir un budget pour tout l'espace de travail."
+        "emptyDescription": "Cliquez sur Ajouter une limite pour définir un budget partagé ou une limite par utilisateur pour l'espace de travail."
       },
       "groups": {
         "title": "Limites de groupe",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons."
         }
       },
-      "users": {
-        "title": "Limites par utilisateur",
-        "empty": "Aucune limite par utilisateur",
-        "emptyDescription": "Cliquez sur Ajouter une limite pour définir une limite pour chaque utilisateur."
-      },
       "addMenu": {
-        "workspace": {
-          "title": "Limite de l'espace de travail",
+        "pool": {
+          "title": "Budget partagé",
           "description": "Un budget partagé pour tous les membres de l'espace de travail."
         },
         "groups": {
@@ -10037,7 +10032,7 @@
           "description": "Un budget partagé ou par membre pour un groupe.",
           "noGroups": "Créez d'abord un groupe pour ajouter une limite de groupe."
         },
-        "users": {
+        "perUser": {
           "title": "Limite par utilisateur",
           "description": "Un budget qui s'applique à chaque utilisateur séparément."
         }

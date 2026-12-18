@@ -9888,7 +9888,7 @@
           "emptyDescription": "Individual limit for each user in the organization."
         },
         "empty": "No workspace limit",
-        "emptyDescription": "Click Add Limit to set one budget for everyone in the workspace."
+        "emptyDescription": "Click Add Limit to set a shared budget or a per-user limit for the workspace."
       },
       "groups": {
         "title": "Group Limits",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "Set a token limit from 1K to 1 trillion tokens."
         }
       },
-      "users": {
-        "title": "User Limits",
-        "empty": "No user limits",
-        "emptyDescription": "Click Add Limit to set a limit for each user."
-      },
       "addMenu": {
-        "workspace": {
-          "title": "Workspace Limit",
+        "pool": {
+          "title": "Shared Budget",
           "description": "One shared budget for everyone in the workspace."
         },
         "groups": {
@@ -10037,8 +10032,8 @@
           "description": "A shared or per-member budget for one group.",
           "noGroups": "Create a group first to add a group limit."
         },
-        "users": {
-          "title": "User Limit",
+        "perUser": {
+          "title": "Per-User Limit",
           "description": "A budget that applies to each user separately."
         }
       },

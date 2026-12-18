@@ -9888,7 +9888,7 @@
           "emptyDescription": "组织中每位用户各自的限额。"
         },
         "empty": "没有工作区上限",
-        "emptyDescription": "点击“添加上限”以为整个工作区设置预算。"
+        "emptyDescription": "点击“添加上限”以为工作区设置共享预算或每用户上限。"
       },
       "groups": {
         "title": "组上限",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。"
         }
       },
-      "users": {
-        "title": "用户上限",
-        "empty": "没有用户上限",
-        "emptyDescription": "点击“添加上限”以为每个用户设置上限。"
-      },
       "addMenu": {
-        "workspace": {
-          "title": "工作区限额",
+        "pool": {
+          "title": "共享预算",
           "description": "工作区内所有人共享的一份预算。"
         },
         "groups": {
@@ -10037,8 +10032,8 @@
           "description": "某个群组的共享预算或每位成员的预算。",
           "noGroups": "请先创建群组，再添加群组限额。"
         },
-        "users": {
-          "title": "用户限额",
+        "perUser": {
+          "title": "每用户上限",
           "description": "分别适用于每位用户的预算。"
         }
       },

@@ -9888,7 +9888,7 @@
           "emptyDescription": "Eigenes Limit für jeden Benutzer der Organisation."
         },
         "empty": "Kein Arbeitsbereichslimit",
-        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Budget für alle im Arbeitsbereich festzulegen."
+        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein gemeinsames Budget oder ein Limit pro Benutzer für den Arbeitsbereich festzulegen."
       },
       "groups": {
         "title": "Gruppenlimits",
@@ -10022,14 +10022,9 @@
           "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest."
         }
       },
-      "users": {
-        "title": "Benutzerlimits",
-        "empty": "Keine Benutzerlimits",
-        "emptyDescription": "Klicken Sie auf Limit hinzufügen, um ein Limit für jeden Benutzer festzulegen."
-      },
       "addMenu": {
-        "workspace": {
-          "title": "Workspace-Limit",
+        "pool": {
+          "title": "Gemeinsames Budget",
           "description": "Ein gemeinsames Budget für alle im Workspace."
         },
         "groups": {
@@ -10037,8 +10032,8 @@
           "description": "Ein gemeinsames Budget oder ein Budget pro Mitglied für eine Gruppe.",
           "noGroups": "Erstellen Sie zuerst eine Gruppe, um ein Gruppenlimit hinzuzufügen."
         },
-        "users": {
-          "title": "Benutzerlimit",
+        "perUser": {
+          "title": "Limit pro Benutzer",
           "description": "Ein Budget, das für jeden Benutzer einzeln gilt."
         }
       },
