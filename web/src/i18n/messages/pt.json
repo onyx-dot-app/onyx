@@ -18008,8 +18008,8 @@
         "deleteFailed": "Não foi possível excluir a automação."
       },
       "confirmDelete": {
-        "title": "Excluir \"{name}\"?",
-        "description": "A automação deixa de ser executada. Os chats das execuções anteriores são mantidos.",
+        "title": "Excluir *{name}*",
+        "description": "Esta automação deixará de ser executada. Os chats das execuções anteriores são mantidos.",
         "submit": "Excluir"
       }
     },
@@ -18114,16 +18114,18 @@
     },
     "home": {
       "title": "Automações",
+      "description": "Tarefas que o agente executa para você em um horário definido.",
       "explore": "Explorar automações",
       "search": "Pesquisar automações",
       "empty": "automações",
       "sections": {
         "mine": "Suas automações",
-        "suggested": "Sugestões"
+        "suggested": "Automações sugeridas",
+        "suggestedDescription": "Comece com um modelo e depois altere o horário e o prompt."
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Adicionar"
       },
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",

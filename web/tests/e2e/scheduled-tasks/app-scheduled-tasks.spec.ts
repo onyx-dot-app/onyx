@@ -38,6 +38,6 @@ test.describe("Scheduled tasks in chat", () => {
 
     await tasks.gotoList();
     await tasks.openSuggestion("industryNews");
-    await tasks.expectForm("Industry news", /\[your industry\]/);
+    await tasks.expectForm("Industry News", /\[your industry\]/);
   });
 });

@@ -18008,8 +18008,8 @@
         "deleteFailed": "Impossible de supprimer l'automatisation."
       },
       "confirmDelete": {
-        "title": "Supprimer « {name} » ?",
-        "description": "L’automatisation ne s’exécute plus. Les chats de ses exécutions passées sont conservés.",
+        "title": "Supprimer *{name}*",
+        "description": "Cette automatisation ne s’exécutera plus. Les chats de ses exécutions passées sont conservés.",
         "submit": "Supprimer"
       }
     },
@@ -18114,16 +18114,18 @@
     },
     "home": {
       "title": "Automatisations",
+      "description": "Des tâches que l'agent exécute pour vous selon un calendrier.",
       "explore": "Explorer les automatisations",
       "search": "Rechercher des automatisations",
       "empty": "automatisations",
       "sections": {
         "mine": "Vos automatisations",
-        "suggested": "Suggestions"
+        "suggested": "Automatisations suggérées",
+        "suggestedDescription": "Partez d'un modèle, puis modifiez son calendrier et son prompt."
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Ajouter"
       },
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",

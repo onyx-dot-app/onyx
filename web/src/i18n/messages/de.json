@@ -18008,8 +18008,8 @@
         "deleteFailed": "Die Automatisierung konnte nicht gelöscht werden."
       },
       "confirmDelete": {
-        "title": "„{name}“ löschen?",
-        "description": "Die Automatisierung wird nicht mehr ausgeführt. Chats früherer Ausführungen bleiben erhalten.",
+        "title": "*{name}* löschen",
+        "description": "Diese Automatisierung wird nicht mehr ausgeführt. Chats früherer Ausführungen bleiben erhalten.",
         "submit": "Löschen"
       }
     },
@@ -18114,16 +18114,18 @@
     },
     "home": {
       "title": "Automatisierungen",
+      "description": "Aufgaben, die der Agent nach einem Zeitplan für dich ausführt.",
       "explore": "Automatisierungen entdecken",
       "search": "Automatisierungen suchen",
       "empty": "Automatisierungen",
       "sections": {
         "mine": "Deine Automatisierungen",
-        "suggested": "Vorschläge"
+        "suggested": "Vorgeschlagene Automatisierungen",
+        "suggestedDescription": "Beginne mit einer Vorlage und ändere dann Zeitplan und Prompt."
       },
       "row": {
         "nextRun": "{schedule} · Nächste Ausführung {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Hinzufügen"
       },
       "sidebarTitle": "Automatisierungen",
       "noTasks": "Keine Automatisierungen",

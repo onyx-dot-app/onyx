@@ -29,6 +29,7 @@ export default function ScheduledTasksHeader({
     <SettingsLayouts.Header
       icon={SvgClock}
       title={t("home.title")}
+      description={t("home.description")}
       stackActionsOnMobile
       actions={[
         <Button

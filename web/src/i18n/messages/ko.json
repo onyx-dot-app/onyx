@@ -18008,8 +18008,8 @@
         "deleteFailed": "자동화를 삭제하지 못했습니다."
       },
       "confirmDelete": {
-        "title": "\"{name}\"을(를) 삭제할까요?",
-        "description": "자동화 실행이 중지됩니다. 이전 실행의 채팅은 유지됩니다.",
+        "title": "*{name}* 삭제",
+        "description": "이 자동화는 더 이상 실행되지 않습니다. 이전 실행의 채팅은 유지됩니다.",
         "submit": "삭제"
       }
     },
@@ -18114,16 +18114,18 @@
     },
     "home": {
       "title": "자동화",
+      "description": "에이전트가 일정에 따라 대신 실행하는 작업입니다.",
       "explore": "자동화 둘러보기",
       "search": "자동화 검색",
       "empty": "자동화",
       "sections": {
         "mine": "내 자동화",
-        "suggested": "추천"
+        "suggested": "추천 자동화",
+        "suggestedDescription": "템플릿으로 시작한 다음 일정과 프롬프트를 변경하세요."
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "추가"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",

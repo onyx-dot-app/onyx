@@ -18008,8 +18008,8 @@
         "deleteFailed": "No se pudo eliminar la automatización."
       },
       "confirmDelete": {
-        "title": "¿Eliminar «{name}»?",
-        "description": "La automatización deja de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
+        "title": "Eliminar *{name}*",
+        "description": "Esta automatización dejará de ejecutarse. Se conservan los chats de sus ejecuciones anteriores.",
         "submit": "Eliminar"
       }
     },
@@ -18114,16 +18114,18 @@
     },
     "home": {
       "title": "Automatizaciones",
+      "description": "Tareas que el agente ejecuta por ti según un horario.",
       "explore": "Explorar automatizaciones",
       "search": "Buscar automatizaciones",
       "empty": "automatizaciones",
       "sections": {
         "mine": "Tus automatizaciones",
-        "suggested": "Sugerencias"
+        "suggested": "Automatizaciones sugeridas",
+        "suggestedDescription": "Empieza con una plantilla y luego cambia su horario y su prompt."
       },
       "row": {
         "nextRun": "{schedule} · Próxima ejecución {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Añadir"
       },
       "sidebarTitle": "Automatizaciones",
       "noTasks": "No hay automatizaciones",
