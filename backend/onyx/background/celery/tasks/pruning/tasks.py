@@ -565,7 +565,14 @@ def try_creating_prune_generator_task(
                 },
                 queue=OnyxCeleryQueues.CONNECTOR_PRUNING,
                 task_id=custom_task_id,
-                priority=OnyxCeleryPriority.LOW,
+                # A heavy worker takes every message of a higher priority, from
+                # all of its queues, before a lower one. At LOW, the generator
+                # waited behind doc permission and external group syncs
+                # (MEDIUM) for hours, and its fence held off every other prune.
+                # At MEDIUM it takes turns with them (round_robin queue order).
+                # Above MEDIUM, the prunes of many tenants could hold off the
+                # syncs.
+                priority=OnyxCeleryPriority.MEDIUM,
                 headers={"enqueued_at": time.time()},
             )
         except Exception:
