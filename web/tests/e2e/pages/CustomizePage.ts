@@ -124,6 +124,10 @@ export class CustomizePage {
     });
   }
 
+  agentRow(name: string): Locator {
+    return this.card(name);
+  }
+
   /** An integration's card in the catalog. */
   integrationRow(name: string): Locator {
     return this.card(name);
@@ -278,27 +282,11 @@ export class CustomizePage {
     return Number(new URL(this.page.url()).pathname.split("/").pop());
   }
 
-  /** The "+" of an agent's row pins it; then the row has its "…". */
-  async pin(name: string): Promise<void> {
-    // The saved pins, then the user that carries them, render the row again
-    // and would close a menu opened before them.
-    const saved = this.page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/api/user/pinned-assistants") &&
-        response.request().method() === "PATCH"
-    );
-    const reloaded = this.page.waitForResponse(
-      (response) =>
-        new URL(response.url()).pathname === "/api/me" &&
-        response.request().method() === "GET"
-    );
-    await this.clickPlus(
-      name,
-      this.page.getByRole("button", { name: `Pin ${name}`, exact: true })
-    );
-    expect((await saved).ok()).toBe(true);
-    await reloaded;
-    await expect(this.moreButton(name)).toBeVisible();
+  /** The Disable of a card's "…" menu is off, with the reason. */
+  async expectDisableLocked(name: string): Promise<void> {
+    await this.moreButton(name).click();
+    await expect(this.menuItem("Disable")).toBeDisabled();
+    await this.page.keyboard.press("Escape");
   }
 
   /** The gear of an agent's page opens its editor. */

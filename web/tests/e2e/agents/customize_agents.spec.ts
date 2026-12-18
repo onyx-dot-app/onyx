@@ -3,6 +3,7 @@ import { ChatPage } from "@tests/e2e/chat/ChatPage";
 import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
+import { loginAs, loginAsRandomUser } from "@tests/e2e/utils/auth";
 import { OnyxApiClient } from "@tests/e2e/utils/onyxApiClient";
 
 test.use({ storageState: "admin_auth.json" });
@@ -20,8 +21,9 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
   const agentId = await editor.create();
   try {
     await customize.goto("Agents");
+    // A new agent is on for its creator.
     await customize.expectInSection(name, "Your agents");
-    await customize.pin(name);
+    await customize.openMenuItem(name, "Pin to Sidebar");
     await customize.openMenuItem(name, "Unpin from Sidebar");
     await customize.openAgent(name);
     await customize.editAgent();
@@ -54,6 +56,41 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
     await expect(page).toHaveURL(new RegExp(`/app\\?agentId=${agentId}$`));
   } finally {
     await new OnyxApiClient(page.request).deleteAgent(agentId);
+  }
+});
+
+test("Customize → Agents adds and disables agents as it does plugins", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const available = `Available agent ${stamp}`;
+  const required = `Required agent ${stamp}`;
+  const adminClient = new OnyxApiClient(page.request);
+  const availableId = await adminClient.createAgent(available);
+  const requiredId = await adminClient.createAgent(required);
+  await adminClient.setAgentInstallationPolicy(requiredId, "REQUIRED");
+  try {
+    // A new user, so the choices belong to this test alone.
+    await page.context().clearCookies();
+    await loginAsRandomUser(page);
+    const customize = new CustomizePage(page);
+    await customize.goto("Agents");
+
+    await customize.expectInSection(available, "From your organization");
+    await customize.enable(available);
+    await customize.expectInSection(available, "Your agents");
+    // The page shows only Your agents, so the disabled card leaves it.
+    await customize.openMenuItem(available, "Disable");
+    await expect(customize.agentRow(available)).toHaveCount(0);
+    await customize.expectInSection(available, "From your organization");
+
+    await customize.expectInSection(required, "Your agents");
+    await customize.expectDisableLocked(required);
+  } finally {
+    await page.context().clearCookies();
+    await loginAs(page, "admin");
+    await adminClient.deleteAgent(availableId);
+    await adminClient.deleteAgent(requiredId);
   }
 });
 
