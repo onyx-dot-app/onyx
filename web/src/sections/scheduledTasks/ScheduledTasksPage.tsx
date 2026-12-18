@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SelectCard } from "@opal/components";
+import { Button, SelectCard, Text } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
 import {
   CardGrid,
@@ -102,37 +102,51 @@ export default function ScheduledTasksPage() {
                       data-customize-item=""
                       onClick={() => navigation.go(scheduledTaskHref(task.id))}
                     >
-                      <ContentAction
-                        font="main-ui-action"
-                        icon={SvgClock}
-                        title={task.name}
-                        description={
-                          task.status === "ACTIVE" && task.next_run_at
-                            ? t("home.row.nextRun", {
-                                schedule: fmt.schedule(task),
-                                time: fmt.relative(task.next_run_at),
-                              })
-                            : fmt.schedule(task)
-                        }
-                        titleMaxLines={1}
-                        descriptionMaxLines={1}
-                        padding={2}
-                        rightChildren={
-                          <Section
-                            flexDirection="row"
-                            alignItems="center"
-                            width="fit"
-                            height="fit"
-                            gap={0.5}
-                            onClick={(event) => event.stopPropagation()}
+                      <Section gap={0} alignItems="stretch" height="fit">
+                        <ContentAction
+                          font="main-ui-action"
+                          icon={SvgClock}
+                          title={task.name}
+                          description={task.prompt}
+                          titleMaxLines={1}
+                          descriptionMaxLines={1}
+                          padding={2}
+                          rightChildren={
+                            <Section
+                              flexDirection="row"
+                              alignItems="center"
+                              width="fit"
+                              height="fit"
+                              gap={0.5}
+                              onClick={(event) => event.stopPropagation()}
+                            >
+                              {task.status !== "ACTIVE" && (
+                                <TaskStatusBadge status={task.status} />
+                              )}
+                              <ScheduledTaskMenu task={task} placement="card" />
+                            </Section>
+                          }
+                        />
+                        <Section
+                          alignItems="start"
+                          height="fit"
+                          padding={[0, 2, 2, 2]}
+                        >
+                          <Text
+                            as="p"
+                            font="secondary-body"
+                            color="text-03"
+                            maxLines={1}
                           >
-                            {task.status !== "ACTIVE" && (
-                              <TaskStatusBadge status={task.status} />
-                            )}
-                            <ScheduledTaskMenu task={task} placement="card" />
-                          </Section>
-                        }
-                      />
+                            {task.status === "ACTIVE" && task.next_run_at
+                              ? t("home.row.nextRun", {
+                                  schedule: fmt.schedule(task),
+                                  time: fmt.relative(task.next_run_at),
+                                })
+                              : fmt.schedule(task)}
+                          </Text>
+                        </Section>
+                      </Section>
                     </SelectCard>
                   ))}
                 </Section>
