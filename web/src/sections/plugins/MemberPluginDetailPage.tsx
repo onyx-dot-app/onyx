@@ -67,7 +67,7 @@ import type {
   SkillPreview,
   SkillVersionPreview,
 } from "@/lib/skills/types";
-import { parseSkillMarkdown } from "@/lib/customize/skillMarkdown";
+import { markdownBody } from "@/lib/customize/skillMarkdown";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { Permission } from "@/lib/types";
 import SkillVersionsTab from "@/sections/modals/skills/SkillVersionsTab";
@@ -444,14 +444,17 @@ function PluginSkillContents({
   );
   const folder = `${skill.path}/`;
   const skillMdText = skillMd.data?.text ?? null;
-  const parsed = skillMdText === null ? null : parseSkillMarkdown(skillMdText);
+  // The server reads the version's front matter: a version can name and
+  // describe the skill differently at the same path.
+  const versionSkill = version.data?.plugin?.skills.find(
+    (entry) => entry.path === skill.path
+  );
   const contents =
-    readId && version.data && skillMdText !== null && parsed
+    readId && version.data && skillMdText !== null && versionSkill
       ? {
-          // A version can name the skill differently at the same path.
-          name: (parsed.ok && parsed.name) || skill.name,
-          description: parsed.ok ? parsed.description : "",
-          instructions: parsed.ok ? parsed.instructions : skillMdText,
+          name: versionSkill.name,
+          description: versionSkill.description,
+          instructions: markdownBody(skillMdText).trim(),
           files: version.data.files
             .filter(
               (file) =>

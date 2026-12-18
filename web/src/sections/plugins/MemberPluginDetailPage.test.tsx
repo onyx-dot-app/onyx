@@ -1832,6 +1832,19 @@ describe("the Contents of a plugin's skill", () => {
       manifest_version: null,
     };
   }
+  /** A plugin version as the server reads it: each skill's name and
+   * description come from its SKILL.md front matter. */
+  function versionPreview(
+    files: string[],
+    skills: { path: string; name: string; description: string }[]
+  ) {
+    return {
+      description: "",
+      instructions_markdown: "",
+      files: files.map((path) => ({ path, size: 10 })),
+      plugin: { manifest: null, skills, needs: [], hooks: [] },
+    };
+  }
 
   function openContents(
     path: string,
@@ -1866,29 +1879,25 @@ describe("the Contents of a plugin's skill", () => {
         version(RUNS, 2, true),
         version(NEWER_OLD, 1, false),
       ],
-      [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}`]: {
-        description: "",
-        instructions_markdown: "",
-        files: [
-          { path: "skills/plan/SKILL.md", size: 10 },
-          { path: "skills/plan/checklist.md", size: 10 },
-        ],
-        plugin: null,
-      },
+      [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}`]: versionPreview(
+        ["skills/plan/SKILL.md", "skills/plan/checklist.md"],
+        [{ path: "skills/plan", name: "plan", description: "Plan v2." }]
+      ),
       [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}/file?path=skills%2Fplan%2FSKILL.md`]:
         {
           text: "---\nname: plan\ndescription: Plan v2.\n---\n\nThe second plan.",
         },
-      [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}`]: {
-        description: "",
-        instructions_markdown: "",
-        files: [
-          { path: "skills/plan/SKILL.md", size: 10 },
-          { path: "skills/plan/notes.md", size: 10 },
-          { path: "skills/other/SKILL.md", size: 10 },
+      [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}`]: versionPreview(
+        [
+          "skills/plan/SKILL.md",
+          "skills/plan/notes.md",
+          "skills/other/SKILL.md",
         ],
-        plugin: null,
-      },
+        [
+          { path: "skills/plan", name: "plan", description: "Plan v1." },
+          { path: "skills/other", name: "other", description: "Other." },
+        ]
+      ),
       [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}/file?path=skills%2Fplan%2FSKILL.md`]:
         {
           text: "---\nname: plan\ndescription: Plan v1.\n---\n\nThe first plan.",
@@ -1969,6 +1978,10 @@ describe("the Contents of a plugin's skill", () => {
     openContents(
       `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents&version=${NEWER_OLD}`,
       {
+        [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}`]: versionPreview(
+          ["skills/plan/SKILL.md", "skills/plan/notes.md"],
+          [{ path: "skills/plan", name: "old-plan", description: "Plan v1." }]
+        ),
         [`/api/plugins/${PLUGIN_ID}/versions/${NEWER_OLD}/file?path=skills%2Fplan%2FSKILL.md`]:
           {
             text: "--- \nname: old-plan\ndescription: Plan v1.\n---\n\nThe first plan.",
@@ -1983,6 +1996,24 @@ describe("the Contents of a plugin's skill", () => {
     );
     expect(await screen.findByText(/name: "old-plan"/)).toBeVisible();
     expect(screen.getByText(/description: "Plan v1\."/)).toBeVisible();
+  });
+
+  test("any valid YAML front matter shows the name and description that the server reads", async () => {
+    openContents(
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents`,
+      {
+        [`/api/plugins/${PLUGIN_ID}/versions/${RUNS}/file?path=skills%2Fplan%2FSKILL.md`]:
+          {
+            text: '---\n"name": "plan"\n"description": "Plan v2."\n---\n\nThe second plan.',
+          },
+      }
+    );
+    expect(await screen.findByText("The second plan.")).toBeVisible();
+    expect(screen.queryByText(/"description"/)).not.toBeInTheDocument();
+    await setupUser().click(
+      screen.getByRole("button", { name: "Raw markdown" })
+    );
+    expect(await screen.findByText(/description: "Plan v2\."/)).toBeVisible();
   });
 
   test("a version the list does not hold shows an error, never the current contents under its URL", async () => {

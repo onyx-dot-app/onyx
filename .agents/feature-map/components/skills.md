@@ -1231,12 +1231,13 @@ publishes.
     (`web/src/sections/skills/SkillReviewRequests.tsx:useReviewRequestsTable`):
     the banner and its dialog on the Skills pages, and the Requests page of
     Admin Panel → Plugins.
-    The **Skill Publishing** card on Admin Panel → Skills
+    The **Skill Publishing** card
     (`web/src/sections/skills/SkillPublishingCard.tsx`) also
     holds **Default Access**, saved with
     `PUT /plugins/organization-library/default-access`, and **Sharing**, saved
-    as `plugin_sharing`. The Policy page of Admin Panel → Plugins shows the
-    same card.
+    as `plugin_sharing`. It is on the Policy page of Admin Panel → Plugins
+    (`sections/plugins/PluginAdminPages.tsx:PluginPolicyPage`), which the
+    Policy button of Admin Panel → Skills opens (`views/SkillsPage.tsx`).
     `plugin_usage` has one row for each day on which a user used a plugin
     in chat: a message picked one of its skills
     (`skills/chat.py:accept_picks`), or the agent read one
@@ -1312,8 +1313,8 @@ publishes.
     on for the user, at the version the user runs (turning a plugin on runs
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
-    On by default, OFF; set on the admin skills page's
-    `SkillPublishingCard`). Under OPEN publishing,
+    On by default, OFF; set in `SkillPublishingCard` on the Policy page of
+    Admin Panel → Plugins). Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
