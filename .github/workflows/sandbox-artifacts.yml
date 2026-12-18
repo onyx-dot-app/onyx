@@ -11,13 +11,17 @@ concurrency:
 on:
   pull_request:
     paths:
-      - "deployment/craft-fc/**"
+      - "deployment/craft-fc/Dockerfile.artifacts"
+      - "deployment/craft-fc/check-artifacts.sh"
+      - "deployment/craft-fc/kernel/**"
       - ".github/workflows/sandbox-artifacts.yml"
   push:
     branches:
       - main
     paths:
-      - "deployment/craft-fc/**"
+      - "deployment/craft-fc/Dockerfile.artifacts"
+      - "deployment/craft-fc/check-artifacts.sh"
+      - "deployment/craft-fc/kernel/**"
       - ".github/workflows/sandbox-artifacts.yml"
   workflow_dispatch:
     inputs:
@@ -105,7 +109,7 @@ jobs:
             ONYX_COMMIT=${{ github.sha }}
           outputs: type=local,dest=${{ runner.temp }}/artifacts
           cache-from: type=gha,scope=sandbox-artifacts
-          cache-to: type=gha,scope=sandbox-artifacts,mode=max
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=sandbox-artifacts,mode=max' || '' }}
 
       - name: Check artifacts
         env:

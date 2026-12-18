@@ -193,8 +193,10 @@ This validates conversion without KVM; it does not test VM boot, mTLS routing, o
 ## Verify the image inside Firecracker
 
 The Sandbox Runtime Tests workflow uses an Intel m8i nested-KVM runner with an 80 GB root disk.
-It builds the pinned kernel and Firecracker from `Dockerfile.artifacts`, then runs
-`check-kvm.sh`. Run this workflow manually to test a specific ref.
+Docker Bake builds the runtime and container images in parallel with the pinned
+kernel and Firecracker from `Dockerfile.artifacts`. The workflow runs
+`check-kvm.sh` with those files on the same runner.
+Run this workflow manually to test a specific ref.
 The rootfs converter needs space for Docker layers, the exported tree, and the ext4 disk.
 
 For a complete local check on a prepared Linux x86-64 KVM host:
