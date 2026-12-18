@@ -1200,12 +1200,13 @@ export class BrowserService {
    * redirects, so this uses the Fetch domain.
    *
    * This call's sites replace those of the write that opened the tab, but only once its own check is
-   * on, so a failed setup keeps the earlier check.
+   * on, so a failed setup keeps the earlier check, and only after that write ends: while it runs, its
+   * script can still move the tab, so its check stays until it ends.
    */
   private async withSiteGuard<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     const { origins } = gate;
     if (origins === undefined) {
-      this.unguardPopup(tab.targetId);
+      this.releasePopup(tab.targetId);
       return run();
     }
     const { frameTree } = await tab.cdp.send("Page.getFrameTree");
@@ -1228,7 +1229,7 @@ export class BrowserService {
       if (!this.browserFetchOn)
         throw new OperationError("failed", "The browser could not start its site check. Call again.");
       await tab.cdp.send("Fetch.enable", documentRequests());
-      this.unguardPopup(tab.targetId);
+      this.releasePopup(tab.targetId);
       // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
       assertTimeLeft(deadlineMs);
       result = await run();
@@ -1260,6 +1261,13 @@ export class BrowserService {
       void this.syncBrowserFetch();
       return;
     }
+  }
+
+  /** An agent write to a popup ends the popup's guard: now, or when the write that opened it ends. */
+  private releasePopup(targetId: string) {
+    const popup = this.popupGuards.get(targetId);
+    if (popup !== undefined && this.siteGuards.has(popup.guard)) popup.endsWithWrite = true;
+    else this.unguardPopup(targetId);
   }
 
   private unguardPopup(targetId: string) {

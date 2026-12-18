@@ -602,6 +602,37 @@ describe("browser service", () => {
     assert.equal((moved.tab as TabJson).url, `${site.crossUrl}/second`);
   });
 
+  test("an agent write to a popup while its opener's guarded write runs keeps the opener's sites", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`)).length;
+    const opened = await ok(service.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const openerId = (opened.tab as TabJson).id;
+    const before = crossRequests();
+    const cross = JSON.stringify(`${site.crossUrl}/second`);
+    const write = call(service.socketPath, chat, "evaluate", {
+      origins: approved,
+      expression: `(async () => {
+        const w = window.open('');
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        w.location.href = ${cross};
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        return 1;
+      })()`,
+    });
+    let popupId: string | undefined;
+    await waitUntil(async () => {
+      const { tabs } = await ok(service.socketPath, chat, "status");
+      popupId = (tabs as Array<TabJson>).find((tab) => tab.id !== openerId)?.id;
+      return popupId !== undefined;
+    });
+    // A short approved call in the popup ends before the opener's script moves the popup.
+    await ok(service.socketPath, chat, "evaluate", { tab: popupId, expression: "1", origins: approved });
+    assert.equal(errorCode(await write), "site_not_allowed");
+    assert.equal(crossRequests(), before);
+  });
+
   /**
    * A service whose CDP sessions run a hook once before they send a method. A hook key is
    * `page:<method>` for a tab's session or `browser:<method>` for the browser session. A hook gets the

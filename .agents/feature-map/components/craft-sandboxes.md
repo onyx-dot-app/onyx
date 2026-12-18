@@ -115,9 +115,10 @@ This component owns:
   commits a document with a URL other than about:blank, so a popup to an
   unapproved site sends no request and saves no download. After the write
   ends, a takeover of the popup or the next agent write to it drops that
-  check. A takeover while the write runs ends it when the write ends, and
-  the viewer's input in the popup waits until then. The next agent write
-  replaces it only after its own check is on, so a failed setup keeps it.
+  check. A takeover or an agent write while the write runs ends it when
+  the write ends, and the viewer's input in the popup waits until then. The
+  next agent write replaces it only after its own check is on, so a failed
+  setup keeps it.
   The site of a main frame is its URL's origin; a URL with no origin
   (about:blank, data:) uses the origin that Chrome gives the main frame's
   page context (`Runtime.executionContextCreated`), so a blank popup counts
