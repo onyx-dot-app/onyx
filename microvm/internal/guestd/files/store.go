@@ -342,6 +342,64 @@ func (s *Store) SessionDir(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
+// OwnSession gives the session directory and all in it to uid:gid and
+// closes it to other users. It removes links and other special files, so
+// that the browser never writes through one. It never follows a link.
+func (s *Store) OwnSession(id string, uid, gid int) error {
+	root, err := s.openSession(id, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	return fsErr(fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil {
+			err = ownEntry(root, p, d, uid, gid)
+		}
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}))
+}
+
+func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
+	if !d.IsDir() && !d.Type().IsRegular() {
+		return root.Remove(p)
+	}
+	fi, err := d.Info()
+	if err != nil {
+		return err
+	}
+	mode := fi.Mode().Perm() & 0o700
+	if d.IsDir() {
+		mode = 0o700
+	}
+	if err := root.Lchown(p, uid, gid); err != nil {
+		return err
+	}
+	return root.Chmod(p, mode)
+}
+
+// BrowserDownloads makes the session directory and its downloads folder.
+// With gid >= 0, that group (the browser user's) may write in the folder,
+// so the browser can save the chat's downloads there.
+func (s *Store) BrowserDownloads(id string, gid int) error {
+	sr, err := s.openSession(id, true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sr.Close() }()
+	dl, err := s.openChildDir(sr, "downloads", true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dl.Close() }()
+	if gid < 0 {
+		return nil
+	}
+	return fsErr(errors.Join(dl.Chown(".", -1, gid), dl.Chmod(".", 0o775)))
+}
+
 func vmPath(p string) (string, error) {
 	if strings.ContainsRune(p, 0) || !utf8.ValidString(p) || len(p) > maxPathBytes {
 		return "", fmt.Errorf("%w: bad path %q", ErrInvalid, p)

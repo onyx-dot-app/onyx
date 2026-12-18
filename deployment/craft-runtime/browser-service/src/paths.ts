@@ -1,3 +1,4 @@
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
 import { OperationError } from "./errors.ts";
@@ -86,22 +87,133 @@ const safeFileName = (suggested: string) => {
   return fitBytes(name.slice(0, name.length - ext.length), MAX_NAME_BYTES - Buffer.byteLength(ext)) + ext;
 };
 
-/** Creates an empty file with a name not yet used in dir and returns its name. */
-export const reserveUniqueFile = async (dir: string, suggested: string): Promise<string> => {
-  await NodeFSP.mkdir(dir, { recursive: true });
+/** Where an open file really is, whatever links its path went through. */
+const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/fd/${handle.fd}`);
+
+// Playwright sends an upload's files to Chrome in one message.
+export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+
+const MIME_TYPES: Record<string, string> = {
+  ".csv": "text/csv",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".gif": "image/gif",
+  ".htm": "text/html",
+  ".html": "text/html",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
+  ".json": "application/json",
+  ".md": "text/markdown",
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4",
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain",
+  ".webp": "image/webp",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".xml": "application/xml",
+  ".zip": "application/zip",
+};
+
+export type UploadFile = { readonly name: string; readonly mimeType: string; readonly buffer: Buffer };
+
+/**
+ * Reads chat files for an upload. The chat's commands can put a link where a checked path was, for
+ * example to the browser profile, so each file is opened once, checked where it really is, and read
+ * only through that handle.
+ */
+export const readChatFiles = async (
+  root: string,
+  chat: string,
+  relatives: ReadonlyArray<string>,
+): Promise<Array<UploadFile>> => {
+  const realBase = await NodeFSP.realpath(chatDir(root, chat));
+  const files: Array<UploadFile> = [];
+  let total = 0;
+  for (const relative of relatives) {
+    const full = await resolveInChat(root, chat, relative);
+    // O_NONBLOCK: a FIFO in place of the file must not block the open.
+    const handle = await NodeFSP.open(full, NodeFS.constants.O_RDONLY | NodeFS.constants.O_NONBLOCK).catch(
+      (error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+        throw new OperationError(
+          "invalid_argument",
+          `The browser cannot read ${relative.slice(0, MAX_ECHO_CHARS)}. Make it readable first, for example: chmod a+r ${relative.slice(0, MAX_ECHO_CHARS)}`,
+        );
+      },
+    );
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || !isWithin(realBase, await realPathOf(handle))) throw outside(relative);
+      total += stat.size;
+      if (total > UPLOAD_MAX_BYTES)
+        throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
+      // At most the checked size: a file that grows meanwhile is cut.
+      const buffer = Buffer.alloc(stat.size);
+      const { bytesRead } = await handle.read(buffer, 0, stat.size, 0);
+      const name = NodePath.basename(full);
+      files.push({
+        name,
+        mimeType: MIME_TYPES[NodePath.extname(name).toLowerCase()] ?? "application/octet-stream",
+        buffer: buffer.subarray(0, bytesRead),
+      });
+    } finally {
+      await handle.close();
+    }
+  }
+  return files;
+};
+
+/**
+ * Deletes the file open as `handle` from the folder that `real` names. The chat can put a link
+ * where that folder was, so the name is removed through the opened folder, and only if it is still
+ * this file.
+ */
+const removeOwnFile = async (handle: NodeFSP.FileHandle, real: string) => {
+  const folder = await NodeFSP.open(NodePath.dirname(real), NodeFS.constants.O_RDONLY | NodeFS.constants.O_DIRECTORY);
+  try {
+    const anchored = `/proc/self/fd/${folder.fd}/${NodePath.basename(real)}`;
+    const [mine, found] = await Promise.all([handle.stat(), NodeFSP.lstat(anchored)]);
+    if (found.dev === mine.dev && found.ino === mine.ino) await NodeFSP.unlink(anchored);
+  } finally {
+    await folder.close();
+  }
+};
+
+/**
+ * Creates an empty file with a name not yet used in dir, opened for writing. `expectedDir` is where
+ * the file must really be: a chat can put a link where `dir` was after the caller checked it.
+ */
+export const reserveUniqueFile = async (
+  dir: string,
+  suggested: string,
+  expectedDir: string,
+): Promise<{ name: string; handle: NodeFSP.FileHandle }> => {
   const name = safeFileName(suggested);
   const ext = NodePath.extname(name);
   const stem = ext.length > 0 && ext.length < name.length ? name.slice(0, -ext.length) : name;
   const suffix = ext.length < name.length ? ext : "";
   for (let attempt = 0; attempt < 1000; attempt++) {
     const candidate = attempt === 0 ? name : `${stem} (${attempt})${suffix}`;
-    try {
-      const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx");
-      await handle.close();
-      return candidate;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    const handle = await NodeFSP.open(NodePath.join(dir, candidate), "wx", 0o644).catch((error: unknown) => {
+      if ((error as NodeJS.ErrnoException).code === "EEXIST") return null;
+      throw error;
+    });
+    if (handle === null) continue;
+    // The chat can remove the file before this check.
+    const real = await realPathOf(handle).catch(async (error: unknown) => {
+      await handle.close().catch(() => {});
+      throw error;
+    });
+    if (NodePath.dirname(real) !== expectedDir) {
+      await removeOwnFile(handle, real).catch(() => {});
+      await handle.close().catch(() => {});
+      throw new Error("The downloads folder moved while the file was saved.");
     }
+    return { name: candidate, handle };
   }
   throw new Error("Could not find a free download file name.");
 };

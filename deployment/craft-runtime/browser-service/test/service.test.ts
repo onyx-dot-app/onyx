@@ -6,11 +6,10 @@ import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
-import { chromium } from "playwright-core";
 import { normalizeUrl } from "../src/paths.ts";
 import {
   call,
-  launchChrome,
+  launchTestContext,
   ok,
   rawSocket,
   startService,
@@ -18,7 +17,7 @@ import {
   ViewerClient,
   waitUntil,
 } from "./helpers.ts";
-import type { Chrome, Service, Site } from "./helpers.ts";
+import type { Service, Site } from "./helpers.ts";
 
 type TabJson = { id: string; url: string; title: string; controller: string };
 
@@ -74,15 +73,12 @@ describe("normalizeUrl", () => {
 });
 
 describe("browser service", () => {
-  let chrome: Chrome;
   let service: Service;
   let site: Site;
   const cleanups: Array<() => Promise<void>> = [];
 
   before(async () => {
-    chrome = await launchChrome();
-    cleanups.unshift(() => chrome.stop());
-    service = await startService(chrome.cdpUrl);
+    service = await startService();
     cleanups.unshift(() => service.stop());
     site = await startSite();
     cleanups.unshift(() => site.stop());
@@ -150,14 +146,11 @@ describe("browser service", () => {
     });
     assert.equal(value.value, "Ada");
 
-    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshotPath: "shots/page.png" });
+    // The screenshot comes back as data: the browser user may not write in the chat's folder.
+    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshot: true });
     assert.ok(screenshot.text);
-    const png = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "shots", "page.png"));
-    assert.equal(png.subarray(1, 4).toString(), "PNG");
-
-    const escape = await call(service.socketPath, chat, "snapshot", { screenshotPath: "../x.png" });
-    assert.equal(escape.ok, false);
-    if (!escape.ok) assert.equal(escape.error.code, "invalid_argument");
+    assert.equal(Buffer.from(screenshot.screenshot as string, "base64").subarray(1, 4).toString(), "PNG");
+    assert.equal((await ok(service.socketPath, chat, "snapshot")).screenshot, undefined);
   });
 
   test("a ref from an older snapshot is stale", async () => {
@@ -538,6 +531,35 @@ describe("browser service", () => {
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
   });
 
+  // The chat's commands can swap a file for a link, for example to the browser profile, after the
+  // check. Chrome gets the checked bytes, never the path.
+  test("an upload sends the bytes that it checked, within the size limit", async () => {
+    const chat = newChat();
+    const dir = NodePath.join(service.sessionsRoot, chat);
+    const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
+    try {
+      await NodeFSP.mkdir(dir, { recursive: true });
+      await NodeFSP.writeFile(NodePath.join(outside, "Cookies"), "secret");
+      await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
+      await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
+      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["data.csv"] });
+      await NodeFSP.rm(NodePath.join(dir, "data.csv"));
+      await NodeFSP.symlink(NodePath.join(outside, "Cookies"), NodePath.join(dir, "data.csv"));
+      const read = await ok(service.socketPath, chat, "evaluate", {
+        expression:
+          "(async () => { const f = document.getElementById('file').files[0]; return f.type + ' ' + await f.text().catch((e) => e.name); })()",
+      });
+      assert.equal(read.value, "text/csv a,b");
+
+      await NodeFSP.writeFile(NodePath.join(dir, "big.bin"), "");
+      await NodeFSP.truncate(NodePath.join(dir, "big.bin"), 50 * 1024 * 1024 + 1);
+      const big = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["big.bin"] });
+      assert.equal(big.ok ? "ok" : big.error.code, "invalid_argument");
+    } finally {
+      await NodeFSP.rm(outside, { recursive: true, force: true });
+    }
+  });
+
   test("a download lands in the chat's downloads folder", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/download-page` });
@@ -693,14 +715,9 @@ describe("browser service", () => {
   test("a crashed tab closes so the agent can open another", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second?crash` });
-    const targets = (await (await fetch(`${chrome.cdpUrl}/json/list`)).json()) as Array<{
-      url: string;
-      webSocketDebuggerUrl: string;
-    }>;
-    const target = targets.find((each) => each.url.endsWith("?crash"))!;
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve) => socket.addEventListener("open", resolve));
-    socket.send(JSON.stringify({ id: 1, method: "Page.crash" }));
+    const page = service.context.pages().find((each) => each.url().endsWith("?crash"))!;
+    const session = await service.context.newCDPSession(page);
+    void session.send("Page.crash").catch(() => {});
     try {
       const deadline = Date.now() + 5_000;
       let status = await ok(service.socketPath, chat, "status");
@@ -711,7 +728,7 @@ describe("browser service", () => {
       assert.deepEqual(status, { tabs: [], current: null });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/second` });
     } finally {
-      socket.close();
+      await session.detach().catch(() => {});
     }
   });
 
@@ -806,14 +823,9 @@ describe("browser service", () => {
       await NodeFSP.mkdir(dir, { recursive: true });
       await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(dir, "link.txt"));
       await NodeFSP.symlink(outside, NodePath.join(dir, "out"));
-      await NodeFSP.symlink(NodePath.join(outside, "new.png"), NodePath.join(dir, "dangling.png"));
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
       for (const path of ["link.txt", "out/secret.txt"]) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
-        assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
-      }
-      for (const path of ["out/shot.png", "out/sub/shot.png", "dangling.png"]) {
-        const reply = await call(service.socketPath, chat, "snapshot", { screenshotPath: path });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
       }
       assert.deepEqual(await NodeFSP.readdir(outside), ["secret.txt"]);
@@ -1109,25 +1121,24 @@ describe("browser service", () => {
 
 describe("browser service restart", () => {
   test("start closes pages and downloads left by an earlier service", async () => {
-    const chrome = await launchChrome();
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-restart-"));
+    const context = await launchTestContext(dir);
     let service: Service | null = null;
     try {
-      const earlier = await chromium.connectOverCDP(chrome.cdpUrl);
-      const context = earlier.contexts()[0]!;
       await context.newPage();
       await context.newPage();
       const stale = NodePath.join(dir, "downloads", "partial");
       await NodeFSP.mkdir(NodePath.dirname(stale), { recursive: true });
       await NodeFSP.writeFile(stale, "x");
-      service = await startService(chrome.cdpUrl, dir);
+      service = await startService({ dir, context });
       await waitUntil(() => context.pages().length === 0);
       assert.deepEqual(await NodeFSP.readdir(NodePath.dirname(stale)), []);
-      await earlier.close();
     } finally {
-      await service?.stop();
-      await chrome.stop();
-      await NodeFSP.rm(dir, { recursive: true, force: true });
+      if (service) await service.stop();
+      else {
+        await context.close();
+        await NodeFSP.rm(dir, { recursive: true, force: true });
+      }
     }
   });
 });

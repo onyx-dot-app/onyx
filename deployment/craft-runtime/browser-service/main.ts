@@ -3,6 +3,7 @@ import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { chromium } from "playwright-core";
+import { launchContext } from "./src/launch.ts";
 import { BrowserService } from "./src/service.ts";
 import type { Log } from "./src/service.ts";
 
@@ -21,13 +22,15 @@ const required = (name: string) => {
 
 const main = async () => {
   if (process.argv.includes("--check")) {
-    if (typeof chromium.connectOverCDP !== "function") throw new Error("playwright-core is broken");
+    if (typeof chromium.launchPersistentContext !== "function") throw new Error("playwright-core is broken");
     process.stdout.write("browser-service ok\n");
     return;
   }
-  const cdpUrl = required("ONYX_BROWSER_CDP_URL");
+  const binary = required("ONYX_BROWSER_BINARY");
+  const profile = required("ONYX_BROWSER_PROFILE");
   const socketPath = required("ONYX_BROWSER_SOCKET");
   const sessionsRoot = required("ONYX_SESSIONS_ROOT");
+  const args = JSON.parse(process.env.ONYX_BROWSER_ARGS ?? "[]") as Array<string>;
 
   // One page must never take the process down; log and keep serving.
   process.on("unhandledRejection", (reason) => log("unhandled_rejection", { error: String(reason) }));
@@ -35,17 +38,23 @@ const main = async () => {
     log("uncaught_exception", { error: String(error), stack: error.stack?.split("\n").slice(0, 5).join(" | ") }),
   );
 
-  const browser = await chromium.connectOverCDP(cdpUrl);
-  const context = browser.contexts()[0];
-  if (!context) {
-    log("no_default_context");
-    process.exit(1);
-  }
-  browser.on("disconnected", () => {
-    log("browser_disconnected");
+  const context = await launchContext({ binary, profile, args });
+  let stopping = false;
+  context.on("close", () => {
+    if (stopping) return;
+    log("browser_closed");
     process.exit(1);
   });
-  const downloadDir = NodePath.join(NodeOS.tmpdir(), "onyx-browser-downloads");
+  // A new directory, so no other user can make it first in the shared /tmp.
+  const downloadPrefix = "onyx-browser-downloads-";
+  // A killed service leaves its directory, so remove the ones that this user owns.
+  for (const name of await NodeFSP.readdir(NodeOS.tmpdir())) {
+    if (!name.startsWith(downloadPrefix)) continue;
+    const path = NodePath.join(NodeOS.tmpdir(), name);
+    const stat = await NodeFSP.lstat(path).catch(() => null);
+    if (stat?.isDirectory() && stat.uid === process.getuid?.()) await NodeFSP.rm(path, { recursive: true, force: true });
+  }
+  const downloadDir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), downloadPrefix));
   const service = new BrowserService({ context, sessionsRoot, downloadDir, log });
   await service.start();
 
@@ -57,12 +66,19 @@ const main = async () => {
   });
   await new Promise<void>((resolve) => server.listen(socketPath, resolve));
   await NodeFSP.chmod(socketPath, 0o600);
-  log("listening", { socket: socketPath, cdp: cdpUrl });
+  log("listening", { socket: socketPath, profile });
 
   const stop = (signal: string) => {
+    if (stopping) return;
+    stopping = true;
     log("stopping", { signal });
     server.close();
-    void NodeFSP.rm(socketPath, { force: true }).finally(() => process.exit(0));
+    void context
+      .close()
+      .catch((error: unknown) => log("browser_close_failed", { error: String(error) }))
+      .then(() => NodeFSP.rm(socketPath, { force: true }))
+      .then(() => NodeFSP.rm(downloadDir, { recursive: true, force: true }))
+      .finally(() => process.exit(0));
   };
   process.on("SIGTERM", () => stop("SIGTERM"));
   process.on("SIGINT", () => stop("SIGINT"));

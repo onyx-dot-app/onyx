@@ -3,6 +3,7 @@
 import * as NodeCrypto from "node:crypto";
 import type { CDPSession, Frame, Locator, Page } from "playwright-core";
 import { isTimeout, OperationError, withActionabilityReason } from "./errors.ts";
+import type { UploadFile } from "./paths.ts";
 
 const noop = () => {};
 
@@ -39,7 +40,7 @@ type ScrollInput = Target & {
   readonly deltaX?: number | undefined;
   readonly deltaY?: number | undefined;
 };
-export type UploadInput = Target & Timed & { readonly paths: ReadonlyArray<string> };
+export type UploadInput = Target & Timed & { readonly files: ReadonlyArray<UploadFile> };
 export type WaitForInput = Target &
   Timed & { readonly text?: string | undefined; readonly urlIncludes?: string | undefined };
 
@@ -775,7 +776,7 @@ export const drag = async (page: Page, input: DragInput, pointer: PointerReporte
 export const setInputFiles = async (page: Page, input: UploadInput) => {
   const locator = targetLocator(page, input);
   if (locator === null) return false;
-  await locator.setInputFiles([...input.paths], { timeout: input.timeoutMs });
+  await locator.setInputFiles([...input.files], { timeout: input.timeoutMs });
   return true;
 };
 
