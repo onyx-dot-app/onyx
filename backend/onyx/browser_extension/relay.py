@@ -533,7 +533,7 @@ class ChromeBrowser(BrowserBackend):
             self._asked_key(call_key, method, params), origin, ex=MAX_GRANT_SECONDS
         )
         return ToolApprovalDetails(
-            display_name=f"Use {urlsplit(origin).netloc} in your Chrome",
+            display_name=f"Chrome actions on {urlsplit(origin).netloc}",
             payload={"site": origin},
             builtin_action=f"{SITE_ACTION_PREFIX}{origin}",
         )

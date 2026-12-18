@@ -234,7 +234,7 @@ class SandboxBrowser(BrowserBackend):
         if allowed is None or origin is None or origin in allowed:
             return None
         return ToolApprovalDetails(
-            display_name=f"Use {urlsplit(origin).netloc} in the sandbox browser",
+            display_name=f"Sandbox browser actions on {urlsplit(origin).netloc}",
             payload={"site": origin},
             builtin_action=f"{SANDBOX_SITE_ACTION_PREFIX}{origin}",
         )

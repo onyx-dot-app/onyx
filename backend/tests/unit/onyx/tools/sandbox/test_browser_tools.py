@@ -389,6 +389,7 @@ def test_the_sandbox_browser_asks_per_site_only_after_a_takeover(
     card = act.approval_details(click, run_id="run", call_id="call")
     assert card is not None
     assert card.builtin_action == "onyx:browser.site:https://mail.example"
+    assert card.display_name == "Sandbox browser actions on mail.example"
     assert card.payload == {"site": "https://mail.example"}
 
     docs = BrowserOpenTool(browser).approval_details(

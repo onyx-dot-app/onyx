@@ -414,7 +414,7 @@ def test_a_new_site_asks_for_approval() -> None:
     assert details is not None
     assert details.builtin_action == "onyx:chrome.site:https://docs.example.com"
     assert details.payload == {"site": "https://docs.example.com"}
-    assert details.display_name == "Use docs.example.com in your Chrome"
+    assert details.display_name == "Chrome actions on docs.example.com"
 
 
 def test_a_tab_action_uses_the_origin_the_tab_reported() -> None:
