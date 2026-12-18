@@ -15,9 +15,9 @@
    State dimension: `data-interactive-state` = "empty" | "filled" | "selected"
    Variant dimension: `data-interactive-variant` = "select-light" | "select-heavy" | "select-card" | "select-input" | "select-filter" | "sidebar-heavy" | "sidebar-light"
    Prominence dimension: `data-interactive-prominence` = "primary" | "secondary" | "tertiary"
-     Only the select-heavy family and select-card (secondary, empty) define
-     prominence cells, and only for the at-rest (no interaction)
-     backgrounds; hover, active, selected and disabled cells are shared
+     Only the select-heavy family, select-card (secondary, empty) and
+     select-filter (secondary, empty or filled) define prominence cells, and
+     only for the at-rest (no interaction) backgrounds; hover, active, selected and disabled cells are shared
      across prominences. Other variants ignore prominence.
 
    Interaction override: `data-interaction="hover"` and `data-interaction="active"`
