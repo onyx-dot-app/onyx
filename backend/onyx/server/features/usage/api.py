@@ -47,11 +47,11 @@ from onyx.db.token_limit import (
 from onyx.db.user_usage import (
     cost_budget_limits,
     get_group_cost_cents_buckets_since,
+    get_model_usage_buckets_since,
     get_period_window_reset,
     get_total_cost_cents_buckets_since,
     get_usage_export,
     get_usage_reset_window_start,
-    get_user_cost_cents_buckets_since,
     get_user_cost_cents_since,
     get_user_usage_by_day_and_model,
     period_fetch_cutoff,
@@ -155,11 +155,12 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
         if window.unit == BudgetUnit.COST
     ]
     if allowance:
-        user_buckets = get_user_cost_cents_buckets_since(
+        user_buckets = get_model_usage_buckets_since(
             db_session,
-            user_id,
             min(window.usage_start(now) for window in allowance),
-        )
+            None,
+            user_id=user_id,
+        ).get(None, [])
         candidates.extend(
             EffectiveCostBudget(
                 budget_cents=window.budget,

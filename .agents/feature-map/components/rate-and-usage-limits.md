@@ -150,6 +150,10 @@ blocked only by all-models rows. Each check returns at once when a cached,
 per-tenant flag says the tenant has no enforced row of its kind. Otherwise it
 dispatches to the CE or EE `_check_spend_limits` through
 `fetch_versioned_implementation`. EE runs the three checks in parallel. Each
+check reads usage in one query, per day and model
+(`backend/onyx/db/user_usage.py:get_model_usage_buckets_since`), and each
+budget sums only its own models from those rows. Do not add a query per
+model selection or unit. Each
 raises at the latest reset among the budgets it exceeds, so a caller who waits
 until then does not trip a budget that clears later.
 
