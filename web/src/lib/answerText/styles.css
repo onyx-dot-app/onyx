@@ -207,9 +207,12 @@
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
   color: var(--text-04);
+}
+
+/* The code takes the panel's code font, not the browser's. */
+.answer-code-source code {
+  font: inherit;
 }
 
 .answer-code-source[data-nowrap] {
