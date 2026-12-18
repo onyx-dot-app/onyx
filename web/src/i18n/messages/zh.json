@@ -1005,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "调整方案"
-        },
         "annual": {
           "label": "按年"
         },
-        "annualBadge": {
-          "label": "节省 20%"
-        },
         "billingCycle": {
-          "description": "1 个月免费试用结束后",
           "title": "计费周期"
         },
         "continueToPayment": {
@@ -1030,21 +1023,15 @@
         "monthly": {
           "label": "按月"
         },
-        "perSeatMonth": {
-          "label": "每席位/月"
-        },
         "plan": {
-          "title": "商业版"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "续订企业版套餐"
         },
         "seats": {
           "description": "{count, plural, one {当前用户和 Slack 账号至少需要 # 个席位。} other {当前用户和 Slack 账号至少需要 # 个席位。}}",
           "title": "席位数量"
         },
-        "trialBilling": {
-          "text": "在您的 1 个月免费试用结束后，我们将于 <value>{date}</value> 向您收费。"
+        "cancel": {
+          "label": "取消"
         }
       },
       "downgrade": {
@@ -1107,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "查看套餐"
+        },
+        "renewPlan": {
+          "title": "续订套餐"
         }
       },
       "info": {
@@ -1221,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "购买商业版套餐"
-          },
-          "description": "每席位/月，按年计费\n按月计费则为每席位 $25",
-          "features": {
-            "apiKeys": "服务账号 API 密钥",
-            "documentPermissions": "继承文档权限",
-            "encryption": "机密信息加密",
-            "queryHistory": "查询历史与使用情况看板",
-            "rbac": "基于角色的访问控制（RBAC）",
-            "selfHosting": "自托管（可选）",
-            "theming": "自定义主题"
-          },
-          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
-          "pricing": "$20",
-          "title": "商业版"
-        },
         "card": {
           "ariaLabel": "{plan} 套餐卡片"
         },
@@ -1258,13 +1230,17 @@
             "scim": "SCIM / 用户组同步",
             "support": "企业级 SLA 与优先支持",
             "usageLimits": "可配置的用量限制",
-            "whiteLabeling": "完整白标定制"
+            "whiteLabeling": "完整白标定制",
+            "apiKeys": "服务账号 API 密钥",
+            "documentPermissions": "继承文档权限",
+            "encryption": "机密信息加密",
+            "queryHistory": "查询历史与使用情况看板",
+            "rbac": "基于角色的访问控制（RBAC）",
+            "selfHosting": "自托管（可选）",
+            "theming": "自定义主题"
           },
-          "featuresPrefix": "包含商业版套餐的全部功能，另加：",
+          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
           "title": "企业版"
-        },
-        "includedInPlan": {
-          "label": "已包含在您的套餐中"
         }
       },
       "seats": {
@@ -1311,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "商业版套餐"
-        },
         "connectToStripe": {
           "label": "连接到 Stripe"
         },
@@ -1341,6 +1314,9 @@
         "syncing": {
           "label": "同步中..."
         },
+        "trial": {
+          "subtitle": "免费试用"
+        },
         "trialDays": {
           "subtitle": "试用将在 {days} 天后结束。需在 {date} 付款"
         },
@@ -1350,23 +1326,21 @@
         "trialTomorrow": {
           "subtitle": "试用明天结束。需在 {date} 付款"
         },
-        "upgradeNow": {
-          "label": "立即升级"
-        },
-        "upgrading": {
-          "label": "升级中..."
-        },
         "validUntil": {
           "subtitle": "有效期至 {date}"
         },
         "viewPlanDetails": {
           "label": "查看套餐详情"
+        },
+        "renewPlan": {
+          "label": "续订套餐"
+        },
+        "trialEnds": {
+          "subtitle": "试用将于 {date} 结束"
         }
       },
       "toasts": {
-        "endTrialFailed": "结束试用失败",
         "licenseSyncFailed": "许可证同步失败",
-        "paymentMethodRequired": "请先添加付款方式，然后重试升级。",
         "syncLicenseFailed": "同步许可证失败"
       }
     },
@@ -14456,7 +14430,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，通过 Stripe 注册，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
+          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，联系销售团队获取许可证，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
         },
         "downgradeButton": {
           "label": "降级到 Community"
@@ -14503,6 +14477,15 @@
         },
         "updatePayment": {
           "description": "要恢复访问权限并继续使用 {appName} 的强大功能，请更新您的付款信息。"
+        },
+        "contactSalesButton": {
+          "label": "联系销售"
+        },
+        "contactAdmin": {
+          "description": "请联系您的工作区管理员以恢复对 {appName} 的访问。"
+        },
+        "contactSales": {
+          "description": "要继续使用 {appName}，请联系我们的销售团队开通订阅。"
         }
       },
       "configError": {

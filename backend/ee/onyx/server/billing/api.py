@@ -33,6 +33,7 @@ from ee.onyx.server.billing.billing_cache import (
     invalidate_billing_cache as invalidate_indexing_trial_cache,
 )
 from ee.onyx.server.billing.models import (
+    SELF_SERVE_CLOSED_DETAIL,
     BillingInformationResponse,
     CreateCheckoutSessionRequest,
     CreateCheckoutSessionResponse,
@@ -55,7 +56,7 @@ from ee.onyx.server.billing.service import (
     get_billing_information as get_billing_service,
 )
 from ee.onyx.server.billing.service import update_seat_count as update_seat_service
-from ee.onyx.utils.license import clear_claim_cooldown
+from ee.onyx.utils.license import clear_claim_cooldown, verify_license_signature
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
 from onyx.cache.factory import get_cache_backend, get_shared_cache_backend
@@ -160,6 +161,18 @@ def _get_license_data(db_session: Session) -> str | None:
     return license_data
 
 
+def _names_a_tenant(license_data: str | None) -> bool:
+    """True for a signed license that names a tenant. Expiry is not checked:
+    renewal is for a lapsed license."""
+    if not license_data:
+        return False
+    try:
+        payload = verify_license_signature(license_data)
+    except ValueError:
+        return False
+    return bool(payload.tenant_id.strip())
+
+
 def _get_tenant_id() -> str | None:
     """Get tenant ID for cloud deployments."""
     if MULTI_TENANT:
@@ -173,10 +186,10 @@ async def create_checkout_session(
     _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> CreateCheckoutSessionResponse:
-    """Create a Stripe checkout session for new subscription or renewal.
+    """Create a Stripe checkout session to renew a subscription.
 
-    For new customers, no license/tenant is required.
-    For renewals, existing license (self-hosted) or tenant_id (cloud) is used.
+    The existing license (self-hosted) or tenant_id (cloud) names the tenant.
+    The control plane refuses a request that names none.
 
     After checkout completion:
     - Self-hosted: Use /license/claim to retrieve the license
@@ -184,6 +197,8 @@ async def create_checkout_session(
     """
     license_data = _get_license_data(db_session)
     tenant_id = _get_tenant_id()
+    if tenant_id is None and not _names_a_tenant(license_data):
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
     billing_period = request.billing_period if request else "monthly"
     seats = request.seats if request else None
     email = request.email if request else None

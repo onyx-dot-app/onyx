@@ -1005,17 +1005,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "Tarif anpassen"
-        },
         "annual": {
           "label": "Jährlich"
         },
-        "annualBadge": {
-          "label": "20 % sparen"
-        },
         "billingCycle": {
-          "description": "nach Ihrer einmonatigen kostenlosen Testphase",
           "title": "Abrechnungszeitraum"
         },
         "continueToPayment": {
@@ -1030,21 +1023,15 @@
         "monthly": {
           "label": "Monatlich"
         },
-        "perSeatMonth": {
-          "label": "pro Platz/Monat"
-        },
         "plan": {
-          "title": "Business"
-        },
-        "price": {
-          "label": "{price} $"
+          "title": "Enterprise-Tarif verlängern"
         },
         "seats": {
           "description": "{count, plural, one {Mindestens # Platz für Ihre aktuellen Benutzer und Slack-Konten erforderlich.} other {Mindestens # Plätze für Ihre aktuellen Benutzer und Slack-Konten erforderlich.}}",
           "title": "Plätze"
         },
-        "trialBilling": {
-          "text": "Ihnen wird am <value>{date}</value> in Rechnung gestellt, nachdem Ihre einmonatige kostenlose Testphase endet."
+        "cancel": {
+          "label": "Abbrechen"
         }
       },
       "downgrade": {
@@ -1107,6 +1094,9 @@
         },
         "viewPlans": {
           "title": "Tarife anzeigen"
+        },
+        "renewPlan": {
+          "title": "Tarif verlängern"
         }
       },
       "info": {
@@ -1221,24 +1211,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "Business-Tarif wählen"
-          },
-          "description": "pro Platz/Monat bei jährlicher Abrechnung\noder 25 $ pro Platz bei monatlicher Abrechnung",
-          "features": {
-            "apiKeys": "API-Schlüssel für Dienstkonten",
-            "documentPermissions": "Dokumentberechtigungen übernehmen",
-            "encryption": "Verschlüsselung von Geheimnissen",
-            "queryHistory": "Abfrageverlauf und Nutzungs-Dashboard",
-            "rbac": "Rollenbasierte Zugriffskontrolle (RBAC)",
-            "selfHosting": "Self-Hosting (optional)",
-            "theming": "Individuelles Design"
-          },
-          "featuresPrefix": "Erledigen Sie mehr mit KI für Ihr Team.",
-          "pricing": "20 $",
-          "title": "Business"
-        },
         "card": {
           "ariaLabel": "Tarifkarte {plan}"
         },
@@ -1258,13 +1230,17 @@
             "scim": "SCIM / Gruppensynchronisierung",
             "support": "Enterprise-SLAs und Priority Support",
             "usageLimits": "Konfigurierbare Nutzungslimits",
-            "whiteLabeling": "Vollständiges White-Labeling"
+            "whiteLabeling": "Vollständiges White-Labeling",
+            "apiKeys": "API-Schlüssel für Dienstkonten",
+            "documentPermissions": "Dokumentberechtigungen übernehmen",
+            "encryption": "Verschlüsselung von Geheimnissen",
+            "queryHistory": "Abfrageverlauf und Nutzungs-Dashboard",
+            "rbac": "Rollenbasierte Zugriffskontrolle (RBAC)",
+            "selfHosting": "Self-Hosting (optional)",
+            "theming": "Individuelles Design"
           },
-          "featuresPrefix": "Alles aus dem Business-Tarif, zusätzlich:",
+          "featuresPrefix": "Erledigen Sie mehr mit KI für Ihr Team.",
           "title": "Enterprise"
-        },
-        "includedInPlan": {
-          "label": "In Ihrem Tarif enthalten"
         }
       },
       "seats": {
@@ -1311,9 +1287,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "Business-Tarif"
-        },
         "connectToStripe": {
           "label": "Mit Stripe verbinden"
         },
@@ -1341,6 +1314,9 @@
         "syncing": {
           "label": "Wird synchronisiert..."
         },
+        "trial": {
+          "subtitle": "Kostenlose Testphase"
+        },
         "trialDays": {
           "subtitle": "Die Testphase endet in {days} Tagen. Zahlung erforderlich am {date}"
         },
@@ -1350,23 +1326,21 @@
         "trialTomorrow": {
           "subtitle": "Die Testphase endet morgen. Zahlung erforderlich am {date}"
         },
-        "upgradeNow": {
-          "label": "Jetzt upgraden"
-        },
-        "upgrading": {
-          "label": "Upgrade läuft..."
-        },
         "validUntil": {
           "subtitle": "Gültig bis {date}"
         },
         "viewPlanDetails": {
           "label": "Tarifdetails anzeigen"
+        },
+        "renewPlan": {
+          "label": "Tarif verlängern"
+        },
+        "trialEnds": {
+          "subtitle": "Die Testphase endet am {date}"
         }
       },
       "toasts": {
-        "endTrialFailed": "Die Testphase konnte nicht beendet werden",
         "licenseSyncFailed": "Die Lizenzsynchronisierung ist fehlgeschlagen",
-        "paymentMethodRequired": "Fügen Sie zuerst eine Zahlungsmethode hinzu und versuchen Sie das Upgrade dann erneut.",
         "syncLicenseFailed": "Die Lizenz konnte nicht synchronisiert werden"
       }
     },
@@ -14456,7 +14430,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, registrieren Sie sich über Stripe oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
+          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, kontaktieren Sie den Vertrieb, um eine Lizenz zu erhalten, oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
         },
         "downgradeButton": {
           "label": "Auf Community herabstufen"
@@ -14503,6 +14477,15 @@
         },
         "updatePayment": {
           "description": "Um Ihren Zugriff wiederherzustellen und die leistungsstarken Funktionen von {appName} weiter zu nutzen, aktualisieren Sie bitte Ihre Zahlungsinformationen."
+        },
+        "contactSalesButton": {
+          "label": "Vertrieb kontaktieren"
+        },
+        "contactAdmin": {
+          "description": "Bitten Sie Ihren Workspace-Administrator, den Zugriff auf {appName} wiederherzustellen."
+        },
+        "contactSales": {
+          "description": "Um {appName} weiter zu nutzen, wenden Sie sich bitte an unser Vertriebsteam, um ein Abonnement einzurichten."
         }
       },
       "configError": {

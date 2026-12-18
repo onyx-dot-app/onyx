@@ -11686,10 +11686,10 @@ export interface paths {
         put?: never;
         /**
          * Create Checkout Session
-         * @description Create a Stripe checkout session for new subscription or renewal.
+         * @description Create a Stripe checkout session to renew a subscription.
          *
-         *     For new customers, no license/tenant is required.
-         *     For renewals, existing license (self-hosted) or tenant_id (cloud) is used.
+         *     The existing license (self-hosted) or tenant_id (cloud) names the tenant.
+         *     The control plane refuses a request that names none.
          *
          *     After checkout completion:
          *     - Self-hosted: Use /license/claim to retrieve the license
@@ -12268,8 +12268,8 @@ export interface paths {
          * Proxy Create Checkout Session
          * @description Proxy checkout session creation to control plane.
          *
-         *     Auth: Optional license (new customers don't have one yet).
-         *     If license provided, expired is OK (for renewals).
+         *     Auth: A signed license that names a tenant. An expired one is OK (for
+         *     renewals). The control plane decides if that tenant may still buy.
          */
         post: operations["proxy_create_checkout_session"];
         delete?: never;

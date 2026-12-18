@@ -9,8 +9,10 @@ import DowngradeToCommunityModal from "@/sections/modals/DowngradeToCommunityMod
 import { useUser } from "@/providers/UserProvider";
 import { logout } from "@/lib/users/svc";
 import { loginPath } from "@/lib/auth/paths";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
+import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
+import { useBillingInformation } from "@/hooks/useBillingInformation";
 import { useLicense } from "@/hooks/useLicense";
+import { hadPaidSubscription } from "@/lib/billing/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { ApplicationStatus } from "@/lib/settings/types";
 import { richNodes } from "@opal/utils";
@@ -44,9 +46,15 @@ export default function AccessRestricted() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: license } = useLicense();
+  const { isAdmin } = useUser();
+  // Only an admin may read billing, and only an admin can act on it.
+  const { data: billing, isLoading: billingLoading } = useBillingInformation(
+    NEXT_PUBLIC_CLOUD_ENABLED && isAdmin
+  );
+  // Checkout is for a tenant that has paid before. A failed read counts as never paid.
+  const canResubscribe = billing !== undefined && hadPaidSubscription(billing);
   const settings = useSettings();
   const { appName } = settings;
-  const { isAdmin } = useUser();
   const downgradeModal = useCreateModal();
   const navigation = useNavigation();
 
@@ -128,6 +136,39 @@ export default function AccessRestricted() {
 
           <div className="flex flex-row gap-2">
             <Button onClick={handleLogout}>
+              {t("accessRestricted.logoutButton.label")}
+            </Button>
+          </div>
+        </>
+      ) : NEXT_PUBLIC_CLOUD_ENABLED && !isAdmin ? (
+        <>
+          <Text color="text-03">
+            {t("accessRestricted.contactAdmin.description", { appName })}
+          </Text>
+
+          <div className="flex flex-row gap-2">
+            <Button onClick={handleLogout}>
+              {t("accessRestricted.logoutButton.label")}
+            </Button>
+          </div>
+        </>
+      ) : NEXT_PUBLIC_CLOUD_ENABLED && !canResubscribe ? (
+        <>
+          <Text color="text-03">
+            {t("accessRestricted.contactSales.description", { appName })}
+          </Text>
+
+          <div className="flex flex-row gap-2">
+            {!billingLoading && (
+              <Button
+                href={CONTACT_SALES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("accessRestricted.contactSalesButton.label")}
+              </Button>
+            )}
+            <Button prominence="secondary" onClick={handleLogout}>
               {t("accessRestricted.logoutButton.label")}
             </Button>
           </div>
