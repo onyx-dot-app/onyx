@@ -14,6 +14,7 @@ from onyx.configs.constants import (
     TokenRateLimitScope,
 )
 from onyx.db.models import (
+    ModelConfiguration,
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
@@ -156,6 +157,15 @@ def release_models_from_limits__no_commit(
     if not model_ids:
         return
     removed = set(model_ids)
+    # Lock the models first. A save that links one of them takes a key-share
+    # lock on the model row: one that committed first is seen below, and a
+    # later one waits for the delete and fails on the missing model.
+    db_session.execute(
+        select(ModelConfiguration.id)
+        .where(ModelConfiguration.id.in_(removed))
+        .order_by(ModelConfiguration.id)
+        .with_for_update()
+    )
     # Row locks: a reset locks its limit too, so it either sees the models
     # that stay or has its reset cleared here.
     limits = db_session.scalars(

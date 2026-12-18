@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
@@ -22,6 +23,7 @@ from onyx.configs.constants import (
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.llm import remove_llm_provider
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
@@ -38,6 +40,7 @@ from onyx.db.models import (
 from onyx.db.token_limit import (
     fetch_enforced_token_rate_limits,
     fetch_user_group_enforced_token_rate_limits,
+    release_models_from_limits__no_commit,
 )
 from onyx.db.user_usage import get_period_window_start, record_user_usage
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -500,3 +503,26 @@ def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
             TokenRateLimitUsageBaseline.token_rate_limit_id == shared_id
         )
     ).all()
+
+
+def test_a_save_cannot_link_a_model_while_it_is_being_removed(
+    db_session: Session, created: _Created
+) -> None:
+    """The release locks the model rows, so a save that links a model being
+    deleted waits for the delete and cannot leave a limit behind it."""
+    model = _model(db_session, created)
+    limit_id = _limit(db_session, created, TokenRateLimitScope.GLOBAL, DAILY, 100).id
+    release_models_from_limits__no_commit(db_session, [model])
+    try:
+        with get_session_with_current_tenant() as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            other.add(
+                TokenRateLimit__ModelConfiguration(
+                    token_rate_limit_id=limit_id, model_configuration_id=model
+                )
+            )
+            with pytest.raises(OperationalError):
+                other.flush()
+            other.rollback()
+    finally:
+        db_session.rollback()
