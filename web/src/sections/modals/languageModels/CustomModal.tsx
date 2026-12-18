@@ -35,10 +35,7 @@ import {
 } from "@/lib/languageModels/hooks";
 import { useDebouncedValue } from "@opal/hooks";
 import InputTypeInField from "@/refresh-components/form/InputTypeInField";
-import {
-  InputKeyValue as KeyValueInput,
-  type KeyValue,
-} from "@opal/components";
+import { InputKeyValueList, type KeyValue } from "@opal/components";
 import { InputSingleComboBox } from "@opal/components";
 import { InputTypeIn } from "@opal/components";
 import { InputSingleSelect } from "@opal/components";
@@ -294,7 +291,7 @@ function CustomConfigKeyValue() {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<{ custom_config_list: KeyValue[] }>();
   return (
-    <KeyValueInput
+    <InputKeyValueList
       items={formikProps.values.custom_config_list}
       keyPlaceholder={t("custom.envVars.keyInput.placeholder")}
       onChange={(items) =>

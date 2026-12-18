@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
+import { Button, InputColor } from "@opal/components";
 import { useDebouncedValue } from "@opal/hooks";
 import { InputHorizontal } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
@@ -21,7 +21,6 @@ import {
   themeColorsOf,
 } from "@/lib/settings/themeColors";
 import { PaneSlider } from "@/sections/model-selector/setting-controls";
-import ThemeColorInput from "@/sections/theme/ThemeColorInput";
 import SettingsSection from "@/views/settings/SettingsSection";
 
 const SAVE_DELAY_MS = 500;
@@ -137,13 +136,12 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
         center
         fillInput
       >
-        <ThemeColorInput
+        <InputColor
           aria-label={t("base.title")}
           placeholder={workspace.base ?? STOCK_BASE_COLOR}
-          pickerLabel={t("picker.tooltip")}
           variant={isInvalidColor(draft.base) ? "error" : undefined}
           value={draft.base}
-          onValueChange={(base) => update({ base })}
+          onChange={(base) => update({ base })}
         />
       </InputHorizontal>
       <InputHorizontal
@@ -152,13 +150,12 @@ export default function ThemeColorSettings({ saved }: ThemeColorSettingsProps) {
         center
         fillInput
       >
-        <ThemeColorInput
+        <InputColor
           aria-label={t("accent.title")}
           placeholder={workspace.accent ?? STOCK_ACCENT_COLOR}
-          pickerLabel={t("picker.tooltip")}
           variant={isInvalidColor(draft.accent) ? "error" : undefined}
           value={draft.accent}
-          onValueChange={(accent) => update({ accent })}
+          onChange={(accent) => update({ accent })}
         />
       </InputHorizontal>
       <InputHorizontal

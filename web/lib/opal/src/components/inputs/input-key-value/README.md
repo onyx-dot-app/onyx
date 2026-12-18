@@ -1,6 +1,22 @@
-# InputKeyValue
+# InputKeyValue and InputKeyValueList
 
-**Import:** `import { InputKeyValue, type KeyValue } from "@opal/components";`
+**Import:** `import { InputKeyValue, InputKeyValueList, type KeyValue } from "@opal/components";`
+
+## InputKeyValue
+
+One key/value pair: two fields side by side, with no add or remove. Use it for a setting
+that is exactly one pair, such as a link and its label.
+
+With `keyTitle` or `valueTitle` set, a title row shows above the fields. With neither, there is
+no title row: the row around the pair names it, and `aria-label` in `keyProps` and `valueProps`
+names each field.
+
+`item` holds the pair and `onChange` gets the next one. `keyError` and `valueError` show a red
+message under their field. `keyProps` and `valueProps` take a `ref`, a `data-label` and an `aria-label` for
+one field. `keyTitle`, `valueTitle`, the placeholders, `valueType`, `layout`, `disabled` and `tooltip`
+work as in the list.
+
+## InputKeyValueList
 
 An editable list of key/value pairs: two columns, per-row remove, an add-line action, and
 built-in validation (empty keys, duplicate keys) with plural summary messages. All labels come

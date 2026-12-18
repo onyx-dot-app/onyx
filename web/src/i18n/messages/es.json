@@ -8668,9 +8668,6 @@
           "label": "Contraste"
         },
         "enterpriseTooltip": "Los colores del tema son una función del plan Enterprise.",
-        "picker": {
-          "tooltip": "Elegir un color"
-        },
         "previewMode": {
           "dark": "Oscuro",
           "description": "Muestra esta página en modo claro u oscuro. Tu propia configuración de modo no cambia.",
@@ -15710,6 +15707,9 @@
       "outOfRange": "Introduce un número de {min, number} a {max, number}",
       "belowMin": "Introduce un número de al menos {min, number}",
       "aboveMax": "Introduce un número de como máximo {max, number}"
+    },
+    "inputColor": {
+      "pick": "Elegir un color"
     }
   },
   "settings": {
@@ -15902,9 +15902,6 @@
           "title": "Contraste"
         },
         "description": "Tus propios colores. Un campo vacío sigue los colores del espacio de trabajo.",
-        "picker": {
-          "tooltip": "Elegir un color"
-        },
         "reset": "Restablecer",
         "title": "Colores"
       }

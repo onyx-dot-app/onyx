@@ -8668,9 +8668,6 @@
           "label": "コントラスト"
         },
         "enterpriseTooltip": "テーマカラーは Enterprise プランの機能です。",
-        "picker": {
-          "tooltip": "色を選択"
-        },
         "previewMode": {
           "dark": "ダーク",
           "description": "このページをライトモードまたはダークモードで表示します。ご自身のモード設定は変わりません。",
@@ -15710,6 +15707,9 @@
       "outOfRange": "{min, number} から {max, number} までの数値を入力してください",
       "belowMin": "{min, number} 以上の数値を入力してください",
       "aboveMax": "{max, number} 以下の数値を入力してください"
+    },
+    "inputColor": {
+      "pick": "色を選択"
     }
   },
   "settings": {
@@ -15902,9 +15902,6 @@
           "title": "コントラスト"
         },
         "description": "自分専用のカラーです。空のフィールドはワークスペースのカラーに従います。",
-        "picker": {
-          "tooltip": "色を選択"
-        },
         "reset": "リセット",
         "title": "カラー"
       }

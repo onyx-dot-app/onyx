@@ -2,21 +2,18 @@
 
 import { prefersReducedMotion } from "@opal/utils";
 import { useTranslations } from "next-intl";
-import { FormField } from "@/refresh-components/form/FormField";
 import {
-  Button,
+  Card,
   Divider,
+  Fold,
   InputTextArea,
   InputTypeIn,
   InputSwitch,
   Tabs,
-  Badge,
-  Text,
 } from "@opal/components";
 import Preview from "@/app/ee/admin/theme/Preview";
 import CharacterCount from "@/refresh-components/CharacterCount";
-import { InputImage } from "@opal/components";
-import { Disabled } from "@opal/core";
+import { InputColor, InputImage, InputKeyValue } from "@opal/components";
 import { useFormikContext } from "formik";
 import { useTheme } from "next-themes";
 import {
@@ -28,11 +25,10 @@ import {
   useState,
 } from "react";
 import type { PreviewHighlightTarget } from "./Preview";
-import { SvgEdit, SvgMoon, SvgSun } from "@opal/icons";
+import { SvgMoon, SvgSun } from "@opal/icons";
 import { usePlans, useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
-import { PlanTag } from "@/lib/tiers/components";
-import { InputHorizontal, Section } from "@opal/layouts";
+import { InputHorizontal, InputVertical, Section } from "@opal/layouts";
 import { ThemeColorsStyle } from "@/lib/settings/components";
 import {
   DEFAULT_CONTRAST,
@@ -44,7 +40,6 @@ import {
 } from "@/lib/settings/themeColors";
 import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import type { RichStr } from "@opal/types";
-import ThemeColorInput from "@/sections/theme/ThemeColorInput";
 
 interface AppearanceThemeSettingsProps {
   selectedLogo: File | null;
@@ -79,6 +74,14 @@ export const AppearanceThemeSettings = forwardRef<
   const tAuth = useTranslations("auth");
   const { values, errors, setFieldValue } = useFormikContext<any>();
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
+  function errorOf(name: string): string | undefined {
+    const error = errors[name];
+    return typeof error === "string" ? error : undefined;
+  }
+  const plans = usePlans();
+  const enterpriseTag = !enterpriseTier
+    ? plans[Tier.ENTERPRISE].tag
+    : undefined;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const applicationNameInputRef = useRef<HTMLInputElement>(null);
   const greetingMessageInputRef = useRef<HTMLInputElement>(null);
@@ -259,7 +262,7 @@ export const AppearanceThemeSettings = forwardRef<
   }, [hasLogo, hasApplicationName, values.logo_display_style, setFieldValue]);
 
   return (
-    <div className="flex flex-col gap-4 w-full">
+    <Section alignItems="stretch">
       <input
         type="file"
         ref={fileInputRef}
@@ -268,142 +271,129 @@ export const AppearanceThemeSettings = forwardRef<
         style={{ display: "none" }}
       />
 
-      <div className="flex gap-10 items-center">
-        <div className="flex flex-col gap-4 w-full">
-          <FormField state={errors.application_name ? "error" : "idle"}>
-            <FormField.Label
-              rightAction={
-                <CharacterCount
-                  value={values.application_name}
-                  limit={charLimits.application_name}
-                />
+      <Section flexDirection="row" alignItems="center" gap={10}>
+        <Section alignItems="stretch">
+          <InputVertical
+            title={t("appName.label")}
+            subDescription={t("appName.description")}
+            rightChildren={
+              <CharacterCount
+                value={values.application_name}
+                limit={charLimits.application_name}
+              />
+            }
+            error={errorOf("application_name")}
+            withLabel
+          >
+            <InputTypeIn
+              ref={applicationNameInputRef}
+              data-label="application-name-input"
+              clearButton
+              variant={errors.application_name ? "error" : undefined}
+              value={values.application_name}
+              {...getPreviewHandlers("sidebar")}
+              onChange={(e) =>
+                setFieldValue("application_name", e.target.value)
+              }
+            />
+          </InputVertical>
+
+          <InputVertical
+            title={t("logoStyle.label")}
+            subDescription={t("logoStyle.description")}
+          >
+            <Tabs
+              value={values.logo_display_style}
+              onValueChange={(value) =>
+                setFieldValue("logo_display_style", value)
               }
             >
-              {t("appName.label")}
-            </FormField.Label>
-            <FormField.Control asChild>
-              <InputTypeIn
-                ref={applicationNameInputRef}
-                data-label="application-name-input"
-                clearButton
-                variant={errors.application_name ? "error" : undefined}
-                value={values.application_name}
-                {...getPreviewHandlers("sidebar")}
-                onChange={(e) =>
-                  setFieldValue("application_name", e.target.value)
-                }
-              />
-            </FormField.Control>
-            <FormField.Description>
-              {t("appName.description")}
-            </FormField.Description>
-            <FormField.Message
-              messages={{ error: errors.application_name as string }}
-            />
-          </FormField>
+              <Tabs.List>
+                <Tabs.Trigger
+                  value="logo_and_name"
+                  tooltip={t("logoStyle.both.tooltip")}
+                  tooltipSide="top"
+                  {...getPreviewHandlers("sidebar")}
+                >
+                  {t("logoStyle.both.label")}
+                </Tabs.Trigger>
+                <Tabs.Trigger
+                  value="logo_only"
+                  disabled={!hasLogo}
+                  tooltip={
+                    hasLogo
+                      ? t("logoStyle.logoOnly.tooltip")
+                      : t("logoStyle.logoOnly.disabledTooltip")
+                  }
+                  tooltipSide="top"
+                  {...getPreviewHandlers("sidebar")}
+                >
+                  {t("logoStyle.logoOnly.label")}
+                </Tabs.Trigger>
+                <Tabs.Trigger
+                  value="name_only"
+                  disabled={!hasApplicationName}
+                  tooltip={
+                    hasApplicationName
+                      ? t("logoStyle.nameOnly.tooltip")
+                      : t("logoStyle.nameOnly.disabledTooltip")
+                  }
+                  tooltipSide="top"
+                  {...getPreviewHandlers("sidebar")}
+                >
+                  {t("logoStyle.nameOnly.label")}
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs>
+          </InputVertical>
+        </Section>
 
-          <FormField state="idle">
-            <FormField.Label>{t("logoStyle.label")}</FormField.Label>
-            <FormField.Control>
-              <Tabs
-                value={values.logo_display_style}
-                onValueChange={(value) =>
-                  setFieldValue("logo_display_style", value)
-                }
-              >
-                <Tabs.List>
-                  <Tabs.Trigger
-                    value="logo_and_name"
-                    tooltip={t("logoStyle.both.tooltip")}
-                    tooltipSide="top"
-                    {...getPreviewHandlers("sidebar")}
-                  >
-                    {t("logoStyle.both.label")}
-                  </Tabs.Trigger>
-                  <Tabs.Trigger
-                    value="logo_only"
-                    disabled={!hasLogo}
-                    tooltip={
-                      hasLogo
-                        ? t("logoStyle.logoOnly.tooltip")
-                        : t("logoStyle.logoOnly.disabledTooltip")
-                    }
-                    tooltipSide="top"
-                    {...getPreviewHandlers("sidebar")}
-                  >
-                    {t("logoStyle.logoOnly.label")}
-                  </Tabs.Trigger>
-                  <Tabs.Trigger
-                    value="name_only"
-                    disabled={!hasApplicationName}
-                    tooltip={
-                      hasApplicationName
-                        ? t("logoStyle.nameOnly.tooltip")
-                        : t("logoStyle.nameOnly.disabledTooltip")
-                    }
-                    tooltipSide="top"
-                    {...getPreviewHandlers("sidebar")}
-                  >
-                    {t("logoStyle.nameOnly.label")}
-                  </Tabs.Trigger>
-                </Tabs.List>
-              </Tabs>
-            </FormField.Control>
-            <FormField.Description>
-              {t("logoStyle.description")}
-            </FormField.Description>
-          </FormField>
-        </div>
-
-        <FormField state="idle">
-          <FormField.Label>{t("logo.label")}</FormField.Label>
-          <FormField.Control>
+        <Section width="fit">
+          <InputVertical title={t("logo.label")}>
             <InputImage
               src={logoSrc}
               onEdit={handleLogoEdit}
+              editLabel={t("logo.updateButton.label")}
               onDrop={(file) => {
                 setSelectedLogo(file);
                 setFieldValue("use_custom_logo", true);
               }}
               onRemove={handleLogoRemove}
-              showEditOverlay={false}
             />
-          </FormField.Control>
-          <div className="mt-2 w-full justify-center items-center flex">
-            <Button
-              disabled={!hasLogo}
-              prominence="secondary"
-              onClick={handleLogoEdit}
-              icon={SvgEdit}
-            >
-              {t("logo.updateButton.label")}
-            </Button>
-          </div>
-        </FormField>
-      </div>
+          </InputVertical>
+        </Section>
+      </Section>
 
       <LiveThemePreview />
       <Section flexDirection="row" alignItems="start" gap={2}>
-        <ThemeColorField
-          name="theme_base_color"
-          label={t("colors.base.label")}
-          description={t("colors.base.description")}
-          placeholder={STOCK_BASE_COLOR}
-          inputRef={baseColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
-        <ThemeColorField
-          name="theme_accent_color"
-          label={t("colors.accent.label")}
-          description={t("colors.accent.description")}
-          placeholder={STOCK_ACCENT_COLOR}
-          inputRef={accentColorInputRef}
-          enterpriseTier={enterpriseTier}
-        />
+        <FieldColumn>
+          <ThemeColorField
+            name="theme_base_color"
+            label={t("colors.base.label")}
+            description={t("colors.base.description")}
+            placeholder={STOCK_BASE_COLOR}
+            inputRef={baseColorInputRef}
+            enterpriseTier={enterpriseTier}
+          />
+        </FieldColumn>
+        <FieldColumn>
+          <ThemeColorField
+            name="theme_accent_color"
+            label={t("colors.accent.label")}
+            description={t("colors.accent.description")}
+            placeholder={STOCK_ACCENT_COLOR}
+            inputRef={accentColorInputRef}
+            enterpriseTier={enterpriseTier}
+          />
+        </FieldColumn>
       </Section>
       <Section flexDirection="row" alignItems="start" gap={2}>
-        <ThemeContrastField enterpriseTier={enterpriseTier} />
-        <ThemeModePreviewField />
+        <FieldColumn>
+          <ThemeContrastField enterpriseTier={enterpriseTier} />
+        </FieldColumn>
+        <FieldColumn>
+          <ThemeModePreviewField />
+        </FieldColumn>
       </Section>
       <UserThemeColorsField enterpriseTier={enterpriseTier} />
 
@@ -427,372 +417,290 @@ export const AppearanceThemeSettings = forwardRef<
         highlightTarget={highlightTarget}
       />
 
-      <FormField state={errors.custom_greeting_message ? "error" : "idle"}>
-        <FormField.Label
-          rightAction={
-            <CharacterCount
-              value={values.custom_greeting_message}
-              limit={charLimits.custom_greeting_message}
-            />
-          }
-        >
-          {t("greeting.label")}
-        </FormField.Label>
-        <FormField.Control asChild>
-          <InputTypeIn
-            ref={greetingMessageInputRef}
-            data-label="greeting-message-input"
-            clearButton
-            variant={errors.custom_greeting_message ? "error" : undefined}
+      <InputVertical
+        title={t("greeting.label")}
+        subDescription={t("greeting.description")}
+        rightChildren={
+          <CharacterCount
             value={values.custom_greeting_message}
-            {...getPreviewHandlers("greeting")}
-            onChange={(e) =>
-              setFieldValue("custom_greeting_message", e.target.value)
-            }
+            limit={charLimits.custom_greeting_message}
           />
-        </FormField.Control>
-        <FormField.Description>
-          {t("greeting.description")}
-        </FormField.Description>
-        <FormField.Message
-          messages={{ error: errors.custom_greeting_message as string }}
-        />
-      </FormField>
-
-      <FormField state={errors.custom_header_content ? "error" : "idle"}>
-        <FormField.Label
-          rightAction={
-            <CharacterCount
-              value={values.custom_header_content}
-              limit={charLimits.custom_header_content}
-            />
+        }
+        error={errorOf("custom_greeting_message")}
+        withLabel
+      >
+        <InputTypeIn
+          ref={greetingMessageInputRef}
+          data-label="greeting-message-input"
+          clearButton
+          variant={errors.custom_greeting_message ? "error" : undefined}
+          value={values.custom_greeting_message}
+          {...getPreviewHandlers("greeting")}
+          onChange={(e) =>
+            setFieldValue("custom_greeting_message", e.target.value)
           }
-        >
-          {t("chatHeader.label")}
-        </FormField.Label>
-        <FormField.Control asChild>
-          <InputTypeIn
-            ref={headerContentInputRef}
-            data-label="chat-header-input"
-            clearButton
-            variant={errors.custom_header_content ? "error" : undefined}
+        />
+      </InputVertical>
+
+      <InputVertical
+        title={t("chatHeader.label")}
+        rightChildren={
+          <CharacterCount
             value={values.custom_header_content}
-            {...getPreviewHandlers("chat_header")}
-            onChange={(e) =>
-              setFieldValue("custom_header_content", e.target.value)
-            }
+            limit={charLimits.custom_header_content}
           />
-        </FormField.Control>
-        <FormField.Message
-          messages={{ error: errors.custom_header_content as string }}
-        />
-      </FormField>
-
-      <FormField
-        state={errors.custom_lower_disclaimer_content ? "error" : "idle"}
+        }
+        error={errorOf("custom_header_content")}
+        withLabel
       >
-        <FormField.Label
-          rightAction={
-            <CharacterCount
-              value={values.custom_lower_disclaimer_content}
-              limit={charLimits.custom_lower_disclaimer_content}
-            />
+        <InputTypeIn
+          ref={headerContentInputRef}
+          data-label="chat-header-input"
+          clearButton
+          variant={errors.custom_header_content ? "error" : undefined}
+          value={values.custom_header_content}
+          {...getPreviewHandlers("chat_header")}
+          onChange={(e) =>
+            setFieldValue("custom_header_content", e.target.value)
           }
-        >
-          {t("chatFooter.label")}
-        </FormField.Label>
-        <FormField.Control asChild>
-          <InputTextArea
-            ref={lowerDisclaimerInputRef}
-            data-label="chat-footer-textarea"
-            rows={3}
-            placeholder={t("markdownContent.placeholder")}
-            variant={
-              errors.custom_lower_disclaimer_content ? "error" : undefined
-            }
+        />
+      </InputVertical>
+
+      <InputVertical
+        title={t("chatFooter.label")}
+        subDescription={t("chatFooter.description")}
+        rightChildren={
+          <CharacterCount
             value={values.custom_lower_disclaimer_content}
-            {...getPreviewHandlers("chat_footer")}
-            onChange={(e) =>
-              setFieldValue("custom_lower_disclaimer_content", e.target.value)
-            }
+            limit={charLimits.custom_lower_disclaimer_content}
           />
-        </FormField.Control>
-        <FormField.Description>
-          {t("chatFooter.description")}
-        </FormField.Description>
-        <FormField.Message
-          messages={{ error: errors.custom_lower_disclaimer_content as string }}
-        />
-      </FormField>
-
-      <FormField state={errors.custom_login_subtitle ? "error" : "idle"}>
-        <FormField.Label
-          rightAction={
-            <CharacterCount
-              value={values.custom_login_subtitle}
-              limit={charLimits.custom_login_subtitle}
-            />
-          }
-        >
-          {t("loginSubtitle.label")}
-        </FormField.Label>
-        <FormField.Control asChild>
-          <InputTypeIn
-            ref={loginSubtitleInputRef}
-            data-label="login-subtitle-input"
-            clearButton
-            placeholder={tAuth("login.welcomeSubtitle.text")}
-            variant={errors.custom_login_subtitle ? "error" : undefined}
-            value={values.custom_login_subtitle}
-            onChange={(e) =>
-              setFieldValue("custom_login_subtitle", e.target.value)
-            }
-          />
-        </FormField.Control>
-        <FormField.Description>
-          {t("loginSubtitle.description")}
-        </FormField.Description>
-        <FormField.Message
-          messages={{ error: errors.custom_login_subtitle as string }}
-        />
-      </FormField>
-
-      <Disabled
-        disabled={!enterpriseTier}
-        tooltip={t("helpLink.enterpriseTooltip")}
+        }
+        error={errorOf("custom_lower_disclaimer_content")}
+        withLabel
       >
-        <div className="flex gap-2 items-start">
-          <FormField
-            state={errors.custom_help_link_url ? "error" : "idle"}
-            className="flex-1"
-          >
-            <FormField.Label>
-              {t("helpLink.label")}
-              {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
-            </FormField.Label>
-            <FormField.Control asChild>
-              <InputTypeIn
-                ref={customHelpLinkUrlInputRef}
-                data-label="custom-help-link-url-input"
-                clearButton
-                placeholder={t("placeholders.helpUrl")}
-                variant={
-                  !enterpriseTier
-                    ? "disabled"
-                    : errors.custom_help_link_url
-                      ? "error"
-                      : undefined
-                }
-                value={values.custom_help_link_url}
-                onChange={(e) =>
-                  setFieldValue("custom_help_link_url", e.target.value)
-                }
-              />
-            </FormField.Control>
-            <FormField.Description>
-              {t("helpLink.description")}
-            </FormField.Description>
-            <FormField.Message
-              messages={{ error: errors.custom_help_link_url as string }}
-            />
-          </FormField>
-          <FormField state="idle" className="flex-1">
-            <FormField.Label className="invisible" aria-hidden="true">
-              {t("helpLinkLabel.label")}
-            </FormField.Label>
-            <FormField.Control asChild>
-              <InputTypeIn
-                aria-label={t("helpLinkLabel.label")}
-                data-label="custom-help-link-label-input"
-                clearButton
-                placeholder={t("helpLinkLabel.placeholder")}
-                variant={!enterpriseTier ? "disabled" : undefined}
-                value={values.custom_help_link_label}
-                onChange={(e) =>
-                  setFieldValue("custom_help_link_label", e.target.value)
-                }
-              />
-            </FormField.Control>
-          </FormField>
-        </div>
-      </Disabled>
+        <InputTextArea
+          ref={lowerDisclaimerInputRef}
+          data-label="chat-footer-textarea"
+          rows={3}
+          placeholder={t("markdownContent.placeholder")}
+          variant={errors.custom_lower_disclaimer_content ? "error" : undefined}
+          value={values.custom_lower_disclaimer_content}
+          {...getPreviewHandlers("chat_footer")}
+          onChange={(e) =>
+            setFieldValue("custom_lower_disclaimer_content", e.target.value)
+          }
+        />
+      </InputVertical>
+
+      <InputVertical
+        title={t("loginSubtitle.label")}
+        subDescription={t("loginSubtitle.description")}
+        rightChildren={
+          <CharacterCount
+            value={values.custom_login_subtitle}
+            limit={charLimits.custom_login_subtitle}
+          />
+        }
+        error={errorOf("custom_login_subtitle")}
+        withLabel
+      >
+        <InputTypeIn
+          ref={loginSubtitleInputRef}
+          data-label="login-subtitle-input"
+          clearButton
+          placeholder={tAuth("login.welcomeSubtitle.text")}
+          variant={errors.custom_login_subtitle ? "error" : undefined}
+          value={values.custom_login_subtitle}
+          onChange={(e) =>
+            setFieldValue("custom_login_subtitle", e.target.value)
+          }
+        />
+      </InputVertical>
+
+      <InputVertical
+        title={t("helpLink.label")}
+        tag={enterpriseTag}
+        subDescription={t("helpLink.description")}
+        disabled={!enterpriseTier}
+        disabledTooltip={t("helpLink.enterpriseTooltip")}
+      >
+        <InputKeyValue
+          keyPlaceholder={t("placeholders.helpUrl")}
+          valuePlaceholder={t("helpLinkLabel.placeholder")}
+          item={{
+            key: values.custom_help_link_url,
+            value: values.custom_help_link_label,
+          }}
+          onChange={(next) => {
+            setFieldValue("custom_help_link_url", next.key);
+            setFieldValue("custom_help_link_label", next.value);
+          }}
+          keyError={errorOf("custom_help_link_url")}
+          keyProps={{
+            ref: customHelpLinkUrlInputRef,
+            "data-label": "custom-help-link-url-input",
+            "aria-label": t("helpLink.label"),
+          }}
+          valueProps={{
+            "data-label": "custom-help-link-label-input",
+            "aria-label": t("helpLinkLabel.label"),
+          }}
+        />
+      </InputVertical>
 
       <Divider />
 
-      <div className="flex flex-col gap-4 p-4 bg-background-tint-00 rounded-16">
-        <FormField state="idle" className="gap-0">
-          <div className="flex justify-between items-center">
-            <FormField.Label>{t("firstVisit.label")}</FormField.Label>
-            <FormField.Control>
-              <InputSwitch
-                aria-label={t("firstVisit.label")}
-                data-label="first-visit-notice-toggle"
-                checked={values.show_first_visit_notice}
-                onCheckedChange={(checked) =>
-                  setFieldValue("show_first_visit_notice", checked)
-                }
-              />
-            </FormField.Control>
-          </div>
-          <FormField.Description>
-            {t("firstVisit.description")}
-          </FormField.Description>
-        </FormField>
+      <Card border="solid" rounding={4}>
+        <Section gap={0} alignItems="stretch">
+          <InputHorizontal
+            title={t("firstVisit.label")}
+            description={t("firstVisit.description")}
+            withLabel
+          >
+            <InputSwitch
+              data-label="first-visit-notice-toggle"
+              checked={values.show_first_visit_notice}
+              onCheckedChange={(checked) =>
+                setFieldValue("show_first_visit_notice", checked)
+              }
+            />
+          </InputHorizontal>
 
-        {values.show_first_visit_notice && (
-          <>
-            <FormField state={errors.custom_popup_header ? "error" : "idle"}>
-              <FormField.Label
-                required
-                rightAction={
-                  <CharacterCount
+          <Fold open={Boolean(values.show_first_visit_notice)}>
+            <Section gap={0} alignItems="stretch" height="auto">
+              <Section
+                alignItems="stretch"
+                height="auto"
+                padding={[4, 0, 0, 0]}
+              >
+                <InputVertical
+                  title={t("noticeHeader.label")}
+                  rightChildren={
+                    <CharacterCount
+                      value={values.custom_popup_header}
+                      limit={charLimits.custom_popup_header}
+                    />
+                  }
+                  error={errorOf("custom_popup_header")}
+                  withLabel
+                >
+                  <InputTypeIn
+                    ref={noticeHeaderInputRef}
+                    data-label="notice-header-input"
+                    clearButton
+                    variant={errors.custom_popup_header ? "error" : undefined}
                     value={values.custom_popup_header}
-                    limit={charLimits.custom_popup_header}
+                    onChange={(e) =>
+                      setFieldValue("custom_popup_header", e.target.value)
+                    }
                   />
-                }
-              >
-                {t("noticeHeader.label")}
-              </FormField.Label>
-              <FormField.Control asChild>
-                <InputTypeIn
-                  ref={noticeHeaderInputRef}
-                  data-label="notice-header-input"
-                  clearButton
-                  variant={errors.custom_popup_header ? "error" : undefined}
-                  value={values.custom_popup_header}
-                  onChange={(e) =>
-                    setFieldValue("custom_popup_header", e.target.value)
-                  }
-                />
-              </FormField.Control>
-              <FormField.Message
-                messages={{ error: errors.custom_popup_header as string }}
-              />
-            </FormField>
+                </InputVertical>
 
-            <FormField state={errors.custom_popup_content ? "error" : "idle"}>
-              <FormField.Label
-                required
-                rightAction={
-                  <CharacterCount
+                <InputVertical
+                  title={t("noticeContent.label")}
+                  rightChildren={
+                    <CharacterCount
+                      value={values.custom_popup_content}
+                      limit={charLimits.custom_popup_content}
+                    />
+                  }
+                  error={errorOf("custom_popup_content")}
+                  withLabel
+                >
+                  <InputTextArea
+                    ref={noticeContentInputRef}
+                    data-label="notice-content-textarea"
+                    rows={3}
+                    placeholder={t("markdownContent.placeholder")}
+                    variant={errors.custom_popup_content ? "error" : undefined}
                     value={values.custom_popup_content}
-                    limit={charLimits.custom_popup_content}
+                    onChange={(e) =>
+                      setFieldValue("custom_popup_content", e.target.value)
+                    }
                   />
-                }
-              >
-                {t("noticeContent.label")}
-              </FormField.Label>
-              <FormField.Control asChild>
-                <InputTextArea
-                  ref={noticeContentInputRef}
-                  data-label="notice-content-textarea"
-                  rows={3}
-                  placeholder={t("markdownContent.placeholder")}
-                  variant={errors.custom_popup_content ? "error" : undefined}
-                  value={values.custom_popup_content}
-                  onChange={(e) =>
-                    setFieldValue("custom_popup_content", e.target.value)
-                  }
-                />
-              </FormField.Control>
-              <FormField.Message
-                messages={{ error: errors.custom_popup_content as string }}
-              />
-            </FormField>
+                </InputVertical>
 
-            <FormField state="idle" className="gap-0">
-              <div className="flex justify-between items-center">
-                <FormField.Label>{t("consent.label")}</FormField.Label>
-                <FormField.Control>
+                <InputHorizontal
+                  title={t("consent.label")}
+                  description={t("consent.description")}
+                  withLabel
+                >
                   <InputSwitch
-                    aria-label={t("consent.label")}
                     data-label="require-consent-toggle"
                     checked={values.enable_consent_screen}
                     onCheckedChange={(checked) =>
                       setFieldValue("enable_consent_screen", checked)
                     }
                   />
-                </FormField.Control>
-              </div>
-              <FormField.Description>
-                {t("consent.description")}
-              </FormField.Description>
-            </FormField>
-
-            {values.enable_consent_screen && (
-              <FormField
-                state={errors.consent_screen_prompt ? "error" : "idle"}
-              >
-                <FormField.Label
-                  required
-                  rightAction={
-                    <CharacterCount
-                      value={values.consent_screen_prompt}
-                      limit={charLimits.consent_screen_prompt}
-                    />
-                  }
+                </InputHorizontal>
+              </Section>
+              <Fold open={Boolean(values.enable_consent_screen)}>
+                <Section
+                  alignItems="stretch"
+                  height="auto"
+                  padding={[4, 0, 0, 0]}
                 >
-                  {t("consentPrompt.label")}
-                </FormField.Label>
-                <FormField.Control asChild>
-                  <InputTextArea
-                    ref={consentPromptTextAreaRef}
-                    data-label="consent-prompt-textarea"
-                    rows={3}
-                    placeholder={t("markdownContent.placeholder")}
-                    variant={errors.consent_screen_prompt ? "error" : undefined}
-                    value={values.consent_screen_prompt}
-                    onChange={(e) => {
-                      setFieldValue("consent_screen_prompt", e.target.value);
-                    }}
-                  />
-                </FormField.Control>
-                <FormField.Message
-                  messages={{ error: errors.consent_screen_prompt as string }}
-                />
-              </FormField>
-            )}
-          </>
-        )}
-      </div>
+                  <InputVertical
+                    title={t("consentPrompt.label")}
+                    rightChildren={
+                      <CharacterCount
+                        value={values.consent_screen_prompt}
+                        limit={charLimits.consent_screen_prompt}
+                      />
+                    }
+                    error={errorOf("consent_screen_prompt")}
+                    withLabel
+                  >
+                    <InputTextArea
+                      ref={consentPromptTextAreaRef}
+                      data-label="consent-prompt-textarea"
+                      rows={3}
+                      placeholder={t("markdownContent.placeholder")}
+                      variant={
+                        errors.consent_screen_prompt ? "error" : undefined
+                      }
+                      value={values.consent_screen_prompt}
+                      onChange={(e) =>
+                        setFieldValue("consent_screen_prompt", e.target.value)
+                      }
+                    />
+                  </InputVertical>
+                </Section>
+              </Fold>
+            </Section>
+          </Fold>
+        </Section>
+      </Card>
 
-      <div className="flex flex-col gap-4 p-4 bg-background-tint-00 rounded-16">
-        <FormField state="idle" className="gap-0">
-          <div className="flex justify-between items-center">
-            <FormField.Label>{t("announcement.label")}</FormField.Label>
-            <FormField.Control>
-              <InputSwitch
-                aria-label={t("announcement.label")}
-                data-label="system-announcement-toggle"
-                checked={values.system_announcement_enabled}
-                onCheckedChange={(checked) =>
-                  setFieldValue("system_announcement_enabled", checked)
-                }
-              />
-            </FormField.Control>
-          </div>
-          <FormField.Description>
-            {t("announcement.description")}
-          </FormField.Description>
-        </FormField>
+      <Card border="solid" rounding={4}>
+        <Section gap={0} alignItems="stretch">
+          <InputHorizontal
+            title={t("announcement.label")}
+            description={t("announcement.description")}
+            withLabel
+          >
+            <InputSwitch
+              data-label="system-announcement-toggle"
+              checked={values.system_announcement_enabled}
+              onCheckedChange={(checked) =>
+                setFieldValue("system_announcement_enabled", checked)
+              }
+            />
+          </InputHorizontal>
 
-        {values.system_announcement_enabled && (
-          <>
-            <FormField
-              state={errors.system_announcement_header ? "error" : "idle"}
-            >
-              <FormField.Label
-                required
-                rightAction={
+          <Fold open={Boolean(values.system_announcement_enabled)}>
+            <Section alignItems="stretch" height="auto" padding={[4, 0, 0, 0]}>
+              <InputVertical
+                title={t("noticeHeader.label")}
+                rightChildren={
                   <CharacterCount
                     value={values.system_announcement_header}
                     limit={charLimits.system_announcement_header}
                   />
                 }
+                error={errorOf("system_announcement_header")}
+                withLabel
               >
-                {t("noticeHeader.label")}
-              </FormField.Label>
-              <FormField.Control asChild>
                 <InputTypeIn
                   ref={systemAnnouncementHeaderInputRef}
                   data-label="system-announcement-header-input"
@@ -806,29 +714,19 @@ export const AppearanceThemeSettings = forwardRef<
                     setFieldValue("system_announcement_header", e.target.value)
                   }
                 />
-              </FormField.Control>
-              <FormField.Message
-                messages={{
-                  error: errors.system_announcement_header as string,
-                }}
-              />
-            </FormField>
+              </InputVertical>
 
-            <FormField
-              state={errors.system_announcement_content ? "error" : "idle"}
-            >
-              <FormField.Label
-                required
-                rightAction={
+              <InputVertical
+                title={t("noticeContent.label")}
+                rightChildren={
                   <CharacterCount
                     value={values.system_announcement_content}
                     limit={charLimits.system_announcement_content}
                   />
                 }
+                error={errorOf("system_announcement_content")}
+                withLabel
               >
-                {t("noticeContent.label")}
-              </FormField.Label>
-              <FormField.Control asChild>
                 <InputTextArea
                   ref={systemAnnouncementContentInputRef}
                   data-label="system-announcement-content-textarea"
@@ -842,43 +740,41 @@ export const AppearanceThemeSettings = forwardRef<
                     setFieldValue("system_announcement_content", e.target.value)
                   }
                 />
-              </FormField.Control>
-              <FormField.Message
-                messages={{
-                  error: errors.system_announcement_content as string,
-                }}
-              />
-            </FormField>
+              </InputVertical>
 
-            <FormField state="idle" className="gap-0">
-              <div className="flex justify-between items-center">
-                <FormField.Label>
-                  {t("announcementPopup.label")}
-                </FormField.Label>
-                <FormField.Control>
-                  <InputSwitch
-                    aria-label={t("announcementPopup.label")}
-                    data-label="system-announcement-popup-toggle"
-                    checked={values.system_announcement_show_as_popup}
-                    onCheckedChange={(checked) =>
-                      setFieldValue(
-                        "system_announcement_show_as_popup",
-                        checked
-                      )
-                    }
-                  />
-                </FormField.Control>
-              </div>
-              <FormField.Description>
-                {t("announcementPopup.description")}
-              </FormField.Description>
-            </FormField>
-          </>
-        )}
-      </div>
-    </div>
+              <InputHorizontal
+                title={t("announcementPopup.label")}
+                description={t("announcementPopup.description")}
+                withLabel
+              >
+                <InputSwitch
+                  data-label="system-announcement-popup-toggle"
+                  checked={values.system_announcement_show_as_popup}
+                  onCheckedChange={(checked) =>
+                    setFieldValue("system_announcement_show_as_popup", checked)
+                  }
+                />
+              </InputHorizontal>
+            </Section>
+          </Fold>
+        </Section>
+      </Card>
+    </Section>
   );
 });
+
+interface FieldColumnProps {
+  children: React.ReactNode;
+}
+
+/** One of two fields side by side. Each starts at the top at its own height. */
+function FieldColumn({ children }: FieldColumnProps) {
+  return (
+    <Section height="fit" justifyContent="start" alignItems="stretch">
+      {children}
+    </Section>
+  );
+}
 
 interface ThemeValues {
   theme_base_color: string;
@@ -924,38 +820,35 @@ function ThemeModePreviewField() {
 
   const mode: ThemeMode = preview ?? userMode;
   return (
-    <FormField state="idle" className="flex-1">
-      <FormField.Label>{t("colors.previewMode.label")}</FormField.Label>
-      <FormField.Control>
-        <Tabs
-          value={mode}
-          onValueChange={(value) =>
-            setPreview(value === "dark" ? "dark" : "light")
-          }
-        >
-          <Tabs.List>
-            <Tabs.Trigger value="light" icon={SvgSun}>
-              {t("colors.previewMode.light")}
-            </Tabs.Trigger>
-            <Tabs.Trigger value="dark" icon={SvgMoon}>
-              {t("colors.previewMode.dark")}
-            </Tabs.Trigger>
-          </Tabs.List>
-        </Tabs>
-      </FormField.Control>
-      <FormField.Description>
-        {t("colors.previewMode.description")}
-      </FormField.Description>
-    </FormField>
+    <InputVertical
+      title={t("colors.previewMode.label")}
+      subDescription={t("colors.previewMode.description")}
+    >
+      <Tabs
+        value={mode}
+        onValueChange={(value) =>
+          setPreview(value === "dark" ? "dark" : "light")
+        }
+      >
+        <Tabs.List>
+          <Tabs.Trigger value="light" icon={SvgSun}>
+            {t("colors.previewMode.light")}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="dark" icon={SvgMoon}>
+            {t("colors.previewMode.dark")}
+          </Tabs.Trigger>
+        </Tabs.List>
+      </Tabs>
+    </InputVertical>
   );
 }
 
-interface UserThemeColorsFieldProps {
+interface TierFieldProps {
   enterpriseTier: boolean;
 }
 
 /** Whether each user gets the Colors section in their own settings. */
-function UserThemeColorsField({ enterpriseTier }: UserThemeColorsFieldProps) {
+function UserThemeColorsField({ enterpriseTier }: TierFieldProps) {
   const t = useTranslations("admin.theme");
   const plans = usePlans();
   const { values, setFieldValue } = useFormikContext<ThemeValues>();
@@ -966,7 +859,7 @@ function UserThemeColorsField({ enterpriseTier }: UserThemeColorsFieldProps) {
       description={t("colors.userColors.description")}
       withLabel
       disabled={!enterpriseTier}
-      disabledTooltip={plans[Tier.ENTERPRISE].tooltip}
+      disabledTooltip={t("colors.enterpriseTooltip")}
     >
       <InputSwitch
         data-label="user-theme-colors-toggle"
@@ -979,19 +872,18 @@ function UserThemeColorsField({ enterpriseTier }: UserThemeColorsFieldProps) {
   );
 }
 
-interface ThemeContrastFieldProps {
-  enterpriseTier: boolean;
-}
-
-function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
+function ThemeContrastField({ enterpriseTier }: TierFieldProps) {
   const t = useTranslations("admin.theme");
+  const plans = usePlans();
   const { values, setFieldValue } = useFormikContext<ThemeValues>();
   return (
-    <FormField state="idle" className="flex-1">
-      <FormField.Label>
-        {t("colors.contrast.label")}
-        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
-      </FormField.Label>
+    <InputVertical
+      title={t("colors.contrast.label")}
+      tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
+      subDescription={t("colors.contrast.description")}
+      disabled={!enterpriseTier}
+      disabledTooltip={t("colors.enterpriseTooltip")}
+    >
       <PaneSlider
         value={values.theme_contrast ?? DEFAULT_CONTRAST}
         min={MIN_CONTRAST}
@@ -1001,20 +893,16 @@ function ThemeContrastField({ enterpriseTier }: ThemeContrastFieldProps) {
         aria-label={t("colors.contrast.label")}
         onValueChange={(value) => setFieldValue("theme_contrast", value)}
       />
-      <FormField.Description>
-        {t("colors.contrast.description")}
-      </FormField.Description>
-    </FormField>
+    </InputVertical>
   );
 }
 
-interface ThemeColorFieldProps {
+interface ThemeColorFieldProps extends TierFieldProps {
   name: "theme_base_color" | "theme_accent_color";
   label: string | RichStr;
   description: string | RichStr;
   placeholder: string;
   inputRef: React.Ref<HTMLInputElement>;
-  enterpriseTier: boolean;
 }
 
 function ThemeColorField({
@@ -1026,36 +914,29 @@ function ThemeColorField({
   enterpriseTier,
 }: ThemeColorFieldProps) {
   const t = useTranslations("admin.theme");
+  const plans = usePlans();
   const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
   const error = errors[name];
 
   return (
-    <FormField state={error ? "error" : "idle"} className="flex-1">
-      <FormField.Label>
-        <Text font="main-ui-action" color="inherit">
-          {label}
-        </Text>
-        {!enterpriseTier && <PlanTag plan={Tier.ENTERPRISE} />}
-      </FormField.Label>
-      <FormField.Control asChild>
-        <ThemeColorInput
-          ref={inputRef}
-          data-label={`${name}-input`}
-          placeholder={placeholder}
-          pickerLabel={t("colors.picker.tooltip")}
-          tooltip={enterpriseTier ? undefined : t("colors.enterpriseTooltip")}
-          disabled={!enterpriseTier}
-          variant={error ? "error" : undefined}
-          value={values[name]}
-          onValueChange={(value) => setFieldValue(name, value)}
-        />
-      </FormField.Control>
-      <FormField.Description>
-        <Text font="secondary-body" color="inherit">
-          {description}
-        </Text>
-      </FormField.Description>
-      <FormField.Message messages={{ error }} />
-    </FormField>
+    <InputVertical
+      title={label}
+      tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
+      subDescription={description}
+      error={error}
+      disabled={!enterpriseTier}
+      disabledTooltip={t("colors.enterpriseTooltip")}
+      withLabel
+    >
+      <InputColor
+        ref={inputRef}
+        data-label={`${name}-input`}
+        placeholder={placeholder}
+        disabled={!enterpriseTier}
+        variant={error ? "error" : undefined}
+        value={values[name]}
+        onChange={(value) => setFieldValue(name, value)}
+      />
+    </InputVertical>
   );
 }

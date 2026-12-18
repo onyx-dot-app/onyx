@@ -239,7 +239,7 @@ function stringPairLeftKeys(
 
 /**
  * A string-pair list, such as URL rewrite rules. Each row needs a left key,
- * and no two rows may share one, as the InputKeyValue editor shows.
+ * and no two rows may share one, as the InputKeyValueList editor shows.
  */
 function stringPairListSchema(
   leftKey: string,

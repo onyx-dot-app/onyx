@@ -8668,9 +8668,6 @@
           "label": "التباين"
         },
         "enterpriseTooltip": "ألوان السمة ميزة في خطة Enterprise.",
-        "picker": {
-          "tooltip": "اختر لونًا"
-        },
         "previewMode": {
           "dark": "داكن",
           "description": "يعرض هذه الصفحة في الوضع الفاتح أو الداكن. لا يتغير إعداد الوضع الخاص بك.",
@@ -15710,6 +15707,9 @@
       "outOfRange": "أدخل رقمًا من {min, number} إلى {max, number}",
       "belowMin": "أدخل رقمًا لا يقل عن {min, number}",
       "aboveMax": "أدخل رقمًا لا يزيد عن {max, number}"
+    },
+    "inputColor": {
+      "pick": "اختر لونًا"
     }
   },
   "settings": {
@@ -15902,9 +15902,6 @@
           "title": "التباين"
         },
         "description": "ألوانك الخاصة. الحقل الفارغ يتبع ألوان مساحة العمل.",
-        "picker": {
-          "tooltip": "اختر لونًا"
-        },
         "reset": "إعادة تعيين",
         "title": "الألوان"
       }

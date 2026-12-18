@@ -8668,9 +8668,6 @@
           "label": "Contraste"
         },
         "enterpriseTooltip": "Les couleurs du thème sont une fonctionnalité du forfait Enterprise.",
-        "picker": {
-          "tooltip": "Choisir une couleur"
-        },
         "previewMode": {
           "dark": "Sombre",
           "description": "Affiche cette page en mode clair ou sombre. Votre propre réglage de mode ne change pas.",
@@ -15710,6 +15707,9 @@
       "outOfRange": "Saisissez un nombre entre {min, number} et {max, number}",
       "belowMin": "Saisissez un nombre d'au moins {min, number}",
       "aboveMax": "Saisissez un nombre d'au plus {max, number}"
+    },
+    "inputColor": {
+      "pick": "Choisir une couleur"
     }
   },
   "settings": {
@@ -15902,9 +15902,6 @@
           "title": "Contraste"
         },
         "description": "Vos propres couleurs. Un champ vide suit les couleurs de l’espace de travail.",
-        "picker": {
-          "tooltip": "Choisir une couleur"
-        },
         "reset": "Réinitialiser",
         "title": "Couleurs"
       }

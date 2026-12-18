@@ -8668,9 +8668,6 @@
           "label": "대비"
         },
         "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
-        "picker": {
-          "tooltip": "색상 선택"
-        },
         "previewMode": {
           "dark": "다크",
           "description": "이 페이지를 라이트 모드 또는 다크 모드로 표시합니다. 내 모드 설정은 바뀌지 않습니다.",
@@ -15710,6 +15707,9 @@
       "outOfRange": "{min, number}에서 {max, number} 사이의 숫자를 입력하세요",
       "belowMin": "{min, number} 이상의 숫자를 입력하세요",
       "aboveMax": "{max, number} 이하의 숫자를 입력하세요"
+    },
+    "inputColor": {
+      "pick": "색상 선택"
     }
   },
   "settings": {
@@ -15902,9 +15902,6 @@
           "title": "대비"
         },
         "description": "나만의 색상입니다. 비어 있는 필드는 워크스페이스 색상을 따릅니다.",
-        "picker": {
-          "tooltip": "색상 선택"
-        },
         "reset": "재설정",
         "title": "색상"
       }
