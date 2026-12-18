@@ -8,7 +8,6 @@ import {
   Dropdown,
   InputCheckbox,
   InputTypeIn,
-  ShadowDiv,
   type BadgeProps,
   type DropdownItem,
 } from "@opal/components";
@@ -41,7 +40,7 @@ export interface ModelsCardProps {
   loading?: boolean;
   /** The empty list's line: how to get models. Defaults to the shared hint. */
   emptyDescription?: string | RichStr;
-  /** The rows, stacked in a capped scroll area while some model matches. */
+  /** The rows, stacked while some model matches. */
   children: React.ReactNode;
   /** Below the rows, shown in every state, e.g. an add-a-model field. */
   footer?: React.ReactNode;
@@ -49,9 +48,8 @@ export interface ModelsCardProps {
 
 /**
  * A covered input group: the card adds the 0.5rem the modal body does not.
- * The rows scroll inside a capped area, so the fields below stay in view. The
- * search shows once there are models; an empty list shows one muted line, so
- * every provider modal reads the same.
+ * The search shows once there are models; an empty list shows one muted line,
+ * so every provider modal reads the same.
  */
 export function ModelsCard({
   title,
@@ -97,16 +95,9 @@ export function ModelsCard({
             fillPage={false}
             quiet
           >
-            <ShadowDiv
-              containerClassName="-mx-2"
-              className="max-h-[20rem] px-2"
-              variant={{ top: "shadow", bottom: "mask" }}
-              data-testid="models-card-rows"
-            >
-              <Section gap={1} alignItems="stretch" height="auto">
-                {children}
-              </Section>
-            </ShadowDiv>
+            <Section gap={1} alignItems="stretch" height="auto">
+              {children}
+            </Section>
           </SearchableListBody>
         )}
         {footer}
