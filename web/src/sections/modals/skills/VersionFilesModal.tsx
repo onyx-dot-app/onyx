@@ -1,20 +1,19 @@
 "use client";
 
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useTranslations } from "next-intl";
 import { BasicModalFooter, Button, Modal } from "@opal/components";
 import { SvgBlocks, SvgDownload } from "@opal/icons";
-import { Section } from "@opal/layouts";
 import { downloadPluginVersion } from "@/lib/skills/api";
-import type { SkillVersion } from "@/lib/skills/types";
 import { useVersionFiles } from "@/sections/skills/VersionFiles";
 
 interface VersionFilesModalProps {
   pluginId: string;
   name: string;
-  version: SkillVersion;
+  version: SkillVersionResponse;
   /** The current version, to show what `version` changes from it. Left out,
    * the dialog shows the files of `version`. */
-  compareWith?: SkillVersion;
+  compareWith?: SkillVersionResponse;
   onClose: () => void;
 }
 
@@ -55,9 +54,6 @@ export default function VersionFilesModal({
           onClose={onClose}
         />
         <Modal.Body height="full" gap={2} alignItems="stretch">
-          <Section flexDirection="row" justifyContent="end" height="auto">
-            {files.controls}
-          </Section>
           {files.node}
         </Modal.Body>
         <Modal.Footer>

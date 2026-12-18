@@ -22198,6 +22198,11 @@ export interface components {
              * @default false
              */
             can_set_up: boolean;
+            /**
+             * Can Set Up Personally
+             * @default false
+             */
+            can_set_up_personally: boolean;
             /** Supported */
             readonly supported: boolean;
         };

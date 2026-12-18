@@ -82,11 +82,6 @@ jest.mock("@/sections/skills/SkillLimitUsersBanner", () => ({
   default: () => null,
 }));
 
-jest.mock("@/sections/skills/SkillPublishingCard", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
 function customSkill(id: string, name: string): CustomSkill {
   return {
     source: "custom",
@@ -181,6 +176,27 @@ describe("admin SkillsPage", () => {
     window.history.replaceState(null, "", "/");
     mockStageSkillCreationDraft.mockReset();
     mockStageSkillCreationDraft.mockReturnValue("draft-id");
+  });
+
+  it("a manager opens the shared Policy page from the header, and the settings card is no longer at the bottom", async () => {
+    mockIsManager = true;
+    render(<SkillsPage />);
+    expect(
+      screen.queryByText("Skill publishing settings")
+    ).not.toBeInTheDocument();
+    await setupUser().click(screen.getByRole("button", { name: "Policy" }));
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/admin/plugins?policy="
+      )
+    );
+  });
+
+  it("a member gets no Policy button", () => {
+    render(<SkillsPage />);
+    expect(
+      screen.queryByRole("button", { name: "Policy" })
+    ).not.toBeInTheDocument();
   });
 
   it("opens a custom skill on its skill page", async () => {
@@ -753,7 +769,7 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("button", { name: "More for invalid-skill" })
+      screen.getByRole("button", { name: "More actions for invalid-skill" })
     );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
@@ -791,7 +807,7 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("button", { name: "More for invalid-skill" })
+      screen.getByRole("button", { name: "More actions for invalid-skill" })
     );
     await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(

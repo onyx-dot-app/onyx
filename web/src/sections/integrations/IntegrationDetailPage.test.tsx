@@ -10,6 +10,7 @@ import {
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
 import IntegrationAccessSection from "@/sections/integrations/IntegrationAccessSection";
 import IntegrationDetailPage from "@/sections/integrations/IntegrationDetailPage";
+import { integrationSectionHref } from "@/lib/integrations/utils";
 import messages from "@/i18n/messages/en.json";
 import { toast } from "@opal/layouts";
 import {
@@ -194,14 +195,19 @@ test("shows the three tabs and opens a tab in the URL", async () => {
   expect(window.location.search).toBe("?tab=actions");
 });
 
-test("says when the integration does not exist", async () => {
+test("says when the integration does not exist, as every Customize page does", async () => {
   mockFetch({
     [URL_DETAIL]: new Response(JSON.stringify({ detail: "missing" }), {
       status: 404,
     }),
   });
   open();
-  expect(await screen.findByText(detailCopy.notFound)).toBeInTheDocument();
+  expect(
+    await screen.findByText(
+      "This integration is not available to you, or it was removed."
+    )
+  ).toBeInTheDocument();
+  expect(screen.getByText("Not available")).toBeInTheDocument();
 });
 
 test("shows the overview with no on/off switch", async () => {
@@ -280,6 +286,31 @@ test("Configuration holds who gets the integration, and Save stores it in one re
   expect(
     screen.queryByRole("button", { name: "Share" })
   ).not.toBeInTheDocument();
+});
+
+test("a link to the Access section, as Move to organization opens, shows Configuration and scrolls to and focuses Access", async () => {
+  mockGlobalHolder = true;
+  mockFetch({
+    [URL_DETAIL]: makeDetail(),
+    [USERS]: [],
+    "/api/admin/integrations": [],
+    "/api/integrations": [],
+  });
+  const scrolled = jest.mocked(Element.prototype.scrollIntoView);
+  scrolled.mockClear();
+  window.history.replaceState(null, "", integrationSectionHref(1, "access"));
+  render(<IntegrationDetailPage integrationId={1} />);
+
+  const access = await screen.findByRole("region", {
+    name: copy.access.title,
+  });
+  await waitFor(() => expect(access).toHaveFocus());
+  expect(scrolled.mock.contexts.some((element) => element === access)).toBe(
+    true
+  );
+  expect(
+    within(activePanel()).getByRole("region", { name: copy.access.title })
+  ).toBe(access);
 });
 
 test("the Access footer shows only with a change, and Cancel restores the saved access and hides it, with no request", async () => {
@@ -6212,7 +6243,7 @@ describe("the admin's own account", () => {
     ).toBeInTheDocument();
     await u.click(
       screen.getByRole("button", {
-        name: messages.plugins.member.credentials.submit.label,
+        name: "Connect",
       })
     );
 
@@ -6228,7 +6259,7 @@ describe("the admin's own account", () => {
     ).toBeInTheDocument();
   });
 
-  test("an account that an installed plugin needs has Used by, not Disconnect", async () => {
+  test("Disconnect of an account that a plugin uses asks first", async () => {
     mockFetch({
       [URL_DETAIL]: PERSONAL,
       [URL_ACTIONS]: NO_ACTIONS,
@@ -6239,10 +6270,10 @@ describe("the admin's own account", () => {
     });
     open();
 
-    expect(await screen.findByText("Used by Sales Kit")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: myCopy.disconnect })
-    ).not.toBeInTheDocument();
+    await setupUser().click(
+      await screen.findByRole("button", { name: myCopy.disconnect })
+    );
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Sales Kit");
   });
 
   test("Disconnect my account is a neutral button with no icon", async () => {

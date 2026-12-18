@@ -10272,7 +10272,6 @@
       },
       "detail": {
         "title": "Integration",
-        "notFound": "This integration does not exist, or you cannot see it.",
         "loadFailed": "Could not load this integration.",
         "tabs": {
           "overview": "Overview",
@@ -16749,7 +16748,9 @@
         },
         "header": {
           "transferTitle": "Transfer *{name}*",
-          "title": "Share {name}"
+          "title": "Share {name}",
+          "moveTitle": "Move {name} to your organization",
+          "requestTitle": "Request {name} for your organization"
         },
         "loading": {
           "message": "Loading sharing details..."
@@ -16758,6 +16759,12 @@
         "ownerLabel": "Owner",
         "permissionMenu": {
           "ariaLabel": "Update access for {name}"
+        },
+        "moveButton": {
+          "label": "Move to organization"
+        },
+        "requestButton": {
+          "label": "Request for organization"
         },
         "saveButton": {
           "label": "Save"
@@ -16862,6 +16869,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "Current",
+        "yoursBadge": "Yours",
         "unknownAuthor": "Unknown",
         "restore": {
           "label": "Restore",
@@ -16952,7 +16960,7 @@
         "enableFailed": "Failed to enable {name}",
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
-        "pluginInstalled": "Installed the {name} plugin"
+        "pluginEnabled": "Enabled the {name} plugin"
       },
       "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
     },
@@ -17096,11 +17104,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Required",
-        "description": "Installed and always on. Members can't turn it off."
+        "description": "On for every member. Members can't turn it off."
       },
       "DEFAULT": {
-        "label": "Installed",
-        "description": "Installed for every member. Members can turn it off."
+        "label": "On by default",
+        "description": "On for every member. Members can turn it off."
       },
       "AVAILABLE": {
         "label": "Available",
@@ -17145,11 +17153,11 @@
         "updated": "Updated",
         "users": "Users (30d)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} live}}",
+      "version": "v{number}",
       "private": "Only the owner",
       "shared": "Shared with people or groups",
       "open": "Open {name}",
-      "menu": "More for {name}",
+      "menu": "More actions for {name}",
       "share": "Share",
       "delete": "Delete",
       "select": "Select {name}",
@@ -17220,13 +17228,13 @@
         "skills": {
           "readAriaLabel": "Read the {name} skill",
           "readFailed": "Could not read this skill.",
-          "editUploaded": "Part of {plugin}. To change it, upload a new version of {plugin}.",
+          "editUploaded": "To change it, upload a new version of {plugin}.",
           "editSynced": "Synced from {repository} on GitHub. Change it there.",
-          "installNotice": "This skill installs and uninstalls with the whole {plugin} plugin.",
-          "editBuiltIn": "Part of {plugin}, which is built into Onyx. You cannot change it.",
-          "chatColumn": "Use in Chat",
+          "installNotice": "This skill is enabled and disabled with the whole {plugin} plugin.",
+          "editBuiltIn": "{plugin} is built into Onyx. You cannot change it.",
           "inChat": "In chat: {name}",
-          "partOf": "Part of {plugin}"
+          "partOf": "Part of {plugin}",
+          "downloadPlugin": "Download {plugin}"
         },
         "actions": {
           "share": "Share",
@@ -17258,18 +17266,20 @@
           "label": "Disconnect",
           "ariaLabel": "Disconnect {name}"
         },
-        "menuLabel": "More for {name}",
+        "menuLabel": "More actions for {name}",
         "redirectRefused": "Your browser blocked the {name} sign-in tab. Allow pop-ups for this site, then try again.",
-        "usedBy": "Used by {plugins}",
-        "usedByTooltip": "Uninstall {plugins} to disconnect this integration."
+        "disconnectConfirm": {
+          "title": "Disconnect {name}?",
+          "description": "{count, plural, =1 {{plugins} uses {name}. It may not work as expected until you connect it again.} other {{plugins} use {name}. They may not work as expected until you connect it again.}}"
+        }
       },
       "credentials": {
-        "title": "Connect {name}",
+        "title": "{verb, select, reconnect {Reconnect {name}} finishSetup {Finish setting up {name}} other {Connect {name}}}",
         "description": "{fields, select, api_key {Enter your API key. Only you use it.} other {Enter your credentials. Only you use them.}}",
         "required": "Add this value.",
         "failed": "Could not save your credentials. Try again.",
         "submit": {
-          "label": "Connect",
+          "label": "{verb, select, reconnect {Reconnect} finishSetup {Finish setup} other {Connect}}",
           "pendingLabel": "Connecting…"
         },
         "cancel": {
@@ -17290,8 +17300,7 @@
         "columns": {
           "admin": "Admin Setting",
           "yours": "Your Setting"
-        },
-        "adminChoice": "Admin setting for {name}"
+        }
       },
       "oauthCallback": {
         "processing": "Connecting your account…",
@@ -17601,6 +17610,11 @@
       "viewPlugins": {
         "label": "View in Plugins",
         "row": "View the plugins of {name}"
+      },
+      "empty": {
+        "title": "No marketplaces yet",
+        "description": "Add a GitHub repository that publishes plugins.",
+        "readOnly": "No one has added a marketplace yet."
       }
     },
     "bulk": {
@@ -17731,27 +17745,20 @@
       "tag": {
         "pending": "Pending review"
       },
-      "menu": {
-        "label": "More for {name}",
-        "install": "Install",
-        "uninstall": "Uninstall",
-        "share": "Share",
-        "installPlugin": "Install plugin",
-        "uninstallPlugin": "Uninstall plugin"
-      },
       "empty": {
         "title": "No skills yet",
         "description": "Create or upload a skill to teach the assistant a task."
       },
       "noMatches": {
         "title": "No matching skills",
-        "description": "Try another search or filter.",
+        "description": "Try another search.",
         "clear": "Clear search"
       },
       "adminSettings": "Manage skills for your organization",
       "description": "Instructions that teach the assistant how to do a specific task.",
       "search": "Search skills",
-      "partlySupported": "Partly supported"
+      "partlySupported": "Partly supported",
+      "partlySupportedTooltip": "Not used in Onyx: {parts}. Its skills work."
     },
     "integrations": {
       "title": "Integrations",
@@ -17768,16 +17775,13 @@
         "clear": "Clear search"
       },
       "adminSettings": "Manage integrations for your organization",
-      "showAll": "Show all ({count})",
-      "showLess": "Show less",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
         "graphql": "GraphQL"
       },
       "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
-      "search": "Search integrations",
-      "kindAt": "{kind} · {host}"
+      "search": "Search integrations"
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",
@@ -17794,8 +17798,14 @@
       },
       "integrations": "{available} of {needed} integrations available",
       "manageMarketplaces": "Manage marketplaces",
+      "viewMarketplaces": "View marketplaces",
+      "contents": {
+        "skills": "{count, plural, one {# skill} other {# skills}}",
+        "integrations": "{count, plural, one {# integration} other {# integrations}}",
+        "hooks": "{count, plural, one {# hook} other {# hooks}}"
+      },
       "adminSettings": "Manage plugins for your organization",
-      "description": "Bundles of skills and integrations that are installed together.",
+      "description": "Bundles of skills and integrations that you add together.",
       "search": "Search plugins"
     },
     "detail": {
@@ -17810,7 +17820,9 @@
       "header": {
         "edit": "Edit {kind, select, skill {skill} integration {integration} automation {automation} other {item}}",
         "delete": "Delete {kind, select, skill {skill} plugin {plugin} integration {integration} marketplace {marketplace} automation {automation} other {item}}",
-        "manageInAdmin": "Manage in Admin"
+        "manageInAdmin": "Manage in Admin",
+        "tryInChat": "Try in chat",
+        "moreActions": "More actions"
       },
       "status": {
         "invalid": "Has errors",
@@ -17857,6 +17869,7 @@
         "reloadFailed": "Could not load the newest version. Your changes are kept. Try Reload again.",
         "versionPicker": "Version",
         "currentVersion": "v{number} · current",
+        "yoursVersion": "v{number} · yours",
         "download": "Download ZIP",
         "olderVersion": "Viewing version {number}",
         "backToCurrent": "Back to current",
@@ -17877,51 +17890,73 @@
         "configuration": "Configuration"
       },
       "configurationLoadFailed": "Could not load the configuration.",
-      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} manager {This integration is given to other users. Change it in the Admin panel.} other {An admin shared this integration, so only an admin can change it.}}"
+      "lockedNote": "{reason, select, permission {You cannot add integrations now, so only an admin can change this integration.} other {An admin shared this integration, so only an admin can change it.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "Skills · {count}",
         "integrations": "Integrations · {count}",
         "hooks": "Hooks · {count}"
-      }
+      },
+      "enablePlugin": "Enable plugin",
+      "disablePlugin": "Disable plugin"
     },
     "search": "Search",
-    "installed": {
-      "title": "Installed",
-      "search": "Search installed",
-      "skillCount": "{count, plural, one {# skill} other {# skills}}",
-      "connectedTitle": "Connected",
-      "connectedSearch": "Search connected"
-    },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
-      "sections": {
-        "mine": "Created by you",
-        "organization": "From your organization",
-        "plugins": "From your plugins",
-        "builtin": "From Onyx"
-      },
-      "filters": {
-        "discover": "Discover",
-        "mine": "Created by you"
-      },
-      "showAll": "Show all ({count})",
-      "showLess": "Show less",
       "viewPlugins": "View plugins",
       "pluginMatches": "{count, plural, one {# plugin has} other {# plugins have}} matching skills.",
-      "mineEmpty": "You have not created any {tab, select, skills {skills} plugins {plugins} other {integrations}} yet.",
       "state": {
-        "installLabel": "Install {name}",
         "required": "Required",
-        "menuLabel": "More for {name}",
-        "tryInChat": "Try in chat",
-        "uninstall": "Uninstall",
+        "menuLabel": "More actions for {name}",
         "alwaysOn": "Always on"
       },
-      "discoverEmpty": "Nothing from your organization yet.",
-      "marketplaceFrom": "Marketplace · {repository}",
-      "marketplaceHint": "Marketplace"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {Your skills} integrations {Your integrations} other {Your plugins}}",
+          "organization": "From your organization",
+          "marketplaces": "From your marketplaces",
+          "onyx": "From Onyx"
+        },
+        "active": "Active",
+        "notActive": "Not active",
+        "showAll": "Show all",
+        "sectionEmpty": "Nothing here yet.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "By you",
+          "organization": "From your organization",
+          "marketplace": "From {name}",
+          "sharedBy": "Shared by {name}",
+          "onyx": "From Onyx"
+        },
+        "notes": {
+          "off": "Off",
+          "shared": "Shared",
+          "waitingForReview": "Waiting for review",
+          "signInExpired": "Sign-in expired",
+          "notSignedIn": "Not signed in",
+          "adminMustFinishSetup": "Your admin must finish setup",
+          "needs": "{count, plural, =1 {Needs {name}} other {Needs # integrations}}",
+          "personal": "Personal"
+        },
+        "actions": {
+          "enableName": "Enable {name}",
+          "enable": "Enable",
+          "connect": "Connect {name}",
+          "reconnect": "Reconnect",
+          "finishSetup": "Finish setup",
+          "share": "Share",
+          "disable": "Disable",
+          "delete": "Delete"
+        },
+        "links": {
+          "manageMarketplace": "Manage marketplace",
+          "viewMarketplace": "View marketplace",
+          "managePlugin": "Manage plugin",
+          "viewPlugin": "View plugin"
+        },
+        "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} other {This integration is required by your organization.}}"
+      }
     },
     "adminSource": {
       "all": "All marketplaces",

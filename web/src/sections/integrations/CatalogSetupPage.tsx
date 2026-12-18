@@ -20,6 +20,8 @@ import {
   setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
 import {
+  catalogCreateRequest,
+  catalogSignIn,
   revealFirstError,
   useFinishIntegrationCreate,
 } from "@/lib/integrations/create";
@@ -52,10 +54,8 @@ import IntegrationIdentitySection from "@/sections/integrations/IntegrationIdent
 import DetailSection from "@/sections/customize/DetailSection";
 import IntegrationSignInSection from "@/sections/integrations/IntegrationSignInSection";
 import {
-  DEFAULT_SIGN_IN,
   intentOf,
   signInErrors,
-  signInPayload,
   type SignInDraft,
 } from "@/sections/integrations/signIn";
 import { fetchErrorDetail } from "@/lib/fetcher";
@@ -184,16 +184,7 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
   const [description, setDescription] = useState(entry.description);
   // The OAuth client starts as Onyx's own when the entry needs a client and
   // Onyx has one. An entry that needs no client registers one.
-  const [signIn, setSignIn] = useState<SignInDraft>({
-    ...DEFAULT_SIGN_IN,
-    authMode: "individual",
-    authMethod: "oauth2",
-    client: ownClientRequired(entry)
-      ? "own"
-      : entry.needs_oauth_client
-        ? "onyx"
-        : "discovery",
-  });
+  const [signIn, setSignIn] = useState<SignInDraft>(() => catalogSignIn(entry));
   // Every app starts selected; the client decides which ones it can serve.
   const [selectedProducts, setSelectedProducts] = useState<ReadonlySet<string>>(
     () => new Set(entry.products.map((product) => product.key))
@@ -230,20 +221,12 @@ function CatalogSetupForm({ entry, own }: CatalogSetupFormProps) {
         own,
         signIn,
         access,
-        request: {
-          name: name.trim(),
-          description: description.trim() || null,
-          ...signInPayload(signIn),
-          config: {
-            shape: "mcp_server",
-            catalog_key: entry.key,
-            transport: "STREAMABLE_HTTP",
-            products: entry.products.map((product) => ({
-              key: product.key,
-              enabled: chosen.has(product.key),
-            })),
-          },
-        },
+        request: catalogCreateRequest(entry, {
+          name,
+          description,
+          signIn,
+          chosen,
+        }),
       });
     } catch (error) {
       setError(

@@ -3,10 +3,7 @@ import {
   isInstalled,
   sortByName,
   type InstallState,
-  type SectionKey,
 } from "@/lib/customize/catalog";
-import { skillOrigin } from "@/lib/customize/sources";
-
 import type { Skill, SkillsList } from "@/lib/skills/types";
 
 /** A row of the Skills page with its state and shown name: a skill on its
@@ -16,18 +13,6 @@ export type SkillListItem = { state: InstallState; name: string } & (
   | { type: "skill"; skill: Skill }
   | { type: "pluginSkill"; plugin: Skill; entry: PluginSkillSummary }
 );
-
-/** The section of a skill or plugin card: the user's own; each marketplace
- * the organization added; anything else, from the organization's library or
- * shared by its people, is the organization's. */
-export function skillSection(skill: Skill): SectionKey {
-  const origin = skillOrigin(skill);
-  if (origin.kind === "builtin") return { category: "builtin" };
-  if (skill.user_permission === "OWNER") return { category: "mine" };
-  if (origin.kind === "marketplace" && !origin.marketplace.personal)
-    return { marketplace: origin.marketplace };
-  return { category: "organization" };
-}
 
 /** What the user has of a skill or plugin. A required one is always on.
  * One whose current version is invalid cannot change: on, it stays on;
@@ -99,17 +84,4 @@ export function listSkills(
     else items.push({ type: "skill", skill, state, name: skillName(skill) });
   }
   return sortByName(items, (item) => item.name, locale);
-}
-
-/** The standalone skills that the user has, by shown name. The installed
- * plugins' skills come with their plugins. */
-export function installedSkills(
-  list: SkillsList,
-  chatBuiltInIds: ReadonlySet<string>,
-  skillName: (skill: Skill) => string,
-  locale: string
-): Extract<SkillListItem, { type: "skill" }>[] {
-  return listSkills(list, chatBuiltInIds, skillName, locale).flatMap((item) =>
-    item.type === "skill" && isInstalled(item.state) ? [item] : []
-  );
 }

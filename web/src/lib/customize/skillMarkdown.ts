@@ -16,7 +16,7 @@ export function composeSkillMarkdown(skill: {
 }
 
 // Looser than the parse below, which must match what the server reads: a
-// byte order mark and spaces after a fence do not keep front matter in view.
+// byte order mark does not keep front matter in view.
 const LEADING_FRONTMATTER =
   /^\uFEFF?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
@@ -86,7 +86,8 @@ function frontmatterFields(block: string): Map<string, string> {
  * The instructions keep their indentation; only blank lines before them and
  * trailing space are dropped. */
 export function parseSkillMarkdown(text: string): ParsedSkillMarkdown {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(text);
+  const match =
+    /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/.exec(text);
   if (!match) return { ok: false, error: "frontmatter" };
   const fields = frontmatterFields(match[1] ?? "");
   const description = fields.get("description")?.trim() ?? "";

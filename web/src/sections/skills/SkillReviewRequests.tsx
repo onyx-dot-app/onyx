@@ -395,9 +395,6 @@ function SkillReviewModal({
           onClose={close}
         />
         <Modal.Body height="full" gap={2} alignItems="stretch">
-          <Section flexDirection="row" justifyContent="end" height="auto">
-            {files.controls}
-          </Section>
           {files.node}
         </Modal.Body>
         <Modal.Footer>

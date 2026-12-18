@@ -82,22 +82,31 @@ export class CustomizePluginPage {
     return body.plugin.id;
   }
 
-  async goto(pluginId: string, tab?: "integrations" | "skills"): Promise<void> {
+  async goto(pluginId: string, tab?: "integrations"): Promise<void> {
     await this.page.goto(
       `/app/customize/plugins/${pluginId}${tab ? `?tab=${tab}` : ""}`
     );
   }
 
-  async openTab(prefix: "Skills" | "Integrations"): Promise<void> {
+  async openTab(prefix: "Overview" | "Integrations"): Promise<void> {
     const tab = this.page.getByRole("tab", { name: new RegExp(`^${prefix}`) });
     await tab.click();
     await expect(tab).toHaveAttribute("aria-selected", "true");
   }
 
-  async expectTab(name: string): Promise<void> {
+  /** The Overview lists every skill of the plugin. */
+  async expectSkills(names: readonly string[]): Promise<void> {
+    await this.openTab("Overview");
     await expect(
-      this.page.getByRole("tab", { name, exact: true })
-    ).toBeVisible();
+      this.page.getByRole("button", { name: /^Read the .+ skill$/ })
+    ).toHaveCount(names.length);
+    for (const name of names)
+      await expect(
+        this.page.getByRole("button", {
+          name: `Read the ${name} skill`,
+          exact: true,
+        })
+      ).toBeVisible();
   }
 
   /** The row of the plugin's Integrations table whose name is `name`. */

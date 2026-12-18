@@ -5,11 +5,20 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { InputTypeIn } from "@opal/components";
-import { Section, SettingsLayouts } from "@opal/layouts";
-import type { CustomizeTab } from "@/lib/customize/paths";
+import {
+  Section,
+  SettingsLayouts,
+  type SettingsTrailItem,
+} from "@opal/layouts";
+import { customizeTabHref, type CustomizeTab } from "@/lib/customize/paths";
 
 interface CustomizeLayoutProps {
   tab: CustomizeTab;
+  /** A section's own page (Show all): its title, under a trail back to the
+   * tab. */
+  sectionTitle?: string;
+  /** The pages between the tab and `sectionTitle`, outermost first. */
+  sectionTrail?: readonly SettingsTrailItem[];
   description?: string | RichStr;
   headerChildren?: ReactNode;
   /** With `onQueryChange`, the header has the search field. The admin pages
@@ -32,6 +41,8 @@ const TAB_ICONS: Record<CustomizeTab, IconFunctionComponent> = {
 /** The page of a Customize tab, in Customize or in the admin panel. */
 export default function CustomizeLayout({
   tab,
+  sectionTitle,
+  sectionTrail = [],
   description,
   headerChildren,
   query = "",
@@ -51,9 +62,15 @@ export default function CustomizeLayout({
       data-testid={testId}
     >
       <SettingsLayouts.Header
-        icon={TAB_ICONS[tab]}
-        title={t(`tabs.${tab}`)}
-        description={description}
+        {...(sectionTitle === undefined
+          ? { icon: TAB_ICONS[tab], title: t(`tabs.${tab}`), description }
+          : {
+              trail: [
+                { label: t(`tabs.${tab}`), href: customizeTabHref(tab) },
+                ...sectionTrail,
+              ],
+              title: sectionTitle,
+            })}
         stackActionsOnMobile
         actions={[
           onQueryChange && (

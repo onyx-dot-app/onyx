@@ -18,9 +18,10 @@ import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
+import {
+  canSetUpCatalogEntry,
+  integrationDetailHref,
+} from "@/lib/integrations/utils";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
@@ -28,11 +29,11 @@ import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentia
 /** A catalog entry to set up. */
 export type CatalogEntryTarget = Pick<
   CatalogIntegrationView,
-  "key" | "name" | "can_set_up"
+  "key" | "name" | "can_set_up" | "can_set_up_personally"
 >;
 
 /** What the control shows: an integration, or a catalog entry that a
- * manager sets up first. */
+ * manager sets up first, or that a member connects as their own. */
 type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
@@ -77,16 +78,16 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  // A member who may set the entry up as their own connects it; the
+  // Customize setup page creates the integration and signs in, in one step.
+  const personalEntry =
+    props.entry !== undefined && canSetUpCatalogEntry(props.entry, "customize");
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : // A member sets up their own integration in Customize.
-      setUpCatalogEntryHref(
+    : setUpCatalogEntryHref(
         props.entry.key,
-        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
-          ? "admin"
-          : "customize"
+        personalEntry ? "customize" : "admin"
       );
   const setUpButton = (
     <Button
@@ -103,8 +104,25 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until someone sets it up.
+  // A catalog entry gives nobody anything until someone sets it up. A
+  // member connects it as their own.
   if (!integration) {
+    if (personalEntry)
+      return (
+        <Button
+          size={size}
+          prominence={iconOnly ? "tertiary" : prominence}
+          icon={SvgPlus}
+          aria-label={t("connect.ariaLabel", { name })}
+          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            navigation.go(setUpHref);
+          }}
+        >
+          {iconOnly ? undefined : t("connect.label")}
+        </Button>
+      );
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
       <MemberReasonText

@@ -16,11 +16,8 @@ type PolicyToggleProps = {
   label: string;
   /** Each choice shows its name beside its icon, not only in a tooltip. */
   showLabels?: boolean;
-} & (
-  | { readOnly?: false; onChange: (value: PolicyValue) => void }
-  /** Only the chosen value, with its name, on the same surface. */
-  | { readOnly: true; onChange?: never }
-);
+  onChange: (value: PolicyValue) => void;
+};
 
 export interface PolicyOption {
   value: PolicyValue;
@@ -58,9 +55,7 @@ export default function PolicyToggle(props: PolicyToggleProps) {
   const options = usePolicyOptions();
   const value = props.value === "auto" ? null : props.value;
 
-  return props.readOnly ? (
-    <InputChoice label={props.label} options={options} value={value} readOnly />
-  ) : (
+  return (
     <InputChoice
       label={props.label}
       options={options.map((option) => ({

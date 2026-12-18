@@ -1,3 +1,4 @@
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import {
   deferred,
@@ -12,7 +13,7 @@ import {
 import { toast } from "@opal/layouts";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { FetchError } from "@/lib/fetcher";
-import type { SkillEditableDetail, SkillVersion } from "@/lib/skills/types";
+import type { SkillEditableDetail } from "@/lib/skills/types";
 import messages from "@/i18n/messages/en.json";
 
 const mockFetch = jest.fn();
@@ -61,9 +62,10 @@ function Harness({
       versionNumber={1}
       instructions={instructions}
       files={files}
-      edit={
+      mode={
         canEdit
           ? {
+              kind: "edit",
               detail,
               locked: false,
               editing,
@@ -268,36 +270,32 @@ describe("SkillContentsTab file tree", () => {
     expect(await within(viewer).findByText("# Notes")).toBeInTheDocument();
   });
 
-  it("puts the Rendered and Markdown toggle in the toolbar above the card, before Edit", async () => {
+  it("puts the Rendered and Markdown toggle in the open file's header, with Edit in the toolbar above the card", async () => {
     const user = setupUser();
     render(<Harness />);
     const toggle = screen.getByRole("button", { name: "Raw markdown" });
+    const viewer = screen.getByRole("region", { name: "SKILL.md" });
+    expect(viewer).toContainElement(toggle);
     const card = screen
       .getByRole("tree", { name: "Skill files" })
       .closest(".opal-card");
-    expect(card).not.toContainElement(toggle);
-    const edit = screen.getByRole("button", { name: "Edit" });
-    expect(
-      toggle.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING
-    ).toBeTruthy();
+    expect(card).not.toContainElement(
+      screen.getByRole("button", { name: "Edit" })
+    );
 
     await user.click(toggle);
-    const viewer = screen.getByRole("region", { name: "SKILL.md" });
     expect(within(viewer).getByText(/Write the report\./)).toBeInTheDocument();
-    expect(card).not.toContainElement(
+    expect(viewer).toContainElement(
       screen.getByRole("button", { name: "Rendered markdown" })
     );
   });
 
-  it("puts a reader's toggle above the card, and hides it for a file with no rendered view", async () => {
+  it("puts a reader's toggle in the file header, and hides it for a file with no rendered view", async () => {
     const user = setupUser();
     render(
       <Harness canEdit={false} files={[file("notes.md"), file("lint.py")]} />
     );
-    const card = screen
-      .getByRole("tree", { name: "Skill files" })
-      .closest(".opal-card");
-    expect(card).not.toContainElement(
+    expect(screen.getByRole("region", { name: "SKILL.md" })).toContainElement(
       screen.getByRole("button", { name: "Raw markdown" })
     );
 
@@ -495,13 +493,14 @@ describe("SkillContentsTab partial save", () => {
   });
 });
 
-const versions: SkillVersion[] = [
+const versions: SkillVersionResponse[] = [
   {
     id: "v1",
     version_number: 2,
     created_at: "2026-12-01T00:00:00Z",
     created_by_email: null,
     is_current: true,
+    user_runs: true,
     review_status: "draft",
     manifest_version: null,
   },
@@ -511,6 +510,7 @@ const versions: SkillVersion[] = [
     created_at: "2026-11-01T00:00:00Z",
     created_by_email: null,
     is_current: false,
+    user_runs: false,
     review_status: "draft",
     manifest_version: null,
   },
@@ -529,7 +529,8 @@ function VersionsHarness() {
         versionNumber={2}
         instructions={detail.instructions_markdown}
         files={detail.files}
-        edit={{
+        mode={{
+          kind: "edit",
           detail,
           locked: false,
           editing,
@@ -599,7 +600,8 @@ test.each([
         versionNumber={1}
         instructions={detail.instructions_markdown}
         files={detail.files}
-        edit={{
+        mode={{
+          kind: "edit",
           detail,
           locked: false,
           editing: false,

@@ -13,6 +13,9 @@ interface MemberReasonTextProps {
     state: MemberIntegrationState | PluginNeedState;
     reason?: IntegrationStateReason | null;
     message?: string | null;
+    /** The user manages the integration: a setup that is not finished is
+     * theirs to finish, so the line says what it needs. */
+    can_manage?: boolean;
   };
 }
 
@@ -20,7 +23,10 @@ interface MemberReasonTextProps {
  * when the user has no reason to read. */
 export default function MemberReasonText({ access }: MemberReasonTextProps) {
   const stateCopy = useIntegrationStateCopy();
-  const reason = stateCopy.memberReason(access);
+  const reason =
+    access.can_manage && stateCopy.needsSetup(access)
+      ? stateCopy.setupReason(access.reason)
+      : stateCopy.memberReason(access);
   if (reason === null) return null;
   return (
     <Text

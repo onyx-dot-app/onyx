@@ -10272,7 +10272,6 @@
       },
       "detail": {
         "title": "التكامل",
-        "notFound": "هذا التكامل غير موجود، أو لا يمكنك رؤيته.",
         "loadFailed": "تعذّر تحميل هذا التكامل.",
         "tabs": {
           "overview": "نظرة عامة",
@@ -16749,7 +16748,9 @@
         },
         "header": {
           "transferTitle": "نقل *{name}*",
-          "title": "مشاركة {name}"
+          "title": "مشاركة {name}",
+          "moveTitle": "نقل {name} إلى مؤسستك",
+          "requestTitle": "طلب إضافة {name} إلى مؤسستك"
         },
         "loading": {
           "message": "جارٍ تحميل تفاصيل المشاركة..."
@@ -16758,6 +16759,12 @@
         "ownerLabel": "مالك",
         "permissionMenu": {
           "ariaLabel": "تحديث صلاحية الوصول لـ {name}"
+        },
+        "moveButton": {
+          "label": "نقل إلى المؤسسة"
+        },
+        "requestButton": {
+          "label": "طلب إضافتها إلى المؤسسة"
         },
         "saveButton": {
           "label": "حفظ"
@@ -16862,6 +16869,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "الحالي",
+        "yoursBadge": "نسختك",
         "unknownAuthor": "غير معروف",
         "restore": {
           "label": "استعادة",
@@ -16952,7 +16960,7 @@
         "enableFailed": "فشل تفعيل {name}",
         "refreshFailed": "تم تحديث {name}، لكن تعذّر تحديث قائمة المهارات.",
         "listRefreshFailed": "تعذّر تحديث قائمة المهارات. أعد تحميل الصفحة لرؤية التغيير.",
-        "pluginInstalled": "تم تثبيت المكوّن الإضافي {name}"
+        "pluginEnabled": "تم تفعيل الإضافة {name}"
       },
       "description": "أنشئ مهارات تعلّم المساعد مهمة وارفعها، واختر من يمكنه استخدامها."
     },
@@ -17096,11 +17104,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "مطلوبة",
-        "description": "مثبتة ومفعلة دائمًا. لا يمكن للأعضاء إيقافها."
+        "description": "مفعّل لكل الأعضاء. لا يمكن للأعضاء إيقافه."
       },
       "DEFAULT": {
-        "label": "مثبتة",
-        "description": "مثبتة لكل عضو. يمكن للأعضاء إيقافها."
+        "label": "مفعّل افتراضيًا",
+        "description": "مفعّل لكل الأعضاء. يمكن للأعضاء إيقافه."
       },
       "AVAILABLE": {
         "label": "متاحة",
@@ -17145,11 +17153,11 @@
         "updated": "آخر تحديث",
         "users": "المستخدمون (30 يومًا)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} منشور}}",
+      "version": "v{number}",
       "private": "المالك فقط",
       "shared": "مشاركة مع أشخاص أو مجموعات",
       "open": "فتح {name}",
-      "menu": "المزيد لـ {name}",
+      "menu": "مزيد من الإجراءات لـ {name}",
       "share": "مشاركة",
       "delete": "حذف",
       "select": "تحديد {name}",
@@ -17220,13 +17228,13 @@
         "skills": {
           "readAriaLabel": "قراءة المهارة {name}",
           "readFailed": "تعذّرت قراءة هذه المهارة.",
-          "editUploaded": "جزء من {plugin}. لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
+          "editUploaded": "لتغييره، ارفع إصدارًا جديدًا من {plugin}.",
           "editSynced": "متزامن من {repository} على GitHub. غيّره هناك.",
-          "installNotice": "تُثبَّت هذه المهارة ويُلغى تثبيتها مع المكوّن الإضافي {plugin} بالكامل.",
-          "editBuiltIn": "جزء من {plugin} المدمج في Onyx. لا يمكنك تغييره.",
-          "chatColumn": "الاستخدام في المحادثة",
+          "installNotice": "تُفعَّل هذه المهارة وتُعطَّل مع الإضافة {plugin} كاملة.",
+          "editBuiltIn": "{plugin} مدمج في Onyx. لا يمكنك تغييره.",
           "inChat": "في المحادثة: {name}",
-          "partOf": "جزء من {plugin}"
+          "partOf": "جزء من {plugin}",
+          "downloadPlugin": "تنزيل {plugin}"
         },
         "actions": {
           "share": "مشاركة",
@@ -17258,18 +17266,20 @@
           "label": "قطع الاتصال",
           "ariaLabel": "قطع اتصال {name}"
         },
-        "menuLabel": "المزيد لـ {name}",
+        "menuLabel": "مزيد من الإجراءات لـ {name}",
         "redirectRefused": "حظر المتصفح علامة تبويب تسجيل الدخول إلى {name}. اسمح بالنوافذ المنبثقة لهذا الموقع، ثم حاول مرة أخرى.",
-        "usedBy": "يستخدمه {plugins}",
-        "usedByTooltip": "ألغِ تثبيت {plugins} لقطع اتصال هذا التكامل."
+        "disconnectConfirm": {
+          "title": "هل تريد قطع اتصال {name}؟",
+          "description": "{count, plural, one {تستخدم {plugins} ‏{name}. قد لا تعمل كما هو متوقع حتى تعيد الاتصال.} other {تستخدم {plugins} ‏{name}. قد لا تعمل كما هو متوقع حتى تعيد الاتصال.}}"
+        }
       },
       "credentials": {
-        "title": "اتصال {name}",
+        "title": "{verb, select, reconnect {إعادة ربط {name}} finishSetup {إكمال إعداد {name}} other {اتصال {name}}}",
         "description": "{fields, select, api_key {أدخل مفتاح API الخاص بك. أنت وحدك تستخدمه.} other {أدخل بيانات الاعتماد الخاصة بك. أنت وحدك تستخدمها.}}",
         "required": "أضف هذه القيمة.",
         "failed": "تعذر حفظ بيانات الاعتماد. حاول مرة أخرى.",
         "submit": {
-          "label": "اتصال",
+          "label": "{verb, select, reconnect {إعادة الربط} finishSetup {إكمال الإعداد} other {اتصال}}",
           "pendingLabel": "جارٍ الاتصال…"
         },
         "cancel": {
@@ -17290,8 +17300,7 @@
         "columns": {
           "admin": "إعداد المسؤول",
           "yours": "إعدادك"
-        },
-        "adminChoice": "إعداد المسؤول لـ {name}"
+        }
       },
       "oauthCallback": {
         "processing": "جارٍ ربط حسابك…",
@@ -17601,6 +17610,11 @@
       "viewPlugins": {
         "label": "عرض في الإضافات",
         "row": "عرض إضافات {name}"
+      },
+      "empty": {
+        "title": "لا توجد أسواق بعد",
+        "description": "أضف مستودع GitHub ينشر مكوّنات إضافية.",
+        "readOnly": "لم تتم إضافة أي سوق بعد."
       }
     },
     "bulk": {
@@ -17731,27 +17745,20 @@
       "tag": {
         "pending": "بانتظار المراجعة"
       },
-      "menu": {
-        "label": "المزيد لـ {name}",
-        "install": "تثبيت",
-        "uninstall": "إلغاء التثبيت",
-        "share": "مشاركة",
-        "installPlugin": "تثبيت الإضافة",
-        "uninstallPlugin": "إلغاء تثبيت الإضافة"
-      },
       "empty": {
         "title": "لا توجد مهارات بعد",
         "description": "أنشئ مهارة أو ارفعها لتعليم المساعد مهمة."
       },
       "noMatches": {
         "title": "لا توجد مهارات مطابقة",
-        "description": "جرّب بحثًا أو عامل تصفية آخر.",
+        "description": "جرّب بحثًا آخر.",
         "clear": "مسح البحث"
       },
       "adminSettings": "إدارة المهارات لمؤسستك",
       "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
       "search": "البحث في المهارات",
-      "partlySupported": "مدعوم جزئيًا"
+      "partlySupported": "مدعوم جزئيًا",
+      "partlySupportedTooltip": "غير مستخدم في Onyx: {parts}. مهاراتها تعمل."
     },
     "integrations": {
       "title": "عمليات التكامل",
@@ -17768,16 +17775,13 @@
         "clear": "مسح البحث"
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
-      "showAll": "عرض الكل ({count})",
-      "showLess": "عرض أقل",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
         "graphql": "GraphQL"
       },
       "description": "اتصالات بخوادم MCP وواجهات API تتيح للمساعد استخدام أدواتك الأخرى.",
-      "search": "البحث في التكاملات",
-      "kindAt": "{kind} · {host}"
+      "search": "البحث في التكاملات"
     },
     "plugins": {
       "loadFailed": "تعذر تحميل الإضافات.",
@@ -17794,8 +17798,14 @@
       },
       "integrations": "{available} من {needed} من التكاملات متاحة",
       "manageMarketplaces": "إدارة الأسواق",
+      "viewMarketplaces": "عرض الأسواق",
+      "contents": {
+        "skills": "{count, plural, zero {# مهارة} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
+        "integrations": "{count, plural, zero {# تكامل} one {تكامل واحد} two {تكاملان} few {# تكاملات} many {# تكاملًا} other {# تكامل}}",
+        "hooks": "{count, plural, zero {# خطاف} one {خطاف واحد} two {خطافان} few {# خطافات} many {# خطافًا} other {# خطاف}}"
+      },
       "adminSettings": "إدارة المكونات الإضافية لمؤسستك",
-      "description": "حزم من المهارات والتكاملات تُثبَّت معًا.",
+      "description": "حزم من المهارات والتكاملات تُضاف معًا.",
       "search": "البحث في الإضافات"
     },
     "detail": {
@@ -17810,7 +17820,9 @@
       "header": {
         "edit": "تعديل {kind, select, skill {المهارة} integration {التكامل} automation {الأتمتة} other {العنصر}}",
         "delete": "حذف {kind, select, skill {المهارة} plugin {الإضافة} integration {التكامل} marketplace {السوق} automation {الأتمتة} other {العنصر}}",
-        "manageInAdmin": "الإدارة في لوحة المسؤول"
+        "manageInAdmin": "الإدارة في لوحة المسؤول",
+        "tryInChat": "جرّبه في المحادثة",
+        "moreActions": "إجراءات أخرى"
       },
       "status": {
         "invalid": "به أخطاء",
@@ -17857,6 +17869,7 @@
         "reloadFailed": "تعذّر تحميل أحدث إصدار. تم الاحتفاظ بتغييراتك. جرّب إعادة التحميل مرة أخرى.",
         "versionPicker": "الإصدار",
         "currentVersion": "v{number} · الحالي",
+        "yoursVersion": "v{number} · نسختك",
         "download": "تنزيل ZIP",
         "olderVersion": "عرض الإصدار {number}",
         "backToCurrent": "العودة إلى الإصدار الحالي",
@@ -17877,51 +17890,73 @@
         "configuration": "الإعداد"
       },
       "configurationLoadFailed": "تعذّر تحميل الإعداد.",
-      "lockedNote": "{reason, select, permission {لا يمكنك إضافة عمليات تكامل الآن، لذا يمكن للمسؤول فقط تغيير عملية التكامل هذه.} manager {عملية التكامل هذه متاحة لمستخدمين آخرين. غيّرها في لوحة الإدارة.} other {شارك مسؤول عملية التكامل هذه، لذا يمكن للمسؤول فقط تغييرها.}}"
+      "lockedNote": "{reason, select, permission {لا يمكنك إضافة عمليات تكامل الآن، لذا يمكن للمسؤول فقط تغيير عملية التكامل هذه.} other {شارك مسؤول عملية التكامل هذه، لذا يمكن للمسؤول فقط تغييرها.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "المهارات · {count}",
         "integrations": "التكاملات · {count}",
         "hooks": "الخطافات · {count}"
-      }
+      },
+      "enablePlugin": "تفعيل الإضافة",
+      "disablePlugin": "تعطيل الإضافة"
     },
     "search": "بحث",
-    "installed": {
-      "title": "المثبتة",
-      "search": "البحث في المثبّت",
-      "skillCount": "{count, plural, zero {لا مهارات} one {مهارة واحدة} two {مهارتان} few {# مهارات} many {# مهارة} other {# مهارة}}",
-      "connectedTitle": "متصلة",
-      "connectedSearch": "البحث في المتصلة"
-    },
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (شخصي)} other {{name}}}",
-      "sections": {
-        "mine": "أنشأتها أنت",
-        "organization": "من مؤسستك",
-        "plugins": "من إضافاتك",
-        "builtin": "من Onyx"
-      },
-      "filters": {
-        "discover": "استكشف",
-        "mine": "أنشأتها أنت"
-      },
-      "showAll": "عرض الكل ({count})",
-      "showLess": "عرض أقل",
       "viewPlugins": "عرض الإضافات",
       "pluginMatches": "{count, plural, zero {لا توجد إضافات بها} one {إضافة واحدة بها} two {إضافتان بهما} few {# إضافات بها} many {# إضافة بها} other {# إضافة بها}} مهارات مطابقة.",
-      "mineEmpty": "لم تنشئ أي {tab, select, skills {مهارات} plugins {إضافات} other {تكاملات}} بعد.",
       "state": {
-        "installLabel": "تثبيت {name}",
         "required": "مطلوب",
-        "menuLabel": "المزيد لـ {name}",
-        "tryInChat": "جرّبه في المحادثة",
-        "uninstall": "إلغاء التثبيت",
+        "menuLabel": "مزيد من الإجراءات لـ {name}",
         "alwaysOn": "مفعّل دائمًا"
       },
-      "discoverEmpty": "لا يوجد شيء من مؤسستك بعد.",
-      "marketplaceFrom": "سوق · {repository}",
-      "marketplaceHint": "سوق"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} other {إضافاتك}}",
+          "organization": "من مؤسستك",
+          "marketplaces": "من متاجرك",
+          "onyx": "من Onyx"
+        },
+        "active": "نشطة",
+        "notActive": "غير نشطة",
+        "showAll": "عرض الكل",
+        "sectionEmpty": "لا يوجد شيء هنا بعد.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "من إنشائك",
+          "organization": "من مؤسستك",
+          "marketplace": "من {name}",
+          "sharedBy": "شاركها {name}",
+          "onyx": "من Onyx"
+        },
+        "notes": {
+          "off": "متوقفة",
+          "shared": "مشتركة",
+          "waitingForReview": "بانتظار المراجعة",
+          "signInExpired": "انتهت صلاحية تسجيل الدخول",
+          "notSignedIn": "لم يتم تسجيل الدخول",
+          "adminMustFinishSetup": "يجب أن يُكمل المسؤول الإعداد",
+          "needs": "{count, plural, =1 {تحتاج إلى {name}} other {تحتاج إلى # تكاملات}}",
+          "personal": "شخصي"
+        },
+        "actions": {
+          "enableName": "تفعيل {name}",
+          "enable": "تفعيل",
+          "connect": "ربط {name}",
+          "reconnect": "إعادة الربط",
+          "finishSetup": "إكمال الإعداد",
+          "share": "مشاركة",
+          "disable": "تعطيل",
+          "delete": "حذف"
+        },
+        "links": {
+          "manageMarketplace": "إدارة المتجر",
+          "viewMarketplace": "عرض المتجر",
+          "managePlugin": "إدارة الإضافة",
+          "viewPlugin": "عرض الإضافة"
+        },
+        "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} other {تشترط مؤسستك هذا التكامل.}}"
+      }
     },
     "adminSource": {
       "all": "كل الأسواق",
