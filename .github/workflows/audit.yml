@@ -23,10 +23,13 @@ on:
       - ".github/scripts/*browser*"
       - ".github/scripts/*playwright*"
       - ".github/scripts/base-image-ref.sh"
+      - ".github/scripts/*runtime-tags.sh"
+      - ".github/scripts/promote-release.sh"
       - ".github/scripts/chrome-stable-version.sh"
       - ".github/scripts/test_base_image_ref.py"
       - ".github/scripts/*supported*release*"
       - "deployment/craft-runtime/Dockerfile"
+      - "deployment/craft-runtime/Dockerfile.dockerignore"
       - "deployment/craft-runtime/docker-bake.hcl"
       - "deployment/craft-runtime/install-*.sh"
   schedule:
@@ -160,6 +163,7 @@ jobs:
 
       - name: Test image resolver and gate failures
         run: |
+          bash .github/scripts/test-runtime-tags.sh
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
           python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v

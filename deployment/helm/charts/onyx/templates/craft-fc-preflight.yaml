@@ -29,7 +29,8 @@ backend/tests/external_dependency_unit/craft_helm/test_craft_fc_preflight.py.
 {{- if and (ne (toString $preflight.enabled) "false") (has (include "onyx.craftSandboxRuntime" .) (list "auto" "firecracker")) }}
 {{- $sandboxPod := .Values.sandboxPod | default dict }}
 {{- $name := include "onyx.resourceName" (list . "craft-fc-preflight") }}
-{{- $image := $preflight.image | default (include "onyx.harnessSandboxImage" .) }}
+{{/* Preflight can run privileged. Never inherit a user workload's image. */}}
+{{- $image := $preflight.image | default (printf "onyxdotapp/craft-runtime:%s" (include "onyx.sandboxContainerTag" .)) }}
 {{- $scratchHostPath := $preflight.scratchHostPath | default (dig "hostAgent" "dataDir" "" (.Values.craft | default dict)) | default "/var/lib/craft-fc" }}
 {{- $kvmResource := $preflight.kvmDeviceResource }}
 {{- $nodeSelector := deepCopy (index $sandboxPod "nodeSelector" | default (dict "onyx.app/workload" "sandbox")) }}
@@ -79,7 +80,7 @@ spec:
       containers:
         - name: preflight
           image: {{ $image }}
-          imagePullPolicy: {{ include "onyx.harnessSandboxImagePullPolicy" . }}
+          imagePullPolicy: {{ $preflight.pullPolicy | default .Values.global.pullPolicy }}
           command:
             - sh
             - -c

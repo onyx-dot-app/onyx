@@ -1973,24 +1973,7 @@ jobs:
             return 1
           }
 
-          # The digest of an image, or nothing when the tag does not exist. A
-          # registry error fails, so a lost read never looks like a missing
-          # image.
-          current_digest() {
-            local attempt out
-            for attempt in 1 2 3; do
-              if out="$(docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>&1)"; then
-                echo "${out}"
-                return 0
-              fi
-              if grep -qi 'not found' <<< "${out}"; then
-                return 0
-              fi
-              sleep $((attempt * 10))
-            done
-            echo "${out}" >&2
-            return 1
-          }
+          source .github/scripts/runtime-tags.sh
 
           # Find the newest build. Writes edge-sources.txt: "<repo> <edge tag>
           # <digest>" for each image, so the writes use digests that cannot
@@ -2020,11 +2003,12 @@ jobs:
             # Only a tag that builds the standalone web image can be edge.
             routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
             grep -qx 'build-web=true' <<< "${routing}" || continue
+            declare -A runtime=()
             : > edge-sources.txt
             complete=true
             for repo in ${EDGE_REPOS}; do
               suffixes=("" "-dev")
-              if [ "${repo}" = onyxdotapp/craft-runtime ]; then
+              if [ "${repo}" = "$runtime_repo" ]; then
                 suffixes+=("-container" "-dev-container")
               fi
               for suffix in "${suffixes[@]}"; do
@@ -2036,10 +2020,17 @@ jobs:
                   complete=false
                   break 2
                 fi
+                if [ "${repo}" = "$runtime_repo" ]; then runtime[edge${suffix}]="$digest"; fi
                 echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
               done
             done
             if [ "${complete}" = true ]; then
+              # The dev aliases come from the same two runtime images.
+              if [[ "${runtime[edge]}" != "${runtime[edge-dev]}" || "${runtime[edge-container]}" != "${runtime[edge-dev-container]}" ]] ||
+                ! checked_pair "${runtime[edge]}" "${runtime[edge-container]}"; then
+                echo "Skipping ${tag} without a matching audited runtime pair."
+                continue
+              fi
               COMMIT="${commit}"
               TAG="${tag}"
               break
@@ -2055,7 +2046,7 @@ jobs:
           # Stop before the first write when one of them cannot be read.
           : > edge-previous.txt
           while read -r -u 3 repo edge_tag _; do
-            if ! previous="$(current_digest "${repo}:${edge_tag}")"; then
+            if ! previous="$(current_digest "${repo}:${edge_tag}")" || [ -z "${previous}" ]; then
               echo "::error::Could not read ${repo}:${edge_tag}. Not promoting."
               exit 1
             fi
@@ -2065,15 +2056,14 @@ jobs:
           restore() {
             echo "::error::Promoting ${TAG} failed. Putting the edge images back."
             while read -r -u 4 repo edge_tag previous; do
-              [ -n "${previous}" ] || continue
-              retry docker buildx imagetools create -t "${repo}:${edge_tag}" "${repo}@${previous}" ||
+              retry docker buildx imagetools create --prefer-index=false -t "${repo}:${edge_tag}" "${repo}@${previous}" ||
                 echo "::error::Could not put back ${repo}:${edge_tag} (was ${previous})."
             done 4< edge-previous.txt
             exit 1
           }
 
           while read -r -u 3 repo edge_tag digest; do
-            retry docker buildx imagetools create -t "${repo}:${edge_tag}" "${repo}@${digest}" || restore
+            retry docker buildx imagetools create --prefer-index=false -t "${repo}:${edge_tag}" "${repo}@${digest}" || restore
           done 3< edge-sources.txt
 
           key="$(mktemp)"
@@ -2154,6 +2144,7 @@ jobs:
           load: true
           no-cache: ${{ vars.DOCKER_NO_CACHE == 'true' }}
           set: |
+            *.labels.app.onyx.sandbox-build=${{ github.run_id }}-${{ github.run_attempt }}
             runtime.platform=linux/amd64
             runtime.cache-from=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:edge
             runtime.cache-from+=type=registry,ref=${{ env.BASE_IMAGE_REGISTRY }}/onyxdotapp/craft-runtime:latest
@@ -2254,11 +2245,9 @@ jobs:
             echo "::error::No Craft runtime tags were generated"
             exit 1
           fi
+          source .github/scripts/runtime-tags.sh
           for tag in "${tags[@]}"; do
-            docker tag onyxdotapp/craft-runtime:release-check "$tag"
-            docker push "$tag"
-            docker tag onyxdotapp/craft-runtime:release-check-container "${tag}-container"
-            docker push "${tag}-container"
+            publish_pair "$tag"
           done
 
   publish-sandbox-host-agent:

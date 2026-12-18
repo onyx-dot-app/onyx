@@ -424,14 +424,13 @@ otherwise.
 {{- if include "onyx.harnessSandboxEnabled" . -}}true{{- end -}}
 {{- end }}
 
-{{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
-{{- define "onyx.harnessSandboxImage" -}}
-{{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
-{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
+{{- define "onyx.sandboxContainerTag" -}}
+{{- printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)) -}}
 {{- end }}
 
-{{- define "onyx.harnessSandboxImagePullPolicy" -}}
-{{- ((.Values.harnessSandbox | default dict).image | default dict).pullPolicy | default .Values.global.pullPolicy -}}
+{{- define "onyx.harnessSandboxImage" -}}
+{{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
+{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (include "onyx.sandboxContainerTag" .)) -}}
 {{- end }}
 
 {{- define "onyx.harnessSandboxDaemonPort" -}}

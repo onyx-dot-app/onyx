@@ -4,7 +4,7 @@ Firecracker uses `onyxdotapp/craft-runtime:<tag>` as the source for its root dri
 Kubernetes pods and Docker use `onyxdotapp/craft-runtime:<tag>-container`.
 Both targets share tools, browser installation and presentation templates.
 The container target adds the Go guest daemon and the firewall bootstrap.
-The Helm preflight DaemonSet uses the same container image and runs its own shell script.
+The Helm preflight DaemonSet defaults to the published container image. It ignores sandbox pod image overrides because it can run privileged.
 
 ## Build and check the userspace image
 
@@ -264,8 +264,16 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 ## Release versioning
 
 The runtime uses the Onyx application release tag.
-A separate tag-triggered workflow calls the same `ods release classify` command as the application pipeline.
-Stable semver aliases, beta, edge, latest, and their `-dev` aliases follow those classification results.
-A runtime release failure does not block the existing pod/Docker deployment workflow.
-It has no independent release version. The host-agent image keeps its existing separate versioning.
-Release checks and audits run before publication. Existing pod/Docker deployment settings stay unchanged.
+The application release workflow builds the base image and its `-container` variant after the sandbox audit passes.
+It runs the runtime checks and both image audits before it pushes either image.
+A failure blocks the root drive build, edge promotion and Cloud dispatch.
+Other application images can still publish.
+
+Both variants carry the same `app.onyx.sandbox-build` label with the workflow run ID and attempt.
+Edge, beta and latest promotions check the pair by digest.
+For releases that predate this label, use the workflow from the matching release branch.
+
+Docker Hub updates one tag at a time. The publisher writes the container first and restores existing tags on failure.
+After an interrupted first publication, rerun the publisher for that version to complete the pair.
+For Firecracker recovery, select a previously published root drive or rebuild from a pinned runtime tag.
+The retired OpenCode image lacks the runtime checks that the VM build requires.

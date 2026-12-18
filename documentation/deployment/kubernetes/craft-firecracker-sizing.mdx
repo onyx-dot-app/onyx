@@ -90,6 +90,8 @@ harnessSandbox:
   image:
     repository: registry.example.com/onyxdotapp/craft-runtime
 craft:
+  firecrackerPreflight:
+    image: registry.example.com/onyxdotapp/craft-runtime:v6.0.0-container
   hostAgent:
     image:
       repository: registry.example.com/onyxdotapp/craft-fc-host-agent
@@ -100,6 +102,6 @@ craft:
       - name: regcred
 ```
 
-Create the pull Secret in the release namespace for preflight and in the host agent namespace for the agent and root drive.
+Use the preflight tag for your Onyx version. Update the tag on each upgrade. Create the pull Secret in the release namespace for preflight and in the host agent namespace for the agent and root drive.
 
 The init container copies the root drive to each node once for each version. Plan for about 4 GiB of registry traffic for each KVM node on each upgrade.
