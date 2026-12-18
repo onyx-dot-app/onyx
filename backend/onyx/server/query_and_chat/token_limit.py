@@ -251,7 +251,10 @@ def resolve_member_allowance(
     ]
     percent_ids = {
         limit.id
-        for limit in [*default_limits, *chain.from_iterable(member_limits_by_group.values())]
+        for limit in [
+            *default_limits,
+            *chain.from_iterable(member_limits_by_group.values()),
+        ]
         if limit.threshold_percent is not None
     }
 
@@ -272,7 +275,11 @@ def resolve_member_allowance(
         return block is not None and block.user_group_id == window.user_group_id
 
     alerts = _most_specific(
-        [w for w in _of(defaults, TokenRateLimitAction.ALERT_ONLY) if _alert_applies(w)],
+        [
+            w
+            for w in _of(defaults, TokenRateLimitAction.ALERT_ONLY)
+            if _alert_applies(w)
+        ],
         [w for w in _of(members, TokenRateLimitAction.ALERT_ONLY) if _alert_applies(w)],
     )
     return [*blocks.values(), *alerts.values()]

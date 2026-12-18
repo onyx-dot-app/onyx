@@ -83,9 +83,11 @@ To get a notification instead of a block, set **When Reached** to **Notify Only*
 
 When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. Onyx sends one notification for each alert limit in each reset period. The notification shows on the next request after usage reaches the limit.
 
+A group's per-member alert replaces the workspace per-user alert for the same models, reset period and unit, as a per-member limit replaces a per-user limit. An alert never replaces a limit that blocks.
+
 On the card, an alert limit shows an **Alert** badge. Alert limits do not count toward the budget on a user's **Usage** page.
 
-Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100. The alert uses the budgets of the limit on the same card with the same models and reset period. Change these alerts through the API.
+Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100. The alert uses the budgets of the limit on the same card with the same models and reset period. When a group's per-member limit replaces that limit for a user, the alert stops for that user too. Change these alerts through the API.
 
 ## Turn Off a Card
 

@@ -133,7 +133,10 @@ group limit's managers, once per limit and period
 The notification's unique `(user, type, additional_data)` index dedupes across
 processes; a process-local set skips the repeat write. A percentage alert
 (`threshold_percent`) takes its budgets from the card's `BLOCK` row for the
-same models and period, and has none without one. Alerts fire from the
+same models and period, and has none without one. In the per-user allowance
+(`resolve_member_allowance`), blocks and alerts each take the most specific
+row per slot, so an alert never replaces a block, and a percentage alert
+applies only while its `BLOCK` row is the one in effect. Alerts fire from the
 request-path check, so a reached alert notifies on the next request. The
 Usage tab budget counts only `BLOCK` rows. The four scopes
 combine like this

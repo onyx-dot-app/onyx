@@ -9,7 +9,11 @@ from datetime import datetime, timedelta, timezone, tzinfo
 import pytest
 
 import onyx.server.query_and_chat.token_limit as token_limit
-from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.configs.constants import (
+    TokenRateLimitAction,
+    TokenRateLimitPeriod,
+    TokenRateLimitScope,
+)
 from onyx.db.models import TokenRateLimit
 from onyx.db.token_limit import UsageBaseline
 from onyx.db.user_usage import (
@@ -64,6 +68,8 @@ def _limit(
     usage_reset_at: datetime | None = None,
     scope: TokenRateLimitScope = TokenRateLimitScope.GLOBAL,
     limit_id: int | None = None,
+    action: TokenRateLimitAction = TokenRateLimitAction.BLOCK,
+    threshold_percent: int | None = None,
 ) -> TokenRateLimit:
     return TokenRateLimit(
         id=limit_id,
@@ -72,6 +78,8 @@ def _limit(
         period=period,
         scope=scope,
         usage_reset_at=usage_reset_at,
+        action=action,
+        threshold_percent=threshold_percent,
     )
 
 
@@ -160,3 +168,42 @@ def test_member_allowance_keeps_chosen_row_reset() -> None:
     assert by_period[MONTHLY].user_group_id is None
     assert by_period[MONTHLY].usage_reset_at == default_reset
     assert by_period[MONTHLY].usage_baseline == 60
+
+
+_MEMBER = TokenRateLimitScope.USER_GROUP_MEMBER
+_ALERT = TokenRateLimitAction.ALERT_ONLY
+
+
+def test_a_group_alert_does_not_replace_the_default_block() -> None:
+    allowance = resolve_member_allowance(
+        [_limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1)],
+        {_GROUP_ID: [_limit(DAILY, 50, scope=_MEMBER, limit_id=2, action=_ALERT)]},
+    )
+    assert sorted(window.limit_id or 0 for window in allowance) == [1, 2]
+
+
+def test_a_percent_alert_goes_with_the_block_it_is_a_share_of() -> None:
+    default_alert = _limit(
+        DAILY, 0, scope=TokenRateLimitScope.USER, limit_id=2, action=_ALERT
+    )
+    default_alert.threshold_percent = 50
+    default_alert.cost_budget_cents = None
+    defaults = [
+        _limit(DAILY, 100, scope=TokenRateLimitScope.USER, limit_id=1),
+        default_alert,
+    ]
+    group_block = _limit(DAILY, 200, scope=_MEMBER, limit_id=3)
+
+    # The group's block replaces the default's, so the default's 50% alert
+    # (of a budget the user no longer has) goes too.
+    allowance = resolve_member_allowance(defaults, {_GROUP_ID: [group_block]})
+    assert [window.limit_id for window in allowance] == [3]
+
+    group_alert = _limit(DAILY, 0, scope=_MEMBER, limit_id=4, action=_ALERT)
+    group_alert.threshold_percent = 50
+    group_alert.cost_budget_cents = None
+    allowance = resolve_member_allowance(
+        defaults, {_GROUP_ID: [group_block, group_alert]}
+    )
+    alert = next(window for window in allowance if window.limit_id == 4)
+    assert alert.budget == 100
