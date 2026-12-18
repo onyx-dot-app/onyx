@@ -122,11 +122,14 @@ renewal therefore lands with no admin action. `get_license_status` derives the
 status from `expires_at` and the grace end. `build_license_metadata` gives the
 cache entry a TTL that ends at the next status boundary.
 
-**Tier resolution.** `backend/ee/onyx/utils/tier.py:get_tier` returns:
-- self-hosted: the license `customer_tier`. No license, or `GATED_ACCESS`, is
+**Tier resolution.** `backend/ee/onyx/utils/tier.py:get_tier` returns
+`ENTERPRISE` for every paid deployment. The control plane and old licenses
+still send the `customer_tier` value `BUSINESS`, and it maps to `ENTERPRISE`.
+- self-hosted: `ENTERPRISE` with a license. No license, or `GATED_ACCESS`, is
   `COMMUNITY`.
-- cloud: the tier cached in Redis, or a lazy fetch from the control plane. The
-  public schema is `BUSINESS`.
+- cloud: `ENTERPRISE`, with no lookup. The control plane's tier push
+  (`/tenants/tier-update`) still writes the Redis entry for API pods of an
+  older version, and it drops the billing snapshot.
 
 **Seats.** `backend/ee/onyx/db/license.py:get_used_seats` counts live.
 Self-hosted counts active users except external-permission users, service
@@ -190,16 +193,14 @@ deletes the custom analytics script and both logo files.
    `backend/ee/onyx/server/settings/api.py:apply_license_status_to_settings`
    fails closed, so the UI hides paid features.
    `backend/ee/onyx/utils/tier.py:get_tier` returns `COMMUNITY` on a self-hosted
-   DB error and `BUSINESS`, the cloud floor, on a cloud Redis or control-plane
-   error. Cloud gating
+   DB error. Cloud gating
    (`backend/ee/onyx/server/tenants/product_gating.py:is_tenant_gated`) also
    fails open. Do not
    make a request blocker fail closed on a transient error.
 2. `no-tier-license-is-enterprise` **A license with no `customer_tier` resolves to
    `ENTERPRISE`.** `backend/ee/onyx/utils/tier.py:tier_from_license_metadata`
    does this for licenses issued
-   before the field existed. An unknown cloud tier resolves to `BUSINESS`
-   (`_cloud_tier`). The two defaults differ on purpose.
+   before the field existed.
 3. `recovery-paths-reachable` **Keep every recovery path reachable while
    gated.** The self-hosted
    `backend/ee/onyx/configs/license_enforcement_config.py:LICENSE_ENFORCEMENT_ALLOWED_PREFIXES`
