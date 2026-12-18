@@ -1938,7 +1938,7 @@ describe("`/` skill mentions", () => {
     expect(skillTiles()).toHaveLength(1);
     await user.type(screen.getByRole("textbox"), "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use /code-review ",
+      message: "use /code-review",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -2032,7 +2032,7 @@ describe("`/` skill mentions", () => {
         await pickCodeReview(user);
       },
       {
-        message: "/code-review vs use /code-review ",
+        message: "/code-review vs use /code-review",
         mentions: [{ type: "skill", name: "code-review", index: 20 }],
       },
     ],
