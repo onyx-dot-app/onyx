@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from onyx.chat.mention_models import RecordedMention
 from onyx.configs.constants import MessageType, QAFeedbackType
 from onyx.context.search.models import SavedSearchDoc, SearchDoc
-from onyx.db.enums import AccessType
+from onyx.db.enums import AccessType, PluginInstallationPolicy
 from onyx.server.documents.models import (
     DocumentSource,
     IndexAttemptSnapshot,
@@ -170,7 +170,7 @@ class DATestPersona(BaseModel):
     users: list[str]
     groups: list[int]
     label_ids: list[int]
-    is_featured: bool = False
+    installation_policy: PluginInstallationPolicy = PluginInstallationPolicy.AVAILABLE
 
     system_prompt: str | None = None
     task_prompt: str | None = None

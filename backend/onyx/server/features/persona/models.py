@@ -9,6 +9,7 @@ from onyx.db.enums import (
     PersonaAccessLevel,
     PersonaSharePermission,
     PersonaSharingStatus,
+    PluginInstallationPolicy,
 )
 from onyx.db.models import (
     Document,
@@ -40,6 +41,8 @@ class PersonaGroupShare(BaseModel):
     group_id: int
     group_name: str
     permission: PersonaSharePermission
+    # Null: the group gets the agent's organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
 
 
 class PersonaOwnerGroupSnapshot(BaseModel):
@@ -64,6 +67,7 @@ def _group_shares_from_model(persona: Persona) -> list[PersonaGroupShare]:
             group_id=share.user_group_id,
             group_name=share.user_group.name,
             permission=share.permission,
+            installation_policy=share.installation_policy,
         )
         for share in persona.group_shares
         if share.user_group is not None
@@ -172,8 +176,9 @@ class PersonaUpsertRequest(BaseModel):
     icon_name: str | None = None
     search_start_date: datetime | None = None
     label_ids: list[int] | None = None
-    # None preserves the stored value; non-admins can never change it
-    is_featured: bool | None = None
+    # The organization setting of a public agent. None preserves the stored
+    # value; only an agent manager can set it.
+    installation_policy: PluginInstallationPolicy | None = None
     display_priority: int | None = None
     user_file_ids: list[str] | None = None
     # Hierarchy nodes (folders, spaces, channels) attached for scoped search.
@@ -223,7 +228,7 @@ class MinimalPersonaSnapshot(BaseModel):
     is_public: bool
     is_listed: bool
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
 
     labels: list["PersonaLabelSnapshot"]
@@ -288,7 +293,7 @@ class MinimalPersonaSnapshot(BaseModel):
             is_public=persona.is_public,
             is_listed=persona.is_listed,
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             labels=[PersonaLabelSnapshot.from_model(label) for label in persona.labels],
             owner=(
@@ -316,7 +321,7 @@ class PersonaSnapshot(BaseModel):
     icon_name: str | None
     user_file_ids: list[str]
     display_priority: int | None
-    is_featured: bool
+    installation_policy: PluginInstallationPolicy
     builtin_persona: bool
     starter_messages: list[StarterMessage] | None
     tools: list[ToolSnapshot]
@@ -354,7 +359,7 @@ class PersonaSnapshot(BaseModel):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
             tools=[
@@ -428,7 +433,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
             icon_name=persona.icon_name,
             user_file_ids=[str(file.id) for file in persona.user_files],
             display_priority=persona.display_priority,
-            is_featured=persona.is_featured,
+            installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
             users=[

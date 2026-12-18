@@ -599,11 +599,6 @@ op.alter_column('oauth_account', 'refresh_token',
            existing_type=sa.TEXT(),
            nullable=False)
 
-op.alter_column('persona', 'is_featured',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
 op.alter_column('persona', 'replace_base_system_prompt',
            existing_type=sa.BOOLEAN(),
            server_default=None,

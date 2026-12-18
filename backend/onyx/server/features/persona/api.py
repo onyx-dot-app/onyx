@@ -28,7 +28,12 @@ from onyx.auth.users import (
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
-from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
+from onyx.db.enums import (
+    Permission,
+    PermissionAuthority,
+    PersonaSharePermission,
+    PluginInstallationPolicy,
+)
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
@@ -44,6 +49,7 @@ from onyx.db.persona import (
     create_assistant_label,
     create_update_persona,
     delete_persona_label,
+    fetch_persona_by_id_for_user,
     get_assistant_labels,
     get_minimal_persona_snapshots_for_user,
     get_minimal_persona_snapshots_paginated,
@@ -57,12 +63,17 @@ from onyx.db.persona import (
     mark_persona_as_not_deleted,
     remove_user_from_persona_shares,
     update_persona_avatar,
-    update_persona_featured,
     update_persona_label,
     update_persona_public_status,
     update_persona_shared,
     update_persona_visibility,
     update_personas_display_priority,
+)
+from onyx.db.persona_access import (
+    check_agent_installation_policy,
+    load_user_persona_states,
+    set_persona_group_settings__no_commit,
+    set_persona_preference__no_commit,
 )
 from onyx.db.persona_sharing import (
     get_persona_access_level,
@@ -219,8 +230,27 @@ class IsPublicRequest(BaseModel):
     is_public: bool
 
 
-class IsFeaturedRequest(BaseModel):
-    is_featured: bool
+class AgentGroupSetting(BaseModel):
+    group_id: int
+    # Null removes the group's setting; the group keeps its share.
+    installation_policy: PluginInstallationPolicy | None
+
+
+class AgentInstallationPolicyRequest(BaseModel):
+    # Null keeps the organization setting.
+    installation_policy: PluginInstallationPolicy | None = None
+    group_settings: list[AgentGroupSetting] = []
+
+
+class AgentPreferenceRequest(BaseModel):
+    enabled: bool
+
+
+class AgentUserState(BaseModel):
+    persona_id: int
+    installation_policy: PluginInstallationPolicy
+    active: bool
+    can_toggle: bool
 
 
 @admin_router.patch("/{persona_id}/listed")
@@ -293,23 +323,56 @@ def patch_user_persona_public_status(
     )
 
 
-@admin_router.patch("/{persona_id}/featured")
-def patch_persona_featured_status(
+@admin_router.patch("/{persona_id}/installation-policy")
+def patch_agent_installation_policy(
     persona_id: int,
-    is_featured_request: IsFeaturedRequest,
+    request: AgentInstallationPolicyRequest,
     user: User = Depends(require_permission(Permission.MANAGE_AGENTS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    try:
-        update_persona_featured(
-            persona_id=persona_id,
-            is_featured=is_featured_request.is_featured,
-            db_session=db_session,
-            user=user,
+    """Set the organization setting of an agent and the settings of groups."""
+    if not has_global_permission(user, Permission.MANAGE_AGENTS):
+        raise OnyxError(
+            OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
+            "Only an organization-wide agent manager can set the access policy.",
         )
-    except ValueError as e:
-        logger.exception("Failed to update persona featured status")
-        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, str(e))
+    persona = fetch_persona_by_id_for_user(
+        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
+    )
+    group_ids = [setting.group_id for setting in request.group_settings]
+    if len(group_ids) != len(set(group_ids)):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Each group can appear only one time."
+        )
+    if request.installation_policy is not None:
+        check_agent_installation_policy(request.installation_policy)
+        persona.installation_policy = request.installation_policy
+    set_persona_group_settings__no_commit(
+        persona_id,
+        {
+            setting.group_id: setting.installation_policy
+            for setting in request.group_settings
+        },
+        db_session,
+    )
+    db_session.commit()
+    _emit_persona_event(
+        AuditAction.PERSONA_UPDATE,
+        user,
+        persona_id,
+        {
+            "change": "installation_policy",
+            "installation_policy": persona.installation_policy.value,
+            "group_settings": {
+                str(setting.group_id): (
+                    setting.installation_policy.value
+                    if setting.installation_policy
+                    else None
+                )
+                for setting in request.group_settings
+            },
+        },
+    )
 
 
 @admin_agents_router.patch("/display-priorities")
@@ -799,6 +862,36 @@ def list_personas(
         personas = [p for p in personas if p.id in persona_ids]
 
     return personas
+
+
+@basic_router.get("/states")
+def list_agent_states(
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> list[AgentUserState]:
+    """The agents the user can add, each with whether it is on for the
+    user."""
+    return [
+        AgentUserState(
+            persona_id=state.persona_id,
+            installation_policy=state.installation_policy,
+            active=state.active,
+            can_toggle=state.can_toggle,
+        )
+        for state in load_user_persona_states([user.id], db_session)
+    ]
+
+
+@basic_router.put("/{persona_id}/preference")
+def set_agent_preference(
+    persona_id: int,
+    request: AgentPreferenceRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Add or disable an agent for the user. Disable also unpins it."""
+    set_persona_preference__no_commit(user.id, persona_id, request.enabled, db_session)
+    db_session.commit()
 
 
 @agents_router.get("", tags=PUBLIC_API_TAGS)
