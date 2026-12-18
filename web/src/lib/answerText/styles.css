@@ -210,6 +210,11 @@
   color: var(--text-04);
 }
 
+/* A copy button over the code: the first line ends before it. */
+.answer-code-source[data-copy] {
+  padding-inline-end: 2rem;
+}
+
 /* The code takes the panel's code font, not the browser's. */
 .answer-code-source code {
   font: inherit;

@@ -135,6 +135,7 @@ export function CodeBlockBody({
               inRunStep ? "font-secondary-mono" : "font-main-ui-mono"
             )}
             data-nowrap={!wrap || undefined}
+            data-copy={inRunStep || undefined}
           >
             <code>
               {highlighted ?? shownCode}
