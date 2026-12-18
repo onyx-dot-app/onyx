@@ -22,6 +22,7 @@ const IGNORE_SELECTOR = [
   ".katex",
   ".opal-code-panel-header",
   ".opal-code-panel-copy",
+  ".opal-code-panel-fold-label",
   '[role="toolbar"]',
   'a[href^="#user-content-fn-"]',
   "[data-footnotes]",

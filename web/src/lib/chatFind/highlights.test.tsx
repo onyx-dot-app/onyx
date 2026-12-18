@@ -98,3 +98,14 @@ test("find splits plain fenced code at source newlines and joins highlighted tok
   expect(matches("highlight")).toEqual(["highlight"]);
   expect(matches("plain")).toEqual(["plain"]);
 });
+
+test("find skips the fold row of long code", () => {
+  const code = Array.from({ length: 60 }, (_, line) => `line ${line}`).join(
+    "\n"
+  );
+  const root = renderAnswer("```text\n" + code + "\n```");
+  expect(root).toHaveTextContent("Show all");
+  expect(collectChatFindRanges(root, "show all").get("answer:2") ?? []).toEqual(
+    []
+  );
+});
