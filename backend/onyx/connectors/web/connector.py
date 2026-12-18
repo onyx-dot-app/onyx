@@ -56,7 +56,7 @@ from onyx.utils.playwright_fetch import (
     start_playwright,
 )
 from onyx.utils.sitemap import list_pages_for_site
-from onyx.utils.url import ssrf_safe_get
+from onyx.utils.url import HostnameResolutionError, ssrf_safe_get
 from onyx.utils.web_content import extract_pdf_text, is_pdf_resource
 
 logger = setup_logger()
@@ -140,9 +140,32 @@ def _is_download_error(e: Exception) -> bool:
     return isinstance(e, PlaywrightError) and "Download is starting" in str(e)
 
 
+def _is_temporary_status(status: int) -> bool:
+    return status in (408, 429) or status >= 500
+
+
+def _is_temporary_fetch_error(e: Exception) -> bool:
+    """True when the page can still exist, so a crawl must not report it as gone."""
+    if isinstance(e, PlaywrightError):
+        # These fail the same way every time: a download link, a redirect loop,
+        # and a page that the guard blocks (its address or its size).
+        permanent = ("ERR_TOO_MANY_REDIRECTS", "ERR_BLOCKED_BY_CLIENT")
+        return not (_is_download_error(e) or any(code in str(e) for code in permanent))
+    return isinstance(
+        e,
+        (
+            ConnectionError,
+            HostnameResolutionError,
+            requests.ConnectionError,
+            requests.Timeout,
+        ),
+    )
+
+
 class ScrapeResult:
     doc: Document | None = None
     retry: bool = False
+    temporary_failure: bool = False
 
 
 WEB_CONNECTOR_MAX_SCROLL_ATTEMPTS = 20
@@ -510,22 +533,32 @@ class WebConnector(LoadConnector, SlimConnector):
                 return result
 
         page = session_ctx.playwright_context.new_page()
+        unresolved_urls: list[str] = []
         install_ssrf_guard(
             page,
             allow_private_network=not connector_ssrf_enforced(level),
             allow_loopback=level == SSRFProtectionLevel.DISABLED,
             authorization_header=session_ctx.authorization_header,
             authorization_url=self.authorization_url,
+            on_unresolved_host=unresolved_urls.append,
         )
         try:
             # Use "commit" instead of "domcontentloaded" to avoid hanging on bot-detection pages
             # that may never fire domcontentloaded. "commit" waits only for navigation to be
             # committed (response received), then we add a short wait for initial rendering.
-            page_response = page.goto(
-                initial_url,
-                timeout=30000,  # 30 seconds
-                wait_until="commit",  # Wait for navigation to commit
-            )
+            try:
+                page_response = page.goto(
+                    initial_url,
+                    timeout=30000,  # 30 seconds
+                    wait_until="commit",  # Wait for navigation to commit
+                )
+            except PlaywrightError as e:
+                # The guard fails a lookup error as it fails a blocked page.
+                if unresolved_urls:
+                    raise HostnameResolutionError(
+                        f"Could not resolve {unresolved_urls[-1]}"
+                    ) from e
+                raise
 
             # Bot-detection JS challenges (CloudFlare, Imperva, etc.) need a moment
             # to start network activity after commit before networkidle is meaningful.
@@ -544,7 +577,8 @@ class WebConnector(LoadConnector, SlimConnector):
                 pass
 
             final_url = page.url
-            if final_url != initial_url:
+            redirected = final_url != initial_url
+            if redirected:
                 protected_url_check(final_url)
                 initial_url = final_url
                 storage_url = _rewrite_url(initial_url, session_ctx.url_rewrites)
@@ -559,7 +593,6 @@ class WebConnector(LoadConnector, SlimConnector):
                     return result
 
                 logger.info("%s: %s redirected to %s", index, initial_url, final_url)
-                session_ctx.visited_links.add(initial_url)
 
             if not slim and self.scroll_before_scraping:
                 try:
@@ -614,7 +647,13 @@ class WebConnector(LoadConnector, SlimConnector):
                 session_ctx.last_error = f"Skipped indexing {initial_url} due to HTTP {page_response.status} response"
                 logger.info(session_ctx.last_error)
                 result.retry = True
+                result.temporary_failure = _is_temporary_status(page_response.status)
                 return result
+
+            # Only after a good read: a retry that finds its own target here
+            # would take the page as already read.
+            if redirected:
+                session_ctx.visited_links.add(initial_url)
 
             if slim:
                 result.doc = Document(
@@ -681,6 +720,9 @@ class WebConnector(LoadConnector, SlimConnector):
 
         When slim=True, yields SlimDocument objects (URL id only, no content).
         Playwright is used in all modes — slim skips content extraction only.
+
+        A slim crawl raises at the end if a page failed with a temporary error.
+        Pruning deletes every page that the crawl does not list.
         """
 
         if not self.to_visit_list:
@@ -695,6 +737,7 @@ class WebConnector(LoadConnector, SlimConnector):
         session_ctx.initialize()
 
         batch: list[Document | SlimDocument | HierarchyNode] = []
+        unread_urls: list[str] = []
 
         while session_ctx.to_visit:
             initial_url = session_ctx.to_visit.pop()
@@ -707,6 +750,8 @@ class WebConnector(LoadConnector, SlimConnector):
             except Exception as e:
                 session_ctx.last_error = f"Invalid URL {initial_url} due to {e}"
                 logger.warning(session_ctx.last_error)
+                if _is_temporary_fetch_error(e):
+                    unread_urls.append(initial_url)
                 continue
 
             index = len(session_ctx.visited_links)
@@ -716,6 +761,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
             # Add retry mechanism with exponential backoff
             retry_count = 0
+            unread = False
 
             while retry_count < self.MAX_RETRIES:
                 if retry_count > 0:
@@ -732,6 +778,7 @@ class WebConnector(LoadConnector, SlimConnector):
 
                 try:
                     result = self._do_scrape(index, initial_url, session_ctx, slim=slim)
+                    unread = result.temporary_failure
                     if result.retry:
                         continue
 
@@ -751,6 +798,7 @@ class WebConnector(LoadConnector, SlimConnector):
                             SlimDocument(id=result.doc.id) if slim else result.doc
                         )
                 except Exception as e:
+                    unread = _is_temporary_fetch_error(e)
                     if _is_download_error(e):
                         # A download link, not a page: deterministic, so neither
                         # retry nor relaunch the browser (the context is fine)
@@ -768,6 +816,9 @@ class WebConnector(LoadConnector, SlimConnector):
 
                 break  # success / don't retry
 
+            if unread:
+                unread_urls.append(initial_url)
+
             if len(batch) >= self.batch_size:
                 session_ctx.initialize()
                 session_ctx.at_least_one_doc = True
@@ -778,6 +829,13 @@ class WebConnector(LoadConnector, SlimConnector):
             session_ctx.stop()
             session_ctx.at_least_one_doc = True
             yield batch  # ty: ignore[invalid-yield]
+
+        if slim and unread_urls:
+            session_ctx.stop()
+            raise RuntimeError(
+                f"The crawl is incomplete: {len(unread_urls)} page(s) failed with "
+                f"a temporary error, for example {unread_urls[0]}"
+            )
 
         if not session_ctx.at_least_one_doc:
             if session_ctx.last_error:
