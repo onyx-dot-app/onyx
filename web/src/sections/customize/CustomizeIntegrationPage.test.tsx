@@ -1,7 +1,6 @@
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import {
   act,
-  cleanup,
   render,
   screen,
   setupUser,
@@ -337,11 +336,14 @@ test("Connect in the header is primary, after the gear of a manager", async () =
   expect(connect).toHaveAttribute("data-interactive-prominence", "primary");
 });
 
-test("Disconnect of an integration that plugins use asks first, names them, then disconnects", async () => {
+test.each([
+  ["plugins use asks first, names them, then disconnects", ["Review kit"]],
+  ["no plugin uses needs no confirmation", []],
+])("Disconnect of an integration that %s", async (_, usedBy) => {
   const fetchMock = open(
     makeMemberIntegration({
       status: connected,
-      used_by_plugins: ["Review kit"],
+      used_by_plugins: usedBy,
       access: makeAccess({ state: "connected", reason: null }),
     }),
     { "DELETE /api/integrations/1/connection": makeMemberIntegration() }
@@ -350,15 +352,19 @@ test("Disconnect of an integration that plugins use asks first, names them, then
   await u.click(
     await screen.findByRole("button", { name: "Disconnect Linear" })
   );
-  const dialog = within(
-    await screen.findByRole("dialog", { name: "Disconnect Linear?" })
-  );
-  expect(
-    dialog.getByText(
-      "Review kit uses Linear. It may not work as expected until you connect it again."
-    )
-  ).toBeVisible();
-  await u.click(dialog.getByRole("button", { name: "Disconnect" }));
+  if (usedBy.length) {
+    const dialog = within(
+      await screen.findByRole("dialog", { name: "Disconnect Linear?" })
+    );
+    expect(
+      dialog.getByText(
+        "Review kit uses Linear. It may not work as expected until you connect it again."
+      )
+    ).toBeVisible();
+    await u.click(dialog.getByRole("button", { name: "Disconnect" }));
+  } else {
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  }
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -368,29 +374,6 @@ test("Disconnect of an integration that plugins use asks first, names them, then
       )
     ).toBe(true)
   );
-});
-
-test("Disconnect of an integration that no plugin uses needs no confirmation", async () => {
-  const fetchMock = open(
-    makeMemberIntegration({
-      status: connected,
-      access: makeAccess({ state: "connected", reason: null }),
-    }),
-    { "DELETE /api/integrations/1/connection": makeMemberIntegration() }
-  );
-  await user().click(
-    await screen.findByRole("button", { name: "Disconnect Linear" })
-  );
-  await waitFor(() =>
-    expect(
-      fetchMock.mock.calls.some(
-        ([url, init]) =>
-          String(url) === "/api/integrations/1/connection" &&
-          init?.method === "DELETE"
-      )
-    ).toBe(true)
-  );
-  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 
 test("an integration the user cannot see says it is not available, under the list's crumb", async () => {
@@ -930,8 +913,9 @@ test("each action offers Allow, Ask and Blocked", async () => {
   );
 });
 
-test("a manager's integration has the gear to the admin page, then Disconnect", async () => {
+test("a manager's organization integration has the gear to the admin page, then Disconnect, and no More", async () => {
   mockAdminCapabilities = ["manage:actions"];
+  mockGlobalHolder = true;
   open(
     makeMemberIntegration({
       status: connected,
@@ -952,17 +936,20 @@ test("a manager's integration has the gear to the admin page, then Disconnect", 
 });
 
 test.each([
-  ["a member", false],
+  ["a member", false, false, []],
   // The owner changes a private integration here, on the member routes.
-  ["the owner of a private integration", true],
+  ["the owner of a private integration", true, false, []],
+  // Its admin page is read-only, as on its row.
+  ["an admin who does not manage it", false, false, ["manage:actions"]],
 ])(
-  "the page of %s who does not manage the integration has no menu and no admin gear",
-  async (_, privateToYou) => {
+  "the page of %s has no menu and no admin gear",
+  async (_, privateToYou, manages, capabilities) => {
+    mockAdminCapabilities = capabilities;
     open(
       makeMemberIntegration({
         created_by_you: privateToYou,
         private_to_you: privateToYou,
-        access: makeAccess({ can_manage: false }),
+        access: makeAccess({ can_manage: manages }),
       })
     );
     await screen.findAllByText("Linear");
@@ -994,23 +981,6 @@ test("a manager who owns a private integration gets the gear to Configuration an
   ]);
 });
 
-test("the user's own integration that was never signed in offers Finish setup, as its row does", async () => {
-  open(
-    makeMemberIntegration({
-      created_by_you: true,
-      private_to_you: true,
-    })
-  );
-  expect(
-    await screen.findByRole("button", {
-      name: messages.customize.catalog.placement.actions.finishSetup,
-    })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Connect Linear" })
-  ).not.toBeInTheDocument();
-});
-
 test("a manager who owns a private integration gets Move to organization in More, which opens its access in Admin", async () => {
   mockGlobalHolder = true;
   open(
@@ -1034,29 +1004,6 @@ test("a manager who owns a private integration gets Move to organization in More
     expect(window.location.pathname).toBe("/admin/integrations/1")
   );
   expect(window.location.search).toBe("?tab=configuration&section=access");
-});
-
-test("an organization integration has no More, also for its manager", async () => {
-  mockAdminCapabilities = ["manage:actions"];
-  mockGlobalHolder = true;
-  open(
-    makeMemberIntegration({
-      status: connected,
-      access: makeAccess({
-        state: "connected",
-        reason: null,
-        can_manage: true,
-      }),
-    })
-  );
-  expect(
-    await screen.findByRole("link", {
-      name: messages.customize.detail.header.manageInAdmin,
-    })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "More actions for Linear" })
-  ).not.toBeInTheDocument();
 });
 
 test("Disconnect sends one request that turns the integration off and removes the user's sign-in", async () => {
@@ -1306,6 +1253,13 @@ test("a connected integration that a plugin needs names the plugin once, in its 
     )
   );
   expect(screen.getAllByText(/tracker/)).toHaveLength(1);
+  // Used by is a card in the column of the description.
+  const usedBy = screen.getByRole("region", { name: /Used by/ });
+  expect(usedBy).toHaveClass("opal-card");
+  expect(usedBy.parentElement).toBe(
+    screen.getByRole("region", { name: messages.customize.detail.description })
+      .parentElement
+  );
 });
 
 test("an expired sign-in has Reconnect, Disconnect in More, and a key form that says Reconnect", async () => {
@@ -1363,6 +1317,9 @@ test("Finish setup of the user's own integration opens a key form that says Fini
       name: messages.customize.catalog.placement.actions.finishSetup,
     })
   );
+  expect(
+    screen.queryByRole("button", { name: "Connect Linear" })
+  ).not.toBeInTheDocument();
   const dialog = within(await screen.findByRole("dialog"));
   expect(dialog.getByText("Finish setting up Linear")).toBeVisible();
   expect(dialog.getByRole("button", { name: "Finish setup" })).toBeVisible();
@@ -1885,96 +1842,6 @@ test("a user who opens the admin integrations has no Configuration tab, also on 
   expect(
     screen.queryByRole("button", { name: "Edit integration" })
   ).not.toBeInTheDocument();
-});
-
-test("a member without the admin permission edits their own private integration on Configuration, and has no gear on an organization one", async () => {
-  open(
-    makeMemberIntegration({
-      created_by_you: true,
-      private_to_you: true,
-      status: connected,
-      access: makeAccess({ state: "connected", reason: null }),
-    })
-  );
-  expect(
-    await screen.findByRole("button", { name: "Edit integration" })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("link", { name: "Manage in Admin" })
-  ).not.toBeInTheDocument();
-  cleanup();
-
-  open(
-    makeMemberIntegration({
-      status: connected,
-      access: makeAccess({ state: "connected", reason: null }),
-    })
-  );
-  await screen.findByRole("button", { name: "Disconnect Linear" });
-  expect(
-    screen.queryByRole("link", { name: "Manage in Admin" })
-  ).not.toBeInTheDocument();
-});
-
-test("a manager whose admin page of an organization integration is read-only gets no Manage in Admin, as on its row", async () => {
-  mockAdminCapabilities = ["manage:actions"];
-  open(
-    makeMemberIntegration({
-      status: connected,
-      access: makeAccess({
-        state: "connected",
-        reason: null,
-        can_manage: false,
-      }),
-    })
-  );
-  await screen.findByRole("button", { name: "Disconnect Linear" });
-  expect(
-    screen.queryByRole("link", { name: "Manage in Admin" })
-  ).not.toBeInTheDocument();
-  cleanup();
-
-  open(
-    makeMemberIntegration({
-      status: connected,
-      access: makeAccess({
-        state: "connected",
-        reason: null,
-        can_manage: true,
-      }),
-    })
-  );
-  expect(
-    await screen.findByRole("link", { name: "Manage in Admin" })
-  ).toHaveAttribute("href", "/admin/integrations/1");
-});
-
-test("Used by is a card of the Overview, in the column of the description", async () => {
-  window.history.replaceState(null, "", "/app/customize/integrations/1");
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        status: connected,
-        access: makeAccess({ state: "connected", reason: null }),
-        used_by_plugins: ["tracker"],
-      }),
-    ],
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        customFixture({ id: "p1", name: "tracker", integration_ids: [1] }),
-      ],
-    },
-  });
-  render(<CustomizeIntegrationPage integrationId={1} />);
-
-  const usedBy = await screen.findByRole("region", { name: /Used by/ });
-  expect(usedBy).toHaveClass("opal-card");
-  expect(within(usedBy).getByText(/Used by/)).toBeVisible();
-  const description = screen.getByRole("region", {
-    name: messages.customize.detail.description,
-  });
-  expect(usedBy.parentElement).toBe(description.parentElement);
 });
 
 test.each([

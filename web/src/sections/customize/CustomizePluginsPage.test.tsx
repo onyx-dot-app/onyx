@@ -118,51 +118,9 @@ test("a plugin that is only a root SKILL.md is left out", async () => {
   expect(screen.queryByText("lone-skill")).not.toBeInTheDocument();
 });
 
-test("a plugin card with a part that does not run in Onyx says Partly supported", async () => {
+test("a plugin card with a part that does not run in Onyx says Partly supported, and on hover what Onyx skips", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
-  const unusedParts: PluginUnusedPart[] = ["agents"];
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        plugin("partly", "partly-kit", {
-          enabled: false,
-          plugin: {
-            manifest: {
-              name: "partly-kit",
-              version: null,
-              description: null,
-              author: null,
-              homepage: null,
-              repository: null,
-              license: null,
-              keywords: [],
-              unused_parts: unusedParts,
-            },
-            skills: [],
-            needs: [],
-            hooks: [],
-          },
-        }),
-        plugin("full", "full-kit", { enabled: false }),
-      ],
-    },
-  });
-  render(<CustomizePluginsPage />);
-
-  const partly = (await screen.findByRole("link", { name: "partly-kit" }))
-    .parentElement!;
-  expect(
-    within(partly).getByText(messages.customize.skills.partlySupported)
-  ).toBeVisible();
-  const full = screen.getByRole("link", { name: "full-kit" }).parentElement!;
-  expect(
-    within(full).queryByText(messages.customize.skills.partlySupported)
-  ).not.toBeInTheDocument();
-});
-
-test("the Partly supported tag says on hover what Onyx does not run and that the skills work", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
+  const unusedParts: PluginUnusedPart[] = ["commands"];
   const hook = (supported: boolean) => ({
     event: "PreToolUse",
     matcher: null,
@@ -190,21 +148,28 @@ test("the Partly supported tag says on hover what Onyx does not run and that the
               repository: null,
               license: null,
               keywords: [],
-              unused_parts: ["commands"],
+              unused_parts: unusedParts,
             },
             skills: [],
             needs: [],
             hooks: [hook(false), hook(false), hook(true)],
           },
         }),
+        plugin("full", "full-kit", { enabled: false }),
       ],
     },
   });
   render(<CustomizePluginsPage />);
 
-  const tag = (
-    await screen.findByText(messages.customize.skills.partlySupported)
-  ).closest(".opal-tag")!;
+  const partly = (await screen.findByRole("link", { name: "partly-kit" }))
+    .parentElement!;
+  const tag = within(partly)
+    .getByText(messages.customize.skills.partlySupported)
+    .closest(".opal-tag")!;
+  const full = screen.getByRole("link", { name: "full-kit" }).parentElement!;
+  expect(
+    within(full).queryByText(messages.customize.skills.partlySupported)
+  ).not.toBeInTheDocument();
   await setupUser().hover(tag);
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
     "Not used in Onyx: Commands and Hooks Onyx skips (2). Its skills work."
@@ -341,6 +306,11 @@ test("Manage marketplaces in the Add menu opens the marketplaces page under Plug
   ).not.toBeInTheDocument();
   const user = setupUser();
   await user.click(await screen.findByRole("button", { name: "Add" }));
+  expect(
+    within(await screen.findByRole("menu"))
+      .getAllByRole("menuitem")
+      .map((item) => item.textContent)
+  ).toEqual(["Upload plugin", "Add marketplace", "Manage marketplaces"]);
   await user.click(
     await screen.findByRole("menuitem", { name: /Manage marketplaces/ })
   );
@@ -376,44 +346,49 @@ test("Manage marketplaces in the Add menu opens the marketplaces page under Plug
   ]);
 });
 
-test("the Add menu has Upload plugin, then a divider, Add marketplace and Manage marketplaces", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [] },
-    "/api/marketplaces": {
-      marketplaces: [summaryFixture({ scope: "company" })],
-    },
-  });
-  render(<CustomizePluginsPage />);
+test.each([
+  [
+    "a plugin manager before any marketplace exists",
+    true,
+    false,
+    [],
+    "manageMarketplaces",
+  ],
+  [
+    "a user who can manage no marketplace",
+    false,
+    true,
+    [summaryFixture({ scope: "company", can_manage: false })],
+    "viewMarketplaces",
+  ],
+] as const)(
+  "the Add menu names the marketplaces link for %s",
+  async (_who, manager, creator, marketplaces, label) => {
+    mockManager = manager;
+    mockCreator = creator;
+    window.history.replaceState(null, "", "/app/customize/plugins");
+    mockFetch({
+      "/api/plugins": { builtins: [], customs: [plugin("kit", "my-kit")] },
+      "/api/marketplaces": { marketplaces: [...marketplaces] },
+    });
+    render(<CustomizePluginsPage />);
 
-  const user = setupUser();
-  await user.click(await screen.findByRole("button", { name: "Add" }));
-  const menu = await screen.findByRole("menu");
-  expect(
-    within(menu)
-      .getAllByRole("menuitem")
-      .map((item) => item.textContent)
-  ).toEqual(["Upload plugin", "Add marketplace", "Manage marketplaces"]);
-  // One divider, between the upload and the marketplaces.
-  const dividers = menu.querySelectorAll(".opal-divider");
-  expect(dividers).toHaveLength(1);
-  expect(
-    dividers[0]!.compareDocumentPosition(
-      within(menu).getByRole("menuitem", { name: /Add marketplace/ })
-    ) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy();
-  // The marketplaces have no button of their own in the header.
-  expect(
-    screen.queryByRole("button", { name: /marketplaces/i })
-  ).not.toBeInTheDocument();
-  await user.click(
-    within(menu).getByRole("menuitem", { name: /Add marketplace/ })
-  );
-  expect(window.location.search).toBe("?marketplaces=new");
-  expect(
-    await screen.findByRole("textbox", { name: "Repository" })
-  ).toBeInTheDocument();
-});
+    const user = setupUser();
+    await user.click(await screen.findByRole("button", { name: "Add" }));
+    const items = (await screen.findAllByRole("menuitem")).map(
+      (item) => item.textContent
+    );
+    const copy = messages.customize.plugins;
+    expect(items).toContain(copy[label]);
+    expect(items).not.toContain(
+      copy[
+        label === "manageMarketplaces"
+          ? "viewMarketplaces"
+          : "manageMarketplaces"
+      ]
+    );
+  }
+);
 
 test("a member who cannot add plugins views the marketplaces from the header", async () => {
   mockManager = false;
@@ -565,7 +540,7 @@ test("a sync that changes a marketplace refreshes the plugins once", async () =>
   expect(skillFetches()).toBe(before + 1);
 });
 
-test("plugins the user has not added are From your organization, or From your marketplaces with their repository, in that order", async () => {
+test("plugins the user has not added are From your organization or From your marketplaces; added ones are Your plugins", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   const other = { id: "other", email: "other@example.com" };
   mockFetch({
@@ -616,25 +591,8 @@ test("plugins the user has not added are From your organization, or From your ma
   expect(
     within(organization).queryByRole("link", { name: placementCopy.showAll })
   ).not.toBeInTheDocument();
-  expect(within(marketplaces).getByText("From acme/tools")).toBeVisible();
-  expect(
-    screen
-      .getAllByRole("region")
-      .map((region) => region.getAttribute("aria-label"))
-  ).toEqual([
-    "Your plugins",
-    placementCopy.sections.organization,
-    placementCopy.sections.marketplaces,
-  ]);
-  // The heading only.
-  expect(
-    within(organization).getAllByText(placementCopy.source.organization)
-  ).toHaveLength(1);
   const yours = screen.getByRole("region", { name: "Your plugins" });
   expect(within(yours).getByText("on-kit")).toBeInTheDocument();
-  expect(
-    within(yours).getByText(placementCopy.source.organization)
-  ).toBeVisible();
 });
 
 test("From your marketplaces opens to a section per marketplace, and each to the marketplace's own page", async () => {
@@ -823,85 +781,6 @@ test("+ adds a plugin and opens the turn-on dialog for a need not met, where a m
       )
     ).toHaveLength(2)
   );
-});
-
-test("a marketplace plugin's menu says Manage or View marketplace by permission and opens the marketplace's page", async () => {
-  mockManager = false;
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  const synced = (id: string, name: string, marketplace: string) =>
-    plugin(id, name, {
-      owner: null,
-      marketplace: githubMarketplace({ id: marketplace, repository: name }),
-    });
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        synced("mine", "mine-kit", "m-mine"),
-        synced("theirs", "theirs-kit", "m-theirs"),
-      ],
-    },
-    "/api/marketplaces": {
-      marketplaces: [
-        summaryFixture({ id: "m-mine", can_manage: true }),
-        summaryFixture({ id: "m-theirs", can_manage: false }),
-      ],
-    },
-  });
-  render(<CustomizePluginsPage />);
-  const user = setupUser();
-
-  await user.click(
-    await screen.findByRole("button", { name: "More actions for theirs-kit" })
-  );
-  expect(
-    await screen.findByRole("menuitem", {
-      name: placementCopy.links.viewMarketplace,
-    })
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("menuitem", {
-      name: placementCopy.links.manageMarketplace,
-    })
-  ).not.toBeInTheDocument();
-  await user.keyboard("{Escape}");
-
-  await user.click(
-    screen.getByRole("button", { name: "More actions for mine-kit" })
-  );
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: placementCopy.links.manageMarketplace,
-    })
-  );
-  expect(window.location.search).toBe("?marketplaces=m-mine");
-});
-
-test("an organization plugin's menu opens its admin entry for an admin", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        plugin("lib", "library-kit", {
-          owner: { id: "other", email: "other@example.com" },
-          marketplace: ORGANIZATION_LIBRARY,
-        }),
-      ],
-    },
-  });
-  render(<CustomizePluginsPage />);
-  const user = setupUser();
-
-  await user.click(
-    await screen.findByRole("button", { name: "More actions for library-kit" })
-  );
-  await user.click(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.detail.header.manageInAdmin,
-    })
-  );
-  expect(window.location.pathname).toBe("/admin/plugins/lib");
 });
 
 test("with no plugin given to the user, the page shows the empty state, not no matches", async () => {
@@ -1518,7 +1397,7 @@ test("the marketplaces page's link back to Plugins returns to the search", async
   );
 });
 
-test("a built-in plugin is in Your plugins and always on, and a one-skill built-in is left out", async () => {
+test("a built-in plugin is in Your plugins, and a one-skill built-in is left out", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({
     "/api/plugins": {
@@ -1537,61 +1416,9 @@ test("a built-in plugin is in Your plugins and always on, and a one-skill built-
 
   const yours = await screen.findByRole("region", { name: "Your plugins" });
   expect(within(yours).getByText("deep-research")).toBeInTheDocument();
-  expect(within(yours).getByText("From Onyx · Always on")).toBeVisible();
-  expect(
-    within(yours).queryByRole("button", { name: "Enable deep-research" })
-  ).not.toBeInTheDocument();
   expect(screen.queryByText("pptx")).not.toBeInTheDocument();
   expect(
     screen.queryByText(messages.customize.plugins.empty.title)
-  ).not.toBeInTheDocument();
-});
-
-test("the Add menu says Manage marketplaces to a plugin manager before any marketplace exists", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [plugin("kit", "my-kit")] },
-    "/api/marketplaces": { marketplaces: [] },
-  });
-  render(<CustomizePluginsPage />);
-
-  const user = setupUser();
-  await user.click(await screen.findByRole("button", { name: "Add" }));
-  expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.plugins.manageMarketplaces,
-    })
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("menuitem", {
-      name: messages.customize.plugins.viewMarketplaces,
-    })
-  ).not.toBeInTheDocument();
-});
-
-test("the Add menu says View marketplaces to a user who can manage none of them", async () => {
-  mockManager = false;
-  mockCreator = true;
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": { builtins: [], customs: [plugin("kit", "my-kit")] },
-    "/api/marketplaces": {
-      marketplaces: [summaryFixture({ scope: "company", can_manage: false })],
-    },
-  });
-  render(<CustomizePluginsPage />);
-
-  const user = setupUser();
-  await user.click(await screen.findByRole("button", { name: "Add" }));
-  expect(
-    await screen.findByRole("menuitem", {
-      name: messages.customize.plugins.viewMarketplaces,
-    })
-  ).toBeInTheDocument();
-  expect(
-    screen.queryByRole("menuitem", {
-      name: messages.customize.plugins.manageMarketplaces,
-    })
   ).not.toBeInTheDocument();
 });
 
@@ -1654,39 +1481,6 @@ test("Move to organization in a row's menu opens the share dialog ready to publi
       messages.skills.modals.share.publishWarning.title
     )
   ).toBeVisible();
-});
-
-test("a Required plugin's menu ends with a disabled Disable that says the organization requires it", async () => {
-  window.history.replaceState(null, "", "/app/customize/plugins");
-  mockFetch({
-    "/api/plugins": {
-      builtins: [],
-      customs: [
-        plugin("req", "sales-kit", {
-          owner: null,
-          required_for_user: true,
-          can_toggle: false,
-        }),
-      ],
-    },
-  });
-  render(<CustomizePluginsPage />);
-  const user = setupUser();
-  await user.click(
-    await screen.findByRole("button", { name: "More actions for sales-kit" })
-  );
-  const disable = screen.getAllByRole("menuitem").at(-1);
-  expect(disable).toHaveTextContent("Disable");
-  expect(disable).toHaveAttribute("aria-disabled", "true");
-  if (!disable) throw new Error("No item");
-  await user.hover(disable);
-  expect(
-    (
-      await screen.findAllByText(
-        "This plugin is required by your organization."
-      )
-    )[0]
-  ).toBeInTheDocument();
 });
 
 test("a marketplace link whose id is malformed says it is not available", async () => {

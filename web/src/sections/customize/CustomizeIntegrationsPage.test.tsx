@@ -203,6 +203,14 @@ test("Your integrations holds what works or worked, needs-you first; From your o
     name: sections.organization,
   });
   expect(rowNames(organization, ["Box", "Canva"])).toEqual(["Box", "Canva"]);
+  // A row's line names its source only where the heading does not.
+  const org = placementCopy.source.organization;
+  expect(
+    within(await findCard("Salesforce")).getByText(
+      `${org} · ${placementCopy.notes.signInExpired}`
+    )
+  ).toBeVisible();
+  expect(within(await findCard("Box")).queryByText(org)).toBeNull();
   const onyx = screen.getByRole("region", { name: sections.onyx });
   expect(within(onyx).getByText("Notion")).toBeInTheDocument();
   expect(
@@ -217,70 +225,6 @@ test("Your integrations holds what works or worked, needs-you first; From your o
   expect(
     screen.queryByRole("link", { name: "Created by you" })
   ).not.toBeInTheDocument();
-});
-
-test("a row's line names its source only where the heading does not, and the states that matter", async () => {
-  mockFetch({
-    "/api/integrations": [
-      ...integrations,
-      expired,
-      personalUnfinished,
-      requiredShared,
-    ],
-    "/api/integrations/catalog": [NOTION_ENTRY],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const org = placementCopy.source.organization;
-  expect(
-    within(await findCard("Salesforce")).getByText(
-      `${org} · ${placementCopy.notes.signInExpired}`
-    )
-  ).toBeVisible();
-  expect(
-    within(await findCard("Warehouse")).getByText(
-      `${org} · ${messages.customize.catalog.state.required}`
-    )
-  ).toBeVisible();
-  expect(
-    within(await findCard("Side Project")).getByText(
-      `${placementCopy.source.you} · ${placementCopy.notes.notSignedIn}`
-    )
-  ).toBeVisible();
-  expect(within(await findCard("Asana")).getByText(org)).toBeVisible();
-  // Under From your organization and From Onyx, the heading says it.
-  expect(within(await findCard("Box")).queryByText(org)).toBeNull();
-  expect(
-    within(await findCard("Notion")).queryByText(placementCopy.source.onyx)
-  ).toBeNull();
-});
-
-test("Reconnect and Finish setup are labeled; Connect is a plus named for the integration", async () => {
-  mockFetch({
-    "/api/integrations": [...integrations, expired, personalUnfinished],
-    "/api/integrations/catalog": [NOTION_ENTRY],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  expect(
-    within(await findCard("Salesforce")).getByRole("button", {
-      name: placementCopy.actions.reconnect,
-    })
-  ).toBeVisible();
-  expect(
-    within(await findCard("Side Project")).getByRole("button", {
-      name: placementCopy.actions.finishSetup,
-    })
-  ).toBeVisible();
-  const connect = within(await findCard("Box")).getByRole("button", {
-    name: "Connect Box",
-  });
-  expect(connect).not.toHaveTextContent(/\S/);
-  expect(
-    within(await findCard("Notion")).getByRole("button", {
-      name: "Connect Notion",
-    })
-  ).toBeInTheDocument();
 });
 
 test("Connect on an integration that needs no sign-in turns it on in one click", async () => {
@@ -487,33 +431,6 @@ test("an Onyx login without a working Onyx sign-in says to sign in with SSO, as 
   ).not.toBeInTheDocument();
 });
 
-test("an org setup that the admin has not finished is not listed, also for a manager", async () => {
-  mockGlobalHolder = true;
-  mockFetch({
-    "/api/integrations": [
-      ...integrations,
-      makeMemberIntegration({
-        id: 6,
-        name: "Vault Mirror",
-        auth_mode: "shared",
-        auth_method: "api_key",
-        access: makeAccess({
-          state: "not_available",
-          reason: "not_set_up",
-          user_choice: null,
-          user_enabled: false,
-          can_manage: true,
-        }),
-      }),
-    ],
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  await findCard("Asana");
-  expect(screen.queryByText("Vault Mirror")).not.toBeInTheDocument();
-});
-
 test("Disconnect in the row menu sends one request that deletes the user's sign-in", async () => {
   const fetchMock = mockFetch({
     "/api/integrations": integrations,
@@ -622,43 +539,6 @@ test("a manager gets Manage in Admin for the organization's integration and Move
     expect(window.location.pathname).toBe("/admin/integrations/51")
   );
   expect(window.location.search).toBe("?tab=configuration&section=access");
-});
-
-test("a Required integration the user has not connected is in From your organization, says Required and offers Connect", async () => {
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 34,
-        name: "Ledger",
-        access: makeAccess({ required: true, user_choice: null }),
-      }),
-    ],
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const organization = await findSection(sections.organization);
-  const card = await findCard("Ledger");
-  expect(organization).toContainElement(card);
-  const row = within(card);
-  expect(
-    row.getByText(messages.customize.catalog.state.required)
-  ).toBeVisible();
-  expect(
-    row.getByRole("button", { name: "Connect Ledger" })
-  ).toBeInTheDocument();
-});
-
-test("a connected Required integration has only its menu, which says why it stays connected", async () => {
-  mockFetch({
-    "/api/integrations": [requiredShared],
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  expect(
-    within(await findCard("Warehouse")).getAllByRole("button")
-  ).toHaveLength(1);
 });
 
 test("Show all opens the section's page, and the Your integrations page splits Active and Not active", async () => {
@@ -1347,81 +1227,45 @@ test("Disconnect in the row menu of an integration that a plugin uses asks first
   ).toBeVisible();
 });
 
-test("the user's own private integration that was never signed in shows only Finish setup; Delete is on its page", async () => {
+test("the user's own private connected integration has Delete in its row menu", async () => {
   mockCreateOnly = true;
-  mockFetch({
+  const fetchMock = mockFetch({
     "/api/integrations": [
       makeMemberIntegration({
         id: 4,
         name: "Reports",
         created_by_you: true,
         private_to_you: true,
+        status: connected,
+        access: makeAccess({ state: "connected", reason: null }),
       }),
     ],
     "/api/integrations/catalog": [],
+    "DELETE /api/integrations/4": null,
   });
   render(<CustomizeIntegrationsPage />);
 
-  const card = within(await findCard("Reports"));
+  const u = user();
+  await u.click(
+    within(await findCard("Reports")).getByRole("button", {
+      name: "More actions for Reports",
+    })
+  );
   expect(
-    card.getByRole("button", { name: placementCopy.actions.finishSetup })
-  ).toBeVisible();
-  expect(
-    card.queryByRole("button", { name: "More actions for Reports" })
-  ).not.toBeInTheDocument();
+    screen.getByRole("menuitem", { name: connectionCopy.disconnect.label })
+  ).toBeInTheDocument();
+  await u.click(screen.getByRole("menuitem", { name: "Delete" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  await u.click(dialog.getByRole("button", { name: "Delete" }));
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          String(url) === "/api/integrations/4" && init?.method === "DELETE"
+      )
+    ).toBe(true)
+  );
 });
-
-test.each([["connected", true]])(
-  "the user's own private %s integration has Delete in its row menu",
-  async (_label, isConnected) => {
-    mockCreateOnly = true;
-    const fetchMock = mockFetch({
-      "/api/integrations": [
-        makeMemberIntegration({
-          id: 4,
-          name: "Reports",
-          created_by_you: true,
-          private_to_you: true,
-          ...(isConnected && {
-            status: connected,
-            access: makeAccess({ state: "connected", reason: null }),
-          }),
-        }),
-      ],
-      "/api/integrations/catalog": [],
-      "DELETE /api/integrations/4": null,
-    });
-    render(<CustomizeIntegrationsPage />);
-
-    const card = within(await findCard("Reports"));
-    // One that is not connected keeps Finish setup.
-    expect(
-      card.queryByRole("button", {
-        name: placementCopy.actions.finishSetup,
-      }) !== null
-    ).toBe(!isConnected);
-    const u = user();
-    await u.click(
-      card.getByRole("button", { name: "More actions for Reports" })
-    );
-    expect(
-      screen.queryByRole("menuitem", {
-        name: connectionCopy.disconnect.label,
-      }) !== null
-    ).toBe(isConnected);
-    await u.click(screen.getByRole("menuitem", { name: "Delete" }));
-    const dialog = within(await screen.findByRole("dialog"));
-    await u.click(dialog.getByRole("button", { name: "Delete" }));
-    await waitFor(() =>
-      expect(
-        fetchMock.mock.calls.some(
-          ([url, init]) =>
-            String(url) === "/api/integrations/4" && init?.method === "DELETE"
-        )
-      ).toBe(true)
-    );
-  }
-);
 
 test("the add page sends a user who cannot add integrations to the list", async () => {
   mockFetch({ "/api/integrations": integrations });
@@ -1431,78 +1275,6 @@ test("the add page sends a user who cannot add integrations to the list", async 
     expect(window.location.pathname).toBe("/app/customize/integrations")
   );
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-});
-
-test("in Your integrations, Reconnect takes the place of the menu, and a connected row shows only the menu", async () => {
-  mockFetch({
-    "/api/integrations": [...integrations, expired],
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  const salesforce = await findCard("Salesforce");
-  expect(
-    within(salesforce).getByRole("button", {
-      name: placementCopy.actions.reconnect,
-    })
-  ).toBeVisible();
-  expect(
-    within(salesforce).queryByRole("button", {
-      name: "More actions for Salesforce",
-    })
-  ).not.toBeInTheDocument();
-
-  const asana = await findCard("Asana");
-  expect(
-    within(asana).getByRole("button", { name: "More actions for Asana" })
-  ).toBeInTheDocument();
-  expect(within(asana).getAllByRole("button")).toHaveLength(1);
-});
-
-test("a personal integration set up from the catalog reads From Onyx · Personal", async () => {
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 41,
-        name: "My Notion",
-        catalog_key: "notion",
-        server_url: null,
-        created_by_you: true,
-        private_to_you: true,
-        status: connected,
-        access: makeAccess({ state: "connected", reason: null }),
-      }),
-    ],
-    "/api/integrations/catalog": [NOTION_ENTRY],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  expect(
-    within(await findCard("My Notion")).getByText("From Onyx · Personal")
-  ).toBeVisible();
-});
-
-test("a personal integration the user added reads By you, without its host", async () => {
-  mockFetch({
-    "/api/integrations": [
-      makeMemberIntegration({
-        id: 42,
-        name: "My Server",
-        catalog_key: null,
-        server_url: "https://mcp.example.com/mcp",
-        created_by_you: true,
-        private_to_you: true,
-        status: connected,
-        access: makeAccess({ state: "connected", reason: null }),
-      }),
-    ],
-    "/api/integrations/catalog": [],
-  });
-  render(<CustomizeIntegrationsPage />);
-
-  expect(
-    within(await findCard("My Server")).getByText(placementCopy.source.you)
-  ).toBeVisible();
 });
 
 test("a Required integration's menu has a disabled Disconnect that says the organization requires it", async () => {

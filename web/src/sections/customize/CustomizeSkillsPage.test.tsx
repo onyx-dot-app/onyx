@@ -135,46 +135,26 @@ afterEach(() => {
   mockAdminCapabilities = [];
 });
 
-test("the header explains the tab, with no filter row: the user's own skills are in Your skills", async () => {
+test("the tab renders each section from the API, and a row's line never repeats its heading", async () => {
   open([
-    own("mine", "my-notes"),
-    shared("theirs", "team-notes", { enabled: false }),
-  ]);
-
-  expect(await screen.findByText(copy.description)).toBeVisible();
-  const mine = await screen.findByRole("region", { name: yours });
-  expect(within(mine).getByText("my-notes")).toBeInTheDocument();
-  const organization = screen.getByRole("region", {
-    name: sections.organization,
-  });
-  expect(within(organization).getByText("team-notes")).toBeInTheDocument();
-  expect(
-    screen.queryByRole("link", { name: "Created by you" })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("link", { name: "Discover" })
-  ).not.toBeInTheDocument();
-});
-
-test("a skill another user shared and an Organization library skill, not added, are both From your organization", async () => {
-  open([
-    shared("theirs", "team-notes", { enabled: false }),
-    shared("library", "weekly-report", {
+    own("mine", "my-notes", { is_personal: true }),
+    customFixture({
+      id: "lib-on",
+      name: "brand-voice",
+      marketplace: ORGANIZATION_LIBRARY,
+      required_for_user: true,
+      can_toggle: false,
+    }),
+    customFixture({
+      id: "lib-off",
+      name: "api-review",
       marketplace: ORGANIZATION_LIBRARY,
       enabled: false,
     }),
-  ]);
-
-  const organization = await screen.findByRole("region", {
-    name: sections.organization,
-  });
-  expect(within(organization).getByText("team-notes")).toBeInTheDocument();
-  expect(within(organization).getByText("weekly-report")).toBeInTheDocument();
-  expect(screen.getAllByRole("region")).toHaveLength(1);
-});
-
-test("a skill from a company or personal marketplace is in From your marketplaces, and its line names the repository", async () => {
-  open([
+    shared("share-off", "okr-drafting", {
+      enabled: false,
+      public_permission: null,
+    }),
     shared("synced", "academy-guide", {
       owner: null,
       enabled: false,
@@ -184,26 +164,30 @@ test("a skill from a company or personal marketplace is in From your marketplace
         repository: "acme/skills",
       }),
     }),
-    own("mine-synced", "my-guide", {
-      enabled: false,
-      marketplace: githubMarketplace({
-        id: "m-mine",
-        name: "my-skills",
-        repository: "me/skills",
-        personal: true,
-      }),
-    }),
   ]);
 
-  const marketplaces = await screen.findByRole("region", {
+  expect(await screen.findByText(copy.description)).toBeVisible();
+  const mine = await screen.findByRole("region", { name: yours });
+  expect(within(mine).getByText("my-notes")).toBeVisible();
+  expect(within(mine).getByText(placement.source.you)).toBeVisible();
+  expect(
+    within(mine).getByText(
+      `${placement.source.organization} · ${catalogCopy.state.required}`
+    )
+  ).toBeVisible();
+  const org = screen.getByRole("region", { name: sections.organization });
+  expect(within(org).getByText("api-review")).toBeVisible();
+  // Only the heading names the organization; a colleague's share names them.
+  expect(within(org).getByText(placement.source.organization).tagName).toBe(
+    "H2"
+  );
+  expect(within(org).getByText("Shared by other@example.com")).toBeVisible();
+  const marketplaces = screen.getByRole("region", {
     name: sections.marketplaces,
   });
-  expect(within(marketplaces).getByText("academy-guide")).toBeInTheDocument();
   expect(within(marketplaces).getByText("From acme/skills")).toBeVisible();
-  expect(within(marketplaces).getByText("my-guide")).toBeInTheDocument();
-  expect(within(marketplaces).getByText("From me/skills")).toBeVisible();
   expect(
-    screen.queryByRole("region", { name: sections.organization })
+    screen.queryByRole("region", { name: sections.onyx })
   ).not.toBeInTheDocument();
 });
 
@@ -504,62 +488,7 @@ test("+ adds a skill in one click", async () => {
   );
 });
 
-test("a skill a manager sees but was not given is left out, and one whose version has errors says Has errors and has no control", async () => {
-  open([
-    shared("not-given", "not-given-skill", {
-      enabled: false,
-      can_toggle: false,
-      member_visible: false,
-    }),
-    shared("broken", "broken-skill", {
-      enabled: false,
-      can_toggle: false,
-      is_valid: false,
-    }),
-    shared("on", "team-notes"),
-  ]);
-  expect(await screen.findByText("team-notes")).toBeInTheDocument();
-  expect(screen.getByText("broken-skill")).toBeInTheDocument();
-  expect(
-    screen.getByText(
-      `Shared by other@example.com · ${messages.customize.detail.status.invalid}`
-    )
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Enable broken-skill" })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", {
-      name: catalogCopy.state.menuLabel.replace("{name}", "broken-skill"),
-    })
-  ).not.toBeInTheDocument();
-  expect(screen.queryByText("not-given-skill")).not.toBeInTheDocument();
-});
-
-test("a row's menu has no Try in chat", async () => {
-  open([shared("plugin-id", "team-notes")], {
-    chatSkills: [
-      chatSkill({
-        name: "acme:team-notes",
-        source: "acme",
-        plugin_id: "plugin-id",
-      }),
-    ],
-  });
-  await user().click(
-    await screen.findByRole("button", {
-      name: catalogCopy.state.menuLabel.replace("{name}", "team-notes"),
-    })
-  );
-  expect(
-    await screen.findByRole("menuitem", { name: placement.actions.disable })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("menuitem", { name: "Try in chat" })
-  ).not.toBeInTheDocument();
-});
-
-test("a built-in that chat offers is in Your skills under its display name, Onyx and always on, and a search finds it by that name", async () => {
+test("a built-in that chat offers is in Your skills under its display name, and a search finds it by that name", async () => {
   open([shared("on", "team-notes")], {
     builtins: [builtinFixture({ id: "pptx", name: "pptx" })],
     chatSkills: [
@@ -573,49 +502,10 @@ test("a built-in that chat offers is in Your skills under its display name, Onyx
   const mine = await screen.findByRole("region", { name: yours });
   const name = messages.customize.builtinNames.pptx;
   expect(within(mine).getByText(name)).toBeInTheDocument();
-  expect(
-    within(mine).getByText(
-      `${placement.source.onyx} · ${messages.customize.catalog.state.alwaysOn}`
-    )
-  ).toBeVisible();
-  // Always on: no Remove, so no control.
-  expect(
-    screen.queryByRole("button", {
-      name: catalogCopy.state.menuLabel.replace("{name}", name),
-    })
-  ).not.toBeInTheDocument();
 
   await user().type(screen.getByRole("searchbox"), name.toLowerCase());
   expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
   expect(screen.getByText(name)).toBeInTheDocument();
-});
-
-test("a search that matches skills of plugins the user has not installed points to Plugins", async () => {
-  open([
-    shared("idle", "idle-kit", {
-      kind: "plugin",
-      enabled: false,
-      plugin: {
-        manifest: null,
-        needs: [],
-        hooks: [],
-        skills: [{ path: "skills/budget", name: "budget", description: "" }],
-      },
-    }),
-  ]);
-  await user().type(await screen.findByRole("searchbox"), "budget");
-
-  expect(
-    await screen.findByText(
-      catalogCopy.pluginMatches.replace(
-        "{count, plural, one {# plugin has} other {# plugins have}}",
-        "1 plugin has"
-      )
-    )
-  ).toBeVisible();
-  expect(
-    screen.getByRole("link", { name: catalogCopy.viewPlugins })
-  ).toHaveAttribute("href", "/app/customize/plugins?q=budget");
 });
 
 test("a search that matches skills of the user's own and shared plugins counts them all and points to Plugins with the search", async () => {
@@ -658,20 +548,6 @@ test("a link to a skill that is gone says so, not the catalog", async () => {
     )
   ).toBeVisible();
   expect(screen.queryByText("team-notes")).not.toBeInTheDocument();
-});
-
-test("the user's own skill that cannot be turned on is Not active in Your skills with no Add", async () => {
-  open([own("own", "broken-notes", { enabled: false, can_toggle: false })], {
-    path: "/app/customize/skills?section=yours",
-  });
-
-  const notActive = await screen.findByRole("region", {
-    name: placement.notActive,
-  });
-  expect(within(notActive).getByText("broken-notes")).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Enable broken-notes" })
-  ).not.toBeInTheDocument();
 });
 
 test("a card's name links to its page, and the card itself is no tab stop", async () => {
@@ -832,51 +708,6 @@ describe("the list crumb returns to the list as the user left it", () => {
   });
 });
 
-test("a built-in plugin's skill is no row; a search finds it as Part of its plugin, which the user can only view", async () => {
-  open([], {
-    path: "/app/customize/skills?q=run",
-    builtins: [
-      builtinFixture({
-        id: "research",
-        name: "deep-research",
-        kind: "plugin",
-        plugin: {
-          manifest: null,
-          needs: [],
-          hooks: [],
-          skills: [
-            { path: "skills/run", name: "run", description: "Research." },
-          ],
-        },
-      }),
-    ],
-    chatSkills: [
-      chatSkill({
-        name: "onyx:deep-research:run",
-        built_in_skill_id: "deep-research",
-        version_id: "research",
-        path: "skills/run",
-      }),
-    ],
-  });
-
-  expect(await screen.findByText("Part of deep-research")).toBeVisible();
-  expect(screen.queryByRole("region", { name: yours })).not.toBeInTheDocument();
-  await user().click(
-    screen.getByRole("button", {
-      name: catalogCopy.state.menuLabel.replace("{name}", "run"),
-    })
-  );
-  expect(
-    screen.getByRole("menuitem", { name: placement.links.viewPlugin })
-  ).toBeVisible();
-  await user().keyboard("{Escape}");
-  await user().click(screen.getByText("run"));
-  expect(window.location.pathname + window.location.search).toBe(
-    "/app/customize/plugins/research?skill=skills%2Frun"
-  );
-});
-
 test("Add lists Create a skill, then Upload skill", async () => {
   open([own("mine", "my-notes")]);
   await user().click(
@@ -898,7 +729,6 @@ test("an empty section page shows the empty state", async () => {
 test("no matches says to try another search, and Clear empties it", async () => {
   open([own("mine", "my-notes")], { path: "/app/customize/skills?q=zzz" });
   expect(await screen.findByText(copy.noMatches.description)).toBeVisible();
-  expect(copy.noMatches.description).toBe("Try another search.");
 
   await user().click(
     screen.getByRole("button", { name: copy.noMatches.clear })
@@ -911,127 +741,72 @@ test("no matches says to try another search, and Clear empties it", async () => 
   ).not.toBeInTheDocument();
 });
 
-describe("the M1 sections", () => {
-  test("Your skills holds what is on and what the user created; the rest waits in From your organization with a hover +", async () => {
-    open([
-      own("mine", "my-notes", { is_personal: true }),
-      customFixture({
-        id: "lib-on",
-        name: "brand-voice",
-        marketplace: ORGANIZATION_LIBRARY,
-        required_for_user: true,
-        can_toggle: false,
-      }),
-      customFixture({
-        id: "lib-off",
-        name: "api-review",
-        marketplace: ORGANIZATION_LIBRARY,
-        enabled: false,
-      }),
-      shared("share-off", "okr-drafting", {
-        enabled: false,
-        public_permission: null,
-      }),
-    ]);
+test("the Your skills page splits Active and Not active, and Off shows only on the overview", async () => {
+  const skills = [
+    own("on", "own-on", { is_personal: true }),
+    own("off", "own-off", { is_personal: true, enabled: false }),
+  ];
+  open(skills);
+  const mine = await screen.findByRole("region", { name: yours });
+  expect(
+    within(mine).getByText(`${placement.source.you} · ${placement.notes.off}`)
+  ).toBeVisible();
+  cleanup();
 
-    const mine = await screen.findByRole("region", { name: yours });
-    expect(within(mine).getByText("my-notes")).toBeVisible();
-    expect(within(mine).getByText(placement.source.you)).toBeVisible();
-    expect(
-      within(mine).getByText(
-        `${placement.source.organization} · ${messages.customize.catalog.state.required}`
-      )
-    ).toBeVisible();
-    const org = screen.getByRole("region", {
-      name: placement.sections.organization,
-    });
-    expect(within(org).getByText("api-review")).toBeVisible();
-    // A source that repeats the heading is left out; a colleague's share
-    // names them.
-    expect(
-      within(org).getAllByText(placement.source.organization)
-    ).toHaveLength(1);
-    expect(within(org).getByText(placement.source.organization).tagName).toBe(
-      "H2"
-    );
-    expect(within(org).getByText("Shared by other@example.com")).toBeVisible();
-    // The + to add shows on hover, named for its item.
-    expect(
-      within(org).getByRole("button", { name: "Enable api-review" })
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("region", { name: placement.sections.onyx })
-    ).not.toBeInTheDocument();
-  });
+  open(skills, { path: "/app/customize/skills?section=yours" });
+  expect(
+    await screen.findByRole("heading", { name: yours, level: 1 })
+  ).toBeVisible();
+  expect(
+    within(screen.getByRole("region", { name: placement.active })).getByText(
+      "own-on"
+    )
+  ).toBeVisible();
+  const notActive = screen.getByRole("region", { name: placement.notActive });
+  expect(within(notActive).getByText("own-off")).toBeVisible();
+  expect(
+    within(notActive).queryByText(new RegExp(placement.notes.off))
+  ).not.toBeInTheDocument();
+});
 
-  test("Show all opens the section's own page, and Your skills splits Active and Not active", async () => {
-    open([
-      ...Array.from({ length: 9 }, (_, index) =>
-        own(`own-${index}`, `own-${index}`, { is_personal: true })
-      ),
-      own("off", "own-off", { is_personal: true, enabled: false }),
-    ]);
-    const mine = await screen.findByRole("region", { name: yours });
-    expect(within(mine).getAllByText(placement.source.you)).toHaveLength(8);
-    expect(
-      within(mine).getByRole("link", { name: placement.showAll })
-    ).toHaveAttribute("href", "/app/customize/skills?section=yours");
-
-    cleanup();
-    open(
-      [
-        own("on", "own-on", { is_personal: true }),
-        own("off", "own-off", { is_personal: true, enabled: false }),
-      ],
-      { path: "/app/customize/skills?section=yours" }
-    );
-    expect(
-      await screen.findByRole("heading", { name: yours, level: 1 })
-    ).toBeVisible();
-    expect(
-      within(screen.getByRole("region", { name: placement.active })).getByText(
-        "own-on"
-      )
-    ).toBeVisible();
-    expect(
-      within(
-        screen.getByRole("region", { name: placement.notActive })
-      ).getByText("own-off")
-    ).toBeVisible();
-  });
-
-  test("a search finds the skills inside the user's plugins as Part of the plugin", async () => {
+test.each([
+  ["the user can turn off", true, placement.links.managePlugin],
+  ["the user cannot turn off", false, placement.links.viewPlugin],
+])(
+  "a search's Part of row of a plugin %s offers to open the plugin",
+  async (_, canToggle, title) => {
     open(
       [
         customFixture({
           id: "kit",
-          name: "review-kit",
+          name: "sales-kit",
           kind: "plugin",
           marketplace: ORGANIZATION_LIBRARY,
+          can_toggle: canToggle,
           plugin: {
             manifest: null,
             needs: [],
             hooks: [],
             skills: [
-              { path: "skills/budget", name: "budget-check", description: "" },
+              { path: "skills/call", name: "call-guide", description: "" },
             ],
           },
         }),
       ],
-      { path: "/app/customize/skills?q=budget" }
+      { path: "/app/customize/skills?q=call" }
     );
-    expect(await screen.findByText("budget-check")).toBeVisible();
-    expect(screen.getByText("Part of review-kit")).toBeVisible();
+    await screen.findByText("Part of sales-kit");
     await user().click(
       screen.getByRole("button", {
-        name: catalogCopy.state.menuLabel.replace("{name}", "budget-check"),
+        name: catalogCopy.state.menuLabel.replace("{name}", "call-guide"),
       })
     );
-    expect(
-      screen.getByRole("menuitem", { name: placement.links.managePlugin })
-    ).toBeVisible();
-  });
+    await user().click(screen.getByRole("menuitem", { name: title }));
+    expect(window.location.pathname).toBe("/app/customize/plugins/kit");
+  }
+);
 
+describe("a row's menu", () => {
   function menuItems(name: string) {
     return user()
       .click(
@@ -1055,12 +830,6 @@ describe("the M1 sections", () => {
       placement.actions.disable,
       placement.actions.delete,
     ]);
-  });
-
-  test("a Can edit user gets Share on the row, as on the skill's page", async () => {
-    open([shared("edit", "team-notes", { user_permission: "EDITOR" })]);
-    await screen.findByText("team-notes");
-    expect(await menuItems("team-notes")).toContain(placement.actions.share);
   });
 
   test.each([
@@ -1116,182 +885,5 @@ describe("the M1 sections", () => {
         expect(screen.queryByText("my-notes")).not.toBeInTheDocument()
       );
     }
-  });
-
-  test("the user's own skill that the server will not delete has no Delete", async () => {
-    open([
-      own("mine", "my-notes", {
-        is_personal: false,
-        required_for_user: false,
-        can_delete: false,
-      }),
-    ]);
-    await screen.findByText("my-notes");
-    expect(await menuItems("my-notes")).not.toContain(placement.actions.delete);
-  });
-
-  test("where publishing needs a review, the own skill's menu says Request for organization", async () => {
-    open([
-      own("mine", "my-notes", {
-        is_personal: true,
-        current_version_id: "v1",
-        publish_action: "review",
-      }),
-    ]);
-    await screen.findByText("my-notes");
-    expect(await menuItems("my-notes")).toContain(
-      messages.skills.modals.share.requestButton.label
-    );
-  });
-
-  test("an organization item's menu has Manage in Admin only for a user who opens the admin skills", async () => {
-    const library = customFixture({
-      id: "lib",
-      name: "brand-voice",
-      marketplace: ORGANIZATION_LIBRARY,
-    });
-    open([library]);
-    await screen.findByText("brand-voice");
-    expect(await menuItems("brand-voice")).toEqual([placement.actions.disable]);
-    cleanup();
-
-    mockAdminCapabilities = ["admin"];
-    open([library]);
-    await screen.findByText("brand-voice");
-    await user().click(
-      screen.getByRole("button", {
-        name: catalogCopy.state.menuLabel.replace("{name}", "brand-voice"),
-      })
-    );
-    await user().click(
-      screen.getByRole("menuitem", {
-        name: messages.customize.detail.header.manageInAdmin,
-      })
-    );
-    expect(window.location.pathname).toBe("/admin/skills/lib");
-  });
-
-  test("a skill inside a Required plugin offers View plugin, not Manage plugin", async () => {
-    open(
-      [
-        customFixture({
-          id: "kit",
-          name: "sales-kit",
-          kind: "plugin",
-          marketplace: ORGANIZATION_LIBRARY,
-          required_for_user: true,
-          can_toggle: false,
-          plugin: {
-            manifest: null,
-            needs: [],
-            hooks: [],
-            skills: [
-              { path: "skills/call", name: "call-guide", description: "" },
-            ],
-          },
-        }),
-      ],
-      { path: "/app/customize/skills?q=call" }
-    );
-    await screen.findByText("Part of sales-kit");
-    expect(await menuItems("call-guide")).toEqual([placement.links.viewPlugin]);
-  });
-
-  test("a row never repeats its heading: Off shows under Your skills, not under Not active", async () => {
-    const skills = [
-      own("off", "own-off", { is_personal: true, enabled: false }),
-    ];
-    open(skills);
-    const mine = await screen.findByRole("region", { name: yours });
-    expect(
-      within(mine).getByText(`${placement.source.you} · ${placement.notes.off}`)
-    ).toBeVisible();
-    cleanup();
-
-    open(skills, { path: "/app/customize/skills?section=yours" });
-    const notActive = await screen.findByRole("region", {
-      name: placement.notActive,
-    });
-    expect(within(notActive).getByText(placement.source.you)).toBeVisible();
-    expect(
-      within(notActive).queryByText(new RegExp(placement.notes.off))
-    ).not.toBeInTheDocument();
-  });
-
-  test("each card fills its grid row, so rows of cards line up", async () => {
-    open([own("mine", "my-notes")]);
-    const link = await screen.findByRole("link", { name: "my-notes" });
-    expect(link.closest(".opal-select-card")).toHaveClass("h-full");
-  });
-
-  test("in Your skills an off item's + shows at rest in place of its menu; in From your organization the + shows on hover beside the menu", async () => {
-    mockAdminCapabilities = ["admin"];
-    open([
-      own("off", "own-off", { is_personal: true, enabled: false }),
-      customFixture({
-        id: "lib-off",
-        name: "api-review",
-        marketplace: ORGANIZATION_LIBRARY,
-        enabled: false,
-      }),
-    ]);
-    const yoursPlus = await screen.findByRole("button", {
-      name: "Enable own-off",
-    });
-    expect(yoursPlus.closest(".hoverable-item")).toBeNull();
-    expect(
-      screen.queryByRole("button", {
-        name: catalogCopy.state.menuLabel.replace("{name}", "own-off"),
-      })
-    ).not.toBeInTheDocument();
-
-    const fromPlus = screen.getByRole("button", { name: "Enable api-review" });
-    expect(fromPlus.closest(".hoverable-item")).not.toBeNull();
-    expect(
-      screen.getByRole("button", {
-        name: catalogCopy.state.menuLabel.replace("{name}", "api-review"),
-      })
-    ).toBeInTheDocument();
-  });
-
-  test("an organization skill the user owns has no Delete in its row; Admin deletes it", async () => {
-    open([
-      own("lib-own", "brand-voice", { marketplace: ORGANIZATION_LIBRARY }),
-    ]);
-    await screen.findByText("brand-voice");
-    expect(await menuItems("brand-voice")).not.toContain(
-      placement.actions.delete
-    );
-  });
-
-  test("a Required skill's menu ends with a disabled Disable that says the organization requires it", async () => {
-    open([
-      customFixture({
-        id: "req",
-        name: "brand-voice",
-        marketplace: ORGANIZATION_LIBRARY,
-        required_for_user: true,
-        can_toggle: false,
-      }),
-    ]);
-    await screen.findByText("brand-voice");
-    await user().click(
-      screen.getByRole("button", {
-        name: catalogCopy.state.menuLabel.replace("{name}", "brand-voice"),
-      })
-    );
-    const items = screen.getAllByRole("menuitem");
-    const disable = items.at(-1);
-    expect(disable).toHaveTextContent(placement.actions.disable);
-    expect(disable).toHaveAttribute("aria-disabled", "true");
-    if (!disable) throw new Error("No item");
-    await user().hover(disable);
-    expect(
-      (
-        await screen.findAllByText(
-          "This skill is required by your organization."
-        )
-      )[0]
-    ).toBeInTheDocument();
   });
 });

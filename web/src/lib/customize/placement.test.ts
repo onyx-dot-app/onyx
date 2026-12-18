@@ -41,9 +41,6 @@ describe("skills and plugins", () => {
       primary: null,
       removable: false,
     });
-  });
-
-  test("a built-in that is not available is hidden", () => {
     expect(
       placeItem({
         kind: "skill",
@@ -52,113 +49,112 @@ describe("skills and plugins", () => {
     ).toBeNull();
   });
 
-  test("a Required org skill is active in Your skills, with no Remove", () => {
-    const placed = skill({
-      marketplace: ORGANIZATION_LIBRARY,
-      required_for_user: true,
-      can_toggle: false,
-    });
-    expect(placed).toMatchObject({
-      section: "yours",
-      active: true,
-      source: { kind: "organization" },
-      notes: [{ kind: "required" }],
-      primary: null,
-      removable: false,
-    });
-  });
-
-  test("an org skill that is on (On by default or added) is in Your skills with Remove", () => {
-    expect(skill({ marketplace: ORGANIZATION_LIBRARY })).toMatchObject({
-      section: "yours",
-      active: true,
-      source: { kind: "organization" },
-      notes: [],
-      removable: true,
-    });
-  });
-
-  test("an Available org skill that is off waits in From your organization with Add", () => {
-    expect(
-      skill({ marketplace: ORGANIZATION_LIBRARY, enabled: false })
-    ).toMatchObject({
-      section: "organization",
-      active: false,
-      primary: "enable",
-      removable: false,
-    });
-  });
-
-  test("the owner of an org library skill still reads From your organization", () => {
-    expect(
-      skill({
-        marketplace: ORGANIZATION_LIBRARY,
-        user_permission: "OWNER",
-        owner: own,
-      })?.source
-    ).toEqual({ kind: "organization" });
-  });
-
-  test("a skill the user created is in Your skills on or off; off it is Not active with Add", () => {
-    const off = skill({
-      user_permission: "OWNER",
-      owner: own,
-      is_personal: true,
-      enabled: false,
-    });
-    expect(off).toMatchObject({
-      section: "yours",
-      active: false,
-      source: { kind: "you" },
-      notes: [{ kind: "off" }],
-      primary: "enable",
-    });
-  });
-
-  test("a created skill notes Shared and Waiting for review", () => {
-    expect(
-      skill({
-        user_permission: "OWNER",
-        owner: own,
-        is_personal: false,
-        pending_version_number: 2,
-      })?.notes
-    ).toEqual([{ kind: "shared" }, { kind: "waitingForReview" }]);
-  });
-
-  test("a colleague's share is Shared by them, in From your organization until added", () => {
-    expect(
-      skill({
-        user_permission: "VIEWER",
-        owner: colleague,
-        public_permission: null,
-        enabled: false,
-      })
-    ).toMatchObject({
-      section: "organization",
-      source: { kind: "sharedBy", name: "maya@example.com" },
-      primary: "enable",
-    });
-  });
-
-  test("a marketplace item names its marketplace and repository and waits in From your marketplaces, company and personal alike", () => {
-    expect(skill({ marketplace: MARKETPLACE, enabled: false })).toMatchObject({
-      section: "marketplaces",
-      source: {
-        kind: "marketplace",
-        id: "acme",
-        name: "Acme plugins",
-        repository: "acme/plugins",
-        personal: false,
+  const ORG = { marketplace: ORGANIZATION_LIBRARY };
+  const CREATED = { user_permission: "OWNER" as const, owner: own };
+  test.each<[string, Parameters<typeof customFixture>[0], object | null]>([
+    [
+      "a Required org skill is active in Your skills, with no Remove",
+      { ...ORG, required_for_user: true, can_toggle: false },
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "organization" },
+        notes: [{ kind: "required" }],
+        primary: null,
+        removable: false,
       },
-    });
-    expect(
-      skill({
+    ],
+    [
+      "an org skill that is on is in Your skills with Remove",
+      ORG,
+      {
+        section: "yours",
+        active: true,
+        source: { kind: "organization" },
+        notes: [],
+        removable: true,
+      },
+    ],
+    [
+      "an Available org skill that is off waits in From your organization with Add",
+      { ...ORG, enabled: false },
+      {
+        section: "organization",
+        active: false,
+        primary: "enable",
+        removable: false,
+      },
+    ],
+    [
+      "the owner of an org library skill still reads From your organization",
+      { ...ORG, ...CREATED },
+      { source: { kind: "organization" } },
+    ],
+    [
+      "a created skill that is off is Not active in Your skills with Add",
+      { ...CREATED, is_personal: true, enabled: false },
+      {
+        section: "yours",
+        active: false,
+        source: { kind: "you" },
+        notes: [{ kind: "off" }],
+        primary: "enable",
+      },
+    ],
+    [
+      "a created skill notes Shared and Waiting for review",
+      { ...CREATED, is_personal: false, pending_version_number: 2 },
+      { notes: [{ kind: "shared" }, { kind: "waitingForReview" }] },
+    ],
+    [
+      "a colleague's share is Shared by them, in From your organization until added",
+      { owner: colleague, public_permission: null, enabled: false },
+      {
+        section: "organization",
+        source: { kind: "sharedBy", name: "maya@example.com" },
+        primary: "enable",
+      },
+    ],
+    [
+      "a company marketplace item names its marketplace and repository",
+      { marketplace: MARKETPLACE, enabled: false },
+      {
+        section: "marketplaces",
+        source: { ...MARKETPLACE, kind: "marketplace" },
+      },
+    ],
+    [
+      "a personal marketplace item also waits in From your marketplaces",
+      {
         marketplace: { ...MARKETPLACE, personal: true },
         enabled: false,
         user_permission: "OWNER",
-      })?.section
-    ).toBe("marketplaces");
+      },
+      { section: "marketplaces" },
+    ],
+    [
+      "an off item whose version has errors shows Has errors and no Add",
+      { ...ORG, enabled: false, can_toggle: false, is_valid: false },
+      {
+        section: "organization",
+        notes: [{ kind: "hasErrors" }],
+        primary: null,
+      },
+    ],
+    [
+      "an item the organization turned off for the user is hidden",
+      { ...ORG, enabled: false, can_toggle: false },
+      null,
+    ],
+    [
+      "a manager's view of an item they were not given is hidden",
+      { member_visible: false },
+      null,
+    ],
+  ])("%s", (_, over, expected) => {
+    const placed = skill(over);
+    if (expected === null) expect(placed).toBeNull();
+    else expect(placed).toMatchObject(expected);
   });
 
   test("the sections come in order: yours, the organization, the marketplaces, Onyx", () => {
@@ -168,35 +164,6 @@ describe("skills and plugins", () => {
       "marketplaces",
       "onyx",
     ]);
-  });
-
-  test("an item the organization turned off for the user is hidden", () => {
-    expect(
-      skill({
-        marketplace: ORGANIZATION_LIBRARY,
-        enabled: false,
-        can_toggle: false,
-      })
-    ).toBeNull();
-  });
-
-  test("an off item whose version has errors shows Has errors and no Add", () => {
-    expect(
-      skill({
-        marketplace: ORGANIZATION_LIBRARY,
-        enabled: false,
-        can_toggle: false,
-        is_valid: false,
-      })
-    ).toMatchObject({
-      section: "organization",
-      notes: [{ kind: "hasErrors" }],
-      primary: null,
-    });
-  });
-
-  test("a manager's view of an item they were not given is hidden", () => {
-    expect(skill({ member_visible: false })).toBeNull();
   });
 
   test("a plugin that is on but needs an integration needs the user", () => {
@@ -223,161 +190,168 @@ describe("skills and plugins", () => {
 });
 
 describe("integrations", () => {
-  function integration(
-    access: Parameters<typeof makeAccess>[0],
-    over: Parameters<typeof makeMemberIntegration>[0] = {}
-  ) {
-    return placeItem({
+  const ADMIN_MUST_FINISH = {
+    section: "yours",
+    active: false,
+    notes: [{ kind: "adminMustFinishSetup" }],
+    primary: null,
+  };
+  const MISSING_CLIENT = {
+    state: "not_available" as const,
+    reason: "missing_client" as const,
+  };
+  const PERSONAL = { private_to_you: true };
+  const NO_SIGN_IN = { private_to_you: true, auth_mode: "none" as const };
+
+  test.each<
+    [
+      string,
+      Parameters<typeof makeAccess>[0],
+      Parameters<typeof makeMemberIntegration>[0],
+      object | null,
+    ]
+  >([
+    [
+      "a connected Required integration is active with no Disconnect",
+      { state: "connected", reason: null, required: true },
+      {},
+      {
+        section: "yours",
+        active: true,
+        notes: [{ kind: "required" }],
+        removable: false,
+      },
+    ],
+    [
+      "an org integration the user has not connected is in From your organization with Connect",
+      {},
+      {},
+      { section: "organization", primary: "connect" },
+    ],
+    [
+      "a Required org integration the user has not connected keeps Required in From your organization",
+      { required: true },
+      {},
+      {
+        section: "organization",
+        notes: [{ kind: "required" }],
+        primary: "connect",
+      },
+    ],
+    [
+      "an expired sign-in is Not active in Your integrations with Reconnect",
+      { reason: "sign_in_expired" },
+      {},
+      {
+        section: "yours",
+        active: false,
+        needsYou: true,
+        notes: [{ kind: "signInExpired" }],
+        primary: "reconnect",
+        removable: true,
+      },
+    ],
+    [
+      "an expired sign-in of a Required integration stays Required, with no Disconnect",
+      { reason: "sign_in_expired", required: true },
+      {},
+      {
+        section: "yours",
+        notes: [{ kind: "required" }, { kind: "signInExpired" }],
+        primary: "reconnect",
+        removable: false,
+      },
+    ],
+    [
+      "an unfinished org setup that is Required shows",
+      {
+        ...MISSING_CLIENT,
+        required: true,
+        installation_policy: "REQUIRED",
+        user_choice: null,
+      },
+      {},
+      ADMIN_MUST_FINISH,
+    ],
+    [
+      "an unfinished org setup the user had before shows",
+      { ...MISSING_CLIENT, user_choice: true },
+      {},
+      ADMIN_MUST_FINISH,
+    ],
+    [
+      "an unfinished org setup the user never had is hidden",
+      { ...MISSING_CLIENT, user_choice: null },
+      {},
+      null,
+    ],
+    [
+      "an integration with no access is hidden",
+      { state: "not_available", reason: "no_access" },
+      {},
+      null,
+    ],
+    [
+      "a personal integration with no sign-in is Active while on",
+      { reason: "never_connected", user_enabled: true },
+      NO_SIGN_IN,
+      { section: "yours", active: true, primary: null },
+    ],
+    [
+      "a personal integration with no sign-in offers Connect while off, never Finish setup",
+      { reason: "never_connected", user_enabled: false },
+      NO_SIGN_IN,
+      {
+        section: "yours",
+        active: false,
+        notes: [{ kind: "off" }],
+        primary: "connect",
+      },
+    ],
+    [
+      "a personal integration connected from Onyx's catalog is Onyx's, Personal",
+      { state: "connected", reason: null },
+      { ...PERSONAL, catalog_key: "linear", server_url: null },
+      { source: { kind: "onyx" }, notes: [{ kind: "personal" }] },
+    ],
+    [
+      "a personal integration from Onyx's catalog never signed in is Personal, Not signed in",
+      {},
+      { ...PERSONAL, catalog_key: "linear" },
+      {
+        source: { kind: "onyx" },
+        notes: [{ kind: "personal" }, { kind: "notSignedIn" }],
+        primary: "finishSetup",
+      },
+    ],
+    [
+      "a personal integration with no server is By you",
+      {},
+      { ...PERSONAL, server_url: null },
+      { source: { kind: "you" } },
+    ],
+    [
+      "a personal integration with a server is By you; never signed in, it needs Finish setup",
+      {},
+      { ...PERSONAL, server_url: "https://mcp.example.com/sse" },
+      {
+        section: "yours",
+        active: false,
+        source: { kind: "you" },
+        notes: [{ kind: "notSignedIn" }],
+        primary: "finishSetup",
+      },
+    ],
+  ])("%s", (_, access, over, expected) => {
+    const placed = placeItem({
       kind: "integration",
       integration: makeMemberIntegration({
         access: makeAccess(access),
         ...over,
       }),
     });
-  }
-
-  test("a connected Required integration is active with no Disconnect", () => {
-    expect(
-      integration({ state: "connected", reason: null, required: true })
-    ).toMatchObject({
-      section: "yours",
-      active: true,
-      notes: [{ kind: "required" }],
-      removable: false,
-    });
-  });
-
-  test("an org integration the user has not connected is in From your organization with Connect", () => {
-    expect(integration({})).toMatchObject({
-      section: "organization",
-      primary: "connect",
-    });
-  });
-
-  test("an expired sign-in is Not active in Your integrations with Reconnect", () => {
-    expect(integration({ reason: "sign_in_expired" })).toMatchObject({
-      section: "yours",
-      active: false,
-      needsYou: true,
-      notes: [{ kind: "signInExpired" }],
-      primary: "reconnect",
-    });
-  });
-
-  test("an expired sign-in of a Required integration stays Required, with no Disconnect", () => {
-    expect(
-      integration({ reason: "sign_in_expired", required: true })
-    ).toMatchObject({
-      section: "yours",
-      notes: [{ kind: "required" }, { kind: "signInExpired" }],
-      primary: "reconnect",
-      removable: false,
-    });
-    expect(integration({ reason: "sign_in_expired" })).toMatchObject({
-      notes: [{ kind: "signInExpired" }],
-      removable: true,
-    });
-  });
-
-  test("an unfinished org setup shows where it is Required or the user had it before", () => {
-    const needsAdmin = {
-      section: "yours",
-      active: false,
-      notes: [{ kind: "adminMustFinishSetup" }],
-      primary: null,
-    };
-    expect(
-      integration({
-        state: "not_available",
-        reason: "missing_client",
-        required: true,
-        installation_policy: "REQUIRED",
-        user_choice: null,
-      })
-    ).toMatchObject(needsAdmin);
-    expect(
-      integration({
-        state: "not_available",
-        reason: "missing_client",
-        user_choice: true,
-      })
-    ).toMatchObject(needsAdmin);
-    expect(
-      integration({
-        state: "not_available",
-        reason: "missing_client",
-        user_choice: null,
-      })
-    ).toBeNull();
-    expect(
-      integration({ state: "not_available", reason: "no_access" })
-    ).toBeNull();
-  });
-
-  test("a Required org integration the user has not connected keeps Required in From your organization", () => {
-    expect(integration({ required: true })).toMatchObject({
-      section: "organization",
-      notes: [{ kind: "required" }],
-      primary: "connect",
-    });
-  });
-
-  test("a personal integration with no sign-in is Active while on, and off it offers Connect, never Finish setup", () => {
-    const own = { private_to_you: true, auth_mode: "none" as const };
-    expect(
-      integration({ reason: "never_connected", user_enabled: true }, own)
-    ).toMatchObject({ section: "yours", active: true, primary: null });
-    expect(
-      integration({ reason: "never_connected", user_enabled: false }, own)
-    ).toMatchObject({
-      section: "yours",
-      active: false,
-      notes: [{ kind: "off" }],
-      primary: "connect",
-    });
-  });
-
-  test("a personal integration connected from Onyx's catalog is Onyx's, Personal", () => {
-    expect(
-      integration(
-        { state: "connected", reason: null },
-        { private_to_you: true, catalog_key: "linear", server_url: null }
-      )
-    ).toMatchObject({
-      source: { kind: "onyx" },
-      notes: [{ kind: "personal" }],
-    });
-  });
-
-  test("a personal integration from Onyx's catalog never signed in is Personal, Not signed in", () => {
-    expect(
-      integration({}, { private_to_you: true, catalog_key: "linear" })
-    ).toMatchObject({
-      source: { kind: "onyx" },
-      notes: [{ kind: "personal" }, { kind: "notSignedIn" }],
-      primary: "finishSetup",
-    });
-  });
-
-  test("a personal integration with no server is By you", () => {
-    expect(
-      integration({}, { private_to_you: true, server_url: null })?.source
-    ).toEqual({ kind: "you" });
-  });
-
-  test("a personal integration with a server is By you; never signed in, it needs Finish setup", () => {
-    expect(
-      integration(
-        {},
-        { private_to_you: true, server_url: "https://mcp.example.com/sse" }
-      )
-    ).toMatchObject({
-      section: "yours",
-      active: false,
-      source: { kind: "you" },
-      notes: [{ kind: "notSignedIn" }],
-      primary: "finishSetup",
-    });
+    if (expected === null) expect(placed).toBeNull();
+    else expect(placed).toMatchObject(expected);
   });
 });
 

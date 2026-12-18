@@ -377,36 +377,42 @@ test("a user who can set it up sets up a catalog entry that no integration serve
   );
 });
 
-test("a member connects a catalog entry as their own: Not connected and Connect, which opens its setup in Customize", async () => {
-  mockFetch({ "/api/integrations": [] });
-  const user = setupUser();
-  render(
-    <PluginNeedList
-      interactive
-      openRows
-      needs={[
-        need("Linear", {
-          catalog_key: "linear",
-          can_set_up: true,
-          can_set_up_personally: true,
-        }),
-      ]}
-    />
-  );
-  const row = await screen.findByRole("row", { name: /^Linear / });
-  expect(within(row).getByText("Not connected")).toBeInTheDocument();
-  expect(within(row).queryByText("Not available")).not.toBeInTheDocument();
-  expect(
-    within(row).queryByRole("button", { name: "Set up Linear" })
-  ).not.toBeInTheDocument();
-  await user.click(within(row).getByRole("button", { name: /Connect/ }));
-  await waitFor(() =>
-    expect(window.location.pathname).toBe("/app/customize/integrations/new")
-  );
-  expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
-    "linear"
-  );
-});
+test.each([
+  ["a member", false],
+  ["a manager who may set it up as their own", true],
+])(
+  "%s connects a catalog entry as their own: Not connected and Connect, which opens its setup in Customize",
+  async (_, isGlobalHolder) => {
+    authority.isGlobalHolder = isGlobalHolder;
+    mockFetch({ "/api/integrations": [] });
+    const user = setupUser();
+    render(
+      <PluginNeedList
+        interactive
+        openRows
+        needs={[
+          need("Linear", {
+            catalog_key: "linear",
+            can_set_up: true,
+            can_set_up_personally: true,
+          }),
+        ]}
+      />
+    );
+    const row = await screen.findByRole("row", { name: /^Linear / });
+    expect(within(row).getByText("Not connected")).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: "Set up Linear" })
+    ).not.toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: /Connect/ }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    );
+    expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
+      "linear"
+    );
+  }
+);
 
 test("Connect turns the matching integration on and the row reads Connected", async () => {
   let enabled = false;
@@ -549,32 +555,6 @@ test("on Customize, a row of the member's integration opens its member page", as
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/customize/integrations/7")
   );
-});
-
-test("a manager who may set a catalog entry up as their own connects it, as From Onyx offers", async () => {
-  authority.isGlobalHolder = true;
-  mockFetch({ "/api/integrations": [] });
-  render(
-    <PluginNeedList
-      interactive
-      openRows
-      needs={[
-        need("Linear", {
-          catalog_key: "linear",
-          can_set_up: true,
-          can_set_up_personally: true,
-        }),
-      ]}
-    />
-  );
-  const row = await screen.findByRole("row", { name: /^Linear / });
-  expect(within(row).getByText("Not connected")).toBeInTheDocument();
-  expect(
-    within(row).getByRole("button", { name: /Connect/ })
-  ).toBeInTheDocument();
-  expect(
-    within(row).queryByRole("button", { name: "Set up Linear" })
-  ).not.toBeInTheDocument();
 });
 
 test("a row with no integration to open is not clickable", async () => {

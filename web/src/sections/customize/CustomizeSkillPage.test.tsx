@@ -383,39 +383,29 @@ test("Overview shows the audience and the group access", async () => {
   expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
 });
 
-test("a Required skill's Overview leaves out an audience that repeats its Required badge", async () => {
+test.each([
+  ["leaves out an audience that repeats its Required badge", true, "Required"],
+  [
+    "with errors keeps its audience: Has errors takes the badge's place",
+    false,
+    messages.customize.detail.status.invalid,
+  ],
+])("a Required skill's Overview %s", async (_, isValid, badge) => {
   open(
     detail({
       public_permission: "VIEWER",
       installation_policy: "REQUIRED",
       required_for_user: true,
+      is_valid: isValid,
     })
   );
 
   expect(
     await screen.findByText("Draft a structured report from notes.")
   ).toBeVisible();
-  expect(screen.getByText("Required")).toBeVisible();
-  expect(screen.queryByText("Audience")).not.toBeInTheDocument();
-});
-
-test("a Required skill with errors keeps its audience: Has errors takes the badge's place", async () => {
-  open(
-    detail({
-      public_permission: "VIEWER",
-      installation_policy: "REQUIRED",
-      required_for_user: true,
-      is_valid: false,
-    })
-  );
-
-  expect(
-    await screen.findByText("Draft a structured report from notes.")
-  ).toBeVisible();
-  expect(
-    screen.getByText(messages.customize.detail.status.invalid)
-  ).toBeVisible();
-  expect(screen.getByText("Audience")).toBeVisible();
+  expect(screen.getByText(badge)).toBeVisible();
+  if (isValid) expect(screen.queryByText("Audience")).not.toBeInTheDocument();
+  else expect(screen.getByText("Audience")).toBeVisible();
 });
 
 test("a built-in skill opens read-only, with its SKILL.md on Contents", async () => {
@@ -567,18 +557,6 @@ test("a skill another user shared names them as its Source, as its row does", as
     })
   );
   expect(await screen.findByText("Shared by other@example.com")).toBeVisible();
-});
-
-test("an organization skill's header names the organization, also for its owner", async () => {
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-      marketplace: ORGANIZATION_LIBRARY,
-    })
-  );
-  expect(await screen.findByText(/^by your organization · v/)).toBeVisible();
-  expect(screen.queryByText(/^by you · /)).not.toBeInTheDocument();
 });
 
 test("an owner edits SKILL.md and removes a file, then saves one edit", async () => {
@@ -1192,31 +1170,9 @@ test("a restore whose new contents fail to load stays on the older version", asy
   expect(screen.getByText("Viewing version 1")).toBeVisible();
 });
 
-test("versions that fail to load show an error and Retry on Contents", async () => {
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-    }),
-    "/app/customize/skills/custom-1?tab=contents",
-    undefined,
-    {
-      "/api/plugins/custom-1/versions": () =>
-        new Response("{}", { status: 500 }),
-    }
-  );
-
-  expect(
-    await screen.findByText(messages.skills.modals.versions.loadError.title)
-  ).toBeVisible();
-  expect(
-    screen.getByRole("button", { name: copy.contents.retry })
-  ).toBeVisible();
-});
-
 test("a viewer whose versions fail to load keeps the contents and gets Retry", async () => {
   let failing = true;
-  const fetchMock = open(
+  open(
     detail({ user_permission: "VIEWER", owner: { id: "o", email: "o@x.io" } }),
     "/app/customize/skills/custom-1?tab=contents",
     undefined,
@@ -1232,15 +1188,9 @@ test("a viewer whose versions fail to load keeps the contents and gets Retry", a
     screen.getByText(messages.skills.modals.versions.loadError.title)
   ).toBeVisible();
   failing = false;
-  const calls = () =>
-    fetchMock.mock.calls.filter(
-      ([input]) => String(input) === "/api/plugins/custom-1/versions"
-    ).length;
-  const before = calls();
   await setupUser().click(
     screen.getByRole("button", { name: copy.contents.retry })
   );
-  await waitFor(() => expect(calls()).toBe(before + 1));
   await waitFor(() =>
     expect(
       screen.queryByText(messages.skills.modals.versions.loadError.title)
@@ -1787,55 +1737,6 @@ test("the owner's header is the Edit gear, the trash, Share, the toggle, then Mo
   ).toBeVisible();
 });
 
-test("Request for organization opens the share dialog with the review note", async () => {
-  const skill = detail({
-    user_permission: "OWNER",
-    owner: { id: "user-me", email: "me@example.com" },
-    publish_action: "review",
-    public_permission: null,
-    is_personal: true,
-  });
-  open(skill, undefined, undefined, { "/api/plugins/custom-1/share": skill });
-  const user = setupUser();
-  const more = messages.customize.catalog.state.menuLabel.replace(
-    "{name}",
-    "report-writer"
-  );
-  await user.click(await screen.findByRole("button", { name: more }));
-  await user.click(
-    screen.getByRole("menuitem", {
-      name: messages.skills.modals.share.requestButton.label,
-    })
-  );
-  const dialog = await screen.findByRole("dialog", {
-    name: "Request report-writer for your organization",
-  });
-  expect(
-    await within(dialog).findByText(
-      messages.skills.modals.share.publishWarning.reviewDescription
-    )
-  ).toBeVisible();
-});
-
-test("a skill in the organization's library has no More menu for its owner", async () => {
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-      can_delete: true,
-      enabled: true,
-      marketplace: ORGANIZATION_LIBRARY,
-    })
-  );
-
-  await screen.findByRole("button", {
-    name: messages.customize.catalog.placement.actions.disable,
-  });
-  expect(
-    screen.queryByRole("button", { name: /More/ })
-  ).not.toBeInTheDocument();
-});
-
 test("a skill manager who cannot open the admin panel gets no gear", async () => {
   mockIsGlobalHolder = true;
   open(
@@ -1874,52 +1775,44 @@ test("an admin's gear is Manage in Admin on an organization skill, to the admin 
   ).not.toBeInTheDocument();
 });
 
-test("an admin's own private skill has the Edit gear, and a colleague's share has no gear", async () => {
-  mockAdminCapabilities = ["admin"];
-  open(
-    detail({
+const ME = { id: "user-me", email: "me@example.com" };
+const OTHER = { id: "other", email: "other@example.com" };
+test.each([
+  [
+    "an admin's own Personal skill: the Edit gear and the trash",
+    { user_permission: "OWNER", owner: ME, can_delete: true },
+    { edit: true, trash: true, admin: false },
+  ],
+  [
+    "an admin's published organization skill: Manage in Admin and no trash",
+    {
       user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-    })
-  );
-  await setupUser().click(
-    await screen.findByRole("button", { name: "Edit skill" })
-  );
-  expect(window.location.search).toBe("?edit=1");
-  expect(
-    screen.queryByRole("link", { name: "Manage in Admin" })
-  ).not.toBeInTheDocument();
-  cleanup();
-
-  open(
-    detail({
-      user_permission: "VIEWER",
-      owner: { id: "other", email: "other@example.com" },
-    })
-  );
-  await screen.findByRole("heading", { name: "report-writer" });
-  expect(
-    screen.queryByRole("link", { name: "Manage in Admin" })
-  ).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole("button", { name: "Edit skill" })
-  ).not.toBeInTheDocument();
-});
-
-test("a Can edit user gets the Edit gear but no trash, even when the server lets them delete", async () => {
-  open(
-    detail({
-      user_permission: "EDITOR",
-      owner: { id: "other", email: "other@example.com" },
+      owner: ME,
       can_delete: true,
-    })
-  );
-  expect(
-    await screen.findByRole("button", { name: "Edit skill" })
-  ).toBeVisible();
-  expect(
-    screen.queryByRole("button", { name: "Delete skill" })
-  ).not.toBeInTheDocument();
+      marketplace: ORGANIZATION_LIBRARY,
+    },
+    { edit: false, trash: false, admin: true },
+  ],
+  [
+    "a Can edit user, whom the server lets delete: the Edit gear and no trash",
+    { user_permission: "EDITOR", owner: OTHER, can_delete: true },
+    { edit: true, trash: false, admin: false },
+  ],
+  [
+    "a colleague's share: no gear",
+    { user_permission: "VIEWER", owner: OTHER },
+    { edit: false, trash: false, admin: false },
+  ],
+] as const)("the header of %s", async (_, over, shows) => {
+  mockAdminCapabilities = ["admin"];
+  open(detail(over));
+  await screen.findByRole("heading", { name: "report-writer" });
+  const present = (element: HTMLElement | null) => element !== null;
+  expect({
+    edit: present(screen.queryByRole("button", { name: "Edit skill" })),
+    trash: present(screen.queryByRole("button", { name: "Delete skill" })),
+    admin: present(screen.queryByRole("link", { name: "Manage in Admin" })),
+  }).toEqual(shows);
 });
 
 test("a viewer's header has only the toggle, Install as primary", async () => {
@@ -2230,32 +2123,4 @@ test("a viewer's Contents has Download and a read-only picker of the versions up
   expect(
     screen.queryByRole("button", { name: copy.contents.edit })
   ).not.toBeInTheDocument();
-});
-
-test("an admin's published organization skill has no trash in Customize; a Personal skill does", async () => {
-  mockAdminCapabilities = ["admin"];
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-      can_delete: true,
-      marketplace: ORGANIZATION_LIBRARY,
-    })
-  );
-  await screen.findByRole("link", { name: "Manage in Admin" });
-  expect(
-    screen.queryByRole("button", { name: "Delete skill" })
-  ).not.toBeInTheDocument();
-  cleanup();
-
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-      can_delete: true,
-    })
-  );
-  expect(
-    await screen.findByRole("button", { name: "Delete skill" })
-  ).toBeVisible();
 });

@@ -14,8 +14,12 @@ jest.mock("@/providers/UserProvider", () => ({
     adminCapabilities: ["admin"],
   }),
 }));
+const mockMarketplaces = [
+  { id: "acme", can_manage: true },
+  { id: "beta", can_manage: false },
+];
 jest.mock("@/lib/marketplaces/hooks", () => ({
-  useMarketplaces: () => ({ marketplaces: [] }),
+  useMarketplaces: () => ({ marketplaces: mockMarketplaces }),
 }));
 
 function actionsOf(skill: Skill) {
@@ -59,5 +63,60 @@ describe("useSkillActions", () => {
     expect(
       actionsOf(customFixture({ ...own, can_delete: false })).delete
     ).toBeNull();
+  });
+
+  it("gives a Required item a disabled Disable that says the organization requires it", () => {
+    const disable = actionsOf(
+      customFixture({
+        marketplace: ORGANIZATION_LIBRARY,
+        required_for_user: true,
+        can_toggle: false,
+      })
+    ).disable;
+    expect(disable).toMatchObject({
+      title: "Disable",
+      disabled: true,
+      tooltip: "This skill is required by your organization.",
+    });
+  });
+
+  it.each([
+    ["publish", "Move to organization"],
+    ["review", "Request for organization"],
+  ] as const)(
+    "offers the user's own published skill, with publish_action %s, %s",
+    (publish_action, title) => {
+      expect(
+        actionsOf(
+          customFixture({
+            user_permission: "OWNER",
+            owner: { id: "user-me", email: "me@example.com" },
+            is_personal: true,
+            current_version_id: "v1",
+            publish_action,
+          })
+        ).move?.title
+      ).toBe(title);
+    }
+  );
+
+  it.each([
+    ["acme", "Manage marketplace"],
+    ["beta", "View marketplace"],
+  ])("names the menu link of marketplace %s by permission: %s", (id, title) => {
+    expect(
+      actionsOf(
+        customFixture({
+          enabled: false,
+          marketplace: {
+            id,
+            name: id,
+            kind: "github",
+            repository: `acme/${id}`,
+            personal: false,
+          },
+        })
+      ).marketplace?.title
+    ).toBe(title);
   });
 });
