@@ -268,9 +268,10 @@
   route) reads versions: the list (`user_runs` marks the version the caller
   runs), a version's preview, its files and its ZIP
   (`server/features/skill/api.py:_visible_plugin`). An editor reads every
-  version; anyone else reads the version they run and the earlier ones, but
-  not one that waits for review or was denied, and any other version is not
-  found (`db/plugin.py:viewer_reads_version`). Restore, publish,
+  version. Anyone else always reads the version they run, also when it waits
+  for review or was denied, and reads the earlier versions except those whose
+  newest review request waits or was denied. Any other version is not found
+  (`db/plugin.py:viewer_reads_version`). Restore, publish,
   `/changes` and `/activity` stay with owners, editors and plugin managers. Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files as a folder tree (Opal
   `FileTree`, shared with the memory window: the top-level SKILL.md first, then folders, then

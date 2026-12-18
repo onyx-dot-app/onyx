@@ -37,6 +37,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.permissions import (
     has_global_permission,
@@ -693,15 +694,39 @@ def get_plugin_version(
 
 
 def viewer_reads_version(
-    version_number: int, awaits_or_denied: bool, runs_version_number: int | None
+    version_number: int, held_back: bool, runs_version_number: int | None
 ) -> bool:
-    """Whether a user who cannot edit the plugin reads this version: the
-    version they run, and the earlier versions except one that waits for
-    review or that an admin denied."""
+    """Whether a user who cannot edit the plugin reads this version. The
+    version they run is always readable, even when it waits for review or an
+    admin denied it. An earlier version is readable unless it is held back
+    (``version_held_back``). A newer version is not readable."""
     if runs_version_number is None:
         return False
     return version_number == runs_version_number or (
-        version_number < runs_version_number and not awaits_or_denied
+        version_number < runs_version_number and not held_back
+    )
+
+
+def version_held_back() -> ColumnElement[bool]:
+    """The newest review request for the ``PluginVersion`` of the enclosing
+    query waits for review or was denied. A later publish of another version
+    does not change this."""
+    newest_status = (
+        select(PluginReviewRequest.status)
+        .where(
+            PluginReviewRequest.plugin_id == PluginVersion.plugin_id,
+            PluginReviewRequest.version_id == PluginVersion.id,
+        )
+        .order_by(
+            PluginReviewRequest.requested_at.desc(), PluginReviewRequest.id.desc()
+        )
+        .limit(1)
+        .correlate_except(PluginReviewRequest)
+        .scalar_subquery()
+    )
+    return func.coalesce(
+        newest_status.in_((PluginReviewStatus.PENDING, PluginReviewStatus.DENIED)),
+        False,
     )
 
 
@@ -726,13 +751,19 @@ def list_versions_user_reads(
         ),
         None,
     )
+    held_back_ids = set(
+        db_session.scalars(
+            select(PluginVersion.id).where(
+                PluginVersion.plugin_id == plugin_id,
+                version_held_back(),
+            )
+        )
+    )
     return [
         (version, is_current, review_status)
         for version, is_current, review_status in versions
         if viewer_reads_version(
-            version.version_number,
-            review_status in ("pending", "denied"),
-            runs_number,
+            version.version_number, version.id in held_back_ids, runs_number
         )
     ], runs_version_id
 
@@ -742,22 +773,18 @@ def get_version_user_reads(
 ) -> PluginVersion:
     """One version that ``list_versions_user_reads`` gives. Any other version
     is not found, as a version of another plugin."""
-    review = review_state()
     row = db_session.execute(
         select(
             PluginVersion,
             plugin_editable_by_user(user),
-            PluginVersion.version_number.in_(
-                (review.c.pending_version_number, review.c.denied_version_number)
-            ),
+            version_held_back(),
         )
         .join(Plugin, Plugin.id == PluginVersion.plugin_id)
-        .outerjoin(review, true())
         .where(PluginVersion.id == version_id, PluginVersion.plugin_id == plugin_id)
     ).one_or_none()
     if row is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
-    version, editable, awaits_or_denied = row.tuple()
+    version, editable, held_back = row.tuple()
     if editable:
         return version
     runs_number = db_session.scalar(
@@ -765,9 +792,7 @@ def get_version_user_reads(
         .join(Plugin, PluginVersion.id == version_user_runs(Plugin, user.id))
         .where(Plugin.id == plugin_id)
     )
-    if not viewer_reads_version(
-        version.version_number, bool(awaits_or_denied), runs_number
-    ):
+    if not viewer_reads_version(version.version_number, held_back, runs_number):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
     return version
 

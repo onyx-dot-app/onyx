@@ -233,6 +233,45 @@ def test_viewers_read_their_version_and_earlier_ones_but_cannot_change_them(
     assert SkillManager.list_versions(skill.id, owner) == owner_history
 
 
+@pytest.mark.usefixtures("open_publishing_after")
+def test_a_denied_version_stays_hidden_after_a_newer_publish(
+    owner: DATestUser, admin_user: DATestUser
+) -> None:
+    """A denial hides its version from viewers also after an admin approves
+    and publishes a newer version."""
+    SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
+    org_member = UserManager.create(name=f"versions_member_{uuid4().hex[:8]}")
+    skill = SkillManager.create_custom(owner)
+    SkillManager.publish(skill.id, owner)
+    SkillManager.set_publishing(PluginPublishingPolicy.REQUIRES_REVIEW, admin_user)
+    SkillManager.patch_custom(skill, owner, SkillPatchRequest(description="Two"))
+    SkillManager.publish(skill.id, owner)
+    denied = SkillManager.list_versions(skill.id, owner)[0]
+    SkillManager.review(skill.id, denied.id, "deny", admin_user, reason="No")
+    SkillManager.patch_custom(skill, owner, SkillPatchRequest(description="Three"))
+    SkillManager.publish(skill.id, owner)
+    approved = SkillManager.list_versions(skill.id, owner)[0]
+    SkillManager.review(skill.id, approved.id, "approve", admin_user)
+
+    owner_history = SkillManager.list_versions(skill.id, owner)
+    assert [version.version_number for version in owner_history] == [3, 2, 1]
+    assert owner_history[1].id == denied.id
+    history = SkillManager.list_versions(skill.id, org_member)
+    assert [version.version_number for version in history] == [3, 1]
+    for response in (
+        client.get(
+            f"{API_SERVER_URL}/plugins/{skill.id}/versions/{denied.id}",
+            headers=org_member.headers,
+        ),
+        SkillManager.version_get(
+            skill.id, denied.id, "file", org_member, params={"path": "SKILL.md"}
+        ),
+        SkillManager.version_get(skill.id, denied.id, "bundle", org_member),
+    ):
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Skill version not found."
+
+
 def test_users_who_cannot_view_the_skill_get_its_not_found(
     owner: DATestUser,
 ) -> None:
