@@ -160,6 +160,36 @@ it("measures a streamed answer before completion and keeps quoted and list text 
   }
 });
 
+it.each([0, 500])(
+  "uses the fallback textbox only when its width (%d) is positive",
+  (width) => {
+    localStorage.setItem(storageKey, '["content"]');
+    const textboxRect = jest
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        return DOMRect.fromRect({
+          x: width > 0 && this.id === "onyx-chat-input-textbox" ? 180 : 0,
+          width: this.id === "onyx-chat-input-textbox" ? width : 0,
+        });
+      });
+    try {
+      render(
+        <>
+          <div id="onyx-chat-input-textbox" />
+          <ChatAlignmentGuides slot={null} />
+        </>
+      );
+      expect(screen.queryByText("Content rail 0")).not.toBeInTheDocument();
+      if (width > 0) {
+        expect(screen.getByText("Content rail 180")).toBeInTheDocument();
+        expect(screen.getByText("Content rail 680")).toBeInTheDocument();
+      }
+    } finally {
+      textboxRect.mockRestore();
+    }
+  }
+);
+
 it("measures padding on step title wrappers and list items", () => {
   localStorage.setItem(storageKey, '["textPadding"]');
   const createRange = document.createRange.bind(document);

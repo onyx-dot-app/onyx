@@ -612,7 +612,7 @@ function measureRails(): Rail[] {
     // No answer yet, as on the new chat page: the composer's text box sits
     // on the content rails too.
     const textbox = rectOf("#onyx-chat-input-textbox");
-    if (textbox) {
+    if (textbox && textbox.width > 0) {
       rails.push({
         kind: "content",
         axis: "x",
