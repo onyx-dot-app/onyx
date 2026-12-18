@@ -37,13 +37,19 @@ import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
 function ScheduleLine({ children }: { children: string }) {
   return (
     <Section
-      alignItems="start"
+      alignItems="stretch"
       height="fit"
       // The left side is the icon and its gap, so the line starts where the
       // title starts.
       padding={[0, 2, 2, 8]}
     >
-      <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+      <Text
+        as="p"
+        font="secondary-body"
+        color="text-03"
+        maxLines={1}
+        overflowTooltip
+      >
         {children}
       </Text>
     </Section>
