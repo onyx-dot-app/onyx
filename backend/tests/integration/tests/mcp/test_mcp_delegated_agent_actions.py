@@ -3,6 +3,7 @@ actions that Onyx does not have: an Ask action waits for the user's approval,
 and an argument override reads the chat request's header."""
 
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import pytest
@@ -172,3 +173,79 @@ def test_a_delegated_agents_override_reads_the_requests_header(
     with get_session_with_current_tenant() as db_session:
         saved = db_session.get_one(ChatSession, chat.id).tool_argument_headers
     assert saved == {VISITOR_HEADER.lower(): visitor}
+
+
+def test_an_approved_delegated_call_resumes_while_onyx_answers(
+    connected_mcp_server: ConnectedMCPServer,
+    agent: DATestPersona,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """The running Onyx turn resumes the delegated agent's approved call; it
+    does not wait for that turn to end."""
+    link_persona(
+        agent.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
+    )
+    nonce, task = uuid4().hex, f"Greet the team. {uuid4().hex}"
+    spawn = ToolCall(
+        id="spawn-greeter",
+        name="spawn_agent",
+        arguments={
+            "task_name": "greeter",
+            "message": task,
+            "agent_type": f"agent:{agent.id}",
+        },
+    )
+    hello = _hello(connected_mcp_server, HELLO_CALL_ID, "team")
+    mock_llm.conversation(
+        nonce,
+        Reply(tool_calls=[spawn]),
+        Reply(
+            text="Asked the greeter.",
+            conditions=RequestConditions(has_results_for=[spawn.id]),
+        ),
+        Reply(
+            text="Second answer.",
+            conditions=RequestConditions(prompt_contains=["Another question."]),
+            pause_after_first_chunk=nonce,
+        ),
+        Reply(text="The greeter reported.", required=False),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        task,
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(
+            text="Greeter report.",
+            conditions=RequestConditions(has_results_for=[HELLO_CALL_ID]),
+        ),
+        conditions=RequestConditions(prompt_contains=[task]),
+    )
+    chat = ChatSessionManager.create(user_performing_action=admin_user)
+    started = ChatSessionManager.send_message(
+        chat.id, f"Greet them. {nonce}", admin_user, accepts_follow_ups=True
+    )
+    assert started.error is None, started.error
+    approval_id = _waiting_agent_request(admin_user, chat.id)
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        second = pool.submit(
+            ChatSessionManager.send_message,
+            chat.id,
+            f"Another question. {nonce}",
+            admin_user,
+            accepts_follow_ups=True,
+        )
+        mock_llm.wait_for_requests(
+            nonce, 3, timeout=60, failure_message="Onyx did not start answering"
+        )
+        _decide(admin_user, approval_id, "approve_once").raise_for_status()
+        mock_llm.wait_for_requests(
+            task, 2, timeout=60, failure_message="The approved call waited"
+        )
+        mock_llm.release_gate(nonce)
+        assert second.result().error is None
+    result = mock_llm.requests_in(task)[-1].tool_result(HELLO_CALL_ID)
+    assert result is not None and "Hello, team!" in result

@@ -945,16 +945,26 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             self._next_input_poll = time.monotonic() + INPUT_POLL_SECONDS
         try:
             inbox, selected = self._read_inbox()
+            agent_ids = [
+                UUID(run.agent_id) for run in inbox.resumable_runs if not run.is_root
+            ]
+            with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+                owned = delegated_owners(session, agent_ids) if agent_ids else {}
+            # A delegated agent's run gets its agent's model and tools from
+            # the delegate, whatever this host's settings.
             parked = [
                 run
                 for run in inbox.resumable_runs
                 if not run.is_root
                 and run.root_response_id in self.visible_response_ids
-                and run.matches_host_settings(
-                    model_configuration_id=self._model_configuration_id,
-                    temperature=self._temperature,
-                    tool_options=self._tool_options,
-                    persona_id=self._persona_id,
+                and (
+                    UUID(run.agent_id) in owned
+                    or run.matches_host_settings(
+                        model_configuration_id=self._model_configuration_id,
+                        temperature=self._temperature,
+                        tool_options=self._tool_options,
+                        persona_id=self._persona_id,
+                    )
                 )
             ]
             for run in parked:
