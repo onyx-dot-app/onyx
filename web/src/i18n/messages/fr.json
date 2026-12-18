@@ -14055,6 +14055,7 @@
         "completed": "Terminé en {elapsed}"
       },
       "view": {
+        "tag": "Sous-agent",
         "parent": "Sous-agent de",
         "parentOf": "Sous-agent de · {title}",
         "openParentChat": "Ouvrir la discussion parente",
@@ -14205,7 +14206,7 @@
       "title": "Sources",
       "cited": "Citées",
       "alsoFound": "Également trouvées",
-      "found": "Trouvées",
+      "found": "Trouvées dans la recherche",
       "attachedFiles": "Fichiers joints",
       "closeButton": {
         "tooltip": "Fermer la barre latérale"

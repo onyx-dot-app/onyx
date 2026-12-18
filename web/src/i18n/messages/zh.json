@@ -14055,6 +14055,7 @@
         "completed": "用时 {elapsed} 完成"
       },
       "view": {
+        "tag": "子智能体",
         "parent": "子智能体",
         "parentOf": "子智能体 · 上级：{title}",
         "openParentChat": "打开上级聊天",
@@ -14205,7 +14206,7 @@
       "title": "来源",
       "cited": "已引用",
       "alsoFound": "其他结果",
-      "found": "已找到",
+      "found": "搜索结果",
       "attachedFiles": "附件",
       "closeButton": {
         "tooltip": "关闭侧边栏"

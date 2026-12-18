@@ -14055,6 +14055,7 @@
         "completed": "{elapsed} 만에 완료"
       },
       "view": {
+        "tag": "서브에이전트",
         "parent": "서브에이전트",
         "parentOf": "서브에이전트 · 상위: {title}",
         "openParentChat": "상위 채팅 열기",
@@ -14205,7 +14206,7 @@
       "title": "출처",
       "cited": "인용됨",
       "alsoFound": "추가로 검색됨",
-      "found": "검색됨",
+      "found": "검색에서 찾음",
       "attachedFiles": "첨부 파일",
       "closeButton": {
         "tooltip": "사이드바 닫기"

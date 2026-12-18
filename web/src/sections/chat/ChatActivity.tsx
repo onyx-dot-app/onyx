@@ -15,13 +15,14 @@ import {
 import { Hoverable } from "@opal/core";
 import { cn } from "@opal/utils";
 import {
-  SvgActivity,
   SvgAlertCircle,
   SvgBranch,
   SvgCheckCircle,
   SvgChevronDown,
   SvgChevronRight,
-  SvgHelpCircle,
+  SvgHandStop,
+  SvgBubbleQuestion,
+  SvgList,
   SvgSquare,
   SvgStopCircle,
   SvgXCircle,
@@ -411,7 +412,7 @@ export default function ChatActivity({
             ? {
                 kind: "action",
                 id: `approval-${item.request.approval_id}`,
-                icon: SvgAlertCircle,
+                icon: SvgHandStop,
                 title: t("needsYou.approval", {
                   tool: item.request.display_name,
                 }),
@@ -421,7 +422,7 @@ export default function ChatActivity({
             : {
                 kind: "action",
                 id: `question-${item.request.question_request_id}`,
-                icon: SvgHelpCircle,
+                icon: SvgBubbleQuestion,
                 title: t("needsYou.question"),
                 description: item.request.questions[0]?.question,
                 onSelect: nudge(item.request.question_request_id),
@@ -488,8 +489,9 @@ export default function ChatActivity({
   const trigger = (
     <Dropdown.Trigger asChild>
       <Button
-        icon={SvgActivity}
+        icon={SvgList}
         prominence="tertiary"
+        size="md"
         tooltip={t("trigger.label")}
         aria-label={t("trigger.label")}
       />

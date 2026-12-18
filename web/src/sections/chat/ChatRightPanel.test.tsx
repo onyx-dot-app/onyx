@@ -672,9 +672,9 @@ test("the panel sits over the workspace's end beside the page's reserve, and fil
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={1200} />);
   await update({ type: "showFiles" });
-  const box = screen.getByRole("complementary", {
-    name: "Files",
-  }).parentElement!;
+  const box = screen
+    .getByRole("complementary", { name: "Files" })
+    .closest<HTMLElement>("[tabindex]")!;
   const reserve = box.parentElement!;
   const geometry = () => ({
     over: box.classList.contains("absolute") && box.classList.contains("end-0"),

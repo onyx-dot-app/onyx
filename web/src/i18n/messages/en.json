@@ -14055,6 +14055,7 @@
         "completed": "Completed in {elapsed}"
       },
       "view": {
+        "tag": "Subagent",
         "parent": "Subagent of",
         "parentOf": "Subagent of · {title}",
         "openParentChat": "Open parent chat",
@@ -14204,9 +14205,9 @@
     "sourcesPanel": {
       "title": "Sources",
       "cited": "Cited",
-      "alsoFound": "Also found",
-      "found": "Found",
-      "attachedFiles": "Attached files",
+      "alsoFound": "Also Found",
+      "found": "Found in Search",
+      "attachedFiles": "Attached Files",
       "closeButton": {
         "tooltip": "Close Sidebar"
       },
