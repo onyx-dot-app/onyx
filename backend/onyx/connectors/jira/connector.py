@@ -179,6 +179,7 @@ def build_jql_query(
     jql_query: str | None,
     start: SecondsSinceUnixEpoch,
     end: SecondsSinceUnixEpoch,
+    project_type: str | None = None,
 ) -> str:
     """JQL for the configured project/query plus the poll window.
 
@@ -187,17 +188,31 @@ def build_jql_query(
     https://support.atlassian.com/jira-software-cloud/docs/jql-fields/#Updated
     """
     time_jql: str = f"updated >= {int(start * 1000)} AND updated <= {int(end * 1000)}"
-    return scope_jql(project_key=project_key, jql_query=jql_query, clause=time_jql)
+    return scope_jql(
+        project_key=project_key,
+        jql_query=jql_query,
+        clause=time_jql,
+        project_type=project_type,
+    )
 
 
-def scope_jql(*, project_key: str | None, jql_query: str | None, clause: str) -> str:
-    """JQL that limits ``clause`` to the configured project or query."""
+def scope_jql(
+    *,
+    project_key: str | None,
+    jql_query: str | None,
+    clause: str,
+    project_type: str | None = None,
+) -> str:
+    """JQL that limits ``clause`` to the configured project, query, or project type."""
     if jql_query:
         return f"({jql_query}) AND {clause}"
 
     # Otherwise, use project key if provided. Quote it to handle reserved words.
     if project_key:
         return f'project = "{project_key}" AND {clause}'
+
+    if project_type:
+        return f'projectType = "{project_type}" AND {clause}'
 
     return clause
 
@@ -357,6 +372,7 @@ def process_jira_issue(
     comment_email_blacklist: tuple[str, ...] = (),
     labels_to_skip: set[str] | None = None,
     parent_hierarchy_raw_node_id: str | None = None,
+    document_source: DocumentSource = DocumentSource.JIRA,
 ) -> Document | None:
     issue_key: str = _issue_key(issue)
     issue_labels: list[str] = get_issue_field(issue, _FIELD_LABELS) or []
@@ -446,7 +462,7 @@ def process_jira_issue(
     return Document(
         id=page_url,
         sections=[TextSection(link=page_url, text=ticket_content)],
-        source=DocumentSource.JIRA,
+        source=document_source,
         semantic_identifier=f"{issue_key}: {summary}",
         title=f"{issue_key} {summary}",
         doc_updated_at=time_str_to_utc(get_issue_field(issue, _FIELD_UPDATED)),
@@ -475,6 +491,11 @@ class JiraConnector(
     Resolver,
 ):
     slim_listing_honors_indexing_start = True
+
+    # Subclasses (e.g. Jira Service Management) override the emitted source and
+    # optional Jira projectType filter.
+    document_source: DocumentSource = DocumentSource.JIRA
+    project_type: str | None = None
 
     def __init__(
         self,
@@ -635,7 +656,7 @@ class JiraConnector(
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self._source_operations = JiraSourceOperations(
             credentials_provider=OnyxStaticCredentialsProvider(
-                None, DocumentSource.JIRA.value, credentials
+                None, self.document_source.value, credentials
             ),
             connector_specific_config={
                 "jira_base_url": self.jira_base,
@@ -652,6 +673,7 @@ class JiraConnector(
             jql_query=self.jql_query,
             start=start,
             end=end,
+            project_type=self.project_type,
         )
 
     def load_from_checkpoint(
@@ -798,6 +820,7 @@ class JiraConnector(
             comment_email_blacklist=self.comment_email_blacklist,
             labels_to_skip=self.labels_to_skip,
             parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
+            document_source=self.document_source,
         ):
             if include_permissions:
                 document.external_access = self._get_issue_permissions(
@@ -839,6 +862,7 @@ class JiraConnector(
                     project_key=self.jira_project,
                     jql_query=self.jql_query,
                     clause=keys_jql,
+                    project_type=self.project_type,
                 )
             )
         )

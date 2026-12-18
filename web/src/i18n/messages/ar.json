@@ -494,6 +494,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "مكتب خدمة تكنولوجيا المعلومات من Atlassian"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3306,6 +3309,16 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "اضبط محتوى Jira Service Management المراد فهرسته. يمكنك فهرسة جميع مشاريع مكتب الخدمة أو تحديد مشروع معين.",
+          "fields": {
+            "everything": {
+              "label": "فهرسة جميع مشكلات إدارة الخدمة",
+              "description": "يفهرس Onyx جميع المشكلات في كل مشروع Jira Service Management يمكن للحساب المحدد قراءته. لفهرسة عدد أقل، اختر علامة تبويب أخرى."
             }
           }
         },

@@ -494,6 +494,9 @@
         "jira": {
           "description": "Gestor de issues de Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Mesa de servicio de TI de Atlassian"
+        },
         "productboard": {
           "description": "Gestión de producto"
         },
@@ -3306,6 +3309,16 @@
             "comment_email_blacklist": {
               "label": "Lista negra de correos de comentarios",
               "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar el conector de Jira Service Management",
+          "subtext": "Configura qué contenido de Jira Service Management indexar. Puedes indexar todos los proyectos de mesa de servicio o especificar un proyecto en particular.",
+          "fields": {
+            "everything": {
+              "label": "Indexar todas las incidencias de Service Management",
+              "description": "Onyx indexa todas las incidencias de cada proyecto de Jira Service Management que la cuenta seleccionada pueda leer. Para indexar menos, elige otra pestaña."
             }
           }
         },
