@@ -14,6 +14,7 @@ from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
 from onyx.db.models import User
 from onyx.db.seeding.chat_history_seeding import (
+    LOCAL_SEEDING,
     answer_time,
     dev_chat_history,
     dev_chat_status,
@@ -34,6 +35,12 @@ from onyx.server.query_and_chat.streaming_models import (
 )
 
 router = APIRouter(prefix="/dev", include_in_schema=False)
+if LOCAL_SEEDING:
+    from onyx.server.query_and_chat.dev_integrations import (
+        router as integrations_router,
+    )
+
+    router.include_router(integrations_router)
 
 
 @router.get("/chats")

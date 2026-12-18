@@ -1645,6 +1645,13 @@ signed-in user's example chats. `backend/onyx/server/query_and_chat/dev_examples
 rebuilds simulated tool steps when that user loads a seeded chat. Project
 examples and the other catalogs stay in browser memory.
 
+**Local integration providers.** On Customize → Integrations, the panel
+reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`
+actions. `backend/onyx/server/query_and_chat/dev_integrations.py` owns a
+loopback listener per creator in the local API process. The providers serve
+read-only MCP, OpenAPI, and GraphQL examples. Private registration uses the
+workspace network policy. Clearing catalog previews leaves services running.
+
 **The development `/api` proxy.**
 `web/src/app/api/[...path]/route.ts` handles development examples locally
 when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.

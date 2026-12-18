@@ -1,5 +1,16 @@
 {
   "devMode": {
+    "local": {
+      "title": "Integraciones locales",
+      "description": "Los servicios de solo lectura se ejecutan localmente sin credenciales ni solicitudes externas. Borrar los datos de demostración no los detiene.",
+      "blocked": "Los servicios locales están activos. La política del espacio de trabajo impide el registro automático.",
+      "launch": "Iniciar integraciones locales",
+      "teardown": "Detener integraciones locales",
+      "endpoints": "URL de proveedores ({count})",
+      "copy": "Copiar URL de {name}",
+      "retry": "Volver a comprobar el estado",
+      "failed": "No se pudieron actualizar las integraciones locales."
+    },
     "title": "Modo de desarrollo",
     "close": "Cerrar",
     "actual": "Actual",

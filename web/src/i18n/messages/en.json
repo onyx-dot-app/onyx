@@ -1,5 +1,16 @@
 {
   "devMode": {
+    "local": {
+      "title": "Local Integrations",
+      "description": "Read-only services run locally without credentials or external requests. Clearing demo data leaves them running.",
+      "blocked": "Local services are running. Workspace policy blocks automatic registration.",
+      "launch": "Launch local integrations",
+      "teardown": "Tear down local integrations",
+      "endpoints": "Provider URLs ({count})",
+      "copy": "Copy URL for {name}",
+      "retry": "Retry status check",
+      "failed": "Could not update local integrations."
+    },
     "title": "Dev mode",
     "close": "Close",
     "actual": "Actual",
