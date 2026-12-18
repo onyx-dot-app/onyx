@@ -311,7 +311,6 @@ export default function AccountSettings() {
         </Formik>
       </passwordModal.Provider>
 
-      {photoFileInput}
       {photoToCrop && (
         <ProfilePhotoCropModal
           file={photoToCrop}
@@ -334,6 +333,9 @@ export default function AccountSettings() {
             description={t("profile.photo.description")}
             center
           >
+            {/* Beside its button: as a child of the page body it takes a
+                gap of the body, which moves the page down. */}
+            {photoFileInput}
             <Dropdown
               open={isPhotoMenuOpen}
               onOpenChange={setIsPhotoMenuOpen}
