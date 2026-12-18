@@ -1,4 +1,4 @@
-from onyx.utils.text_processing import remove_invalid_unicode_chars
+from onyx.utils.text_processing import is_valid_email, remove_invalid_unicode_chars
 
 
 def test_remove_invalid_unicode_chars() -> None:
@@ -38,3 +38,20 @@ def test_remove_surrogate_characters() -> None:
     sanitized = remove_invalid_unicode_chars(problematic_text)
     sanitized.encode("utf-8")
     assert sanitized == "Document content  with  surrogates  here"
+
+
+def test_is_valid_email_accepts_plus_addressing() -> None:
+    assert is_valid_email("user+tag@example.com")
+    assert is_valid_email("first.last+news@mail.example.co.uk")
+    assert is_valid_email("user_name@example-domain.com")
+
+
+def test_is_valid_email_rejects_malformed_addresses() -> None:
+    assert not is_valid_email(".user@example.com")
+    assert not is_valid_email("user..name@example.com")
+    assert not is_valid_email("user.@example.com")
+    assert not is_valid_email("user@-example.com")
+    assert not is_valid_email("user@example-.com")
+    assert not is_valid_email("user@example")
+    assert not is_valid_email("user@example.c")
+    assert not is_valid_email("not an email")
