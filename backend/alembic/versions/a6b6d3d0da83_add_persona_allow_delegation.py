@@ -1,7 +1,7 @@
 """add persona allow_delegation
 
 Revision ID: a6b6d3d0da83
-Revises: 129539374fe2
+Revises: 2ed1f79bbf86
 Create Date: 2026-12-16 11:20:00.000000
 
 """
@@ -13,7 +13,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "a6b6d3d0da83"
-down_revision = "129539374fe2"
+down_revision = "2ed1f79bbf86"
 branch_labels = None
 depends_on = None
 
