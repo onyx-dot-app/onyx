@@ -205,6 +205,22 @@ ods pull
 ods pull --tag edge
 ```
 
+### `seed chats` - Manage local demo chats
+
+Use an existing account on a local single-tenant database with `DEV_MODE=true`.
+Check the account's demo chat IDs and the total number of examples as JSON.
+
+```shell
+ods seed chats --user wenxi@onyx.app --status
+```
+
+Omit `--status` to add missing examples. Use `--clear` to remove unchanged
+examples. Chats you renamed, moved into a project, or continued stay in place.
+Refresh the browser to see changes.
+
+ODS uses the selected stack. For a local scratch database, set `POSTGRES_DB`
+in the shell without stack flags. Shell values override `.vscode/.env`.
+
 ### `backend` - Run Backend Services
 
 Run backend services in the foreground with environment loaded from
