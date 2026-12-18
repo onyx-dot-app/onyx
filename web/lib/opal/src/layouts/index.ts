@@ -88,6 +88,7 @@ export * as SettingsLayouts from "@opal/layouts/settings/components";
 export type {
   SettingsHeaderProps,
   SettingsLoadingProps,
+  SettingsHeaderBack,
   SettingsTrailItem,
 } from "@opal/layouts/settings/components";
 

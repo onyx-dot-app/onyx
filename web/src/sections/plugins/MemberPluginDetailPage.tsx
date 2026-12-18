@@ -83,10 +83,7 @@ import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import { pluginUnsupported } from "@/lib/plugins/support";
 import PluginHookList from "@/sections/plugins/PluginHookList";
 import PluginNeedList from "@/sections/plugins/PluginNeedList";
-import {
-  BackLink,
-  DetailOverview,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import SkillContentsTab from "@/sections/customize/SkillContentsTab";
 import { useSkillAudience } from "@/sections/skills/useSkillAudience";
 import SkillVersionPicker from "@/sections/skills/SkillVersionPicker";
@@ -781,7 +778,7 @@ export default function MemberPluginDetailPage({
       <UploadPluginFlow
         pluginId={pluginId}
         onClose={() => navigation.go(base)}
-        page={{ back: <BackLink to={base} label={entry.skill.name} /> }}
+        page={{ back: { href: base, title: entry.skill.name } }}
       />
     );
 
@@ -794,12 +791,10 @@ export default function MemberPluginDetailPage({
   if (entry && openSkill)
     return (
       <CustomizePanel
-        back={
-          <BackLink
-            to={pluginHref(pluginId, "skills", panel)}
-            label={entry.skill.name}
-          />
-        }
+        back={{
+          href: pluginHref(pluginId, "skills", panel),
+          title: entry.skill.name,
+        }}
         icon={skillIcon({ id: openSkill.path, ...openSkill })}
         title={openSkill.name}
         badge={badge}
@@ -882,7 +877,7 @@ export default function MemberPluginDetailPage({
 
   return (
     <CustomizePanel
-      back={<BackLink {...listBack} />}
+      back={listBack}
       icon={skill && skillIcon(skill)}
       title={skill?.name ?? ""}
       badge={badge}

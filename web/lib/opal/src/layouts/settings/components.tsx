@@ -1,7 +1,7 @@
 "use client";
 
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation/hooks";
+import { isAppRoute, useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
 import {
   Badge,
@@ -13,6 +13,8 @@ import {
   Text,
   TextButton,
 } from "@opal/components";
+// From the barrel: its arrow mirrors in a right-to-left language.
+import { SvgArrowLeft } from "@opal/icons";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {
@@ -209,6 +211,16 @@ export interface SettingsTrailItem {
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
 }
 
+/** The link back to the parent page, above a header's title: a link with
+ * `href`, else a button. The header draws it; a page sets only these. */
+export interface SettingsHeaderBack {
+  title: string | RichStr;
+  /** Opens the page through the app's navigation. */
+  href?: string;
+  /** Runs first; `event.preventDefault()` keeps a link from opening. */
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
 /** A title row with an icon. */
 interface SettingsHeaderTitle {
   trail?: undefined;
@@ -238,8 +250,6 @@ export type SettingsHeaderProps = (
   title: string | RichStr;
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
-  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
-  editButton?: "hover" | "rest";
   /** Called when the user commits a title edit; see `Content`. */
   onTitleChange?: (newTitle: string) => void;
   /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
@@ -255,8 +265,11 @@ export type SettingsHeaderProps = (
    */
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
-  /** A link back to the parent page, above the title. */
-  back?: React.ReactNode;
+  /**
+   * A link back to the parent page, at the middle of the space above the
+   * title, so the title keeps its place.
+   */
+  back?: SettingsHeaderBack;
   /**
    * Renders a secondary Cancel as the first action. `true` goes back within
    * the app (`clampedBack`), or to `/` when the page was not reached within
@@ -274,6 +287,13 @@ export type SettingsHeaderProps = (
   width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
 
+/** The space above a header's title, and the height of its back button
+ * (a `md` button). The button sits at the middle of that space, with the
+ * rest of it in two equal gaps above and below. */
+const TOP_SPACE_REM = 3.25;
+const BACK_BUTTON_REM = 1.75;
+const BACK_GAP_REM = (TOP_SPACE_REM - BACK_BUTTON_REM) / 2;
+
 /**
  * Header for settings pages. It scrolls with the page: no header is sticky.
  */
@@ -285,7 +305,6 @@ function SettingsHeader({
   description,
   badge,
   editable,
-  editButton,
   onTitleChange,
   onTitleSave,
   children,
@@ -321,6 +340,10 @@ function SettingsHeader({
                 ? cancel
                 : "/") as Route
             );
+  const backLink =
+    back?.href !== undefined && isAppRoute(back.href)
+      ? navigation.linkTo(back.href)
+      : undefined;
   const hasActions = !!onCancel || (!!actions && actions.length > 0);
 
   // Sticky content in the body (e.g. a side panel) reads this to fit the
@@ -361,10 +384,28 @@ function SettingsHeader({
         ]
       )}
     >
-      {topSpace && <Spacer rem={3.25} />}
+      {topSpace && <Spacer rem={back ? BACK_GAP_REM : TOP_SPACE_REM} />}
+      {/* The button has 0.25rem of padding of its own, so its text starts
+          where the title does. */}
+      {back && (
+        <div className="flex px-3 @max-[51rem]/settings-page:px-1">
+          <Button
+            prominence="tertiary"
+            size="md"
+            icon={SvgArrowLeft}
+            href={back.href}
+            onClick={(event) => {
+              back.onClick?.(event);
+              if (!event.defaultPrevented) backLink?.onClick(event);
+            }}
+          >
+            {back.title}
+          </Button>
+        </div>
+      )}
+      {topSpace && back && <Spacer rem={BACK_GAP_REM} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
-        {back && <div className="-mb-4 self-start">{back}</div>}
         <div
           className={cn(
             "flex w-full items-start justify-between gap-4",
@@ -403,7 +444,6 @@ function SettingsHeader({
                       width="fit"
                       title={title}
                       editable
-                      editButton={editButton}
                       onTitleChange={onTitleChange}
                       onTitleSave={onTitleSave}
                     />
@@ -437,7 +477,6 @@ function SettingsHeader({
                   title={title}
                   description={description}
                   editable={editable}
-                  editButton={editButton}
                   onTitleChange={onTitleChange}
                   onTitleSave={onTitleSave}
                 />
