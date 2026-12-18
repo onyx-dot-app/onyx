@@ -162,7 +162,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
-A failed run sends you an Onyx notification. A dropped run does not send a notification. Onyx does not retry failed, dropped or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. Skipped and dropped runs do not count. Select **Resume** to start the automation again.
+A failed run sends you an Onyx notification. A dropped run does not send a notification. Onyx does not retry failed, dropped or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. Skipped and dropped runs do not count. A run that failed because the AI model provider was not available, or because you reached your usage limit, does not count either. Select **Resume** to start the automation again.
 
 To stop a run that is still running, open its chat and stop the response. Stop does not cancel a run that waits for approval. Reject the action, or wait for Onyx to cancel the run.
 
