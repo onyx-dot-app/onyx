@@ -329,10 +329,24 @@ def _follow_rename_or_error(
     except OnyxError as e:
         dal.rollback()
         return scim_error_response(409, e.detail)
-    # A consumed invite left under the former address would let that
-    # address's next holder into an invite-only workspace.
-    remove_user_from_invited_users(replaced_email)
     return None
+
+
+def _retire_invite_of_former_address(replaced_email: str | None) -> None:
+    """A consumed invite left under the former address would let that
+    address's next holder into an invite-only workspace. The store commits
+    apart from the request, so call it after the rename has committed. A
+    failure must not fail the request, which has already succeeded."""
+    if not replaced_email:
+        return
+    try:
+        remove_user_from_invited_users(replaced_email)
+    except Exception:
+        logger.warning(
+            "Invite cleanup failed after a SCIM rename: tenant=%s",
+            get_current_tenant_id(),
+            exc_info=True,
+        )
 
 
 def _commit_or_conflict(
@@ -1095,6 +1109,7 @@ def _replace_user(
     error = _commit_or_conflict(dal, membership, scim_username)
     if error:
         return error
+    _retire_invite_of_former_address(replaced_email)
 
     return _scim_resource_response(
         provider.build_user_resource(
@@ -1274,6 +1289,7 @@ def _patch_user(
     error = _commit_or_conflict(dal, membership, requested_username)
     if error:
         return error
+    _retire_invite_of_former_address(replaced_email)
 
     return _scim_resource_response(
         provider.build_user_resource(
