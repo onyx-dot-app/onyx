@@ -27,7 +27,7 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
-from onyx.chat.delegation import DelegateBuilder
+from onyx.chat.delegation import DelegateBuilder, delegated_agents_reminder
 from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
@@ -304,6 +304,9 @@ class ChatFeature(AgentFeature):
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
         self.additional_context = additional_context
+        self.delegated_agents_reminder = delegated_agents_reminder(
+            [agent_type.definition for agent_type in agent_types]
+        )
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
         # The tools the chat is configured with; restored and child agents receive
@@ -930,14 +933,24 @@ class ChatFeature(AgentFeature):
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
         )
+        request_context = "\n\n".join(
+            part
+            for part in (
+                ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                )
+                if self.additional_context
+                else None,
+                self.delegated_agents_reminder,
+            )
+            if part
+        )
         request_context_message = (
             UserMessage(
-                content=ADDITIONAL_CONTEXT_PROMPT.format(
-                    additional_context=self.additional_context
-                ),
+                content=request_context,
                 metadata=PromptMetadata(is_reminder=True),
             )
-            if self.additional_context
+            if request_context
             else None
         )
         input_messages = list(received.messages)

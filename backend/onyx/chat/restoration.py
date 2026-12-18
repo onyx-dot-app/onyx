@@ -216,6 +216,8 @@ def restore_chat_agent(
         if state.agent_type == owner:
             definition = child.definition
         _, _, llm, tools, attach_tool_hooks = child
+        # The root's connections load the root's integrations.
+        connections = None
         subagent_factory = partial(
             _owned_children,
             chat_subagent_factory,

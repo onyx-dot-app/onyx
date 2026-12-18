@@ -551,16 +551,20 @@ def chat_session_integrations(
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
     narrows = tool_options is not None or agent_id == chat_session.persona_id
-    held = chat_integrations(
-        db_session,
-        user_id,
-        agent_id,
-        list_persona_link_settings(db_session, agent_id),
-        chat_session_id,
+    held = apply_tool_options(
+        chat_integrations(
+            db_session,
+            user_id,
+            agent_id,
+            list_persona_link_settings(db_session, agent_id),
+            chat_session_id,
+        ),
+        options.allowed_integrations() if options is not None and narrows else None,
+        keep_required=True,
     )
-    # The child of an agent that Onyx called uses that agent's integrations.
-    # For an integration that both hold, the responding agent's settings
-    # apply.
+    # The child of an agent that Onyx called uses that agent's integrations,
+    # which the user's picks for the responding agent do not narrow. For an
+    # integration that both hold, the responding agent's settings apply.
     for persona in get_delegated_personas_for_user(
         db_session, chat_session.user, called_in_chat=chat_session_id
     ):
@@ -574,14 +578,7 @@ def chat_session_integrations(
             )
             | held
         )
-    return with_chat_auto(
-        apply_tool_options(
-            held,
-            options.allowed_integrations() if options is not None and narrows else None,
-            keep_required=True,
-        ),
-        options.chat_auto() if options is not None else False,
-    )
+    return with_chat_auto(held, options.chat_auto() if options is not None else False)
 
 
 def resolve_chat_action_policies(
