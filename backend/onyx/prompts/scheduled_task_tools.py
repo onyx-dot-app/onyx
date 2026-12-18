@@ -4,12 +4,6 @@ _RUN_FACTS = (
     "the user can open, edit, pause and delete the task."
 )
 
-_CREATE_STEPS = """## Before you create a task
-
-Find what each run does (sources, work and output), the schedule, and when to stop. If the request is only a start, such as "Create an automation that", ask in one sentence what the task must do. Ask more only when an answer changes the task and you cannot infer it: use the question tool one time, with at most three multiple-choice questions (schedule, output, when to stop), each with a recommended option. Ask about when to stop only when the request suggests an end but does not give one. A daily or weekly task without a time runs at 9:00 AM. Do not ask about integrations or ask the user to confirm a plan: the approval card is the confirmation.
-
-Write a prompt that a new chat can run with no other context. Nobody can answer a question during a run. State the goal, the sources and a time window that matches the schedule, such as "in the last 24 hours" for a daily task. A run does not know when the previous run was, so do not write "since the last run" or fixed dates. State the output and what to do when there is nothing to report. Do not write date or cron calculations in the reply, before or after the tool call: the card shows the schedule."""
-
 _APPROVAL_FACTS = (
     "The user approves each new task before it is saved. The result gives the "
     "task ID, the schedule in words, the next run time and the task page link. "
@@ -32,8 +26,6 @@ For "every N minutes", "every hour" or "weekdays at 9am" requests:
   "*/30 * * * *" (every 30 minutes), "0 * * * *" (hourly), "0 9 * * 1-5" (weekdays at 9:00)
 
 A recurring task runs at each match until the user pauses or deletes it. To stop it on its own, set until (the last date with a run) or count (the number of runs), not both. Every task is saved and keeps running across sessions.
-
-{_CREATE_STEPS}
 
 {_APPROVAL_FACTS}"""
 
@@ -79,9 +71,7 @@ CRON_DELETE_ID_DESCRIPTION = "Task ID from CronCreate or CronList."
 
 AUTOMATIONS_CREATE_DESCRIPTION = f"""Create a scheduled task that runs a prompt on a schedule, one time or recurring. {_RUN_FACTS}
 
-The schedule is an RFC 5545 recurrence in local time. A one-time task uses COUNT=1. To stop a recurring task on its own, add UNTIL or COUNT.
-
-{_CREATE_STEPS}
+The schedule is an RFC 5545 recurrence in local time. A one-time task uses COUNT=1.
 
 {_APPROVAL_FACTS}"""
 

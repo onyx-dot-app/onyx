@@ -119,10 +119,8 @@ new chat with a create request in its composer, not sent, through
 `lib/scheduledTasks/paths.ts:handOffScheduledTaskToChat` (the text goes
 through session storage, `lib/chat/promptHandoff.ts`, not the URL); from the form it
 carries the typed prompt, and warns before leaving only for other edits. The
-create tool descriptions (`prompts/scheduled_task_tools.py:_CREATE_STEPS`) tell
-the agent to ask only what the request leaves open, schedule, output and when
-to stop, in one question call, and how to write the run prompt; there is no
-skill for it; `CronCreate` takes an
+models already ask what the request leaves open and write a run prompt that
+stands alone, so the create descriptions add no steps for it; `CronCreate` takes an
 optional `until` date or `count`, which `schedule.cron_schedule_rrule` turns
 into one `UNTIL` on each line, since a cron can give two lines); the operations depend on the model's tool family (Claude models
 create, list and delete; other models create, find, change and run). Creating a task and turning a
