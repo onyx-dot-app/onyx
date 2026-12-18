@@ -436,23 +436,33 @@ function Content({
     }
   }, [editing]);
 
-  useEffect(() => setHeldTitle(null), [title]);
+  // By its text: a rich title is a new object on each render of the caller.
+  const titleText = toPlainString(title);
+  useEffect(() => setHeldTitle(null), [titleText]);
+  // What the user sees, and so what an edit starts from and is compared with.
+  const shownTitle = heldTitle ?? titleText;
 
-  function hold(value: string, saved: Promise<void>) {
+  // Each hold has its own number, so a save that settles late cannot release
+  // a later hold of the same text.
+  const holdRef = useRef(0);
+  function hold(value: string, saved?: Promise<void>) {
+    const held = ++holdRef.current;
     setHeldTitle(value);
-    const release = () =>
-      setHeldTitle((held) => (held === value ? null : held));
+    if (!saved) return;
+    const release = () => {
+      if (holdRef.current === held) setHeldTitle(null);
+    };
     saved.then(release, release);
   }
 
   function startEditing() {
-    setEditValue(heldTitle ?? toPlainString(title));
+    setEditValue(shownTitle);
     setEditError(null);
     setEditing(true);
   }
 
   function cancel() {
-    setEditValue(toPlainString(title));
+    setEditValue(shownTitle);
     setEditError(null);
     setEditing(false);
   }
@@ -460,7 +470,7 @@ function Content({
 
   async function save(saveTitle: (newTitle: string) => Promise<string | null>) {
     const value = editValue.trim();
-    if (value === toPlainString(title)) {
+    if (value === shownTitle) {
       cancel();
       return;
     }
@@ -470,11 +480,11 @@ function Content({
     setEditError(error);
     if (error === null) {
       // The caller's data can get the new title a moment after the save.
-      setHeldTitle(value);
+      hold(value);
       setEditing(false);
     } else inputRef.current?.focus();
   }
-  useImperativeHandle(editHandle, () => ({ startEditing }), [title]);
+  useImperativeHandle(editHandle, () => ({ startEditing }), [shownTitle]);
 
   // Starting or making an edit must not double as a click on a parent row.
   function handleTitleClick(e: React.MouseEvent) {
@@ -484,7 +494,7 @@ function Content({
 
   function commit() {
     const value = editValue.trim();
-    if (value !== toPlainString(title)) {
+    if (value !== shownTitle) {
       const saved = onTitleChange?.(value);
       if (saved instanceof Promise) hold(value, saved);
     }
