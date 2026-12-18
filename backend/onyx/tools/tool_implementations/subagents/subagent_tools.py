@@ -12,6 +12,7 @@ from onyx.configs.chat_configs import CHAT_EXECUTION_TIMEOUT_S
 from onyx.db.chat_inputs import MAX_PENDING_MESSAGE_BYTES
 from onyx.llm.models import ToolDefinition, ToolResult, UserMessage
 from onyx.skills.models import AgentDefinition
+from onyx.skills.naming import delegated_persona_id
 from onyx.tools.constants import (
     INTERRUPT_AGENT_TOOL_NAME,
     LIST_AGENTS_TOOL_NAME,
@@ -117,11 +118,14 @@ class SpawnAgentTool(_SubagentTool):
         )
         self.arguments = self._spawn_arguments
         self._description = self._DESCRIPTION
-        if agent_types:
-            self._description += "\nAgent types:\n" + "\n".join(
-                f"- {address}: {agent_type.definition.description}"
-                for address, agent_type in self.agent_types.items()
-            )
+        # The delegated agents change between turns; a reminder lists them.
+        listed = [
+            f"- {address}: {agent_type.definition.description}"
+            for address, agent_type in self.agent_types.items()
+            if delegated_persona_id(address) is None
+        ]
+        if listed:
+            self._description += "\nAgent types:\n" + "\n".join(listed)
         self.max_steps = max_steps
 
     @property

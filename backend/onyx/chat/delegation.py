@@ -16,7 +16,7 @@ from onyx.chat.files import (
 )
 from onyx.chat.incognito import incognito_llm_request_policy
 from onyx.chat.models import ChatTurnSetup, PersonaPromptConfig, ReservedChatResponse
-from onyx.chat.prompt_utils import combine_chat_instructions
+from onyx.chat.prompt_utils import calculate_reserved_tokens, combine_chat_instructions
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -25,14 +25,15 @@ from onyx.db.persona import get_delegated_personas_for_user, get_persona_for_cha
 from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
-from onyx.llm.factory import get_llm_for_persona
+from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
 from onyx.llm.interfaces import LLM
-from onyx.prompts.chat_prompts import SUBAGENT_SPAWN_LINE
+from onyx.prompts.chat_prompts import DELEGATED_AGENTS_PROMPT, SUBAGENT_SPAWN_LINE
 from onyx.server.query_and_chat.token_limit import check_model_spend_limits
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.models import AgentDefinition
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
 from onyx.tools.interface import Tool
+from onyx.tools.models import ToolOptions
 from shared_configs.contextvars import get_current_tenant_id
 
 
@@ -61,6 +62,16 @@ def _definition(persona: Persona) -> AgentDefinition:
         description=f"{persona.description.strip()} (The {persona.name} agent.)",
         prompt=SUBAGENT_SPAWN_LINE,
     )
+
+
+def delegated_agents_reminder(definitions: Sequence[AgentDefinition]) -> str | None:
+    """The reminder that lists the delegated agents among `definitions`."""
+    lines = [
+        f"- {definition.address}: {definition.description}"
+        for definition in definitions
+        if delegated_persona_id(definition.address) is not None
+    ]
+    return DELEGATED_AGENTS_PROMPT.format(agents="\n".join(lines)) if lines else None
 
 
 def delegated_agent_definitions(
@@ -123,31 +134,47 @@ def delegated_child_setup(
             datetime_aware=persona.datetime_aware,
             replace_base_system_prompt=persona.replace_base_system_prompt,
         )
+        custom_prompt = combine_chat_instructions(
+            None, prompt.system_prompt, prompt.replace_base_system_prompt
+        )
+        # The child's fixed input comes first; its files get the rest.
+        reserved_tokens = calculate_reserved_tokens(
+            db_session=db_session,
+            persona_system_prompt=(
+                (prompt.system_prompt or "")
+                if prompt.replace_base_system_prompt
+                else ""
+            )
+            + (custom_prompt or ""),
+            base_system_prompt=setup.base_system_prompt,
+            token_counter=get_llm_token_counter(llm),
+            tool_family=llm.config.tool_family,
+            sandbox_tools=setup.sandbox_tools,
+            browser_target=setup.browser_target,
+            user_memory_context=setup.user_memory_context,
+        )
     files = extract_context_files(
         user_files=agent_files,
         llm_max_context_window=llm.config.max_input_tokens,
-        reserved_token_count=0,
+        reserved_token_count=reserved_tokens,
     )
     available_files = setup.available_files
     options = setup.new_msg_req.tool_options
     child_setup = setup.model_copy(
         update={
-            # The user's search filters for Onyx would replace the agent's
-            # knowledge.
+            # The user's tool picks and search filters for Onyx would
+            # replace the agent's own tools and knowledge. The chat's
+            # approval mode applies.
             "new_msg_req": setup.new_msg_req.model_copy(
                 update={
-                    "tool_options": options.model_copy(
-                        update={"internal_search_filters": None}
-                    )
+                    "tool_options": ToolOptions(approval_mode=options.approval_mode)
                 }
             )
             if options is not None
             else setup.new_msg_req,
             "persona_id": persona_id,
             "persona": prompt,
-            "custom_agent_prompt": combine_chat_instructions(
-                None, prompt.system_prompt, prompt.replace_base_system_prompt
-            ),
+            "custom_agent_prompt": custom_prompt,
             "tool_configuration": tool_configuration,
             "responses": [
                 ReservedChatResponse(

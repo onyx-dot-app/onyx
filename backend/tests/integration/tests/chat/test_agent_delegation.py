@@ -3,6 +3,7 @@ delegation. The child runs with its own agent's prompt, model and knowledge,
 searches with the user's permissions, and stops with a clear message when the
 user can no longer use the agent."""
 
+import os
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Any
@@ -145,18 +146,26 @@ def test_onyx_is_offered_only_the_agents_that_turn_on_delegation(
     )
     _send(basic_user, project_chat.id, f"Project turn {nonce}")
 
-    onyx, *others = (_spawn_description(r) for r in mock_llm.requests_in(nonce))
+    requests = mock_llm.requests_in(nonce)
+    onyx, *others = (request.prompt_text for request in requests)
     expected = f"agent:{offered.id}: {offered.description} (The {offered.name} agent.)"
     assert expected in onyx
+    # A reminder lists the agents, so the tool description stays the same
+    # when an agent changes.
+    assert all("agent:" not in _spawn_description(request) for request in requests)
     assert recycled.id == deleted.id
     assert all(f"agent:{agent.id}" not in onyx for agent in hidden)
-    assert all("agent:" not in description for description in others)
+    assert all(f"agent:{offered.id}" not in prompt for prompt in others)
 
     with pytest.raises(HTTPStatusError) as refused:
         PersonaManager.create(admin_user, description=" ", allow_delegation=True)
     assert refused.value.response.status_code == 400
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="The private document needs a user group, which is enterprise only",
+)
 def test_a_delegated_child_runs_with_its_agents_model_prompt_and_knowledge(
     reset: None,  # noqa: ARG001
     admin_user: DATestUser,

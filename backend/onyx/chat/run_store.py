@@ -3,7 +3,7 @@
 import json
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -171,7 +171,6 @@ from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
-from onyx.skills.naming import delegated_persona_id
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
@@ -411,27 +410,30 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 
 def _approves_another_action(
-    approval: ApprovalRequest, identities: Mapping[str, int]
+    approval: ApprovalRequest, identities: Mapping[str, Set[int]]
 ) -> bool:
-    """The tool that now has the request's tool name is not the integration
-    action that the user approved (``identities``: the action id of each
-    integration tool by name), such as after two integrations swapped names
-    while the call waited. A built-in action has no id, and its name is
-    fixed."""
-    return identities.get(approval.tool_name) != approval.integration_action_id
+    """No tool that now has the request's tool name is the integration action
+    that the user approved (``identities``: the action ids of the integration
+    tools by name; a delegated agent's tool can share a root tool's name),
+    such as after two integrations swapped names while the call waited. A
+    built-in action has no id, and its name is fixed."""
+    action_id = approval.integration_action_id
+    return action_id is not None and action_id not in identities.get(
+        approval.tool_name, set()
+    )
 
 
 def _saved_answers(
     session: Session,
     requests: Sequence[PendingToolInput],
-    identities: Mapping[str, int],
+    identities: Mapping[str, Set[int]],
     *,
     deleted: bool = True,
 ) -> dict[str, HumanToolAnswer]:
     """The answers that the saved rows give `requests`, by request ID: each
     approval request's decision and each question's answer. A deleted row
     gives its call no tool, or with `deleted` False no answer; a row that
-    still waits gives no answer. `identities` holds the action of each tool
+    still waits gives no answer. `identities` holds the actions of the tools
     by name: an approval of a call whose tool is now another action gives
     the call no tool."""
     approval_ids = [
@@ -580,7 +582,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        self._tool_identities: dict[str, int] = {}
+        self._tool_identities: dict[str, set[int]] = {}
         self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
@@ -1173,12 +1175,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     response = find_response__no_commit(session, response_id)
                     if response is None:
                         raise ValueError("Child response is unavailable")
-                    # A delegated agent's child runs on its own model, not
+                    # A delegated agent and its children run on its model, not
                     # on the parent's model that the reservation copied.
-                    if (
-                        display.request_params is not None
-                        and delegated_persona_id(response.chat_session.agent_type)
-                        is not None
+                    if display.request_params is not None and delegated_owners(
+                        session, [response.chat_session_id]
                     ):
                         response.model_display_name = display.request_params.model_name
                     save_chat_turn(
@@ -1713,13 +1713,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def add_tool_identities(self, tools: Sequence[Tool]) -> None:
         """Record the action of each integration tool of `tools`: the
         configured tools, the tools that only a root agent offers, and the
-        tools of a delegated agent's child. A
-        saved approval applies only to a tool of the action it names."""
-        self._tool_identities |= {
-            tool.name: action.action_id
-            for tool in tools
-            if (action := tool.integration_action) is not None
-        } | self._tool_identities
+        tools of a delegated agent's child. A saved approval applies only to
+        a tool of the action it names."""
+        for tool in tools:
+            if (action := tool.integration_action) is not None:
+                self._tool_identities.setdefault(tool.name, set()).add(action.action_id)
 
     def request_approval(
         self,
