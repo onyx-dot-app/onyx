@@ -206,7 +206,8 @@ def _set_models(limit: TokenRateLimit, model_ids: Sequence[int]) -> None:
 
 
 def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
-    """The limit, read again after taking its card lock."""
+    """The limit, read again and row-locked after taking its card lock.
+    Removing a model locks the limit row without the card lock."""
     limit = db_session.get(TokenRateLimit, limit_id)
     if limit is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
@@ -214,7 +215,7 @@ def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
     # Read again: an edit or delete may have committed while this waited.
     db_session.expire(limit)
     locked = db_session.scalar(
-        select(TokenRateLimit).where(TokenRateLimit.id == limit_id)
+        select(TokenRateLimit).where(TokenRateLimit.id == limit_id).with_for_update()
     )
     if locked is None:
         db_session.rollback()
