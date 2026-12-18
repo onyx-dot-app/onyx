@@ -180,10 +180,7 @@ case "$SANDBOX_PROXY_BOOTSTRAP_MODE" in
         fi
 
         log "entrypoint mode: clearing bounding set, dropping to UID 1000, exec'ing: $*"
-        # HOME/USER must be set explicitly: setpriv switches uid/gid but does
-        # not refresh env vars. Inheriting HOME=/root from the root parent
-        # leaves the dropped-to-1000 agent unable to write its caches
-        # (opencode-serve dies at startup on EACCES /root/.cache).
+        # setpriv changes the UID but leaves HOME pointing at /root.
         HOME=/home/sandbox USER=sandbox \
             exec setpriv --reuid=1000 --regid=1000 --init-groups \
             --bounding-set=-all -- "$@"

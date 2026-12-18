@@ -35,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       source_image:
-        description: "Rootfs source image with a pinned tag, for example onyxdotapp/craft-runtime:v5.2.0. Fallback: onyxdotapp/sandbox:<tag>."
+        description: "Rootfs source image with a pinned tag, for example onyxdotapp/craft-runtime:v5.2.0."
         type: string
         required: true
       version:
@@ -130,9 +130,9 @@ jobs:
             exit 1
           fi
           # A pinned tag: the published drive must name the image it came from.
-          if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/(craft-runtime|sandbox):[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+          if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
             || [[ "${SOURCE_IMAGE}" =~ :(latest|edge|beta)(-dev)?$ ]]; then
-            echo "::error::source_image must be onyxdotapp/craft-runtime:<tag> or onyxdotapp/sandbox:<tag>, with a pinned tag."
+            echo "::error::source_image must be onyxdotapp/craft-runtime:<tag> with a pinned tag."
             exit 1
           fi
 

@@ -71,16 +71,6 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "eslint-config-expo"
         update-types: ["version-update:semver-major"]
-  - package-ecosystem: "bun"
-    directory: "/backend/onyx/server/features/sandbox/image/templates/outputs/web"
-    schedule:
-      interval: "weekly"
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
-    labels:
-      - "dependabot:javascript"
-      - "dependabot:sandbox"
   # backend/requirements/*.txt are exports of uv.lock, written by the uv-export
   # hooks. Security updates scan every manifest, so they treat these files as
   # pip manifests and bump one of them alone, which leaves it out of sync with

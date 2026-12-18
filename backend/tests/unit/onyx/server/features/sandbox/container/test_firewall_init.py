@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
+from tests.common.paths import find_ancestor_containing
+
 _SCRIPT: Path = (
-    Path(__file__).resolve().parents[7]
-    / "onyx/server/features/sandbox/image/firewall-init.sh"
+    find_ancestor_containing("deployment") / "deployment/craft-runtime/firewall-init.sh"
 )
 
 # This command substitute stores installed rules. A dropped rule therefore

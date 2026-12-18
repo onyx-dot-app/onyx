@@ -1,12 +1,10 @@
 # Craft runtime userspace image
 
-`onyxdotapp/craft-runtime` supplies execution tools and assets for the new integrated Onyx harness.
-Existing Craft does not use this image.
-It includes Python, Node, document tools, Chrome, Xvfb, and command-line tools.
-It contains no agent, guest daemon, VM init, deployment CA, or user data. The `container` target adds the guest daemon (see below).
-
-The current pod and Docker backends continue to use `onyxdotapp/sandbox`.
-This change does not change `SANDBOX_RUNTIME`, Helm image settings, or their default values.
+Firecracker uses `onyxdotapp/craft-runtime:<tag>` as the source for its root drive.
+Kubernetes pods and Docker use `onyxdotapp/craft-runtime:<tag>-container`.
+Both targets share tools, browser installation and presentation templates.
+The container target adds the Go guest daemon and the firewall bootstrap.
+The Helm preflight DaemonSet defaults to the published container image. It ignores sandbox pod image overrides because it can run privileged.
 
 ## Build and check the userspace image
 
@@ -27,9 +25,41 @@ This check does not boot Firecracker.
 `docker-bake.hcl` defines the base image references, tool versions, and build defaults.
 Environment variables override those values.
 Use `--set runtime.secret=id=build_ca_bundle,src=/path/to/ca-bundle.crt` for a custom build CA.
-The shared sandbox `install-browser.sh` installs Chrome and writes its vulnerability inventory.
-It uses the same Chrome pin as the sandbox image, so `update-browsers.yml` updates both.
-The runtime workflows audit that browser's inventory through ODS before publishing.
+
+### Browser runtime
+
+`install-browser.sh` pins Chrome for Testing and verifies the archive hash
+for amd64 or arm64. Update the version and both hashes together. The browser
+lives at `/opt/chrome/chrome`; Debian supplies its shared libraries and `certutil`.
+The build checks the installed version and writes `/opt/chrome/browser.cdx.json`.
+
+ODS scans the explicit inventory with Grype alongside the image's OSV scan.
+Both scanners use the same reports, advisory exceptions, and CVE alert workflow.
+Critical findings and scanner errors block publication.
+
+Update deadlines use separate state at `s3://onyx-internal-tools/audit/updates.json`.
+Routine updates warn immediately, alert after 24 hours, and block after 72 hours.
+The deadline starts at the first observed newer release. Later releases do not reset it.
+Emergency minimum versions block immediately. CVE Tracking owns release observation
+and the policy object. Its optional `minimum` input can raise Chrome's minimum.
+A failed upstream lookup leaves recorded deadlines intact. Stale observations alert.
+PR audits scan vulnerabilities without update-policy access. Deployment audits also enforce freshness.
+Missing policy fails deployment; missing required inventory fails every audit.
+
+Deployment applies the sandbox result before publication.
+Other components can continue. CVE collection disables freshness checks and still collects vulnerabilities.
+Backport the gate to supported release branches; existing tags retain their original audit code.
+
+The updater uses the shared task-PR workflow for main and four supported release lines.
+The shared workflow owns script execution and PR publication.
+The browser validator accepts only a version increase and both checksum changes.
+Branches run independently. Identical output does not push another commit.
+On main, native rendering, screenshot, and vulnerability checks run on both architectures.
+Release PRs use their target branch’s checks. Backport the audit tooling and rendering
+checks before merging release-branch pin updates.
+The updater opens PRs for the normal review and merge process.
+
+### Python dependencies
 
 Python dependencies have a separate hash-checked lock.
 Refresh it with:
@@ -58,7 +88,7 @@ It is the runtime image plus these parts, all owned by root:
 |---|---|
 | `/usr/local/bin/guest-daemon` | The guest daemon, built from `microvm/cmd/guest-daemon` |
 | `/usr/local/bin/sandbox-entrypoint` | The image entrypoint: makes `/tmp/onyx`, adds the proxy CA (`SANDBOX_PROXY_CA_BUNDLE_SRC`, default `/sandbox-ca/ca.crt`, when readable) to the sandbox user's NSS database for Chrome, then runs `guest-daemon --container` with its arguments under `tini` (PID 1, reaps orphaned command children). It refuses to run as root |
-| `/usr/local/bin/firewall-init` | The sandbox image's `firewall-init.sh`: installs the proxy CA and the iptables egress lockdown |
+| `/usr/local/bin/firewall-init` | `firewall-init.sh`: installs the proxy CA and the iptables egress lockdown |
 | `iptables`, `setpriv` | For `firewall-init` (`util-linux` gives `setpriv`) |
 | `tini` | PID 1 |
 
@@ -233,9 +263,26 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 
 ## Release versioning
 
-The runtime uses the Onyx application release tag and the same release routing as the existing sandbox image.
-A separate tag-triggered workflow calls the same `ods release classify` command as the application pipeline.
-Stable semver aliases, beta, edge, latest, and their `-dev` aliases follow those classification results.
-A runtime release failure does not block the existing pod/Docker deployment workflow.
-It has no independent release version. The host-agent image keeps its existing separate versioning.
-Release checks and audits run before publication. Existing pod/Docker deployment settings stay unchanged.
+The runtime uses the Onyx application release tag.
+The application release workflow builds the base image and its `-container` variant after the sandbox audit passes.
+It runs the runtime checks and both image audits before it pushes either image.
+A failure blocks the root drive build, edge promotion and Cloud dispatch.
+Other application images can still publish.
+
+Both variants carry the same `app.onyx.sandbox-build` label with the workflow run ID and attempt.
+Edge, beta and latest promotions check the pair by digest.
+For releases that predate this label, use the workflow from the matching release branch.
+
+Automatic standalone releases and manual promotions use the same GitHub Actions concurrency group.
+To recover only the web, backend and model server tags, select `applications_only` in Tag Latest Version or Tag Beta Version.
+This leaves both runtime tags unchanged. Run the default promotion once the checked pair is available.
+
+Edge and manual promotions resolve all requested images by digest before they change any tags.
+Docker Hub updates one tag at a time. The publisher saves the previous digests and restores the tags it tried to change if a write fails.
+Edge requires all ten destination tags to exist before it starts.
+If the Git push reports a failure, the publisher reads the remote `edge` tag.
+It keeps the new images if the tag moved to the selected commit and restores the old images if the tag stayed at its previous value.
+If the tag points elsewhere or GitHub cannot return it, the job fails and leaves the promoted images in place. Check the remote tag before retrying.
+After an interrupted first publication, rerun the publisher for that version to complete the pair.
+For Firecracker recovery, select a previously published root drive or rebuild from a pinned runtime tag.
+The retired OpenCode image lacks the runtime checks that the VM build requires.

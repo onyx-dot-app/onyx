@@ -2074,9 +2074,11 @@ craft:
   # Firecracker".
   firecrackerPreflight:
     enabled: true
-    # Image with POSIX sh, awk, grep and GNU coreutils. Empty = the sandbox
-    # image. The first preflight pod pulls it.
+    # Trusted image with POSIX sh, awk, grep and GNU coreutils. Preflight
+    # can run privileged. Defaults to onyxdotapp/craft-runtime:<version>-container.
     image: ""
+    # Empty uses global.pullPolicy.
+    pullPolicy: ""
     # Extended resource of a KVM device plugin (for example
     # "devices.kubevirt.io/kvm"). Set it to run the check unprivileged.
     # Empty = privileged, because the container device cgroup blocks

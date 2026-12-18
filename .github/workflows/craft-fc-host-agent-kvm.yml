@@ -37,7 +37,7 @@ permissions:
 
 env:
   ARTIFACTS_IMAGE: onyxdotapp/craft-fc-artifacts
-  SOURCE_IMAGE: onyxdotapp/sandbox:v5.1.1
+  SOURCE_IMAGE: onyxdotapp/craft-runtime:nightly-latest-20261216
 
 jobs:
   cancel-superseded:

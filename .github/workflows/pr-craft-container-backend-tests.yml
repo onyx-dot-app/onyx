@@ -88,8 +88,6 @@ jobs:
               - 'backend/onyx/server/features/sandbox/models.py'
               - 'backend/onyx/server/features/sandbox/firecracker/harness_state.py'
               - 'backend/onyx/server/features/sandbox/firecracker/session_saves.py'
-              - 'backend/onyx/server/features/sandbox/image/firewall-init.sh'
-              - 'backend/onyx/server/features/sandbox/image/install-browser.sh'
               - 'backend/onyx/configs/sandbox_configs.py'
               - 'backend/onyx/microvm/**'
               - 'backend/tests/external_dependency_unit/sandbox_container/**'

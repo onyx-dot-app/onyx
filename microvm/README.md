@@ -818,7 +818,7 @@ go mod tidy
 ## Tests
 
 - Unit tests: `go test -race ./...`. They use a fake VMM and run in CI.
-- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/sandbox`
+- KVM tests: build tag `kvm`, on a KVM host. The older tests use the kit rootfs (`onyxdotapp/craft-runtime`
   + `internal/kvmtest/testdata/kit`: `fc-init` and the prototype guest agent `fc-agent.py`) and the
   pinned guest kernel. The egress and pass-through tests use the proxy harness in
   `internal/kvmtest/testdata/harness`.

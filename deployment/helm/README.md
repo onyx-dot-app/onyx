@@ -207,10 +207,36 @@ craft:
     kvmDeviceResource: devices.kubevirt.io/kvm
 ```
 
-The pod uses the sandbox image by default. Set `craft.firecrackerPreflight.image`
-to use a different image. The image must have a POSIX shell, awk, grep and GNU coreutils (`cp --reflink`,
-`stat -f`, `mktemp`).
-Remove the DaemonSet after the check: set `enabled: false` and upgrade.
+#### Upgrade preflight on nodes that use a private registry
+
+Starting with chart 0.15.7, preflight defaults to
+`onyxdotapp/craft-runtime:<Onyx version>-container` and `global.pullPolicy`.
+Preflight can run as privileged root. It uses its own image settings and
+ignores sandbox pod overrides.
+
+Before upgrading, mirror the runtime container for your Onyx version. If
+you used `configMap.SANDBOX_CONTAINER_IMAGE` for preflight, set
+`craft.firecrackerPreflight.image` to the full trusted mirror reference.
+Move `configMap.SANDBOX_IMAGE_PULL_POLICY` to
+`craft.firecrackerPreflight.pullPolicy`. This example uses Onyx v6.0.0.
+
+```yaml
+craft:
+  firecrackerPreflight:
+    image: registry.example.com/onyxdotapp/craft-runtime:v6.0.0-container
+    pullPolicy: Always
+```
+
+Update the tag on each upgrade. If the mirror requires credentials, create a
+pull Secret in the release namespace and reference it in `imagePullSecrets`.
+A custom image must provide a POSIX shell, awk, grep and GNU coreutils
+(`cp --reflink`, `stat -f`, `mktemp`).
+
+After upgrading, check the preflight DaemonSet's image and pull policy.
+Verify that each eligible KVM node has a running pod and that the logs
+above show `RESULT: PASS` for each node. If a pod reports `ImagePullBackOff`,
+check the mirror tag and pull Secret. To remove the DaemonSet after the
+check, set `craft.firecrackerPreflight.enabled: false` and upgrade.
 
 ### Firecracker runtime
 

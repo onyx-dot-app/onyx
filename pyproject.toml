@@ -280,9 +280,7 @@ include = ["backend"]
 exclude = [
     "**/generated/**",
     "**/.venv/**",
-    "**/onyx/server/features/sandbox/image/sandbox_daemon/**",
     "**/onyx/skills/builtin/**",
-    "**/onyx/server/features/sandbox/image/templates/**",
 ]
 
 [tool.ty.rules]
@@ -313,7 +311,6 @@ members = ["tools/ods"]
 include = ["backend"]
 exclude = [
     "backend/generated",
-    "backend/onyx/server/features/sandbox/image/sandbox_daemon",
     "backend/onyx/skills/builtin/pptx",
 ]
 typeCheckingMode = "off"

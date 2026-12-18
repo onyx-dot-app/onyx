@@ -2312,7 +2312,7 @@ type TemplateInfo struct {
 	// Guest kernel release.
 	GuestKernel        string `protobuf:"bytes,5,opt,name=guest_kernel,json=guestKernel,proto3" json:"guest_kernel,omitempty"`
 	FirecrackerVersion string `protobuf:"bytes,6,opt,name=firecracker_version,json=firecrackerVersion,proto3" json:"firecracker_version,omitempty"`
-	// Source image of the root drive, for example "onyxdotapp/sandbox:v5.1.0".
+	// Source image of the root drive, for example "onyxdotapp/craft-runtime:v5.1.0".
 	ImageRef     string `protobuf:"bytes,7,opt,name=image_ref,json=imageRef,proto3" json:"image_ref,omitempty"`
 	ImageDigest  string `protobuf:"bytes,8,opt,name=image_digest,json=imageDigest,proto3" json:"image_digest,omitempty"`
 	RootfsSha256 string `protobuf:"bytes,9,opt,name=rootfs_sha256,json=rootfsSha256,proto3" json:"rootfs_sha256,omitempty"`
