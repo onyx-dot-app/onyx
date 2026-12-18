@@ -1,6 +1,7 @@
 """The published chart's appVersion (helm-chart-releases.yml): the newest
-stable Onyx tag. A default install of that chart (global.version "latest")
-takes the Firecracker images of that release, with no global.version pin."""
+stable Onyx tag, or the release tag of a release chart. A default install of
+that chart (empty global.version) runs the Onyx and Firecracker images of that
+release, with no global.version pin."""
 
 import shutil
 import subprocess
@@ -16,7 +17,9 @@ from tests.external_dependency_unit.craft_helm.rendering import (
     skip_or_fail,
 )
 
-_SCRIPT = CHART_DIR.parents[3] / ".github" / "scripts" / "chart-app-version.sh"
+_SCRIPTS = CHART_DIR.parents[3] / ".github" / "scripts"
+_SCRIPT = _SCRIPTS / "chart-app-version.sh"
+_RELEASE_VERSION_SCRIPT = _SCRIPTS / "chart-release-version.sh"
 _REGISTRATION = [
     "--set",
     "auth.sandboxNodeRegistration.enabled=true",
@@ -92,6 +95,25 @@ def _find(docs: list[dict[str, Any]], kind: str, name: str) -> dict[str, Any] | 
         (d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name),
         None,
     )
+
+
+def _onyx_images(node: Any) -> list[str]:
+    """Every onyxdotapp/onyx-* image in the rendered manifests."""
+    if isinstance(node, dict):
+        found = []
+        for key, value in node.items():
+            if (
+                key == "image"
+                and isinstance(value, str)
+                and value.startswith("onyxdotapp/onyx-")
+            ):
+                found.append(value)
+            else:
+                found.extend(_onyx_images(value))
+        return found
+    if isinstance(node, list):
+        return [image for item in node for image in _onyx_images(item)]
+    return []
 
 
 def _configmap(docs: list[dict[str, Any]]) -> dict[str, str]:
@@ -198,7 +220,7 @@ def test_explicit_latest_backend_tags_take_the_app_version(
 @pytest.mark.parametrize(
     ("app_version", "runtime"), [("v5.2.0", "pod"), ("v6.0.0", "auto")]
 )
-def test_an_unset_global_version_acts_as_latest(
+def test_an_unset_global_version_uses_the_app_version(
     tmp_path: Path, app_version: str, runtime: str
 ) -> None:
     docs = _docs(
@@ -249,3 +271,48 @@ def test_app_version_says_nothing_about_edge_or_beta(
 
     docs = _docs(_render_published(tmp_path / "v6", "v6.0.0", floating))
     assert _find(docs, "DaemonSet", "onyx-craft-fc-host-agent") is None
+
+
+def test_default_install_runs_the_chart_release_images(tmp_path: Path) -> None:
+    """A published chart with default values runs its appVersion, not the moving
+    "latest" tag that a new Onyx release would change under it."""
+    images = _onyx_images(_docs(_render_published(tmp_path, "v5.2.9", [])))
+    assert images
+    assert {image.rsplit(":", 1)[1] for image in images} == {"v5.2.9"}
+
+
+@pytest.mark.parametrize("version", ["latest", "v5.2.9-dev"])
+def test_explicit_global_version_sets_the_onyx_images(
+    tmp_path: Path, version: str
+) -> None:
+    images = _onyx_images(
+        _docs(
+            _render_published(
+                tmp_path, "v5.2.9", ["--set-string", f"global.version={version}"]
+            )
+        )
+    )
+    assert {image.rsplit(":", 1)[1] for image in images} == {version}
+
+
+@pytest.mark.parametrize(
+    ("tag", "chart_version"),
+    [
+        ("v6.0.0", "6.0.0"),
+        ("v6.1.12", "6.1.12"),
+        ("v5.2.9", ""),
+        ("v6.0.0-cloud.4", ""),
+        ("v6.1.0-beta.1", ""),
+        ("nightly-latest-20261218", ""),
+        ("v06.0.0", ""),
+    ],
+)
+def test_release_tag_chart_version(tag: str, chart_version: str) -> None:
+    """Stable tags from v6.0.0 publish chart X.Y.Z; other tags publish none."""
+    result = subprocess.run(
+        ["bash", str(_RELEASE_VERSION_SCRIPT), tag],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == chart_version

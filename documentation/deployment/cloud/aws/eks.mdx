@@ -124,8 +124,10 @@ Run Onyx on Amazon EKS when you need Kubernetes scheduling, autoscaling, or an e
 
     ```bash
     kubectl create namespace onyx
-    helm install onyx onyx/onyx -n onyx -f values.yaml
+    helm install onyx onyx/onyx -n onyx -f values.yaml --version <CHART_VERSION>
     ```
+
+    Use a chart version from `helm search repo onyx --versions`. The chart runs the Onyx release in its `APP VERSION` column.
 
     <Tip>
       To use RDS, ElastiCache, or S3 instead of the bundled services, see [RDS](/deployment/cloud/aws/rds) and [External services](/deployment/production/external_services). Full chart options are on the [Kubernetes](/deployment/local/kubernetes) page.
@@ -166,21 +168,16 @@ Run Onyx on Amazon EKS when you need Kubernetes scheduling, autoscaling, or an e
 
 ## Upgrading
 
-To upgrade Onyx, update the Helm repository and reuse your values:
+To upgrade Onyx, update the Helm repository, find the chart for the Onyx release, and reuse your values:
 
 ```bash
 helm repo update
-helm upgrade onyx onyx/onyx -n onyx -f values.yaml
-```
-
-To upgrade to a specific chart version, use:
-
-```bash
+helm search repo onyx --versions | head
 helm upgrade onyx onyx/onyx -n onyx -f values.yaml --version <CHART_VERSION>
 ```
 
 <Note>
-  Chart versions differ from Onyx release versions. Run `helm search repo onyx --versions` to see which Onyx version (`APP VERSION`) each chart ships.
+  Each chart runs the Onyx release in its `APP VERSION` column. From Onyx v6.0.0, the chart version is the Onyx version without the `v`: chart `6.0.0` runs Onyx `v6.0.0`. Always set `--version`. Without it, each upgrade installs the newest chart and its Onyx release.
 </Note>
 
 ## Uninstalling

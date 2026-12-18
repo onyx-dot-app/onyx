@@ -27,8 +27,10 @@ The Onyx Helm chart packages all required services (API, web, PostgreSQL, Redis,
 
     ```bash
     kubectl create namespace onyx
-    helm install onyx onyx/onyx -n onyx -f onyx-values.yaml
+    helm install onyx onyx/onyx -n onyx -f onyx-values.yaml --version <chart version>
     ```
+
+    Use a chart version from `helm search repo onyx --versions`. The chart runs the Onyx release in its `APP VERSION` column.
 
     A new install needs the base chart Secrets in `onyx-values.yaml`. Without them, Helm refuses to render the chart, or the API server does not start:
 
@@ -79,7 +81,7 @@ The Onyx Helm chart packages all required services (API, web, PostgreSQL, Redis,
     Apply the file with each upgrade. Helm restarts the pods whose configuration changed.
 
     ```bash
-    helm upgrade onyx onyx/onyx -n onyx -f onyx-values.yaml
+    helm upgrade onyx onyx/onyx -n onyx -f onyx-values.yaml --version <chart version>
     ```
   </Step>
 </Steps>
