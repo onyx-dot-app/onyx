@@ -165,6 +165,13 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
   const views = useDropdownViews();
   const { user } = useUser();
+  const paneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    paneRef.current
+      ?.querySelector<HTMLButtonElement>("button")
+      ?.focus({ preventScroll: true });
+  }, []);
   // Backend pins temperature to 1 (or omits it) for reasoning models, so
   // the slider is locked at 1.
   const temperatureManager = managers.temperature;
@@ -236,7 +243,7 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
       : null;
 
   return (
-    <div className="flex w-full flex-col gap-1">
+    <div ref={paneRef} className="flex w-full flex-col gap-1">
       <div className="flex flex-row items-center gap-1 p-1">
         <Button
           icon={SvgChevronLeft}

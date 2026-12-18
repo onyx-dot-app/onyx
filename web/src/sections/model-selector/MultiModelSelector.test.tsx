@@ -1144,5 +1144,16 @@ describe("MultiModelSelector", () => {
       expectList();
       expect(scroller()?.style.maxHeight).toBe("20rem");
     });
+
+    test("opening settings with ArrowRight keeps keyboard focus inside the detail pane", async () => {
+      const user = setupUser();
+      renderPicker(["Model A"], makeCallbacks());
+
+      await openFromAdd(user);
+      // Provider title -> Model A, then ArrowRight to drill into settings.
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+      expectPane("Model A");
+      expect(openPopper().contains(document.activeElement)).toBe(true);
+    });
   });
 });
