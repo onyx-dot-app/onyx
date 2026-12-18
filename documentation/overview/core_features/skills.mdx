@@ -147,7 +147,7 @@ Open a skill and click **Edit** on the **Contents** tab to edit in place:
 
 - Edit the `description` or instructions in `SKILL.md`. The `name` cannot change.
 - Click **Add File** to add or replace supporting files. Click a file and click the trash icon to remove it (`SKILL.md` cannot be removed).
-- Click **Save Version** to save, or **Cancel** to discard unsaved changes. Saving both text and file changes can create more than one version. If **Save Version** fails partway through, completed steps stay saved: retrying **Save Version** saves the remaining steps, and **Cancel** does not undo completed writes.
+- Click **Save Version** to save, or **Cancel** to discard unsaved changes. Saving both text and file changes can create more than one version. If **Save Version** fails partway through, completed steps stay saved: retrying **Save Version** saves the remaining steps, and **Cancel** does not undo completed writes. If another editor saves between the text step and a file step, the file step fails with a stale-version error, Onyx disables **Save Version**, and you must click **Reload** and restage the file changes.
 
 If another editor saves the skill while you are editing, Onyx preserves your text and shows **This skill changed since you opened it**. Copy any text you want to keep, click **Reload** to load the latest version, and reapply your change.
 

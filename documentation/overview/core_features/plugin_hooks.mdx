@@ -20,7 +20,7 @@ Declare hooks in `hooks/hooks.json` or in the `hooks` field of `plugin.json`.
   - **All plugins** (default): hooks run from any enabled plugin.
   - **Only organization plugins**: hooks run only from published plugins set to **Required** or **On by default**, and only when you run the published version.
   - **Off**: no plugin hooks run.
-- **Publishing review**: member publishes of a plugin with supported hooks require admin review before publishing to the organization. Users with the global `manage:plugins` permission and company marketplace plugins publish immediately, and unsupported hooks alone do not require review under **Open** (see [Control who publishes](/admins/managing_features/skills#control-who-publishes)). When the owner of a shared plugin uploads a new version, its hooks run for the owner and for each person the owner shares it with, with no review. Other people keep the published version until the owner publishes again.
+- **Publishing review**: member publishes of a plugin with supported hooks require admin review before publishing to the organization. Users with the global `manage:plugins` permission and company marketplace plugins publish immediately, and unsupported hooks alone do not require review under **Open** (see [Control who publishes](/admins/managing_features/skills#control-who-publishes)). Under **All plugins**, when the owner of a shared plugin uploads a new unpublished version, its hooks run for the owner and for each person the owner shares it with, with no review (under **Only organization plugins**, unpublished versions do not run hooks). Other people keep the published version until the owner publishes again.
 
 ## Supported events and hook types
 

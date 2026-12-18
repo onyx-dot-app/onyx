@@ -16,7 +16,7 @@ The Browser Agent lets Onyx open web pages, click elements, fill forms, and read
 | --- | --- | --- |
 | **Where it runs** | Isolated headless Chrome in your private chat sandbox | Your local Chrome via the Onyx Chrome extension |
 | **Sign-ins and network** | Separate sandbox profile; sign in via human takeover | Uses your existing Chrome sign-ins, SSO, and company network |
-| **Per-site approval** | None | Approval card before the Agent uses each site |
+| **Per-site approval** | None by default; after a takeover sign-in in an interactive chat, asks once per site before reusing an origin not yet granted (non-asking runs do not prompt) | Approval card before the Agent uses each site |
 | **Live view and control** | Right-panel **Browser** tab with **Take control** / **Release control** | Watch in your Chrome window; clicking or typing outside an active Agent input burst pauses Agent actions for 3 seconds (use **Stop** to interrupt immediately) |
 | **Downloads and uploads** | Supports file downloads and file chooser uploads | Does not upload files, take screenshots, run page scripts, or type into standard password fields |
 | **Requirements** | Admin **Browser** enabled on Firecracker chat sandboxes | Admin **Browser** and **Use the User's Chrome** enabled, plus Onyx Chrome extension v1.3+ signed in |

@@ -18,12 +18,12 @@ The top card reports whether chat sessions currently offer sandbox tools, along 
 
 - **Chat Sandbox Tools Are On**:
   - Under `auto`, either the container backend is enabled (`SANDBOX_CONTAINER_HARNESS=true`, such as Docker Compose with `--include-sandbox`) or at least one Firecracker sandbox node is live and has the configured template.
-  - Under `firecracker`, chats always offer sandbox tools. A sandbox still fails to start if no live node can serve it.
+  - Under `firecracker`, chats offer sandbox tools whenever `SANDBOX_FC_TEMPLATE` is configured (even if no live node can serve the sandbox, in which case starting a sandbox fails). If `SANDBOX_FC_TEMPLATE` is empty, tools stay off with the **Template not configured** reason.
 - **Chat Sandbox Tools Are Off**: When neither the container backend nor a ready Firecracker backend is available, Onyx displays one of the following Firecracker status reasons (these do not turn tools off while the container backend is enabled):
 
 | Reason | Meaning and next step |
 | --- | --- |
-| Runtime is not Firecracker | `SANDBOX_RUNTIME` is not set to `auto` or `firecracker`. Set the runtime to `auto` or `firecracker` on a cluster with KVM nodes. |
+| Runtime is not Firecracker | `SANDBOX_RUNTIME` is not set to `auto` or `firecracker`, or Firecracker is disabled under `SANDBOX_BACKEND=docker`. Set `SANDBOX_RUNTIME` to `auto` or `firecracker` on a cluster with KVM nodes, or enable the container backend (for Docker Compose, start with `--include-sandbox`). |
 | Template not configured | `SANDBOX_FC_TEMPLATE` is empty. Configure the sandbox template version for your deployment. |
 | No registered node | No KVM host agent has registered with Onyx. Add KVM nodes with the label `onyx.app/kvm=true`. |
 | No live node with template | Registered nodes are either stale or do not have the configured template. Check the host agent pods and their reports. |
