@@ -39,3 +39,29 @@ it("turns all layers on and off from the panel or keyboard", async () => {
   expect(screen.queryByTestId("chat-alignment-guides")).not.toBeInTheDocument();
   slot.remove();
 });
+
+it("uses the transcript width when the composer has no width", () => {
+  localStorage.setItem(storageKey, '["edge"]');
+  const columnRect = jest
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-chat-transcript-column")
+        ? DOMRect.fromRect({ x: 180, width: 600 })
+        : DOMRect.fromRect({});
+    });
+  try {
+    render(
+      <>
+        <div data-testid="app-composer-row">
+          <div />
+        </div>
+        <div data-chat-transcript-column />
+        <ChatAlignmentGuides slot={null} />
+      </>
+    );
+    expect(screen.getByText("Card rail 180")).toBeInTheDocument();
+    expect(screen.getByText("Card rail 780")).toBeInTheDocument();
+  } finally {
+    columnRect.mockRestore();
+  }
+});

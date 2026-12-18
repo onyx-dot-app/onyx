@@ -455,7 +455,12 @@ function measureRails(): Rail[] {
       end: true,
     });
   };
-  const column = rectOf('[data-testid="app-composer-row"] > div');
+  const composer = rectOf('[data-testid="app-composer-row"] > div');
+  const column = composer?.width
+    ? composer
+    : (Array.from(document.querySelectorAll("[data-chat-transcript-column]"))
+        .map((row) => row.getBoundingClientRect())
+        .find((rect) => rect.width > 0) ?? null);
   add("edge", column?.left);
   add("edge", column?.right, true);
   const step = firstInColumn(
