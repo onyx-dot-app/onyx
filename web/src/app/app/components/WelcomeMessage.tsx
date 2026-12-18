@@ -10,6 +10,13 @@ import FrostedDiv from "@/refresh-components/FrostedDiv";
 import { SvgEyeClosed } from "@opal/icons";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { useTranslations } from "next-intl";
+import type { IconProps } from "@opal/types";
+
+/** The mark at the size of the greeting's icon box: an uploaded logo sets
+ *  its own height, so it takes the size, not the slot's class. */
+function GreetingLogo(props: IconProps) {
+  return <Logo {...props} size={32} />;
+}
 
 export interface WelcomeMessageProps {
   agent?: MinimalAgent;
@@ -44,7 +51,12 @@ export default function WelcomeMessage({
 
   if (incognitoEnabled) {
     content = (
-      <Section data-testid="incognito-intro" alignItems="start" width="fit">
+      <Section
+        data-testid="incognito-intro"
+        dir="auto"
+        alignItems="start"
+        width="fit"
+      >
         <Content
           orientation="stacked"
           font="heading-headline"
@@ -55,18 +67,28 @@ export default function WelcomeMessage({
     );
   } else if (isDefaultAgent) {
     content = (
-      <Section data-testid="onyx-logo" alignItems="start" width="fit">
+      <Section
+        data-testid="onyx-logo"
+        dir="auto"
+        alignItems="start"
+        width="fit"
+      >
         <Content
           orientation="stacked"
           font="heading-headline"
-          icon={Logo}
+          icon={GreetingLogo}
           title={greeting}
         />
       </Section>
     );
   } else if (agent) {
     content = (
-      <Section data-testid="agent-name-display" alignItems="start" width="fit">
+      <Section
+        data-testid="agent-name-display"
+        dir="auto"
+        alignItems="start"
+        width="fit"
+      >
         <Content
           orientation="stacked"
           font="heading-headline"
