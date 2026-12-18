@@ -284,6 +284,18 @@ func TestBrowserStageUpload(t *testing.T) {
 // A restore of the profile session makes it private to the browser user
 // before it writes a file.
 func TestRestoreSessionBrowserProfile(t *testing.T) {
+	restoreProfile(t, "sbx-1", true)
+}
+
+// A node agent that drops browser_profile from the header does not make the
+// profile a command file: the session named by the Init sandbox ID is the
+// profile.
+func TestRestoreSessionOfTheSandboxIDIsTheProfile(t *testing.T) {
+	restoreProfile(t, initReq().GetSandboxId(), false)
+}
+
+func restoreProfile(t *testing.T, id string, flag bool) {
+	t.Helper()
 	h, sessions := browserHarness(t, browsertest.ModeServe, true)
 	c := h.initialized()
 	ctx := keyed(context.Background())
@@ -313,13 +325,13 @@ func TestRestoreSessionBrowserProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Header{Header: &pb.RestoreSessionHeader{
-		SessionId: "sbx-1", SizeBytes: int64(len(archive)), Sha256: hexSum(archive), BrowserProfile: true,
+		SessionId: id, SizeBytes: int64(len(archive)), Sha256: hexSum(archive), BrowserProfile: flag,
 	}}})
 	_ = rr.Send(&pb.RestoreSessionRequest{Part: &pb.RestoreSessionRequest_Data{Data: archive}})
 	if _, err := rr.CloseAndRecv(); err != nil {
 		t.Fatal(err)
 	}
-	for p, want := range map[string]os.FileMode{"sbx-1": 0o700, "sbx-1/attachments/Cookies": 0o600} {
+	for p, want := range map[string]os.FileMode{id: 0o700, id + "/attachments/Cookies": 0o600} {
 		if fi, err := os.Stat(filepath.Join(sessions, p)); err != nil || fi.Mode().Perm() != want {
 			t.Fatalf("%s: %v %v, want %v", p, fi, err, want)
 		}

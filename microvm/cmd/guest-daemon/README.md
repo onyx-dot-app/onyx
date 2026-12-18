@@ -196,8 +196,10 @@ Browser (`internal/guestd/browser`):
 - The profile is `<sessions root>/<profile_session_id>/chrome`. The daemon checks the ID
   (`INVALID_ARGUMENT` for a bad or empty ID). The profile session directory is private to the browser
   user from the time it appears: the daemon makes a missing one with mode 0700 and then gives it to
-  that user. A `RestoreSession` with `browser_profile` does the same before it extracts, and gives the
-  browser user all that it makes. A profile session directory that other users could open (an older
+  that user. A `RestoreSession` of the profile session does the same before it extracts, and gives the
+  browser user all that it makes. The profile session is the one with `browser_profile` in the header
+  or the one named by the `sandbox_id` of `Init` (the API server names the profile by the sandbox ID), so
+  a node agent that drops the flag does not make the profile a command file. A profile session directory that other users could open (an older
   daemon made it) can hold a file that a command keeps open, and an owner change does not close that
   handle. So the daemon first gives that tree to root and takes the group and other bits off it (parents
   first), so no command can make, remove or rename a file in it. Then it copies its directories and its
@@ -342,8 +344,8 @@ Session saves:
   names, `..`, unclean names, names outside the roots, links, devices, FIFOs, sparse members and
   duplicate files, and stops at the limits (`LIMIT_EXCEEDED`), at a zstd window over 64 MiB and at a
   decoded stream larger than the files plus 16 KiB per member and 64 KiB after the tar end. Modes are
-  `& 0777`; the owner is `--file-owner` (root when it is empty). With `browser_profile` and a browser
-  user, the owner is the browser user and the session directory is private to it (see Browser). Such
+  `& 0777`; the owner is `--file-owner` (root when it is empty). For the profile session (see Browser) and a
+  browser user, the owner is the browser user and the session directory is private to it (see Browser). Such
   a restore extracts and checks the archive in a private directory of the sessions root
   (`.craft-adopt-<id>-<16 hex digits>`; the next launch or restore of the session removes a leftover)
   and makes the session private only after the checks, so an archive that fails them leaves an older

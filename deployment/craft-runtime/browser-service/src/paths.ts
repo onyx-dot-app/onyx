@@ -94,6 +94,8 @@ const realPathOf = (handle: NodeFSP.FileHandle) => NodeFSP.realpath(`/proc/self/
 // Playwright sends an upload's files to Chrome in one message. The guest daemon
 // (browser.UploadMaxBytes) and the API server (BROWSER_UPLOAD_MAX_BYTES) use the same cap.
 export const UPLOAD_MAX_BYTES = 50 * 1024 * 1024;
+// The guest daemon (browser.UploadMaxFiles) and the API server (BROWSER_UPLOAD_MAX_FILES) use the same cap.
+export const UPLOAD_MAX_FILES = 20;
 
 const MIME_TYPES: Record<string, string> = {
   ".3gp": "video/3gpp",
@@ -195,6 +197,8 @@ export const readStagedFiles = async (
   // Every file is open before the first read: the daemon can remove an old stage at any time, and
   // an open file keeps its bytes. So an answer that started reads all its files or none.
   const opened: Array<{ path: string; handle: NodeFSP.FileHandle; size: number }> = [];
+  if (paths.length > UPLOAD_MAX_FILES)
+    throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_FILES} files.`);
   try {
     for (const path of paths) {
       const relative = NodePath.isAbsolute(path) ? NodePath.relative(realRoot, path) : "";

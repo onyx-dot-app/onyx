@@ -78,7 +78,8 @@ This component owns:
   same `browser_call` (`upload_paths`), on the VM instance that it dials,
   in the call's time budget, and a stop of the turn ends the staging. The
   service takes a staged file only for the chat of its folder. The profile session is private to the browser user
-  from the time it appears, also on a restore (`browser_profile`). Before
+  from the time it appears, also on a restore (`browser_profile`, or the
+  session named by the `Init` sandbox ID when a node agent drops the flag). Before
   the profile restore and `BrowserStart`, the API server checks the daemon's
   `Health.browser_service_protocol` and restores the profile on that same
   VM instance, so an older image does not get the saved sign-ins from this

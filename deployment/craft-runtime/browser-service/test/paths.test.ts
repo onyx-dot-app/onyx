@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
-import { readStagedFiles, saveDownloadFile } from "../src/paths.ts";
+import { readStagedFiles, saveDownloadFile, UPLOAD_MAX_FILES } from "../src/paths.ts";
 
 describe("saveDownloadFile", () => {
   let chat = "";
@@ -100,6 +100,20 @@ describe("readStagedFiles", () => {
       }
       const { files } = await readStagedFiles(root, "chat", paths);
       assert.deepEqual(Object.fromEntries(files.map((file) => [file.name, file.mimeType])), expected);
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  test("refuses more files than the daemon stages for one upload", async () => {
+    const root = await NodeFSP.realpath(await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-stage-")));
+    try {
+      const path = NodePath.join(root, "chat", "s1", "0", "a.txt");
+      await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+      await NodeFSP.writeFile(path, "x");
+      await assert.rejects(readStagedFiles(root, "chat", Array(UPLOAD_MAX_FILES + 1).fill(path)), /at most 20 files/);
+      const { files } = await readStagedFiles(root, "chat", Array(UPLOAD_MAX_FILES).fill(path));
+      assert.equal(files.length, UPLOAD_MAX_FILES);
     } finally {
       await NodeFSP.rm(root, { recursive: true, force: true });
     }
