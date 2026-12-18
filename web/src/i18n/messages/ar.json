@@ -18043,6 +18043,10 @@
   "scheduledTasks": {
     "unviewedResults": "نتائج جديدة",
     "runStatus": "{status, select, QUEUED {في قائمة الانتظار} RUNNING {قيد التشغيل} AWAITING_APPROVAL {بانتظار الموافقة} SUCCEEDED {نجح} FAILED {فشل} CANCELLED {أُلغي} SKIPPED {تم التخطي} other {غير معروف}}",
+    "runStoppedEarly": "توقف مبكرًا",
+    "runStoppedEarlyTooltip": "استخدم التشغيل كل خطواته قبل أن ينتهي. افتح المحادثة لرؤية النتيجة والمتابعة.",
+    "runDropped": "تم الإسقاط",
+    "runDroppedTooltip": "لم يشغّل أي عامل هذا التشغيل. لا يُحسب التشغيل المُسقَط فشلًا للأتمتة.",
     "taskStatus": "{status, select, ACTIVE {نشطة} COMPLETED {مكتملة} other {متوقفة مؤقتًا}}",
     "schedule": {
       "everyMinutes": "{count, plural, one {كل دقيقة} other {كل # دقائق}}",
@@ -18100,7 +18104,7 @@
       "markAllViewed": "وضع علامة مقروء على الكل",
       "markAllViewedFailed": "تعذّر وضع علامة مقروء على عمليات التشغيل. حاول مرة أخرى.",
       "trigger": "{source, select, MANUAL_RUN_NOW {تشغيل مرة واحدة} other {الجدول الزمني}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: حلّ التشغيل المجدول التالي محل هذا التشغيل.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة.} agent_exception {فشل: حدث خطأ أثناء التشغيل.} stuck {فشل: لم يبدأ التشغيل في الوقت المحدد.} timeout {فشل: وصل التشغيل إلى حد الساعة الواحدة.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة، لذا تم إيقاف الأتمتة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام.} integration_wait_timeout {أُلغي: لم يعمل أحد التكاملات لمدة 7 أيام، لذلك تم إيقاف الأتمتة مؤقتًا.} needs_integration {فشل: يلزم تسجيل الدخول إلى تكامل.} other {فشل: {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {أُلغي: حلّ التشغيل المجدول التالي محل هذا التشغيل.} approval_timeout {أُلغي: لم يرد أحد على طلب الموافقة خلال 24 ساعة.} user_cancelled {أوقفته أنت.} agent_permission_required {احتاج إجراء إلى موافقة.} agent_exception {فشل: حدث خطأ أثناء التشغيل.} stuck {تم الإسقاط: لم يشغّل أي عامل هذا التشغيل.} no_worker {تم الإسقاط: لم يبدأ أي عامل هذا التشغيل. اطلب من المسؤول التحقق من عمّال الأتمتة.} worker_stopped {تم الإسقاط: توقف العامل قبل بدء التشغيل. استخدم «تشغيل مرة واحدة» للمحاولة مرة أخرى.} timeout {فشل: وصل التشغيل إلى حد الساعة الواحدة.} chat_deleted {أُلغيت: تم حذف محادثة هذا التشغيل.} owner_cannot_chat {فشل: لم يعد بإمكانك الدردشة، لذا تم إيقاف الأتمتة مؤقتًا.} rate_limited {فشل: تم بلوغ حد الاستخدام.} integration_wait_timeout {أُلغي: لم يعمل أحد التكاملات لمدة 7 أيام، لذلك تم إيقاف الأتمتة مؤقتًا.} needs_integration {فشل: يلزم تسجيل الدخول إلى تكامل.} step_limit {توقف مبكرًا: استخدم التشغيل كل خطواته قبل أن ينتهي.} other {فشل: {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {تم التخطي: تشغيل سابق ينتظر أحد التكاملات.} prior_in_flight {تم التخطي: كان التشغيل السابق لا يزال قيد التنفيذ.} other {تم التخطي.}}",
       "retiredDetail": "لم تعد متاحة",
       "errorDetail": "فشل: {detail}",

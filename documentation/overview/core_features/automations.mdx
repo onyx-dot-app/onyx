@@ -156,11 +156,13 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Running** | The default agent works on the prompt in the run chat. |
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
+| **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
 | **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
+| **Dropped** | No worker ran the run. The run history gives the reason: no worker started the run in 3 hours, or the worker stopped before the run started. |
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
 
-A failed run sends you an Onyx notification. Onyx does not retry failed or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. A skipped run does not count. Select **Resume** to start the automation again.
+A failed run sends you an Onyx notification. A dropped run does not send a notification. Onyx does not retry failed, dropped or cancelled runs. When the last 5 runs of an automation fail, Onyx pauses the automation and sends you a notification. Skipped and dropped runs do not count. Select **Resume** to start the automation again.
 
 To stop a run that is still running, open its chat and stop the response. Stop does not cancel a run that waits for approval. Reject the action, or wait for Onyx to cancel the run.
 
@@ -192,6 +194,10 @@ The header of an automation page has the gear icon, which edits the automation, 
 
   <Accordion title="A run was skipped">
     The previous run of the automation was still running when the next run was due. Make the prompt smaller, or use a less frequent schedule. If the previous run is still queued, Onyx does not record a skip. The queued run starts one time and uses the current prompt.
+  </Accordion>
+
+  <Accordion title="A run was dropped">
+    The background worker that runs automations was stopped or busy, so the run did not start. The automation did not fail, and its next runs start on schedule. If the run history says that no worker started the run, ask your admin to make sure that the automation worker runs and has free capacity. If it says that the worker stopped before the run started, select **Run once** to try again.
   </Accordion>
 
   <Accordion title="A run is awaiting approval">

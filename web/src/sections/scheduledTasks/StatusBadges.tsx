@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@opal/components";
 import {
   SvgAlertCircle,
+  SvgAlertTriangle,
   SvgCheckCircle,
   SvgClock,
   SvgLoader,
@@ -31,10 +32,38 @@ const RUN_STATUS_DISPLAY = {
 
 interface RunStatusBadgeProps {
   status: ScheduledRunStatus;
+  errorClass: string | null;
 }
 
-export function RunStatusBadge({ status }: RunStatusBadgeProps) {
+// No worker ran these runs, so the task did not fail.
+const DROPPED_ERROR_CLASSES = new Set(["no_worker", "worker_stopped", "stuck"]);
+
+export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
   const t = useTranslations("scheduledTasks");
+  if (
+    status === "FAILED" &&
+    errorClass &&
+    DROPPED_ERROR_CLASSES.has(errorClass)
+  ) {
+    return (
+      <Badge
+        icon={SvgXCircle}
+        color="default"
+        title={t("runDropped")}
+        tooltip={t("runDroppedTooltip")}
+      />
+    );
+  }
+  if (status === "SUCCEEDED" && errorClass === "step_limit") {
+    return (
+      <Badge
+        icon={SvgAlertTriangle}
+        color="warning"
+        title={t("runStoppedEarly")}
+        tooltip={t("runStoppedEarlyTooltip")}
+      />
+    );
+  }
   const display = RUN_STATUS_DISPLAY[status];
   return (
     <Badge

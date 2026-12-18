@@ -585,20 +585,37 @@ def mark_run_status(
 
 FAILED_RUNS_BEFORE_PAUSE = 5
 
+# Failures that say nothing about the task: no worker ran the run (a dropped
+# run). They do not count toward the pause.
+_PASSING_ERROR_CLASSES = (
+    ScheduledTaskErrorClass.NO_WORKER,
+    ScheduledTaskErrorClass.WORKER_STOPPED,
+    ScheduledTaskErrorClass.STUCK,
+)
+
 
 def _pause_after_failures__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> None:
     """Pause an active task whose last ``FAILED_RUNS_BEFORE_PAUSE`` runs all
-    failed, and tell the owner. A skipped fire is not a run."""
+    failed, and tell the owner. A skipped fire is not a run, and a run that
+    failed with a passing error does not count."""
     task = run.task
-    if task.status != ScheduledTaskStatus.ACTIVE or task.deleted:
+    if (
+        task.status != ScheduledTaskStatus.ACTIVE
+        or task.deleted
+        or run.error_class in _PASSING_ERROR_CLASSES
+    ):
         return
     statuses = db_session.scalars(
         select(ScheduledTaskRun.status)
         .where(
             ScheduledTaskRun.task_id == task.id,
             ScheduledTaskRun.status != ScheduledTaskRunStatus.SKIPPED,
+            or_(
+                ScheduledTaskRun.error_class.is_(None),
+                ScheduledTaskRun.error_class.not_in(_PASSING_ERROR_CLASSES),
+            ),
         )
         .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
         .limit(FAILED_RUNS_BEFORE_PAUSE)
@@ -1119,6 +1136,8 @@ def sync_chat_run__no_commit(
             if status == ScheduledTaskRunStatus.FAILED
             else ScheduledTaskErrorClass.USER_CANCELLED
             if status == ScheduledTaskRunStatus.CANCELLED
+            else ScheduledTaskErrorClass.STEP_LIMIT
+            if response.response_status == RunStatus.LIMIT
             else None
         ),
         missing_integration_ids=[

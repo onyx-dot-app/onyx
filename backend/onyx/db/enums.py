@@ -618,6 +618,13 @@ class ScheduledTaskErrorClass(str, PyEnum):
     the message in ``error_detail``. Older rows can hold Craft-era values.
     """
 
+    # Dropped runs: no worker ran the run. They do not notify and do not
+    # count toward the pause, because the task did not fail.
+    # No worker took the run from the queue within the queue residency.
+    NO_WORKER = "no_worker"
+    # A worker took the run but stopped before the run made its chat response.
+    WORKER_STOPPED = "worker_stopped"
+    # Older rows only: the earlier name of both dropped classes.
     STUCK = "stuck"
     TIMEOUT = "timeout"
     AGENT_EXCEPTION = "agent_exception"
@@ -633,6 +640,8 @@ class ScheduledTaskErrorClass(str, PyEnum):
     OWNER_CANNOT_CHAT = "owner_cannot_chat"
     RATE_LIMITED = "rate_limited"
     USER_CANCELLED = "user_cancelled"
+    # A SUCCEEDED run whose agent used all its steps before it finished.
+    STEP_LIMIT = "step_limit"
 
 
 class ScheduledTaskSkipReason(str, PyEnum):

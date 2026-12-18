@@ -322,7 +322,7 @@ export default function ScheduledRunHistory({
             alignItems="start"
             data-run-status={status}
           >
-            <RunStatusBadge status={status} />
+            <RunStatusBadge status={status} errorClass={row.error_class} />
           </Section>
         </ClosedCell>
       ),
