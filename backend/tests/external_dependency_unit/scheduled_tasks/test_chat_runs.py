@@ -1101,7 +1101,7 @@ def test_a_last_run_whose_owner_cannot_chat_keeps_the_task_completed(
     assert task.status == ScheduledTaskStatus.COMPLETED
 
 
-def test_an_unexpected_error_keeps_only_its_type_for_the_owner(
+def test_an_unexpected_error_keeps_no_detail_for_the_owner(
     db_session: Session,
     owner: User,
     cleanup: list[int],  # noqa: ARG001
@@ -1111,6 +1111,8 @@ def test_an_unexpected_error_keeps_only_its_type_for_the_owner(
         task_id=_task(db_session, owner).id,
         trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
     )
+    # A concurrent sync can leave an integration name on the running row.
+    run.error_detail = "Google Drive"
     db_session.commit()
 
     _fail(run.id, ValueError("postgres://internal-host"))
@@ -1118,7 +1120,7 @@ def test_an_unexpected_error_keeps_only_its_type_for_the_owner(
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.FAILED
     assert run.error_class == ScheduledTaskErrorClass.AGENT_EXCEPTION
-    assert run.error_detail == "Unexpected error (ValueError)"
+    assert run.error_detail is None
 
 
 def test_a_fire_skips_while_a_parked_run_cannot_be_cancelled(

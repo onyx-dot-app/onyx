@@ -154,12 +154,12 @@ def _error_class(error: Exception) -> ScheduledTaskErrorClass:
     return ScheduledTaskErrorClass.AGENT_EXCEPTION
 
 
-def _error_detail(error: Exception) -> str:
+def _error_detail(error: Exception) -> str | None:
     """The owner sees this text. An ``OnyxError`` detail is written for users;
-    any other message can hold internals, so only its type is kept."""
+    any other message can hold internals, so the owner sees no detail."""
     if isinstance(error, OnyxError):
         return error.detail[:ERROR_DETAIL_MAX_CHARS]
-    return f"Unexpected error ({type(error).__name__})"
+    return None
 
 
 def _fail(run_id: UUID, error: Exception) -> None:
@@ -174,6 +174,7 @@ def _fail(run_id: UUID, error: Exception) -> None:
                 status=ScheduledTaskRunStatus.FAILED,
                 error_class=_error_class(error),
                 error_detail=_error_detail(error),
+                clear_error_detail=True,
             )
             notify_run_owner__no_commit(
                 db_session, run, NotificationType.SCHEDULED_TASK_FAILED

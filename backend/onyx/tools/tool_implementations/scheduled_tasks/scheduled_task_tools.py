@@ -183,7 +183,11 @@ def task_view(
                     if run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
                     else run.error_detail
                 )
-                or "",
+                or (
+                    f"The run did not finish ({run.error_class})."
+                    if run.status == ScheduledTaskRunStatus.FAILED and run.error_class
+                    else ""
+                ),
                 is_failure_message=run.status == ScheduledTaskRunStatus.FAILED,
                 requires_user_action=run.status
                 == ScheduledTaskRunStatus.AWAITING_APPROVAL
