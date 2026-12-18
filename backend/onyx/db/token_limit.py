@@ -297,10 +297,12 @@ def release_models_from_limits__no_commit(
         group = [kept, *duplicates]
         if not duplicates or not shrunk & {row.id for row in group}:
             continue
-        token_budget = _smallest(row.token_budget for row in group)
+        active = [row for row in group if row.enabled]
+        source = active or group
+        token_budget = _smallest(row.token_budget for row in source)
         kept.token_budget = None if token_budget is None else int(token_budget)
-        kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in group)
-        kept.enabled = any(row.enabled for row in group)
+        kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in source)
+        kept.enabled = bool(active)
         kept.usage_reset_at = None
         changed.append(kept.id)
         for duplicate in duplicates:

@@ -953,6 +953,7 @@ def test_removing_a_model_preserves_enabled_when_merging_into_disabled_row(
     kept = db_session.get(TokenRateLimit, disabled_row.id)
     assert kept is not None
     assert kept.enabled is True
+    assert kept.cost_budget_cents == 200
     assert db_session.get(TokenRateLimit, enabled_row.id) is None
 
 
