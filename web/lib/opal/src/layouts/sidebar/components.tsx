@@ -75,6 +75,8 @@ interface RailPeek {
   onColumnLeave: (() => void) | undefined;
   /** Closes the peek at once; the next hover opens it again. */
   dismiss: () => void;
+  /** Drops a hover that has not opened its peek yet. */
+  cancelOpen: () => void;
 }
 
 const RailPeekContext = createContext<RailPeek>({
@@ -86,6 +88,7 @@ const RailPeekContext = createContext<RailPeek>({
   isBlocked: () => false,
   onColumnLeave: undefined,
   dismiss: () => {},
+  cancelOpen: () => {},
 });
 
 interface UseRailPeekOptions {
@@ -362,6 +365,11 @@ function useRailPeek({
     [enabled, peek, holdsOpen]
   );
 
+  const cancelOpen = useCallback(
+    () => window.clearTimeout(openTimer.current),
+    []
+  );
+
   return {
     enabled,
     peeking,
@@ -371,6 +379,7 @@ function useRailPeek({
     isBlocked,
     onColumnLeave: enabled ? closePeekLater : undefined,
     dismiss: () => fadeOut(true),
+    cancelOpen,
   };
 }
 
@@ -437,7 +446,7 @@ function SidebarRoot({
     onPeekChange,
     panelRef,
   });
-  const { peeking, docking } = railPeek;
+  const { peeking, docking, cancelOpen } = railPeek;
   // A peek covers the page as the open overlay does, so it takes the same
   // backdrop. The pointer passes through it: leaving the rail and the panel
   // closes the peek.
@@ -464,11 +473,12 @@ function SidebarRoot({
       if (!link || !panelElement.contains(link)) return;
       if (link.getAttribute("target") === "_blank") return;
       setFolded(true);
+      cancelOpen();
       onPeekChange?.(null);
     };
     panelElement.addEventListener("click", onClick);
     return () => panelElement.removeEventListener("click", onClick);
-  }, [overlaid, isMobile, isSmallScreen, setFolded, onPeekChange]);
+  }, [overlaid, isMobile, isSmallScreen, setFolded, onPeekChange, cancelOpen]);
 
   // ⌘⇧S / Ctrl+Shift+S folds the sidebar wherever it can fold: a foldable column,
   // or the overlay that small screens force on every sidebar. Only a
