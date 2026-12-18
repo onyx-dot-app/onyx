@@ -283,11 +283,15 @@ def test_a_resumed_view_finds_a_browser_only_where_it_started_for_the_chat(
     assert not backend.browser_running(ref)
 
 
+_OLDER = "This sandbox runs an older image without this browser"
+
+
 @pytest.mark.parametrize(
     ("protocol", "message"),
     [
         # Protocol 2 has no `site` method, which the site approval needs.
-        (2, daemon_harness._OLDER_BROWSER_IMAGE),
+        # With no session saves, no idle stop restarts the sandbox.
+        (2, f"{_OLDER}. Session saves are off on this Onyx server, so the sandbox"),
         # A backend rolled back behind its runtime.
         (
             daemon_harness.BROWSER_SERVICE_PROTOCOL + 1,
@@ -305,7 +309,19 @@ def test_a_browser_on_another_protocol_does_not_start(
     backend.daemon.browser_start.return_value = protocol
     with pytest.raises(HarnessSandboxError) as raised:
         backend._browser_instance(ref)
-    assert str(raised.value) == message
+    assert str(raised.value).startswith(message)
+
+
+def test_an_older_image_with_session_saves_updates_at_a_restart(
+    cache: FakeCache,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    backend = _Backend(None)
+    backend._archives = MagicMock()
+    backend.daemon.browser_start.return_value = 2
+    with pytest.raises(HarnessSandboxError) as raised:
+        backend._browser_instance(ref)
+    assert str(raised.value) == f"{_OLDER}; it updates after the sandbox restarts."
 
 
 def test_an_exec_session_ends_with_its_instance(
