@@ -208,7 +208,7 @@ export function useScheduledTaskFormat() {
           : t("everyHours", { count: payload.every });
       }
       if (!("weekdays" in payload)) return task.human_readable_schedule;
-      return onDays(timeOfDay(payload.time_of_day), payload.weekdays);
+      return onDays(timeOfDay(payload.time_of_day), payload.weekdays ?? []);
     },
     /** A time in the viewer's zone. A time of a task's schedule passes the
      * task's zone, the zone that the schedule names. */
