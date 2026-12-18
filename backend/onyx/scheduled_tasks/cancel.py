@@ -18,6 +18,9 @@ from onyx.db.scheduled_task import (
     mark_run_status,
     sync_chat_run__no_commit,
 )
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
 
 TASK_PAUSED_FAILURE = RunFailure(
     kind=RunFailureKind.STOPPED_BY_USER, message="The automation was paused."
@@ -67,17 +70,22 @@ def stop_runs_of_deleted_task__no_commit(
     a running response stops, and its executor records the end. A run whose
     response does not exist yet runs to its end. A response that parks while
     this runs keeps the Stop request, and the hourly sweep ends it
-    (`cancel_parked_runs_of_stopped_tasks__no_commit`)."""
+    (`cancel_parked_runs_of_stopped_tasks__no_commit`). A Stop that fails is
+    logged and does not stop the delete; the sweep ends the run if it parks."""
     cache = get_cache_backend()
     for run in list_chat_runs_in_flight(db_session=db_session, task_id=task_id):
         if run.chat_session_id is None:
             continue
-        response = get_run_response(db_session, run.chat_session_id)
-        if response is None:
-            continue
-        stop_response(cache, tenant_id, response.id, reason="user")
-        db_session.refresh(response)
-        sync_chat_run__no_commit(db_session, run)
+        try:
+            with db_session.begin_nested():
+                response = get_run_response(db_session, run.chat_session_id)
+                if response is None:
+                    continue
+                stop_response(cache, tenant_id, response.id, reason="user")
+                db_session.refresh(response)
+                sync_chat_run__no_commit(db_session, run)
+        except Exception:
+            logger.exception("Could not stop run %s of a deleted task", run.id)
 
 
 def cancel_parked_runs_of_stopped_tasks__no_commit(

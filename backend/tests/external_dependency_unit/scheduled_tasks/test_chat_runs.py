@@ -2686,3 +2686,42 @@ def test_a_connect_answer_locks_the_task_before_the_run(
 
     assert blocked
     assert not thread.is_alive()
+
+
+def test_a_connect_answer_does_not_resume_a_run_of_a_deleted_task(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    run, _, _ = _needs_failed_run(db_session, owner, (11, "Linear"))
+    sync_chat_run__no_commit(db_session, run)
+    db_session.commit()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.chat_session_id is not None
+    operations.delete_task(db_session, owner, run.task_id)
+
+    with patch("onyx.db.scheduled_task.signed_in", return_value=True):
+        resume_needs_integration_run__no_commit(db_session, run.chat_session_id, owner)
+    db_session.commit()
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+
+
+def test_a_stop_that_fails_does_not_block_the_delete(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, _ = _run_with_response(db_session, task, RunStatus.RUNNING)
+
+    with patch(
+        "onyx.scheduled_tasks.cancel.stop_response",
+        side_effect=RuntimeError("cache down"),
+    ):
+        operations.delete_task(db_session, owner, task.id)
+
+    db_session.expire_all()
+    assert task.deleted
+    assert run.status == ScheduledTaskRunStatus.RUNNING
