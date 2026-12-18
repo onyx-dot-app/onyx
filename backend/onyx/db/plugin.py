@@ -37,6 +37,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from onyx.auth.permissions import (
     has_global_permission,
@@ -67,10 +68,13 @@ from onyx.db.models import (
     UserPluginPreference,
 )
 from onyx.db.plugin_access import (
+    get_version_user_runs,
     holds_one_root_skill,
+    plugin_editable_by_user,
     plugin_listed_for_user,
     review_state,
     seen_by_organization,
+    version_user_runs,
     visible_plugin_ids,
 )
 from onyx.db.scoped_permissions import (
@@ -579,7 +583,7 @@ def list_plugin_activity(
 ) -> list[PluginActivityEvent]:
     """What the version and review request rows of a plugin record, newest
     first: each saved version, each request to publish, and each approval or
-    denial. A publish with no review leaves no row, so it is not listed.
+    denial. A publish with no review is not listed.
     Without ``with_deciders`` a decision does not name the admin who made it."""
     events = [
         PluginActivityEvent(
@@ -612,7 +616,10 @@ def list_plugin_activity(
             requester, requester.c.id == PluginReviewRequest.requested_by_user_id
         )
         .outerjoin(decider, decider.c.id == PluginReviewRequest.decided_by_user_id)
-        .where(PluginReviewRequest.plugin_id == plugin_id)
+        .where(
+            PluginReviewRequest.plugin_id == plugin_id,
+            PluginReviewRequest.status != PluginReviewStatus.PUBLISHED,
+        )
     ).tuples():
         events.append(
             PluginActivityEvent(
@@ -685,6 +692,110 @@ def get_plugin_version(
         )
     )
     if version is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    return version
+
+
+def viewer_reads_version(
+    version_number: int, held_back: bool, runs_version_number: int | None
+) -> bool:
+    """Whether a user who cannot edit the plugin reads this version. The
+    version they run is always readable, even when it waits for review or an
+    admin denied it. An earlier version is readable unless it is held back
+    (``version_held_back``). A newer version is not readable."""
+    if runs_version_number is None:
+        return False
+    return version_number == runs_version_number or (
+        version_number < runs_version_number and not held_back
+    )
+
+
+def version_held_back() -> ColumnElement[bool]:
+    """The newest review request for the ``PluginVersion`` of the enclosing
+    query waits for review or was denied. A later publish of another version
+    does not change this."""
+    newest_status = (
+        select(PluginReviewRequest.status)
+        .where(
+            PluginReviewRequest.plugin_id == PluginVersion.plugin_id,
+            PluginReviewRequest.version_id == PluginVersion.id,
+        )
+        .order_by(
+            PluginReviewRequest.requested_at.desc(), PluginReviewRequest.id.desc()
+        )
+        .limit(1)
+        .correlate_except(PluginReviewRequest)
+        .scalar_subquery()
+    )
+    return func.coalesce(
+        newest_status.in_((PluginReviewStatus.PENDING, PluginReviewStatus.DENIED)),
+        False,
+    )
+
+
+def list_versions_user_reads(
+    plugin_id: UUID, user: User, db_session: Session
+) -> tuple[list[tuple[PluginVersion, bool, VersionReviewStatus]], UUID | None]:
+    """The versions the user may read, newest first, and the version they
+    run. An editor reads every version; anyone else, as in
+    ``viewer_reads_version``."""
+    versions = list_plugin_versions(plugin_id, db_session)
+    runs_version_id = get_version_user_runs(plugin_id, user.id, db_session)
+    editable = db_session.scalar(
+        select(Plugin.id).where(Plugin.id == plugin_id, plugin_editable_by_user(user))
+    )
+    if editable is not None:
+        return versions, runs_version_id
+    runs_number = next(
+        (
+            version.version_number
+            for version, _, _ in versions
+            if version.id == runs_version_id
+        ),
+        None,
+    )
+    held_back_ids = set(
+        db_session.scalars(
+            select(PluginVersion.id).where(
+                PluginVersion.plugin_id == plugin_id,
+                version_held_back(),
+            )
+        )
+    )
+    return [
+        (version, is_current, review_status)
+        for version, is_current, review_status in versions
+        if viewer_reads_version(
+            version.version_number, version.id in held_back_ids, runs_number
+        )
+    ], runs_version_id
+
+
+def get_version_user_reads(
+    plugin_id: UUID, version_id: UUID, user: User, db_session: Session
+) -> PluginVersion:
+    """One version that ``list_versions_user_reads`` gives. Any other version
+    is not found, as a version of another plugin."""
+    row = db_session.execute(
+        select(
+            PluginVersion,
+            plugin_editable_by_user(user),
+            version_held_back(),
+        )
+        .join(Plugin, Plugin.id == PluginVersion.plugin_id)
+        .where(PluginVersion.id == version_id, PluginVersion.plugin_id == plugin_id)
+    ).one_or_none()
+    if row is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
+    version, editable, held_back = row.tuple()
+    if editable:
+        return version
+    runs_number = db_session.scalar(
+        select(PluginVersion.version_number)
+        .join(Plugin, PluginVersion.id == version_user_runs(Plugin, user.id))
+        .where(Plugin.id == plugin_id)
+    )
+    if not viewer_reads_version(version.version_number, held_back, runs_number):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill version not found.")
     return version
 
@@ -1209,6 +1320,19 @@ def publish_or_request_review__no_commit(
         )
     if action == "publish" or actor is None:
         publish_version__no_commit(plugin, version_id, db_session)
+        # The publish is the version's newest decision, so a denial no longer
+        # hides it (``version_held_back``).
+        if actor is not None:
+            db_session.add(
+                PluginReviewRequest(
+                    plugin_id=plugin.id,
+                    version_id=version_id,
+                    status=PluginReviewStatus.PUBLISHED,
+                    decided_by_user_id=actor.id,
+                    decided_at=func.now(),
+                )
+            )
+            db_session.flush()
         return
     end_pending_review__no_commit(
         plugin.id, PluginReviewStatus.SUPERSEDED, None, db_session

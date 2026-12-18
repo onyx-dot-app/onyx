@@ -23,10 +23,11 @@ from onyx.db.plugin import (
     get_plugin_version,
     get_stored_version_content,
     get_user_uploads_id,
+    get_version_user_reads,
     get_versions_manifests,
     get_versions_needs,
     list_plugin_activity,
-    list_plugin_versions,
+    list_versions_user_reads,
     lock_plugin,
     next_version_number,
     plugin_name_taken,
@@ -960,6 +961,15 @@ def _visible_skill(skill_id: UUID, user: User, db_session: Session) -> StoredSki
     return skill
 
 
+def _visible_plugin(plugin_id: UUID, user: User, db_session: Session) -> Plugin:
+    """A custom skill or plugin that the user can view, for the version reads.
+    A built-in has no versions."""
+    skill = _visible_skill(plugin_id, user, db_session)
+    if not isinstance(skill, Plugin):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Skill not found")
+    return skill
+
+
 def _editable_skill(
     skill_id: UUID,
     user: User,
@@ -992,8 +1002,10 @@ def list_custom_skill_versions(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> list[SkillVersionResponse]:
-    """Every version, newest first."""
-    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
+    """The versions the user may read, newest first: every version for an
+    editor; for anyone else, the version they run and the earlier ones."""
+    skill = _visible_plugin(plugin_id, user, db_session)
+    versions, runs_version_id = list_versions_user_reads(skill.id, user, db_session)
     return [
         SkillVersionResponse(
             id=version.id,
@@ -1001,6 +1013,7 @@ def list_custom_skill_versions(
             created_at=version.created_at,
             created_by_email=version.created_by_email,
             is_current=is_current,
+            user_runs=version.id == runs_version_id,
             review_status=review_status,
             manifest_version=(
                 PluginManifest.model_validate(version.manifest).version
@@ -1008,9 +1021,7 @@ def list_custom_skill_versions(
                 else None
             ),
         )
-        for version, is_current, review_status in list_plugin_versions(
-            skill.id, db_session
-        )
+        for version, is_current, review_status in versions
     ]
 
 
@@ -1037,8 +1048,8 @@ def preview_custom_skill_version(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> SkillVersionPreviewResponse:
-    skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
-    get_plugin_version(skill.id, version_id, db_session)
+    skill = _visible_plugin(plugin_id, user, db_session)
+    get_version_user_reads(skill.id, version_id, user, db_session)
     if not version_is_skill(version_id, db_session):
         detail = plugin_version_detail(
             version_id,
@@ -1096,8 +1107,8 @@ def read_custom_skill_version_file(
     at the same path when it differs, for the client to diff."""
     # A short session: the file store reads hold no database connection.
     with get_session_with_current_tenant() as db_session:
-        skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
-        get_plugin_version(skill.id, version_id, db_session)
+        skill = _visible_plugin(plugin_id, user, db_session)
+        get_version_user_reads(skill.id, version_id, user, db_session)
         published_id = skill.published_version_id
         stored = {
             version: get_stored_version_content(version, db_session)
@@ -1129,12 +1140,11 @@ def download_custom_skill_version(
     version_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> Response:
-    """The stored ZIP of one version, for the owners and editors who see its
-    versions."""
+    """The stored ZIP of one version, for anyone who can view the skill."""
     # A short session: the file store read holds no database connection.
     with get_session_with_current_tenant() as db_session:
-        skill = _editable_skill(plugin_id, user, db_session, any_plugin=True)
-        version = get_plugin_version(skill.id, version_id, db_session)
+        skill = _visible_plugin(plugin_id, user, db_session)
+        version = get_version_user_reads(skill.id, version_id, user, db_session)
         file_name = f"{skill.name}-v{version.version_number}.zip"
         stored = get_stored_version_content(version_id, db_session)
     return Response(

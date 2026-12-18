@@ -263,8 +263,16 @@
   under a bar with Restore and Back to current. Restore, publish and the
   version labels come from `sections/skills/useSkillVersionActions.tsx`,
   shared with the plugin page's Versions tab. The download button
-  gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`
-  (owners, editors and plugin managers, like the other version routes). Contents
+  gets that version's stored ZIP from `GET /plugins/{id}/versions/{version_id}/bundle`.
+  Anyone who can view the skill (`db/skill.py:fetch_skill`, as the detail
+  route) reads versions: the list (`user_runs` marks the version the caller
+  runs), a version's preview, its files and its ZIP
+  (`server/features/skill/api.py:_visible_plugin`). An editor reads every
+  version. Anyone else always reads the version they run, also when it waits
+  for review or was denied, and reads the earlier versions except those whose
+  newest review request waits or was denied. Any other version is not found
+  (`db/plugin.py:viewer_reads_version`). Restore, publish,
+  `/changes` and `/activity` stay with owners, editors and plugin managers. Contents
   (`web/src/sections/customize/SkillContentsTab.tsx`) shows the files as a folder tree (Opal
   `FileTree`, shared with the memory window: the top-level SKILL.md first, then folders, then
   files by name) in a resizable `SplitCard` that takes the height left on the page (`CustomizePanel` `fill`, at least 24rem, below which the page scrolls),
@@ -811,7 +819,8 @@ publishes.
    the user runs is not a skill (`db/plugin_access.py:holds_one_root_skill`).
    An edit of the files (`server/features/skill/api.py:_editable_skill`)
    finds only a skill, after it refuses a synced plugin with 400; the access routes (share,
-   publish, review, versions, delete, bulk) pass `any_plugin=True`. Both read
+   publish, review, restore, delete, bulk) pass `any_plugin=True`. The version
+   reads (list, preview, file, ZIP) use `fetch_skill`. Both read
    the plugin tables through `db/plugin_access.py`: visibility and the install
    setting come only from `db/plugin_access.py:_user_plugin_pairs` (through
    `visible_plugin_ids` and `load_user_plugin_states`); edits and Upload New Version use
@@ -1115,12 +1124,19 @@ publishes.
     it. A skill delete, single or bulk, returns every version bundle and the
     route deletes them after the commit
     (`file_store/staging.py:delete_files_best_effort`).
-17. `version-history-api` **Version history uses the EDIT policy.** The
-    owner, editors and global `MANAGE_PLUGINS` list every version
-    (`GET /plugins/{id}/versions`), preview one
-    (`GET .../versions/{version_id}`) and restore one
-    (`POST .../versions/{version_id}/restore`); a viewer or a version of
-    another skill gets 404. `review_status` is `published`, `pending`,
+17. `version-history-api` **Viewers read their version and earlier
+    approved ones; changes use the EDIT policy.** The owner, editors and
+    global `MANAGE_PLUGINS` list, preview, read and download every version
+    (`GET /plugins/{id}/versions`, `GET .../versions/{version_id}`,
+    `.../file`, `.../bundle`). Anyone else who can view the skill reads the
+    version they run, whatever its review state, and each earlier version
+    whose own newest `plugin_review_request` row is not `PENDING` or
+    `DENIED` (a `PUBLISHED` row counts as approved)
+    (`db/plugin.py:list_versions_user_reads`, `get_version_user_reads`,
+    `viewer_reads_version`, `version_held_back`). Restore
+    (`POST .../versions/{version_id}/restore`), `/changes` and `/activity`
+    stay with editors. Any other version, or a version of another skill,
+    gets 404. `review_status` is `published`, `pending`,
     `denied` or `draft`, from the published pointer and the plugin's newest
     review request (`db/plugin_access.py:review_state`). Restore needs
     `base_version_id` (409 `PLUGIN_VERSION_STALE`) and saves through the
@@ -1164,6 +1180,11 @@ publishes.
     `plugin_review_request` table, one row per request: `PENDING`,
     `APPROVED`, `DENIED` (with the admin's optional `reason`) or
     `SUPERSEDED` (a newer request or a publish without review ended it).
+    A publish without review by a user (a manager's publish, or a member's
+    under `OPEN`) also writes a `PUBLISHED` row with no requester: it is the
+    version's newest decision, so an earlier denial no longer hides it from
+    viewers, and the activity list
+    (`db/plugin.py:list_plugin_activity`) and the request lists skip it.
     A partial unique index allows one `PENDING` row per plugin. The newest
     row is the plugin's state (`db/plugin_access.py:review_state`): a
     `DENIED` row stands until a newer request or a publish of that version
