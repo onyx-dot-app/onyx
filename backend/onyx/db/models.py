@@ -7552,9 +7552,8 @@ NOTE: `TokenRateLimit` is partially an MIT feature (global rate limit)
 
 
 class TokenRateLimit__ModelConfiguration(Base):
-    """A model a spending limit covers. Deleting the model removes it from the
-    limit; `delete_limits_without_models__no_commit` then drops a limit left
-    with no models."""
+    """A model a spending limit covers. Code that deletes models calls
+    `release_models_from_limits__no_commit` first."""
 
     __tablename__ = "token_rate_limit__model_configuration"
 
@@ -7659,16 +7658,26 @@ class TokenRateLimit(Base):
 class TokenRateLimitUsageBaseline(Base):
     """A user's usage in the reset day's bucket when a limit was reset. A
     per-user limit subtracts the user's own; a pool subtracts the sum over the
-    users it covers now, so a member who leaves takes their share along."""
+    users it covers now, so a member who leaves takes their share along.
+    `user_id` None: usage with no user (system usage, or a deleted user's),
+    which only the workspace pool counts."""
 
     __tablename__ = "token_rate_limit_usage_baseline"
+    __table_args__ = (
+        Index(
+            "ix_token_rate_limit_usage_baseline_limit_user",
+            "token_rate_limit_id",
+            "user_id",
+        ),
+    )
 
+    id: Mapped[int] = mapped_column(primary_key=True)
     token_rate_limit_id: Mapped[int] = mapped_column(
-        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE")
     )
     token_rate_limit: Mapped[TokenRateLimit] = relationship()
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
     tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
     cost_cents: Mapped[float] = mapped_column(

@@ -157,7 +157,7 @@ def _pool_used(db_session: Session, group_id: int) -> float | None:
     return _card(db_session, _POOL, group_id).limits[0].used_cost_cents
 
 
-def _baselines(db_session: Session, limit_id: int) -> dict[UUID, float]:
+def _baselines(db_session: Session, limit_id: int) -> dict[UUID | None, float]:
     return {
         baseline.user_id: baseline.cost_cents
         for baseline in db_session.scalars(

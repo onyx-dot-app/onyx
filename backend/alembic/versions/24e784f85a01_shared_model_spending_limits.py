@@ -7,6 +7,11 @@ models. `all_models` marks a limit on every model; a limit that is not
 Even large tenants typically have at most a few thousand admin-written limits.
 A short index rebuild per tenant schema can briefly delay card edits and resets.
 Downgrade drops shared budgets because the old schema cannot represent them.
+
+A reset baseline can now have no user: usage with no user (system usage, and
+the usage of a deleted user) counts toward the workspace pool, so a reset
+stores its baseline too. A deleted user's baselines keep counting the same way.
+Downgrade drops those baselines.
 """
 
 from alembic import op
@@ -30,6 +35,16 @@ CREATE UNIQUE INDEX uq_token_rate_limit_bucket ON token_rate_limit (
     scope, COALESCE(user_group_id, 0), period, action, COALESCE(threshold_percent, 0)
 ) WHERE enabled AND all_models
 """
+
+_BASELINE = "token_rate_limit_usage_baseline"
+_BASELINE_USER_FK = "token_rate_limit_usage_baseline_user_id_fkey"
+
+
+def _baseline_user_fk(ondelete: str) -> None:
+    op.drop_constraint(_BASELINE_USER_FK, _BASELINE, type_="foreignkey")
+    op.create_foreign_key(  # migration-design: allow not-valid - token_rate_limit_usage_baseline holds a few rows per reset limit
+        _BASELINE_USER_FK, _BASELINE, "user", ["user_id"], ["id"], ondelete=ondelete
+    )
 
 
 def upgrade() -> None:
@@ -71,11 +86,30 @@ def upgrade() -> None:
             _NEW_INDEX
         )  # migration-design: allow blocking-index - small table written by admins
 
+        op.drop_constraint(f"{_BASELINE}_pkey", _BASELINE, type_="primary")
+        op.execute(f"ALTER TABLE {_BASELINE} ADD COLUMN id serial PRIMARY KEY")
+        op.alter_column(_BASELINE, "user_id", nullable=True)
+        _baseline_user_fk("SET NULL")
+        op.create_index(  # migration-design: allow blocking-index - token_rate_limit_usage_baseline holds a few rows per reset limit
+            "ix_token_rate_limit_usage_baseline_limit_user",
+            _BASELINE,
+            ["token_rate_limit_id", "user_id"],
+        )
+
     with_bounded_lock_wait(op.get_bind(), link_models, "add shared model budgets")
 
 
 def downgrade() -> None:
     def unlink_models() -> None:
+        op.drop_index("ix_token_rate_limit_usage_baseline_limit_user", _BASELINE)
+        op.execute(f"DELETE FROM {_BASELINE} WHERE user_id IS NULL")
+        _baseline_user_fk("CASCADE")
+        op.alter_column(_BASELINE, "user_id", nullable=False)
+        op.drop_constraint(f"{_BASELINE}_pkey", _BASELINE, type_="primary")
+        op.drop_column(_BASELINE, "id")
+        op.create_primary_key(
+            f"{_BASELINE}_pkey", _BASELINE, ["token_rate_limit_id", "user_id"]
+        )
         op.execute(
             """
             DELETE FROM token_rate_limit t

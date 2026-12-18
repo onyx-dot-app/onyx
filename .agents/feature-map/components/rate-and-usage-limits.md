@@ -115,9 +115,12 @@ cost budget or both, for one period: a UTC calendar day, a week from Monday, or
 a calendar month (`TokenRateLimitPeriod`). An all-models row has
 `all_models = true`. A model budget has `all_models = false` and lists its
 configuration IDs in `token_rate_limit__model_configuration`; the models share
-the budget. Each ID identifies a model on one provider. Deleting a model removes
-it from each limit, and `delete_limits_without_models__no_commit` drops a model
-limit left with no models (provider removal and model sync call it).
+the budget. Each ID identifies a model on one provider. Each path that deletes
+models (provider edit, provider removal, model sync) first calls
+`release_models_from_limits__no_commit`: it deletes a limit left with no
+models, clears the usage reset of a limit that lost some (its baselines counted
+the removed models), and merges limits on one card left with the same key into
+one with the smallest budgets.
 Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
 rows for a future notification feature. The four scopes
 combine like this
@@ -174,8 +177,10 @@ reaches the client as a `StreamingError` whose `details` carry the 429's
 snapshots what the current daily usage bucket holds. It does not delete usage
 rows, so history and exports stay. Every limit stores one
 `token_rate_limit_usage_baseline` row per user with usage in that bucket, every
-user, not only those it covers now. A per-user limit subtracts the user's own
-row. A pool subtracts the sum over the users it covers now
+user, not only those it covers now, plus one row with no user for usage with no
+user (system usage, and a deleted user's usage; deleting a user sets their rows'
+user to NULL). A per-user limit subtracts the user's own row. Only the
+workspace pool counts the rows with no user, as its usage query does. A pool subtracts the sum over the users it covers now
 (`backend/onyx/db/token_limit.py:fetch_pool_usage_baselines`), so the baseline
 always matches the pool's usage query when members join or leave. Deleting a
 user's usage (`POST /admin/usage/reset`) deletes their baselines for resets in

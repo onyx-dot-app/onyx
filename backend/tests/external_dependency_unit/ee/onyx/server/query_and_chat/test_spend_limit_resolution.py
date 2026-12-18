@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
@@ -29,6 +29,7 @@ from onyx.db.models import (
     ModelConfiguration,
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
+    TokenRateLimitUsageBaseline,
     User,
     User__UserGroup,
     UserGroup,
@@ -446,3 +447,56 @@ def test_deleting_a_model_shrinks_its_limits_and_drops_a_limit_left_empty(
     assert db_session.get(TokenRateLimit, solo) is None
     all_models_limit = db_session.get(TokenRateLimit, everything)
     assert all_models_limit is not None and all_models_limit.all_models
+
+
+def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
+    db_session: Session, created: _Created
+) -> None:
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    shared = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    )
+    solo = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        50,
+        group_id=group,
+        model_configuration_id=kept,
+    )
+    solo.token_budget = 7
+    shared.usage_reset_at = datetime.now(timezone.utc)
+    shared_id, solo_id = shared.id, solo.id
+    db_session.add(
+        TokenRateLimitUsageBaseline(
+            token_rate_limit_id=shared_id, user_id=None, tokens=1, cost_cents=80
+        )
+    )
+    db_session.commit()
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    # The reset's baselines counted the deleted model, so the reset goes; the
+    # two limits now on the same model merge, keeping the smaller budgets.
+    merged = db_session.get(TokenRateLimit, shared_id)
+    assert merged is not None
+    assert merged.model_ids == (kept,)
+    assert merged.usage_reset_at is None
+    assert (merged.cost_budget_cents, merged.token_budget) == (50, 7)
+    assert db_session.get(TokenRateLimit, solo_id) is None
+    assert not db_session.scalars(
+        select(TokenRateLimitUsageBaseline).where(
+            TokenRateLimitUsageBaseline.token_rate_limit_id == shared_id
+        )
+    ).all()
