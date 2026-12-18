@@ -88,17 +88,13 @@ def schedule_saved_archive_deletes__no_commit(
 ) -> None:
     """For a delete of these sessions: the archives that their save records
     name are deleted even if the purge after the commit is lost. A cache
-    that does not answer must not block the delete: the purge after the
-    commit still runs."""
+    that does not answer fails the delete, so no archive is left without
+    a cleanup row."""
     file_ids = []
-    try:
-        for session_id in session_ids:
-            save = get_session_save(cache, session_id)
-            if save is not None and save.file_id is not None:
-                file_ids.append(save.file_id)
-    except Exception:
-        logger.exception("sandbox_archive_cleanup_read_saves_failed")
-        return
+    for session_id in session_ids:
+        save = get_session_save(cache, session_id)
+        if save is not None and save.file_id is not None:
+            file_ids.append(save.file_id)
     schedule_archive_deletes__no_commit(db_session, file_ids, _now())
 
 
@@ -112,27 +108,19 @@ def request_sandbox_purges__no_commit(
         return
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
     session_ids: set[UUID] = set()
-    try:
-        for sandbox_id in sandbox_ids:
-            instances = SessionInstanceTable.model_validate_json(
-                cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
-            )
-            session_ids |= {
-                UUID(s)
-                for s in [
-                    *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
-                    *instances.sessions,
-                ]
-            }
-            session_ids.add(sandbox_id)
-    except Exception:
-        # The purge requests below still retry the purge, which deletes
-        # the archives.
-        logger.exception("sandbox_archive_cleanup_read_sessions_failed")
-    else:
-        schedule_saved_archive_deletes__no_commit(
-            db_session, cache, sorted(session_ids)
+    for sandbox_id in sandbox_ids:
+        instances = SessionInstanceTable.model_validate_json(
+            cache.get(SESSION_INSTANCES_PREFIX + str(sandbox_id)) or b"{}"
         )
+        session_ids |= {
+            UUID(s)
+            for s in [
+                *get_ids(cache, SAVED_SESSIONS_PREFIX, sandbox_id),
+                *instances.sessions,
+            ]
+        }
+        session_ids.add(sandbox_id)
+    schedule_saved_archive_deletes__no_commit(db_session, cache, sorted(session_ids))
     add_sandbox_purge_requests__no_commit(
         db_session,
         sandbox_ids,

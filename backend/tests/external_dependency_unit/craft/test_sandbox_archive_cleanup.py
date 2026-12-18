@@ -22,7 +22,7 @@ from onyx.configs.constants import FileOrigin
 from onyx.db import users as users_module
 from onyx.db.chat import create_chat_session, delete_chat_session
 from onyx.db.enums import SandboxStatus
-from onyx.db.models import ChatSession, SandboxArchiveCleanup, SandboxPurgeRequest
+from onyx.db.models import SandboxArchiveCleanup, SandboxPurgeRequest
 from onyx.db.users import delete_user_from_db
 from onyx.file_store.file_store import PresignableFileStore, get_default_file_store
 from onyx.microvm.models import FileType
@@ -343,20 +343,3 @@ def test_a_chat_delete_whose_purge_is_lost_leaves_no_archive(
 
     assert not _has_file(store, file_id)
     assert _cleanup_row(db_session, file_id) is None
-
-
-def test_a_chat_delete_goes_on_when_the_cache_fails(
-    db_session: Session,
-    monkeypatch: pytest.MonkeyPatch,
-    harness_on: None,  # noqa: ARG001
-) -> None:
-    def cache_down(*_args: object, **_kwargs: object) -> None:
-        raise ConnectionError("cache down")
-
-    monkeypatch.setattr(archive_cleanup, "get_session_save", cache_down)
-    user = make_user(db_session, standard_account=True)
-    chat_id = create_chat_session(db_session, None, user.id, None).id
-
-    delete_chat_session(user.id, chat_id, db_session, hard_delete=True)
-
-    assert db_session.get(ChatSession, chat_id) is None
