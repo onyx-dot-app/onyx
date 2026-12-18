@@ -164,6 +164,9 @@ export default function ProjectContextPanel({
           so their content is in line with the input bar. */}
       <div className="w-[calc(var(--app-page-main-content-width)+2rem)] max-w-full mx-auto pb-6">
         <SettingsLayouts.Header
+          // A new header per project: a rename still pending for one
+          // project must not show its title on the next.
+          key={currentProjectId}
           icon={SvgFolderOpen}
           title={projectName}
           editable
