@@ -290,3 +290,48 @@ it("names why a run failed on, skipped for or waited for an integration", async 
     screen.getByText("Skipped: the previous run was still running.")
   ).toBeInTheDocument();
 });
+
+it("marks a run that used all its steps as stopped early, not succeeded", async () => {
+  serverRuns = [
+    run("limit", {
+      error_class: "step_limit",
+      summary: "Found two of the three reports.",
+    }),
+    run("bare", { error_class: "step_limit" }),
+    run("done", { summary: "All three reports." }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findAllByText("Stopped early")).toHaveLength(2);
+  expect(screen.getAllByText("Succeeded")).toHaveLength(1);
+  expect(
+    screen.getByText("Found two of the three reports.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Stopped early: the run used all its steps before it finished."
+    )
+  ).toBeInTheDocument();
+});
+
+it("marks a run that no worker ran as dropped, with its reason", async () => {
+  serverRuns = [
+    run("queued", { status: "FAILED", error_class: "no_worker" }),
+    run("stopped", { status: "FAILED", error_class: "worker_stopped" }),
+    run("broken", { status: "FAILED", error_class: "timeout" }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findAllByText("Dropped")).toHaveLength(2);
+  expect(screen.getAllByText("Failed")).toHaveLength(1);
+  expect(
+    screen.getByText(
+      "Dropped: no worker started this run. Ask your admin to check the automation workers."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Dropped: the worker stopped before the run started. Use Run once to try again."
+    )
+  ).toBeInTheDocument();
+});
