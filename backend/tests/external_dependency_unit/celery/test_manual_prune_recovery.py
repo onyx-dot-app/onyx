@@ -149,13 +149,14 @@ def test_generator_is_not_queued_behind_permission_syncs(
 ) -> None:
     """The heavy worker takes higher-priority messages from all of its queues
     first. Doc permission and external group syncs share it at MEDIUM, so a
-    lower priority leaves the generator in the queue while they keep coming."""
+    lower priority leaves the generator in the queue while they keep coming.
+    At MEDIUM, a worker whose queue order puts the syncs first does the same."""
     celery_app = MagicMock()
     celery_app.send_task.return_value.id = "generator"
     assert tasks.try_creating_prune_generator_task(
         celery_app, pair, db_session, get_redis_client(), get_current_tenant_id()
     )
-    assert celery_app.send_task.call_args.kwargs["priority"] <= (
+    assert celery_app.send_task.call_args.kwargs["priority"] < (
         OnyxCeleryPriority.MEDIUM
     )
 

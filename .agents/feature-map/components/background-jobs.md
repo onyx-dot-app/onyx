@@ -133,9 +133,11 @@ validate_pruning_fences                    rate-limited; resets a fence whose ta
 
 **Priority on the heavy worker.** The Redis broker uses
 `queue_order_strategy: "priority"`, and kombu reads every queue's higher
-priority before any queue's lower one. A heavy task sent below MEDIUM waits
+priority before any queue's lower one. Within one priority, the queue order
+comes from a set (`active_queues`), so it is not the `-Q` order and can be
+different on each worker process. A heavy task sent at MEDIUM or below can wait
 while doc permission or external group syncs are queued. The prune generator
-is sent at MEDIUM for this reason; at LOW it waited for hours, and its fence
+is sent at HIGH for this reason; at LOW it waited for hours, and its fence
 held off every other prune.
 
 On a self-hosted start, the primary worker runs

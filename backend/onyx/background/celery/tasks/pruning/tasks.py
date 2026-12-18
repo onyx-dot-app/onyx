@@ -551,7 +551,9 @@ def try_creating_prune_generator_task(
                 # all of its queues, before a lower one. At LOW, the generator
                 # waited behind doc permission and external group syncs
                 # (MEDIUM) for hours, and its fence held off every other prune.
-                priority=OnyxCeleryPriority.MEDIUM,
+                # MEDIUM is not sufficient: kombu orders the queues of one
+                # priority from a set, so syncs can come first on a worker.
+                priority=OnyxCeleryPriority.HIGH,
                 headers={"enqueued_at": time.time()},
             )
         except Exception:
