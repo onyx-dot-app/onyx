@@ -156,6 +156,30 @@ it.each([
   }
 );
 
+it("names the time limit of a run that timed out", async () => {
+  serverRuns = [
+    run("limit", {
+      status: "FAILED",
+      error_class: "timeout",
+      error_detail:
+        "The run stopped at the 30-minute time limit of automation runs.",
+    }),
+    run("unnamed", { status: "FAILED", error_class: "timeout" }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(
+    await screen.findByText(
+      "Failed: The run stopped at the 30-minute time limit of automation runs."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Failed: the run reached the time limit of automation runs."
+    )
+  ).toBeInTheDocument();
+});
+
 it("shows why a run cannot open on a tap and over its detail text", async () => {
   const user = setupUser();
   serverRuns = [run("closed", { status: "SUCCEEDED", chat_session_id: null })];

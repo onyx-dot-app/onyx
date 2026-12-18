@@ -229,6 +229,9 @@ export default function ScheduledRunHistory({
       return t("needsIntegration", { names: run.error_detail });
     if (run.error_class === "agent_exception" && run.error_detail)
       return t("errorDetail", { detail: run.error_detail });
+    // The backend names the time limit, which an env setting can change.
+    if (run.error_class === "timeout" && run.error_detail)
+      return t("errorDetail", { detail: run.error_detail });
     if (run.error_class)
       return t("errorClass", { errorClass: run.error_class });
     if (run.skip_reason === "needs_sign_in" && run.error_detail)
