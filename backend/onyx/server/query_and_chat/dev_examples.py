@@ -27,7 +27,11 @@ from onyx.db.seeding.models import (
     WorkspaceSeedRequest,
     WorkspaceSeedState,
 )
-from onyx.db.seeding.workspace import change_workspace, workspace_status
+from onyx.db.seeding.workspace import (
+    change_workspace,
+    require_demo_user,
+    workspace_status,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.query_and_chat.models import ChatMessageDetail
@@ -66,6 +70,14 @@ def update_workspace(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> WorkspaceSeedState:
+    if (
+        isinstance(request, WorkspaceSeedRequest)
+        and "revision" not in request.model_fields_set
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Include the workspace revision from the panel.",
+        )
     try:
         return change_workspace(
             db_session,
@@ -82,6 +94,7 @@ def chat_seed_status(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> SeedState:
+    require_demo_user(user)
     return dev_chat_status(db_session, user.id)
 
 
@@ -91,6 +104,7 @@ def change_chat_seed(
     user: User = Depends(require_permission(Permission.WRITE_CHAT)),
     db_session: Session = Depends(get_session),
 ) -> SeedState:
+    require_demo_user(user)
     return dev_chat_history(db_session, user.id, action)
 
 

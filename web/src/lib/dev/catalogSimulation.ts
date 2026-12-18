@@ -6,6 +6,13 @@ import type {
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill, SkillEditableDetail } from "@/lib/skills/types";
 
+import { skills } from "./catalogExamples";
+
+// Marketplace copies have the same name, but only the original owns this command.
+const incidentReviewId = skills.find(
+  (row) => row.name === "incident-review"
+)?.id;
+
 interface Catalog {
   skills: Skill[];
   plugins: Skill[];
@@ -119,7 +126,7 @@ export function recordedCatalog(
     ),
     plugins: catalog.plugins.map((skill) => {
       const row =
-        plugin && skill.name === "incident-review"
+        plugin && skill.id === incidentReviewId
           ? installation(skill, plugin)
           : skill;
       return linked ? withConnection(row, linked) : row;

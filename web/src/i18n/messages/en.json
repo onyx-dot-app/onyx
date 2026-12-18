@@ -5,6 +5,7 @@
     "workspace": "Local workspace",
     "newMockChat": "New mock chat",
     "mock": "Mock LLM",
+    "textOnly": "Mock chats only support text. Remove files and mentions to send.",
     "safe": "Local mock model. No external calls or scheduled jobs.",
     "simulation": "Simulation",
     "populated": "Standard",

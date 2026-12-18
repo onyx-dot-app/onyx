@@ -1,21 +1,11 @@
 import type { MockRun, WorkspaceSeedState } from "@onyx-ai/shared/api";
 import type {
   ScheduledTaskDetail,
-  ScheduledRunStatus,
   ScheduledRunSummary,
   ScheduledTaskListItem,
 } from "@/lib/scheduledTasks/types";
 
 type ExampleTask = ScheduledTaskDetail & ScheduledTaskListItem;
-const outcomes = new Map<string, ScheduledRunStatus>([
-  ["Queued", "QUEUED"],
-  ["Running", "RUNNING"],
-  ["Awaiting approval", "AWAITING_APPROVAL"],
-  ["Succeeded", "SUCCEEDED"],
-  ["Rejected", "CANCELLED"],
-  ["Cancelled", "CANCELLED"],
-  ["Failed", "FAILED"],
-]);
 
 function report(run: MockRun): ScheduledRunSummary {
   return {
@@ -43,52 +33,33 @@ export function recordedTask(
     (row) => row.scope === "automations" && row.id === task.id
   );
   if (!example) return task;
-  const paused = example.state === "Paused" || example.state === "Restricted";
   const status =
-    task.status === "COMPLETED" ? "COMPLETED" : paused ? "PAUSED" : "ACTIVE";
+    task.status === "COMPLETED"
+      ? task.status
+      : example.state === "Paused" ||
+          workspace.profiles.automations === "restricted"
+        ? "PAUSED"
+        : example.state === "Ready"
+          ? "ACTIVE"
+          : task.status;
   const next = status === "ACTIVE" ? nextRun : null;
   const latest = workspace.runs.find((run) => run.task_id === task.id);
   return {
     ...task,
+    name: example.title,
+    prompt: example.detail,
     status,
     next_run_at: next,
     next_runs: next ? [next] : [],
     last_run: latest
       ? report(latest)
-      : seededRun(task, example, workspace.run_chats[task.id]),
+      : task.last_run?.status === "SUCCEEDED"
+        ? {
+            ...task.last_run,
+            chat_session_id: workspace.run_chats[task.id] ?? null,
+          }
+        : task.last_run,
     unviewed_run_count: latest ? 0 : task.unviewed_run_count,
-  };
-}
-
-function seededRun(
-  task: ExampleTask,
-  example: WorkspaceSeedState["records"][number],
-  chatId: string | undefined
-): ExampleTask["last_run"] {
-  const prior = task.last_run;
-  const status = outcomes.get(example.state) ?? prior?.status;
-  if (!status) return null;
-  const finished = ["FAILED", "SUCCEEDED", "CANCELLED"].includes(status);
-  const started = prior?.started_at ?? task.updated_at;
-  const index = Number(task.id.split("-").at(-1));
-  const next =
-    prior?.status === status
-      ? prior
-      : {
-          id: `dev-run-${index}`,
-          status,
-          trigger_source: "MANUAL_RUN_NOW" as const,
-          started_at: started,
-          finished_at: finished ? started : null,
-          summary: example.detail,
-          skip_reason: null,
-          error_class: status === "FAILED" ? "ConnectionError" : null,
-          revision: 1,
-          viewed_revision: null,
-        };
-  return {
-    ...next,
-    chat_session_id: status === "SUCCEEDED" ? (chatId ?? null) : null,
   };
 }
 

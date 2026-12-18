@@ -26,6 +26,7 @@ from onyx.db.models import (
 )
 from onyx.db.seeding import catalog, chat_history_seeding, workspace
 from onyx.db.seeding.models import DemoCommand, WorkspaceSeedRequest
+from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -173,9 +174,15 @@ def test_workspace_api_only_accepts_bounded_commands(local: Session) -> None:
             ("admin", "connector-1", "sync"),
             ("automations", "dev-task-0", "run"),
         ]:
+            revision = client.get("/dev/workspace").json()["revision"]
             response = client.post(
                 "/dev/workspace",
-                json={"scope": scope, "preset": "populated", "action": "seed"},
+                json={
+                    "scope": scope,
+                    "preset": "populated",
+                    "action": "seed",
+                    "revision": revision,
+                },
             )
             assert response.status_code == 200, response.text
             command = {
@@ -196,6 +203,12 @@ def test_workspace_api_only_accepts_bounded_commands(local: Session) -> None:
             changed = client.post("/dev/workspace", json=command)
             assert changed.status_code == 200
             assert client.get("/dev/workspace").json() == changed.json()
+            clear = {"scope": scope, "action": "clear", "preset": "populated"}
+            with pytest.raises(OnyxError, match="revision"):
+                client.post("/dev/workspace", json=clear)
+            with pytest.raises(OnyxError, match="changed"):
+                client.post("/dev/workspace", json={**clear, "revision": revision})
+            assert client.get("/dev/workspace").json() == changed.json()
             assert _worker_rows(local) == before
 
 
@@ -209,6 +222,25 @@ def test_token_scope_limits_persistent_catalog(local: Session) -> None:
     )
     assert result.profiles == {"plugins": "populated"}
     assert not result.ids["plugins"]
+
+
+def test_deleted_mock_chats_free_workspace_capacity(local: Session) -> None:
+    user = create_test_user(local, "mock-capacity")
+    create = DemoCommand(id="chat", action="create")
+    for _ in range(50):
+        state = workspace.change_workspace(local, user, create)
+    with pytest.raises(ValueError, match="Clear demo chats"):
+        workspace.change_workspace(local, user, create)
+    deleted = state.mock_chats[0]
+    local.get_one(ChatSession, deleted).deleted = True
+    local.flush()
+
+    remaining = workspace.workspace_status(local, user).mock_chats
+    assert remaining == state.mock_chats[1:]
+    repaired = workspace.change_workspace(local, user, create)
+    assert len(repaired.mock_chats) == 50
+    assert repaired.mock_chats[1:] == remaining
+    assert deleted not in repaired.mock_chats
 
 
 def test_mock_chat_keeps_followups_on_clear(local: Session) -> None:
@@ -243,7 +275,6 @@ def test_model_stream_through_chat_api(local: Session) -> None:
     from fastapi.testclient import TestClient
 
     from onyx.auth.users import current_chat_accessible_user
-    from onyx.chat import process_message
     from onyx.db.chat import get_selected_branch
     from onyx.server.query_and_chat import chat_backend
 
@@ -265,14 +296,9 @@ def test_model_stream_through_chat_api(local: Session) -> None:
             return_value=nullcontext(local),
         ),
         patch.object(
-            process_message,
-            "get_session_with_current_tenant",
-            return_value=nullcontext(local),
-        ),
-        patch.object(
-            process_message,
-            "get_llm_for_persona",
-            side_effect=AssertionError("provider resolution"),
+            chat_backend,
+            "handle_stream_message_objects",
+            side_effect=AssertionError("entered the live chat pipeline"),
         ),
         TestClient(app) as client,
     ):
@@ -348,7 +374,7 @@ def test_seed_repairs_one_report_and_reset_rebuilds_scope(local: Session) -> Non
     reset = workspace.change_workspace(
         local, user, seed.model_copy(update={"action": "reset"})
     )
-    with pytest.raises(ValueError, match="changed"):
+    with pytest.raises(OnyxError, match="changed"):
         workspace.change_workspace(
             local, user, DemoCommand(id=task, action="run", revision=repaired.revision)
         )
@@ -415,8 +441,6 @@ def test_clear_distinguishes_retained_records_from_deleted(local: Session) -> No
 
 
 def test_clear_and_replace_require_the_original_grant(local: Session) -> None:
-    from onyx.error_handling.exceptions import OnyxError
-
     user = create_test_user(local, "scoped-clear")
     seed = WorkspaceSeedRequest(scope="all", action="seed", preset="populated")
     initial = workspace.change_workspace(local, user, seed)
@@ -430,7 +454,6 @@ def test_clear_and_replace_require_the_original_grant(local: Session) -> None:
 
 def test_service_account_cannot_access_demo_workspace(local: Session) -> None:
     from onyx.db.enums import AccountType
-    from onyx.error_handling.exceptions import OnyxError
 
     user = create_test_user(
         local,
@@ -442,3 +465,65 @@ def test_service_account_cannot_access_demo_workspace(local: Session) -> None:
         workspace.workspace_status(local, user)
     with pytest.raises(OnyxError):
         workspace.change_workspace(local, user, DemoCommand(id="chat", action="create"))
+
+
+def test_confirmation_cannot_overwrite_a_replacement_workspace(local: Session) -> None:
+    user = create_test_user(local, "reviewed-generation")
+    seed = WorkspaceSeedRequest(scope="automations", action="seed", preset="populated")
+    reviewed = workspace.change_workspace(local, user, seed)
+    replacement = workspace.change_workspace(
+        local, user, seed.model_copy(update={"action": "reset"})
+    )
+    for action in ("clear", "reset", "seed"):
+        stale = WorkspaceSeedRequest.model_validate(
+            {
+                "revision": reviewed.revision,
+                "scope": "automations",
+                "action": action,
+                "preset": "degraded",
+            }
+        )
+        with pytest.raises(OnyxError, match="changed"):
+            workspace.change_workspace(local, user, stale)
+        assert workspace.workspace_status(local, user) == replacement
+    fresh = WorkspaceSeedRequest.model_validate(
+        {
+            "revision": replacement.revision,
+            "scope": "automations",
+            "action": "clear",
+            "preset": "populated",
+        }
+    )
+    assert not workspace.change_workspace(local, user, fresh).run_chats
+
+
+@pytest.mark.parametrize("scope", ["projects", "plugins", "automations"])
+def test_confirmations_track_repairs_even_when_counts_do_not_change(
+    local: Session, scope: str
+) -> None:
+    from uuid import UUID
+
+    from onyx.db.models import Plugin
+    from onyx.db.skill import delete_skill
+
+    user = create_test_user(local, "repair-generation")
+    seed = WorkspaceSeedRequest.model_validate(
+        {"scope": scope, "action": "seed", "preset": "populated"}
+    )
+    reviewed = workspace.change_workspace(local, user, seed)
+    if scope == "plugins":
+        delete_skill(local.get_one(Plugin, UUID(reviewed.ids[scope][0])), local)
+    else:
+        chat = (
+            UUID(reviewed.ids["project_chats"][0])
+            if scope == "projects"
+            else next(iter(reviewed.run_chats.values()))
+        )
+        local.get_one(ChatSession, chat).deleted = True
+    local.flush()
+    repaired = workspace.change_workspace(local, user, seed)
+    assert workspace.change_workspace(local, user, seed) == repaired
+    stale = seed.model_copy(update={"action": "clear", "revision": reviewed.revision})
+    with pytest.raises(OnyxError, match="changed"):
+        workspace.change_workspace(local, user, stale)
+    assert workspace.workspace_status(local, user) == repaired

@@ -1,16 +1,13 @@
 """Local catalog examples. All writes share the caller's database transaction."""
 
 import base64
-import hashlib
 import io
 import json
 import zipfile
-from collections.abc import Sequence
-from typing import cast
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import ColumnElement, Table, Text, delete, func, select
+from pydantic import BaseModel, Field, TypeAdapter
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from onyx.db.enums import IntegrationAuthMode, PluginReviewStatus
@@ -18,7 +15,6 @@ from onyx.db.integration import delete_integration__no_commit, lock_integration
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
     ApiApp,
-    Base,
     Integration,
     Integration__User,
     Integration__UserGroup,
@@ -52,6 +48,7 @@ from onyx.db.plugin import (
 )
 from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX
 from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.db.skill import delete_skill
 from onyx.integrations.service import create_integration__no_commit
 from onyx.server.features.integrations.models import (
@@ -323,24 +320,6 @@ def _snapshot(
     return snapshot_rows(db, tables)
 
 
-def snapshot_rows(
-    db: Session, tables: Sequence[tuple[type[Base], ColumnElement[bool]]]
-) -> str:
-    rows = []
-    for model, predicate in tables:
-        table = cast(Table, model.__table__)
-        rows.append(
-            sorted(
-                db.scalars(
-                    select(func.to_jsonb(table.table_valued()).cast(Text))
-                    .where(predicate)
-                    .with_for_update()
-                )
-            )
-        )
-    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
-
-
 def _key(user: User, collection: str) -> str:
     return f"dev/catalog/{user.id}/{collection}"
 
@@ -349,6 +328,7 @@ class _Catalog(BaseModel):
     preset: str | None = None
     # JSONB sorts object keys. Keep the example index even after a row is deleted.
     entries: list[tuple[str, str]] = []
+    unordered: bool = Field(default=False, exclude=True)
 
 
 def _records(db: Session, user: User, collection: str) -> _Catalog:
@@ -358,7 +338,9 @@ def _records(db: Session, user: User, collection: str) -> _Catalog:
     if isinstance(row.value, dict) and "entries" not in row.value:
         # Existing dev workspaces stored ID-to-digest maps.
         records = TypeAdapter(dict[str, str]).validate_python(row.value)
-        return _Catalog(preset=records.pop("preset"), entries=list(records.items()))
+        return _Catalog(
+            preset=records.pop("preset"), entries=list(records.items()), unordered=True
+        )
     return _Catalog.model_validate(row.value)
 
 
@@ -416,10 +398,6 @@ def first_demo_integration_id(db: Session, user: User) -> int | None:
     return int(ids[0]) if ids else None
 
 
-def catalog_counts(db: Session, user: User) -> dict[str, int]:
-    return {key: len(ids) for key, ids in catalog_ids(db, user).items()}
-
-
 def clear_catalog(
     db: Session, user: User, collections: set[str]
 ) -> dict[str, list[str]]:
@@ -454,6 +432,34 @@ def clear_catalog(
     return retained
 
 
+def _repair_slots(
+    db: Session, collection: str, records: _Catalog, active: set[str], count: int
+) -> dict[int, tuple[str, str]]:
+    entries = records.entries
+    if not records.unordered or not active:
+        return dict(enumerate(entries))
+
+    # Original maps retain deleted IDs. Integration IDs were allocated in order.
+    if collection == "integrations" and len(entries) == count:
+        return dict(enumerate(sorted(entries, key=lambda entry: int(entry[0]))))
+
+    # UUIDs have no order. Only unchanged, non-repeating topics identify a slot.
+    if collection != "integrations" and count == len(_TOPICS):
+        topics = {topic: i for i, (topic, *_) in enumerate(_TOPICS)}
+        slots = {}
+        for key, digest in entries:
+            if key not in active:
+                continue
+            plugin = db.get_one(Plugin, UUID(key))
+            index = topics.get(plugin.name.partition("-")[0])
+            if index is None or index in slots or _snapshot(db, plugin) != digest:
+                break
+            slots[index] = (key, digest)
+        else:
+            return slots
+    raise ValueError(f"Reset {collection} to rebuild these unordered demo examples.")
+
+
 def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -> None:
     if not LOCAL_SEEDING:
         raise ValueError("Catalog examples require a local development database.")
@@ -469,10 +475,11 @@ def apply_catalog(db: Session, user: User, collections: set[str], preset: str) -
         count = len(_TOPICS) * (5 if preset == "large" else 1)
         if len(active) == count:
             continue
+        slots = _repair_slots(db, collection, records, active, count)
         updated = _Catalog(preset=preset)
         for index in range(count):
-            if index < len(records.entries) and records.entries[index][0] in active:
-                updated.entries.append(records.entries[index])
+            if index in slots and slots[index][0] in active:
+                updated.entries.append(slots[index])
                 continue
             item = (
                 _integration(db, user, index, preset)

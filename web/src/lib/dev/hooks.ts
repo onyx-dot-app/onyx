@@ -1,7 +1,10 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import type { WorkspaceCommand } from "./workspace";
-import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
+import useSWR from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import type { LocalServices, WorkspaceSeedState } from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -83,6 +86,16 @@ function useAutomationExamples(
   return rows;
 }
 
+export function useLocalIntegrations(enabled = true) {
+  return useSWR<LocalServices>(
+    enabled ? SWR_KEYS.devIntegrations : null,
+    errorHandlingFetcher,
+    {
+      shouldRetryOnError: false,
+    }
+  );
+}
+
 export function useExamples(
   id: string | undefined,
   canManagePlugins = false,
@@ -91,12 +104,20 @@ export function useExamples(
 ) {
   const [local, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
+  // Registered providers replace the same 17 visual fixtures until teardown.
+  const { data: services } = useLocalIntegrations(
+    !!workspace?.profiles.integrations
+  );
+  const registered = services?.registered;
   const enabled = useMemo(
     () =>
       workspace
-        ? localCollections.filter((key) => workspace.profiles[key])
+        ? localCollections.filter(
+            (key) =>
+              workspace.profiles[key] && !(key === "integrations" && registered)
+          )
         : local,
-    [workspace, local]
+    [workspace, local, registered]
   );
   const tasks = useAutomationExamples(
     enabled.includes("automations"),

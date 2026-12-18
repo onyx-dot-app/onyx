@@ -5,6 +5,7 @@
     "workspace": "本地工作区",
     "newMockChat": "新建模拟对话",
     "mock": "模拟 LLM",
+    "textOnly": "模拟聊天仅支持文本。请移除文件和提及后再发送。",
     "safe": "本地模拟模型，不发起外部调用或创建定时任务。",
     "simulation": "模拟",
     "populated": "标准",

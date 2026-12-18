@@ -83,10 +83,10 @@ def test_catalog_round_trip(db: Session, owner: User) -> None:
         catalog.apply_catalog(db, owner, ALL, "populated")
         db.commit()
     ids = catalog.catalog_ids(db, owner)
-    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 5)
+    assert {key: len(values) for key, values in ids.items()} == dict.fromkeys(ALL, 5)
     catalog.apply_catalog(db, owner, ALL, "populated")
     assert catalog.catalog_ids(db, owner) == ids
-    assert not any(catalog.catalog_counts(db, other).values())
+    assert not any(catalog.catalog_ids(db, other).values())
     assert set(ids["integrations"]) <= {
         str(i.id) for i in list_member_integrations(owner, db)
     }
@@ -145,7 +145,7 @@ def test_catalog_round_trip(db: Session, owner: User) -> None:
     catalog.clear_catalog(db, other, ALL)
     assert catalog.catalog_ids(db, owner) == ids
     catalog.clear_catalog(db, owner, ALL)
-    assert not any(catalog.catalog_counts(db, owner).values())
+    assert not any(catalog.catalog_ids(db, owner).values())
     assert not db.scalar(select(Plugin.id).where(Plugin.id.in_(plugins)))
     assert not db.scalar(select(KVStore.key).where(KVStore.key.in_(blobs)))
     assert not db.scalar(
@@ -176,7 +176,8 @@ def test_edits_survive_clear(db: Session, owner: User) -> None:
     assert db.get(Integration, integration.id) == integration
 
     catalog.apply_catalog(db, owner, ALL, "restricted")
-    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 5)
+    ids = catalog.catalog_ids(db, owner)
+    assert {key: len(values) for key, values in ids.items()} == dict.fromkeys(ALL, 5)
     catalog.clear_catalog(db, owner, ALL)
     assert db.get_one(Plugin, plugin.id).name == "custom-toolkit"
     assert db.get_one(Integration, integration.id).description == "Custom instructions"
@@ -186,7 +187,8 @@ def test_edits_survive_clear(db: Session, owner: User) -> None:
 def test_replace_presets(db: Session, owner: User) -> None:
     catalog.apply_catalog(db, owner, ALL, "degraded")
     catalog.apply_catalog(db, owner, ALL, "large")
-    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 25)
+    ids = catalog.catalog_ids(db, owner)
+    assert {key: len(values) for key, values in ids.items()} == dict.fromkeys(ALL, 25)
     catalog.clear_catalog(db, owner, ALL)
 
 
@@ -292,7 +294,7 @@ def test_reseed_repairs_only_missing_catalog_entries(db: Session, owner: User) -
     assert catalog.catalog_ids(db, owner) == repaired
     catalog.clear_catalog(db, owner, ALL)
     assert db.get_one(Plugin, preserved.id).name == "my-edits"
-    assert not any(catalog.catalog_counts(db, owner).values())
+    assert not any(catalog.catalog_ids(db, owner).values())
 
 
 def test_clear_original_catalog_map(db: Session, owner: User) -> None:
@@ -308,3 +310,50 @@ def test_clear_original_catalog_map(db: Session, owner: User) -> None:
     assert not db.scalar(
         select(Plugin.id).where(Plugin.id.in_([UUID(key) for key in ids]))
     )
+
+
+@pytest.mark.parametrize("collection", ["plugins", "skills", "integrations"])
+def test_partial_original_catalog_map(
+    db: Session, owner: User, collection: str
+) -> None:
+    scope = {collection}
+    catalog.apply_catalog(db, owner, scope, "populated")
+    state = db.get_one(KVStore, f"dev/catalog/{owner.id}/{collection}")
+    entries = catalog._Catalog.model_validate(state.value).entries
+    state.value = {"preset": "populated", **dict(reversed(entries))}
+    missing = entries[1][0]
+    if collection == "integrations":
+        removed = db.get_one(Integration, int(missing))
+        title = removed.name
+        delete_integration__no_commit(removed, db)
+    else:
+        plugin = db.get_one(Plugin, UUID(missing))
+        title = plugin.name
+        delete_skill(plugin, db)
+    db.flush()
+    catalog.apply_catalog(db, owner, scope, "populated")
+    repaired = catalog.catalog_ids(db, owner)[collection]
+    assert repaired[:1] + repaired[2:] == [key for key, _ in entries if key != missing]
+    replacement = repaired[1]
+    if collection == "integrations":
+        assert db.get_one(Integration, int(replacement)).name == title
+    else:
+        assert db.get_one(Plugin, UUID(replacement)).name == title
+
+
+def test_partial_original_catalog_with_edits_requires_reset(
+    db: Session, owner: User
+) -> None:
+    catalog.apply_catalog(db, owner, {"plugins"}, "populated")
+    state = db.get_one(KVStore, f"dev/catalog/{owner.id}/plugins")
+    entries = catalog._Catalog.model_validate(state.value).entries
+    state.value = {"preset": "populated", **dict(reversed(entries))}
+    edited = db.get_one(Plugin, UUID(entries[0][0]))
+    edited.name = "some-other-name"
+    delete_skill(db.get_one(Plugin, UUID(entries[1][0])), db)
+    db.flush()
+    with pytest.raises(ValueError, match="Reset"):
+        catalog.apply_catalog(db, owner, {"plugins"}, "populated")
+    catalog.clear_catalog(db, owner, {"plugins"})
+    assert db.get_one(Plugin, edited.id).name == "some-other-name"
+    assert not catalog.catalog_ids(db, owner)["plugins"]

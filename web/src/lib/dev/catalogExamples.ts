@@ -544,68 +544,72 @@ export function automations(
   scheduleTime = now
 ): (ScheduledTaskDetail & { unviewed_run_count: number })[] {
   const time = (hours: number) => new Date(now + hours * 3600000).toISOString();
-  return tasks.map(([name, prompt, status, run, cadence, problems = []], i) => {
-    const { next, ...settings } = schedule(scheduleTime, cadence);
-    const active = status === "ACTIVE";
-    const finished =
-      run === "SUCCEEDED" ||
-      run === "FAILED" ||
-      run === "SKIPPED" ||
-      run === "CANCELLED";
-    const unread =
-      (active && run === "SUCCEEDED") || run === "AWAITING_APPROVAL";
-    const task: ScheduledTaskDetail & { unviewed_run_count: number } = {
-      id: `dev-task-${i}`,
-      name,
-      prompt,
-      ...settings,
-      status,
-      next_run_at: active ? next : null,
-      next_runs: active ? [next] : [],
-      last_run:
-        run === null
-          ? null
-          : {
-              id: `dev-run-${i}`,
-              status: run,
-              trigger_source:
-                run === "FAILED" || run === "QUEUED"
-                  ? "MANUAL_RUN_NOW"
-                  : "SCHEDULED",
-              started_at: time(finished ? -4 - i : -0.02),
-              finished_at: finished ? time(-3.98 - i) : null,
-              chat_session_id: null,
-              summary:
-                run === "FAILED"
-                  ? "The source could not be reached."
-                  : run === "SUCCEEDED"
-                    ? "Review complete. Three items need follow-up."
+  return tasks.map(
+    ([name, prompt, status, base, cadence, problems = []], i) => {
+      const run =
+        workspace?.profiles.automations === "degraded" ? "FAILED" : base;
+      const { next, ...settings } = schedule(scheduleTime, cadence);
+      const active = status === "ACTIVE";
+      const finished =
+        run === "SUCCEEDED" ||
+        run === "FAILED" ||
+        run === "SKIPPED" ||
+        run === "CANCELLED";
+      const unread =
+        (active && run === "SUCCEEDED") || run === "AWAITING_APPROVAL";
+      const task: ScheduledTaskDetail & { unviewed_run_count: number } = {
+        id: `dev-task-${i}`,
+        name,
+        prompt,
+        ...settings,
+        status,
+        next_run_at: active ? next : null,
+        next_runs: active ? [next] : [],
+        last_run:
+          run === null
+            ? null
+            : {
+                id: `dev-run-${i}`,
+                status: run,
+                trigger_source:
+                  run === "FAILED" || run === "QUEUED"
+                    ? "MANUAL_RUN_NOW"
+                    : "SCHEDULED",
+                started_at: time(finished ? -4 - i : -0.02),
+                finished_at: finished ? time(-3.98 - i) : null,
+                chat_session_id: null,
+                summary:
+                  run === "FAILED"
+                    ? "The source could not be reached."
+                    : run === "SUCCEEDED"
+                      ? "Review complete. Three items need follow-up."
+                      : null,
+                skip_reason:
+                  run === "SKIPPED"
+                    ? "Sign in to Northwind CRM to continue."
                     : null,
-              skip_reason:
-                run === "SKIPPED"
-                  ? "Sign in to Northwind CRM to continue."
-                  : null,
-              error_class: run === "FAILED" ? "ConnectionError" : null,
-              revision: 1,
-              viewed_revision: unread ? null : 1,
-            },
-      unviewed_run_count: unread ? 1 : 0,
-      integration_problems: problems,
-      integrations: problems.flatMap(({ integration_id }) =>
-        integration_id === null
-          ? []
-          : [
-              {
-                integration_id,
-                action_settings: { default: "inherit" as const, actions: {} },
+                error_class: run === "FAILED" ? "ConnectionError" : null,
+                revision: 1,
+                viewed_revision: unread ? null : 1,
               },
-            ]
-      ),
-      created_at: time(-120),
-      updated_at: time(-12),
-    };
-    return workspace ? recordedTask(task, workspace, next) : task;
-  });
+        unviewed_run_count: unread ? 1 : 0,
+        integration_problems: problems,
+        integrations: problems.flatMap(({ integration_id }) =>
+          integration_id === null
+            ? []
+            : [
+                {
+                  integration_id,
+                  action_settings: { default: "inherit" as const, actions: {} },
+                },
+              ]
+        ),
+        created_at: time(-120),
+        updated_at: time(-12),
+      };
+      return workspace ? recordedTask(task, workspace, next) : task;
+    }
+  );
 }
 const bundledSkills = [
   {

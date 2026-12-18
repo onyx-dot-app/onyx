@@ -38,6 +38,8 @@ import {
 } from "@/lib/customize/paths";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { useWorkspace } from "@/lib/dev/workspace";
+import { useRefreshIntegrationLists } from "@/lib/integrations/hooks";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { listAfterClear, pageCollections } from "./Seeds";
 
@@ -55,6 +57,16 @@ const icons = {
 const collections = Object.keys(icons) as (keyof typeof icons)[];
 type Scope = WorkspaceSeedRequest["scope"];
 type Preset = WorkspaceSeedRequest["preset"];
+const workspaceTitles = {
+  seed: "all",
+  clear: "reset",
+  reset: "resetAll",
+} as const;
+const scopeTitles = {
+  seed: "populate",
+  clear: "clear",
+  reset: "resetScope",
+} as const;
 const presets = [
   "populated",
   "large",
@@ -68,16 +80,18 @@ const presets = [
 export function destinationAfterChange(
   url: URL,
   before: WorkspaceSeedState,
-  after: WorkspaceSeedState
+  after: WorkspaceSeedState,
+  removed?: ReadonlySet<string>
 ) {
   const { pathname, searchParams } = url;
   const market = searchParams.get(CUSTOMIZE_SUBVIEW_PARAMS.marketplaces);
   const panel = pathname === pluginsHref("admin") ? "admin" : "customize";
   if (
     pathname === pluginsHref(panel) &&
+    market &&
     isFixtureId(market) &&
-    before.profiles.plugins &&
-    !after.profiles.plugins
+    (removed?.has(market) ||
+      (before.profiles.plugins && !after.profiles.plugins))
   )
     return marketplacesHref(panel);
   const chat = searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID);
@@ -117,6 +131,7 @@ export function destinationAfterChange(
           );
   if (!target || after.retained?.[scope]?.includes(target)) return;
   if (
+    removed?.has(target) ||
     (before.ids[scope]?.includes(target) &&
       !after.ids[scope]?.includes(target)) ||
     (isFixtureId(target) && before.profiles[scope] && !after.profiles[scope]) ||
@@ -134,7 +149,7 @@ export default function WorkspaceControls({
   reseedMarketplaces,
 }: Pick<ReturnType<typeof useWorkspace>, "change" | "saving"> & {
   state: WorkspaceSeedState;
-  reseedMarketplaces?: (reset: boolean) => void;
+  reseedMarketplaces?: (reset: boolean) => ReadonlySet<string>;
 }) {
   const t = useTranslations("devMode");
   const locale = useLocale();
@@ -144,6 +159,7 @@ export default function WorkspaceControls({
   const params = useSearchParams();
   const nav = useNavigation();
   const { mutate } = useSWRConfig();
+  const refreshCatalog = useRefreshIntegrationLists(true);
   const { refreshChatSessions } = useChatSessions();
   const relevant: (keyof typeof icons)[] = pageCollections(
     path,
@@ -163,17 +179,35 @@ export default function WorkspaceControls({
       : (state.ids[scope]?.length ?? 0);
   const populated = (scope: keyof typeof icons) =>
     !!state.profiles[scope] || count(scope) > 0;
-  function confirm(scope: Scope, action: "clear" | "reset") {
-    setPending({ scope, action, preset, include_modified: false });
+  function affectedScopes(request: WorkspaceSeedRequest) {
+    return collections.filter((key) => {
+      if (request.scope !== "all" && request.scope !== key) return false;
+      if (request.action === "clear") return populated(key);
+      if (request.action === "reset") return true;
+      return state.profiles[key] && state.profiles[key] !== request.preset;
+    });
+  }
+  function requestChange(scope: Scope, action: WorkspaceSeedRequest["action"]) {
+    const request = {
+      scope,
+      action,
+      preset,
+      revision: state.revision,
+      include_modified: false,
+    };
+    if (action === "seed" && !affectedScopes(request).length)
+      void apply(request);
+    else setPending(request);
   }
   async function apply(request: WorkspaceSeedRequest) {
     try {
       await change(request, (next) => {
+        let removed: ReadonlySet<string> | undefined;
         if (
           (request.scope === "plugins" || request.scope === "all") &&
           next.profiles.plugins
         ) {
-          reseedMarketplaces?.(
+          removed = reseedMarketplaces?.(
             request.action === "reset" ||
               state.profiles.plugins !== next.profiles.plugins
           );
@@ -181,7 +215,8 @@ export default function WorkspaceControls({
         const dest = destinationAfterChange(
           new URL(window.location.href),
           state,
-          next
+          next,
+          removed
         );
         if (dest) nav.go(dest, { replace: true });
         if (
@@ -190,19 +225,18 @@ export default function WorkspaceControls({
         )
           toast.info(t("kept", { count: next.gallery.kept }));
       });
-    } catch {
-      toast.error(t("seedFailed"));
+    } catch (error) {
+      toast.error(fetchErrorDetail(error) ?? t("seedFailed"));
       return;
     }
     const affected = [
       SWR_KEYS.userProjects,
       SWR_KEYS.agents,
-      SWR_KEYS.userSkills,
-      SWR_KEYS.integrations,
       SWR_KEYS.agentIntegrationCatalog,
     ];
     await Promise.allSettled([
       refreshChatSessions(),
+      refreshCatalog(),
       ...affected.map((key) => mutate(key)),
       ...(request.scope === "agents" || request.scope === "all"
         ? [
@@ -217,18 +251,14 @@ export default function WorkspaceControls({
         : []),
     ]);
   }
-  if (pending) {
+  if (pending && pending.revision === state.revision) {
     const clear = pending.action === "clear";
-    const affected =
-      pending.scope !== "all"
-        ? [pending.scope]
-        : clear
-          ? collections.filter(populated)
-          : collections;
+    const affected = affectedScopes(pending);
+    const { scope, action } = pending;
     const title =
-      pending.scope === "all"
-        ? t(clear ? "reset" : "resetAll")
-        : t(clear ? "clear" : "resetScope", { name: name(pending.scope) });
+      scope === "all"
+        ? t(workspaceTitles[action])
+        : t(scopeTitles[action], { name: name(scope) });
     return (
       <>
         <Divider />
@@ -257,21 +287,23 @@ export default function WorkspaceControls({
             }
           />
         ))}
-        {affected.includes("chats") && state.gallery.ids.length > 0 && (
-          <InputHorizontal
-            withLabel
-            title={t("includeRenamed")}
-            description={t("renameHelp")}
-          >
-            <InputCheckbox
-              aria-label={t("includeRenamed")}
-              checked={pending.include_modified}
-              onCheckedChange={(checked) =>
-                setPending({ ...pending, include_modified: checked })
-              }
-            />
-          </InputHorizontal>
-        )}
+        {pending.action !== "seed" &&
+          affected.includes("chats") &&
+          state.gallery.ids.length > 0 && (
+            <InputHorizontal
+              withLabel
+              title={t("includeRenamed")}
+              description={t("renameHelp")}
+            >
+              <InputCheckbox
+                aria-label={t("includeRenamed")}
+                checked={pending.include_modified}
+                onCheckedChange={(checked) =>
+                  setPending({ ...pending, include_modified: checked })
+                }
+              />
+            </InputHorizontal>
+          )}
         <Section
           flexDirection="row"
           justifyContent="end"
@@ -347,13 +379,7 @@ export default function WorkspaceControls({
                     title: t("all"),
                     icon: SvgPlus,
                     disabled: saving || preset === "empty",
-                    onSelect: () =>
-                      apply({
-                        scope: "all",
-                        action: "seed",
-                        preset,
-                        include_modified: false,
-                      }),
+                    onSelect: () => requestChange("all", "seed"),
                   },
                   {
                     kind: "action",
@@ -364,7 +390,7 @@ export default function WorkspaceControls({
                       saving ||
                       preset === "empty" ||
                       !collections.some(populated),
-                    onSelect: () => confirm("all", "reset"),
+                    onSelect: () => requestChange("all", "reset"),
                   },
                   {
                     kind: "action",
@@ -373,7 +399,7 @@ export default function WorkspaceControls({
                     icon: SvgTrash,
                     danger: true,
                     disabled: saving || !collections.some(populated),
-                    onSelect: () => confirm("all", "clear"),
+                    onSelect: () => requestChange("all", "clear"),
                   },
                 ]}
               />
@@ -400,14 +426,7 @@ export default function WorkspaceControls({
                     disabled={saving}
                     aria-label={t("populate", label)}
                     tooltip={t("populate", label)}
-                    onClick={() =>
-                      apply({
-                        scope,
-                        action: "seed",
-                        preset,
-                        include_modified: false,
-                      })
-                    }
+                    onClick={() => requestChange(scope, "seed")}
                   />
                 )}
                 {active && preset !== "empty" && (
@@ -418,7 +437,7 @@ export default function WorkspaceControls({
                     disabled={saving}
                     aria-label={t("resetScope", label)}
                     tooltip={t("resetScope", label)}
-                    onClick={() => confirm(scope, "reset")}
+                    onClick={() => requestChange(scope, "reset")}
                   />
                 )}
                 {(active || preset === "empty") && (
@@ -429,7 +448,7 @@ export default function WorkspaceControls({
                     disabled={saving || !active}
                     aria-label={t("clear", label)}
                     tooltip={t("clear", label)}
-                    onClick={() => confirm(scope, "clear")}
+                    onClick={() => requestChange(scope, "clear")}
                   />
                 )}
               </Section>

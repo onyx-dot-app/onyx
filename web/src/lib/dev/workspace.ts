@@ -5,7 +5,11 @@ import type {
   WorkspaceSeedRequest,
   WorkspaceSeedState,
 } from "@onyx-ai/shared/api";
-import { errorHandlingFetcher, errorHandlingFetchWith } from "@/lib/fetcher";
+import {
+  FetchError,
+  errorHandlingFetcher,
+  errorHandlingFetchWith,
+} from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 export type WorkspaceCommand = Omit<DemoCommand, "revision">;
@@ -16,6 +20,7 @@ export function useWorkspace(userId: string | undefined) {
     () => errorHandlingFetcher(SWR_KEYS.devWorkspace),
     { shouldRetryOnError: false, revalidateOnFocus: false }
   );
+  const revision = data?.revision ?? null;
   const pending = useRef(false);
   const [saving, setSaving] = useState(false);
   const change = useCallback(
@@ -33,11 +38,7 @@ export function useWorkspace(userId: string | undefined) {
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(
-              "id" in body
-                ? { ...body, revision: data?.revision ?? null }
-                : body
-            ),
+            body: JSON.stringify("id" in body ? { ...body, revision } : body),
           }
         );
         let update: Promise<WorkspaceSeedState | undefined> | undefined;
@@ -46,12 +47,15 @@ export function useWorkspace(userId: string | undefined) {
           update = mutate(next, { revalidate: false });
         });
         await update;
+      } catch (error) {
+        if (error instanceof FetchError && error.status === 409) await mutate();
+        throw error;
       } finally {
         pending.current = false;
         setSaving(false);
       }
     },
-    [mutate, data?.revision]
+    [mutate, revision]
   );
   return { data, change, saving, isLoading };
 }

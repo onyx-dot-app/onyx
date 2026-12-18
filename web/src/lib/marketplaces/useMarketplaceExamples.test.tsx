@@ -164,7 +164,9 @@ it("preserves personal and company plugin links across removal, repair and reset
     added_personal: false,
     added_company: true,
   });
-  act(() => demo().reseed(false));
+  act(() => {
+    expect(demo().reseed(false)).toEqual(new Set());
+  });
   expect(demo().preview(source)).toMatchObject({
     added_personal: true,
     added_company: true,
@@ -173,7 +175,11 @@ it("preserves personal and company plugin links across removal, repair and reset
     result.current.marketplaces.find((row) => row.id === company.id)
       ?.default_installation_policy
   ).toBe("REQUIRED");
-  act(() => demo().reseed(true));
+  act(() => {
+    expect(demo().reseed(true)).toEqual(
+      new Set([company.id, ...company.plugins.map((p) => p.id)])
+    );
+  });
   expect(demo().preview(source)).toMatchObject({
     added_personal: true,
     added_company: false,

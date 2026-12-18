@@ -5,6 +5,7 @@
     "workspace": "Lokaler Arbeitsbereich",
     "newMockChat": "Neuer Mock-Chat",
     "mock": "Mock-LLM",
+    "textOnly": "Testchats unterstützen nur Text. Entferne Dateien und Erwähnungen vor dem Senden.",
     "safe": "Lokales Testmodell ohne externe Anfragen oder geplante Aufgaben.",
     "simulation": "Simulation",
     "populated": "Standard",

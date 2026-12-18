@@ -1661,8 +1661,13 @@ sends the current eligible selection. A preference does not restrict which avail
 **Development workspace.** On a local single-tenant development server,
 the panel reads and posts to `/api/chat/dev/workspace`. The panel and
 `ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
-for one account. Seed repairs missing examples. Reset rebuilds the selected
-scope and clear removes tracked examples. Both preserve edits by default.
+for one personal account. Seed repairs missing examples. If the preset
+changes, the panel asks before rebuilding the affected categories.
+The server checks the panel revision under the user lock. A conflict
+refreshes the panel and requires a new confirmation.
+Reset rebuilds the selected scope and clear removes tracked examples.
+Both preserve edits by default. The seeding modules use
+`backend/onyx/db/seeding/snapshots.py` to detect changes before cleanup.
 The optional title reset only applies to otherwise unchanged private
 gallery chats. The gallery stores chats. The scenario and catalog modules
 store projects, private agents, skills, plugins and disabled integrations.
@@ -1674,6 +1679,7 @@ steps when the owner opens a gallery chat. The chat-only endpoint at
 `backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
 `DemoLLM`, presents the response and saves it in chat history. The chat API
 recognizes these sessions by their UUID and blocks live provider selection.
+The composer accepts text only and blocks uploads before any file transfer.
 The panel can also replay the last saved answer without running the agent.
 Demo connector sync parses built-in documents in memory. No demo action
 queues a worker or schedules a task. The browser renders marketplace,
@@ -1684,7 +1690,9 @@ reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`
 actions. `backend/onyx/server/query_and_chat/dev_integrations.py` owns a
 loopback listener per creator in the local API process. The providers serve
 read-only MCP, OpenAPI, and GraphQL examples. Private registration uses the
-workspace network policy. Clearing catalog previews leaves services running.
+workspace network policy. While providers are registered, the panel hides
+the matching visual examples. Teardown restores them. Clearing catalog
+previews leaves services running.
 
 **The development `/api` proxy.**
 `web/src/app/api/[...path]/route.ts` handles development examples locally

@@ -5,6 +5,7 @@
     "workspace": "Espace de travail local",
     "newMockChat": "Nouveau chat simulé",
     "mock": "LLM simulé",
+    "textOnly": "Les conversations simulées acceptent uniquement du texte. Retirez les fichiers et les mentions avant l’envoi.",
     "safe": "Modèle de test local sans appels externes ni tâches planifiées.",
     "simulation": "Simulation",
     "populated": "Standard",

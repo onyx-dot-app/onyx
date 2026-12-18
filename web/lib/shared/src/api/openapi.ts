@@ -28467,6 +28467,11 @@ export interface components {
         };
         /** WorkspaceSeedRequest */
         WorkspaceSeedRequest: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
             /** Scope */
             scope: ("chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin") | "all";
             /**

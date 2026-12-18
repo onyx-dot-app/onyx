@@ -1,3 +1,4 @@
+import { marketplacePluginCopy } from "./marketplaceExamples";
 import type { WorkspaceSeedState } from "@onyx-ai/shared/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { fixtureResponse } from "./fixtureRoutes";
@@ -136,3 +137,17 @@ it.each([
     ).toBe("connected");
   }
 );
+
+it("keeps the installed state of a second ref independent of the demo command", () => {
+  const plugin = catalog.plugins.find((row) => row.name === "incident-review")!;
+  const copy = marketplacePluginCopy(
+    catalog.plugins,
+    plugin.id.slice(0, -3) + "2" + plugin.id.slice(-2)
+  )!;
+  const { plugins } = recordedCatalog(
+    { ...catalog, plugins: [copy, plugin] },
+    workspace("Available", "Draft", "Connected")
+  );
+  expect(plugins[0]).toEqual(copy);
+  expect(plugins[1]).toMatchObject({ enabled: false, can_toggle: true });
+});

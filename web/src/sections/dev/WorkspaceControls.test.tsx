@@ -136,6 +136,7 @@ it("keeps destructive workspace actions out of the current page controls", async
     expect(change).toHaveBeenCalledWith(
       {
         scope: "automations",
+        revision: null,
         include_modified: false,
         action: "clear",
         preset: "populated",
@@ -145,9 +146,12 @@ it("keeps destructive workspace actions out of the current page controls", async
     await user.click(screen.getByRole("button", { name: "Standard" }));
     await user.click(await screen.findByRole("option", { name: "Degraded" }));
     await user.click(screen.getByRole("button", { name: "Seed automations" }));
+    expect(change).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(change).toHaveBeenCalledWith(
       {
         scope: "automations",
+        revision: null,
         include_modified: false,
         action: "seed",
         preset: "degraded",
@@ -171,6 +175,7 @@ it("repairs and resets an active scope independently", async () => {
     expect(change).toHaveBeenCalledWith(
       {
         scope: "automations",
+        revision: null,
         include_modified: false,
         action: "seed",
         preset: "populated",
@@ -185,6 +190,7 @@ it("repairs and resets an active scope independently", async () => {
     expect(change).toHaveBeenLastCalledWith(
       {
         scope: "automations",
+        revision: null,
         include_modified: false,
         action: "reset",
         preset: "populated",
@@ -222,7 +228,13 @@ it.each<[string, string]>([
     await open();
     await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(change).toHaveBeenCalledWith(
-      { scope: "all", action, preset: "populated", include_modified: true },
+      {
+        scope: "all",
+        action,
+        preset: "populated",
+        revision: null,
+        include_modified: true,
+      },
       expect.any(Function)
     );
   }
@@ -262,4 +274,84 @@ it("stays on edited details when cleanup stops tracking them", () => {
       destinationAfterChange(new URL(path, "http://localhost"), seeded, kept)
     ).toBeUndefined();
   }
+});
+
+it.each(["/admin/plugins", "/app/customize/plugins"])(
+  "leaves only removed marketplace copies after reset in %s",
+  (base) => {
+    const market = "00000000-0000-0000-0000-000019861200";
+    const plugin = "00000000-0000-0000-0000-000019860210";
+    const removed = new Set([market, plugin]);
+    const destination = (path: string) =>
+      destinationAfterChange(
+        new URL(base + path, "http://localhost"),
+        seeded,
+        seeded,
+        removed
+      );
+    expect(destination("?marketplaces=" + market)).toBe(
+      base + "?marketplaces="
+    );
+    expect(destination("/" + plugin)).toBe(base);
+    expect(
+      destination("?marketplaces=00000000-0000-0000-0000-000019861000")
+    ).toBeUndefined();
+  }
+);
+
+it("confirms only preset replacements when seeding a mixed workspace", async () => {
+  const user = setupUser();
+  const change = jest.fn().mockResolvedValue(undefined);
+  const state: WorkspaceSeedState = {
+    ...seeded,
+    profiles: { ...seeded.profiles, plugins: "large" },
+  };
+  render(<WorkspaceControls state={state} saving={false} change={change} />);
+  await user.click(screen.getByRole("button", { name: "Local workspace" }));
+  await user.click(await screen.findByText("Seed all"));
+  expect(change).not.toHaveBeenCalled();
+  expect(screen.getByText("Plugins and marketplaces")).toBeVisible();
+  expect(screen.queryByText("Automations")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Confirm" }));
+  expect(change).toHaveBeenCalledWith(
+    {
+      scope: "all",
+      action: "seed",
+      preset: "populated",
+      revision: null,
+      include_modified: false,
+    },
+    expect.any(Function)
+  );
+});
+
+it("requires a new confirmation after another client resets the workspace", async () => {
+  const user = setupUser();
+  const change = jest.fn().mockResolvedValue(undefined);
+  const state = { ...seeded, revision: "reviewed" };
+  const { rerender } = render(
+    <WorkspaceControls state={state} saving={false} change={change} />
+  );
+  const open = async () => {
+    await user.click(screen.getByRole("button", { name: "Local workspace" }));
+    await user.click(await screen.findByText("Clear all demos"));
+  };
+  await open();
+  rerender(
+    <WorkspaceControls
+      state={{ ...state, revision: "replacement" }}
+      saving={false}
+      change={change}
+    />
+  );
+  expect(
+    screen.queryByRole("button", { name: "Confirm" })
+  ).not.toBeInTheDocument();
+  expect(change).not.toHaveBeenCalled();
+  await open();
+  await user.click(screen.getByRole("button", { name: "Confirm" }));
+  expect(change).toHaveBeenCalledWith(
+    expect.objectContaining({ revision: "replacement" }),
+    expect.any(Function)
+  );
 });

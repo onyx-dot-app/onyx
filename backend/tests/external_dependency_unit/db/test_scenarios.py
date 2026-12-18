@@ -4,8 +4,16 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from onyx.db.models import ChatSession, Persona, User, UserProject
-from onyx.db.seeding import chat_history_seeding, scenarios
+from onyx.db.models import (
+    ChatSession,
+    KVStore,
+    Persona,
+    Persona__Integration,
+    User,
+    UserProject,
+)
+from onyx.db.seeding import catalog, chat_history_seeding, scenarios
+from onyx.db.seeding.snapshots import snapshot_rows
 from tests.external_dependency_unit.conftest import create_test_user
 
 
@@ -34,21 +42,24 @@ def test_projects_and_agents_are_private_idempotent_and_independently_clearable(
     chats = scenarios.scenario_chat_ids(db, owner)
     assert len(chats) == 6
     assert all(db.get_one(ChatSession, id).messages for id in chats)
-    assert scenarios.scenario_counts(db, owner) == {"projects": 4, "agents": 4}
-    assert scenarios.scenario_counts(db, other) == {"projects": 0, "agents": 0}
+    assert len(ids["projects"]) == len(ids["agents"]) == 4
+    assert scenarios.scenario_ids(db, other) == {"projects": [], "agents": []}
     scenarios.clear_scenarios(db, other, scopes)
     scenarios.apply_scenarios(db, owner, scopes, "populated")
     assert scenarios.scenario_ids(db, owner) == ids
     assert all(not db.get_one(Persona, int(key)).is_public for key in ids["agents"])
     db.expire_all()
     scenarios.clear_scenarios(db, owner, {"projects"})
-    assert scenarios.scenario_counts(db, owner) == {"projects": 0, "agents": 4}
+    assert scenarios.scenario_ids(db, owner) == {
+        "projects": [],
+        "agents": ids["agents"],
+    }
     assert not db.scalar(select(UserProject.id).filter_by(user_id=owner.id))
     assert all(db.get_one(ChatSession, id).deleted for id in chats)
     scenarios.clear_scenarios(db, owner, {"agents"})
     assert all(db.get_one(Persona, int(key)).deleted for key in ids["agents"])
     scenarios.clear_scenarios(db, owner, scopes)
-    assert scenarios.scenario_counts(db, owner) == {"projects": 0, "agents": 0}
+    assert scenarios.scenario_ids(db, owner) == {"projects": [], "agents": []}
 
 
 def test_clear_preserves_edited_projects_transcripts_and_agents(
@@ -91,7 +102,8 @@ def test_status_drops_deleted_or_moved_examples(
     db.flush()
     assert chat.id not in scenarios.scenario_chat_ids(db, owner)
     assert str(agent.id) not in scenarios.scenario_ids(db, owner)["agents"]
-    scenarios.clear_scenarios(db, owner, {"projects", "agents"})
+    retained = scenarios.clear_scenarios(db, owner, {"projects", "agents"})
+    assert retained["chats"] == [str(chat.id)]
     assert not chat.deleted
 
 
@@ -115,7 +127,7 @@ def test_reseed_repairs_missing_slots_without_adopting_edits(
     scenarios.apply_scenarios(db, owner, scopes, "populated")
     repaired = scenarios.scenario_ids(db, owner)
     repaired_chats = scenarios.scenario_chat_ids(db, owner)
-    assert scenarios.scenario_counts(db, owner) == {"projects": 4, "agents": 4}
+    assert len(repaired["projects"]) == len(repaired["agents"]) == 4
     assert len(repaired_chats) == 6
     assert repaired_chats[1::2] == chats[1::2]
     assert moved.id not in repaired_chats
@@ -126,7 +138,8 @@ def test_reseed_repairs_missing_slots_without_adopting_edits(
     scenarios.apply_scenarios(db, owner, scopes, "populated")
     assert scenarios.scenario_ids(db, owner) == repaired
     assert scenarios.scenario_chat_ids(db, owner) == repaired_chats
-    scenarios.clear_scenarios(db, owner, scopes)
+    retained = scenarios.clear_scenarios(db, owner, scopes)
+    assert str(moved.id) in retained["chats"]
     db.expire_all()
     assert not moved.deleted and moved.project_id is None
     assert not edited.deleted and edited.description == "My own title"
@@ -145,7 +158,7 @@ def test_clear_preserves_edits_in_original_project_snapshots(
     for item in state.projects:
         chats = select(ChatSession.id).where(ChatSession.project_id == item.id)
         messages = select(ChatMessage.id).where(ChatMessage.chat_session_id.in_(chats))
-        item.digest = scenarios.snapshot_rows(
+        item.digest = snapshot_rows(
             db,
             [
                 (UserProject, UserProject.id == item.id),
@@ -158,11 +171,57 @@ def test_clear_preserves_edits_in_original_project_snapshots(
                 ),
             ],
         )
-        item.chat_digests.clear()
-    scenarios._save(db, owner, state)
+    record = db.get_one(KVStore, scenarios._key(owner))
+    record.value = {
+        "projects": [
+            item.model_dump(mode="json", include={"id", "chats", "digest"})
+            for item in state.projects
+        ]
+    }
     edited = state.projects[0]
     db.get_one(ChatSession, edited.chats[0]).description = "Personal title"
+    db.get_one(ChatSession, edited.chats[1]).deleted = True
     db.flush()
     scenarios.apply_scenarios(db, owner, {"projects"}, "populated")
+    # A legacy digest cannot distinguish a missing chat from other edits.
+    assert len(db.get_one(UserProject, edited.id).chat_sessions) == 2
+    intact = state.projects[1]
+    db.get_one(ChatSession, intact.chats[0]).deleted = True
+    db.flush()
+    scenarios.apply_scenarios(db, owner, {"projects"}, "populated")
+    assert len(scenarios.scenario_chat_ids(db, owner)) == 5
     kept = scenarios.clear_scenarios(db, owner, {"projects"})
     assert kept["projects"] == [str(edited.id)]
+
+
+@pytest.mark.parametrize("change", ["none", "edit", "restricted", "manual"])
+def test_repair_only_restores_demo_owned_agent_links(
+    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch, change: str
+) -> None:
+    db = db_session
+    monkeypatch.setattr(catalog, "LOCAL_SEEDING", True)
+    scopes = {"agents", "integrations"}
+    catalog.apply_catalog(db, owner, scopes, "populated")
+    scenarios.apply_scenarios(db, owner, scopes, "populated")
+    agent = db.get_one(Persona, int(scenarios.scenario_ids(db, owner)["agents"][0]))
+    previous = catalog.first_demo_integration_id(db, owner)
+    link = db.get_one(Persona__Integration, (agent.id, previous))
+    if change == "manual":
+        db.delete(link)
+        db.flush()
+    scenarios.clear_scenarios(db, owner, {"integrations"})
+    catalog.clear_catalog(db, owner, {"integrations"})
+    catalog.apply_catalog(db, owner, {"integrations"}, "populated")
+    replacement = catalog.first_demo_integration_id(db, owner)
+    assert replacement and replacement != previous
+    if change == "edit":
+        agent.description = "Mine"
+        db.flush()
+    preset = "restricted" if change == "restricted" else "populated"
+    scenarios.apply_scenarios(db, owner, scopes, preset)
+    scenarios.apply_scenarios(db, owner, scopes, preset)
+    restored = db.get(Persona__Integration, (agent.id, replacement))
+    assert (restored is not None) == (change == "none")
+    if change == "none":
+        assert not scenarios.clear_scenarios(db, owner, scopes)
+        assert not catalog.clear_catalog(db, owner, scopes)

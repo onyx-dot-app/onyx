@@ -1,9 +1,10 @@
 """One local user's dev workspace, shared by the overlay and ODS."""
 
 import argparse
+import json
 from datetime import datetime, timezone
 from typing import get_args
-from uuid import UUID, uuid4
+from uuid import UUID, uuid4, uuid5
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
@@ -30,7 +31,6 @@ from onyx.db.seeding.models import (
     MockRun,
     SeedPreset,
     SeedScope,
-    SeedState,
     WorkspaceSeedRequest,
     WorkspaceSeedState,
 )
@@ -68,32 +68,57 @@ class _Preview(BaseModel):
         return set(self.run_chats.values()) | {run.chat_session_id for run in self.runs}
 
 
-def _load(db: Session, user: User, *, lock: bool) -> tuple[str, _Preview]:
-    if not gallery.LOCAL_SEEDING:
-        raise ValueError(
-            "Workspace demos require DEV_MODE and a local single-tenant database."
-        )
+def require_demo_user(user: User) -> None:
     if user.account_type == AccountType.SERVICE_ACCOUNT:
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "Demo workspaces require a personal account.",
         )
+
+
+def _load(db: Session, user: User, *, lock: bool) -> tuple[str, _Preview]:
+    if not gallery.LOCAL_SEEDING:
+        raise ValueError(
+            "Workspace demos require DEV_MODE and a local single-tenant database."
+        )
+    require_demo_user(user)
     if lock:
         db.execute(
             select(1).select_from(User).filter_by(id=user.id).with_for_update()
         ).scalar_one()
     key = f"dev/workspace/{user.id}"
     row = db.get(KVStore, key, populate_existing=lock)
-    return key, _Preview.model_validate(row.value) if row else _Preview()
+    preview = _Preview.model_validate(row.value) if row else _Preview()
+    if not preview.snapshots:
+        return key, preview
 
-
-def _sync_gallery(preview: _Preview, chats: SeedState) -> None:
-    # The chat-only CLI also manages the gallery independently of the overlay.
-    if chats.kept == len(chats.ids):
-        preview.profiles.pop("chats", None)
-        preview.records = [r for r in preview.records if r.scope != "chats"]
-    elif "chats" not in preview.profiles:
-        preview.profiles["chats"] = "populated"
+    # A developer can delete reports and mock chats outside the dev panel.
+    active = list(
+        db.scalars(
+            select(ChatSession.id)
+            .where(
+                ChatSession.id.in_(preview.snapshots),
+                ChatSession.user_id == user.id,
+                ChatSession.deleted.is_(False),
+            )
+            .order_by(
+                select(func.min(ChatMessage.id))
+                .where(ChatMessage.chat_session_id == ChatSession.id)
+                .scalar_subquery()
+                .desc()
+            )
+        )
+    )
+    preview.snapshots = {chat: preview.snapshots[chat] for chat in active}
+    preview.runs = [
+        run for run in preview.runs if run.chat_session_id in preview.snapshots
+    ]
+    preview.run_chats = {
+        task: chat
+        for task, chat in preview.run_chats.items()
+        if chat in preview.snapshots
+    }
+    return key, preview
 
 
 def _clear_mock_chats(
@@ -122,23 +147,9 @@ def _clear_mock_chats(
 def _seed_reports(db: Session, user: User, preview: _Preview) -> None:
     from onyx.db.seeding.mock_turn import run_mock_turn
 
-    active = set(
-        db.scalars(
-            select(ChatSession.id).where(
-                ChatSession.id.in_(preview.run_chats.values()),
-                ChatSession.user_id == user.id,
-                ChatSession.deleted.is_(False),
-            )
-        )
-    )
     for task in preview.records:
-        if task.scope != "automations":
+        if task.scope != "automations" or task.id in preview.run_chats:
             continue
-        previous = preview.run_chats.get(task.id)
-        if previous in active:
-            continue
-        if previous is not None:
-            preview.snapshots.pop(previous, None)
         chat_id, _ = run_mock_turn(
             db,
             user,
@@ -205,6 +216,10 @@ def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -
 
 def workspace_status(db: Session, user: User) -> WorkspaceSeedState:
     _, preview = _load(db, user, lock=False)
+    return _status(db, user, preview)
+
+
+def _status(db: Session, user: User, preview: _Preview) -> WorkspaceSeedState:
     chats = gallery.dev_chat_status(db, user.id)
     ids = {
         **scenario_ids(db, user),
@@ -214,34 +229,32 @@ def workspace_status(db: Session, user: User) -> WorkspaceSeedState:
     }
     for scope in ("admin", "automations"):
         ids[scope] = [r.id for r in preview.records if r.scope == scope]
-    _sync_gallery(preview, chats)
-    active = list(
-        db.scalars(
-            select(ChatSession.id)
-            .where(
-                ChatSession.id.in_(preview.snapshots),
-                ChatSession.user_id == user.id,
-                ChatSession.deleted.is_(False),
-            )
-            .order_by(
-                select(func.min(ChatMessage.id))
-                .where(ChatMessage.chat_session_id == ChatSession.id)
-                .scalar_subquery()
-                .desc()
-            )
+    # Reset can reuse IDs. Repair can replace IDs without changing the preset
+    # or the counts. Bind the panel to both the generation and the live IDs.
+    revision = None
+    if preview.revision or preview.snapshots or any(ids.values()):
+        revision = uuid5(
+            user.id,
+            json.dumps(
+                [str(preview.revision), ids, sorted(map(str, preview.snapshots))],
+                sort_keys=True,
+            ),
         )
-    )
+    # The chat-only endpoint can change the gallery outside the workspace.
+    profiles = preview.profiles.copy()
+    if chats.kept == len(chats.ids):
+        profiles.pop("chats", None)
+    else:
+        profiles.setdefault("chats", "populated")
     reports = preview.reports
     return WorkspaceSeedState(
-        revision=preview.revision,
-        profiles=preview.profiles,
+        revision=revision,
+        profiles=profiles,
         records=preview.records,
-        mock_chats=[chat_id for chat_id in active if chat_id not in reports],
-        runs=[r for r in preview.runs if r.chat_session_id in active],
+        mock_chats=[chat_id for chat_id in preview.snapshots if chat_id not in reports],
+        runs=preview.runs,
         ids=ids,
-        run_chats={
-            task: chat for task, chat in preview.run_chats.items() if chat in active
-        },
+        run_chats=preview.run_chats,
         gallery=chats,
     )
 
@@ -255,9 +268,19 @@ def change_workspace(
 ) -> WorkspaceSeedState:
     key, preview = _load(db, user, lock=True)
     retained: dict[str, list[str]] = {}
+    # The panel sends the revision it reviewed, including null for an empty
+    # workspace. ODS operates on the current state under this lock.
+    check_revision = (
+        request.action != "create"
+        if isinstance(request, DemoCommand)
+        else "revision" in request.model_fields_set
+    )
+    if check_revision and request.revision != _status(db, user, preview).revision:
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            "The demo workspace changed. Review the current examples and try again.",
+        )
     if isinstance(request, DemoCommand):
-        if request.action != "create" and request.revision != preview.revision:
-            raise ValueError("The demo workspace changed. Refresh before trying again.")
         _execute(db, user, preview, request)
     else:
         selected = SCOPES if request.scope == "all" else (request.scope,)
@@ -310,9 +333,6 @@ def change_workspace(
             for scope in selected
             if scope in changed or scope not in preview.profiles
         }
-        # Fixture IDs repeat across replacements. Reject commands from an older panel.
-        if reset and not clear:
-            preview.revision = uuid4()
         preview.records = [row for row in preview.records if row.scope not in reset]
         for scope in selected:
             if clear:
@@ -322,6 +342,8 @@ def change_workspace(
                 preview.records.extend(examples(scope, request.preset))
         if not clear and "automations" in selected:
             _seed_reports(db, user, preview)
+        if reset and not clear:
+            preview.revision = uuid4()
     if preview.profiles or preview.snapshots:
         db.merge(KVStore(key=key, value=preview.model_dump(mode="json")))
     elif (row_to_delete := db.get(KVStore, key)) is not None:

@@ -138,6 +138,7 @@ class WorkspaceSeedState(BaseModel):
 
 
 class WorkspaceSeedRequest(BaseModel):
+    revision: UUID | None = None
     model_config = ConfigDict(extra="forbid")
     scope: SeedScope | Literal["all"]
     preset: SeedPreset

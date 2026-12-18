@@ -82,3 +82,33 @@ def test_local_agent_stream_and_history(db_session: Session) -> None:
         db.flush()
         with pytest.raises(OnyxError):
             mock_followup(db, user, req)
+
+
+def test_mock_chat_rejects_api_key_before_streaming(db_session: Session) -> None:
+    from contextlib import nullcontext
+
+    from starlette.requests import Request
+
+    from onyx.server.query_and_chat import chat_backend
+    from onyx.server.query_and_chat.models import MessageOrigin
+
+    user = create_test_user(db_session, "mock-api-key")
+    with patch.object(chat_history_seeding, "LOCAL_SEEDING", True):
+        chat_id, _ = run_mock_turn(
+            db_session, user, title="Local", prompt="Hello", answer="Hi"
+        )
+        send = SendMessageRequest(
+            chat_session_id=chat_id, message="More", origin=MessageOrigin.WEBAPP
+        )
+        with (
+            patch.object(
+                chat_backend,
+                "get_session_with_current_tenant",
+                return_value=nullcontext(db_session),
+            ),
+            patch.object(chat_backend, "get_api_key_from_request", return_value="key"),
+            pytest.raises(OnyxError, match="local chat interface"),
+        ):
+            chat_backend.handle_send_chat_message(
+                send, Request({"type": "http", "headers": []}), user
+            )

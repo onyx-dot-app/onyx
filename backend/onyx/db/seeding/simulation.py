@@ -1,7 +1,64 @@
 """Read-only fixtures for the development workspace."""
 
 from onyx.db.seeding.mock_connector import CONNECTOR_TITLES
-from onyx.db.seeding.models import DemoRecord, SeedPreset, SeedScope
+from onyx.db.seeding.models import DemoRecord, Example, SeedPreset, SeedScope
+
+_AUTOMATIONS = {
+    "dev-task-0": Example(
+        name="Morning digest",
+        question="Summarize overnight activity and list urgent follow-ups.",
+        answer="Three overnight alerts cleared. **Follow up** with Support on the remaining sign-in issue before 10 AM.",
+    ),
+    "dev-task-1": Example(
+        name="Weekly pipeline review",
+        question="Compare open deals against last Monday and flag changes.",
+        answer="Two opportunities advanced to review. The renewal for Northwind is still missing an owner.",
+    ),
+    "dev-task-2": Example(
+        name="Support queue recap",
+        question="Group new tickets by severity and highlight owners.",
+        answer="12 tickets arrived. Two are urgent, both assigned to the identity team. The remaining ten are routine requests.",
+    ),
+    "dev-task-3": Example(
+        name="Launch retrospective",
+        question="Collect launch feedback and summarize open questions.",
+        answer="Launch feedback favors the new navigation. Confirm keyboard shortcuts and finish the accessibility review.",
+    ),
+    "dev-task-4": Example(
+        name="Design handoff",
+        question="List new review requests with links to the latest drafts.",
+        answer="The sidebar and mobile layout are ready for review. The empty state still needs copy.",
+    ),
+    "dev-task-5": Example(
+        name="Alert monitor",
+        question="Summarize new alerts and group duplicate events.",
+        answer="Four alerts share one cause. The staging database ran out of connections during a deploy.",
+    ),
+    "dev-task-6": Example(
+        name="Invoice audit",
+        question="Check recent invoices for missing tax codes.",
+        answer="Invoices 101 and 104 are missing tax codes. Confirm the billing region with Finance.",
+    ),
+    "dev-task-7": Example(
+        name="Status report",
+        question="Draft this week's status report for approval.",
+        answer="The team shipped the import wizard. Next week we will test larger files and resolve two accessibility issues.",
+    ),
+    "dev-task-8": Example(
+        name="Backlog cleanup",
+        question="Find stale issues and suggest labels.",
+        answer="Five issues have had no activity for 90 days. Review them with the component owners before closing.",
+    ),
+    "dev-task-9": Example(
+        name="Contract renewal reminder",
+        question="List contracts expiring in the next month.",
+        answer="Two contracts renew this month. Ask Procurement for quotes and confirm seat counts with the owners.",
+    ),
+}
+
+
+def automation_answer(task_id: str) -> str:
+    return _AUTOMATIONS[task_id].answer
 
 
 def record(
@@ -93,69 +150,11 @@ def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
             )
         return rows
     if scope == "automations":
+        # The browser owns schedule and run fixtures. Only explicit pause/resume
+        # commands override a schedule.
         return [
-            record(
-                scope,
-                f"dev-task-{i}",
-                "Automations",
-                name,
-                prompt,
-                "Restricted" if restricted else "Failed" if degraded else state,
-            )
-            for i, (name, prompt, state) in enumerate(
-                [
-                    (
-                        "Morning digest",
-                        "Summarize overnight activity and list urgent follow-ups.",
-                        "Succeeded",
-                    ),
-                    (
-                        "Weekly pipeline review",
-                        "Compare open deals against last Monday and flag changes.",
-                        "Failed",
-                    ),
-                    (
-                        "Support queue recap",
-                        "Group new tickets by severity and highlight owners.",
-                        "Paused",
-                    ),
-                    (
-                        "Launch retrospective",
-                        "Collect launch feedback and summarize open questions.",
-                        "Succeeded",
-                    ),
-                    (
-                        "Design handoff",
-                        "List new review requests with links to the latest drafts.",
-                        "Ready",
-                    ),
-                    (
-                        "Alert monitor",
-                        "Summarize new alerts and group duplicate events.",
-                        "Running",
-                    ),
-                    (
-                        "Invoice audit",
-                        "Check recent invoices for missing tax codes.",
-                        "Queued",
-                    ),
-                    (
-                        "Status report",
-                        "Draft this week's status report for approval.",
-                        "Awaiting approval",
-                    ),
-                    (
-                        "Backlog cleanup",
-                        "Find stale issues and suggest labels.",
-                        "Cancelled",
-                    ),
-                    (
-                        "Contract renewal reminder",
-                        "List contracts expiring in the next month.",
-                        "Paused",
-                    ),
-                ]
-            )
+            record(scope, key, "Automations", task.name, task.question)
+            for key, task in _AUTOMATIONS.items()
         ]
     if scope == "plugins":
         return [
@@ -191,18 +190,3 @@ def examples(scope: SeedScope, preset: SeedPreset) -> list[DemoRecord]:
             )
         ]
     return []
-
-
-def automation_answer(task_id: str) -> str:
-    return {
-        "dev-task-0": "Three overnight alerts cleared. **Follow up** with Support on the remaining sign-in issue before 10 AM.",
-        "dev-task-1": "Two opportunities advanced to review. The renewal for Northwind is still missing an owner.",
-        "dev-task-2": "12 tickets arrived. Two are urgent, both assigned to the identity team. The remaining ten are routine requests.",
-        "dev-task-3": "Launch feedback favors the new navigation. Confirm keyboard shortcuts and finish the accessibility review.",
-        "dev-task-4": "The sidebar and mobile layout are ready for review. The empty state still needs copy.",
-        "dev-task-5": "Four alerts share one cause. The staging database ran out of connections during a deploy.",
-        "dev-task-6": "Invoices 101 and 104 are missing tax codes. Confirm the billing region with Finance.",
-        "dev-task-7": "The team shipped the import wizard. Next week we will test larger files and resolve two accessibility issues.",
-        "dev-task-8": "Five issues have had no activity for 90 days. Review them with the component owners before closing.",
-        "dev-task-9": "Two contracts renew this month. Ask Procurement for quotes and confirm seat counts with the owners.",
-    }[task_id]

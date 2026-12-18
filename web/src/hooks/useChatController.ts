@@ -152,6 +152,18 @@ interface UseChatControllerProps {
   restoreInputBar: (unsent: UnsentMessage) => void;
 }
 
+// During navigation the URL, store and composer can refer to different chats.
+// Keep drafts and uploads local until they agree on the destination.
+function mockChatTarget(composer: string | null | undefined) {
+  if (process.env.NODE_ENV === "production") return "live";
+  const store = useChatSessionStore.getState().currentSessionId;
+  const url = new URLSearchParams(window.location.search).get(
+    SEARCH_PARAM_NAMES.CHAT_ID
+  );
+  if (![composer, store, url].some(isMockChatId)) return "live";
+  return composer === url && store === url ? "local" : "changing";
+}
+
 export default function useChatController({
   llmManager,
   toolConfiguration,
@@ -162,6 +174,7 @@ export default function useChatController({
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -357,20 +370,13 @@ export default function useChatController({
       onAccepted,
     }: OnSubmitProps) => {
       const submissionStore = useChatSessionStore.getState();
-      const urlId = new URLSearchParams(window.location.search).get(
-        SEARCH_PARAM_NAMES.CHAT_ID
-      );
-      const mockChat = isMockChatId(existingChatSessionId);
-      // During navigation the route and store can name different chats. Never
-      // let a draft cross the boundary between a local model and a live one.
+      const target = mockChatTarget(existingChatSessionId);
+      const mockChat = target === "local";
       if (
-        (mockChat ||
-          isMockChatId(urlId) ||
-          isMockChatId(submissionStore.currentSessionId)) &&
-        (!mockChat ||
-          existingChatSessionId !== urlId ||
-          submissionStore.currentSessionId !== urlId)
+        target === "changing" ||
+        (mockChat && (currentMessageFiles.length || mentions.length))
       ) {
+        if (mockChat) toast.error(tDev("textOnly"));
         (returnTo ?? restoreInputBar)({
           message,
           mentions,
@@ -1627,6 +1633,7 @@ export default function useChatController({
       restoreInputBar,
       showPendingRequest,
       t,
+      tDev,
       updateSelectedNodeForDocDisplay,
       currentMessageTree,
       tReadiness,
@@ -1641,6 +1648,10 @@ export default function useChatController({
 
   const handleMessageSpecificFileUpload = useCallback(
     async (acceptedFiles: File[]) => {
+      if (mockChatTarget(existingChatSessionId) !== "live") {
+        toast.error(tDev("textOnly"));
+        return;
+      }
       const [_, llmModel] = getFinalLLM(
         llmManager.llmProviders || [],
         activeAgent || null,
@@ -1679,7 +1690,7 @@ export default function useChatController({
         updateChatStateAction(uploadSessionId, "input");
       }
     },
-    [activeAgent, beginUpload, llmManager, toolConfiguration]
+    [activeAgent, beginUpload, existingChatSessionId, llmManager, tDev]
   );
 
   useEffect(() => {

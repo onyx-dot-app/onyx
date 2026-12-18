@@ -10,6 +10,7 @@ import {
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
+import { useExamples } from "@/lib/dev/hooks";
 import { LocalIntegrations } from "./LocalIntegrations";
 
 const url = SWR_KEYS.devIntegrations;
@@ -213,4 +214,41 @@ it("checks launch access again after the owner tears down existing services", as
     await screen.findByRole("button", { name: "Tear down local integrations" })
   );
   await waitFor(() => expect(container).toBeEmptyDOMElement());
+});
+
+it("shows workspace fixtures only while the local providers are unregistered", async () => {
+  const user = setupUser();
+  let running = true;
+  mockFetch({
+    [url]: () => (running ? active : inactive),
+    ["POST " + url + "/teardown"]: () => {
+      running = false;
+      return inactive;
+    },
+  });
+  function Examples() {
+    const { rows } = useExamples("dev", false, {
+      revision: null,
+      profiles: { integrations: "populated" },
+      ids: {},
+      records: [],
+      run_chats: {},
+      mock_chats: [],
+      runs: [],
+      gallery: { ids: [], total: 0, kept: 0 },
+    });
+    return <>{rows.integrations?.map((row) => row.name).join(", ")}</>;
+  }
+  render(
+    <>
+      <Examples />
+      <LocalIntegrations onRegistered={jest.fn()} />
+    </>
+  );
+  const teardown = await screen.findByRole("button", {
+    name: "Tear down local integrations",
+  });
+  expect(screen.queryByText(/Northwind CRM/)).not.toBeInTheDocument();
+  await user.click(teardown);
+  await screen.findByText(/Northwind CRM/);
 });

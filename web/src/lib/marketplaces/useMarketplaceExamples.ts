@@ -63,11 +63,12 @@ export function useMarketplaceExamples(
   }, [session, state.edits]);
 
   return useMemo(() => {
-    const rows = new Map(
+    const defaults = new Map(
       templates
         .filter((row) => row.repository !== workshopRepository)
         .map((row) => [row.id, row])
     );
+    const rows = new Map(defaults);
     for (const [id, row] of state.edits) {
       if (row) rows.set(id, row);
       else rows.delete(id);
@@ -135,6 +136,15 @@ export function useMarketplaceExamples(
               else for (const [id, row] of edits) if (!row) edits.delete(id);
               return { session, edits };
             });
+            const removed = new Set<string>();
+            if (reset) {
+              for (const row of marketplaces) {
+                if (defaults.has(row.id)) continue;
+                removed.add(row.id);
+                for (const plugin of row.plugins) removed.add(plugin.id);
+              }
+            }
+            return removed;
           },
           preview(source: MarketplaceSource) {
             return marketplacePreviewExample(

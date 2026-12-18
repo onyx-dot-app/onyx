@@ -2057,19 +2057,6 @@ def handle_stream_message_objects(
     client disconnects. Callers pass ``new_msg_req`` as a keyword argument
     so the record names the request channel.
     """
-    if is_mock_chat_id(new_msg_req.chat_session_id):
-        from onyx.db.seeding.mock_turn import mock_followup
-
-        if not new_msg_req.stream or new_msg_req.origin != MessageOrigin.WEBAPP:
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "Mock chats support the local chat interface only.",
-            )
-        with get_session_with_current_tenant() as db:
-            parts = mock_followup(db, user, new_msg_req)
-            db.commit()
-        yield from parts
-        return
     yield from _stream_chat_turn(
         new_msg_req=new_msg_req,
         user=user,

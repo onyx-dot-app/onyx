@@ -30,9 +30,9 @@ from onyx.db.seeding import chat_history_seeding
 from onyx.db.seeding.catalog import (
     can_detach_demo_link,
     first_demo_integration_id,
-    snapshot_rows,
 )
 from onyx.db.seeding.models import Example
+from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.tools.constants import SEARCH_TOOL_ID
 
 
@@ -107,13 +107,21 @@ _SCENARIOS = (
 class _Tracked(BaseModel):
     id: int
     digest: str
+
+
+class _Project(_Tracked):
     chats: list[UUID] = []
-    chat_digests: dict[UUID, str] = {}
+    # None marks a legacy digest that covered the project and all its chats.
+    chat_digests: dict[UUID, str] | None = None
+
+
+class _Agent(_Tracked):
+    integration_detached: bool = False
 
 
 class _State(BaseModel):
-    projects: list[_Tracked] = []
-    agents: list[_Tracked] = []
+    projects: list[_Project] = []
+    agents: list[_Agent] = []
 
 
 def _key(user: User) -> str:
@@ -172,23 +180,28 @@ def scenario_ids(db: Session, user: User) -> dict[str, list[str]]:
     }
 
 
-def scenario_counts(db: Session, user: User) -> dict[str, int]:
-    return {scope: len(ids) for scope, ids in scenario_ids(db, user).items()}
-
-
 def scenario_chat_ids(db: Session, user: User) -> list[UUID]:
-    projects = _state(db, user).projects
+    return _live_project_chats(db, user, _state(db, user).projects, include_moved=False)
+
+
+def _live_project_chats(
+    db: Session, user: User, projects: list[_Project], *, include_moved: bool
+) -> list[UUID]:
     keys = [key for project in projects for key in project.chats]
-    active = set(
-        db.scalars(
-            select(ChatSession.id).where(
-                ChatSession.id.in_(keys),
-                ChatSession.project_id.in_([project.id for project in projects]),
-                ChatSession.user_id == user.id,
-                ChatSession.deleted.is_(False),
-            )
-        )
+    if include_moved:
+        # A repaired slot retains its earlier chat in the digest map.
+        keys.extend(key for project in projects for key in project.chat_digests or {})
+        keys = list(dict.fromkeys(keys))
+    query = select(ChatSession.id).where(
+        ChatSession.id.in_(keys),
+        ChatSession.user_id == user.id,
+        ChatSession.deleted.is_(False),
     )
+    if not include_moved:
+        query = query.where(
+            ChatSession.project_id.in_([project.id for project in projects])
+        )
+    active = set(db.scalars(query))
     return [key for key in keys if key in active]
 
 
@@ -223,6 +236,25 @@ def chat_snapshot(db: Session, chat_id: UUID) -> str:
     )
 
 
+def _unchanged_agent(db: Session, user: User, item: _Agent) -> Persona | None:
+    agent = db.get(Persona, item.id, with_for_update=True, populate_existing=True)
+    if agent is None or agent.user_id != user.id or _digest(db, agent) != item.digest:
+        return None
+    if (
+        agent.user_files
+        or agent.labels
+        or agent.groups
+        or agent.users
+        or agent.document_sets
+        or agent.hierarchy_nodes
+        or agent.attached_documents
+        or db.scalar(select(ChatSession.id).where(ChatSession.persona_id == agent.id))
+        is not None
+    ):
+        return None
+    return agent
+
+
 def apply_scenarios(
     db: Session, user: User, collections: set[str], preset: str
 ) -> None:
@@ -238,25 +270,35 @@ def apply_scenarios(
         for i in range(count):
             example = _SCENARIOS[i % len(_SCENARIOS)]
             if i < len(previous_agents) and previous_agents[i].id in live:
-                state.agents.append(previous_agents[i])
-                continue
-            agent = Persona(
-                user_id=user.id,
-                name=example.agent
-                if i < len(_SCENARIOS)
-                else f"{example.agent} {i + 1}",
-                description=example.instructions,
-                system_prompt=example.instructions,
-                starter_messages=[
-                    StarterMessage(name=chat.name, message=chat.question)
-                    for chat in example.chats
-                ],
-                is_public=False,
-                is_listed=preset != "restricted",
-                tools=[search] if search and i == 1 and preset != "restricted" else [],
-            )
-            db.add(agent)
-            db.flush()
+                existing = previous_agents[i]
+                if (
+                    not existing.integration_detached
+                    or integration is None
+                    or preset == "restricted"
+                    or (agent := _unchanged_agent(db, user, existing)) is None
+                ):
+                    state.agents.append(existing)
+                    continue
+            else:
+                agent = Persona(
+                    user_id=user.id,
+                    name=example.agent
+                    if i < len(_SCENARIOS)
+                    else f"{example.agent} {i + 1}",
+                    description=example.instructions,
+                    system_prompt=example.instructions,
+                    starter_messages=[
+                        StarterMessage(name=chat.name, message=chat.question)
+                        for chat in example.chats
+                    ],
+                    is_public=False,
+                    is_listed=preset != "restricted",
+                    tools=[search]
+                    if search and i == 1 and preset != "restricted"
+                    else [],
+                )
+                db.add(agent)
+                db.flush()
             if i == 0 and integration is not None and preset != "restricted":
                 db.add(
                     Persona__Integration(
@@ -264,7 +306,7 @@ def apply_scenarios(
                     )
                 )
                 db.flush()
-            state.agents.append(_Tracked(id=agent.id, digest=_digest(db, agent)))
+            state.agents.append(_Agent(id=agent.id, digest=_digest(db, agent)))
     if "projects" in collections:
         projects = {
             row.id: row
@@ -293,8 +335,16 @@ def apply_scenarios(
                 project = create_user_project__no_commit(name, user.id, db)
                 project.instructions = example.instructions
                 db.flush()
-                item = _Tracked(id=project.id, digest=_digest(db, project))
+                item = _Project(
+                    id=project.id, digest=_digest(db, project), chat_digests={}
+                )
             state.projects.append(item)
+            if item.chat_digests is None:
+                # A missing or edited row invalidates the whole legacy snapshot.
+                if not _project_unchanged(db, project, item):
+                    continue
+                item.digest = _digest(db, project)
+                item.chat_digests = {key: chat_snapshot(db, key) for key in item.chats}
             live_chats = {
                 chat.id
                 for chat in project.chat_sessions
@@ -322,19 +372,16 @@ def apply_scenarios(
     _save(db, user, state)
 
 
-def _project_unchanged(db: Session, project: UserProject, item: _Tracked) -> bool:
+def _project_unchanged(db: Session, project: UserProject, item: _Project) -> bool:
     if any(chat.user_id != project.user_id for chat in project.chat_sessions):
         return False
-    if _digest(db, project) == item.digest:
-        return all(
-            chat.id in item.chat_digests
-            and (
-                chat.deleted or chat_snapshot(db, chat.id) == item.chat_digests[chat.id]
-            )
+    digests = item.chat_digests
+    if digests is not None:
+        return _digest(db, project) == item.digest and all(
+            chat.id in digests
+            and (chat.deleted or chat_snapshot(db, chat.id) == digests[chat.id])
             for chat in project.chat_sessions
         )
-    if item.chat_digests:
-        return False
     # Workspaces seeded before per-chat repair used one digest for the whole project.
     sessions = select(ChatSession.id).where(ChatSession.project_id == project.id)
     messages = select(ChatMessage.id).where(ChatMessage.chat_session_id.in_(sessions))
@@ -375,28 +422,8 @@ def clear_scenarios(
             )
             if not clear_agents and not links:
                 continue
-            agent = db.get(
-                Persona, item.id, with_for_update=True, populate_existing=True
-            )
-            if (
-                agent is None
-                or agent.user_id != user.id
-                or _digest(db, agent) != item.digest
-            ):
-                continue
-            if (
-                agent.user_files
-                or agent.labels
-                or agent.groups
-                or agent.users
-                or agent.document_sets
-                or agent.hierarchy_nodes
-                or agent.attached_documents
-                or db.scalar(
-                    select(ChatSession.id).where(ChatSession.persona_id == agent.id)
-                )
-                is not None
-            ):
+            agent = _unchanged_agent(db, user, item)
+            if agent is None:
                 continue
             if clear_agents:
                 for link in links:
@@ -407,11 +434,15 @@ def clear_scenarios(
                 db.flush()
                 # A later agent clear must recognize this intentional change.
                 item.digest = _digest(db, agent)
+                item.integration_detached = True
     db.flush()
     retained = {}
     if "projects" in collections:
         retained["projects"] = scenario_ids(db, user)["projects"]
-        retained["chats"] = [str(key) for key in scenario_chat_ids(db, user)]
+        retained["chats"] = [
+            str(key)
+            for key in _live_project_chats(db, user, state.projects, include_moved=True)
+        ]
         state.projects.clear()
     if clear_agents:
         retained["agents"] = [str(key) for key in _agent_ids(db, user, state)]

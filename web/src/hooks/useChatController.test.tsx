@@ -56,6 +56,8 @@ jest.mock("@opal/layouts", () => ({
   toast: { error: jest.fn(), warning: jest.fn() },
 }));
 jest.mock("@/lib/languageModels/utils", () => ({
+  getFinalLLM: () => ["", ""],
+  modelSupportsImageInput: () => false,
   structureValue: () => "model",
 }));
 jest.mock("@/lib/connectors/hooks", () => ({
@@ -74,11 +76,12 @@ jest.mock("@/lib/agents/hooks", () => ({
     togglePinnedAgent: jest.fn(async () => {}),
   }),
 }));
+const mockBeginUpload = jest.fn();
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
     fetchProjects: jest.fn(),
     setCurrentMessageFiles: jest.fn(),
-    beginUpload: jest.fn(),
+    beginUpload: mockBeginUpload,
   }),
 }));
 const mockIncognitoEnabledRef = { current: false };
@@ -2054,3 +2057,34 @@ test.each([null, "session", mockSessionId])(
     }
   }
 );
+
+test("mock chats reject uploads and mentions before changing the draft", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: mockSessionId,
+  });
+  useChatSessionStore.getState().createSession(mockSessionId);
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+  const onAccepted = jest.fn();
+  try {
+    const { result } = renderChatController(jest.fn(), mockSessionId);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+      expect(mockBeginUpload).not.toHaveBeenCalled();
+      await result.current.onSubmit({
+        onAccepted,
+        message: "Draft",
+        currentMessageFiles: [],
+        mentions: [{ type: "skill", name: "demo", index: 0 }],
+      });
+    });
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("textOnly");
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
