@@ -60,7 +60,7 @@ spec:
         - name: celery-worker-scheduled-tasks
           securityContext:
             {{- include "onyx.containerSecurityContext" .Values.celery_shared.securityContext | nindent 12 }}
-          image: "{{ .Values.celery_shared.image.repository }}:{{ .Values.celery_shared.image.tag | default .Values.global.version }}"
+          image: "{{ .Values.celery_shared.image.repository }}:{{ .Values.celery_shared.image.tag | default (include "onyx.appVersion" .) }}"
           imagePullPolicy: {{ .Values.global.pullPolicy }}
           command:
             [
