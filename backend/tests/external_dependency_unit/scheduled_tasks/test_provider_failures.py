@@ -46,9 +46,12 @@ def _provider_failure(error_code: str) -> RunFailure:
     [
         ("RATE_LIMIT", ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE),
         ("SERVICE_UNAVAILABLE", ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE),
-        # Sign-in and quota errors fail the same way on each try.
+        # Sign-in and quota errors fail the same way on each try. A connection
+        # error (a wrong endpoint) and a generic API error (no credits) can too.
         ("AUTH_ERROR", ScheduledTaskErrorClass.AGENT_EXCEPTION),
         ("BUDGET_EXCEEDED", ScheduledTaskErrorClass.AGENT_EXCEPTION),
+        ("CONNECTION_ERROR", ScheduledTaskErrorClass.AGENT_EXCEPTION),
+        ("API_ERROR", ScheduledTaskErrorClass.AGENT_EXCEPTION),
     ],
 )
 def test_a_provider_failure_fails_the_run_as_provider_unavailable(

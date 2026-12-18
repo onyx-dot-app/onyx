@@ -1076,13 +1076,13 @@ def notify_run_owner__no_commit(
         )
 
 
-# The model provider errors that pass: a rate limit, an outage, a connection
-# error or a server error. Sign-in, quota, request and configuration errors
-# fail the same way on each try. The LLM layer retries these before the first
-# streamed chunk; a run that still fails with one is `provider_unavailable`.
-_PASSING_LLM_ERROR_CODES = frozenset(
-    {"RATE_LIMIT", "SERVICE_UNAVAILABLE", "CONNECTION_ERROR", "API_ERROR"}
-)
+# The model provider errors that pass: a rate limit or an outage (HTTP 503).
+# Sign-in, quota, request and configuration errors fail the same way on each
+# try. A connection error (a wrong endpoint too) and a generic API error (an
+# HTTP 402 for no credits too) can also persist, so they count toward the
+# pause. The LLM layer retries the passing errors before the first streamed
+# chunk; a run that still fails with one is `provider_unavailable`.
+_PASSING_LLM_ERROR_CODES = frozenset({"RATE_LIMIT", "SERVICE_UNAVAILABLE"})
 
 
 def provider_unavailable(failure: RunFailure | None) -> bool:

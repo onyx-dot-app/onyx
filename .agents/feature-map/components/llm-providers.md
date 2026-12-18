@@ -370,9 +370,11 @@ voice row holds the Scribe model.
 4. `retry-before-first-chunk` **Retry only before the first chunk.**
    `llm/multi_llm.py:LitellmLLM.stream_raw` retries the transient LiteLLM errors while
    `yielded_any` is false, up to `1 + LLM_FIRST_CHUNK_MAX_RETRIES` attempts. A
-   rate limit (HTTP 429) retries too, after the provider's Retry-After or a
-   doubling backoff (`_rate_limit_backoff_s`, at most 30 s) that a cancel
-   ends. A retry after content would duplicate output, and the tool calls of
+   rate limit (HTTP 429, raw or mapped to `LLMRateLimitError` by `_completion`)
+   retries too, after the provider's Retry-After (seconds or a date) or a
+   doubling backoff (`_rate_limit_backoff_s`, at most 30 s). A cancel or the
+   generation deadline ends the wait. A 429 for an exhausted quota does not
+   retry. A retry after content would duplicate output, and the tool calls of
    a step come only in its chunks. The boundary is the first
    chunk, even a role-only one.
 5. `context-limit-error-type` **A context overflow must raise

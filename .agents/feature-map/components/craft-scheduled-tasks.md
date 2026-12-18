@@ -90,8 +90,7 @@ checks again. Runs
 that failed with `no_worker`, `worker_stopped` or `stuck` (a worker outage is
 not the task's fault), or with `rate_limited` or `provider_unavailable` (the
 response failed with a passing provider error: `llm_error.error_code`
-`RATE_LIMIT`, `SERVICE_UNAVAILABLE`, `CONNECTION_ERROR` or `API_ERROR`) do not
-count (`_PASSING_ERROR_CLASSES`), and their failure does not start the check.
+`RATE_LIMIT` or `SERVICE_UNAVAILABLE`) do not count (`_PASSING_ERROR_CLASSES`), and their failure does not start the check.
 
 A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it

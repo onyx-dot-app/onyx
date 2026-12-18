@@ -53,6 +53,7 @@ from onyx.llm.exceptions import (
     LLMImageInputError,
     LLMRateLimitError,
     LLMTimeoutError,
+    litellm_exception_to_error_msg,
     litellm_exception_to_safe_error,
     rejects_image_input,
 )
@@ -146,6 +147,7 @@ from onyx.tracing.llm_utils import (
 from onyx.utils.encryption import mask_env_value_for_logging
 from onyx.utils.logger import setup_logger
 from onyx.utils.redaction import scrub_sensitive_values
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 OPENAI_REASONING_EFFORT: dict[ReasoningEffort, str] = {
     ReasoningEffort.AUTO: "medium",  # Default to medium when auto is requested
@@ -464,29 +466,33 @@ RATE_LIMIT_BACKOFF_BASE_S = 2.0
 RATE_LIMIT_BACKOFF_MAX_S = 30.0
 
 
-def _rate_limit_backoff_s(error: Exception, attempt: int) -> float:
+def _rate_limit_backoff_s(rate_limit: LLMRateLimitError, attempt: int) -> float:
     """The provider's Retry-After in seconds, or an exponential backoff."""
     import httpx
-    from litellm.exceptions import MidStreamFallbackError, RateLimitError
+    from litellm.exceptions import RateLimitError
 
-    if isinstance(error, MidStreamFallbackError) and error.original_exception:
-        error = error.original_exception
-    retry_after = (
-        error.response.headers.get("retry-after")
-        if isinstance(error, RateLimitError)
-        and isinstance(error.response, httpx.Response)
+    cause = rate_limit.__cause__
+    delay = parse_retry_after_seconds(
+        cause.response.headers.get("retry-after")
+        if isinstance(cause, RateLimitError)
+        and isinstance(cause.response, httpx.Response)
         else None
     )
-    try:
-        delay = float(retry_after or "")
-    except ValueError:
+    if delay is None:
         delay = RATE_LIMIT_BACKOFF_BASE_S * 2**attempt
-    return min(max(delay, 0.0), RATE_LIMIT_BACKOFF_MAX_S)
+    return min(delay, RATE_LIMIT_BACKOFF_MAX_S)
+
+
+def _is_quota_error(rate_limit: LLMRateLimitError) -> bool:
+    """A 429 for an exhausted quota fails the same way on each try."""
+    return litellm_exception_to_error_msg(rate_limit, None)[1] == "BUDGET_EXCEEDED"
 
 
 def _wait_before_retry(seconds: float) -> None:
-    """Sleep, but end at once when the generation is cancelled."""
+    """Sleep, but end at the generation deadline or at once on a cancel."""
     signal = current_cancellation()
+    if isinstance(signal, _DeadlineCancellationSignal):
+        seconds = min(seconds, max(signal.deadline - time.monotonic(), 0.0))
     woken = threading.Event()
     with nullcontext() if signal is None else signal.on_cancel(woken.set):
         woken.wait(seconds)
@@ -2238,6 +2244,8 @@ class LitellmLLM(LLM):
             LiteLLMServiceUnavailableError,
             LiteLLMInternalServerError,
             LiteLLMRateLimitError,
+            # _completion maps a 429 of the initial request to this error.
+            LLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
         yielded_any: bool = False
@@ -2363,8 +2371,14 @@ class LitellmLLM(LLM):
                         type(e).__name__,
                     )
                     return
-                if yielded_any or attempt >= max_attempts - 1:
-                    raise _as_onyx_llm_error(e)
+                mapped = _as_onyx_llm_error(e)
+                rate_limit = mapped if isinstance(mapped, LLMRateLimitError) else None
+                if (
+                    yielded_any
+                    or attempt >= max_attempts - 1
+                    or (rate_limit is not None and _is_quota_error(rate_limit))
+                ):
+                    raise mapped
                 logger.warning(
                     "Retrying pre-chunk stream for model %s after %s on attempt %d/%d",
                     self.config.model_name,
@@ -2372,8 +2386,8 @@ class LitellmLLM(LLM):
                     attempt + 1,
                     max_attempts,
                 )
-                if isinstance(_as_onyx_llm_error(e), LLMRateLimitError):
-                    _wait_before_retry(_rate_limit_backoff_s(e, attempt))
+                if rate_limit is not None:
+                    _wait_before_retry(_rate_limit_backoff_s(rate_limit, attempt))
             finally:
                 if client is not None:
                     client.close()
