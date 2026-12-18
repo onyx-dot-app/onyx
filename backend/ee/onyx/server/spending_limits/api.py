@@ -56,6 +56,11 @@ from onyx.configs.constants import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
+from onyx.db.llm import (
+    can_user_access_llm_provider,
+    fetch_existing_llm_providers,
+    fetch_user_group_ids,
+)
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.token_limit import (
     fetch_model_configuration_labels,
@@ -236,8 +241,26 @@ def get_group_spending_limits(
     return GroupSpendingLimitsResponse(
         pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group_id),
         per_member=_card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id),
-        unpriced_model_configuration_ids=fetch_unpriced_model_ids(db_session),
+        unpriced_model_configuration_ids=fetch_unpriced_model_ids(
+            db_session, _visible_provider_ids(user, db_session)
+        ),
     )
+
+
+def _visible_provider_ids(user: User, db_session: Session) -> list[int]:
+    """The providers the caller can use, as the model list the page shows:
+    a group manager learns nothing about other providers' models."""
+    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
+    group_ids = set() if can_manage_llms else fetch_user_group_ids(db_session, user)
+    return [
+        provider.id
+        for provider in fetch_existing_llm_providers(
+            db_session, [], include_model_configurations=False
+        )
+        if can_user_access_llm_provider(
+            provider, group_ids, persona=None, can_manage_llms=can_manage_llms
+        )
+    ]
 
 
 """
