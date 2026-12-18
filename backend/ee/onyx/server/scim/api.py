@@ -12,7 +12,6 @@ require a valid SCIM bearer token.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
 from typing import Any, NamedTuple
 from uuid import UUID
 
@@ -28,11 +27,6 @@ from ee.onyx.db.license import (
     user_counts_toward_seats,
 )
 from ee.onyx.db.scim import ScimDAL
-from ee.onyx.db.user_tenant_mapping import (
-    add_users_to_tenant,
-    has_tenant_mapping,
-    remove_users_from_tenant,
-)
 from ee.onyx.server.scim.auth import ScimAuthError, verify_scim_token
 from ee.onyx.server.scim.constants import (
     RESOURCE_TYPES_PATH,
@@ -74,13 +68,14 @@ from ee.onyx.server.scim.schema_definitions import (
     USER_RESOURCE_TYPE,
     USER_SCHEMA_DEF,
 )
-from ee.onyx.server.tenants.billing import enforce_cloud_seat_limit
+from ee.onyx.server.scim.tenant_membership import TenantMembership, tenant_membership
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import AccountType, GrantSource, Permission
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
 from onyx.db.permissions import lock_group_membership
 from onyx.db.users import assign_user_to_default_groups__no_commit, user_is_admin
 from onyx.db.utils import is_unique_violation
+from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.audit import (
     AuditAction,
@@ -265,9 +260,7 @@ def _check_seat_availability(dal: ScimDAL) -> str | None:
     Okta / Azure AD provisioning requests cannot each pass the check
     and race past the seat cap.
 
-    Self-hosted only. Cloud takes the seat in ``_join_tenant_or_error``, and
-    holding the seat lock here would block that call's own acquisition on its
-    catalog connection.
+    Self-hosted only. Cloud bills the seat in ``_take_seat_or_error``.
     """
     if MULTI_TENANT:
         return None
@@ -278,69 +271,43 @@ def _check_seat_availability(dal: ScimDAL) -> str | None:
     return None
 
 
-class _TenantJoin:
-    """The membership row that a request inserted, until the user commits."""
-
-    def __init__(self) -> None:
-        self.inserted_email: str | None = None
-
-    def keep(self) -> None:
-        """The user transaction committed, so the row has its user."""
-        self.inserted_email = None
-
-
-def _join_tenant_or_error(
-    dal: ScimDAL, email: str, reactivating: bool, join: _TenantJoin
+def _take_seat_or_error(
+    dal: ScimDAL, membership: TenantMembership, user: User, join: bool
 ) -> ScimJSONResponse | None:
-    """Cloud only. ``add_users_to_tenant`` commits the row and the Stripe seat
-    apart from the caller's transaction, so ``join`` records an inserted row
-    for ``_leave_tenant_on_failure`` to remove."""
-    if not MULTI_TENANT:
+    """Cloud only. ``join`` gives the user a membership row if it has none.
+    Call it after the request's last write that can fail, so a request that
+    fails validation bills no seat."""
+    # An inactive user holds no seat, and most writes are deactivations.
+    if not user.is_active:
         return None
-
-    tenant_id = get_current_tenant_id()
     try:
-        # get_tenant_count counts active rows only, so only an active row is
-        # billed here. An inactive row is a pending invitation and stays one.
-        if reactivating and has_tenant_mapping(email, tenant_id, active_only=True):
-            enforce_cloud_seat_limit(tenant_id=tenant_id, db_session=dal.session)
-            return None
-        # Another request can add the row first, so only the call itself
-        # knows whether this request inserted it.
-        inserted_emails = add_users_to_tenant([email], tenant_id)
+        if join:
+            membership.join(user.email)
+        membership.bill_added_seats(dal.session)
     except OnyxError as e:
         dal.rollback()
-        return scim_error_response(403, e.detail)
-    except Exception:
-        dal.rollback()
-        logger.exception("Failed to add SCIM user to tenant %s", tenant_id)
-        return scim_error_response(500, "Failed to add the user to the workspace")
-    if inserted_emails:
-        join.inserted_email = email
+        if e.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED:
+            return scim_error_response(403, e.detail)
+        return scim_error_response(503, e.detail)
     return None
 
 
-def _leave_tenant_on_failure(
-    handler: Callable[[_TenantJoin], ScimUserResource | ScimJSONResponse],
-) -> ScimUserResource | ScimJSONResponse:
-    """A row without its user would route that address to this tenant at
-    login, so a request that fails between the join and its commit removes
-    the row, as a failed invite does. The Stripe quantity is not lowered."""
-    join = _TenantJoin()
+def _commit_or_conflict(
+    dal: ScimDAL, membership: TenantMembership, requested_username: str
+) -> ScimJSONResponse | None:
+    """Commit the tenant and then the catalog, turning a uniqueness race that
+    surfaces at the commit into a SCIM 409."""
     try:
-        result = handler(join)
-    except Exception:
-        _leave_tenant(join)
+        dal.commit()
+    except IntegrityError as e:
+        dal.rollback()
+        if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
+            return scim_error_response(
+                409, f"User with userName {requested_username} already exists"
+            )
         raise
-    if isinstance(result, ScimJSONResponse) and result.status_code >= 400:
-        _leave_tenant(join)
-    return result
-
-
-def _leave_tenant(join: _TenantJoin) -> None:
-    if join.inserted_email is None:
-        return
-    remove_users_from_tenant([join.inserted_email], get_current_tenant_id())
+    membership.commit()
+    return None
 
 
 def _is_ext_perm_user(user: User) -> bool:
@@ -526,19 +493,18 @@ def _update_user_or_conflict(
     return None
 
 
-def _sync_and_commit_or_conflict(
+def _sync_or_conflict(
     dal: ScimDAL,
     user_id: UUID,
     external_id: str | None,
     scim_username: str | None,
     fields: ScimMappingFields,
     requested_username: str,
-    join: _TenantJoin,
 ) -> ScimJSONResponse | None:
-    """Sync the mapping and commit, turning a uniqueness race into a SCIM 409.
+    """Sync the mapping, turning a uniqueness race into a SCIM 409.
 
-    A rename can slip past the non-locking lookups and hit a unique index at
-    the sync's autoflush or at commit, so both run inside one guard.
+    A rename can slip past the non-locking lookups and hit a unique index
+    here, so the flush runs inside the guard.
     """
     try:
         dal.sync_user_external_id(
@@ -547,7 +513,7 @@ def _sync_and_commit_or_conflict(
             scim_username=scim_username,
             fields=fields,
         )
-        dal.commit()
+        dal.flush()
     except IntegrityError as e:
         dal.rollback()
         if any(is_unique_violation(e, c) for c in _PROVISIONING_RACE_CONSTRAINTS):
@@ -555,7 +521,6 @@ def _sync_and_commit_or_conflict(
                 409, f"User with userName {requested_username} already exists"
             )
         raise
-    join.keep()
     return None
 
 
@@ -827,9 +792,8 @@ def create_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Create a new user from a SCIM provisioning request."""
-    return _leave_tenant_on_failure(
-        lambda join: _create_user(user_resource, _token, provider, db_session, join)
-    )
+    with tenant_membership() as membership:
+        return _create_user(user_resource, _token, provider, db_session, membership)
 
 
 def _create_user(
@@ -837,7 +801,7 @@ def _create_user(
     _token: ScimToken,
     provider: ScimProvider,
     db_session: Session,
-    join: _TenantJoin,
+    membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
@@ -871,10 +835,6 @@ def _create_user(
             seat_error = _check_seat_availability(dal)
             if seat_error:
                 return scim_error_response(403, seat_error)
-        if user_resource.active:
-            error = _join_tenant_or_error(dal, existing_user.email, reactivating, join)
-            if error:
-                return error
 
         personal_name = _scim_name_to_str(user_resource.name)
         dal.update_user(
@@ -884,16 +844,6 @@ def _create_user(
             **({"personal_name": personal_name} if personal_name else {}),
         )
 
-        # A promoted shadow user is now a real STANDARD account and must land
-        # in the Basic default group like any net-new SCIM user (the shadow
-        # EXT_PERM_USER role made this a no-op before).
-        if promote:
-            error = _assign_default_groups_or_error(
-                dal, db_session, existing_user, email
-            )
-            if error:
-                return error
-
         try:
             dal.create_user_mapping(
                 external_id=external_id,
@@ -901,13 +851,30 @@ def _create_user(
                 scim_username=scim_username,
                 fields=fields,
             )
-            dal.commit()
         except IntegrityError:
             dal.rollback()
             return scim_error_response(
                 409, f"User with email {email} already has a SCIM mapping"
             )
-        join.keep()
+
+        error = _take_seat_or_error(dal, membership, existing_user, join=True)
+        if error:
+            return error
+
+        # A promoted shadow user is now a real STANDARD account and must land
+        # in the Basic default group like any net-new SCIM user (the shadow
+        # EXT_PERM_USER role made this a no-op before). After the billing
+        # call, so the group membership lock is not held across it.
+        if promote:
+            error = _assign_default_groups_or_error(
+                dal, db_session, existing_user, email
+            )
+            if error:
+                return error
+
+        error = _commit_or_conflict(dal, membership, scim_username)
+        if error:
+            return error
 
         return _scim_resource_response(
             provider.build_user_resource(
@@ -919,8 +886,9 @@ def _create_user(
             status_code=201,
         )
 
-    # Only enforce seat limit for net-new users — adopting a pre-existing
-    # user doesn't consume a new seat.
+    # Self-hosted checks the seat here only for a net-new user, because an
+    # adopted active user already holds one. Cloud counts a user only once it
+    # has a membership row, so there an adoption can take a seat too.
     seat_error = _check_seat_availability(dal)
     if seat_error:
         return scim_error_response(403, seat_error)
@@ -956,13 +924,11 @@ def _create_user(
             409, f"User with email {email} already has a SCIM mapping"
         )
 
-    # After the flushes above, so a request that fails validation bills no seat.
     # Before default group assignment, so the group membership lock is not held
     # across the billing call.
-    if user.is_active:
-        error = _join_tenant_or_error(dal, email, reactivating=False, join=join)
-        if error:
-            return error
+    error = _take_seat_or_error(dal, membership, user, join=True)
+    if error:
+        return error
 
     # Assign user to default group BEFORE commit so everything is atomic.
     # If this fails, the entire user creation rolls back and IdP can retry.
@@ -970,8 +936,9 @@ def _create_user(
     if error:
         return error
 
-    dal.commit()
-    join.keep()
+    error = _commit_or_conflict(dal, membership, scim_username)
+    if error:
+        return error
 
     return _scim_resource_response(
         provider.build_user_resource(
@@ -993,11 +960,10 @@ def replace_user(
     db_session: Session = Depends(get_session),
 ) -> ScimUserResource | ScimJSONResponse:
     """Replace a user entirely (RFC 7644 §3.5.1)."""
-    return _leave_tenant_on_failure(
-        lambda join: _replace_user(
-            user_id, user_resource, _token, provider, db_session, join
+    with tenant_membership() as membership:
+        return _replace_user(
+            user_id, user_resource, _token, provider, db_session, membership
         )
-    )
 
 
 def _replace_user(
@@ -1006,7 +972,7 @@ def _replace_user(
     _token: ScimToken,
     provider: ScimProvider,
     db_session: Session,
-    join: _TenantJoin,
+    membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
@@ -1039,20 +1005,13 @@ def _replace_user(
     # EXT_PERM_USER also consumes a seat, so self-heal any that the IdP
     # re-syncs after being adopted while still in the shadow role. An adoption
     # that deactivated an active source is seat-neutral on self-hosted, so no
-    # check. On cloud a target that has no membership row is still billed when
-    # the row is added.
+    # check. Cloud bills from the seat count after the write.
     promote = _is_ext_perm_user(user)
     is_reactivation = user_resource.active and not user.is_active
     if user_resource.active and (is_reactivation or promote) and not seat_freed:
         seat_error = _check_seat_availability(dal)
         if seat_error:
             return scim_error_response(403, seat_error)
-    if user_resource.active and (is_reactivation or promote):
-        error = _join_tenant_or_error(
-            dal, new_email or user.email, is_reactivation and not seat_freed, join
-        )
-        if error:
-            return error
 
     personal_name = _scim_name_to_str(user_resource.name)
 
@@ -1068,8 +1027,20 @@ def _replace_user(
     if error:
         return error
 
+    new_external_id = user_resource.externalId
+    fields = _fields_from_resource(user_resource)
+    error = _sync_or_conflict(
+        dal, user.id, new_external_id, scim_username, fields, scim_username
+    )
+    if error:
+        return error
+    error = _take_seat_or_error(dal, membership, user, join=is_reactivation or promote)
+    if error:
+        return error
+
     # Reconcile default-group membership on reactivation or promotion — a
     # promoted shadow user is now a real account and needs the Basic group.
+    # After the billing call, so the group membership lock is not held across it.
     if is_reactivation or promote:
         error = _assign_default_groups_or_error(
             dal, db_session, user, user.email, is_admin=user_is_admin(user)
@@ -1077,11 +1048,7 @@ def _replace_user(
         if error:
             return error
 
-    new_external_id = user_resource.externalId
-    fields = _fields_from_resource(user_resource)
-    error = _sync_and_commit_or_conflict(
-        dal, user.id, new_external_id, scim_username, fields, scim_username, join
-    )
+    error = _commit_or_conflict(dal, membership, scim_username)
     if error:
         return error
 
@@ -1109,11 +1076,10 @@ def patch_user(
     This is the primary endpoint for user deprovisioning — Okta sends
     ``PATCH {"active": false}`` rather than DELETE.
     """
-    return _leave_tenant_on_failure(
-        lambda join: _patch_user(
-            user_id, patch_request, _token, provider, db_session, join
+    with tenant_membership() as membership:
+        return _patch_user(
+            user_id, patch_request, _token, provider, db_session, membership
         )
-    )
 
 
 def _patch_user(
@@ -1122,7 +1088,7 @@ def _patch_user(
     _token: ScimToken,
     provider: ScimProvider,
     db_session: Session,
-    join: _TenantJoin,
+    membership: TenantMembership,
 ) -> ScimUserResource | ScimJSONResponse:
     dal = ScimDAL(db_session)
     dal.update_token_last_used(_token.id)
@@ -1185,8 +1151,8 @@ def _patch_user(
     # Apply changes back to the DB model. A seat is consumed when the user
     # becomes active (reactivation) or when a shadow EXT_PERM_USER is promoted
     # to a real STANDARD account on re-sync. An adoption that deactivated an
-    # active source is seat-neutral on self-hosted, so no check. On cloud a
-    # target that has no membership row is still billed when the row is added.
+    # active source is seat-neutral on self-hosted, so no check. Cloud bills
+    # from the seat count after the write.
     promote = _is_ext_perm_user(user)
     is_reactivation = patched.active and not user.is_active
     if (
@@ -1197,12 +1163,6 @@ def _patch_user(
         seat_error = _check_seat_availability(dal)
         if seat_error:
             return scim_error_response(403, seat_error)
-    if patched.active and (is_reactivation or promote):
-        error = _join_tenant_or_error(
-            dal, new_email or user.email, is_reactivation and not seat_freed, join
-        )
-        if error:
-            return error
 
     # Record the userName on the mapping only when the PATCH carried it. A
     # nulled collision row must not re-collide via its email fallback.
@@ -1228,15 +1188,6 @@ def _patch_user(
     if error:
         return error
 
-    # Reconcile default-group membership on reactivation or promotion — a
-    # promoted shadow user is now a real account and needs the Basic group.
-    if is_reactivation or promote:
-        error = _assign_default_groups_or_error(
-            dal, db_session, user, user.email, is_admin=user_is_admin(user)
-        )
-        if error:
-            return error
-
     cf = current_fields or ScimMappingFields()
     fields = ScimMappingFields(
         department=ent_data.get("department", cf.department),
@@ -1250,15 +1201,31 @@ def _patch_user(
         ),
     )
 
-    error = _sync_and_commit_or_conflict(
+    error = _sync_or_conflict(
         dal,
         user.id,
         patched.externalId,
         new_scim_username,
         fields,
         requested_username,
-        join,
     )
+    if error:
+        return error
+    error = _take_seat_or_error(dal, membership, user, join=is_reactivation or promote)
+    if error:
+        return error
+
+    # Reconcile default-group membership on reactivation or promotion — a
+    # promoted shadow user is now a real account and needs the Basic group.
+    # After the billing call, so the group membership lock is not held across it.
+    if is_reactivation or promote:
+        error = _assign_default_groups_or_error(
+            dal, db_session, user, user.email, is_admin=user_is_admin(user)
+        )
+        if error:
+            return error
+
+    error = _commit_or_conflict(dal, membership, requested_username)
     if error:
         return error
 

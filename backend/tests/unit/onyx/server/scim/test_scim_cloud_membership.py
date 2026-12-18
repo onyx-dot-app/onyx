@@ -1,6 +1,9 @@
-"""SCIM provisioning writes the cloud workspace membership and takes its seat."""
+"""The order in which a SCIM user write joins the workspace, bills the seat and
+commits on cloud. The catalog transaction itself is tested against Postgres in
+``test_scim_tenant_membership.py``."""
 
 from collections.abc import Generator
+from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,6 +16,7 @@ from ee.onyx.server.scim.models import (
     ScimPatchRequest,
 )
 from ee.onyx.server.scim.providers.base import ScimProvider
+from ee.onyx.server.scim.tenant_membership import TenantMembership
 from onyx.db.enums import AccountType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -24,57 +28,36 @@ from tests.unit.onyx.server.scim.conftest import (
 )
 
 _API = "ee.onyx.server.scim.api"
-_TENANT_ID = "tenant_abc"
 
 
-class _Seams:
-    def __init__(
-        self,
-        has_tenant_mapping: MagicMock,
-        add_users_to_tenant: MagicMock,
-        enforce_cloud_seat_limit: MagicMock,
-        acquire_seat_lock: MagicMock,
-        remove_users_from_tenant: MagicMock,
-        assign_default_groups: MagicMock,
-    ) -> None:
-        self.has_tenant_mapping = has_tenant_mapping
-        self.add_users_to_tenant = add_users_to_tenant
-        self.enforce_cloud_seat_limit = enforce_cloud_seat_limit
-        self.acquire_seat_lock = acquire_seat_lock
-        self.remove_users_from_tenant = remove_users_from_tenant
+class _Cloud:
+    def __init__(self, calls: MagicMock, assign_default_groups: MagicMock) -> None:
+        self.calls = calls
+        self.membership: MagicMock = calls.membership
         self.assign_default_groups = assign_default_groups
 
-    def set_row(self, active: bool) -> None:
-        """The address has a membership row, active or not."""
-        self.has_tenant_mapping.side_effect = (
-            lambda _email, _tenant, active_only=False: active or not active_only
-        )
+    def order(self) -> list[str]:
+        return [name for name, _args, _kwargs in self.calls.mock_calls]
 
 
 @pytest.fixture
-def membership() -> Generator[_Seams, None, None]:
-    """The membership seams, with the deployment left as self-hosted."""
+def cloud(mock_dal: MagicMock) -> Generator[_Cloud, None, None]:
+    """A cloud request. ``calls`` records the membership and the tenant commit
+    in the order they ran."""
+    calls = MagicMock()
+    calls.membership = MagicMock(spec=TenantMembership)
+    calls.attach_mock(mock_dal.commit, "tenant_commit")
+
+    @contextmanager
+    def membership_for_request() -> Generator[MagicMock, None, None]:
+        yield calls.membership
+
     with (
-        patch(f"{_API}.get_current_tenant_id", return_value=_TENANT_ID),
-        patch(f"{_API}.has_tenant_mapping", return_value=False) as has_mapping,
-        patch(f"{_API}.add_users_to_tenant") as add_users,
-        patch(f"{_API}.enforce_cloud_seat_limit") as enforce,
-        patch(f"{_API}.acquire_seat_lock") as seat_lock,
-        patch(f"{_API}.remove_users_from_tenant") as remove_users,
-        patch(f"{_API}.check_seat_availability") as check_seats,
+        patch(f"{_API}.tenant_membership", membership_for_request),
+        patch(f"{_API}.MULTI_TENANT", True),
         patch(f"{_API}.assign_user_to_default_groups__no_commit") as assign_groups,
     ):
-        check_seats.return_value.available = True
-        add_users.side_effect = lambda emails, _tenant_id: list(emails)
-        yield _Seams(
-            has_mapping, add_users, enforce, seat_lock, remove_users, assign_groups
-        )
-
-
-@pytest.fixture
-def cloud(membership: _Seams) -> Generator[_Seams, None, None]:
-    with patch(f"{_API}.MULTI_TENANT", True):
-        yield membership
+        yield _Cloud(calls, assign_groups)
 
 
 def _set_active(active: bool) -> ScimPatchRequest:
@@ -87,19 +70,12 @@ def _set_active(active: bool) -> ScimPatchRequest:
     )
 
 
-def test_cloud_create_adds_membership_before_commit(
-    cloud: _Seams,
+def test_create_joins_and_bills_before_the_tenant_commit(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
-    mock_dal: MagicMock,
     provider: ScimProvider,
 ) -> None:
-    def add_before_commit(emails: list[str], _tenant_id: str) -> list[str]:
-        mock_dal.commit.assert_not_called()
-        return emails
-
-    cloud.add_users_to_tenant.side_effect = add_before_commit
-
     result = create_user(
         user_resource=make_scim_user(userName="new@example.com"),
         _token=mock_token,
@@ -108,16 +84,81 @@ def test_cloud_create_adds_membership_before_commit(
     )
 
     parse_scim_user(result, status=201)
-    cloud.add_users_to_tenant.assert_called_once_with(["new@example.com"], _TENANT_ID)
-    mock_dal.commit.assert_called_once()
-    # The seat lock on the request session would block add_users_to_tenant.
-    cloud.acquire_seat_lock.assert_not_called()
-    cloud.enforce_cloud_seat_limit.assert_not_called()
-    cloud.remove_users_from_tenant.assert_not_called()
+    cloud.membership.join.assert_called_once_with("new@example.com")
+    assert cloud.order() == [
+        "membership.join",
+        "membership.bill_added_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
 
 
-def test_cloud_create_failing_after_the_join_removes_the_new_row(
-    cloud: _Seams,
+def test_create_with_a_declined_seat_commits_nothing(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    cloud.membership.bill_added_seats.side_effect = OnyxError(
+        OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "payment method was declined"
+    )
+
+    result = create_user(
+        user_resource=make_scim_user(userName="new@example.com"),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    assert_scim_error(result, 403)
+    mock_dal.rollback.assert_called()
+    mock_dal.commit.assert_not_called()
+    cloud.membership.commit.assert_not_called()
+
+
+def test_create_with_unreadable_billing_is_retryable(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    cloud.membership.bill_added_seats.side_effect = OnyxError(
+        OnyxErrorCode.SERVICE_UNAVAILABLE, "Could not read the workspace's billing."
+    )
+
+    result = create_user(
+        user_resource=make_scim_user(userName="new@example.com"),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    assert_scim_error(result, 503)
+    mock_dal.commit.assert_not_called()
+    cloud.membership.commit.assert_not_called()
+
+
+def test_create_of_an_inactive_user_takes_no_seat(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    result = create_user(
+        user_resource=make_scim_user(userName="new@example.com", active=False),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result, status=201)
+    assert cloud.order() == ["tenant_commit", "membership.commit"]
+
+
+def test_create_failing_after_the_seat_leaves_the_catalog_uncommitted(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
     mock_dal: MagicMock,
@@ -134,13 +175,11 @@ def test_cloud_create_failing_after_the_join_removes_the_new_row(
 
     assert_scim_error(result, 500)
     mock_dal.commit.assert_not_called()
-    cloud.remove_users_from_tenant.assert_called_once_with(
-        ["new@example.com"], _TENANT_ID
-    )
+    cloud.membership.commit.assert_not_called()
 
 
-def test_cloud_create_failed_commit_removes_the_new_row(
-    cloud: _Seams,
+def test_create_with_a_failed_tenant_commit_leaves_the_catalog_uncommitted(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
     mock_dal: MagicMock,
@@ -156,22 +195,51 @@ def test_cloud_create_failed_commit_removes_the_new_row(
             db_session=mock_db_session,
         )
 
-    cloud.remove_users_from_tenant.assert_called_once_with(
-        ["new@example.com"], _TENANT_ID
-    )
+    cloud.membership.commit.assert_not_called()
 
 
-def test_cloud_adoption_failing_after_the_join_removes_the_new_row(
-    cloud: _Seams,
+def test_adoption_joins_and_bills_an_active_user(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
     mock_dal: MagicMock,
     provider: ScimProvider,
 ) -> None:
     mock_dal.get_user_by_email.return_value = make_db_user(
+        email="member@example.com", is_active=True
+    )
+
+    result = create_user(
+        user_resource=make_scim_user(userName="member@example.com"),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result, status=201)
+    cloud.membership.join.assert_called_once_with("member@example.com")
+    assert cloud.order() == [
+        "membership.join",
+        "membership.bill_added_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
+
+
+def test_adoption_rejected_for_its_external_id_bills_no_seat(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    """The mapping's unique index rejects the request before the seat."""
+    mock_dal.get_user_by_email.return_value = make_db_user(
         email="shadow@example.com", account_type=AccountType.EXT_PERM_USER
     )
-    mock_dal.commit.side_effect = IntegrityError("insert", {}, Exception("dup"))
+    mock_dal.create_user_mapping.side_effect = IntegrityError(
+        "INSERT", {}, Exception("duplicate external_id")
+    )
 
     result = create_user(
         user_resource=make_scim_user(userName="shadow@example.com"),
@@ -181,394 +249,148 @@ def test_cloud_adoption_failing_after_the_join_removes_the_new_row(
     )
 
     assert_scim_error(result, 409)
-    cloud.remove_users_from_tenant.assert_called_once_with(
-        ["shadow@example.com"], _TENANT_ID
-    )
+    assert cloud.order() == []
 
 
-def test_cloud_failure_keeps_a_row_another_request_inserted(
-    cloud: _Seams,
+def test_put_reactivation_joins_and_bills(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
     mock_dal: MagicMock,
     provider: ScimProvider,
 ) -> None:
-    """An admin invite can commit between the lookup and the add."""
-    cloud.add_users_to_tenant.side_effect = None
-    cloud.add_users_to_tenant.return_value = []
-    mock_dal.get_user_by_email.return_value = make_db_user(email="here@example.com")
-    mock_dal.commit.side_effect = IntegrityError("insert", {}, Exception("dup"))
+    user = make_db_user(email="back@example.com", is_active=False)
+    mock_dal.get_user.return_value = user
 
-    result = create_user(
-        user_resource=make_scim_user(userName="here@example.com"),
+    def activate(target: MagicMock, **updates: object) -> None:
+        target.is_active = updates["is_active"]
+
+    mock_dal.update_user.side_effect = activate
+
+    result = replace_user(
+        user_id=str(user.id),
+        user_resource=make_scim_user(userName="back@example.com"),
         _token=mock_token,
         provider=provider,
         db_session=mock_db_session,
     )
 
-    assert_scim_error(result, 409)
-    cloud.add_users_to_tenant.assert_called_once_with(["here@example.com"], _TENANT_ID)
-    cloud.remove_users_from_tenant.assert_not_called()
+    parse_scim_user(result)
+    cloud.membership.join.assert_called_once_with("back@example.com")
+    assert cloud.order() == [
+        "membership.join",
+        "membership.bill_added_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
 
 
-def test_cloud_create_failing_after_its_commit_keeps_the_row(
-    cloud: _Seams,
+def test_put_of_an_active_user_counts_seats_without_a_join(
+    cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
     mock_dal: MagicMock,
+    provider: ScimProvider,
 ) -> None:
-    provider = MagicMock(spec=ScimProvider)
-    provider.build_user_resource.side_effect = RuntimeError("response failed")
+    user = make_db_user(email="member@example.com", is_active=True)
+    mock_dal.get_user.return_value = user
 
-    with pytest.raises(RuntimeError):
-        create_user(
+    result = replace_user(
+        user_id=str(user.id),
+        user_resource=make_scim_user(userName="member@example.com"),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result)
+    assert cloud.order() == [
+        "membership.bill_added_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
+
+
+def test_patch_deactivation_takes_no_seat(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    user = make_db_user(email="leaving@example.com", is_active=True)
+    mock_dal.get_user.return_value = user
+
+    def deactivate(target: MagicMock, **updates: object) -> None:
+        target.is_active = updates["is_active"]
+
+    mock_dal.update_user.side_effect = deactivate
+
+    result = patch_user(
+        user_id=str(user.id),
+        patch_request=_set_active(False),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    parse_scim_user(result)
+    assert cloud.order() == ["tenant_commit", "membership.commit"]
+
+
+def test_patch_reactivation_with_a_declined_seat_stays_inactive(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    user = make_db_user(email="back@example.com", is_active=False)
+    mock_dal.get_user.return_value = user
+
+    def activate(target: MagicMock, **updates: object) -> None:
+        target.is_active = updates["is_active"]
+
+    mock_dal.update_user.side_effect = activate
+    cloud.membership.bill_added_seats.side_effect = OnyxError(
+        OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "payment method was declined"
+    )
+
+    result = patch_user(
+        user_id=str(user.id),
+        patch_request=_set_active(True),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    assert_scim_error(result, 403)
+    mock_dal.rollback.assert_called()
+    mock_dal.commit.assert_not_called()
+    cloud.membership.commit.assert_not_called()
+
+
+def test_self_hosted_opens_no_catalog_transaction(
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    with (
+        patch(f"{_API}.check_seat_availability") as check_seats,
+        patch(f"{_API}.assign_user_to_default_groups__no_commit"),
+        patch(
+            "ee.onyx.server.scim.tenant_membership.get_catalog_session"
+        ) as catalog_session,
+    ):
+        check_seats.return_value.available = True
+        result = create_user(
             user_resource=make_scim_user(userName="new@example.com"),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
         )
 
-    mock_dal.commit.assert_called_once()
-    cloud.remove_users_from_tenant.assert_not_called()
-
-
-def test_cloud_put_failing_after_its_commit_keeps_the_row(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    user = make_db_user(email="back@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-    mock_dal.get_user_groups.side_effect = RuntimeError("read failed")
-
-    with pytest.raises(RuntimeError):
-        replace_user(
-            user_id=str(user.id),
-            user_resource=make_scim_user(userName="back@example.com"),
-            _token=mock_token,
-            provider=provider,
-            db_session=mock_db_session,
-        )
-
-    mock_dal.commit.assert_called_once()
-    cloud.add_users_to_tenant.assert_called_once()
-    cloud.remove_users_from_tenant.assert_not_called()
-
-
-def test_cloud_patch_rename_with_reactivation_joins_under_the_new_address(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    user = make_db_user(email="old@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-
-    result = patch_user(
-        user_id=str(user.id),
-        patch_request=ScimPatchRequest(
-            Operations=[
-                ScimPatchOperation(
-                    op=ScimPatchOperationType.REPLACE,
-                    value={
-                        "active": True,
-                        "emails": [{"value": "new@example.com", "primary": True}],
-                    },
-                )
-            ]
-        ),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result)
-    cloud.add_users_to_tenant.assert_called_once_with(["new@example.com"], _TENANT_ID)
-
-
-def test_cloud_create_declined_seat_creates_no_user(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.add_users_to_tenant.side_effect = OnyxError(
-        OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "payment method was declined"
-    )
-
-    result = create_user(
-        user_resource=make_scim_user(userName="new@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    assert_scim_error(result, 403)
-    mock_dal.rollback.assert_called_once()
-    mock_dal.commit.assert_not_called()
-
-
-def test_cloud_create_billing_outage_creates_no_user(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.add_users_to_tenant.side_effect = RuntimeError("stripe unreachable")
-
-    result = create_user(
-        user_resource=make_scim_user(userName="new@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    assert_scim_error(result, 500)
-    mock_dal.rollback.assert_called_once()
-    mock_dal.commit.assert_not_called()
-
-
-def test_cloud_create_inactive_user_takes_no_seat(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    result = create_user(
-        user_resource=make_scim_user(userName="new@example.com", active=False),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
     parse_scim_user(result, status=201)
-    cloud.add_users_to_tenant.assert_not_called()
-    mock_dal.commit.assert_called_once()
-
-
-def test_cloud_adoption_of_non_member_adds_membership(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    shadow = make_db_user(
-        email="shadow@example.com", account_type=AccountType.EXT_PERM_USER
-    )
-    mock_dal.get_user_by_email.return_value = shadow
-
-    result = create_user(
-        user_resource=make_scim_user(userName="shadow@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result, status=201)
-    cloud.add_users_to_tenant.assert_called_once_with(
-        ["shadow@example.com"], _TENANT_ID
-    )
-    cloud.enforce_cloud_seat_limit.assert_not_called()
-
-
-def test_cloud_adoption_reactivating_a_member_bills_the_seat(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.set_row(active=True)
-    mock_dal.get_user_by_email.return_value = make_db_user(
-        email="back@example.com", is_active=False
-    )
-
-    result = create_user(
-        user_resource=make_scim_user(userName="back@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result, status=201)
-    cloud.add_users_to_tenant.assert_not_called()
-    cloud.enforce_cloud_seat_limit.assert_called_once_with(
-        tenant_id=_TENANT_ID, db_session=mock_dal.session
-    )
-
-
-def test_cloud_reactivation_with_an_inactive_row_bills_no_seat(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.set_row(active=False)
-    mock_dal.get_user_by_email.return_value = make_db_user(
-        email="invited@example.com", is_active=False
-    )
-
-    result = create_user(
-        user_resource=make_scim_user(userName="invited@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result, status=201)
-    cloud.enforce_cloud_seat_limit.assert_not_called()
-    cloud.add_users_to_tenant.assert_called_once_with(
-        ["invited@example.com"], _TENANT_ID
-    )
-
-
-def test_cloud_adoption_of_active_member_takes_no_seat(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.set_row(active=True)
-    mock_dal.get_user_by_email.return_value = make_db_user(email="here@example.com")
-
-    result = create_user(
-        user_resource=make_scim_user(userName="here@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result, status=201)
-    cloud.enforce_cloud_seat_limit.assert_not_called()
-    cloud.remove_users_from_tenant.assert_not_called()
-
-
-def test_cloud_put_reactivation_of_non_member_adds_membership(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    user = make_db_user(email="back@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-
-    result = replace_user(
-        user_id=str(user.id),
-        user_resource=make_scim_user(userName="back@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result)
-    cloud.add_users_to_tenant.assert_called_once_with(["back@example.com"], _TENANT_ID)
-    cloud.acquire_seat_lock.assert_not_called()
-
-
-def test_cloud_put_failing_after_the_join_removes_the_new_row(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    user = make_db_user(email="back@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-    cloud.assign_default_groups.side_effect = RuntimeError("no default group")
-
-    result = replace_user(
-        user_id=str(user.id),
-        user_resource=make_scim_user(userName="back@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    assert_scim_error(result, 500)
-    cloud.remove_users_from_tenant.assert_called_once_with(
-        ["back@example.com"], _TENANT_ID
-    )
-
-
-def test_cloud_patch_reactivation_of_member_bills_the_seat(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.set_row(active=True)
-    user = make_db_user(email="back@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-
-    result = patch_user(
-        user_id=str(user.id),
-        patch_request=_set_active(True),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result)
-    cloud.add_users_to_tenant.assert_not_called()
-    cloud.enforce_cloud_seat_limit.assert_called_once_with(
-        tenant_id=_TENANT_ID, db_session=mock_dal.session
-    )
-
-
-def test_cloud_patch_reactivation_declined_seat_stays_inactive(
-    cloud: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    cloud.add_users_to_tenant.side_effect = OnyxError(
-        OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "payment method was declined"
-    )
-    user = make_db_user(email="back@example.com", is_active=False)
-    mock_dal.get_user.return_value = user
-
-    result = patch_user(
-        user_id=str(user.id),
-        patch_request=_set_active(True),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    assert_scim_error(result, 403)
-    mock_dal.update_user.assert_not_called()
-    mock_dal.commit.assert_not_called()
-    cloud.remove_users_from_tenant.assert_not_called()
-
-
-def test_self_hosted_create_writes_no_membership(
-    membership: _Seams,
-    mock_db_session: MagicMock,
-    mock_token: MagicMock,
-    mock_dal: MagicMock,
-    provider: ScimProvider,
-) -> None:
-    result = create_user(
-        user_resource=make_scim_user(userName="new@example.com"),
-        _token=mock_token,
-        provider=provider,
-        db_session=mock_db_session,
-    )
-
-    parse_scim_user(result, status=201)
-    membership.has_tenant_mapping.assert_not_called()
-    membership.add_users_to_tenant.assert_not_called()
-    membership.acquire_seat_lock.assert_called_once()
+    catalog_session.assert_not_called()
     mock_dal.commit.assert_called_once()
