@@ -1,6 +1,7 @@
 import type {
   AdvancedPayload,
   ActionSettings,
+  ScheduledTaskRunStatus,
   TaskActionView,
 } from "@onyx-ai/shared/api";
 import type {
@@ -18,15 +19,7 @@ import type {
 
 export type ScheduledTaskStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
 
-export type ScheduledTaskRunStatus =
-  | "QUEUED"
-  | "RUNNING"
-  | "SUCCEEDED"
-  | "FAILED"
-  | "SKIPPED"
-  | "AWAITING_APPROVAL"
-  | "CANCELLED"
-  | "NOTHING_NEW";
+export type { ScheduledTaskRunStatus };
 
 export type ScheduledTaskTriggerSource = "SCHEDULED" | "MANUAL_RUN_NOW";
 

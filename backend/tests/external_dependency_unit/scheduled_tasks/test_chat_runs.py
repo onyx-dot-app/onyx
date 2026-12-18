@@ -2361,6 +2361,27 @@ def test_only_the_response_that_ends_the_run_can_make_it_quiet(
     assert run.version == 1
 
 
+def test_a_quiet_end_after_an_approval_request_leaves_no_blue_dot(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run, response = _run_with_response(db_session, task, RunStatus.SUSPENDED)
+    assert _synced(db_session, run).status == ScheduledTaskRunStatus.AWAITING_APPROVAL
+    assert unread_run_counts_for_user(db_session=db_session, user_id=owner.id) == {
+        task.id: 1
+    }
+
+    response.response_status = RunStatus.COMPLETE
+    response.message = "No new pull requests."
+    db_session.commit()
+    record_nothing_new(response.chat_session_id, response.id)
+
+    assert _synced(db_session, run).status == ScheduledTaskRunStatus.NOTHING_NEW
+    assert unread_run_counts_for_user(db_session=db_session, user_id=owner.id) == {}
+
+
 def test_an_ended_run_cannot_be_made_quiet(
     db_session: Session,
     owner: User,

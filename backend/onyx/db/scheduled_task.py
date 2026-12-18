@@ -468,6 +468,9 @@ def mark_run_status(
     )
     if status.has_results() and run.status != status:
         run.version += 1
+    if status == ScheduledTaskRunStatus.NOTHING_NEW:
+        # An approval request before the quiet end left the run unviewed.
+        run.viewed_revision = run.version
     if (
         run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
         and status != ScheduledTaskRunStatus.AWAITING_APPROVAL
@@ -1141,7 +1144,14 @@ def record_nothing_new(chat_session_id: UUID, response_id: int) -> None:
 
 
 def reported_nothing_new(chat_session_id: UUID, response_id: int) -> bool:
-    return get_cache_backend().exists(_nothing_new_key(chat_session_id, response_id))
+    try:
+        return get_cache_backend().exists(
+            _nothing_new_key(chat_session_id, response_id)
+        )
+    except Exception:
+        # A completed run must not fail on the cache; it ends SUCCEEDED.
+        logger.exception("Could not read the nothing-new record")
+        return False
 
 
 def chat_run_in_flight(db_session: Session, chat_session_id: UUID) -> bool:
