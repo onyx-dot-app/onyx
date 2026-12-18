@@ -140,6 +140,28 @@ def test_create_with_unreadable_billing_is_retryable(
     cloud.membership.commit.assert_not_called()
 
 
+def test_create_with_stripe_unreachable_is_a_scim_error_and_commits_nothing(
+    cloud: _Cloud,
+    mock_db_session: MagicMock,
+    mock_token: MagicMock,
+    mock_dal: MagicMock,
+    provider: ScimProvider,
+) -> None:
+    cloud.membership.bill_added_seats.side_effect = ConnectionError("stripe down")
+
+    result = create_user(
+        user_resource=make_scim_user(userName="new@example.com"),
+        _token=mock_token,
+        provider=provider,
+        db_session=mock_db_session,
+    )
+
+    assert_scim_error(result, 500)
+    mock_dal.rollback.assert_called()
+    mock_dal.commit.assert_not_called()
+    cloud.membership.commit.assert_not_called()
+
+
 def test_create_of_an_inactive_user_takes_no_seat(
     cloud: _Cloud,
     mock_db_session: MagicMock,

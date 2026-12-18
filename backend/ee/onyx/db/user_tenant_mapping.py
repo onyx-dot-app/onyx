@@ -24,7 +24,7 @@ from onyx.db.engine.sql_engine import (
     get_catalog_session,
     get_session_with_tenant,
 )
-from onyx.db.models import UserTenantMapping, UserTenantMappingOAuthAccount
+from onyx.db.models import User, UserTenantMapping, UserTenantMappingOAuthAccount
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.models import TenantSnapshot
@@ -662,10 +662,10 @@ def remove_all_users_from_tenant(tenant_id: str) -> None:
 def _take_seat_for_existing_user(
     db_session: Session, email: str, tenant_id: str
 ) -> None:
-    """An invited address has no user until its first login, so the invitation
-    carries the seat. SCIM creates the user first, and that user starts to
-    count when the invitation turns active here. Raises ``OnyxError`` when the
-    seat cannot be billed."""
+    """An invited address has no user until its first login, so accepting adds
+    no seat. SCIM creates the user first, and that user starts to count when
+    the invitation turns active here. Raises ``OnyxError`` when the seat
+    cannot be billed."""
     from ee.onyx.server.tenants.billing import bill_seats
     from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
 
@@ -995,8 +995,6 @@ def _active_member_emails(catalog_session: Session, tenant_id: str) -> list[str]
 
 
 def _count_active_users(tenant_session: Session, emails: list[str]) -> int:
-    from onyx.db.models import User
-
     if not emails:
         return 0
     return (

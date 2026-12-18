@@ -12,6 +12,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import seat_lock_id_for_tenant
+from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
 from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     count_tenant_seats,
@@ -42,7 +43,7 @@ def catalog(db_session: Session) -> Generator[None, None, None]:  # noqa: ARG001
     this lane does not run."""
     PublicBase.metadata.create_all(
         get_catalog_engine(),
-        tables=[UserTenantMapping.__table__],  # ty: ignore[invalid-argument-type]
+        tables=list(TENANT_CATALOG_TABLES),
         checkfirst=True,
     )
     yield
