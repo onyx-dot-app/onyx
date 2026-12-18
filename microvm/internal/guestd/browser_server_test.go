@@ -192,10 +192,14 @@ func TestBrowserStartServiceProtocol(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, _ := browserHarnessEnv(t, browsertest.ModeServe, tc.relay, map[string]string{browsertest.EnvProtocol: tc.protocol})
 			c := h.initialized()
-			// Health gives the protocol before a start, so a caller can
-			// refuse an older daemon before it restores a profile.
-			if hr, err := c.Health(context.Background(), &pb.HealthRequest{}); err != nil || hr.GetBrowserServiceProtocol() != tc.want {
-				t.Fatalf("health browser protocol %d, want %d (err %v)", hr.GetBrowserServiceProtocol(), tc.want, err)
+			// Health gives the image's protocol before a start, so a caller
+			// can refuse an older daemon before it restores a profile.
+			image := uint32(0)
+			if tc.relay {
+				image = browser.ServiceProtocol
+			}
+			if hr, err := c.Health(context.Background(), &pb.HealthRequest{}); err != nil || hr.GetBrowserServiceProtocol() != image {
+				t.Fatalf("health browser protocol %d, want %d (err %v)", hr.GetBrowserServiceProtocol(), image, err)
 			}
 			resp, err := c.BrowserStart(keyed(context.Background()), &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"})
 			if err != nil || resp.GetServiceProtocol() != tc.want {

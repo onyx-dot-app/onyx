@@ -597,9 +597,9 @@ type HealthResponse struct {
 	Uptime *durationpb.Duration `protobuf:"bytes,8,opt,name=uptime,proto3" json:"uptime,omitempty"`
 	// True after SetKey.
 	KeySet bool `protobuf:"varint,9,opt,name=key_set,json=keySet,proto3" json:"key_set,omitempty"`
-	// The browser service protocol that BrowserStart would report, known
-	// without a start: 0 when the daemon has no browser or no relay, or is
-	// older than this field. A caller checks it before it restores a browser
+	// The protocol of the image's browser service, known without a start: 0
+	// when the daemon has no browser or no relay, or is older than this
+	// field. BrowserStart reports the protocol that the running service gives. A caller checks it before it restores a browser
 	// profile or starts the browser.
 	BrowserServiceProtocol uint32 `protobuf:"varint,10,opt,name=browser_service_protocol,json=browserServiceProtocol,proto3" json:"browser_service_protocol,omitempty"`
 	unknownFields          protoimpl.UnknownFields

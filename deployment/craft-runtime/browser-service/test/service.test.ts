@@ -589,43 +589,83 @@ describe("browser service", () => {
     assert.equal((moved.tab as TabJson).url, `${site.crossUrl}/second`);
   });
 
-  test("with origins, a snapshot whose page loads another document meanwhile is refused", async () => {
+  /**
+   * A service whose CDP sessions run a hook once before they send a method. A hook key is
+   * `page:<method>` for a tab's session or `browser:<method>` for the browser session.
+   */
+  const startHookedService = async () => {
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-"));
     const context = await launchTestContext(dir);
-    let beforeCapture: (() => Promise<unknown>) | null = null;
+    const hooks = new Map<string, () => Promise<unknown>>();
+    const hook = <S extends object>(kind: string, session: S): S => {
+      const send = (session as unknown as { send: (method: string, params?: unknown) => Promise<unknown> }).send.bind(
+        session,
+      );
+      return Object.assign(session, {
+        send: async (method: string, params?: unknown) => {
+          const run = hooks.get(`${kind}:${method}`);
+          if (run) {
+            hooks.delete(`${kind}:${method}`);
+            await run();
+          }
+          return send(method, params);
+        },
+      });
+    };
     const newCDPSession = context.newCDPSession.bind(context);
     Object.assign(context, {
-      newCDPSession: async (page: Parameters<typeof newCDPSession>[0]) => {
-        const session = await newCDPSession(page);
-        const send = session.send.bind(session) as (method: string, params?: unknown) => Promise<unknown>;
-        Object.assign(session, {
-          send: async (method: string, params?: unknown) => {
-            const hook = method === "Page.captureScreenshot" ? beforeCapture : null;
-            if (hook) {
-              beforeCapture = null;
-              await hook();
-            }
-            return send(method, params);
-          },
-        });
-        return session;
-      },
+      newCDPSession: async (page: Parameters<typeof newCDPSession>[0]) => hook("page", await newCDPSession(page)),
     });
+    const browser = context.browser();
+    assert.ok(browser);
+    const newBrowserCDPSession = browser.newBrowserCDPSession.bind(browser);
+    Object.assign(browser, { newBrowserCDPSession: async () => hook("browser", await newBrowserCDPSession()) });
     const own = await startService({ dir, context });
     cleanups.unshift(() => own.stop());
+    return { own, context, hooks };
+  };
+
+  test("with origins, a snapshot whose page loads another document meanwhile is refused", async () => {
+    const { own, context, hooks } = await startHookedService();
     const chat = newChat();
     const approved = [site.url];
     await ok(own.socketPath, chat, "open", { url: `${site.url}/form`, origins: approved });
     // The tab leaves and comes back to the approved site while the screenshot is taken.
-    beforeCapture = async () => {
+    hooks.set("page:Page.captureScreenshot", async () => {
       const [page] = context.pages();
       assert.ok(page);
       await page.goto(`${site.crossUrl}/second`);
       await page.goto(`${site.url}/second`);
-    };
+    });
     const reply = await call(own.socketPath, chat, "snapshot", { screenshot: true, origins: approved });
     assert.equal(errorCode(reply), "failed");
     await ok(own.socketPath, chat, "snapshot", { screenshot: true, origins: approved });
+  });
+
+  test("a guarded write fails when the browser cannot start its site check, and the next one tries again", async () => {
+    const { own, hooks } = await startHookedService();
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    hooks.set("browser:Fetch.enable", () => Promise.reject(new Error("injected failure")));
+    const failed = await call(own.socketPath, chat, "act", { action: "press", key: "a", origins: approved });
+    assert.equal(errorCode(failed), "failed");
+    await ok(own.socketPath, chat, "act", { action: "press", key: "a", origins: approved });
+  });
+
+  test("a guarded write whose site check setup uses up its time does not act", async () => {
+    const { own, hooks } = await startHookedService();
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/form` });
+    await ok(own.socketPath, chat, "evaluate", {
+      expression: "window.keys = 0; addEventListener('keydown', () => window.keys++); 1",
+    });
+    hooks.set("page:Fetch.enable", () => new Promise((resolve) => setTimeout(resolve, 800)));
+    const reply = await call(own.socketPath, chat, "act", { action: "press", key: "a", origins: approved, timeoutMs: 300 });
+    assert.equal(errorCode(reply), "timeout");
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    assert.equal((await ok(own.socketPath, chat, "evaluate", { expression: "window.keys" })).value, 0);
   });
 
   test("a call that waits in the tab's queue is checked again after a takeover", async () => {

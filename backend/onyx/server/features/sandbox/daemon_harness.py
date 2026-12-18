@@ -487,8 +487,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 protocol = chat_daemon.health().browser_service_protocol
             except (HostAgentError, SandboxDaemonError) as e:
                 raise HarnessSandboxError(f"The browser did not start: {e}") from e
+            if protocol > BROWSER_SERVICE_PROTOCOL:
+                raise HarnessSandboxError(_NEWER_BROWSER_IMAGE)
             if protocol != BROWSER_SERVICE_PROTOCOL:
-                raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+                raise HarnessSandboxError(self._older_image("this browser"))
         # On the instance that was checked: a second placement lookup could
         # find a successor of an older image and restore the profile there.
         profile = ref.model_copy(update={"session_id": ref.sandbox_id})

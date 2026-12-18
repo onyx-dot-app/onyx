@@ -1105,7 +1105,7 @@ export class BrowserService {
       }
       // This call's sites replace those of the write that opened the tab.
       this.unguardPopup(tab.targetId);
-      return this.withSiteGuard(tab, gate, run);
+      return this.withSiteGuard(tab, gate, deadlineMs, run);
     }, deadlineMs);
   }
 
@@ -1116,7 +1116,7 @@ export class BrowserService {
    * origins: the live view moves freely between them. Playwright routes do not see redirects, so this
    * uses the Fetch domain.
    */
-  private async withSiteGuard<A>(tab: Tab, gate: SiteGate, run: () => Promise<A>): Promise<A> {
+  private async withSiteGuard<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     const { origins } = gate;
     if (origins === undefined) return run();
     const { frameTree } = await tab.cdp.send("Page.getFrameTree");
@@ -1136,7 +1136,13 @@ export class BrowserService {
     let result: A;
     try {
       await this.syncBrowserFetch();
+      // Without it, a popup that the write opens is not checked.
+      if (!this.browserFetchOn)
+        throw new OperationError("failed", "The browser could not start its site check. Call again.");
       await tab.cdp.send("Fetch.enable", documentRequests());
+      // The setup can use the rest of the call's time, and an action such as press has no timeout of its own.
+      if (performance.now() >= deadlineMs)
+        throw new DOMException("This browser request expired before it could start.", "TimeoutError");
       result = await run();
     } catch (cause) {
       if (guard.blocked !== null) checkOrigin(gate, guard.blocked);
@@ -1176,11 +1182,16 @@ export class BrowserService {
     this.browserFetchSync = this.browserFetchSync.then(async () => {
       const want = this.siteGuards.size > 0 || this.popupGuards.size > 0;
       if (want === this.browserFetchOn || !this.browserSession) return;
-      this.browserFetchOn = want;
+      // The flag changes only after Chrome agrees, so the next sync tries again after a failure.
       await (want
         ? this.browserSession.send("Fetch.enable", documentRequests())
         : this.browserSession.send("Fetch.disable")
-      ).catch((error: unknown) => this.log("browser_fetch_failed", { want, error: String(error) }));
+      ).then(
+        () => {
+          this.browserFetchOn = want;
+        },
+        (error: unknown) => this.log("browser_fetch_failed", { want, error: String(error) }),
+      );
     });
     return this.browserFetchSync;
   }

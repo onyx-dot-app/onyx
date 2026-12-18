@@ -300,9 +300,9 @@ message HealthResponse {
   google.protobuf.Duration uptime = 8;
   // True after SetKey.
   bool key_set = 9;
-  // The browser service protocol that BrowserStart would report, known
-  // without a start: 0 when the daemon has no browser or no relay, or is
-  // older than this field. A caller checks it before it restores a browser
+  // The protocol of the image's browser service, known without a start: 0
+  // when the daemon has no browser or no relay, or is older than this
+  // field. BrowserStart reports the protocol that the running service gives. A caller checks it before it restores a browser
   // profile or starts the browser.
   uint32 browser_service_protocol = 10;
 }

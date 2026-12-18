@@ -194,9 +194,16 @@ def test_the_browser_profile_is_restored_private_to_the_browser(
     )
 
 
-@pytest.mark.parametrize("protocol", [0, daemon_harness.BROWSER_SERVICE_PROTOCOL - 1])
+@pytest.mark.parametrize(
+    ("protocol", "refusal"),
+    [
+        (0, "older image"),
+        (daemon_harness.BROWSER_SERVICE_PROTOCOL - 1, "older image"),
+        (daemon_harness.BROWSER_SERVICE_PROTOCOL + 1, "newer browser"),
+    ],
+)
 def test_an_older_daemon_gets_no_profile_and_no_browser(
-    cache: FakeCache, ref: HarnessSandboxRef, protocol: int
+    cache: FakeCache, ref: HarnessSandboxRef, protocol: int, refusal: str
 ) -> None:
     """The protocol check comes before the profile restore and the start: an
     older image must not start Chrome with the saved sign-ins."""
@@ -208,7 +215,7 @@ def test_an_older_daemon_gets_no_profile_and_no_browser(
     harness_state.set_session_save(cache, ref.sandbox_id, save)
     backend.daemon.health.return_value.browser_service_protocol = protocol
     backend.daemon.browser_start.return_value = protocol
-    with pytest.raises(HarnessSandboxError, match="older image"):
+    with pytest.raises(HarnessSandboxError, match=refusal):
         backend._browser_instance(ref)
     for call in transfer.restore.call_args_list:
         assert call.kwargs["browser_profile"] is False

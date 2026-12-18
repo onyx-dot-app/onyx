@@ -121,7 +121,7 @@ agent, every call also carries `x-sandbox-id`.
 
 | Call | What it does |
 |---|---|
-| `Health` | Answers before Init, with no key. Initialized and key-set flags, version, guest time, generation, running count, and `browser_service_protocol`: the protocol that `BrowserStart` would report (0 with no browser or no relay, and from a daemon older than the field). The API server checks it before it restores the browser profile or starts the browser, and restores the profile on that same VM instance, so an older image does not get the saved sign-ins from that API server (one exception: see the service protocol under Browser). |
+| `Health` | Answers before Init, with no key. Initialized and key-set flags, version, guest time, generation, running count, and `browser_service_protocol`: the protocol of the image's browser service (`ServiceProtocol`; 0 with no browser or no relay, and from a daemon older than the field). `BrowserStart` then reports the protocol that the running service gives. The API server checks it before it restores the browser profile or starts the browser, and restores the profile on that same VM instance, so an older image does not get the saved sign-ins from that API server (one exception: see the service protocol under Browser). |
 | `SetKey` | Node agent only (the pass-through refuses it). Installs the per-VM key once, and keeps the egress CA (`egress_ca_pem`) for `Init`; a repeat call with the same key can replace the CA. Before it, every call but `Health` fails with `KEY_NOT_SET`. |
 | `Init` | Needs the key. Sets `CLOCK_REALTIME`, adds the entropy with `RNDADDENTROPY` (credited) and `RNDRESEEDCRNG`, runs attach, grows `--grow-fs` mounts (`EXT4_IOC_RESIZE_FS`) after a device size check, installs the `SetKey` egress CA, resets the egress relay, stores env and sessions. Other calls fail with `NOT_INITIALIZED` until it succeeds. |
 | `Run` | Starts a command and streams `started`, output chunks (with byte offsets) and the result. |
@@ -267,7 +267,7 @@ Browser (`internal/guestd/browser`):
   leave of 200 MiB (`UploadsMaxBytes`) and of 1024 files and folders (`UploadsMaxEntries`; empty
   files use no bytes), and with no room the call fails with `LIMIT_EXCEEDED`. One call stages at
   most 20 files (`UploadMaxFiles`, `LIMIT_EXCEEDED`).
-- The protocol of the relayed service (`ServiceProtocol`) is 2. The API server refuses a VM whose
+- The protocol of the image's service (`ServiceProtocol`) is 3. The API server refuses a VM whose
   daemon reports another one (`Health` and `BrowserStart`) with "an older image; it updates after the
   sandbox restarts". A rollout does not replace running VMs, and the idle stop stops only idle VMs
   with session saves on. So when the protocol changes, stop or drain the VMs of the older image
