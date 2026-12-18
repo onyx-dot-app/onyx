@@ -729,7 +729,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(int(request.parent_run_id))
         if parent is None or parent.run.agent_id != request.parent_id:
             raise ValueError("Message sender has no execution ownership")
-        self._save_output(parent, parent.run.snapshot(include_children=False))
+        self._save_output(parent)
         with _ownership_lock(self.cache, int(request.parent_run_id)):
             self._require_owner(parent)
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
@@ -1100,41 +1100,42 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             snapshot.model_copy(update={"child_runs": []}), registrations
         )
 
-    def _save_output(self, owned: _OwnedRun, snapshot: RunState) -> None:
+    def _save_output(self, owned: _OwnedRun) -> RunState:
         response_id = int(owned.run.id)
-        display = None
-        if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
-            requested = self.cache.get(_stop_key(response_id))
-            reason: CancelReason = "user" if requested == b"user" else "requested"
-            if requested is not None and (
-                reason == "user" or snapshot.status != RunStatus.CANCELLED
-            ):
-                # The control poll reads Stop late, so a run can finish, or
-                # cancel for another reason, after Stop returned. A user Stop
-                # still wins: its result wakes no agent.
-                snapshot = snapshot.model_copy(
-                    update={
-                        "status": RunStatus.CANCELLED,
-                        "failure": cancellation_failure(reason),
-                    }
-                )
-            display = project_response(
-                snapshot,
-                tool_ids={
-                    call.name: self._tool_ids.get(call.name)
-                    for step in snapshot.steps
-                    for call in step.message.tool_calls
-                },
-                registrations=self._coordinator.registrations()
-                if self._coordinator
-                else (),
-            )
-        record = display.response if display is not None else self._record(snapshot)
-        if record is None:
-            raise ValueError("Response projection has no accepted content")
         dumps: list[str] = []
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
+            snapshot = owned.run.snapshot(include_children=False)
+            display = None
+            if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
+                requested = self.cache.get(_stop_key(response_id))
+                reason: CancelReason = "user" if requested == b"user" else "requested"
+                if requested is not None and (
+                    reason == "user" or snapshot.status != RunStatus.CANCELLED
+                ):
+                    # The control poll reads Stop late, so a run can finish, or
+                    # cancel for another reason, after Stop returned. A user Stop
+                    # still wins: its result wakes no agent.
+                    snapshot = snapshot.model_copy(
+                        update={
+                            "status": RunStatus.CANCELLED,
+                            "failure": cancellation_failure(reason),
+                        }
+                    )
+                display = project_response(
+                    snapshot,
+                    tool_ids={
+                        call.name: self._tool_ids.get(call.name)
+                        for step in snapshot.steps
+                        for call in step.message.tool_calls
+                    },
+                    registrations=self._coordinator.registrations()
+                    if self._coordinator
+                    else (),
+                )
+            record = display.response if display is not None else self._record(snapshot)
+            if record is None:
+                raise ValueError("Response projection has no accepted content")
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 check_checkpoint_owner__no_commit(
                     session, response_id, owned.owner.ownership_version
@@ -1164,6 +1165,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         presentation=display.presentation,
                     )
         delete_files_best_effort(dumps, CHECKPOINT_DUMP_CLEANUP)
+        return snapshot
 
     def _claim_reservation(
         self,
@@ -1287,8 +1289,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(parent_response_id)
         if parent is None:
             raise ValueError("Parent response has no execution ownership")
-        parent_snapshot = parent.run.snapshot(include_children=False)
-        self._save_output(parent, parent_snapshot)
+        parent_snapshot = self._save_output(parent)
         # A spawned agent works in the background; foreground tools wait for their child.
         delivers_result = any(
             call.id == parent_tool_call_id and call.name in SPAWN_TOOL_NAMES
@@ -1452,7 +1453,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if owned is None:
             raise ValueError("Run has no storage ownership")
         if response_id != self.response_id or self._root_response is None:
-            self._save_output(owned, run.snapshot(include_children=False))
+            self._save_output(owned)
             return
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
