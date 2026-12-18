@@ -24,24 +24,30 @@ docker() {
           printf '{"config":{"Labels":{"app.onyx.sandbox-build":"%s"}}}\n' "$build"
           ;;
         *)
-          if [[ "$scenario" == missing && "$4" == *:v1-container ]]; then
-            echo 'not found' >&2
+          if [[ "$scenario" == missing && "$4" == *:v1-container ]] ||
+             [[ "$scenario" == missing_app && "$4" == */onyx-model-server:v1 ]] ||
+             [[ "$scenario" == missing_edge && "$4" == *:edge-dev-container ]]; then
+            echo "ERROR: docker.io/$4: not found" >&2
             return 1
           fi
-          echo "sha256:${4##*:}"
+          local ref="${4##*:}"
+          if [[ "$4" == */craft-runtime:v1-dev* ]]; then ref="${ref/-dev/}"; fi
+          echo "sha256:$ref"
           ;;
       esac
       ;;
     create)
       echo "$*" >> "$writes"
+      if [[ "$scenario" == app_failure && "$*" == *'onyx-model-server@sha256:v1' ]]; then return 1; fi
       if [[ "$scenario" == failure && "$*" == *'@sha256:v1' ]]; then return 1; fi
       ;;
     *) return 2 ;;
   esac
 }
-export -f docker
+sleep() { :; }
+export -f docker sleep
 
-for scenario in mixed legacy missing failure success; do
+for scenario in missing_app app_failure mixed legacy missing failure success; do
   export scenario
   : > "$writes"
   status=0
@@ -51,6 +57,16 @@ for scenario in mixed legacy missing failure success; do
       [[ $status == 0 && $(wc -l < "$writes") -eq 5 ]] || exit 1
       grep -q '@sha256:v1-container$' "$writes"
       grep -q '@sha256:v1$' "$writes"
+      ;;
+    missing_app)
+      [[ $status != 0 && ! -s "$writes" ]] || exit 1
+      ;;
+    app_failure)
+      [[ $status != 0 ]] || exit 1
+      for repo in craft-runtime onyx-web-server onyx-backend onyx-model-server; do
+        grep -q "$repo@sha256:beta$" "$writes"
+      done
+      grep -q 'craft-runtime@sha256:beta-container$' "$writes"
       ;;
     failure)
       [[ $status != 0 ]] || exit 1
@@ -69,7 +85,7 @@ export scenario=missing
 APPLICATIONS_ONLY=true bash .github/scripts/promote-release.sh latest v1
 [[ $(wc -l < "$writes") -eq 3 ]] || exit 1
 for repo in onyx-web-server onyx-backend onyx-model-server; do
-  grep -Fqx "buildx imagetools create -t onyxdotapp/$repo:latest onyxdotapp/$repo:v1" "$writes"
+  grep -Fqx "buildx imagetools create --prefer-index=false -t onyxdotapp/$repo:latest onyxdotapp/$repo@sha256:v1" "$writes"
 done
 
 # Fail the base push after the container push succeeds. Both saved digests
@@ -78,10 +94,33 @@ export scenario=ecr
 : > "$writes"
 tag=registry.example.org:5000/cache/runtime:test
 status=0
-bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_pair "$1"' _ "$tag" || status=$?
+bash -euo pipefail -c 'source .github/scripts/runtime-tags.sh; publish_runtime "$1"' _ "$tag" || status=$?
 [[ $status != 0 && $(wc -l < "$writes") -eq 4 ]] || exit 1
 for suffix in -container ""; do
   grep -Fqx "buildx imagetools create --prefer-index=false -t $tag$suffix registry.example.org:5000/cache/runtime@sha256:test$suffix" "$writes"
+done
+
+# Exercise the same ten writes as edge, including a failed Git tag move.
+for scenario in missing_edge edge_git_failure edge_success; do
+  export scenario
+  : > "$writes"
+  status=0
+  output=$(bash -euo pipefail -c '
+    source .github/scripts/runtime-tags.sh
+    plan="$(resolve_release edge v1)"
+    move_tag() { [[ "$scenario" == edge_success ]]; }
+    publish_images "$plan" move_tag
+  ') || status=$?
+  case "$scenario" in
+    missing_edge)
+      [[ $status != 0 && ! -s "$writes" && "$output" == *"Missing rollback digest"* ]] || exit 1
+      ;;
+    edge_git_failure)
+      [[ $status != 0 && $(wc -l < "$writes") -eq 20 ]] || exit 1
+      [[ $(grep -c '@sha256:edge' "$writes") -eq 10 ]] || exit 1
+      ;;
+    edge_success) [[ $status == 0 && $(wc -l < "$writes") -eq 10 ]] || exit 1 ;;
+  esac
 done
 
 # The release job and manual promotions must hold the same lock through

@@ -277,7 +277,9 @@ Automatic standalone releases and manual promotions use the same GitHub Actions 
 To recover only the web, backend and model server tags, select `applications_only` in Tag Latest Version or Tag Beta Version.
 This leaves both runtime tags unchanged. Run the default promotion once the checked pair is available.
 
-Docker Hub updates one tag at a time. The publisher writes the container first and restores existing tags on failure.
+Edge and manual promotions resolve all requested images by digest before they change any tags.
+Docker Hub updates one tag at a time. The publisher saves the previous digests and restores the tags it tried to change if a write fails.
+Edge also restores the images if the Git tag update fails. It requires all ten destination tags to exist before it starts.
 After an interrupted first publication, rerun the publisher for that version to complete the pair.
 For Firecracker recovery, select a previously published root drive or rebuild from a pinned runtime tag.
 The retired OpenCode image lacks the runtime checks that the VM build requires.

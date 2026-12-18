@@ -8,13 +8,17 @@ current_digest() {
   local attempt out
   for attempt in 1 2 3; do
     if out="$(docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>&1)"; then
+      if [[ "$out" != sha256:* || "$out" == *[[:space:]]* ]]; then
+        echo "::error::Invalid digest for $1" >&2
+        return 1
+      fi
       echo "${out}"
       return 0
     fi
-    if grep -qi 'not found' <<< "${out}"; then
+    if [[ "$out" == *"$1: not found" ]]; then
       return 0
     fi
-    sleep $((attempt * 10))
+    if (( attempt < 3 )); then sleep $((attempt * 10)); fi
   done
   echo "${out}" >&2
   return 1
@@ -25,46 +29,115 @@ runtime_repo=onyxdotapp/craft-runtime
 # Only the publication job sets this label, after the sandbox gate passes.
 sandbox_build() {
   docker buildx imagetools inspect "$runtime_repo@$1" --format '{{json .Image}}' |
-    jq -er '.config.Labels["app.onyx.sandbox-build"] | strings | select(length > 0)'
+    jq -r '.config.Labels["app.onyx.sandbox-build"] // empty'
 }
 
-checked_pair() {
-  local base container
-  base="$(sandbox_build "$1")" && container="$(sandbox_build "$2")" && [[ "$base" == "$container" ]]
+retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "$@"; then return 0; fi
+    echo "Attempt ${attempt} failed: $*"
+    if (( attempt < 3 )); then sleep $((attempt * 10)); fi
+  done
+  return 1
 }
 
-write_variant() {
-  local tag="$1" suffix="$2" digest="$3"
-  if [[ -n "$digest" ]]; then
-    docker buildx imagetools create --prefer-index=false -t "$tag$suffix" "${tag%:*}@$digest"
-  else
-    docker tag "$runtime_repo:release-check$suffix" "$tag$suffix" && docker push "$tag$suffix"
-  fi
-}
-
-# Write the base tag last. Docker Hub has no atomic multi-tag push.
-# Restore existing tags on failure. Never delete a shared manifest.
-publish_pair() (
-  set -euo pipefail
-  tag="$1"
-  previous="$(current_digest "$tag")"
-  previous_container="$(current_digest "$tag-container")"
-  # shellcheck disable=SC2329 # Called by the EXIT trap.
-  restore_pair() {
-    trap - EXIT
-    for suffix in -container ""; do
-      old="$previous"
-      if [[ -n "$suffix" ]]; then old="$previous_container"; fi
-      if [[ -n "$old" ]]; then
-        write_variant "$tag" "$suffix" "$old" || echo "::error::Could not restore $tag$suffix to $old"
+# Resolve every source before changing any alias. Edge can skip an incomplete
+# candidate (1), but must stop on a registry or configuration error (2).
+resolve_release() {
+  local alias_tag="$1" version="$2" applications_only="${3:-false}"
+  local repo suffix digest base container build container_build release_base release_container
+  local variants=("")
+  if [[ "$alias_tag" == edge ]]; then variants+=(-dev); fi
+  if [[ "$applications_only" != true ]]; then
+    for suffix in "${variants[@]}"; do
+      container="$(current_digest "$runtime_repo:$version$suffix-container")" || return 2
+      base="$(current_digest "$runtime_repo:$version$suffix")" || return 2
+      [[ -n "$base" && -n "$container" ]] || return 1
+      if [[ -z "$suffix" ]]; then
+        build="$(sandbox_build "$base")" || return 2
+        container_build="$(sandbox_build "$container")" || return 2
+        [[ -n "$build" && "$build" == "$container_build" ]] || return 1
+        release_base="$base"
+        release_container="$container"
       else
-        echo "::warning::Check new tag $tag$suffix before retrying publication."
+        [[ "$base" == "$release_base" && "$container" == "$release_container" ]] || return 1
+      fi
+      echo "$runtime_repo:$alias_tag$suffix-container $container"
+      echo "$runtime_repo:$alias_tag$suffix $base"
+    done
+  fi
+  for repo in onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server; do
+    for suffix in "${variants[@]}"; do
+      digest="$(current_digest "$repo:$version$suffix")" || return 2
+      [[ -n "$digest" ]] || return 1
+      echo "$repo:$alias_tag$suffix $digest"
+    done
+  done
+}
+
+copy_digest() {
+  retry docker buildx imagetools create --prefer-index=false -t "$1" "${1%:*}@$2"
+}
+
+# Docker Hub updates one tag per request. Snapshot the entire set before
+# writing and roll back attempted writes, including an ambiguous failed push.
+publish_images() (
+  set -euo pipefail
+  # Each row contains the destination tag and either a pinned digest or
+  # a checked local image. Keep the rollback state inside this subshell.
+  plan="$1"
+  finalize="${2:-}"
+  targets=() sources=() previous=()
+  while read -r target source; do
+    [[ -n "$target" && -n "$source" ]] || exit 1
+    targets+=("$target")
+    sources+=("$source")
+    old="$(current_digest "$target")"
+    # The Git edge tag must always have a complete rollback set.
+    if [[ -z "$old" && -n "$finalize" ]]; then
+      echo "::error::Missing rollback digest for $target"
+      exit 1
+    fi
+    previous+=("$old")
+  done <<< "$plan"
+
+  # shellcheck disable=SC2329 # Called by the EXIT trap.
+  restore_images() {
+    trap - EXIT
+    for ((i=last; i>=0; i--)); do
+      target="${targets[i]}"
+      old="${previous[i]}"
+      if [[ -n "$old" ]]; then
+        copy_digest "$target" "$old" || echo "::error::Could not restore $target to $old"
+      else
+        echo "::warning::Check new tag $target before retrying publication."
       fi
     done
     exit 1
   }
-  trap restore_pair EXIT
-  write_variant "$tag" -container "${3:-}"
-  write_variant "$tag" "" "${2:-}"
+  last=-1
+  trap restore_images EXIT
+  for i in "${!targets[@]}"; do
+    last=$i
+    target="${targets[i]}"
+    if [[ "${sources[i]}" == sha256:* ]]; then
+      copy_digest "$target" "${sources[i]}"
+    else
+      docker tag "${sources[i]}" "$target"
+      docker push "$target"
+    fi
+  done
+  # Edge moves its Git tag only after all registry writes succeed.
+  if [[ -n "$finalize" ]]; then retry "$finalize"; fi
   trap - EXIT
 )
+
+publish_runtime() {
+  local tag plan=""
+  for tag in "$@"; do
+    plan+="$tag-container $runtime_repo:release-check-container"$'\n'
+    plan+="$tag $runtime_repo:release-check"$'\n'
+  done
+  publish_images "${plan%$'\n'}"
+}

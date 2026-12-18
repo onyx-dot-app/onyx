@@ -1921,8 +1921,6 @@ jobs:
     permissions:
       contents: read # checkout
       id-token: write # OIDC for the registry credentials
-    env:
-      EDGE_REPOS: onyxdotapp/onyx-web-server onyxdotapp/onyx-backend onyxdotapp/onyx-model-server onyxdotapp/craft-runtime
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -1973,21 +1971,8 @@ jobs:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
         run: |
           set -euo pipefail
-          retry() {
-            local attempt
-            for attempt in 1 2 3; do
-              if "$@"; then return 0; fi
-              echo "Attempt ${attempt} failed: $*"
-              sleep $((attempt * 10))
-            done
-            return 1
-          }
-
           source .github/scripts/runtime-tags.sh
 
-          # Find the newest build. Writes edge-sources.txt: "<repo> <edge tag>
-          # <digest>" for each image, so the writes use digests that cannot
-          # move under them.
           edge="$(git rev-parse -q --verify 'refs/tags/edge^{commit}' || true)"
           # Commits of main from newest to oldest. With an edge tag, only the
           # commits that contain it (--ancestry-path drops merged side-branch
@@ -2013,37 +1998,13 @@ jobs:
             # Only a tag that builds the standalone web image can be edge.
             routing="$("${RUNNER_TEMP}/ods" release classify --ref "${tag}" --sha "${commit}" --event push)" || continue
             grep -qx 'build-web=true' <<< "${routing}" || continue
-            declare -A runtime=()
-            : > edge-sources.txt
-            complete=true
-            for repo in ${EDGE_REPOS}; do
-              suffixes=("" "-dev")
-              if [ "${repo}" = "$runtime_repo" ]; then
-                suffixes+=("-container" "-dev-container")
-              fi
-              for suffix in "${suffixes[@]}"; do
-                if ! digest="$(current_digest "${repo}:${tag}${suffix}")"; then
-                  echo "::error::Could not read ${repo}:${tag}${suffix}. Not promoting."
-                  exit 1
-                fi
-                if [ -z "${digest}" ]; then
-                  complete=false
-                  break 2
-                fi
-                if [ "${repo}" = "$runtime_repo" ]; then runtime[edge${suffix}]="$digest"; fi
-                echo "${repo} edge${suffix} ${digest}" >> edge-sources.txt
-              done
-            done
-            if [ "${complete}" = true ]; then
-              # The dev aliases come from the same two runtime images.
-              if [[ "${runtime[edge]}" != "${runtime[edge-dev]}" || "${runtime[edge-container]}" != "${runtime[edge-dev-container]}" ]] ||
-                ! checked_pair "${runtime[edge]}" "${runtime[edge-container]}"; then
-                echo "Skipping ${tag} without a matching audited runtime pair."
-                continue
-              fi
+            if plan="$(resolve_release edge "$tag")"; then
               COMMIT="${commit}"
               TAG="${tag}"
               break
+            else
+              # Only incomplete builds can be skipped. A registry error is fatal.
+              [[ $? == 1 ]] || exit 1
             fi
           done 5<<< "${candidates}"
           if [ -z "${COMMIT}" ]; then
@@ -2052,30 +2013,6 @@ jobs:
           fi
           echo "Promoting ${TAG} (${COMMIT})."
 
-          # Save where each edge tag points now, so a failure can put it back.
-          # Stop before the first write when one of them cannot be read.
-          : > edge-previous.txt
-          while read -r -u 3 repo edge_tag _; do
-            if ! previous="$(current_digest "${repo}:${edge_tag}")" || [ -z "${previous}" ]; then
-              echo "::error::Could not read ${repo}:${edge_tag}. Not promoting."
-              exit 1
-            fi
-            echo "${repo} ${edge_tag} ${previous}" >> edge-previous.txt
-          done 3< edge-sources.txt
-
-          restore() {
-            echo "::error::Promoting ${TAG} failed. Putting the edge images back."
-            while read -r -u 4 repo edge_tag previous; do
-              retry docker buildx imagetools create --prefer-index=false -t "${repo}:${edge_tag}" "${repo}@${previous}" ||
-                echo "::error::Could not put back ${repo}:${edge_tag} (was ${previous})."
-            done 4< edge-previous.txt
-            exit 1
-          }
-
-          while read -r -u 3 repo edge_tag digest; do
-            retry docker buildx imagetools create --prefer-index=false -t "${repo}:${edge_tag}" "${repo}@${digest}" || restore
-          done 3< edge-sources.txt
-
           key="$(mktemp)"
           trap 'rm -f "${key}"' EXIT
           printf '%s\n' "${DEPLOY_KEY}" > "${key}"
@@ -2083,7 +2020,7 @@ jobs:
             GIT_SSH_COMMAND="ssh -i ${key} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
               git push --force "git@github.com:${GITHUB_REPOSITORY}.git" "${COMMIT}:refs/tags/edge"
           }
-          retry move_tag || restore
+          publish_images "$plan" move_tag
           echo "edge is now ${COMMIT} (${TAG})."
 
   publish-sandbox-runtime:
@@ -2256,9 +2193,7 @@ jobs:
             exit 1
           fi
           source .github/scripts/runtime-tags.sh
-          for tag in "${tags[@]}"; do
-            publish_pair "$tag"
-          done
+          publish_runtime "${tags[@]}"
 
   publish-sandbox-host-agent:
     needs: determine-builds
