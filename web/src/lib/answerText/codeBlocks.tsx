@@ -46,7 +46,12 @@ export function AnswerCodeBlock({
   const source = code ? textOf(code.children).replace(/\n$/, "") : "";
   const mermaid = readMermaidFenceState(code?.properties.dataMermaid);
   return (
-    <div data-testid="answer-code-block" className="not-prose">
+    // not-prose: the answer's typography styles tables, so without it every
+    // code line gets a row border, cell padding and the answer's font size.
+    // -mx-2: the panel steps out to the chat flow rail on both sides, as the
+    // run cards do, so its code stays on the content rail and its buttons on
+    // the action rail.
+    <div data-testid="answer-code-block" className="not-prose -mx-2">
       {mermaid ? (
         <MermaidBlock
           source={source}

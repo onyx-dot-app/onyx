@@ -19,11 +19,6 @@ Firecracker micro-VM on a KVM node, or a configured container backend
 user never manages the sandbox. Sessions save to object storage and restore on
 the next use.
 
-Craft's OpenCode pod and Docker managers were removed. The old
-`onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
-and its Python sidecar daemon stay in the repository and CI still builds the
-image, but no backend code starts it.
-
 The agent can reach the public internet through the egress proxy. It cannot
 reach cluster or host services other than the Onyx API and the MCP servers
 that the proxy allows.
@@ -94,12 +89,8 @@ Neighbours:
 
 ## Architecture
 
-The userspace image in `deployment/craft-runtime/` is the harness image. The
-old `onyxdotapp/sandbox` image (`backend/onyx/server/features/sandbox/image/`)
-is not used to start a sandbox; the harness image copies
-`backend/onyx/server/features/sandbox/image/firewall-init.sh`,
-`backend/onyx/server/features/sandbox/image/install-browser.sh` and the
-pptx templates from it. The harness image is
+`deployment/craft-runtime/` owns both image targets, the firewall script,
+browser installer and presentation templates. The runtime target is
 an input to `deployment/craft-fc/rootfs/build-rootfs.sh`. It includes execution tools and
 assets, without OpenCode or the Python sidecar. The existing converter
 adds init, the static Go daemon and relay, overlays, and the rootfs manifest.
@@ -161,7 +152,7 @@ IPv6, image notes), `backend/onyx/server/features/sandbox/docker/README.md`
 (Docker backend), `deployment/helm/dev/README.md` (local kind cluster), and
 `microvm/RUNBOOKS.md` (Firecracker host agent alerts and node procedures).
 
-**Network lockdown.** `backend/onyx/server/features/sandbox/image/firewall-init.sh` sets IPv4 and IPv6
+**Network lockdown.** `deployment/craft-runtime/firewall-init.sh` sets IPv4 and IPv6
 OUTPUT policy to DROP and allows only loopback, established connections, TCP
 to the proxy, and the ICMPv6 types that IPv6 neighbour discovery needs. The
 craft-runtime `container` target installs it as `firewall-init`, and the
@@ -170,11 +161,9 @@ Docker runtime runs it as the container entrypoint. Network policies in
 enforces them. A change to these settings reaches new containers only;
 running ones keep their lockdown.
 
-**Skill size caps.** `backend/onyx/server/features/sandbox/image/sandbox_daemon/extract.py`
-holds `MAX_BUNDLE_BYTES` (900 MiB), which sets the run-time skill limit
-(`backend/onyx/skills/limits.py:SKILL_RUNTIME_MAX_BYTES`), and `MAX_FILE_BYTES`
-(25 MiB per file), which `backend/onyx/skills/skill_files.py` uses. Chat
-imports them, so the caps cannot drift.
+**Skill size caps.** `backend/onyx/skills/limits.py` sets the 900 MiB runtime
+limit. `backend/onyx/skills/skill_files.py` uses the same 25 MiB per-file limit
+as `backend/onyx/skills/bundle.py`.
 
 **Firecracker runtime (in progress, `SANDBOX_RUNTIME=firecracker` or `auto` only).**
 `backend/onyx/microvm/` is the api_server side of the micro-VM runtime:
@@ -559,7 +548,7 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 ## Decisions
 
 - **Browser security updates do not wait for Debian.**
-  `backend/onyx/server/features/sandbox/image/install-browser.sh` pins
+  `deployment/craft-runtime/install-browser.sh` pins
   Chrome for Testing and verifies the selected archive with its architecture's
   checksum. `ods audit image --sbom /opt/chrome/browser.cdx.json` scans the
   explicit browser inventory with Grype alongside the OSV image scan. Findings
@@ -571,14 +560,12 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
   Deployment records sandbox audit status separately and requires success before
-  sandbox publication, including reuse of an existing context image.
+  runtime publication. The Bake `os` target audits the shared base and the container’s extra apt packages.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow
-  to update main and the four newest release lines every four hours. Release
-  lines cut before the sandbox rename keep the image under the old `build/`
-  path, so the browser scripts and the CVE
-  digest check try that path too. Remove the fallback once no supported
-  release line has it.
+  to update main and the four newest release lines every four hours. Older
+  branches use one of two earlier sandbox image directories
+  for the installer. Keep those paths while those lines receive updates.
 
 - **One sandbox per user, not per session.** A user's chat sessions share one
   VM or container, in separate session directories.
@@ -589,16 +576,13 @@ Harness sandboxes (the agent harness runs outside the sandbox):
 
 - Docker mode mounts the host Docker socket in the API server and background
   worker. Only enable it on hosts you control (see the sandbox `README.md`).
-- The old `onyxdotapp/sandbox` image, its Python sidecar daemon
-  (`backend/onyx/server/features/sandbox/image/sandbox_daemon/`) and its
-  OpenCode files are still built by CI with no backend caller.
 
 ---
 
 ## Dependencies
 
 - [[sandbox-egress-proxy]]: the proxy all sandbox traffic goes through; its CA
-  is installed by `backend/onyx/server/features/sandbox/image/firewall-init.sh`.
+  is installed by `deployment/craft-runtime/firewall-init.sh`.
 - [[file-store-and-user-files]]: snapshot archives under
   `FileOrigin.SANDBOX_SNAPSHOT`.
 - [[background-jobs]]: the harness session purge task on the `sandbox` queue.
@@ -640,8 +624,6 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   builds that image and runs `backend/tests/external_dependency_unit/sandbox_container`
   against Docker and kind. Its `gvisor` job does not block; the results are in
   `deployment/craft-runtime/README.md`.
-- Unit: `backend/tests/unit/onyx/server/features/sandbox/` and
-  `backend/tests/unit/onyx/server/features/craft/sandbox/` (the image's
-  firewall, guest-side sidecar daemon and Compose overlay).
+- Unit: `backend/tests/unit/onyx/server/features/sandbox/`, including firewall and Compose tests.
 - Helm callbacks and pod specs: `backend/tests/external_dependency_unit/craft_helm/`.
 - No test catches [[#pods-watch-rbac]] against a real cluster.

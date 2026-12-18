@@ -23,6 +23,9 @@ from onyx.connectors.source_operations import (
 
 _EXPECTED_OPERATIONS = {
     "check_auth",
+    "check_org_admin_auth",
+    "search_org_private_channels",
+    "add_user_to_org_channel",
     "list_channels",
     "list_teams",
     "fetch_team_info",
@@ -66,11 +69,12 @@ def test_operation_inventory_is_pinned() -> None:
 
     assert set(specs) == _EXPECTED_OPERATIONS
     assert all(spec.consumes == OperationConsumes.CREDENTIAL for spec in specs.values())
-    # Only the permanent exemptions remain untested: a side-effecting probe, a
-    # gracefully-degrading one, and the dormant group-sync pair. Everything else
-    # is exercised by the checks in ``slack/capability_checks.py``.
+    # Only the permanent exemptions remain untested: two side-effecting probes,
+    # a gracefully-degrading one, and the dormant group-sync pair. Everything
+    # else is exercised by the checks in ``slack/capability_checks.py``.
     assert {name for name, spec in specs.items() if spec.untested} == {
         "join_channel",
+        "add_user_to_org_channel",
         "fetch_team_info",
         "list_usergroups",
         "list_usergroup_members",
@@ -198,3 +202,66 @@ def test_check_auth_scopes_are_none_when_the_header_is_absent() -> None:
     gateway._cached_client = client
 
     assert gateway.check_auth().granted_scopes is None
+
+
+def _org_admin_gateway(config: dict[str, Any] | None = None) -> SlackSourceOperations:
+    provider = _provider()
+    provider.get_credentials.return_value = {
+        "authentication_method": "org_admin",
+        "slack_bot_token": "xoxb-test",
+        "slack_admin_token": "xoxp-test",
+    }
+    return SlackSourceOperations(
+        credentials_provider=provider, connector_specific_config=config
+    )
+
+
+def test_org_admin_client_has_its_own_rate_limit_keys() -> None:
+    """Verifies the Org Admin token waits on its own Slack rate limits, not on
+    the bot's."""
+    gateway = _org_admin_gateway()
+
+    client = gateway._admin_client()
+
+    assert isinstance(client, OnyxSlackWebClient)
+    assert client.token == "xoxp-test"
+    assert client._delay_key == "connector:slack:credential_18:org_admin:delay"
+    assert gateway._client().token == "xoxb-test"
+
+
+def test_check_org_admin_auth_without_a_token_calls_nothing() -> None:
+    gateway = _gateway()
+    gateway._cached_admin_client = MagicMock()
+
+    assert gateway.check_org_admin_auth() is None
+    gateway._cached_admin_client.auth_test.assert_not_called()
+
+
+def test_org_admin_operations_need_the_token() -> None:
+    with pytest.raises(ValueError, match="Org Admin"):
+        _gateway().add_user_to_org_channel(channel_id="G1", user_id="UBOT")
+
+
+def test_search_org_private_channels_follows_the_top_level_cursor() -> None:
+    """Verifies the search reads ``next_cursor`` from the top of the response:
+    ``admin.conversations.search`` has no ``response_metadata``."""
+    gateway = _org_admin_gateway()
+    client = MagicMock()
+    client.admin_conversations_search.side_effect = [
+        MagicMock(
+            data={"ok": True, "conversations": [{"id": "G1"}], "next_cursor": "c2"}
+        ),
+        MagicMock(
+            data={"ok": True, "conversations": [{"id": "G2"}], "next_cursor": ""}
+        ),
+    ]
+    gateway._cached_admin_client = client
+
+    pages = list(gateway.search_org_private_channels(team_ids=["T1"]))
+
+    assert [c["id"] for page in pages for c in page.conversations] == ["G1", "G2"]
+    first, second = client.admin_conversations_search.call_args_list
+    assert first.kwargs["search_channel_types"] == ["private_exclude_archived"]
+    assert first.kwargs["team_ids"] == ["T1"]
+    assert first.kwargs.get("cursor") is None
+    assert second.kwargs["cursor"] == "c2"

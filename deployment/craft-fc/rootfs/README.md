@@ -1,19 +1,8 @@
 # Craft Firecracker VM root drive
 
-This directory converts the Craft sandbox image (`onyxdotapp/sandbox:<version>`)
-into the read-only root drive of a Craft Firecracker VM. It also has the guest
-init. The pod runtime keeps using the sandbox image as it is: the build does not
-change the image or its Dockerfile.
-
-The separate `onyxdotapp/craft-runtime:<Onyx version>` userspace image can also
-be passed to `--image` for the new integrated harness. Existing Craft continues
-to use `onyxdotapp/sandbox`. The new image supplies tools without OpenCode or the
-pod sidecar. The converter still owns init, the Go daemon and relay, the
-overlays and the rootfs manifest. See `../../craft-runtime/README.md`.
-Choosing that input does not change the pod or Docker image settings.
-
-`craft-runtime` is the source of the published root drive (see "Delivery to
-nodes"). `onyxdotapp/sandbox:<tag>` still works as a fallback source.
+The converter builds a read-only Firecracker root drive from
+`onyxdotapp/craft-runtime:<tag>`. It adds guest init, the Go daemon and
+relay, overlays and the rootfs manifest. See the [runtime image](../../craft-runtime/README.md).
 
 ## Files
 
@@ -79,7 +68,7 @@ sudo deployment/craft-fc/rootfs/build-rootfs.sh --image onyxdotapp/craft-runtime
   --daemon-bin out/guest-daemon --relay-bin out/egress-relay --out out/
 ```
 
-- `--image`: the source image (`craft-runtime`, or `sandbox` as a fallback).
+- `--image`: the source image (`craft-runtime`).
   The build pins it to its digest.
 - `--registry`: optional. Pull the image through this prefix, for example the
   ECR pull-through cache `<account>.dkr.ecr.<region>.amazonaws.com/docker-hub`.

@@ -88,6 +88,11 @@ export interface CredentialSpecMethod<TKey extends string = string> {
   value: string;
   label: CredentialMethodLabel;
   description?: CredentialMethodDescription;
+  /**
+   * Shows the description above the fields too, for a method the admin must
+   * know about before filling it in. A method with no fields always shows it.
+   */
+  showDescription?: boolean;
   fields: readonly TKey[];
   /** Hides the "Auto Sync Permissions" access type for this method. */
   disablePermSync?: boolean;

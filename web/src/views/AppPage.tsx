@@ -1,6 +1,6 @@
 "use client";
 
-import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { isFixtureId, isMockChatId } from "@/lib/dev/fixtureIds";
 import {
   redirect,
   useNavigation,
@@ -109,7 +109,7 @@ import {
   useShowOnboarding,
 } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
-import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
+import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import {
@@ -190,6 +190,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   //   }
   // });
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { isMobile } = useScreenSize();
@@ -276,10 +277,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  const llmManager = useLlmManager(
+  const mockChat = isMockChatId(currentChatSessionId);
+  const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
     activeAgent
   );
+
+  const llmManager = mockChat
+    ? { ...configuredManager, hasAnyProvider: true, isLoadingProviders: false }
+    : configuredManager;
 
   const {
     showOnboarding,
@@ -456,7 +462,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     autoScrollPreference || currentChatState === "input";
   const isStreaming = currentChatState === "streaming";
 
-  const multiModel = useMultiModelChat(llmManager);
+  const models = useMultiModelChat(llmManager);
+  const multiModel = mockChat
+    ? { ...models, isMultiModelActive: false, selectedModels: [] }
+    : models;
 
   const { wideChat } = useWideChat();
 
@@ -526,20 +535,25 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       restoreInputBar,
     });
 
-  const { onMessageSelection, sessionFetchError, queue } =
-    useChatSessionController({
-      existingChatSessionId: currentChatSessionId,
-      searchParams,
-      firstMessage,
-      setCurrentMessageFiles,
-      chatSessionIdRef,
-      loadedIdSessionRef,
-      chatInputBarRef,
-      isInitialLoad,
-      submitOnLoadPerformed,
-      refreshChatSessions,
-      onSubmit,
-    });
+  const {
+    onMessageSelection,
+    sessionFetchError,
+    queue: sessionQueue,
+  } = useChatSessionController({
+    existingChatSessionId: currentChatSessionId,
+    searchParams,
+    firstMessage,
+    setCurrentMessageFiles,
+    chatSessionIdRef,
+    loadedIdSessionRef,
+    chatInputBarRef,
+    isInitialLoad,
+    submitOnLoadPerformed,
+    refreshChatSessions,
+    onSubmit,
+  });
+
+  const queue = mockChat ? { ...sessionQueue, enabled: false } : sessionQueue;
 
   // Not while another window shows over this page, which is kept hidden, and
   // not while a chat that failed to load hides the input.
@@ -626,9 +640,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
       }
-      resetInputBar();
       onSubmit({
         ...composed,
+        onAccepted: resetInputBar,
         currentMessageFiles,
         selectedModels: multiModel.isMultiModelActive
           ? multiModel.selectedModels
@@ -734,9 +748,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // If we're in an existing chat session, always use chat mode
       // (appMode only applies to new sessions)
       if (currentChatSessionId) {
-        resetInputBar();
         onSubmit({
           ...composed,
+          onAccepted: resetInputBar,
           currentMessageFiles,
           selectedModels: multiModel.isMultiModelActive
             ? multiModel.selectedModels
@@ -896,7 +910,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    noProvider || onboardingLocksInput || playgroundReadOnly;
+    noProvider ||
+    onboardingLocksInput ||
+    playgroundReadOnly ||
+    (mockChat && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -942,7 +959,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     stopGenerating,
     onResubmit: handleResubmitLastMessage,
     anchorNodeId,
-    wideChat: wideChatActive,
     onEditMessage: editMessage,
   };
 
@@ -1195,15 +1211,23 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   </Fade>
                 }
                 composerTop={
-                  showModelSelector && (
-                    <MultiModelSelector
-                      selectedModels={multiModel.selectedModels}
-                      onAdd={multiModel.addModel}
-                      onRemove={multiModel.removeModel}
-                      onReplace={multiModel.replaceModel}
-                      temperatureManager={llmManager}
-                      reasoningManager={llmManager}
+                  mockChat ? (
+                    <Badge
+                      size={6}
+                      title={tDev("mock")}
+                      tooltip={tDev("safe")}
                     />
+                  ) : (
+                    showModelSelector && (
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
+                    )
                   )
                 }
                 composerHeader={

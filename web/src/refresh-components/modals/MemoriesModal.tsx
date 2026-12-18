@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, FileTree, Modal, Text, useModalClose } from "@opal/components";
-import { SvgBrain } from "@opal/icons";
+import { SvgBook } from "@opal/icons";
 import { SvgEmpty } from "@opal/illustrations";
 import { LineLoader } from "@opal/loaders";
 import { IllustrationContent, SplitCard } from "@opal/layouts";
@@ -92,7 +92,7 @@ export default function MemoriesModal({
         }
       >
         <Modal.Header
-          icon={SvgBrain}
+          icon={SvgBook}
           title={t("title")}
           description={t("modal.description", { appName })}
           onClose={close}

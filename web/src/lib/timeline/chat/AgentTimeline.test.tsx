@@ -621,7 +621,7 @@ describe("AgentTimeline while a tool call waits for the user", () => {
     );
 
     const insets = document.querySelectorAll(
-      ".ps-\\(--timeline-agent-message-padding-left\\)"
+      ".px-\\(--timeline-agent-message-padding-left\\)"
     );
     const label = screen.getByText("Waiting for your approval...");
     expect(

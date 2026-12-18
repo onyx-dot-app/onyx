@@ -1,13 +1,11 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import useSWR from "swr";
+import { usePluginActivity } from "@/lib/dev/useCatalogDetail";
 import { MessageCard, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import type { PluginActivityEvent } from "@onyx-ai/shared/api";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import AdminTable from "@/sections/customize/AdminTable";
 
 interface PluginActivityTabProps {
@@ -20,10 +18,7 @@ export default function PluginActivityTab({
   const t = useTranslations("plugins.activity");
   const versionCopy = useTranslations("skills.modals.versions");
   const format = useFormatter();
-  const { data, error, isLoading } = useSWR<PluginActivityEvent[], Error>(
-    SWR_KEYS.pluginActivity(pluginId),
-    errorHandlingFetcher
-  );
+  const { data, error, isLoading } = usePluginActivity(pluginId);
 
   if (isLoading)
     return (

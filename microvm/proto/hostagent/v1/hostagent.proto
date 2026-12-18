@@ -527,7 +527,7 @@ message TemplateInfo {
   // Guest kernel release.
   string guest_kernel = 5;
   string firecracker_version = 6;
-  // Source image of the root drive, for example "onyxdotapp/sandbox:v5.1.0".
+  // Source image of the root drive, for example "onyxdotapp/craft-runtime:v5.1.0".
   string image_ref = 7;
   string image_digest = 8;
   string rootfs_sha256 = 9;

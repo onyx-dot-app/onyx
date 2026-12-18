@@ -2,9 +2,10 @@ import {
   SvgActions,
   SvgAlertCircle,
   SvgAlertTriangle,
+  SvgBook,
   SvgBookOpen,
   SvgCheckCircle,
-  SvgBrain,
+  SvgCircle,
   SvgCpu,
   SvgEdit,
   SvgFileText,
@@ -20,6 +21,19 @@ import {
 } from "@opal/icons";
 import { OnyxLoader } from "@opal/components";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
+
+// A thinking step's mark: a plain 0.5rem circle with a 1px line inside the
+// 1rem icon box, muted below the other step icons. The colour is inline
+// because the row's icon box sets the glyph's colour by class.
+function ThinkingMark({ style, ...props }: IconProps) {
+  return (
+    <SvgCircle
+      viewBox="-4 -4 24 24"
+      {...props}
+      style={{ ...style, color: "var(--text-01)" }}
+    />
+  );
+}
 
 function RunningMark({ size = 16 }: IconProps) {
   return <OnyxLoader size={size} color="inherit" />;
@@ -49,7 +63,7 @@ function RejectedMark({ style, ...props }: IconProps) {
 
 /** The rail's step icons, one per kind of step. */
 export const STEP_ICONS = {
-  thinking: SvgBrain,
+  thinking: ThinkingMark,
   execute: SvgTerminal,
   search: SvgSearch,
   webSearch: SvgGlobe,
@@ -61,7 +75,7 @@ export const STEP_ICONS = {
   agent: SvgCpu,
   skill: SvgBookOpen,
   skillList: SvgTextLines,
-  memory: SvgBrain,
+  memory: SvgBook,
   /** An app that the user connected from a connect card. */
   connect: SvgPlug,
   /** An app that the user chose not to connect. */

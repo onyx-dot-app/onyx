@@ -13,7 +13,7 @@ export interface ResponseInsetProps {
 export function ResponseInset({ children }: ResponseInsetProps) {
   return (
     <TimelineRoot>
-      <div className="ps-3">{children}</div>
+      <div className="px-2">{children}</div>
     </TimelineRoot>
   );
 }

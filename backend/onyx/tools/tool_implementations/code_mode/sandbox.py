@@ -1241,13 +1241,12 @@ def _watched(run: _Run, pid: int | None) -> Iterator[None]:
 def _start(
     session: MontySession, code: str, run: _Run
 ) -> SyncSnapshot | ProgramStopped:
-    """Import the allowed modules, then type-check and start the program.
+    """Type-check and start the program.
 
     Invalid syntax and type errors in calls stop it; other diagnostics become
     notes.
     """
     with metrics.PROGRAM_START_DURATION.time():
-        session.feed_run(_PRELUDE, skip_type_check=True)
         try:
             return session.feed_start(code, print_callback=run.print_callback)
         except MontyTypingError as error:
@@ -1670,8 +1669,11 @@ def _drive(
                     tools=tools,
                 ) as session:
                     run.start_clock()
-                    worker = _checked_out(session)
                     loading, suspended = suspended, None
+                    if loading is None and not resumed:
+                        with _watched(run, session.worker_pid):
+                            session.feed_run(_PRELUDE, skip_type_check=True)
+                    worker = _checked_out(session)
                     step = _segment(
                         session,
                         run,

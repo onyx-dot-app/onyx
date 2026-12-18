@@ -1,5 +1,25 @@
 {
   "devMode": {
+    "viewAs": "表示する権限",
+    "demoData": "デモデータ",
+    "workspace": "ローカルワークスペース",
+    "newMockChat": "新しい模擬チャット",
+    "mock": "模擬 LLM",
+    "textOnly": "模擬チャットではテキストのみ送信できます。ファイルとメンションを削除してください。",
+    "safe": "ローカルの模擬モデル。外部通信やジョブのスケジュールはありません。",
+    "simulation": "シミュレーション",
+    "populated": "標準",
+    "large": "大規模",
+    "degraded": "障害あり",
+    "restricted": "制限あり",
+    "empty": "空",
+    "adminData": "管理データ",
+    "populate": "{name}の例を追加",
+    "actions": {
+      "retry": "再試行",
+      "cancel": "キャンセル",
+      "sync": "同期"
+    },
     "local": {
       "title": "ローカル連携",
       "description": "読み取り専用サービスは認証情報や外部へのリクエストなしでローカル実行されます。デモデータの削除とは別に停止してください。",
@@ -33,11 +53,19 @@
     "automations": "自動化",
     "skills": "スキル",
     "integrations": "連携",
-    "plugins": "プラグイン",
+    "plugins": "プラグインとマーケットプレイス",
+    "seedPlugins": "プラグイン{plugins}件とマーケットプレイス{marketplaces}件を追加",
     "all": "すべて追加",
     "kept": "編集済みのチャットを {count} 件残しました。",
     "seedFailed": "デモチャットを更新できませんでした。",
     "stored": "デモチャットは削除するまでローカルデータベースに保存されます。",
+    "resetAll": "すべてのデモをリセット",
+    "resetScope": "{name}のデモをリセット",
+    "clearHelp": "これらの例を削除し、編集済みのデータは保持します。",
+    "resetHelp": "「{preset}」でこれらの例を再作成し、編集済みのデータは保持します。",
+    "includeRenamed": "名前を変更したデモチャットを含める",
+    "renameHelp": "名前以外に変更のない非公開チャットのみ対象です。",
+    "confirm": "確定",
     "reset": "すべての例を削除"
   },
   "mcpOAuth": {
@@ -4214,7 +4242,8 @@
         "authenticationMethod": "認証方法",
         "primaryAdminEmail": "プライマリ管理者のメールアドレス",
         "serviceAccountKey": "サービスアカウントキー",
-        "personalAccessToken": "個人用アクセストークン"
+        "personalAccessToken": "個人用アクセストークン",
+        "orgAdminToken": "{source} 組織管理者トークン"
       },
       "hints": {
         "boxUserEmail": "任意。なりすます Box ユーザーを指定します。",
@@ -4235,7 +4264,8 @@
         "pfxFile": "アプリ登録の秘密キーを含む `.pfx` ファイルをアップロードしてください。10 KB 未満である必要があります。",
         "testrailBaseUrl": "例: https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "ドメイン全体の委任を設定した Google サービスアカウントの `.json` キーをアップロードまたは貼り付けてください。",
-        "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。"
+        "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。",
+        "slackOrgAdminToken": "同じアプリの User OAuth Token (`xoxp-`)。プライベートチャンネルを管理できる組織管理者またはオーナーが Enterprise Grid 組織全体にインストールしたものです。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4255,7 +4285,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth クライアント",
-          "apiToken": "API トークン"
+          "apiToken": "API トークン",
+          "botToken": "ボットトークン",
+          "botAndOrgAdminTokens": "ボットと組織管理者のトークン"
         },
         "descriptions": {
           "sharepointClientSecret": "このモードでは、SharePoint コネクタはクライアントシークレットで認証します。クライアント ID とクライアントシークレットを入力してください。",
@@ -4269,7 +4301,9 @@
           "azureDatalakeAccountKey": "コネクターはストレージアカウントのキーで各リクエストに署名します。アカウント名とアクセスキーの 1 つを入力してください。",
           "s3AssumeRole": "このモードでは、Amazon EC2 インスタンスが既存のロールを引き受けて S3 にアクセスします。追加の認証情報は不要です。",
           "zendeskOAuthClient": "コネクタは Zendesk 管理センターの OAuth クライアントでサインインします。クライアントの種類を「機密」に設定し、クライアント ID とシークレットを入力してください。",
-          "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。"
+          "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。",
+          "slackBotToken": "コネクタは Slack アプリのボットトークンでサインインします。ボットはパブリックチャンネルに自動で参加します。プライベートチャンネルをインデックスするには、そのチャンネルにボットを招待してください。",
+          "slackOrgAdmin": "Slack Enterprise Grid 専用です。コネクタはボットトークンでチャンネルを読み取ります。組織管理者トークンで対象範囲内のすべてのプライベートチャンネルを見つけてボットを追加するため、ボットを招待する必要はありません。チャンネルメンバーにはボットの参加が表示されます。プライベートメッセージをチャンネルメンバーだけが検索できるように、ドキュメントへのアクセスを「Slackと同期」に設定してください。メンバーの変更は、次回の権限の同期で反映されます。"
         }
       },
       "oauth": {
@@ -9806,13 +9840,14 @@
       },
       "pendingBackfills": {
         "title": "保留中のバックフィル",
-        "description": "編集によってこれらの実行が要求されました。実行が成功するまでここに表示されます。",
+        "description": "編集、または Onyx が後からソースで見つけた項目によって、これらの実行が要求されました。実行が成功するまでここに表示されます。",
         "window": "{start} ～ {end}",
         "windowFromStart": "{end} まですべて",
         "waiting": "実行を待機しています。",
         "runningNow": "インデックス試行が現在実行しています。",
         "retry": "{count, plural, other {# 回失敗しました。次の再試行: {time}。}}",
         "scoped": "追加または変更された項目のみ",
+        "newParents": "{count, plural, other {後から見つかった項目 # 件}}",
         "failures": "{count, plural, other {失敗 # 回}}"
       }
     },
@@ -14054,6 +14089,7 @@
         "completed": "{elapsed} で完了"
       },
       "view": {
+        "tag": "サブエージェント",
         "parent": "サブエージェント",
         "parentOf": "サブエージェント · 親: {title}",
         "openParentChat": "親チャットを開く",
@@ -14204,7 +14240,7 @@
       "title": "ソース",
       "cited": "引用",
       "alsoFound": "その他の検索結果",
-      "found": "検索結果",
+      "found": "検索で見つかった結果",
       "attachedFiles": "添付ファイル",
       "closeButton": {
         "tooltip": "サイドバーを閉じる"

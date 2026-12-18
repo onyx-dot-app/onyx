@@ -4,8 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
 import { SvgDownloadCloud } from "@opal/icons";
-import type { RichStr } from "@opal/types";
-import { getFileIcon } from "@/lib/utils";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 
 type PreviewUnavailableDownload =
   | { fileUrl: string; onDownload?: never }
@@ -13,14 +12,16 @@ type PreviewUnavailableDownload =
 
 type PreviewUnavailableProps = PreviewUnavailableDownload & {
   fileName: string;
+  illustration: IconFunctionComponent;
   title: string | RichStr;
   description: string | RichStr;
   onRetry?: () => void;
 };
 
-/** Stands in for a preview that cannot show: the file's icon, why, and a download. */
+/** Stands in for a preview that cannot show: why, and a download. */
 export function PreviewUnavailable({
   fileName,
+  illustration,
   fileUrl,
   onDownload,
   title,
@@ -28,7 +29,6 @@ export function PreviewUnavailable({
   onRetry,
 }: PreviewUnavailableProps) {
   const t = useTranslations("chat.filePreview");
-  const FileIcon = getFileIcon(fileName);
   return (
     // The content centers with auto margins, so a short panel scrolls to its top
     <Section
@@ -38,20 +38,9 @@ export function PreviewUnavailable({
       className="overflow-auto"
     >
       <Section height="auto" gap={0} className="my-auto max-w-2xl shrink-0">
-        <Section
-          width={5}
-          height={5}
-          gap={0}
-          className="rounded-16 bg-background-neutral-02"
-        >
-          <FileIcon
-            size={40}
-            className="stroke-text-03 [&_*]:stroke-1"
-            aria-hidden
-          />
-        </Section>
         <IllustrationContent
           size="lg"
+          illustration={illustration}
           title={title}
           description={description}
         />

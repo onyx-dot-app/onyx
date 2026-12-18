@@ -1,5 +1,25 @@
 {
   "devMode": {
+    "viewAs": "Ver como",
+    "demoData": "Datos de prueba",
+    "workspace": "Espacio de trabajo local",
+    "newMockChat": "Nuevo chat simulado",
+    "mock": "LLM simulado",
+    "textOnly": "Los chats simulados solo admiten texto. Elimina los archivos y las menciones para enviar el mensaje.",
+    "safe": "Modelo local de prueba sin llamadas externas ni tareas programadas.",
+    "simulation": "Simulación",
+    "populated": "Estándar",
+    "large": "Grande",
+    "degraded": "Con errores",
+    "restricted": "Restringido",
+    "empty": "Vacío",
+    "adminData": "datos de administración",
+    "populate": "Crear ejemplos de {name}",
+    "actions": {
+      "retry": "Reintentar",
+      "cancel": "Cancelar",
+      "sync": "Sincronizar"
+    },
     "local": {
       "title": "Integraciones locales",
       "description": "Los servicios de solo lectura se ejecutan localmente sin credenciales ni solicitudes externas. Borrar los datos de demostración no los detiene.",
@@ -33,11 +53,19 @@
     "automations": "automatizaciones",
     "skills": "habilidades",
     "integrations": "integraciones",
-    "plugins": "plugins",
+    "plugins": "plugins y marketplaces",
+    "seedPlugins": "Crear {plugins} plugins y {marketplaces} marketplaces",
     "all": "Crear todo",
     "kept": "Chats editados conservados: {count}.",
     "seedFailed": "No se pudieron actualizar los chats de prueba.",
     "stored": "Los chats de prueba se guardan en la base de datos local hasta que los borres.",
+    "resetAll": "Restablecer todos los ejemplos",
+    "resetScope": "Restablecer ejemplos de {name}",
+    "clearHelp": "Eliminar estos ejemplos y conservar los registros editados.",
+    "resetHelp": "Volver a crear estos ejemplos con el ajuste «{preset}» y conservar los registros editados.",
+    "includeRenamed": "Incluir chats de ejemplo renombrados",
+    "renameHelp": "Solo se incluyen chats privados sin otros cambios.",
+    "confirm": "Confirmar",
     "reset": "Borrar ejemplos"
   },
   "mcpOAuth": {
@@ -4214,7 +4242,8 @@
         "authenticationMethod": "Método de autenticación",
         "primaryAdminEmail": "Correo del administrador principal",
         "serviceAccountKey": "Clave de la cuenta de servicio",
-        "personalAccessToken": "Token de acceso personal"
+        "personalAccessToken": "Token de acceso personal",
+        "orgAdminToken": "Token de administrador de la organización de {source}"
       },
       "hints": {
         "boxUserEmail": "Opcional. El usuario de Box al que suplantar.",
@@ -4235,7 +4264,8 @@
         "pfxFile": "Sube el archivo `.pfx` que contiene la clave privada del registro de la aplicación. Debe ocupar menos de 10 KB.",
         "testrailBaseUrl": "Por ejemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Sube o pega la clave `.json` de una cuenta de servicio de Google con delegación de todo el dominio.",
-        "confluencePersonalAccessToken": "Pega el [token de acceso personal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de tu cuenta de administrador de Confluence."
+        "confluencePersonalAccessToken": "Pega el [token de acceso personal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de tu cuenta de administrador de Confluence.",
+        "slackOrgAdminToken": "El User OAuth Token (`xoxp-`) de la misma app, que un administrador o propietario de la organización con permiso para gestionar canales privados instaló en toda la organización Enterprise Grid. Agregue los scopes de usuario `admin.conversations:read` y `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4255,7 +4285,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "Cliente OAuth",
-          "apiToken": "Token de API"
+          "apiToken": "Token de API",
+          "botToken": "Token del bot",
+          "botAndOrgAdminTokens": "Tokens del bot y de administrador"
         },
         "descriptions": {
           "sharepointClientSecret": "Si seleccionas este modo, el conector de SharePoint usará un secreto de cliente para autenticarse. Deberás proporcionar el ID de cliente y el secreto de cliente.",
@@ -4269,7 +4301,9 @@
           "azureDatalakeAccountKey": "El conector firma cada solicitud con una clave de la cuenta de almacenamiento. Proporcione el nombre de la cuenta y una de sus claves de acceso.",
           "s3AssumeRole": "Si seleccionas este modo, la instancia de Amazon EC2 asumirá su rol existente para acceder a S3. No se necesitan más credenciales.",
           "zendeskOAuthClient": "El conector inicia sesión con un cliente OAuth del Centro de administración de Zendesk. Establezca el tipo de cliente en Confidencial. Proporcione el ID y el secreto del cliente.",
-          "zendeskApiToken": "El conector inicia sesión con el correo electrónico y el token de API de un agente. Zendesk deja de aceptar tokens de API el 30 de abril de 2027. Use un cliente OAuth para los conectores nuevos."
+          "zendeskApiToken": "El conector inicia sesión con el correo electrónico y el token de API de un agente. Zendesk deja de aceptar tokens de API el 30 de abril de 2027. Use un cliente OAuth para los conectores nuevos.",
+          "slackBotToken": "El conector inicia sesión con el token del bot de una app de Slack. El bot se une solo a los canales públicos. Para indexar un canal privado, invite al bot a ese canal.",
+          "slackOrgAdmin": "Solo para Slack Enterprise Grid. El conector lee los canales con el token del bot. Con el token de administrador de la organización, encuentra cada canal privado de su alcance y agrega el bot, así que nadie tiene que invitarlo. Los miembros del canal ven que el bot se une. Establezca Acceso a documentos en Sincronizar con Slack para que solo los miembros del canal puedan buscar los mensajes privados. Los cambios de membresía se aplican en la siguiente sincronización de permisos."
         }
       },
       "oauth": {
@@ -9806,13 +9840,14 @@
       },
       "pendingBackfills": {
         "title": "Rellenos pendientes",
-        "description": "Una edición solicitó estas ejecuciones. Cada una permanece aquí hasta que una ejecución tenga éxito.",
+        "description": "Una edición, o un elemento que Onyx encontró más tarde en la fuente, solicitó estas ejecuciones. Cada una permanece aquí hasta que una ejecución tenga éxito.",
         "window": "De {start} a {end}",
         "windowFromStart": "Todo hasta {end}",
         "waiting": "Espera su ejecución.",
         "runningNow": "Un intento de indexación lo ejecuta ahora.",
         "retry": "{count, plural, one {Falló una vez. Próximo reintento: {time}.} other {Falló # veces. Próximo reintento: {time}.}}",
         "scoped": "Solo elementos añadidos o cambiados",
+        "newParents": "{count, plural, one {# elemento encontrado más tarde} other {# elementos encontrados más tarde}}",
         "failures": "{count, plural, one {# fallo} other {# fallos}}"
       }
     },
@@ -14054,6 +14089,7 @@
         "completed": "Completado en {elapsed}"
       },
       "view": {
+        "tag": "Subagente",
         "parent": "Subagente de",
         "parentOf": "Subagente de · {title}",
         "openParentChat": "Abrir chat principal",
@@ -14204,7 +14240,7 @@
       "title": "Fuentes",
       "cited": "Citadas",
       "alsoFound": "También encontradas",
-      "found": "Encontradas",
+      "found": "Encontradas en la búsqueda",
       "attachedFiles": "Archivos adjuntos",
       "closeButton": {
         "tooltip": "Cerrar la barra lateral"

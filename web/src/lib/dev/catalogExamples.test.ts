@@ -134,3 +134,41 @@ it("covers each plugin connection state and links needs to the right integration
     }
   }
 });
+
+it("keeps the schedule separate from the outcome of the last run", () => {
+  const now = Date.parse("2026-11-02T08:59:00Z");
+  const workspace = {
+    profiles: { automations: "populated" as const },
+    revision: null,
+    ids: {},
+    run_chats: {},
+    runs: [],
+    mock_chats: [],
+    gallery: { ids: [], total: 0, kept: 0 },
+    records: [
+      {
+        scope: "automations" as const,
+        category: "Automations",
+        id: "dev-task-8",
+        title: "Backlog cleanup",
+        detail: "Review the backlog.",
+        state: "Cancelled",
+      },
+    ],
+  };
+  expect(automations(now, workspace)[8]).toMatchObject({
+    status: "PAUSED",
+    next_run_at: null,
+    last_run: { status: "CANCELLED" },
+  });
+  workspace.records[0]!.state = "Ready";
+  expect(
+    automations(now, {
+      ...workspace,
+      profiles: { automations: "degraded" },
+    })[8]
+  ).toMatchObject({
+    status: "ACTIVE",
+    last_run: { status: "FAILED" },
+  });
+});

@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
@@ -33,6 +35,17 @@ export function useScheduledTaskActions(
   const t = useTranslations("scheduledTasks.actions");
   const [busy, setBusy] = useState(false);
   const deleteModal = useCreateModal();
+  const { workspace, executeDemo } = useSeeds();
+  const demo = isFixtureId(task?.id);
+  const enabled =
+    !!executeDemo &&
+    workspace?.profiles.automations !== "restricted" &&
+    workspace?.records.some(
+      (row) => row.scope === "automations" && row.id === task?.id
+    );
+  const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
+  const canRun = !demo || !!enabled;
+  const canToggle = canRun;
 
   async function act(work: () => Promise<string>, failure: string) {
     setBusy(true);
@@ -46,8 +59,12 @@ export function useScheduledTaskActions(
   }
 
   function runNow() {
-    if (!task) return;
+    if (!task || !canRun) return;
     void act(async () => {
+      if (demo) {
+        await executeDemo?.({ id: task.id, action: "run" });
+        return t("toasts.runQueued", { name: task.name });
+      }
       await runScheduledTaskNow(task.id);
       await revalidateScheduledRunViews(task.id);
       return t("toasts.runQueued", { name: task.name });
@@ -55,9 +72,13 @@ export function useScheduledTaskActions(
   }
 
   function toggleStatus() {
-    if (!task) return;
+    if (!task || !canToggle) return;
     const next = task.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     void act(async () => {
+      if (demo) {
+        await executeDemo?.({ id: task.id, action: toggleAction });
+        return t(next === "ACTIVE" ? "toasts.resumed" : "toasts.paused");
+      }
       const saved = await updateScheduledTask(task.id, { status: next });
       await Promise.all([
         mutate(SWR_KEYS.chatScheduledTasks),
@@ -74,7 +95,7 @@ export function useScheduledTaskActions(
   }
 
   function confirmDelete() {
-    if (!task) return;
+    if (!task || demo) return;
     void act(async () => {
       await deleteScheduledTask(task.id);
       deleteModal.toggle(false);
@@ -119,6 +140,9 @@ export function useScheduledTaskActions(
 
   return {
     busy,
+    demo,
+    canRun,
+    canToggle,
     runNow,
     toggleStatus,
     requestDelete: () => deleteModal.toggle(true),
@@ -167,7 +191,7 @@ export default function ScheduledTaskMenu({
               id: "run",
               icon: SvgZap,
               title: t("runNow"),
-              disabled: actions.busy,
+              disabled: actions.busy || !actions.canRun,
               onSelect: actions.runNow,
             },
             ...(task.status === "COMPLETED"
@@ -179,7 +203,7 @@ export default function ScheduledTaskMenu({
                     icon:
                       task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
                     title: t(task.status === "ACTIVE" ? "pause" : "resume"),
-                    disabled: actions.busy,
+                    disabled: actions.busy || !actions.canToggle,
                     onSelect: actions.toggleStatus,
                   },
                 ]),
@@ -188,6 +212,7 @@ export default function ScheduledTaskMenu({
               id: "edit",
               icon: SvgEdit,
               title: t("edit"),
+              disabled: actions.demo,
               onSelect: () => navigation.go(editScheduledTaskHref(task.id)),
             },
             {
@@ -199,7 +224,7 @@ export default function ScheduledTaskMenu({
                   icon: SvgTrash,
                   title: t("delete"),
                   danger: true,
-                  disabled: actions.busy,
+                  disabled: actions.busy || actions.demo,
                   onSelect: actions.requestDelete,
                 },
               ],

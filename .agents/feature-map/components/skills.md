@@ -1551,8 +1551,9 @@ publishes.
     The beat entry `sync-due-marketplaces` (hourly,
     `enqueue_due_marketplace_syncs`) queues a `full` run for each
     GitHub marketplace whose last sync is older than
-    `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
-    has no worker for it. `request_marketplace_sync` (add, Sync now, login
+    the deployment's `MARKETPLACE_RESYNC_INTERVAL_HOURS` (default 24) and that
+    is not syncing. Invalid values disable scheduled syncs. Onyx Lite has no
+    worker for scheduled syncs. `request_marketplace_sync` (add, Sync now, login
     replacement) also queues a `full` run. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the

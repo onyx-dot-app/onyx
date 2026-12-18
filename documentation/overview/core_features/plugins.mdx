@@ -326,7 +326,7 @@ The **...** menu of a row has these actions:
 
 **Sync now** and **Replace login** show only if you can add plugins.
 
-Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login. Onyx also syncs each marketplace once a day, except on Onyx Lite, which has no scheduled syncs. One sync of a marketplace runs at a time. A sync applies these changes:
+Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login. By default, Onyx schedules another sync when the last sync is more than 24 hours old. Your deployment can use a different interval. Onyx Lite has no scheduled syncs. One sync of a marketplace runs at a time. A sync applies these changes:
 
 - A new entry adds a plugin. The plugin has the name of the entry in `marketplace.json`.
 - A changed entry adds a version to its plugin. An entry with the same files adds nothing.

@@ -7,6 +7,12 @@ import { useTranslations } from "next-intl";
 import { Button, CopyButton, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgCode, SvgEye } from "@opal/icons";
+import {
+  SvgNoResult,
+  SvgNotFound,
+  SvgOverflow,
+  SvgPlugBroken,
+} from "@opal/illustrations";
 import type { RichStr } from "@opal/types";
 import type { ChatFilePreviewState } from "@/lib/filePreview/hooks";
 import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
@@ -93,6 +99,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       <PreviewUnavailable
         fileName={fileName}
         fileUrl={preview.url}
+        illustration={SvgPlugBroken}
         title={t("error.title")}
         description={t("error.description")}
         onRetry={retry}
@@ -103,6 +110,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       <PreviewUnavailable
         fileName={data.name}
         fileUrl={preview.url}
+        illustration={SvgNotFound}
         title={t("unavailable.title")}
         description={t("unavailable.description")}
       />
@@ -112,6 +120,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       <PreviewUnavailable
         fileName={data.name}
         fileUrl={preview.url}
+        illustration={SvgPlugBroken}
         title={t("renderError.title")}
         description={t("renderError.description")}
       />
@@ -232,6 +241,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
           <PreviewUnavailable
             fileName={data.name}
             fileUrl={preview.url}
+            illustration={SvgOverflow}
             title={t("tooLarge.title")}
             description={t("tooLarge.description", { size: data.limitMB })}
           />
@@ -242,6 +252,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
           <PreviewUnavailable
             fileName={data.name}
             fileUrl={preview.url}
+            illustration={SvgNoResult}
             title={t("unsupported.title")}
             description={t("unsupported.description")}
           />

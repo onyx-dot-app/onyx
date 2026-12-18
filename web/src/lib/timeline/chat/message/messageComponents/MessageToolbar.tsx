@@ -193,7 +193,7 @@ export default function MessageToolbar({
             <>
               <CopyButton
                 getCopyContent={getCopyContent}
-                size="sm"
+                size="md"
                 data-testid="AgentMessage/copy-button"
               />
               {showFeedback && (
@@ -210,7 +210,7 @@ export default function MessageToolbar({
                         ? t("toolbar.likeButton.removeTooltip")
                         : t("toolbar.likeButton.tooltip")
                     }
-                    size="sm"
+                    size="md"
                     data-testid="AgentMessage/like-button"
                   />
                   <SelectButton
@@ -227,7 +227,7 @@ export default function MessageToolbar({
                         ? t("toolbar.dislikeButton.removeTooltip")
                         : t("toolbar.dislikeButton.tooltip")
                     }
-                    size="sm"
+                    size="md"
                     data-testid="AgentMessage/dislike-button"
                   />
                 </>
@@ -239,8 +239,9 @@ export default function MessageToolbar({
                 <SelectButton
                   chevron
                   disabled
-                  size="sm"
-                  labelFont="main-ui-body"
+                  size="md"
+                  labelFont="secondary-action"
+                  labelColor="text-03"
                   icon={getModelIcon(
                     currentModelProvider ?? "",
                     readOnlyModelName
@@ -259,7 +260,7 @@ export default function MessageToolbar({
                   <Button
                     prominence="tertiary"
                     icon={SvgRefreshCw}
-                    size="sm"
+                    size="md"
                     tooltip={t("toolbar.regenerateButton.tooltip")}
                     aria-label={t("toolbar.regenerateButton.tooltip")}
                     onClick={() => onRegenerate({ messageId, parentMessage })()}

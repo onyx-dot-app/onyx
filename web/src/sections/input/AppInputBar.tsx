@@ -1605,7 +1605,7 @@ const AppInputBar = React.memo(function AppInputBar({
                 variant={{ top: "shadow", bottom: "mask" }}
                 shadowHeight={4}
                 containerClassName="flex-1 min-w-0"
-                className="relative px-3 pb-2 pt-3 flex h-11"
+                className="relative px-3.5 pb-2 pt-3 flex h-11"
                 style={{
                   scrollbarWidth: "thin",
                   scrollbarColor: "var(--border-02) transparent",

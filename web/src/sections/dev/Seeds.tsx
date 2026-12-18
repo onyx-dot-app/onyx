@@ -1,4 +1,10 @@
-import { CUSTOMIZE_TABS, customizeTabHref } from "@/lib/customize/paths";
+import {
+  CUSTOMIZE_TABS,
+  CUSTOMIZE_SUBVIEW_PARAMS,
+  customizeTabHref,
+  marketplacesHref,
+  pluginsHref,
+} from "@/lib/customize/paths";
 import type { SeedState } from "@onyx-ai/shared/api";
 import { startTransition, useState } from "react";
 import useSWR from "swr";
@@ -32,6 +38,11 @@ const collections: Collection[] = [
 export function pageCollections(path: string, agent: boolean): Collection[] {
   if (path.startsWith("/app/automations")) return ["automations"];
   if (path.startsWith("/app/agents") || agent) return ["agents"];
+  if (
+    path === pluginsHref("admin") ||
+    path.startsWith(pluginsHref("admin") + "/")
+  )
+    return ["plugins"];
   if (path.startsWith("/app/customize")) {
     const sections: Collection[] = [...CUSTOMIZE_TABS];
     return sections.sort(
@@ -47,11 +58,13 @@ export function listAfterClear(path: string) {
     path.startsWith(customizeTabHref(key) + "/")
   );
   if (tab) return customizeTabHref(tab);
+  if (path.startsWith(pluginsHref("admin") + "/")) return pluginsHref("admin");
   return path.startsWith("/app/automations") ? "/app/automations" : "/app";
 }
 
 export function SeedControls({
   data,
+  marketplaces,
   enabled: local,
   setEnabled,
 }: ReturnType<typeof useExamples>) {
@@ -103,6 +116,15 @@ export function SeedControls({
     }
     // The user may have opened another detail while the gallery request ran.
     const { pathname, searchParams } = new URL(window.location.href);
+    const marketplaceId = searchParams.get(
+      CUSTOMIZE_SUBVIEW_PARAMS.marketplaces
+    );
+    const panel = pathname === pluginsHref("admin") ? "admin" : "customize";
+    const leavingMarketplace =
+      pathname === pluginsHref(panel) &&
+      !next.includes("plugins") &&
+      local.includes("plugins") &&
+      marketplaces.some((row) => row.id === marketplaceId);
     const target =
       pathname.split("/").find(isFixtureId) ??
       searchParams.get(SEARCH_PARAM_NAMES.CHAT_ID) ??
@@ -123,7 +145,9 @@ export function SeedControls({
       );
     // Commit the route and the removal together so the detail never loses its data.
     startTransition(() => {
-      if (leavingDetail)
+      if (leavingMarketplace)
+        navigation.go(marketplacesHref(panel), { replace: true });
+      else if (leavingDetail)
         navigation.go(listAfterClear(pathname), { replace: true });
       setEnabled(next.filter((key) => key !== "chats"));
     });
@@ -157,10 +181,16 @@ export function SeedControls({
               )
             }
           >
-            {t(active ? "clear" : "seed", {
-              name: t(key),
-              count: key === "chats" ? (gallery?.total ?? 0) : data[key].length,
-            })}
+            {key === "plugins" && !active
+              ? t("seedPlugins", {
+                  plugins: data.plugins.length,
+                  marketplaces: marketplaces.length,
+                })
+              : t(active ? "clear" : "seed", {
+                  name: t(key),
+                  count:
+                    key === "chats" ? (gallery?.total ?? 0) : data[key].length,
+                })}
           </Button>
         );
       })}

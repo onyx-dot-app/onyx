@@ -235,6 +235,12 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `DISABLE_USER_KNOWLEDGE`: Controls whether users can use the My Documents feature with Agents.
 
+    | Variable | Default | Description |
+    | --- | --- | --- |
+    | `MARKETPLACE_RESYNC_INTERVAL_HOURS` | `24` | Minimum age of the last GitHub marketplace sync, in whole hours, before Onyx schedules another sync. |
+
+    Set a positive integer in your Docker Compose `.env` file or Helm `configMap` values. Apply the configuration and restart the background workers. Use `1` for about an hour or `168` for about a week. Onyx checks hourly, so a sync can wait until the next check. An invalid value disables scheduled marketplace syncs and logs an error. You can still use **Sync now**. Onyx Lite runs manual syncs only.
+
     `ONYX_QUERY_HISTORY_TYPE`: Controls query history reports (show user emails, anonymous, no queries)
 
     `ONYX_AIRGAPPED`: Set to `true` on deployments with no internet access. Onyx then skips the outbound fetches for the recommended-model catalog, the model price table, and release notes from GitHub.

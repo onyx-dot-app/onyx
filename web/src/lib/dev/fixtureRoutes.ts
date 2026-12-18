@@ -1,16 +1,17 @@
+import { marketplacePluginCopy } from "./marketplaceExamples";
+import { catalogHistory } from "./catalogSimulation";
+import { recordedRuns } from "./runs";
 import type {
   AdminIntegrationDetail,
+  FileChange,
   MemberIntegrationDetail,
-  PluginActivityEvent,
-  SkillVersionResponse,
+  PluginHook,
 } from "@onyx-ai/shared/api";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 import type { LLMProviderResponse } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { agents, automations, integrations, skills } from "./catalogExamples";
-import { ChatFileType } from "@/app/app/types";
-import { UserFileStatus, type ProjectFile } from "@/lib/projects/types";
-import { chatExamples, metrics } from "./chatExamples";
+import { chatExamples, projectFiles } from "./chatExamples";
 
 function json<T>(value: T, init?: ResponseInit) {
   return new Response(JSON.stringify(value), {
@@ -28,6 +29,28 @@ function download(name: string, content: string, type = "text/plain") {
   });
 }
 
+function bundleHooks(records: PluginHook[]) {
+  const events = Map.groupBy(records, (hook) => hook.event);
+  return Object.fromEntries(
+    Array.from(events, ([event, entries]) => {
+      const groups = Map.groupBy(entries, (hook) => hook.matcher ?? undefined);
+      return [
+        event,
+        Array.from(groups, ([matcher, hooks]) => ({
+          matcher,
+          hooks: hooks.map((hook) => ({
+            type: hook.type,
+            command: hook.command ?? undefined,
+            arguments: hook.arguments ?? undefined,
+            timeout: hook.timeout_seconds ?? undefined,
+            onFailure: hook.block_on_failure ? "block" : undefined,
+          })),
+        })),
+      ];
+    })
+  );
+}
+
 function versionFiles(skill: SkillEditableDetail) {
   const files = new Map<string, string>();
   const markdown = (name: string, description: string, instructions: string) =>
@@ -37,10 +60,24 @@ function versionFiles(skill: SkillEditableDetail) {
       "README.md",
       `# ${skill.name}\n\n${skill.instructions_markdown}\n`
     );
+    const mcpServers = Object.fromEntries(
+      skill.plugin.needs.map(({ name, transport, url }) => [
+        name,
+        {
+          type: transport === "streamable_http" ? "http" : transport,
+          url: url ?? undefined,
+        },
+      ])
+    );
     files.set(
       ".claude-plugin/plugin.json",
-      JSON.stringify(skill.plugin.manifest, null, 2)
+      JSON.stringify({ ...skill.plugin.manifest, mcpServers }, null, 2)
     );
+    if (skill.plugin.hooks.length)
+      files.set(
+        "hooks/hooks.json",
+        JSON.stringify({ hooks: bundleHooks(skill.plugin.hooks) }, null, 2)
+      );
     for (const child of skill.plugin.skills) {
       files.set(
         `${child.path}/SKILL.md`,
@@ -85,84 +122,154 @@ function versionResponse(
     current_version_id: version,
     current_version_number: number,
     updated_at: at,
-    author_email: by_email,
   } = skill;
   if (!version || !number || !at) return;
-  if (path === SWR_KEYS.pluginVersions(id))
-    return json<SkillVersionResponse[]>([
-      {
-        id: version,
-        version_number: number,
-        created_at: at,
-        created_by_email: by_email,
-        is_current: true,
-        user_runs: skill.enabled,
-        review_status: skill.denied_review
-          ? "denied"
-          : skill.pending_version_number
-            ? "pending"
-            : skill.published_version_number
-              ? "published"
-              : "draft",
-        manifest_version: skill.plugin?.manifest?.version,
+  const { versions, events } = catalogHistory(skill);
+  const prior = versions[1];
+  if (!prior) return;
+  const previousId = prior.id;
+  const previous: SkillEditableDetail = {
+    ...skill,
+    current_version_id: previousId,
+    current_version_number: prior.version_number,
+    instructions_markdown: skill.description,
+    plugin: skill.plugin && {
+      ...skill.plugin,
+      manifest: skill.plugin.manifest && {
+        ...skill.plugin.manifest,
+        version: prior.manifest_version ?? null,
       },
-    ]);
-  if (path === SWR_KEYS.pluginActivity(id)) {
-    const saved = { at, version_number: number, by_email };
-    const events: PluginActivityEvent[] = [
-      { ...saved, id: version, kind: "version_saved" },
-    ];
-    if (skill.pending_version_number || skill.denied_review)
-      events.unshift({
-        ...saved,
-        id: version + "-request",
-        kind: "review_requested",
-      });
-    if (skill.denied_review)
-      events.unshift({
-        ...saved,
-        id: version + "-denial",
-        kind: "denied",
-        by_email: "reviewer@example.invalid",
-        reason: skill.denied_review.reason,
-      });
-    return json(events);
-  }
-  const base = SWR_KEYS.pluginVersion(id, version);
-  const files = versionFiles(skill);
+      skills: skill.plugin.skills.slice(0, 1),
+      hooks: [],
+    },
+  };
+  const history = [skill, previous];
+  if (path === SWR_KEYS.pluginVersions(id)) return json(versions);
+  if (path === SWR_KEYS.pluginActivity(id)) return json(events);
+  const selected =
+    path.startsWith(SWR_KEYS.pluginVersion(id, previousId) + "/") ||
+    path === SWR_KEYS.pluginVersion(id, previousId)
+      ? previous
+      : skill;
+  const base = SWR_KEYS.pluginVersion(
+    id,
+    selected === previous ? previousId : version
+  );
+  const files = versionFiles(selected);
+  const comparisonId = query.get("base_version_id");
+  const comparison = comparisonId
+    ? history.find((row) => row.current_version_id === comparisonId)
+    : history.find(
+        (row) => row.current_version_number === skill.published_version_number
+      );
+  if (comparisonId && !comparison)
+    return json({ detail: "Unknown version" }, { status: 404 });
+  const before = comparison
+    ? versionFiles(comparison)
+    : new Map<string, string>();
   if (path === base + "/bundle") return bundle(files);
   if (path === base + "/file" || path === SWR_KEYS.userSkill(id) + "/file") {
-    const text = files.get(query.get("path") ?? "");
-    if (text === undefined)
+    const filename = query.get("path") ?? "";
+    const text = files.get(filename) ?? null;
+    const original = before.get(filename) ?? null;
+    if (text === null && original === null)
       return json({ detail: "Unknown file" }, { status: 404 });
     return json(
-      path === base + "/file" ? { text, published_text: null } : { text }
+      path === base + "/file"
+        ? { text, published_text: text === original ? null : original }
+        : { text }
     );
   }
-  const entries = Array.from(files, ([path, text]) => ({
-    path,
-    size: new TextEncoder().encode(text).length,
-  }));
+  const size = (text: string) => new TextEncoder().encode(text).length;
   if (path === base)
-    return json({ ...skill, files: skill.plugin ? entries : [] });
-  if (path === SWR_KEYS.pluginVersionChanges(id, version)) {
-    const comparison = query.get("base_version_id");
-    if (comparison && comparison !== version)
-      return json({ detail: "Unknown version" }, { status: 404 });
-    return json(
-      comparison || skill.published_version_number === number
-        ? []
-        : entries.map((file) => ({ ...file, status: "added" }))
-    );
+    return json({
+      ...selected,
+      files: skill.plugin
+        ? Array.from(files, ([path, text]) => ({ path, size: size(text) }))
+        : [],
+    });
+  if (
+    path ===
+    SWR_KEYS.pluginVersionChanges(
+      id,
+      selected === previous ? previousId : version
+    )
+  ) {
+    const changes: FileChange[] = [];
+    for (const [path, text] of files) {
+      if (before.get(path) !== text)
+        changes.push({
+          path,
+          size: size(text),
+          status: before.has(path) ? "modified" : "added",
+        });
+    }
+    for (const [path, text] of before) {
+      if (!files.has(path))
+        changes.push({ path, size: size(text), status: "removed" });
+    }
+    return json(changes);
   }
+}
+
+function integrationActions(
+  integration: (typeof integrations)[number]
+): MemberIntegrationDetail["actions"] {
+  if (integration.access.state === "not_available") return [];
+  const key = integration.name.toLowerCase().replaceAll(" ", "_");
+  return [
+    {
+      id: integration.id * 10,
+      key: "search_" + key,
+      display_name: "Search " + integration.name,
+      description: integration.description,
+      available: true,
+      read_only: true,
+      default_policy: "auto",
+      admin_policy: null,
+      effective_admin_policy: "auto",
+      user_policy: null,
+      always_asks: false,
+      argument_names: ["query"],
+      can_test: false,
+    },
+    {
+      id: integration.id * 10 + 1,
+      key: "export_" + key,
+      display_name: "Export results",
+      description: "Save matching records to a report.",
+      available: true,
+      read_only: false,
+      default_policy: "ask",
+      admin_policy: "ask",
+      effective_admin_policy: "ask",
+      user_policy: integration.users_can_save_always_allow ? "allow" : null,
+      always_asks: !integration.users_can_save_always_allow,
+      argument_names: ["filter", "format"],
+      can_test: false,
+    },
+    {
+      id: integration.id * 10 + 2,
+      key: "archive_" + key,
+      display_name: "Archive records",
+      description: "Move selected records to the archive.",
+      available: false,
+      read_only: null,
+      default_policy: "ask",
+      admin_policy: "blocked",
+      effective_admin_policy: "blocked",
+      user_policy: null,
+      always_asks: false,
+      argument_names: ["ids"],
+      can_test: false,
+    },
+  ];
 }
 
 export function fixtureResponse(url: string, method: string) {
   const { pathname: path, searchParams } = new URL(url, "http://localhost");
   if (method !== "GET")
     return json({ detail: "Local examples are read-only." }, { status: 409 });
-  if (path === "/api/chat/file/dev-file-0")
-    return download("metrics.csv", metrics, "text/csv");
   const now = Date.now();
   const { chats, projects } = chatExamples(now, "dev");
   for (const chat of chats) {
@@ -189,44 +296,36 @@ export function fixtureResponse(url: string, method: string) {
       return json([]);
     if (path === SWR_KEYS.chatScheduledRun(id)) return json(null);
   }
-  for (const [i, project] of projects.entries()) {
-    const fileId = `dev-file-${i + 1}`;
-    const notes = chats
-      .filter((c) =>
-        project.chat_sessions.some((s) => s.id === c.chat_session_id)
-      )
-      .flatMap((c) => [c.description, ...c.messages.map((m) => m.message)])
-      .filter(Boolean)
-      .join("\n\n");
-    const file: ProjectFile = {
-      id: fileId,
-      file_id: fileId,
-      project_id: project.id,
-      user_id: project.user_id,
-      name: project.name + " notes.txt",
-      status: UserFileStatus.COMPLETED,
-      created_at: project.created_at,
-      last_accessed_at: project.created_at,
-      file_type: "text/plain",
-      chat_file_type: ChatFileType.PLAIN_TEXT,
-      token_count: Math.ceil(notes.length / 4),
-      chunk_count: 1,
-    };
-    if (path === "/api/chat/file/" + fileId) return download(file.name, notes);
+  for (const project of projects) {
     const base = `${SWR_KEYS.userProjects}/${project.id}`;
-    if (path === base + "/token-count")
-      return json({ total_tokens: file.token_count });
+    const listing = `${SWR_KEYS.userProjects}/files/${project.id}`;
     if (path === base) return json(project);
-    if (path === base + "/details")
-      return json({
-        project,
-        files: [file],
-        persona_id_to_is_featured: {},
-      });
     if (path === base + "/instructions")
       return json({ instructions: project.instructions });
-    if (path === `${SWR_KEYS.userProjects}/files/${project.id}`)
-      return json([file]);
+    if (path.startsWith("/api/chat/file/")) {
+      const match = projectFiles(project, chats).find(
+        ({ metadata }) => path === "/api/chat/file/" + metadata.file_id
+      );
+      if (match)
+        return download(
+          match.metadata.name,
+          match.text,
+          match.metadata.file_type
+        );
+      continue;
+    }
+    if (path !== listing && !path.startsWith(base + "/")) continue;
+    const files = projectFiles(project, chats).map(({ metadata }) => metadata);
+    if (path === base + "/token-count")
+      return json({
+        total_tokens: files.reduce(
+          (sum, file) => sum + (file.token_count ?? 0),
+          0
+        ),
+      });
+    if (path === base + "/details")
+      return json({ project, files, persona_id_to_is_featured: {} });
+    if (path === listing) return json(files);
   }
   for (const agent of agents) {
     if (path === SWR_KEYS.llmProvidersForAgent(agent.id))
@@ -245,24 +344,21 @@ export function fixtureResponse(url: string, method: string) {
     if (path === SWR_KEYS.chatScheduledTask(task.id)) return json(task);
     if (path === SWR_KEYS.chatScheduledTaskRuns(task.id))
       return json({
-        items: task.last_run
-          ? [
-              {
-                ...task.last_run,
-                error_detail:
-                  task.last_run.status === "FAILED"
-                    ? task.last_run.summary
-                    : null,
-              },
-            ]
-          : [],
+        items: recordedRuns(task).filter(
+          (run) =>
+            !searchParams.has("unviewed") ||
+            run.viewed_revision !== run.revision
+        ),
         next_cursor: null,
       });
     if (path === SWR_KEYS.chatScheduledTaskActionPolicies(task.id))
       return json([]);
   }
-  for (const skill of skills) {
-    if (!path.startsWith(SWR_KEYS.userSkill(skill.id))) continue;
+  const prefix = SWR_KEYS.userSkill("");
+  const pluginId =
+    path.startsWith(prefix) && path.slice(prefix.length).split("/")[0];
+  const skill = pluginId && marketplacePluginCopy(skills, pluginId);
+  if (skill) {
     if (
       path === SWR_KEYS.userSkillPreview(skill.id) &&
       searchParams.has("path")
@@ -300,7 +396,7 @@ export function fixtureResponse(url: string, method: string) {
       return json<AdminIntegrationDetail>({
         ...integration,
         created_by_email: null,
-        action_count: 0,
+        action_count: integrationActions(integration).length,
         state: "available",
         setup_reason: null,
         message: null,
@@ -324,11 +420,14 @@ export function fixtureResponse(url: string, method: string) {
       });
     }
     if (path === SWR_KEYS.integration(integration.id))
-      return json<MemberIntegrationDetail>({ ...integration, actions: [] });
+      return json<MemberIntegrationDetail>({
+        ...integration,
+        actions: integrationActions(integration),
+      });
     if (path === SWR_KEYS.integrationActionPolicies(integration.id))
       return json({
         users_can_save_always_allow: integration.users_can_save_always_allow,
-        actions: [],
+        actions: integrationActions(integration),
       });
   }
   return json({ detail: "Unknown example" }, { status: 404 });

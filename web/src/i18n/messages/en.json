@@ -1,5 +1,25 @@
 {
   "devMode": {
+    "viewAs": "View as",
+    "demoData": "Demo data",
+    "workspace": "Local workspace",
+    "newMockChat": "New mock chat",
+    "mock": "Mock LLM",
+    "textOnly": "Mock chats only support text. Remove files and mentions to send.",
+    "safe": "Local mock model. No external calls or scheduled jobs.",
+    "simulation": "Simulation",
+    "populated": "Standard",
+    "large": "Large",
+    "degraded": "Degraded",
+    "restricted": "Restricted",
+    "empty": "Empty",
+    "adminData": "admin data",
+    "populate": "Seed {name}",
+    "actions": {
+      "retry": "Retry",
+      "cancel": "Cancel",
+      "sync": "Sync"
+    },
     "local": {
       "title": "Local Integrations",
       "description": "Read-only services run locally without credentials or external requests. Clearing demo data leaves them running.",
@@ -33,11 +53,19 @@
     "automations": "automations",
     "skills": "skills",
     "integrations": "integrations",
-    "plugins": "plugins",
+    "plugins": "plugins and marketplaces",
+    "seedPlugins": "Seed {plugins} plugins and {marketplaces} marketplaces",
     "all": "Seed all",
     "kept": "Kept {count} edited chats.",
     "seedFailed": "Could not update demo chats.",
     "stored": "Demo chats stay in your local database until cleared.",
+    "resetAll": "Reset all demos",
+    "resetScope": "Reset demo {name}",
+    "clearHelp": "Remove these examples and keep edited records.",
+    "resetHelp": "Recreate these examples with the {preset} preset. Keep edited records.",
+    "includeRenamed": "Include renamed demo chats",
+    "renameHelp": "Only private chats with no other changes qualify.",
+    "confirm": "Confirm",
     "reset": "Clear all demos"
   },
   "mcpOAuth": {
@@ -4214,7 +4242,8 @@
         "authenticationMethod": "Authentication Method",
         "primaryAdminEmail": "Primary Admin Email",
         "serviceAccountKey": "Service Account Key",
-        "personalAccessToken": "Personal Access Token"
+        "personalAccessToken": "Personal Access Token",
+        "orgAdminToken": "{source} Org Admin Token"
       },
       "hints": {
         "boxUserEmail": "Optional. The Box user to impersonate.",
@@ -4235,7 +4264,8 @@
         "pfxFile": "Upload the `.pfx` file containing the private key of the app registration. Must be under 10 KB.",
         "testrailBaseUrl": "For example https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Upload or paste the `.json` key of a Google service account with domain-wide delegation.",
-        "confluencePersonalAccessToken": "Paste the [Personal Access Token](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) from your Confluence admin account."
+        "confluencePersonalAccessToken": "Paste the [Personal Access Token](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) from your Confluence admin account.",
+        "slackOrgAdminToken": "The User OAuth Token (`xoxp-`) of the same app, installed on the whole Enterprise Grid org by an Org Admin or Owner who can manage private channels. Add the `admin.conversations:read` and `admin.conversations:write` user scopes."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4255,7 +4285,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth Client",
-          "apiToken": "API Token"
+          "apiToken": "API Token",
+          "botToken": "Bot Token",
+          "botAndOrgAdminTokens": "Bot and Org Admin Tokens"
         },
         "descriptions": {
           "sharepointClientSecret": "If you select this mode, the SharePoint connector will use a client secret to authenticate. You will need to provide the client ID and client secret.",
@@ -4269,7 +4301,9 @@
           "azureDatalakeAccountKey": "The connector signs each request with a key of the storage account. Provide the account name and one of its access keys.",
           "s3AssumeRole": "If you select this mode, the Amazon EC2 instance will assume its existing role to access S3. No additional credentials are required.",
           "zendeskOAuthClient": "The connector signs in with an OAuth client from Zendesk Admin Center. Set the client kind to Confidential. Provide the client ID and secret.",
-          "zendeskApiToken": "The connector signs in with an agent's email and API token. Zendesk stops accepting API tokens on April 30, 2027. Use an OAuth client for new connectors."
+          "zendeskApiToken": "The connector signs in with an agent's email and API token. Zendesk stops accepting API tokens on April 30, 2027. Use an OAuth client for new connectors.",
+          "slackBotToken": "The connector signs in with the bot token of a Slack app. The bot joins public channels by itself. To index a private channel, invite the bot to it.",
+          "slackOrgAdmin": "Slack Enterprise Grid only. The connector reads channels with the bot token. It uses the Org Admin token to find every private channel in its scope and add the bot to it, so no one has to invite the bot. Channel members see the bot join. Set Document Access to Sync with Slack so that only channel members can search private messages. Membership changes apply at the next permission sync."
         }
       },
       "oauth": {
@@ -9806,13 +9840,14 @@
       },
       "pendingBackfills": {
         "title": "Pending backfills",
-        "description": "An edit requested these runs. Each stays here until a run of it succeeds.",
+        "description": "An edit, or an item that Onyx found later at the source, requested these runs. Each stays here until a run of it succeeds.",
         "window": "{start} to {end}",
         "windowFromStart": "Everything up to {end}",
         "waiting": "Waits for its run.",
         "runningNow": "An index attempt runs it now.",
         "retry": "{count, plural, one {Failed once. Next retry: {time}.} other {Failed # times. Next retry: {time}.}}",
         "scoped": "Added or changed items only",
+        "newParents": "{count, plural, one {# item found later} other {# items found later}}",
         "failures": "{count, plural, one {# failure} other {# failures}}"
       }
     },
@@ -14054,6 +14089,7 @@
         "completed": "Completed in {elapsed}"
       },
       "view": {
+        "tag": "Subagent",
         "parent": "Subagent of",
         "parentOf": "Subagent of · {title}",
         "openParentChat": "Open parent chat",
@@ -14203,9 +14239,9 @@
     "sourcesPanel": {
       "title": "Sources",
       "cited": "Cited",
-      "alsoFound": "Also found",
-      "found": "Found",
-      "attachedFiles": "Attached files",
+      "alsoFound": "Also Found",
+      "found": "Found in Search",
+      "attachedFiles": "Attached Files",
       "closeButton": {
         "tooltip": "Close Sidebar"
       },

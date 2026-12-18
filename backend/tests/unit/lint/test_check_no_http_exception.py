@@ -188,7 +188,6 @@ def test_files_out_of_scope_are_ignored(tmp_path: Path) -> None:
     files = {
         "backend/tests/unit/test_x.py": _ONE_RAISE,
         "backend/model_server/x.py": _ONE_RAISE,
-        check_no_http_exception.SKIP_PREFIXES[0] + "server.py": _ONE_RAISE,
     }
     assert _run(tmp_path, _repo(tmp_path, files, "")) == 0
 

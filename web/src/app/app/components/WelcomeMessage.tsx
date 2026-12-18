@@ -105,9 +105,12 @@ export default function WelcomeMessage({
   if (!content) return null;
 
   return (
+    // The title sits on the chat's content rail, 0.75rem in from the
+    // composer's edge, and shares a line with the model buttons, which sit
+    // 4px inside their row.
     <FrostedDiv
       data-testid="chat-intro"
-      className="flex flex-col items-center justify-center gap-3 w-full max-w-(--app-page-main-content-width)"
+      className="flex flex-col items-center justify-center gap-3 w-full max-w-(--app-page-main-content-width) ps-3 py-1"
     >
       {content}
     </FrostedDiv>

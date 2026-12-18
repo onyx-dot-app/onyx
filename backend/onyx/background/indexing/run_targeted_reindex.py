@@ -23,7 +23,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from sqlalchemy.orm import Session
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE, SKIP_SPREADSHEET_CONTENT
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import instantiate_connector, source_new_parent_backfill
 from onyx.connectors.interfaces import Resolver
 from onyx.connectors.models import (
     ConnectorFailure,
@@ -221,6 +221,10 @@ def _persist_hierarchy_nodes(
         source=cc_pair.connector.source,
         connector_id=cc_pair.connector.id,
         credential_id=cc_pair.credential.id,
+        # A retry reads the failed documents, not the history of their parent.
+        new_parent_backfill=source_new_parent_backfill(
+            cc_pair.connector.source, covered_from=None
+        ),
         is_connector_public=cc_pair.access_type == AccessType.PUBLIC,
     )
     cache_hierarchy_nodes_batch(

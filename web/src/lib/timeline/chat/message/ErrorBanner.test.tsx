@@ -108,3 +108,34 @@ describe("rate-limit error banner", () => {
     expect(screen.queryByText(/playground limit/)).toBeNull();
   });
 });
+
+describe("error banner copy button", () => {
+  const copyButton = () =>
+    screen.queryByTestId("chat-error-banner/copy-button");
+
+  test("an error without a stack trace has no copy button of its own", () => {
+    render(<ErrorBanner error="The model did not answer." />);
+    expect(copyButton()).toBeNull();
+  });
+
+  test("an error with a stack trace has a copy button", () => {
+    render(<ErrorBanner error="The model did not answer." stackTrace="at a" />);
+    expect(copyButton()).toBeInTheDocument();
+  });
+
+  test("under response text, only an error with a stack trace keeps its copy button", () => {
+    const { unmount } = render(
+      <ErrorBanner error="The model did not answer." hideFooter />
+    );
+    expect(copyButton()).toBeNull();
+    unmount();
+    render(
+      <ErrorBanner
+        error="The model did not answer."
+        stackTrace="at a"
+        hideFooter
+      />
+    );
+    expect(copyButton()).toBeInTheDocument();
+  });
+});

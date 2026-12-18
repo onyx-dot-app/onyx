@@ -1,5 +1,25 @@
 {
   "devMode": {
+    "viewAs": "역할 미리보기",
+    "demoData": "데모 데이터",
+    "workspace": "로컬 워크스페이스",
+    "newMockChat": "새 모의 채팅",
+    "mock": "모의 LLM",
+    "textOnly": "모의 채팅에서는 텍스트만 보낼 수 있습니다. 파일과 멘션을 삭제하세요.",
+    "safe": "로컬 모의 모델입니다. 외부 호출이나 예약된 작업이 없습니다.",
+    "simulation": "시뮬레이션",
+    "populated": "표준",
+    "large": "대규모",
+    "degraded": "오류",
+    "restricted": "제한됨",
+    "empty": "비어 있음",
+    "adminData": "관리 데이터",
+    "populate": "{name} 예시 추가",
+    "actions": {
+      "retry": "다시 시도",
+      "cancel": "취소",
+      "sync": "동기화"
+    },
     "local": {
       "title": "로컬 연동",
       "description": "읽기 전용 서비스는 인증 정보나 외부 요청 없이 로컬에서 실행됩니다. 데모 데이터 삭제와 별도로 중지하세요.",
@@ -33,11 +53,19 @@
     "automations": "자동화",
     "skills": "스킬",
     "integrations": "연동",
-    "plugins": "플러그인",
+    "plugins": "플러그인 및 마켓플레이스",
+    "seedPlugins": "플러그인 {plugins}개 및 마켓플레이스 {marketplaces}개 추가",
     "all": "모두 추가",
     "kept": "수정한 채팅 {count}개를 유지했습니다.",
     "seedFailed": "데모 채팅을 업데이트할 수 없습니다.",
     "stored": "데모 채팅은 지울 때까지 로컬 데이터베이스에 저장됩니다.",
+    "resetAll": "모든 예시 초기화",
+    "resetScope": "{name} 예시 초기화",
+    "clearHelp": "이 예시를 삭제하고 수정된 항목은 유지합니다.",
+    "resetHelp": "{preset} 설정으로 예시를 다시 만들고 수정된 항목은 유지합니다.",
+    "includeRenamed": "이름을 바꾼 예시 채팅 포함",
+    "renameHelp": "이름 외에 변경 사항이 없는 비공개 채팅만 해당합니다.",
+    "confirm": "확인",
     "reset": "모든 예시 삭제"
   },
   "mcpOAuth": {
@@ -4214,7 +4242,8 @@
         "authenticationMethod": "인증 방법",
         "primaryAdminEmail": "기본 관리자 이메일",
         "serviceAccountKey": "서비스 계정 키",
-        "personalAccessToken": "개인 액세스 토큰"
+        "personalAccessToken": "개인 액세스 토큰",
+        "orgAdminToken": "{source} 조직 관리자 토큰"
       },
       "hints": {
         "boxUserEmail": "선택 사항입니다. 대신 접근할 Box 사용자입니다.",
@@ -4235,7 +4264,8 @@
         "pfxFile": "앱 등록의 개인 키가 포함된 `.pfx` 파일을 업로드하세요. 10KB 미만이어야 합니다.",
         "testrailBaseUrl": "예: https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "도메인 전체 위임이 설정된 Google 서비스 계정의 `.json` 키를 업로드하거나 붙여 넣으세요.",
-        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요."
+        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요.",
+        "slackOrgAdminToken": "같은 앱의 User OAuth Token(`xoxp-`)으로, 비공개 채널을 관리할 수 있는 조직 관리자 또는 소유자가 Enterprise Grid 조직 전체에 설치한 것입니다. 사용자 스코프 `admin.conversations:read` 및 `admin.conversations:write`를 추가하세요."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4255,7 +4285,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth 클라이언트",
-          "apiToken": "API 토큰"
+          "apiToken": "API 토큰",
+          "botToken": "봇 토큰",
+          "botAndOrgAdminTokens": "봇 및 조직 관리자 토큰"
         },
         "descriptions": {
           "sharepointClientSecret": "이 모드를 선택하면 SharePoint 커넥터가 클라이언트 시크릿으로 인증합니다. 클라이언트 ID와 클라이언트 시크릿을 입력해야 합니다.",
@@ -4269,7 +4301,9 @@
           "azureDatalakeAccountKey": "커넥터는 스토리지 계정의 키로 각 요청에 서명합니다. 계정 이름과 액세스 키 중 하나를 입력하세요.",
           "s3AssumeRole": "이 모드를 선택하면 Amazon EC2 인스턴스가 기존 역할을 수임하여 S3에 액세스합니다. 추가 자격 증명은 필요하지 않습니다.",
           "zendeskOAuthClient": "커넥터는 Zendesk 관리 센터의 OAuth 클라이언트로 로그인합니다. 클라이언트 종류를 기밀로 설정하고 클라이언트 ID와 시크릿을 입력하세요.",
-          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요."
+          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요.",
+          "slackBotToken": "커넥터는 Slack 앱의 봇 토큰으로 로그인합니다. 봇은 공개 채널에 스스로 참여합니다. 비공개 채널을 인덱싱하려면 해당 채널에 봇을 초대하세요.",
+          "slackOrgAdmin": "Slack Enterprise Grid 전용입니다. 커넥터는 봇 토큰으로 채널을 읽습니다. 조직 관리자 토큰으로 범위 안의 모든 비공개 채널을 찾아 봇을 추가하므로 봇을 초대할 필요가 없습니다. 채널 멤버에게는 봇이 참여한 것이 표시됩니다. 채널 멤버만 비공개 메시지를 검색할 수 있도록 문서 액세스를 “Slack와(과) 동기화”로 설정하세요. 멤버 변경 사항은 다음 권한 동기화 때 적용됩니다."
         }
       },
       "oauth": {
@@ -9806,13 +9840,14 @@
       },
       "pendingBackfills": {
         "title": "대기 중인 백필",
-        "description": "편집에서 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
+        "description": "편집 또는 Onyx가 소스에서 나중에 찾은 항목이 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
         "window": "{start} ~ {end}",
         "windowFromStart": "{end}까지 전체",
         "waiting": "실행을 기다리는 중입니다.",
         "runningNow": "인덱싱 시도가 지금 실행 중입니다.",
         "retry": "{count, plural, other {#회 실패했습니다. 다음 재시도: {time}.}}",
         "scoped": "추가되거나 변경된 항목만",
+        "newParents": "{count, plural, other {나중에 찾은 항목 #개}}",
         "failures": "{count, plural, other {실패 #회}}"
       }
     },
@@ -14054,6 +14089,7 @@
         "completed": "{elapsed} 만에 완료"
       },
       "view": {
+        "tag": "서브에이전트",
         "parent": "서브에이전트",
         "parentOf": "서브에이전트 · 상위: {title}",
         "openParentChat": "상위 채팅 열기",
@@ -14204,7 +14240,7 @@
       "title": "출처",
       "cited": "인용됨",
       "alsoFound": "추가로 검색됨",
-      "found": "검색됨",
+      "found": "검색에서 찾음",
       "attachedFiles": "첨부 파일",
       "closeButton": {
         "tooltip": "사이드바 닫기"

@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("base-image-ref.sh")
+DOCKER_STUB = '[ "$1" = build ] || [ "$*" = "buildx bake -f deployment/craft-runtime/docker-bake.hcl --load os" ] || exit 99'
 
 
 def resolve_image(
@@ -24,7 +25,7 @@ def resolve_image(
             f'echo "browser audit ran" >&2\nexit {browser_status}\n'
         )
         docker = root / "docker"
-        docker.write_text('#!/bin/sh\n[ "$1" = build ] || exit 99\n')
+        docker.write_text(f"#!/bin/sh\n{DOCKER_STUB}\n")
         docker.chmod(0o755)
         return subprocess.run(
             ["bash", str(scripts / SCRIPT.name), component],
@@ -36,9 +37,7 @@ def resolve_image(
         )
 
 
-INSTALLER = (
-    SCRIPT.parents[2] / "backend/onyx/server/features/sandbox/image/install-browser.sh"
-)
+INSTALLER = SCRIPT.parents[2] / "deployment/craft-runtime/install-browser.sh"
 ARCHIVES = {"linux64": b"amd64 archive", "linux-arm64": b"arm64 archive"}
 
 
@@ -137,7 +136,7 @@ class ImageResolverTests(unittest.TestCase):
                 break
             commands.append(line[10:])
 
-        for browser_status in (0, 1, 2):
+        for browser_status in (0, 1, 2, "build-error"):
             with (
                 self.subTest(browser_status=browser_status),
                 tempfile.TemporaryDirectory() as directory,
@@ -149,7 +148,9 @@ class ImageResolverTests(unittest.TestCase):
                 shutil.copyfile(SCRIPT, resolver)
                 resolver.chmod(0o755)
                 for name, body in {
-                    "docker": '[ "$1" = build ] || exit 99',
+                    "docker": '[ "$1" = build ]'
+                    if browser_status == "build-error"
+                    else DOCKER_STUB,
                     "ods-audit": f'echo \'{{"version":"2.1.0","runs":[]}}\'; case "$*" in *onyx-sandbox*) echo "sandbox audit ran" >&2; exit {browser_status};; esac',
                 }.items():
                     executable = root / name
@@ -174,48 +175,45 @@ class ImageResolverTests(unittest.TestCase):
                 self.assertIn(
                     f"sandbox-status={expected}", (root / "outputs").read_text()
                 )
-                self.assertIn("sandbox audit ran", result.stderr)
+                if browser_status == "build-error":
+                    self.assertIn(
+                        "Could not build or resolve the sandbox audit image",
+                        result.stdout,
+                    )
+                    self.assertNotIn("sandbox audit ran", result.stderr)
+                else:
+                    self.assertIn("sandbox audit ran", result.stderr)
                 for component in ("web", "model-server", "backend", "sandbox"):
                     report = root / f"image-audit-{component}.sarif"
                     self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
 
-    def test_cached_sandbox_publication_requires_a_successful_audit(self) -> None:
+    def test_runtime_publication_requires_a_successful_audit(self) -> None:
         workflow = (SCRIPT.parent.parent / "workflows/deployment.yml").read_text()
-        prepare = workflow.split("  prepare-sandbox:\n", 1)[1].split(
-            "  build-sandbox-amd64:\n", 1
+        runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
+            "  publish-sandbox-host-agent:\n", 1
         )[0]
-        first_step = prepare.split("    steps:\n", 1)[1].split("      - ")[1]
+        first_step = runtime.split("    steps:\n", 1)[1].split("      - ")[1]
         self.assertIn("Require a passing sandbox audit", first_step)
         self.assertIn(
             "SANDBOX_STATUS: ${{ needs.audit-gate.outputs.sandbox-status }}", first_step
         )
         commands = first_step.split("        run: |\n", 1)[1]
         commands = "\n".join(line[10:] for line in commands.splitlines())
-        for cached in ("true", "false"):
-            for status in ("success", "failure", ""):
-                with self.subTest(cached=cached, status=status):
-                    result = subprocess.run(
-                        ["bash", "-e", "-c", commands],
-                        env={
-                            **os.environ,
-                            "SANDBOX_STATUS": status,
-                            "CONTEXT_EXISTS": cached,
-                        },
-                        capture_output=True,
-                        text=True,
-                        check=False,
-                    )
-                    self.assertEqual(
-                        result.returncode == 0, status == "success", result.stdout
-                    )
-        merge = workflow.split("  merge-sandbox:\n", 1)[1]
-        condition = next(
-            line for line in merge.splitlines() if line.startswith("    if:")
-        )
-        self.assertIn("needs.prepare-sandbox.result == 'success' &&", condition)
-        self.assertIn(
-            "needs.prepare-sandbox.outputs.context-exists == 'true'", condition
-        )
+        for status in ("success", "failure", ""):
+            with self.subTest(status=status):
+                result = subprocess.run(
+                    ["bash", "-e", "-c", commands],
+                    env={
+                        **os.environ,
+                        "SANDBOX_STATUS": status,
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(
+                    result.returncode == 0, status == "success", result.stdout
+                )
 
     def test_resolver_only_resolves_the_image(self) -> None:
         result = resolve_image("sandbox", 1)

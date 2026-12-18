@@ -46,7 +46,7 @@ test("folding hides the sidebar and keeps the rail", async ({ page }) => {
   await shell.expectChatSidebar();
 });
 
-test("folded, hovering a rail tab shows its sidebar and clicking opens it", async ({
+test("folded, hovering the rail shows the shown window's sidebar and clicking a tab opens its window", async ({
   page,
 }) => {
   const shell = new AppShellPage(page);
@@ -54,15 +54,18 @@ test("folded, hovering a rail tab shows its sidebar and clicking opens it", asyn
   await shell.foldSidebar();
   await shell.expectCustomizeSidebar(false);
 
+  await shell.hoverRailTab("customize");
+  await shell.expectCustomizeSidebar();
+
+  // Another window's tab does not switch the peek.
   await shell.hoverRailTab("agents");
-  await shell.expectAgentsSidebar();
+  await shell.expectCustomizeSidebar();
+  await shell.expectAgentsSidebar(false);
+  // The peek does not navigate.
   await shell.expectUrl(/\/app\/customize\/skills$/);
 
-  await shell.hoverExploreAgents();
-  await shell.expectAgentsSidebar();
-
   await shell.hoverPage("Search");
-  await shell.expectAgentsSidebar(false);
+  await shell.expectCustomizeSidebar(false);
 
   await shell.clickRailTab("agents");
   await shell.expectUrl(/\/app\/agents$/);
@@ -109,11 +112,13 @@ test("the logo goes to the shown window's home", async ({ page }) => {
   await shell.expectUrl(/\/app\/customize\/skills$/);
   await shell.expectCustomizeSidebar();
 
+  // A peeked sidebar's logo also goes to the shown window's home.
+  await shell.goto("/app/customize/plugins");
   await shell.foldSidebar();
-  await shell.hoverRailTab("agents");
-  await shell.expectAgentsSidebar();
+  await shell.hoverRailTab("customize");
+  await shell.expectCustomizeSidebar();
   await shell.clickLogo();
-  await shell.expectUrl(/\/app\/agents$/);
+  await shell.expectUrl(/\/app\/customize\/skills$/);
 });
 
 test("in the admin panel, the logo returns to the open chat", async ({

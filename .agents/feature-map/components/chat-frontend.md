@@ -542,7 +542,7 @@
   the Files list, whose empty state says that the chat has no files. The panel
   has no close button of its own. The right panel has a tab strip (Files,
   Sources, the browser's pages and a closable tab per opened file), a URL bar, and the active
-  tab's content. The URL bar of a Files tab starts with a refresh button, which
+  tab's content. The URL bar of a Files tab has a refresh button after its search field, which
   loads the chat's file list again
   (`lib/chat/pagedSession.ts:reloadChatPublishedFiles`, the latest page of
   `get-chat-session`, which has the server's list; a shared chat reads its
@@ -757,7 +757,7 @@
   shared chats opened in this page load in a Shared section between Projects
   and Recents (`useOpenedSharedChats` in `lib/chat/sharedChat.ts`, in memory
   only: the server keeps no list of the chats shared with a user). Its rows
-  (`sections/sidebar/SharedChatButton.tsx`) read as a chat's own row: the
+  (`sections/sidebar/SharedChatButton.tsx`) show the
   time, a mark while unread and a menu to copy the link, mark and export. Each
   row polls `GET /chat/chat-session/{id}/shared-status` (any reader of a public
   shared chat; running or not, the last update time and the newest message's id): its title shimmers
@@ -1221,12 +1221,14 @@ panel does not watch the width; it measures again when it opens.
 `ChatSidePanel`'s `reserve` keeps the medium width in the row's flow, and the
 panel sits over the row's end: at the reserve's width at medium size, at the
 row's full width (`100%`) when it covers. A change of size moves only the
-panel's edge, never the page or the panel's position. With a reserve, open,
-close and every change of shape or width apply in one frame, as T3 Code's
-panels do by default: a width slide beside the page lays out the whole chat
-transcript, and the panel's content from zero width, on each frame, which
-showed as lag and a shifting layout. Only a panel without a reserve (NRF's
-Sources) slides; it carries transition timing only while it slides, because
+panel's edge, never the page or the panel's position. Open, close and a
+switch to or from covering the page slide the width at the sidebar's fold
+duration. With a reserve, the content sits on the panel's end edge at the
+reserve's width, so an open or close slide reveals it instead of laying it out
+on each frame. While the panel covers the page, the content has the panel's
+width, so a slide to or from covering lays it out as the width changes. A change
+of the reserve alone, such as a window resize, applies in one frame. The panel
+carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
 workspace context.
 In the panel, `sections/chat/SourcesPanel.tsx` gets no `onClose` and draws
@@ -1551,9 +1553,10 @@ while a chat is open: it renders `SubagentView` in the ChatUI slot (no
 parent chat's; subagents never open in the output panel. The header title
 reads `{chat title} / {subagent name}` (`layouts/chromes/AppChrome.tsx:ChatTitle`),
 and the chat title links back to the parent chat. It gives way first on a narrow screen.
-`sections/chat/SubagentView.tsx:SubagentView` starts with T3 Code's "Subagent
-of · {chat title}" divider, a pill that opens the parent, then renders the
-agent's conversation read-only, as the shared view does (`HumanMessage`,
+`sections/chat/SubagentView.tsx:SubagentView` renders the
+agent's conversation; the way back to the parent is the back button of the
+subagent bar, and in a shared chat, which has no bar, a "Subagent
+of · {chat title}" pill above the conversation. The conversation shows read-only, as the shared view does (`HumanMessage`,
 `AgentMessage`), in the chat column's width, with its own scroller that keeps
 to the end unless the user scrolled up. It reads
 `GET .../agents/{agent_id}/history`. `useSubagentTranscript` follows the live
@@ -1658,23 +1661,46 @@ preserves the selected preference for later messages in that chat. Each request
 sends the current eligible selection. A preference does not restrict which available tools may run.
 [[plugins]] owns Action availability.
 
-**Development chat examples.** On a local single-tenant development server,
-the panel calls `/api/chat/dev/chats` for status and posts to its `seed` and
-`clear` actions. `backend/onyx/db/seeding/chat_history_seeding.py` stores the
-signed-in user's example chats. `backend/onyx/server/query_and_chat/dev_examples.py`
-rebuilds simulated tool steps when that user loads a seeded chat. Project
-examples and the other catalogs stay in browser memory.
+**Development workspace.** On a local single-tenant development server,
+the panel reads and posts to `/api/chat/dev/workspace`. The panel and
+`ods seed` use `backend/onyx/db/seeding/workspace.py` to manage examples
+for one personal account. Seed repairs missing examples. If the preset
+changes, the panel asks before rebuilding the affected categories.
+The server checks the panel revision under the user lock. A conflict
+refreshes the panel and requires a new confirmation.
+Reset rebuilds the selected scope and clear removes tracked examples.
+Both preserve edits by default. The seeding modules use
+`backend/onyx/db/seeding/snapshots.py` to detect changes before cleanup.
+The optional title reset only applies to otherwise unchanged private
+gallery chats. The gallery stores chats. The scenario and catalog modules
+store projects, private agents, skills, plugins and disabled integrations.
+`backend/onyx/server/query_and_chat/dev_examples.py` rebuilds simulated tool
+steps when the owner opens a gallery chat. The chat-only endpoint at
+`/api/chat/dev/chats` manages the same gallery.
+
+**Local model.** New mock chats and demo automation runs use
+`backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
+`DemoLLM`, presents the response and saves it in chat history. The chat API
+recognizes these sessions by their UUID and blocks live provider selection.
+The composer accepts text only and blocks uploads before any file transfer.
+The panel can also replay the last saved answer without running the agent.
+Demo connector sync parses built-in documents in memory. No demo action
+queues a worker or schedules a task. The browser renders marketplace,
+file and catalog examples. Marketplace edits last for the browser session.
 
 **Local integration providers.** On Customize → Integrations, the panel
 reads `/api/chat/dev/integrations` and posts to its `launch` and `teardown`
 actions. `backend/onyx/server/query_and_chat/dev_integrations.py` owns a
 loopback listener per creator in the local API process. The providers serve
 read-only MCP, OpenAPI, and GraphQL examples. Private registration uses the
-workspace network policy. Clearing catalog previews leaves services running.
+workspace network policy. While providers are registered, the panel hides
+the matching visual examples. Teardown restores them. Clearing catalog
+previews leaves services running.
 
 **The development `/api` proxy.**
 `web/src/app/api/[...path]/route.ts` handles development examples locally
-when a path segment matches a reserved ID in `web/src/lib/dev/fixtureIds.ts`.
+when a resource ID on a supported route matches a reserved ID in
+`web/src/lib/dev/fixtureIds.ts`. Download filenames pass through.
 `web/src/lib/dev/fixtureRoutes.ts` serves read-only details and uses the
 `path` query parameter to select a bundled skill. Writes to example paths
 return 409. The proxy forwards other requests under `/api` to
@@ -1706,12 +1732,12 @@ sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,
 and `name_only` no mark, so its folded corner is always the open button). Under the rail, that logo links to the shown window's home, also in a peek; in Admin it returns to Chats, where the Chats tab goes (`lib/sidebar/hooks.ts:useRailLink`, which the rail tabs use too). `lib/sidebar/hooks.ts:useWindowHomes` is the one table of window homes: the open window's rail tab and the New Session tab use it too, while another window's rail tab returns to that window's last page. Chats' home also clears a new session's query. Fold (⌘⇧S or the button) hides the
 sidebar fully and keeps the rail; the corner then shows the square logo mark,
-and hovering the rail (or a peek) shows the open button in its place. Folded on desktop, hovering a
-window's rail tab peeks its sidebar as a card over the page (`AppSidebar`
-holds `peekWindow` and renders that window's content; `SidebarLayouts.Root`
-`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Folded,
-a window tab under the pointer shows its peek and no name tooltip; keyboard focus and an open sidebar show the tooltip. The admin sidebar
-does not peek. Clicking a window's rail tab, or the admin gear, opens the
+and hovering the rail (or a peek) shows the open button in its place. Folded on desktop and at middle widths, hovering the
+rail peeks the shown window's sidebar as a card over the page, on a backdrop that blurs the page (`AppSidebar`
+and `AdminSidebar` hold the peek; `SidebarLayouts.Root`
+`peek`/`onPeekChange` and `SidebarLayouts.RailPeek` do the timing). Only the
+shown window's tab peeks, and it shows no name tooltip under the pointer; another window's tab shows its tooltip, as keyboard focus and an open sidebar do. The admin sidebar
+peeks too. At middle widths the fold button closes the peek and, with nothing open, opens it; the fold state set at full width comes back when the window is wide again, and a plain click on a link in the panel ends the peek. Clicking a window's rail tab, or the admin gear, opens the
 sidebar; a click while peeking docks the card in place. A window's tab returns
 to the page the user last had in that window, and the tab of the window shown
 goes to its home (Chats: a new session); folded, that click only opens the
@@ -1735,12 +1761,11 @@ branding.
 **Run status on chat rows.** Each chat row (`sections/sidebar/ChatButton.tsx`)
 shows live status from the session store and unseen Done or Failed status
 from a separate store. The row has no tooltip; the status mark carries the
-status as its label. With no status mark, the row shows the relative update time
-at its end until hover. Right-click, or the context-menu key, opens the options
+status as its label. A row shows no update time. Right-click, or the context-menu key, opens the options
 menu at the pointer. Double-click renames. The menu has Regenerate Title (a
 rename with `name: null` and `regenerate: true`, which replaces a saved name) and Mark as Unread or Mark as Read. Working shimmers
 the title (`SidebarTab` `loading`). The other statuses put a mark at the row's
-end: a blue alert circle for Needs approval, a help circle for Question
+end: an amber hand for Needs approval, an amber question bubble for Question
 waiting, a red alert circle for Failed, or a blue unseen dot for Done. On hover,
 the options button replaces it. Working (`loading`, `streaming` or `cancelling`), Needs
 approval or Question waiting (`lib/chat/runStatus.ts:liveRunStatus`, from

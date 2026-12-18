@@ -30,7 +30,7 @@ case "${component}" in
     ref="onyx-backend-os:audit"
     ;;
   sandbox)
-    docker build --quiet --target os --tag onyx-sandbox-os:audit backend/onyx/server/features/sandbox/image >&2
+    docker buildx bake -f deployment/craft-runtime/docker-bake.hcl --load os >&2
     ref="onyx-sandbox-os:audit"
     ;;
   craft-fc-host-agent)

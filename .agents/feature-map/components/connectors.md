@@ -91,6 +91,32 @@ with the modified time, mime type, size and a `ListingPayload` that a later
 conversion step reads. No worker calls this interface yet. Google Drive is the
 only implementer ([[google-drive]]).
 
+**New-parent backfill.** `NewParentBackfillConnector` is optional. It is for a
+source whose update run reads a parent (a channel, a space) only over the run's
+window. Each run that yields hierarchy nodes links them to the pair
+(`backend/onyx/db/hierarchy.py:persist_hierarchy_nodes_for_cc_pair`). When the
+link of a node of `backfill_parent_node_type` is new, and the run does not
+read that parent from the indexing start, the same transaction queues a
+backfill of the parent from the indexing start
+(`db/new_parent_backfill.py:request_new_parent_backfill__no_commit`). New
+parents join the newest request that waits for its first attempt, up to
+`NEW_PARENT_BACKFILL_MAX_PARENTS` parents (`db/backfill_models.py`), so a run
+that links thousands of parents adds few requests to the pair's row. The beat
+runs a request as it runs the backfill of an edit, and it first folds the
+pair's requests of this kind that have had no attempt into one, up to the same
+limit (`db/connector_edit_requests.py:create_pending_backfill_attempt__no_commit`).
+A backfill does not resume a checkpoint, so the limit is the most reading
+that a failed or interrupted attempt loses. Many new parents are a series of
+attempts, and a due update run goes between two of them
+(`background/celery/tasks/docprocessing/tasks.py:_update_run_goes_first`). The
+attempt uses the saved config. It starts from
+`build_parent_backfill_checkpoint`, which limits the run to the parents in
+`IndexAttempt.backfill_parent_raw_node_ids`. A request that is made during a
+port-flow reindex waits in the beat until the swap, as the backfill of an edit
+does. A pair queues no backfill until one complete run has linked its parents
+(`ConnectorCredentialPair.hierarchy_nodes_linked`). Slack is the only
+implementer ([[slack]]).
+
 **Permission fetching.** Two interfaces return `external_access` for EE
 permission sync ([[permission-sync]]). `SlimConnectorWithPermSync` lists every
 id with its access. An id listed only to protect documents from pruning has
@@ -110,7 +136,8 @@ hierarchy nodes, never an invented public or empty access.
 access. A new node is private, or public on a PUBLIC pair.
 
 **Checkpoints.** `background/indexing/run_docfetching.py` loops while `checkpoint.has_more`. It
-starts from `build_dummy_checkpoint` for a run from the beginning, a backfill,
+starts from `build_dummy_checkpoint` for a run from the beginning, a backfill
+(a backfill of new parents starts from `build_parent_backfill_checkpoint`),
 a run after a successful attempt, or a config whose
 `connectors/config_hash.py:compute_connector_config_hash` changed since the last attempt.
 Otherwise it resumes the latest checkpoint of a failed attempt with the same
@@ -344,6 +371,40 @@ downloaded file with
     to reverse the order, and `onyx/webhook_server/routes.py` calls the
     responder after `spec.verifier`. A provider that signs challenges
     differently needs its own challenge verifier, not an earlier responder.
+14. `first-link-queues-parent-backfill` **The first link of a parent to a pair
+    is the only signal for its backfill.** A path that links such a node and
+    does not ask hides the parent: later runs find the link and queue
+    nothing. So `new_parent_backfill` is a required argument of
+    `backend/onyx/db/hierarchy.py:persist_hierarchy_nodes_for_cc_pair`, and
+    `connectors/factory.py:source_new_parent_backfill` builds it for a
+    `NewParentBackfillConnector` source. A caller passes None only when its
+    run and the update runs after it read the parent from the indexing
+    start: a first index, a run from the beginning, and the backfill of an
+    edit that goes from the indexing start to the window of the update runs
+    (`background/indexing/run_docfetching.py:_new_parent_backfill`). A
+    backfill of new parents passes None too, because it reads only linked
+    parents. An update run asks, and so does the backfill of an edit over a
+    part of the history (an earlier indexing start). The conversion of an
+    attempt's stubs asks as the attempt does. Pruning, the retry of failed
+    documents and the hierarchy fetch read no parent in full, so they ask
+    for every new parent.
+    A link shows a new parent only after one complete run has linked the
+    pair's parents. `ConnectorCredentialPair.hierarchy_nodes_linked` records
+    that, and the request reads it under the pair's row lock: docfetching
+    sets it when a run that is not a backfill reads to the end, and the
+    migration sets it for a pair that has a link and a successful index.
+    Without it, a pair from a version that stored no links (before March
+    2026) would backfill every parent on its first update. The connector
+    yields a parent's node only when the run can read the parent, and the
+    backfill run skips a parent that it cannot open: the request retries
+    until a run succeeds. The request ends when its attempt succeeds, also
+    for a parent that the attempt skipped. If that parent opens again while
+    its link is there (before a prune removes it), no run asks again, and its
+    older documents need a full re-index. The requests that the beat folds
+    into one attempt fail and retry as one.
+    The request takes the pair's row with FOR NO KEY UPDATE, because
+    two writers that hold the key share lock of their link inserts would
+    deadlock on FOR UPDATE.
 
 ---
 

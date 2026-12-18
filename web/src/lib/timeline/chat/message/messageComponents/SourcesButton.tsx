@@ -33,8 +33,8 @@ export default function SourcesButton({
 
   return (
     <SelectButton
-      size="sm"
-      labelFont="main-ui-body"
+      size="md"
+      labelFont="secondary-action"
       icon={documentIcon(lead)}
       aria-expanded={shown}
       aria-controls={

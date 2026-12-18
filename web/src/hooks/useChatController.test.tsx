@@ -56,6 +56,8 @@ jest.mock("@opal/layouts", () => ({
   toast: { error: jest.fn(), warning: jest.fn() },
 }));
 jest.mock("@/lib/languageModels/utils", () => ({
+  getFinalLLM: () => ["", ""],
+  modelSupportsImageInput: () => false,
   structureValue: () => "model",
 }));
 jest.mock("@/lib/connectors/hooks", () => ({
@@ -74,11 +76,12 @@ jest.mock("@/lib/agents/hooks", () => ({
     togglePinnedAgent: jest.fn(async () => {}),
   }),
 }));
+const mockBeginUpload = jest.fn();
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
     fetchProjects: jest.fn(),
     setCurrentMessageFiles: jest.fn(),
-    beginUpload: jest.fn(),
+    beginUpload: mockBeginUpload,
   }),
 }));
 const mockIncognitoEnabledRef = { current: false };
@@ -1980,4 +1983,108 @@ test("Stop preserves a rejection when it releases the composer first", async () 
     });
     await send;
   });
+});
+
+const mockSessionId = "4f4e5958-feca-8aaa-bbbb-000000000001";
+
+test.each([null, "session", mockSessionId])(
+  "keeps mock chat submissions scoped while the store points at %s",
+  async (storeId) => {
+    const llmManager = createLlmManager();
+    global.fetch = jest.fn(async () => new Response(null, { status: 200 }));
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: storeId,
+    });
+    if (storeId) useChatSessionStore.getState().createSession(storeId);
+    jest.mocked(sendMessage).mockImplementation(async function* () {
+      yield {
+        user_message_id: 11,
+        responses: [{ message_id: 12, model_name: "Mock LLM" }],
+      };
+      yield {
+        placement: { turn_index: 0, tab_index: 0, model_index: 0 },
+        obj: { type: "stop" },
+      };
+    });
+    const restoreInputBar = jest.fn();
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager,
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: mockSessionId,
+        searchParams: new ReadonlyURLSearchParams("chatId=" + mockSessionId),
+        resetInputBar: jest.fn(),
+        restoreInputBar,
+      })
+    );
+    const onAccepted = jest.fn();
+    const draft = {
+      onAccepted,
+      message: "Local message",
+      mentions: [],
+      currentMessageFiles: [],
+    };
+    const previousUrl = window.location.href;
+    window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+    try {
+      await act(async () => result.current.onSubmit(draft));
+    } finally {
+      window.history.replaceState(null, "", previousUrl);
+    }
+
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(llmManager.persistOverrides).not.toHaveBeenCalled();
+    expect(onAccepted).toHaveBeenCalledTimes(storeId === mockSessionId ? 1 : 0);
+    if (storeId === mockSessionId) {
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(sendMessage).mock.calls[0]?.[0]).toMatchObject({
+        chatSessionId: mockSessionId,
+        modelProvider: undefined,
+        modelVersion: undefined,
+        modelConfigurationId: undefined,
+        llmOverrides: undefined,
+      });
+    } else {
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(restoreInputBar).toHaveBeenCalledWith({
+        message: draft.message,
+        mentions: [],
+        files: [],
+      });
+    }
+  }
+);
+
+test("mock chats reject uploads and mentions before changing the draft", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: mockSessionId,
+  });
+  useChatSessionStore.getState().createSession(mockSessionId);
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+  const onAccepted = jest.fn();
+  try {
+    const { result } = renderChatController(jest.fn(), mockSessionId);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+      expect(mockBeginUpload).not.toHaveBeenCalled();
+      await result.current.onSubmit({
+        onAccepted,
+        message: "Draft",
+        currentMessageFiles: [],
+        mentions: [{ type: "skill", name: "demo", index: 0 }],
+      });
+    });
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("textOnly");
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
 });

@@ -243,7 +243,7 @@ def examples_by_id(user_id: UUID) -> dict[UUID, Example]:
     }
 
 
-def _unchanged(chat: ChatSession, example: Example) -> bool:
+def _unchanged(chat: ChatSession, example: Example, *, include_renamed: bool) -> bool:
     expected = [""]
     for turn in example.turns():
         expected.extend([turn.question, turn.answer])
@@ -253,7 +253,7 @@ def _unchanged(chat: ChatSession, example: Example) -> bool:
     # The seeder selects the last inserted child at each fork, with no preference.
     latest = {message.parent_message_id: message.id for message in messages}
     return (
-        chat.description == example.name
+        (chat.description == example.name or include_renamed)
         and chat.persona_id == DEFAULT_PERSONA_ID
         and chat.project_id is None
         # False selects the sandbox browser. Only None inherits the user default.
@@ -278,7 +278,7 @@ def _unchanged(chat: ChatSession, example: Example) -> bool:
 
 
 def _load_gallery(
-    db: Session, user_id: UUID, *, for_update: bool
+    db: Session, user_id: UUID, *, for_update: bool, include_renamed: bool = False
 ) -> tuple[dict[UUID, Example], dict[UUID, ChatSession], set[UUID]]:
     if not LOCAL_SEEDING:
         raise ValueError("Demo chats require a local development database")
@@ -310,7 +310,8 @@ def _load_gallery(
     edited = {
         key
         for key, chat in existing.items()
-        if key in queued or not _unchanged(chat, examples[key])
+        if key in queued
+        or not _unchanged(chat, examples[key], include_renamed=include_renamed)
     }
     return examples, existing, edited
 
@@ -332,7 +333,21 @@ def dev_chat_history(
     """One private gallery per local user. Never clear a continued or renamed chat."""
     if action == "status":
         return dev_chat_status(db, user_id)
-    examples, existing, edited = _load_gallery(db, user_id, for_update=True)
+    result = change_gallery__no_commit(db, user_id, action)
+    db.commit()
+    return result
+
+
+def change_gallery__no_commit(
+    db: Session,
+    user_id: UUID,
+    action: Literal["seed", "clear"],
+    *,
+    include_renamed: bool = False,
+) -> SeedState:
+    examples, existing, edited = _load_gallery(
+        db, user_id, for_update=True, include_renamed=include_renamed
+    )
     now = datetime.now(timezone.utc)
     for i, (key, example) in enumerate(examples.items()):
         chat = existing.get(key)
@@ -344,7 +359,7 @@ def dev_chat_history(
                 _write_chat(db, chat, example, now - timedelta(minutes=2 * i + 1))
                 existing[key] = chat
         elif key not in edited:
+            if include_renamed:
+                chat.description = example.name
             chat.deleted = action == "clear"
-    state = _gallery_state(examples, existing, edited)
-    db.commit()
-    return state
+    return _gallery_state(examples, existing, edited)

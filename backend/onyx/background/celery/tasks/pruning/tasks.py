@@ -41,9 +41,13 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
     OnyxRedisSignals,
 )
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import (
+    instantiate_connector,
+    source_new_parent_backfill,
+)
 from onyx.connectors.interfaces import BaseConnector
 from onyx.connectors.models import InputType
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import mark_ccpair_as_pruned
 from onyx.db.connector_credential_pair import (
     get_connector_credential_pair_from_id,
@@ -647,6 +651,7 @@ def connector_pruning_generator_task(
         connector_source: DocumentSource | None = None
         is_connector_public: bool = False
         indexing_start: float | None = None
+        new_parent_backfill: NewParentBackfill | None = None
         runnable_connector: BaseConnector | None = None
         all_indexed_document_ids: set[str] = set()
 
@@ -692,6 +697,12 @@ def connector_pruning_generator_task(
                 cc_pair.connector.indexing_start.timestamp()
                 if cc_pair.connector.indexing_start
                 else None
+            )
+            # A prune can link a parent before an update run does. That
+            # update run finds the link and asks for nothing, and it reads
+            # the parent only over its window.
+            new_parent_backfill = source_new_parent_backfill(
+                cc_pair.connector.source, covered_from=None
             )
 
             task_logger.info(
@@ -758,6 +769,7 @@ def connector_pruning_generator_task(
                     credential_id=credential_id,
                     is_connector_public=is_connector_public,
                     commit=False,
+                    new_parent_backfill=new_parent_backfill,
                 )
                 db_session.commit()
 

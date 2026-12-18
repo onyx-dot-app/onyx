@@ -1,5 +1,25 @@
 {
   "devMode": {
+    "viewAs": "Anzeigen als",
+    "demoData": "Demodaten",
+    "workspace": "Lokaler Arbeitsbereich",
+    "newMockChat": "Neuer Mock-Chat",
+    "mock": "Mock-LLM",
+    "textOnly": "Testchats unterstützen nur Text. Entferne Dateien und Erwähnungen vor dem Senden.",
+    "safe": "Lokales Testmodell ohne externe Anfragen oder geplante Aufgaben.",
+    "simulation": "Simulation",
+    "populated": "Standard",
+    "large": "Groß",
+    "degraded": "Gestört",
+    "restricted": "Eingeschränkt",
+    "empty": "Leer",
+    "adminData": "Admin-Daten",
+    "populate": "{name} hinzufügen",
+    "actions": {
+      "retry": "Wiederholen",
+      "cancel": "Abbrechen",
+      "sync": "Synchronisieren"
+    },
     "local": {
       "title": "Lokale Integrationen",
       "description": "Die schreibgeschützten Dienste laufen lokal ohne Anmeldedaten oder externe Anfragen. Beende sie separat vom Löschen der Demodaten.",
@@ -33,11 +53,19 @@
     "automations": "Automatisierungen",
     "skills": "Skills",
     "integrations": "Integrationen",
-    "plugins": "Plugins",
+    "plugins": "Plugins und Marketplaces",
+    "seedPlugins": "{plugins} Plugins und {marketplaces} Marketplaces hinzufügen",
     "all": "Alle hinzufügen",
     "kept": "{count} bearbeitete Chats wurden behalten.",
     "seedFailed": "Demo-Chats konnten nicht aktualisiert werden.",
     "stored": "Demo-Chats bleiben bis zum Löschen in der lokalen Datenbank.",
+    "resetAll": "Alle Beispiele zurücksetzen",
+    "resetScope": "Beispiele für {name} zurücksetzen",
+    "clearHelp": "Diese Beispiele entfernen und bearbeitete Einträge behalten.",
+    "resetHelp": "Diese Beispiele mit der Vorlage „{preset}“ neu erstellen und bearbeitete Einträge behalten.",
+    "includeRenamed": "Umbenannte Beispielchats einbeziehen",
+    "renameHelp": "Gilt nur für private Chats ohne weitere Änderungen.",
+    "confirm": "Bestätigen",
     "reset": "Alle Demos löschen"
   },
   "mcpOAuth": {
@@ -4214,7 +4242,8 @@
         "authenticationMethod": "Authentifizierungsmethode",
         "primaryAdminEmail": "E-Mail des primären Administrators",
         "serviceAccountKey": "Dienstkontoschlüssel",
-        "personalAccessToken": "Persönliches Zugriffstoken"
+        "personalAccessToken": "Persönliches Zugriffstoken",
+        "orgAdminToken": "{source}-Org-Admin-Token"
       },
       "hints": {
         "boxUserEmail": "Optional. Der Box-Benutzer, dessen Identität übernommen wird.",
@@ -4235,7 +4264,8 @@
         "pfxFile": "Laden Sie die `.pfx`-Datei mit dem privaten Schlüssel der App-Registrierung hoch. Muss kleiner als 10 KB sein.",
         "testrailBaseUrl": "Zum Beispiel https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Laden Sie den `.json`-Schlüssel eines Google-Dienstkontos mit domainweiter Delegierung hoch oder fügen Sie ihn ein.",
-        "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein."
+        "confluencePersonalAccessToken": "Fügen Sie das [persönliche Zugriffstoken](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) Ihres Confluence-Administratorkontos ein.",
+        "slackOrgAdminToken": "Das User OAuth Token (`xoxp-`) derselben App, die ein Org Admin oder Owner mit der Berechtigung zum Verwalten privater Channels in der gesamten Enterprise-Grid-Organisation installiert hat. Fügen Sie die User-Scopes `admin.conversations:read` und `admin.conversations:write` hinzu."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4255,7 +4285,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth-Client",
-          "apiToken": "API-Token"
+          "apiToken": "API-Token",
+          "botToken": "Bot-Token",
+          "botAndOrgAdminTokens": "Bot- und Org-Admin-Token"
         },
         "descriptions": {
           "sharepointClientSecret": "In diesem Modus authentifiziert sich der SharePoint-Konnektor mit einem Client-Secret. Geben Sie die Client-ID und das Client-Secret an.",
@@ -4269,7 +4301,9 @@
           "azureDatalakeAccountKey": "Der Connector signiert jede Anfrage mit einem Schlüssel des Speicherkontos. Geben Sie den Kontonamen und einen seiner Zugriffsschlüssel an.",
           "s3AssumeRole": "In diesem Modus übernimmt die Amazon-EC2-Instanz ihre vorhandene Rolle, um auf S3 zuzugreifen. Es sind keine weiteren Anmeldedaten erforderlich.",
           "zendeskOAuthClient": "Der Connector meldet sich mit einem OAuth-Client aus dem Zendesk Admin Center an. Legen Sie als Client-Art „Vertraulich“ fest. Geben Sie die Client-ID und das Client-Secret an.",
-          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client."
+          "zendeskApiToken": "Der Connector meldet sich mit der E-Mail-Adresse und dem API-Token eines Agenten an. Zendesk akzeptiert ab dem 30. April 2027 keine API-Tokens mehr. Verwenden Sie für neue Connectoren einen OAuth-Client.",
+          "slackBotToken": "Der Connector meldet sich mit dem Bot-Token einer Slack-App an. Der Bot tritt öffentlichen Channels selbst bei. Um einen privaten Channel zu indexieren, laden Sie den Bot in den Channel ein.",
+          "slackOrgAdmin": "Nur für Slack Enterprise Grid. Der Connector liest Channels mit dem Bot-Token. Mit dem Org-Admin-Token findet er jeden privaten Channel in seinem Umfang und fügt den Bot hinzu, sodass niemand den Bot einladen muss. Channel-Mitglieder sehen, dass der Bot beitritt. Setzen Sie Dokumentzugriff auf „Mit Slack synchronisieren“, damit nur Channel-Mitglieder private Nachrichten durchsuchen können. Änderungen der Mitgliedschaft gelten ab der nächsten Berechtigungssynchronisierung."
         }
       },
       "oauth": {
@@ -9806,13 +9840,14 @@
       },
       "pendingBackfills": {
         "title": "Ausstehende Nachindexierungen",
-        "description": "Eine Bearbeitung hat diese Läufe angefordert. Jeder bleibt hier, bis ein Lauf erfolgreich ist.",
+        "description": "Eine Bearbeitung oder ein Element, das Onyx später in der Quelle gefunden hat, hat diese Läufe angefordert. Jeder bleibt hier, bis ein Lauf erfolgreich ist.",
         "window": "{start} bis {end}",
         "windowFromStart": "Alles bis {end}",
         "waiting": "Wartet auf den Lauf.",
         "runningNow": "Ein Indexierungsversuch führt ihn jetzt aus.",
         "retry": "{count, plural, one {Einmal fehlgeschlagen. Nächster Versuch: {time}.} other {# Mal fehlgeschlagen. Nächster Versuch: {time}.}}",
         "scoped": "Nur hinzugefügte oder geänderte Elemente",
+        "newParents": "{count, plural, one {# später gefundenes Element} other {# später gefundene Elemente}}",
         "failures": "{count, plural, one {# Fehler} other {# Fehler}}"
       }
     },
@@ -14054,6 +14089,7 @@
         "completed": "Abgeschlossen in {elapsed}"
       },
       "view": {
+        "tag": "Subagent",
         "parent": "Subagent von",
         "parentOf": "Subagent von · {title}",
         "openParentChat": "Übergeordneten Chat öffnen",
@@ -14204,7 +14240,7 @@
       "title": "Quellen",
       "cited": "Zitiert",
       "alsoFound": "Ebenfalls gefunden",
-      "found": "Gefunden",
+      "found": "In der Suche gefunden",
       "attachedFiles": "Angehängte Dateien",
       "closeButton": {
         "tooltip": "Seitenleiste schließen"
