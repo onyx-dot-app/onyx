@@ -116,19 +116,33 @@ def _active_admin_user_stmt() -> Select[tuple[User]]:
     the FULL_ADMIN_PANEL_ACCESS permission now, not a role. Keep in step with
     ``_add_live_user_count_where_clause(only_admin_users=True)`` in ``db/auth.py``, which
     can't be reused here: auth -> api_key -> users is an import cycle."""
+    return select(User).where(*_active_admin_user_clauses())
+
+
+def _active_admin_user_clauses() -> list[ColumnElement[bool]]:
     email_col: KeyedColumnElement[Any] = User.__table__.c.email
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
-    return select(User).where(
+    return [
         is_active_col.is_(True),
         holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS),
         expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
-    )
+    ]
 
 
 def get_active_admin_users(db_session: Session) -> list[User]:
     return list(db_session.execute(_active_admin_user_stmt()).unique().scalars().all())
+
+
+def get_active_admin_user_ids(db_session: Session) -> list[UUID]:
+    return list(
+        db_session.scalars(
+            select(User.id).where(  # ty: ignore[no-matching-overload]
+                *_active_admin_user_clauses()
+            )
+        ).all()
+    )
 
 
 def group_grants_full_admin(db_session: Session, group_id: int) -> bool:

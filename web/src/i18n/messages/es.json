@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Periodo de restablecimiento",
+          "placeholder": "Elige un período de restablecimiento",
           "options": {
             "DAILY": {
               "title": "Límite diario",
@@ -10015,6 +10016,7 @@
             "description": "El uso de los modelos seleccionados en el chat, los bots y la API se detiene hasta el próximo reinicio."
           },
           "title": "Al Alcanzarlo",
+          "placeholder": "Elige qué ocurre",
           "options": {
             "BLOCK": {
               "title": "Bloquear Uso",

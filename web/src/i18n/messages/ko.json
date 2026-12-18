@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "초기화 주기",
+          "placeholder": "재설정 주기 선택",
           "options": {
             "DAILY": {
               "title": "일일 한도",
@@ -10015,6 +10016,7 @@
             "description": "선택한 모델은 다음 초기화까지 채팅, 봇, API에서 사용할 수 없습니다."
           },
           "title": "도달 시",
+          "placeholder": "수행할 동작 선택",
           "options": {
             "BLOCK": {
               "title": "사용 차단",

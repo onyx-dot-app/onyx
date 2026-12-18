@@ -52,6 +52,7 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.usage.api import _user_cost_budget
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
+    BudgetWindow,
     _user_is_rate_limited_by_global,
     resolve_member_allowance,
 )
@@ -705,3 +706,66 @@ def test_a_percent_alert_fires_before_its_limit_blocks(
 
     _spend(db_session, user, 40)
     assert _blocked_scope(user) == TokenRateLimitScope.USER
+
+
+def test_a_daily_and_a_weekly_period_starting_together_each_alert(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        100,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    monday = datetime(2026, 12, 14, 12, tzinfo=timezone.utc)
+    token_limit._notified_alerts.clear()
+    for period in (DAILY, WEEKLY):
+        window = BudgetWindow(
+            period=period,
+            unit=BudgetUnit.COST,
+            budget=100,
+            limit_id=alert.id,
+            action=TokenRateLimitAction.ALERT_ONLY,
+        )
+        token_limit.notify_reached_alerts([(window, monday)], monday)
+    periods = {
+        (notification.additional_data or {}).get("period")
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.user_id == admin.id,
+                Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+                Notification.additional_data["limit_id"].as_integer() == alert.id,
+            )
+        )
+    }
+    assert periods == {DAILY.value, WEEKLY.value}
+
+
+def test_a_workspace_block_does_not_hide_a_model_alert(
+    db_session: Session, created: _Created
+) -> None:
+    """The check before a request picks its model raises first, so it checks
+    the model alerts too."""
+    admin = _user(db_session, created, is_admin=True)
+    user = _user(db_session, created)
+    model = _model(db_session, created)
+    _limit(db_session, created, TokenRateLimitScope.GLOBAL, DAILY, 100)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        50,
+        model_configuration_id=model,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    token_limit._notified_alerts.clear()
+
+    _spend(db_session, user, 120, model)
+    with pytest.raises(OnyxError) as exc_info:
+        _user_is_rate_limited_by_global(None)
+    assert exc_info.value.error_code is OnyxErrorCode.RATE_LIMITED
+    assert admin.id in _alerts(db_session, alert.id)

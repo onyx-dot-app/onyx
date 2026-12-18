@@ -53,7 +53,7 @@ from onyx.db.user_usage import (
     get_period_window_start,
     sum_limit_usage,
 )
-from onyx.db.users import get_active_admin_users
+from onyx.db.users import get_active_admin_user_ids
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
@@ -179,7 +179,9 @@ def budget_windows(
             share = limit.threshold_percent / 100
         if source is None:
             continue
-        baseline = usage_baseline(limit, baselines or {})
+        # A percentage alert counts the usage its BLOCK row counts, from that
+        # row's reset.
+        baseline = usage_baseline(source, baselines or {})
         base = BudgetWindow(
             period=limit.period,
             unit=BudgetUnit.TOKENS,
@@ -188,7 +190,7 @@ def budget_windows(
             model_ids=limit.model_ids,
             limit_id=limit.id,
             action=actions[id(limit)],
-            usage_reset_at=limit.usage_reset_at,
+            usage_reset_at=source.usage_reset_at,
         )
         # A non-positive token budget only comes from legacy rows; never block on it.
         if source.token_budget is not None and source.token_budget > 0:
@@ -286,14 +288,36 @@ def blocking(
     ]
 
 
+def checked_windows(
+    windows: Sequence[BudgetWindow], model_configuration_id: int | None
+) -> list[BudgetWindow]:
+    """The check before a request picks its model (None) blocks only on
+    all-models budgets, but also checks every model alert: when it blocks, the
+    model check never runs, and the alert would go unsent."""
+    if model_configuration_id is not None:
+        return list(windows)
+    return [
+        window
+        for window in windows
+        if not window.model_ids or window.action == TokenRateLimitAction.ALERT_ONLY
+    ]
+
+
 def fetch_member_allowance(
-    db_session: Session, user_id: UUID, model_configuration_id: int | None
+    db_session: Session,
+    user_id: UUID,
+    model_configuration_id: int | None,
+    *,
+    any_model: bool = False,
 ) -> list[BudgetWindow]:
     """The user's per-user allowance (`resolve_member_allowance`), with the
     user's reset baselines."""
     defaults = list(
         fetch_enforced_token_rate_limits(
-            db_session, TokenRateLimitScope.USER, model_configuration_id
+            db_session,
+            TokenRateLimitScope.USER,
+            model_configuration_id,
+            any_model=any_model,
         )
     )
     members = fetch_user_group_enforced_token_rate_limits(
@@ -301,6 +325,7 @@ def fetch_member_allowance(
         user_id,
         TokenRateLimitScope.USER_GROUP_MEMBER,
         model_configuration_id,
+        any_model=any_model,
     )
     # Only a reset row has baselines; most checks skip the query.
     limit_ids = [
@@ -381,11 +406,17 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
     with get_session_with_current_tenant() as db_session:
         limits = list(
             fetch_enforced_token_rate_limits(
-                db_session, TokenRateLimitScope.GLOBAL, model_configuration_id
+                db_session,
+                TokenRateLimitScope.GLOBAL,
+                model_configuration_id,
+                any_model=model_configuration_id is None,
             )
         )
-        windows = budget_windows(
-            limits, None, fetch_pool_usage_baselines(db_session, limits)
+        windows = checked_windows(
+            budget_windows(
+                limits, None, fetch_pool_usage_baselines(db_session, limits)
+            ),
+            model_configuration_id,
         )
         now = datetime.now(timezone.utc)
         exhausted = check_budget_windows(db_session, windows, now)
@@ -419,9 +450,11 @@ _PERIOD_PHRASES: dict[TokenRateLimitPeriod, str] = {
     TokenRateLimitPeriod.MONTHLY: "this month",
 }
 _ADMIN_LINK = "/admin/spending-limits"
-# (tenant, limit id, period start) already notified by this process. The
-# notification's unique index dedupes across processes; this skips the write.
-_notified_alerts: TTLCache[tuple[str, int, str], bool] = TTLCache(
+# (tenant, limit id, period, period start) already notified by this process.
+# The notification's unique index dedupes across processes; this skips the
+# write. The period is in the key: a daily and a weekly period can start at the
+# same time.
+_notified_alerts: TTLCache[tuple[str, int, str, str], bool] = TTLCache(
     maxsize=10_000, ttl=24 * 60 * 60
 )
 _notified_alerts_lock = RLock()
@@ -475,12 +508,12 @@ def notify_reached_alerts(
     limit, once per limit and period. `user_id` is set for per-user limits. A
     failure is logged: an alert never fails the request it was checked for."""
     tenant_id = get_current_tenant_id()
-    pending: dict[tuple[str, int, str], BudgetWindow] = {}
+    pending: dict[tuple[str, int, str, str], BudgetWindow] = {}
     for window, _ in exhausted:
         if window.action != TokenRateLimitAction.ALERT_ONLY or window.limit_id is None:
             continue
         period_start = get_period_window_start(now, window.period).isoformat()
-        key = (tenant_id, window.limit_id, period_start)
+        key = (tenant_id, window.limit_id, window.period.value, period_start)
         with _notified_alerts_lock:
             if key in _notified_alerts:
                 continue
@@ -488,9 +521,13 @@ def notify_reached_alerts(
     for key, window in pending.items():
         try:
             with get_session_with_current_tenant() as db_session:
-                admin_ids = {admin.id for admin in get_active_admin_users(db_session)}
+                admin_ids = set(get_active_admin_user_ids(db_session))
                 description = _alert_description(db_session, window, user_id)
-                alert = {"limit_id": window.limit_id, "period_start": key[2]}
+                alert = {
+                    "limit_id": window.limit_id,
+                    "period": window.period.value,
+                    "period_start": key[3],
+                }
                 batch_create_notifications(
                     user_ids=list(admin_ids),
                     notif_type=NotificationType.SPENDING_LIMIT_ALERT,

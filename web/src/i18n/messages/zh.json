@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "重置周期",
+          "placeholder": "选择重置周期",
           "options": {
             "DAILY": {
               "title": "每日上限",
@@ -10015,6 +10016,7 @@
             "description": "在下次重置之前，聊天、机器人和 API 将停止使用所选模型。"
           },
           "title": "达到时",
+          "placeholder": "选择执行的操作",
           "options": {
             "BLOCK": {
               "title": "阻止使用",

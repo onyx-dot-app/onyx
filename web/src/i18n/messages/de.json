@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Zurücksetzungszeitraum",
+          "placeholder": "Zurücksetzungszeitraum auswählen",
           "options": {
             "DAILY": {
               "title": "Tageslimit",
@@ -10015,6 +10016,7 @@
             "description": "Die Nutzung der ausgewählten Modelle, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
           },
           "title": "Bei Erreichen",
+          "placeholder": "Auswählen, was passiert",
           "options": {
             "BLOCK": {
               "title": "Nutzung Blockieren",

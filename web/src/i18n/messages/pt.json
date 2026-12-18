@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Período de reinício",
+          "placeholder": "Escolha um período de redefinição",
           "options": {
             "DAILY": {
               "title": "Limite diário",
@@ -10015,6 +10016,7 @@
             "description": "O uso dos modelos selecionados no chat, nos bots e na API para até a próxima redefinição."
           },
           "title": "Ao Atingir",
+          "placeholder": "Escolha o que acontece",
           "options": {
             "BLOCK": {
               "title": "Bloquear Uso",

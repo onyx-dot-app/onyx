@@ -64,7 +64,7 @@ def test_user_path_fetch_cutoff_covers_every_window(
     monkeypatch.setattr(
         ee_token_limit,
         "fetch_member_allowance",
-        lambda *_: budget_windows([weekly, monthly]),
+        lambda *_, **__: budget_windows([weekly, monthly]),
     )
     monkeypatch.setattr(token_limit, "get_model_usage_buckets_since", _capture_cutoff)
 
@@ -92,7 +92,7 @@ def test_group_path_fetch_cutoff_covers_every_window(
     monkeypatch.setattr(
         ee_token_limit,
         "fetch_user_group_enforced_token_rate_limits",
-        lambda *_: {1: [weekly, monthly]},
+        lambda *_, **__: {1: [weekly, monthly]},
     )
     monkeypatch.setattr(
         ee_token_limit, "get_model_usage_buckets_since", _capture_cutoff

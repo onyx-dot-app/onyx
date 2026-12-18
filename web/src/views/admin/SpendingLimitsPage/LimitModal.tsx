@@ -345,7 +345,7 @@ export default function LimitModal({
                 if (period) update({ period });
               }}
               defaultOption={row.period}
-              placeholder={t("row.period.title")}
+              placeholder={t("row.period.placeholder")}
               options={PERIODS.map((period) => ({
                 value: period,
                 title: t(`row.period.options.${period}.title`),
@@ -362,7 +362,7 @@ export default function LimitModal({
                 if (action) update({ action });
               }}
               defaultOption={row.action}
-              placeholder={t("row.whenReached.title")}
+              placeholder={t("row.whenReached.placeholder")}
               options={LIMIT_ACTIONS.map((action) => ({
                 value: action,
                 title: t(`row.whenReached.options.${action}.title`),

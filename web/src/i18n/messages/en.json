@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Reset Period",
+          "placeholder": "Choose a reset period",
           "options": {
             "DAILY": {
               "title": "Daily Limit",
@@ -10015,6 +10016,7 @@
             "description": "Usage from the selected models stops in chat, bots, and the API until the next reset."
           },
           "title": "When Reached",
+          "placeholder": "Choose what happens",
           "options": {
             "BLOCK": {
               "title": "Block Usage",

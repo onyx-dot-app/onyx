@@ -313,17 +313,17 @@ def release_models_from_limits__no_commit(
 
 
 def _enforced_limits_query(
-    scope: TokenRateLimitScope, model_configuration_id: int | None
+    scope: TokenRateLimitScope, model_configuration_id: int | None, any_model: bool
 ) -> Select[tuple[TokenRateLimit]]:
-    model_filter = (
+    query = select(TokenRateLimit).where(
+        TokenRateLimit.scope == scope, TokenRateLimit.enabled.is_(True)
+    )
+    if any_model:
+        return query
+    return query.where(
         _ALL_MODELS
         if model_configuration_id is None
         else covers_model(model_configuration_id)
-    )
-    return select(TokenRateLimit).where(
-        TokenRateLimit.scope == scope,
-        TokenRateLimit.enabled.is_(True),
-        model_filter,
     )
 
 
@@ -331,11 +331,13 @@ def fetch_enforced_token_rate_limits(
     db_session: Session,
     scope: TokenRateLimitScope,
     model_configuration_id: int | None = None,
+    *,
+    any_model: bool = False,
 ) -> Sequence[TokenRateLimit]:
     """Enabled limits of a workspace scope, BLOCK and ALERT_ONLY, on one model
-    or, for None, on all models."""
+    or, for None, on all models. `any_model`: every enabled limit."""
     return db_session.scalars(
-        _enforced_limits_query(scope, model_configuration_id)
+        _enforced_limits_query(scope, model_configuration_id, any_model)
     ).all()
 
 
@@ -344,11 +346,13 @@ def fetch_user_group_enforced_token_rate_limits(
     user_id: UUID,
     scope: TokenRateLimitScope,
     model_configuration_id: int | None = None,
+    *,
+    any_model: bool = False,
 ) -> dict[int, list[TokenRateLimit]]:
     """Enabled limits of a group scope, BLOCK and ALERT_ONLY, for every group
     the user is in, keyed by group id."""
     query = (
-        _enforced_limits_query(scope, model_configuration_id)
+        _enforced_limits_query(scope, model_configuration_id, any_model)
         .add_columns(User__UserGroup.user_group_id)
         .join(
             User__UserGroup,

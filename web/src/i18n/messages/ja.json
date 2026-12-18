@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "リセット期間",
+          "placeholder": "リセット期間を選択",
           "options": {
             "DAILY": {
               "title": "日次上限",
@@ -10015,6 +10016,7 @@
             "description": "選択したモデルは、次のリセットまでチャット、ボット、API で使用できなくなります。"
           },
           "title": "到達時",
+          "placeholder": "実行する動作を選択",
           "options": {
             "BLOCK": {
               "title": "使用をブロック",

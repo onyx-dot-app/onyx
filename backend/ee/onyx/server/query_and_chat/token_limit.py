@@ -29,6 +29,7 @@ from onyx.server.query_and_chat.token_limit import (
     blocking,
     budget_windows,
     check_budget_windows,
+    checked_windows,
     exhausted_windows,
     fetch_member_allowance,
     latest_reset,
@@ -70,7 +71,15 @@ Per-user allowance
 
 def _user_is_rate_limited(user_id: UUID, model_configuration_id: int | None) -> None:
     with get_session_with_current_tenant() as db_session:
-        windows = fetch_member_allowance(db_session, user_id, model_configuration_id)
+        windows = checked_windows(
+            fetch_member_allowance(
+                db_session,
+                user_id,
+                model_configuration_id,
+                any_model=model_configuration_id is None,
+            ),
+            model_configuration_id,
+        )
         now = datetime.now(timezone.utc)
         exhausted = check_budget_windows(db_session, windows, now, str(user_id))
 
@@ -102,17 +111,24 @@ def _user_is_rate_limited_by_group(
 ) -> None:
     with get_session_with_current_tenant() as db_session:
         limits_by_group = fetch_user_group_enforced_token_rate_limits(
-            db_session, user_id, TokenRateLimitScope.USER_GROUP, model_configuration_id
+            db_session,
+            user_id,
+            TokenRateLimitScope.USER_GROUP,
+            model_configuration_id,
+            any_model=model_configuration_id is None,
         )
         baselines = fetch_pool_usage_baselines(
             db_session,
             [limit for limits in limits_by_group.values() for limit in limits],
         )
-        windows = [
-            window
-            for group, limits in limits_by_group.items()
-            for window in budget_windows(limits, group, baselines)
-        ]
+        windows = checked_windows(
+            [
+                window
+                for group, limits in limits_by_group.items()
+                for window in budget_windows(limits, group, baselines)
+            ],
+            model_configuration_id,
+        )
         now = datetime.now(timezone.utc)
         scope = usage_scope(windows, now)
         usage = (

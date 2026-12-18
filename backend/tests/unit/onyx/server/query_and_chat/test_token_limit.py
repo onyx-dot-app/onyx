@@ -17,9 +17,10 @@ from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session, sessionmaker
 
 import onyx.server.query_and_chat.token_limit as token_limit
-from onyx.configs.constants import TokenRateLimitPeriod
+from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitPeriod
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import TokenRateLimit, TokenRateLimitScope, UserUsage
+from onyx.db.token_limit import UsageBaseline
 from onyx.db.user_usage import (
     ModelUsageBucket,
     get_period_window_reset,
@@ -229,7 +230,7 @@ class TestGlobalRejectionPath:
         monkeypatch.setattr(
             token_limit,
             "fetch_enforced_token_rate_limits",
-            lambda *_: [limit],
+            lambda *_, **__: [limit],
         )
         _patch_usage(monkeypatch, _usage(1_500_000))
 
@@ -247,7 +248,7 @@ class TestGlobalRejectionPath:
         monkeypatch.setattr(
             token_limit,
             "fetch_enforced_token_rate_limits",
-            lambda *_: [limit],
+            lambda *_, **__: [limit],
         )
         _patch_usage(monkeypatch, _usage(10))
 
@@ -329,6 +330,26 @@ class TestCostBudgetReset:
         ]
         assert _budget_reset([limit], usage) is not None
 
+    def test_a_percent_alert_counts_from_its_block_rows_reset(self) -> None:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        block = _cost_limit(100.0, TokenRateLimitScope.USER, token_budget=None)
+        block.id = 1
+        block.action = TokenRateLimitAction.BLOCK
+        block.usage_reset_at = now
+        alert = _cost_limit(None, TokenRateLimitScope.USER, token_budget=None)
+        alert.id = 2
+        alert.action = TokenRateLimitAction.ALERT_ONLY
+        alert.threshold_percent = 50
+        baselines = {1: UsageBaseline(cost_cents=80.0)}
+        windows = budget_windows([block, alert], None, baselines)
+        alert_window = next(w for w in windows if w.limit_id == 2)
+        assert alert_window.usage_reset_at == now
+        assert alert_window.usage_baseline == 80.0
+        # 90 before the reset's baseline of 80 is 10 since it: under half.
+        reset_day = get_period_window_start(now, TokenRateLimitPeriod.DAILY)
+        usage = [_bucket(reset_day, cost_cents=90.0)]
+        assert not exhausted_windows([alert_window], usage, now)
+
     def test_row_without_cost_budget_is_exempt(self) -> None:
         # token-only row (cost_budget_cents is None) is never cost-limited
         limit = _cost_limit(None, TokenRateLimitScope.USER)
@@ -344,7 +365,7 @@ class TestGlobalCostRejectionPath:
             token_limit, "get_session_with_current_tenant", lambda: _SessionCtx()
         )
         monkeypatch.setattr(
-            token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
+            token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: [limit]
         )
         # under token budget so only cost can trigger
         _patch_usage(monkeypatch, _recent_cost_buckets(600.0))
@@ -361,7 +382,7 @@ class TestGlobalCostRejectionPath:
             token_limit, "get_session_with_current_tenant", lambda: _SessionCtx()
         )
         monkeypatch.setattr(
-            token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
+            token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: [limit]
         )
         _patch_usage(monkeypatch, _recent_cost_buckets(100.0))
 
@@ -387,7 +408,7 @@ class TestGlobalCostRejectionPath:
         monkeypatch.setattr(
             token_limit,
             "fetch_enforced_token_rate_limits",
-            lambda *_: [token_limit_row, cost_limit_row],
+            lambda *_, **__: [token_limit_row, cost_limit_row],
         )
 
         def _fetch(
@@ -491,7 +512,7 @@ class TestCostEnforcementRealLedgerPath:
             lambda: _RealLedgerSessionCtx(ledger_session),
         )
         monkeypatch.setattr(
-            token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
+            token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: [limit]
         )
 
         with pytest.raises(OnyxError) as ei:
@@ -529,7 +550,7 @@ class TestCostEnforcementRealLedgerPath:
             lambda: _RealLedgerSessionCtx(ledger_session),
         )
         monkeypatch.setattr(
-            token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
+            token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: [limit]
         )
 
         token_limit._user_is_rate_limited_by_global(None)  # no raise

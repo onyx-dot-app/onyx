@@ -9972,6 +9972,7 @@
         },
         "period": {
           "title": "Période de réinitialisation",
+          "placeholder": "Choisissez une période de réinitialisation",
           "options": {
             "DAILY": {
               "title": "Limite quotidienne",
@@ -10015,6 +10016,7 @@
             "description": "L'utilisation des modèles sélectionnés dans le chat, les bots et l'API s'arrête jusqu'à la prochaine réinitialisation."
           },
           "title": "Une Fois Atteint",
+          "placeholder": "Choisissez ce qui se passe",
           "options": {
             "BLOCK": {
               "title": "Bloquer l’Utilisation",
