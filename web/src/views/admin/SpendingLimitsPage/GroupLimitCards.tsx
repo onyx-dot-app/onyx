@@ -37,6 +37,7 @@ interface GroupCardProps {
    *  an admin changes them. */
   canEditPerMember: boolean;
   modelOptions: SelectOption[];
+  unpricedModelIds: readonly number[];
   onSaved: () => void;
   onAdd?: () => void;
   "data-testid"?: string;

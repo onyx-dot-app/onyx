@@ -3,19 +3,20 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import type {
   CardPath,
   SpendingLimitCard,
+  SpendingLimitCardUpdate,
   SpendingLimitRequest,
 } from "@/lib/spendingLimits/types";
 
-/** Replaces every limit on one card. */
-export async function saveSpendingLimitCard(
-  path: CardPath,
-  enabled: boolean,
-  limits: SpendingLimitRequest[]
+/** Sends one write and returns the card it changed. */
+async function send(
+  route: string,
+  method: "POST" | "PATCH" | "DELETE",
+  body?: SpendingLimitRequest | SpendingLimitCardUpdate
 ): Promise<SpendingLimitCard> {
-  const response = await fetch(`${SWR_KEYS.spendingLimits}/${path}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ enabled, limits }),
+  const response = await fetch(`${SWR_KEYS.spendingLimits}/${route}`, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   if (!response.ok) {
     throw new Error(await parseErrorDetail(response, response.statusText));
@@ -23,22 +24,23 @@ export async function saveSpendingLimitCard(
   return response.json();
 }
 
-/** Counts one limit's usage from now until its next reset. A group pool limit
- *  resets through its group's route, which group managers can use; every
- *  other limit needs an admin. Returns the limit's card. */
-export async function resetSpendingLimitUsage(
+export const createSpendingLimit = (
   path: CardPath,
-  limitId: number
-): Promise<SpendingLimitCard> {
-  const isGroupPool = path.startsWith("groups/") && path.endsWith("/pool");
-  const route = isGroupPool
-    ? `${path}/limits/${limitId}/reset-usage`
-    : `limits/${limitId}/reset-usage`;
-  const response = await fetch(`${SWR_KEYS.spendingLimits}/${route}`, {
-    method: "POST",
-  });
-  if (!response.ok) {
-    throw new Error(await parseErrorDetail(response, response.statusText));
-  }
-  return response.json();
-}
+  limit: SpendingLimitRequest
+) => send(`${path}/limits`, "POST", limit);
+
+export const updateSpendingLimit = (
+  limitId: number,
+  limit: SpendingLimitRequest
+) => send(`limits/${limitId}`, "PATCH", limit);
+
+export const deleteSpendingLimit = (limitId: number) =>
+  send(`limits/${limitId}`, "DELETE");
+
+/** Turns every limit on one card on or off. The limits stay. */
+export const setSpendingLimitCardEnabled = (path: CardPath, enabled: boolean) =>
+  send(path, "PATCH", { enabled });
+
+/** Counts one limit's usage from now until its next reset. */
+export const resetSpendingLimitUsage = (limitId: number) =>
+  send(`limits/${limitId}/reset-usage`, "POST");

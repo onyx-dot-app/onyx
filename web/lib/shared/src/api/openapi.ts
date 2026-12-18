@@ -11049,75 +11049,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/spending-limits/workspace/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Pool */
-        put: operations["put_workspace_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/workspace/per-user": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Per User */
-        put: operations["put_workspace_per_user"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Pool */
-        put: operations["put_group_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/per-member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Per Member */
-        put: operations["put_group_per_member"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage": {
+    "/admin/spending-limits/workspace/pool/limits": {
         parameters: {
             query?: never;
             header?: never;
@@ -11126,16 +11058,81 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Reset Group Pool Limit Usage
-         * @description Count one group pool limit's usage from now until its next reset.
-         *     Usage rows stay, so history and exports are unchanged.
-         */
-        post: operations["reset_group_pool_limit_usage"];
+        /** Create Workspace Pool Limit */
+        post: operations["create_workspace_pool_limit"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Workspace Per User Limit */
+        post: operations["create_workspace_per_user_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Pool Limit */
+        post: operations["create_group_pool_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Per Member Limit */
+        post: operations["create_group_per_member_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/limits/{limit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Spending Limit */
+        delete: operations["delete_spending_limit"];
+        options?: never;
+        head?: never;
+        /** Update Spending Limit */
+        patch: operations["update_spending_limit"];
         trace?: never;
     };
     "/admin/spending-limits/limits/{limit_id}/reset-usage": {
@@ -11149,14 +11146,82 @@ export interface paths {
         put?: never;
         /**
          * Reset Spending Limit Usage
-         * @description Count any limit's usage from now until its next reset. Group managers
-         *     use the group pool route.
+         * @description Count one limit's usage from now until its next reset. Usage rows stay,
+         *     so history and exports are unchanged.
          */
         post: operations["reset_spending_limit_usage"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Pool */
+        patch: operations["update_workspace_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Per User */
+        patch: operations["update_workspace_per_user"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Pool */
+        patch: operations["update_group_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Per Member */
+        patch: operations["update_group_per_member"];
         trace?: never;
     };
     "/admin/spending-limits/users/{user_id}/effective": {
@@ -17196,10 +17261,6 @@ export interface components {
          * @description One budget a user is held to, and where it comes from.
          */
         EffectiveSpendingLimit: {
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
             /** Model Configuration Ids */
             model_configuration_ids?: number[];
             /** Model Names */
@@ -18046,11 +18107,6 @@ export interface components {
             /** Cc Pairs */
             cc_pairs: components["schemas"]["ManagedCCPairEntry"][];
         };
-        /** GroupSpendingLimitCards */
-        GroupSpendingLimitCards: {
-            pool: components["schemas"]["SpendingLimitCard"];
-            per_member: components["schemas"]["SpendingLimitCard"];
-        };
         /** GroupSpendingLimits */
         GroupSpendingLimits: {
             pool: components["schemas"]["SpendingLimitCard"];
@@ -18061,6 +18117,16 @@ export interface components {
             group_name: string;
             /** Member Count */
             member_count: number;
+        };
+        /**
+         * GroupSpendingLimitsResponse
+         * @description A group's own page.
+         */
+        GroupSpendingLimitsResponse: {
+            pool: components["schemas"]["SpendingLimitCard"];
+            per_member: components["schemas"]["SpendingLimitCard"];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -25467,27 +25533,23 @@ export interface components {
             limits: components["schemas"]["SpendingLimitView"][];
         };
         /**
-         * SpendingLimitCardRequest
-         * @description Replaces every limit on one card.
+         * SpendingLimitCardUpdate
+         * @description Turns every limit on one card on or off.
          */
-        SpendingLimitCardRequest: {
+        SpendingLimitCardUpdate: {
             /** Enabled */
             enabled: boolean;
-            /** Limits */
-            limits: components["schemas"]["SpendingLimitRequest"][];
         };
         /**
          * SpendingLimitRequest
          * @description One limit on a card. A BLOCK row or an absolute ALERT_ONLY row sets a
          *     token budget (thousands), a cost budget, or both; a percentage ALERT_ONLY
-         *     row sets only `threshold_percent`.
+         *     row sets only `threshold_percent`. No model ids: all models.
          */
         SpendingLimitRequest: {
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id?: number | null;
             /** Model Configuration Ids */
-            model_configuration_ids?: number[] | null;
+            model_configuration_ids?: number[];
             /** Token Budget */
             token_budget?: number | null;
             /** Cost Budget Cents */
@@ -25502,10 +25564,6 @@ export interface components {
             /** Id */
             id: number;
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
             /** Model Configuration Ids */
             model_configuration_ids?: number[];
             /** Model Names */
@@ -25533,6 +25591,8 @@ export interface components {
             workspace_per_user: components["schemas"]["SpendingLimitCard"];
             /** Groups */
             groups: components["schemas"]["GroupSpendingLimits"][];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /**
          * StageScope
@@ -28801,8 +28861,8 @@ export type GrantTab = components['schemas']['GrantTab'];
 export type GraphQlConfigInput = components['schemas']['GraphQLConfigInput'];
 export type GraphQlIntrospectRequest = components['schemas']['GraphQLIntrospectRequest'];
 export type GroupManagedCcPairsUpdateRequest = components['schemas']['GroupManagedCCPairsUpdateRequest'];
-export type GroupSpendingLimitCards = components['schemas']['GroupSpendingLimitCards'];
 export type GroupSpendingLimits = components['schemas']['GroupSpendingLimits'];
+export type GroupSpendingLimitsResponse = components['schemas']['GroupSpendingLimitsResponse'];
 export type HttpValidationError = components['schemas']['HTTPValidationError'];
 export type HarnessBackend = components['schemas']['HarnessBackend'];
 export type Header = components['schemas']['Header'];
@@ -29300,7 +29360,7 @@ export type SourceStatistics = components['schemas']['SourceStatistics'];
 export type SourceSummary = components['schemas']['SourceSummary'];
 export type SourceTag = components['schemas']['SourceTag'];
 export type SpendingLimitCard = components['schemas']['SpendingLimitCard'];
-export type SpendingLimitCardRequest = components['schemas']['SpendingLimitCardRequest'];
+export type SpendingLimitCardUpdate = components['schemas']['SpendingLimitCardUpdate'];
 export type SpendingLimitRequest = components['schemas']['SpendingLimitRequest'];
 export type SpendingLimitView = components['schemas']['SpendingLimitView'];
 export type SpendingLimitsResponse = components['schemas']['SpendingLimitsResponse'];
@@ -50039,7 +50099,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSpendingLimitCards"];
+                    "application/json": components["schemas"]["GroupSpendingLimitsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -50084,7 +50144,7 @@ export interface operations {
             };
         };
     };
-    put_workspace_pool: {
+    create_workspace_pool_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50093,7 +50153,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50117,7 +50177,7 @@ export interface operations {
             };
         };
     };
-    put_workspace_per_user: {
+    create_workspace_per_user_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50126,7 +50186,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50150,7 +50210,7 @@ export interface operations {
             };
         };
     };
-    put_group_pool: {
+    create_group_pool_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50161,7 +50221,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50185,7 +50245,7 @@ export interface operations {
             };
         };
     };
-    put_group_per_member: {
+    create_group_per_member_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50196,7 +50256,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50220,17 +50280,51 @@ export interface operations {
             };
         };
     };
-    reset_group_pool_limit_usage: {
+    delete_spending_limit: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
                 limit_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_spending_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                limit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -50262,6 +50356,142 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_per_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_per_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

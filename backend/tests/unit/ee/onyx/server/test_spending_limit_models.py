@@ -5,7 +5,6 @@ from pydantic import ValidationError
 
 from ee.onyx.server.spending_limits.models import (
     MAX_TOKEN_BUDGET_THOUSANDS,
-    SpendingLimitCardRequest,
     SpendingLimitRequest,
 )
 from onyx.configs.constants import (
@@ -93,20 +92,6 @@ def test_percentage_is_only_for_alert_only_limits() -> None:
         )
 
 
-@pytest.mark.parametrize("ids", [[], [4, 7]])
-def test_card_rejects_two_limits_for_one_bucket(ids: list[int]) -> None:
-    first = SpendingLimitRequest(
-        period=TokenRateLimitPeriod.DAILY,
-        cost_budget_cents=100,
-        model_configuration_ids=ids,
-    )
-    second = SpendingLimitRequest(
-        period=first.period, token_budget=5, model_configuration_ids=ids[::-1]
-    )
-    with pytest.raises(ValidationError, match="only one limit of each kind"):
-        SpendingLimitCardRequest(enabled=True, limits=[first, second])
-
-
 def test_token_rate_limit_uses_current_utc_day() -> None:
     now = datetime.datetime.now(datetime.UTC)
     current_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -121,12 +106,22 @@ def test_token_rate_limit_uses_current_utc_day() -> None:
     )
 
 
-@pytest.mark.parametrize("ids", [[], [4], [4, 7]])
-def test_card_response_can_be_sent_back_as_a_request(ids: list[int]) -> None:
+def test_model_ids_are_sorted_and_each_model_appears_once() -> None:
     request = SpendingLimitRequest(
         period=TokenRateLimitPeriod.DAILY,
         token_budget=10,
-        model_configuration_id=ids[0] if len(ids) == 1 else None,
-        model_configuration_ids=ids,
+        model_configuration_ids=[7, 4],
     )
-    assert request.model_ids == tuple(ids)
+    assert request.model_ids == (4, 7)
+    assert (
+        SpendingLimitRequest(
+            period=TokenRateLimitPeriod.DAILY, token_budget=10
+        ).model_ids
+        == ()
+    )
+    with pytest.raises(ValidationError, match="only once"):
+        SpendingLimitRequest(
+            period=TokenRateLimitPeriod.DAILY,
+            token_budget=10,
+            model_configuration_ids=[4, 4],
+        )

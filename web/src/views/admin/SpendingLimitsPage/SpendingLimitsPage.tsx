@@ -122,6 +122,7 @@ export default function SpendingLimitsPage() {
   }
 
   const loaded = data;
+  const unpriced = data.unpriced_model_configuration_ids ?? [];
   const refresh = () => void mutate();
   const workspaceCard = (tab: keyof typeof WORKSPACE_CARDS) =>
     tab === "workspace" ? loaded.workspace_pool : loaded.workspace_per_user;
@@ -163,6 +164,7 @@ export default function SpendingLimitsPage() {
             groupName={group.group_name}
             canEditPerMember
             modelOptions={modelOptions}
+            unpricedModelIds={unpriced}
             onSaved={refresh}
             data-testid={`spending-limit-card-groups/${group.user_group_id}`}
           />
@@ -187,6 +189,7 @@ export default function SpendingLimitsPage() {
           },
         ]}
         modelOptions={modelOptions}
+        unpricedModelIds={unpriced}
         onSaved={refresh}
       />,
     ];
@@ -224,6 +227,7 @@ export default function SpendingLimitsPage() {
         <LimitModal
           target={addTarget(adding)}
           modelOptions={modelOptions}
+          unpricedModelIds={unpriced}
           onClose={() => setAdding(null)}
           onSaved={() => {
             setSection(adding);

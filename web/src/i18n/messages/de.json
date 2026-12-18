@@ -9951,7 +9951,8 @@
           "budgetRequired": "Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit.",
           "costOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ fest.",
-          "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest."
+          "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest.",
+          "unpriced": "Onyx kennt keinen Preis für {models}, daher erreicht die Nutzung nie ein Kostenlimit. Legen Sie unter [Standardmodelle](/admin/default-models) einen Preis fest oder verwenden Sie ein Token-Limit."
         }
       },
       "users": {

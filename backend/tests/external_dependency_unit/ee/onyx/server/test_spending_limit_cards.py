@@ -1,8 +1,8 @@
-"""Spending limit cards against real rows: a card replace on a missing group
-returns NOT_FOUND, a card with mixed enabled rows reads as enabled and lists
-only its enabled rows, and cost budgets stay inside what the column stores."""
+"""Spending limit cards against real rows: limits are created, changed and
+deleted one at a time; a card is turned on or off as a whole; a cost budget on
+a model needs a price."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from uuid import uuid4
 
 import pytest
@@ -10,7 +10,13 @@ from pydantic import ValidationError
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.token_limit import replace_card_token_rate_limits
+from ee.onyx.db.token_limit import (
+    create_token_rate_limit,
+    delete_token_rate_limit,
+    fetch_card_token_rate_limits,
+    set_card_enabled,
+    update_token_rate_limit,
+)
 from ee.onyx.server.spending_limits.api import _card
 from ee.onyx.server.spending_limits.models import (
     MAX_COST_BUDGET_CENTS,
@@ -18,13 +24,23 @@ from ee.onyx.server.spending_limits.models import (
     SpendingLimitRequest,
 )
 from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
-from onyx.db.models import TokenRateLimit, UserGroup
+from onyx.db.models import (
+    LLMProvider,
+    ModelConfiguration,
+    ModelCostOverride,
+    TokenRateLimit,
+    UserGroup,
+)
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.llm.cost_overrides import invalidate_override_cache
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
 _MEMBER = TokenRateLimitScope.USER_GROUP_MEMBER
+DAILY = TokenRateLimitPeriod.DAILY
+WEEKLY = TokenRateLimitPeriod.WEEKLY
+MONTHLY = TokenRateLimitPeriod.MONTHLY
 
 
 @pytest.fixture
@@ -41,52 +57,174 @@ def group_id(db_session: Session) -> Generator[int, None, None]:
     db_session.commit()
 
 
-def _add(
-    db_session: Session, group_id: int, period: TokenRateLimitPeriod, enabled: bool
-) -> None:
-    db_session.add(
-        TokenRateLimit(
-            enabled=enabled,
-            cost_budget_cents=100,
-            period=period,
-            scope=_MEMBER,
-            user_group_id=group_id,
-        )
+@pytest.fixture
+def unpriced_models(db_session: Session) -> Generator[list[int], None, None]:
+    """Two models no catalog prices: a made-up provider type and model name."""
+    provider = LLMProvider(
+        name=f"spending-limit-card-{uuid4().hex}", provider="unpriced-test-provider"
     )
+    db_session.add(provider)
+    db_session.flush()
+    models = [
+        ModelConfiguration(
+            llm_provider_id=provider.id,
+            name=f"unpriced-test-model-{index}",
+            is_enabled=True,
+        )
+        for index in range(2)
+    ]
+    db_session.add_all(models)
+    db_session.commit()
+    yield [model.id for model in models]
+    db_session.rollback()
+    db_session.execute(delete(LLMProvider).where(LLMProvider.id == provider.id))
     db_session.commit()
 
 
-def test_replace_card_on_missing_group_is_not_found(
+def _request(
+    period: TokenRateLimitPeriod = DAILY,
+    model_ids: list[int] | None = None,
+    *,
+    cost: float | None = None,
+    tokens: int | None = None,
+) -> SpendingLimitRequest:
+    return SpendingLimitRequest(
+        period=period,
+        model_configuration_ids=model_ids or [],
+        cost_budget_cents=cost,
+        token_budget=tokens,
+    )
+
+
+def _error(call: Callable[[], object]) -> OnyxErrorCode:
+    with pytest.raises(OnyxError) as exc_info:
+        call()
+    return exc_info.value.error_code
+
+
+def test_a_limit_on_a_missing_group_is_not_found(
     db_session: Session, group_id: int
 ) -> None:
-    with pytest.raises(OnyxError) as exc_info:
-        replace_card_token_rate_limits(
-            db_session,
-            _MEMBER,
-            group_id + 1_000_000,
-            True,
-            [
-                SpendingLimitRequest(
-                    period=TokenRateLimitPeriod.DAILY, cost_budget_cents=100
-                )
-            ],
+    code = _error(
+        lambda: create_token_rate_limit(
+            db_session, _MEMBER, group_id + 1_000_000, _request(cost=100)
         )
-    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+    )
+    assert code is OnyxErrorCode.NOT_FOUND
+
+
+def test_a_card_holds_one_limit_per_model_set_and_period(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    first, second = unpriced_models
+    shared = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [first, second], tokens=5)
+    )
+    weekly = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(WEEKLY, [second, first], tokens=5)
+    )
+
+    duplicate = _request(DAILY, [second, first], tokens=9)
+    code = _error(
+        lambda: create_token_rate_limit(db_session, _MEMBER, group_id, duplicate)
+    )
+    assert code is OnyxErrorCode.DUPLICATE_RESOURCE
+    db_session.rollback()
+    code = _error(lambda: update_token_rate_limit(db_session, weekly.id, duplicate))
+    assert code is OnyxErrorCode.DUPLICATE_RESOURCE
+    db_session.rollback()
+
+    edited = update_token_rate_limit(
+        db_session, shared.id, _request(DAILY, [first], tokens=7)
+    )
+    assert edited.id == shared.id
+    assert edited.model_ids == (first,)
+    assert edited.token_budget == 7
+
+
+def test_a_card_turns_on_and_off_as_a_whole(db_session: Session, group_id: int) -> None:
+    create_token_rate_limit(db_session, _MEMBER, group_id, _request(DAILY, cost=100))
+    set_card_enabled(db_session, _MEMBER, group_id, False)
+    added = create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(WEEKLY, cost=100)
+    )
+    assert not added.enabled
+    card = _card(db_session, _MEMBER, group_id)
+    assert not card.enabled and len(card.limits) == 2
+
+    set_card_enabled(db_session, _MEMBER, group_id, True)
+    assert _card(db_session, _MEMBER, group_id).enabled
+
+    delete_token_rate_limit(db_session, added.id)
+    assert [
+        limit.period
+        for limit in fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
+    ] == [DAILY]
+
+
+def test_a_cost_budget_on_a_model_needs_a_price(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    model = unpriced_models[0]
+    code = _error(
+        lambda: create_token_rate_limit(
+            db_session, _MEMBER, group_id, _request(DAILY, [model], cost=100)
+        )
+    )
+    assert code is OnyxErrorCode.INVALID_INPUT
+    db_session.rollback()
+
+    # A token budget, or a cost budget on all models, does not need a price.
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(DAILY, [model], tokens=5)
+    )
+    create_token_rate_limit(db_session, _MEMBER, group_id, _request(DAILY, cost=100))
+
+    db_session.add(
+        ModelCostOverride(
+            model_configuration_id=model,
+            input_cost_per_mtok=1.0,
+            output_cost_per_mtok=2.0,
+        )
+    )
+    db_session.commit()
+    invalidate_override_cache()
+    create_token_rate_limit(
+        db_session, _MEMBER, group_id, _request(WEEKLY, [model], cost=100)
+    )
 
 
 def test_card_with_any_enabled_row_lists_only_enabled_rows(
     db_session: Session, group_id: int
 ) -> None:
-    _add(db_session, group_id, TokenRateLimitPeriod.DAILY, enabled=False)
-    _add(db_session, group_id, TokenRateLimitPeriod.WEEKLY, enabled=False)
+    for period in (DAILY, WEEKLY):
+        db_session.add(
+            TokenRateLimit(
+                enabled=False,
+                cost_budget_cents=100,
+                period=period,
+                scope=_MEMBER,
+                user_group_id=group_id,
+            )
+        )
+    db_session.commit()
     card = _card(db_session, _MEMBER, group_id)
     assert not card.enabled
     assert len(card.limits) == 2
 
-    _add(db_session, group_id, TokenRateLimitPeriod.MONTHLY, enabled=True)
+    db_session.add(
+        TokenRateLimit(
+            enabled=True,
+            cost_budget_cents=100,
+            period=MONTHLY,
+            scope=_MEMBER,
+            user_group_id=group_id,
+        )
+    )
+    db_session.commit()
     card = _card(db_session, _MEMBER, group_id)
     assert card.enabled
-    assert [limit.period for limit in card.limits] == [TokenRateLimitPeriod.MONTHLY]
+    assert [limit.period for limit in card.limits] == [MONTHLY]
 
 
 @pytest.mark.parametrize(
@@ -96,6 +234,4 @@ def test_cost_budget_outside_stored_range_is_rejected(
     cost_budget_cents: float,
 ) -> None:
     with pytest.raises(ValidationError):
-        SpendingLimitRequest(
-            period=TokenRateLimitPeriod.DAILY, cost_budget_cents=cost_budget_cents
-        )
+        SpendingLimitRequest(period=DAILY, cost_budget_cents=cost_budget_cents)
