@@ -100,6 +100,7 @@ export function DevMode({ children }: { children: ReactNode }) {
     !params.has(SEARCH_PARAM_NAMES.SUBAGENT_ID);
   const t = useTranslations("devMode");
   const [open, setOpen] = useState(false);
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [preview, setPreview] = useState<{ id: string; view: View }>();
   const id = actual.user?.id;
@@ -149,7 +150,7 @@ export function DevMode({ children }: { children: ReactNode }) {
       <SeedContext.Provider value={examples.rows}>
         <ChatToolsSlot.Provider value={slot}>{children}</ChatToolsSlot.Provider>
       </SeedContext.Provider>
-      {id && showReplay && <ChatAlignmentGuides slot={slot} />}
+      {id && showReplay && <ChatAlignmentGuides slot={slot} panel={panel} />}
       {id && (
         <Popover open={open} onOpenChange={setOpen}>
           <Section
@@ -170,6 +171,7 @@ export function DevMode({ children }: { children: ReactNode }) {
             </Popover.Trigger>
           </Section>
           <Popover.Content
+            ref={setPanel}
             side="top"
             align="end"
             sideOffset={8}

@@ -7,6 +7,7 @@ import { Button, InputSwitch, Popover, Text } from "@opal/components";
 import { SvgChevronRight, SvgColumn } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 import { cn } from "@opal/utils";
+import useScreenSize from "@/hooks/useScreenSize";
 
 const STORAGE_KEY = "onyx.chatAlignmentGuides";
 
@@ -723,12 +724,12 @@ function GuideOverlay({ enabled }: { enabled: readonly Layer[] }) {
           <div
             className="absolute whitespace-nowrap"
             style={{
-              left: dx * (radius + 4),
-              top: dy > 0 ? 0 : -20,
-              transform: dx < 0 ? "translateX(-100%)" : undefined,
+              left: -dx * 4,
+              top: (dy * radius) / 2,
+              transform: `translate(${dx > 0 ? "-100%" : "0"}, -50%)`,
             }}
           >
-            <Text font="secondary-mono" color="inherit">
+            <Text font="figure-small-value" color="inherit">
               {t("radiusValue", { value: radius })}
             </Text>
           </div>
@@ -913,8 +914,15 @@ function readLayers(): { on: boolean; selected: Layer[] } {
   }
 }
 
-export function ChatAlignmentGuides({ slot }: { slot: HTMLDivElement | null }) {
+export function ChatAlignmentGuides({
+  slot,
+  panel,
+}: {
+  slot: HTMLDivElement | null;
+  panel?: HTMLDivElement | null;
+}) {
   const t = useTranslations("devMode.guides");
+  const { isMobile } = useScreenSize();
   const [settings, setSettings] = useState(readLayers);
   const { on, selected } = settings;
   const allOn = on && selected.length === layers.length;
@@ -957,43 +965,35 @@ export function ChatAlignmentGuides({ slot }: { slot: HTMLDivElement | null }) {
         createPortal(
           <Section width="full" height="fit" data-chat-guides>
             <Popover>
-              <Popover.Anchor asChild>
-                <div>
-                  <ContentAction
-                    icon={SvgColumn}
-                    title={t("title")}
-                    font="main-ui-body"
-                    rightChildren={
-                      <Section
-                        width="fit"
-                        height="fit"
-                        flexDirection="row"
-                        gap={1}
-                      >
-                        <InputSwitch
-                          aria-label={t("title")}
-                          checked={on}
-                          onCheckedChange={(next) =>
-                            setSettings((current) => ({ ...current, on: next }))
-                          }
-                        />
-                        <Popover.Trigger asChild>
-                          <Button
-                            size="md"
-                            prominence="tertiary"
-                            icon={SvgChevronRight}
-                            aria-label={t("configure")}
-                          />
-                        </Popover.Trigger>
-                      </Section>
-                    }
-                  />
-                </div>
-              </Popover.Anchor>
+              {panel && <Popover.Anchor virtualRef={{ current: panel }} />}
+              <ContentAction
+                icon={SvgColumn}
+                title={t("title")}
+                font="main-ui-body"
+                rightChildren={
+                  <Section width="fit" height="fit" flexDirection="row" gap={1}>
+                    <InputSwitch
+                      aria-label={t("title")}
+                      checked={on}
+                      onCheckedChange={(next) =>
+                        setSettings((current) => ({ ...current, on: next }))
+                      }
+                    />
+                    <Popover.Trigger asChild>
+                      <Button
+                        size="md"
+                        prominence="tertiary"
+                        icon={SvgChevronRight}
+                        aria-label={t("configure")}
+                      />
+                    </Popover.Trigger>
+                  </Section>
+                }
+              />
               <Popover.Content
-                side="left"
+                side={isMobile ? "top" : "left"}
                 align="start"
-                sideOffset={8}
+                sideOffset={4}
                 width={60}
                 aria-label={t("title")}
                 data-chat-guides

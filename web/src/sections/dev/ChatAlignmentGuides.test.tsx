@@ -186,3 +186,43 @@ it("measures padding on step title wrappers and list items", () => {
     document.elementsFromPoint = elementsFromPoint;
   }
 });
+
+it("places radius labels outside the left and right edges of a surface", () => {
+  localStorage.setItem(storageKey, '["radius"]');
+  const rect = jest
+    .spyOn(Element.prototype, "getBoundingClientRect")
+    .mockImplementation(() =>
+      DOMRect.fromRect({ x: 100, y: 100, width: 200, height: 80 })
+    );
+  const visibility = Element.prototype.checkVisibility;
+  const elementsFromPoint = document.elementsFromPoint;
+  Element.prototype.checkVisibility = () => true;
+  document.elementsFromPoint = () => [document.body];
+  try {
+    render(
+      <>
+        <div
+          data-testid="human-message-bubble"
+          style={{
+            borderTopLeftRadius: 16,
+            borderTopRightRadius: 16,
+          }}
+        />
+        <ChatAlignmentGuides slot={null} />
+      </>
+    );
+    const [left, right] = screen.getAllByText("R16");
+    expect(left?.parentElement).toHaveStyle({
+      left: "-4px",
+      transform: "translate(-100%, -50%)",
+    });
+    expect(right?.parentElement).toHaveStyle({
+      left: "4px",
+      transform: "translate(0, -50%)",
+    });
+  } finally {
+    rect.mockRestore();
+    Element.prototype.checkVisibility = visibility;
+    document.elementsFromPoint = elementsFromPoint;
+  }
+});
