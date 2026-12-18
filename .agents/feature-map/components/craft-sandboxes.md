@@ -102,20 +102,30 @@ This component owns:
   call with `origins` acts only on a tab whose main frame is on one of
   those sites, see code-execution.md. This is a site approval, not a network
   allowlist: `navigate` and `open` in the current tab check the URL or
-  history destination before the tab moves. `open` with a new tab checks the
-  site only after the load; the request guard below stops the load of an
-  unapproved site first. While an agent write with `origins` runs, the tab's
+  history destination before the tab moves; `open` with a new tab checks
+  it after the tab exists and before its request, since a takeover can come
+  while the tab opens. While an agent write with `origins` runs, the tab's
   main frame requests no document from another site (CDP `Fetch`, since
   Playwright routes do not see redirects), so a redirect stops before its
-  request, the call is refused and the tab shows Chrome's error page.
-  Subresources, frames and the live view between agent calls are not
-  blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
+  request, the call is refused and the tab shows Chrome's error page. A
+  popup that the write opens gets the same check (browser-wide `Fetch` on
+  the browser session) until its first document commits, so a popup to an
+  unapproved site sends no request and saves no download. A new main-frame
+  document clears the tab's title, so a tab on an approved site never shows
+  the title of the site before it. Subresources, frames and the live view
+  between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
   before the user gets control and fails if the write fails; "clear browser
-  data" deletes it with the profile. Before Chrome starts, the service
-  stamps the profile with `onyx-profile-version`; a profile with data but no
-  stamp was saved before the marker existed, so it gets the marker. A
-  runtime without the `site` check reports an older `service_protocol`, and
-  `BrowserStart` refuses it), and
+  data" deletes it with the profile. After the service closes Chrome
+  cleanly, it writes `onyx-profile-version`: a hash of `Local State`,
+  `Preferences` and the cookies. Before Chrome starts, a profile with data
+  gets the marker unless the stamp matches, so a profile that an older
+  service used (a release before the marker, or a rollback) asks from the
+  first call; the stamp is then removed, so a kill leaves none. The daemon
+  reads `service_protocol` from the running service (a `protocol` hello;
+  a service without it gives 0), so a root drive with a new daemon and an
+  older service does not report 3, and `BrowserStart` refuses an older
+  protocol. Without session saves no idle stop restarts the sandbox, so the
+  refusal tells the user to ask an admin (`DaemonHarnessSandbox._older_image`)), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,
