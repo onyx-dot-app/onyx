@@ -1319,7 +1319,8 @@ def publish_or_request_review__no_commit(
     if action == "publish" or actor is None:
         publish_version__no_commit(plugin, version_id, db_session)
         # A publish over a denial is the actor's approval of the version, so
-        # that ``version_held_back`` no longer hides it.
+        # that ``version_held_back`` no longer hides it. The approval has no
+        # requester: only a decision names the actor, and only to managers.
         if actor is not None and db_session.scalar(
             select(version_held_back()).where(PluginVersion.id == version_id)
         ):
@@ -1328,7 +1329,6 @@ def publish_or_request_review__no_commit(
                     plugin_id=plugin.id,
                     version_id=version_id,
                     status=PluginReviewStatus.APPROVED,
-                    requested_by_user_id=actor.id,
                     decided_by_user_id=actor.id,
                     decided_at=func.now(),
                 )

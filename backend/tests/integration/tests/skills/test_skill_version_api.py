@@ -276,7 +276,8 @@ def test_a_denied_version_stays_hidden_after_a_newer_publish(
 def test_a_denied_version_that_an_admin_publishes_stays_readable(
     owner: DATestUser, admin_user: DATestUser
 ) -> None:
-    """An admin's direct publish overrides the denial of its version."""
+    """An admin's direct publish overrides the denial of its version. The
+    author's activity does not name the admin."""
     SkillManager.set_publishing(PluginPublishingPolicy.OPEN, admin_user)
     org_member = UserManager.create(name=f"versions_member_{uuid4().hex[:8]}")
     skill = SkillManager.create_custom(owner)
@@ -299,6 +300,11 @@ def test_a_denied_version_that_an_admin_publishes_stays_readable(
     )
     with SkillManager.download_version(skill.id, denied.id, org_member) as bundle:
         assert "SKILL.md" in bundle.namelist()
+    activity = client.get(
+        f"{API_SERVER_URL}/plugins/{skill.id}/activity", headers=owner.headers
+    )
+    activity.raise_for_status()
+    assert admin_user.email not in activity.text
 
 
 def test_users_who_cannot_view_the_skill_get_its_not_found(
