@@ -136,6 +136,9 @@ aiosignal==1.4.0 \
     --hash=sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e \
     --hash=sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7
     # via aiohttp
+aiosmtpd==1.4.6 \
+    --hash=sha256:5a811826e1a5a06c25ebc3e6c4a704613eb9a1bcf6b78428fbe865f4f6c9a4b8 \
+    --hash=sha256:72c99179ba5aa9ae0abbda6994668239b64a5ce054471955fe75f581d2592475
 alembic==1.18.4 \
     --hash=sha256:a5ed4adcf6d8a4cb575f3d759f071b03cd6e5c7618eb796cb52497be25bfe19a \
     --hash=sha256:cb6e1fd84b6174ab8dbb2329f86d631ba9559dd78df550b57804d607672cedbc
@@ -164,11 +167,16 @@ asttokens==3.0.1 \
     --hash=sha256:15a3ebc0f43c2d0a50eeafea25e19046c68398e487b9f1f5b517f7c0f40f976a \
     --hash=sha256:71a4ee5de0bde6a31d64f6b13f2293ac190344478f081c3d1bccfcf5eacb0cb7
     # via stack-data
+atpublic==9.0.0 \
+    --hash=sha256:449c3c4f0c74df79749d6fe225ba55e2a2fce34b303f0329211e4d6989ed6f6e \
+    --hash=sha256:61ea62d8445d2aaa83b6dffaa3d90f99fcec10e16683ee9b13792cdcdafa0966
+    # via aiosmtpd
 attrs==25.4.0 \
     --hash=sha256:16d5969b87f0859ef33a48b35d55ac1be6e42ae49d5e853b597db70c35c57e11 \
     --hash=sha256:adcf7e2a1fb3b36ac48d97835bb6d8ade15b8dcce26aba8bf1d14847b57a3373
     # via
     #   aiohttp
+    #   aiosmtpd
     #   jsonschema
     #   referencing
 boto3==1.43.3 \
@@ -1368,20 +1376,20 @@ numpy==2.4.1 \
     #   contourpy
     #   matplotlib
     #   voyageai
-onyx-devtools==0.13.23 \
-    --hash=sha256:33a07e1ea847acc07f2b06e1645f0246c3f2e202ccca471a66da114b4e8b5e65 \
-    --hash=sha256:3a9a79e636ff800052b331fa25d5510cc8941023cebc04acb4a644589c240810 \
-    --hash=sha256:8089489b5e02964cacfbf3aa1f8c21902ee2090e4a7907057f0f6e997ab21b48 \
-    --hash=sha256:bfa99b6cbe56c1c025fceb30e1b21ec2e30925d298d12103f8c5c446c00e7943 \
-    --hash=sha256:d23142a28be1a7ee5028140a3170d17a412b18f51b11dcd779d46d33b47ac5af \
-    --hash=sha256:f72268687633088c66f656288a0ba43b83aa6efc4aa1ce0b0ba07ecbca7feb40
-onyx-devtools-audit==0.13.23 \
-    --hash=sha256:33e31f8a0ffad9eabdb7c078343c3971a8d2e3f82f05cfe31460f36cbd7f019c \
-    --hash=sha256:5da59b10606e10a8699709de690368b53dbcc10d9c86a11ece411ff398cd964a \
-    --hash=sha256:7f188dc368d211f17bd00eb239a97e5d809ea5a9b1881b0d60da2746004eb620 \
-    --hash=sha256:bbc87e8c7fb9433670ab343cb7df663e36aab186a4d967e9d55d7b3d8eb1778a \
-    --hash=sha256:bdd046d8e5426badcc1a7d7ff58af9d1d6e700473474a1bca620bb0e53b0dee9 \
-    --hash=sha256:be741344666a435e78b54f00d7597f624ef5fc8e5ec3c1ef64bd53ac0cdf7b68
+onyx-devtools==0.13.24 \
+    --hash=sha256:0af1af0fa7035c634e9704c3bddf1395bba0ab259e990eba108854a5a92c3656 \
+    --hash=sha256:34c451c9288778fed637e08e7d1b4dd5afd086b95deb192b344f18bfd5e2a2c5 \
+    --hash=sha256:51a36f8eec34ea9aa07fde8dbc8f09a36148c24d63cc3f96615f571b226bc56d \
+    --hash=sha256:594fad24a9b5e38ee466054f600e6d6b5bb80d0740b7b67aa2278644e75fa166 \
+    --hash=sha256:9fdbe65e7cf131f86b44d88d9e8d068a087c2ebbc7f46717803964069a7d7cdf \
+    --hash=sha256:a1d430335e08a595d8b6640b78370487bba3e74af887fdec09052f379ab59b31
+onyx-devtools-audit==0.13.24 \
+    --hash=sha256:35a2db3400fb8197f92444c05afe72cc94e8aad8b8ce7ba89c410030ac993123 \
+    --hash=sha256:38df380e52093a0d51dbd4132a1ed314d65fb1fbc7f235dba002ced27137e7ed \
+    --hash=sha256:a042976d93445e62359cc49a325f9ccbe943af4c25d6ed2efa08bac90b892bba \
+    --hash=sha256:dcea078eb532f9c8e50aee35d70b58852851fbca8da8d7d3f334b97b7afc118b \
+    --hash=sha256:f388087ced1a81d83ca32016075979609b4352cf3830f42718915a499fd1ce31 \
+    --hash=sha256:f6d2403b09237284bd8908df67bfe5a2ff933c76cfe9c81ff6608d759bf37f84
     # via onyx-devtools
 openai==2.38.0 \
     --hash=sha256:798694c6cf74145541fda94325b6f8f72d8e1fd0262cc137c8d728177a6a4ce3 \

@@ -61,6 +61,7 @@ interface VoiceModeContextType {
   isTTSPlaying: boolean;
   /** Whether manual read-aloud playback is currently speaking */
   isManualTTSPlaying: boolean;
+  isManualTTSLoading: boolean;
   /** Whether TTS is loading/generating audio */
   isTTSLoading: boolean;
   /** Text that has been spoken so far (for synced display) */
@@ -157,7 +158,12 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
   const playbackSpeed = user?.preferences?.voice_playback_speed ?? 1.0;
 
   const [isTTSPlaying, setIsTTSPlaying] = useState(false);
-  const [isManualTTSPlaying, setIsManualTTSPlaying] = useState(false);
+  const [manualTTS, setManualTTS] = useState<"idle" | "loading" | "playing">(
+    "idle"
+  );
+  const setManualTTSPlaying = useCallback((playing: boolean) => {
+    setManualTTS(playing ? "playing" : "idle");
+  }, []);
   const [isTTSLoading, setIsTTSLoading] = useState(false);
   const [spokenText, setSpokenText] = useState("");
   const [activeMessageNodeId, setActiveMessageNodeId] = useState<number | null>(
@@ -880,7 +886,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     setActiveMessageNodeId(null);
     setIsAwaitingAutoPlaybackStart(false);
     setIsTTSMuted(false);
-    setIsManualTTSPlaying(false);
+    setManualTTS("idle");
 
     totalBytesReceivedRef.current = 0;
     setAudioProgress(0);
@@ -1032,10 +1038,13 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     manualTTSStopHandlerRef.current = handler;
     // Each message's button has its own player: one read-aloud at a time.
     if (previous && previous !== handler) previous();
+    setManualTTS("loading");
   }, []);
   const unregisterManualTTSStopHandler = useCallback((handler: () => void) => {
-    if (manualTTSStopHandlerRef.current === handler)
+    if (manualTTSStopHandlerRef.current === handler) {
       manualTTSStopHandlerRef.current = null;
+      setManualTTS("idle");
+    }
   }, []);
   const stopReadAloud = useCallback(() => {
     stopTTS({ manual: true });
@@ -1046,7 +1055,8 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
     <VoiceModeContext.Provider
       value={{
         isTTSPlaying,
-        isManualTTSPlaying,
+        isManualTTSPlaying: manualTTS === "playing",
+        isManualTTSLoading: manualTTS === "loading",
         isTTSLoading,
         spokenText,
         activeMessageNodeId,
@@ -1061,7 +1071,7 @@ export function VoiceModeProvider({ children }: { children: React.ReactNode }) {
         isAwaitingAutoPlaybackStart,
         isTTSMuted,
         toggleTTSMute,
-        setManualTTSPlaying: setIsManualTTSPlaying,
+        setManualTTSPlaying,
         registerManualTTSMuteHandler,
         registerManualTTSStopHandler,
         unregisterManualTTSStopHandler,

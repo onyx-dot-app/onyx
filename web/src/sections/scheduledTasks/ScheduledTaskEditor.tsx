@@ -3,16 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
-import {
-  Button,
-  Card,
-  Divider,
-  InputTextArea,
-  InputTypeIn,
-  Text,
-} from "@opal/components";
+import { Button, InputTextArea, InputTypeIn, Text } from "@opal/components";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import DetailSection from "@/sections/customize/DetailSection";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
@@ -109,6 +103,7 @@ export default function ScheduledTaskEditor({
   if ((taskId && !data) || userResolution !== "resolved")
     return (
       <SettingsLayouts.Root
+        width="lg"
         loading={isLoading || userResolution === "loading"}
         error={
           error
@@ -312,7 +307,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   }
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root width="lg">
       <SettingsLayouts.Header
         trail={
           task
@@ -325,6 +320,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
         title={task ? tActions("edit") : t("newTitle")}
         description={t("description")}
         divider
+        stackActionsOnMobile
         actions={[
           ...(task
             ? []
@@ -350,111 +346,127 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ]}
       />
       {/* Edits made while a save is pending would not be saved. */}
-      <SettingsLayouts.Body inert={saving} data-testid="scheduled-task-form">
-        <Section height="auto" alignItems="stretch">
-          <InputVertical withLabel title={t("fields.name.label")}>
-            <InputTypeIn
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              onBlur={() => setTouched((was) => ({ ...was, name: true }))}
-              placeholder={t("fields.name.placeholder")}
-              variant={touched.name && nameError ? "error" : undefined}
-              data-testid="scheduled-task-name"
-            />
-            {touched.name && nameError && (
-              <Text as="p" font="secondary-body" color="status-error-05">
-                {nameError}
-              </Text>
-            )}
-          </InputVertical>
-          <InputVertical
-            withLabel
-            title={t("fields.prompt.label")}
-            description={t("fields.prompt.description")}
-          >
-            <InputTextArea
-              value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
-              onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
-              placeholder={t("fields.prompt.placeholder")}
-              rows={6}
-              autoResize
-              maxRows={12}
-              variant={touched.prompt && promptError ? "error" : undefined}
-              data-testid="scheduled-task-prompt"
-            />
-            {touched.prompt && promptError && (
-              <Text as="p" font="secondary-body" color="status-error-05">
-                {promptError}
-              </Text>
-            )}
-          </InputVertical>
-        </Section>
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
-        <InputVertical title={t("fields.schedule.label")}>
-          {scheduleReadOnly ? (
-            <Card padding={5} border="solid" rounding={4}>
-              <Section height="auto" alignItems="start" gap={2}>
-                <Text
-                  as="p"
-                  font="main-ui-body"
-                  data-testid="read-only-schedule"
-                >
-                  {timeFormat.schedule(task)}
-                </Text>
-                <Text as="p" font="secondary-body" color="text-03">
-                  {task.status === "COMPLETED"
-                    ? t("fields.schedule.completed")
-                    : t("fields.schedule.readOnly")}
-                </Text>
-                {task.next_runs.length > 0 && (
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {t("fields.schedule.nextRuns", {
-                      timeZone: task.timezone,
-                      runs: format.list(
-                        task.next_runs.map((run) =>
-                          timeFormat.absolute(run, task.timezone)
-                        )
-                      ),
-                    })}
+      <SettingsLayouts.Body
+        gap={4}
+        inert={saving}
+        data-testid="scheduled-task-form"
+      >
+        <Section
+          height="auto"
+          flexDirection="row"
+          alignItems="start"
+          gap={4}
+          wrap
+        >
+          <Section height="auto" basis={26} grow={2}>
+            <DetailSection title={task ? t("editTitle") : t("newTitle")}>
+              <InputVertical withLabel title={t("fields.name.label")}>
+                <InputTypeIn
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onBlur={() => setTouched((was) => ({ ...was, name: true }))}
+                  placeholder={t("fields.name.placeholder")}
+                  variant={touched.name && nameError ? "error" : undefined}
+                  data-testid="scheduled-task-name"
+                />
+                {touched.name && nameError && (
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {nameError}
                   </Text>
                 )}
-              </Section>
-            </Card>
-          ) : (
-            <ScheduleEditor
-              mode={mode}
-              payload={payload}
-              onChange={changeSchedule}
-              error={
-                scheduleProblem
-                  ? tScheduleEditor(`errors.${scheduleProblem}`)
-                  : null
-              }
-              allowAdvanced
-              timeZone={task && !scheduleChanged ? task.timezone : timeZone}
-            />
-          )}
-          {(scheduleReadOnly ||
-            (task && scheduleChanged && task.timezone !== timeZone)) && (
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              data-testid="schedule-time-zone"
-            >
-              {task && !scheduleReadOnly
-                ? t("fields.schedule.timeZoneChange", {
-                    timeZone,
-                    taskTimeZone: task.timezone,
-                  })
-                : t("fields.schedule.timeZone", {
-                    timeZone: task?.timezone ?? timeZone,
-                  })}
-            </Text>
-          )}
-        </InputVertical>
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
+              </InputVertical>
+              <InputVertical
+                withLabel
+                title={t("fields.prompt.label")}
+                description={t("fields.prompt.description")}
+              >
+                <InputTextArea
+                  value={prompt}
+                  onChange={(event) => setPrompt(event.target.value)}
+                  onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
+                  placeholder={t("fields.prompt.placeholder")}
+                  rows={6}
+                  autoResize
+                  maxRows={12}
+                  variant={touched.prompt && promptError ? "error" : undefined}
+                  data-testid="scheduled-task-prompt"
+                />
+                {touched.prompt && promptError && (
+                  <Text as="p" font="secondary-body" color="status-error-05">
+                    {promptError}
+                  </Text>
+                )}
+              </InputVertical>
+            </DetailSection>
+          </Section>
+          <Section height="auto" basis={26} grow={1}>
+            <DetailSection title={t("fields.schedule.label")}>
+              <InputVertical title={t("fields.schedule.label")}>
+                {scheduleReadOnly ? (
+                  <Section height="auto" alignItems="start" gap={2}>
+                    <Text
+                      as="p"
+                      font="main-ui-body"
+                      data-testid="read-only-schedule"
+                    >
+                      {timeFormat.schedule(task)}
+                    </Text>
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {task.status === "COMPLETED"
+                        ? t("fields.schedule.completed")
+                        : t("fields.schedule.readOnly")}
+                    </Text>
+                    {task.next_runs.length > 0 && (
+                      <Text as="p" font="secondary-body" color="text-03">
+                        {t("fields.schedule.nextRuns", {
+                          timeZone: task.timezone,
+                          runs: format.list(
+                            task.next_runs.map((run) =>
+                              timeFormat.absolute(run, task.timezone)
+                            )
+                          ),
+                        })}
+                      </Text>
+                    )}
+                  </Section>
+                ) : (
+                  <ScheduleEditor
+                    mode={mode}
+                    payload={payload}
+                    onChange={changeSchedule}
+                    error={
+                      scheduleProblem
+                        ? tScheduleEditor(`errors.${scheduleProblem}`)
+                        : null
+                    }
+                    allowAdvanced
+                    timeZone={
+                      task && !scheduleChanged ? task.timezone : timeZone
+                    }
+                  />
+                )}
+                {(scheduleReadOnly ||
+                  (task && scheduleChanged && task.timezone !== timeZone)) && (
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    data-testid="schedule-time-zone"
+                  >
+                    {task && !scheduleReadOnly
+                      ? t("fields.schedule.timeZoneChange", {
+                          timeZone,
+                          taskTimeZone: task.timezone,
+                        })
+                      : t("fields.schedule.timeZone", {
+                          timeZone: task?.timezone ?? timeZone,
+                        })}
+                  </Text>
+                )}
+              </InputVertical>
+            </DetailSection>
+          </Section>
+        </Section>
         <TaskActionPolicies
           taskId={task?.id ?? null}
           value={integrations}

@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from onyx.access.models import ExternalAccess
+
 
 class JiraIssueIdPage(BaseModel):
     """One page of a Cloud enhanced JQL search. ``next_page_token`` is None on
@@ -39,3 +41,21 @@ class JiraProjectSample(BaseModel):
     @property
     def covers_scope(self) -> bool:
         return self.total is not None and len(self.project_keys) >= self.total
+
+
+class JiraProjectAccess(BaseModel):
+    """Who can browse the issues of one project. ``project_access`` covers every
+    issue. The users in ``user_field_ids`` and the groups in ``group_field_ids``
+    of an issue can also browse that issue."""
+
+    project_access: ExternalAccess
+    user_field_ids: list[str]
+    group_field_ids: list[str]
+
+
+class JiraSampledIssue(BaseModel):
+    """The first matched issue that Jira returned with all fields. ``issue`` is
+    None when the fetch returned none of the matched ``issue_ids``."""
+
+    issue: dict[str, Any] | None
+    issue_ids: list[str]

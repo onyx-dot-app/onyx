@@ -30,5 +30,7 @@ export function getLanguageFromPath(
   };
 
   // Other extensions pass through; the highlighter resolves or rejects them.
-  return langMap[ext] ?? ext;
+  return Object.prototype.hasOwnProperty.call(langMap, ext)
+    ? langMap[ext]
+    : ext;
 }

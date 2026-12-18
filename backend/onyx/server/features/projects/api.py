@@ -25,7 +25,7 @@ from onyx.configs.constants import (
     OnyxCeleryQueues,
     OnyxCeleryTask,
 )
-from onyx.db.chat import get_owned_chat_session
+from onyx.db.chat import get_owned_chat_session, lock_live_chat_session
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission, UserFileStatus
 from onyx.db.incognito import mark_incognito_user_files_deleting
@@ -634,9 +634,9 @@ def move_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     if not check_project_ownership(project_id, user_id, db_session):
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Project not found")
     chat_session.project_id = project_id
@@ -651,9 +651,9 @@ def remove_chat_session(
     db_session: Session = Depends(get_session),
 ) -> Response:
     user_id = user.id
-    chat_session = get_owned_chat_session(body.chat_session_id, user_id, db_session)
-    if chat_session is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat session not found")
+    chat_session = lock_live_chat_session(
+        db_session, body.chat_session_id, owner_id=user_id
+    )
     chat_session.project_id = None
     db_session.commit()
     return Response(status_code=204)

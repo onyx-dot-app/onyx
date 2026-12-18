@@ -25,6 +25,7 @@
 
 "use client";
 
+import { DevMode } from "@/sections/dev/DevMode";
 import { useState } from "react";
 import Cookies from "js-cookie";
 import { SalesPanelProvider } from "@/lib/playground-sales/providers";
@@ -96,7 +97,13 @@ export default function AppProvider({ children }: AppProviderProps) {
                                 : undefined
                             }
                           >
-                            <SalesPanelProvider>{children}</SalesPanelProvider>
+                            <SalesPanelProvider>
+                              {process.env.NODE_ENV === "development" ? (
+                                <DevMode>{children}</DevMode>
+                              ) : (
+                                children
+                              )}
+                            </SalesPanelProvider>
                           </ToastProvider>
                         </UnsavedChangesNavigationProvider>
                       </IncognitoProvider>

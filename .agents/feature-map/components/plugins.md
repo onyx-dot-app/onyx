@@ -277,15 +277,18 @@ Group or user restriction needs EE.
   other. A scoped action manager can edit a plugin but cannot change Default
   Chat. When a server needs sign-in, enabling it opens authentication first.
   If sign-in fails or is cancelled, the tools stay off.
-- **A member** opens Customize (`/app/customize`, sidebar "Customize"; `/app/plugins`,
-  `/app/plugins/[id]` and `/craft/v1/plugins` redirect here with their query in
-  `web/next.config.js`). It has three path tabs: Skills (first, and where
-  `/app/customize` opens), Integrations and Plugins (`/app/customize/plugins`).
+- **A member** opens Customize from the rail. It links directly to Skills
+  (`/app/customize/skills`) or returns to the last page in Customize.
+  `/app/customize` still redirects to Skills. `/app/plugins`, `/app/plugins/[id]`
+  and `/craft/v1/plugins` keep their query on redirect in `web/next.config.js`.
+  Each tab (Skills, Integrations and Plugins) has a loading boundary so Next can
+  prefetch the layout that renders the list and its loader.
   The sidebar lists every installed item of the open tab; a search button in
   the Installed header opens a field in its place that matches each item's
   catalog search text (`sections/customize/CustomizeSidebarContent.tsx`,
-  through the `header` slot of `SidebarLayouts.Section`; from the same SWR
-  hooks as the pages, so no extra requests); `/app/customize/{tab}/installed`
+  through the `header` slot of `SidebarLayouts.Section`). After Skills or Plugins loads, the sidebar
+  also loads the integration catalog into the same SWR cache as Integrations.
+  A peek from chat skips this request. `/app/customize/{tab}/installed`
   redirects to the tab. Each tab page is drawn for all three tabs by one
   component (`sections/customize/CustomizeList.tsx:CustomizeCatalog`; each
   page only maps its data to cards): a header with one explanatory line and
@@ -746,7 +749,7 @@ section (`lib/integrations/hooks.tsx:useOpenConfiguration`, the
 `IntegrationConfigurationSection` ids in `lib/integrations/utils.ts`): the
 request waits until the tab shows and the section's `target(section)` ref
 registers, as when Customize still loads the tab, then scrolls the section
-card under the sticky header (`--settings-header-height`) and focuses the
+card to the top of the page and focuses the
 Sign-in section, which holds the organization account row, or the key fields of an organization
 key that is not connected; an own sign-in that is missing offers
 "Connect my account" as a text action, in one line; no safe call is an info

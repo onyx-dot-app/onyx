@@ -60,6 +60,7 @@ jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
     linkToNewSession: () => ({}),
     isSharedChat: () => true,
+    sharedChat: () => null,
   }),
 }));
 jest.mock("@/providers/VoiceModeProvider", () => ({

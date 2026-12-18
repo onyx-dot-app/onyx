@@ -15,7 +15,7 @@ import {
 } from "@opal/components";
 import type { RichStr } from "@opal/types";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
-import { getLanguageFromPath } from "@/lib/codeHighlight/language";
+import { getLanguageFromPath } from "@onyx-ai/shared/utils";
 import { indentJson } from "@/lib/filePreview/indentJson";
 import {
   readUploadedFileText,

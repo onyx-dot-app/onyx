@@ -147,8 +147,11 @@ export class AppearanceThemePage {
   }
 
   async expectPoweredByOnyxVisible() {
+    // The sidebar of each rail window stays mounted, so only one is shown.
     await expect(
-      this.page.getByText("Powered by Onyx", { exact: true })
+      this.page
+        .getByText("Powered by Onyx", { exact: true })
+        .filter({ visible: true })
     ).toBeVisible({ timeout: 5_000 });
   }
 

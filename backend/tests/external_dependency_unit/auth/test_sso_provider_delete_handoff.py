@@ -5,7 +5,9 @@ A renamed row stays closed until an admin opens the renamed-account claim
 window, and a login whose provider was deleted mid-flight writes no link.
 """
 
-from uuid import uuid4
+from typing import Any
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users import exceptions
@@ -27,6 +29,7 @@ from onyx.db.sso_provider import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.security.store import _build_env_defaults
+from shared_configs.contextvars import SESSION_TENANT_OVERRIDE_CONTEXTVAR
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
 _OIDC_CONFIG = {
@@ -211,4 +214,49 @@ async def test_login_for_a_deleted_provider_writes_no_link(
         assert excinfo.value.error_code is OnyxErrorCode.NOT_FOUND
         assert _link_names(db_session, user) == []
     finally:
+        _cleanup(db_session, [user], [name])
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("tenant_context")
+async def test_provider_deleted_after_link_commit_cannot_accept_invitation(
+    db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = _create_provider(db_session, "pending-idp")
+    name, provider_id = provider.name, provider.id
+    user = create_test_user(db_session, "sso_pending_invite")
+    add_link = SQLAlchemyUserDatabase.add_oauth_account
+
+    async def link_then_delete(
+        adapter: SQLAlchemyUserDatabase[User, UUID], account: User, data: dict[str, Any]
+    ) -> User:
+        linked = await add_link(adapter, account, data)
+        # The adapter committed the link and released the first provider lock.
+        _delete_provider(db_session, provider_id)
+        return linked
+
+    monkeypatch.setattr(SQLAlchemyUserDatabase, "add_oauth_account", link_then_delete)
+    token = SESSION_TENANT_OVERRIDE_CONTEXTVAR.set("public")
+    try:
+        with (
+            patch(
+                "onyx.utils.variable_functionality.global_version.is_ee_version",
+                return_value=True,
+            ),
+            patch("ee.onyx.db.user_tenant_mapping.ensure_tenant_membership") as accept,
+            pytest.raises(OnyxError) as excinfo,
+        ):
+            await _login(
+                name,
+                user.email,
+                f"sub-{uuid4().hex}",
+                monkeypatch,
+                sso_provider_id=provider_id,
+            )
+
+        assert excinfo.value.error_code is OnyxErrorCode.NOT_FOUND
+        accept.assert_not_called()
+        assert _link_names(db_session, user) == []
+    finally:
+        SESSION_TENANT_OVERRIDE_CONTEXTVAR.reset(token)
         _cleanup(db_session, [user], [name])

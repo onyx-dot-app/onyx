@@ -953,8 +953,32 @@ class ApiKey(Base):
         DateTime(timezone=True), server_default=func.now()
     )
 
+    # Holds the key to its `api_key__persona` agents. A boolean, not an empty
+    # list, so that a key whose last allowed agent is deleted stays restricted.
+    restrict_personas: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # Whether the key can list and search its user's chats. A key that many
+    # people share, such as a website widget's, turns it off.
+    can_read_chat_history: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+
     # Add this relationship to access the User object via user_id
     user: Mapped["User"] = relationship("User", foreign_keys=[user_id])
+
+
+class ApiKey__Persona(Base):
+    """An agent that a restricted API key can chat with."""
+
+    __tablename__ = "api_key__persona"
+
+    api_key_id: Mapped[int] = mapped_column(
+        ForeignKey("api_key.id", ondelete="CASCADE"), primary_key=True
+    )
+    persona_id: Mapped[int] = mapped_column(
+        ForeignKey("persona.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
 
 
 class PersonalAccessToken(Base):

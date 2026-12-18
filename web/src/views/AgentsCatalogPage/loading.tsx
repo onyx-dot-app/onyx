@@ -1,5 +1,6 @@
 "use client";
 
+import { SvgOnyxOctagon } from "@opal/icons";
 import { useTranslations } from "next-intl";
 import { SettingsLayouts } from "@opal/layouts";
 
@@ -7,6 +8,10 @@ import { SettingsLayouts } from "@opal/layouts";
 export default function AgentsCatalogLoading() {
   const t = useTranslations("agents");
   return (
-    <SettingsLayouts.Loading width="lg" title={t("navigation.header.title")} />
+    <SettingsLayouts.Loading
+      icon={SvgOnyxOctagon}
+      width="lg"
+      title={t("navigation.header.title")}
+    />
   );
 }

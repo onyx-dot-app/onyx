@@ -88,10 +88,6 @@ export function useTimelineHeader(
       return { headerText: "Generating images", hasPackets, userStopped };
     }
 
-    if (packetType === PacketType.SHOW_WIDGET_START) {
-      return { headerText: "Drawing", hasPackets, userStopped };
-    }
-
     if (packetType === PacketType.FILE_READER_START) {
       return { headerText: "Reading file", hasPackets, userStopped };
     }

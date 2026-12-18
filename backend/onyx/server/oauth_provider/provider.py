@@ -417,7 +417,7 @@ class OnyxOAuthProvider(OAuthProvider):
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> RefreshToken | None:
         client_id = client.client_id
-        if not client_id:
+        if not client_id or not refresh_token:
             return None
         info = await run_in_threadpool(
             lambda: _with_authorized_refresh(
@@ -459,6 +459,8 @@ class OnyxOAuthProvider(OAuthProvider):
         return _token_response(pair)
 
     async def load_access_token(self, token: str) -> AccessToken | None:
+        if not token:
+            return None
         async with get_async_session_context_manager() as session:
             result = await resolve_oauth_provider_access_token(
                 session, token, resource=self.settings.mcp_resource_url

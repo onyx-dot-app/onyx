@@ -4,7 +4,6 @@ import { useTranslations } from "next-intl";
 import { SvgCheckSquare, SvgSliders } from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { useReviewRequests } from "@/lib/skills/hooks";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import { useListBack } from "@/sections/customize/useListCrumb";
@@ -29,7 +28,7 @@ export function PluginRequestsPage({ onReviewed }: PluginRequestsPageProps) {
   });
   return (
     <CustomizePanel
-      back={<BackLink {...pluginsBack} />}
+      back={pluginsBack}
       icon={SvgCheckSquare}
       title={listCopy("title")}
       description={t("description")}
@@ -56,7 +55,7 @@ export function PluginPolicyPage() {
   const pluginsBack = useListBack("plugins");
   return (
     <CustomizePanel
-      back={<BackLink {...pluginsBack} />}
+      back={pluginsBack}
       icon={SvgSliders}
       title={t("title")}
       description={t("description")}

@@ -74,7 +74,13 @@ def create_api_key(
         actor=actor_from_user(user),
         resource_type="api_key",
         resource_id=api_key.api_key_id,
-        extra={"name": api_key_args.name, "group_ids": list(api_key_args.group_ids)},
+        extra={
+            "name": api_key_args.name,
+            "group_ids": list(api_key_args.group_ids),
+            "restrict_personas": api_key_args.restrict_personas,
+            "allowed_persona_ids": api_key_args.allowed_persona_ids,
+            "can_read_chat_history": api_key_args.can_read_chat_history,
+        },
     )
     return api_key
 
@@ -114,7 +120,13 @@ def update_existing_api_key(
         actor=actor_from_user(user),
         resource_type="api_key",
         resource_id=api_key_id,
-        extra={"name": api_key_args.name, "group_ids": list(api_key_args.group_ids)},
+        extra={
+            "name": api_key_args.name,
+            "group_ids": list(api_key_args.group_ids),
+            "restrict_personas": api_key_args.restrict_personas,
+            "allowed_persona_ids": api_key_args.allowed_persona_ids,
+            "can_read_chat_history": api_key_args.can_read_chat_history,
+        },
     )
     return api_key
 

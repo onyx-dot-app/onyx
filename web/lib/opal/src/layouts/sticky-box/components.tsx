@@ -49,9 +49,7 @@ interface StickyBoxItemProps {
 
 /**
  * A block that pins to the top or bottom of its scroll container as the page
- * scrolls past it, on the `--z-sticky` level. Inside a `StickyBox.Root`, a
- * top item pins below the root's visible top (`--sticky-box-top`), e.g. under
- * a sticky settings header; without one, at the container's edge.
+ * scrolls past it, on the `--z-sticky` level.
  *
  * CSS has no "is pinned" state, so `shadow` watches the box with an
  * IntersectionObserver: fully visible inside the scroll container it is in
@@ -150,10 +148,7 @@ function StickyBoxItem({
       style={
         active
           ? {
-              [stick]:
-                stick === "top"
-                  ? `calc(var(--sticky-box-top, 0px) + ${spacingToRem(inset)})`
-                  : spacingToRem(inset),
+              [stick]: spacingToRem(inset),
             }
           : undefined
       }
@@ -170,25 +165,14 @@ interface StickyBoxRootProps {
 }
 
 /**
- * The region its `StickyBox.Item`s pin inside. It sets `--sticky-box-top` to
- * the region's visible top: below the sticky settings header, whose height
- * `SettingsLayouts.Header` publishes, else the container's edge.
+ * The region its `StickyBox.Item`s pin inside.
  *
  * An item still sticks only within its own parent's box, so the parent must
  * span the region.
  */
 function StickyBoxRoot({ children, ref }: StickyBoxRootProps) {
   return (
-    <div
-      ref={ref}
-      className="opal-sticky-box-root"
-      // SAFETY: CSSProperties has no custom properties; this sets one only.
-      style={
-        {
-          "--sticky-box-top": "var(--settings-header-height, 0px)",
-        } as React.CSSProperties
-      }
-    >
+    <div ref={ref} className="opal-sticky-box-root">
       {children}
     </div>
   );

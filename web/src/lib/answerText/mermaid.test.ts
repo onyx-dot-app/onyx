@@ -205,6 +205,28 @@ describe("renderMermaid", () => {
     }
   });
 
+  test("a request that returns to dark while the light SVG renders gets a dark SVG", async () => {
+    const source = freshSource();
+    const pending = deferred<{ svg: string; diagramType: string }>();
+    mockMermaid.render.mockReturnValueOnce(pending.promise);
+    const root = document.documentElement;
+    root.classList.add("dark");
+    try {
+      const original = renderMermaid(source, "dark");
+      root.classList.remove("dark");
+      await waitFor(() => expect(mockMermaid.render).toHaveBeenCalledTimes(1));
+      root.classList.add("dark");
+      const current = renderMermaid(source, "dark");
+      pending.resolve({ svg: svgFor("light"), diagramType: "flowchart-v2" });
+      const result = await current;
+      expect(await original).toBe(result);
+      expect(mockMermaid.render).toHaveBeenCalledTimes(2);
+      expect(cachedMermaid(source, "dark")).toBe(result);
+    } finally {
+      root.classList.remove("dark");
+    }
+  });
+
   test("a render drawn in another theme than asked for is not cached", async () => {
     const source = freshSource();
     // The page is still light when a dark render runs.

@@ -1,6 +1,6 @@
 import type { Properties } from "hast";
 import type { MarkdownAstNode } from "@/lib/answerText/remarkGithubAlerts";
-import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { parseCodeFence } from "@onyx-ai/shared/utils";
 
 /**
  * How the answer shows a Mermaid fence: `closed` as a diagram, `open` as

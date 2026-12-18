@@ -36,6 +36,8 @@ The request needs nothing but a query. Everything else narrows the search or cha
 | `skip_query_expansion` | Run the query as written instead of rewriting and expanding it first. Useful when the query is already precise, or when you have your own expansion step. |
 | `message_history` | Preceding conversation turns, so a query like "what about last quarter?" can be interpreted in context. Defaults to `query` on its own. |
 
+If the model provider rejects your workspace credentials during query expansion, Onyx returns HTTP 400 with `CREDENTIAL_INVALID`. Ask your workspace admin to check the API key or other credentials in the model provider settings. If the provider rejects credentials that Onyx manages, Onyx returns HTTP 502 with `LLM_PROVIDER_ERROR`. Contact Onyx support.
+
 Results come back most relevant first:
 
 ```json

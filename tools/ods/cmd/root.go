@@ -80,6 +80,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewStampCommand())
 	cmd.AddCommand(NewRunCICommand())
 	cmd.AddCommand(NewScreenshotDiffCommand())
+	cmd.AddCommand(NewSeedCommand())
 	cmd.AddCommand(NewStackCommand())
 	cmd.AddCommand(NewTestCommand())
 	cmd.AddCommand(NewCoverageCommand())
@@ -93,7 +94,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewInstallSkillCommand())
 	cmd.AddCommand(NewReleaseCommand())
 	groups := map[string][]string{
-		"local":       {"stack", "backend", "web", "desktop", "dev", "craft-dev"},
+		"local":       {"stack", "seed", "backend", "web", "desktop", "dev", "craft-dev"},
 		"infra":       {"compose", "env", "logs", "pull", "db", "object-store"},
 		"quality":     {"test", "coverage", "type-coverage", "fmt", "lint", "check-getattr", "check-lazy-imports", "audit"},
 		"ci":          {"run-ci", "trace", "screenshot-diff"},

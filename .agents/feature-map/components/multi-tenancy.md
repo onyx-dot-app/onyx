@@ -67,23 +67,28 @@ ee/onyx/server/middleware/tenant_tracking.py:tenant_id_middleware   (EE app, MUL
     API key, PAT or SCIM token -> tenant in the token prefix
     Redis session (cookie or mobile bearer) -> tenant in the session value
     anonymous-user cookie -> tenant in its signed JWT (overrides a session)
-    nothing -> POSTGRES_DEFAULT_SCHEMA, which holds no tenant data
+    nothing -> None (no workspace)
   CURRENT_TENANT_ID_CONTEXTVAR.set(tenant); reset in finally
   gated-tenant check (Redis set) outside the allowed prefixes
 tier_gate_middleware   registered first in ee/onyx/main.py:get_application, so it
                        is innermost and runs after the tenant is set
 handler -> db/engine/sql_engine.py:get_session
-  on cloud, refuses POSTGRES_DEFAULT_SCHEMA with 403 "User must authenticate"
-  get_current_tenant_id() -> shard_routing.get_engine_for_tenant
+  on Cloud, sync and async workspace sessions reject None and the catalog schema
+  require_tenant_schema -> shard_routing.get_engine_for_tenant
   -> connection with schema_translate_map={None: tenant_id}
 ```
 
-Every source is signed or server-issued, so a caller cannot forge a tenant
-ID. A valid anonymous-user cookie takes precedence over the session token, so
-a browser that holds both goes to the cookie's tenant. A tenant read from a token only selects the schema.
-The credential lookup then runs in that schema, so a forged prefix fails
-authentication. Paths in `TENANT_RESOLUTION_SKIP_PATHS`, such as health checks
-and the OAuth-provider protocol routes, get the default schema.
+A workspace token selects a schema for credential verification. The middleware
+limits concurrent schema checks because it has only a token prefix at this
+point. The credential lookup in an existing schema authenticates
+the caller. A signed anonymous cookie takes precedence over a Redis session.
+The Redis strategy checks that the session belongs to the selected workspace
+before it loads the user.
+Paths in `TENANT_RESOLUTION_SKIP_PATHS`, such as health checks and OAuth
+protocol routes, start without a workspace. FastAPI Users can construct a user
+manager before login with an unbound session. User lookup and creation bind
+a workspace session after resolving the workspace. Catalog operations use
+`get_catalog_session`.
 The tenant middleware is pure ASGI, so the tenant holds until a streamed body
 and its background task end ([[streaming-protocol#pure-asgi-middleware]]).
 [[billing]] owns the rules of the gated-tenant check in the same middleware

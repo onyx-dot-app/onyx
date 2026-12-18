@@ -368,7 +368,7 @@ describe("page header", () => {
     await renderPage();
     const header = screen
       .getByLabelText("admin-page-title")
-      .closest('[class~="z-settings-header"]');
+      .closest("[data-opal-settings-header]");
     expect(header).not.toBeNull();
     const columnCap = "@min-[53rem]/settings-page:max-w-(--app-container-sm)";
 

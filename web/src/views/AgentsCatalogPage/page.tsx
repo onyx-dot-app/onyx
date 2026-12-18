@@ -13,7 +13,7 @@ import { Section, SettingsLayouts } from "@opal/layouts";
 import { SearchableListBody } from "@/lib/common/components";
 import { useNavigation } from "@opal/navigation";
 import { Button, InputTypeIn } from "@opal/components";
-import { SvgPlus } from "@opal/icons";
+import { SvgOnyxOctagon, SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
 import CustomizeGroup from "@/sections/customize/CustomizeGroup";
@@ -25,7 +25,7 @@ type AgentGroup = (typeof AGENT_GROUPS)[number];
 
 export default function AgentsCatalogPage() {
   const t = useTranslations("agents");
-  const { agents, isLoading, error } = useAgents();
+  const { agents, isLoading, error } = useAgents({ includeExamples: true });
   const { user, permissions } = useUser();
   const navigation = useNavigation();
   const canCreateAgent = hasPermission(permissions, Permission.ADD_AGENTS);
@@ -83,6 +83,7 @@ export default function AgentsCatalogPage() {
     >
       <AgentViewer agentId={viewedAgentId} onClose={closeViewer} />
       <SettingsLayouts.Header
+        icon={SvgOnyxOctagon}
         title={t("navigation.header.title")}
         stackActionsOnMobile
         actions={[

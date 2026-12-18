@@ -43,6 +43,7 @@ from onyx.db.models import (
     ScheduledTaskRun,
 )
 from onyx.db.question_request import (
+    BROWSER_SWITCH_ACCEPTED,
     HOLDS_RESPONSE,
     create_question_request__no_commit,
     resolve_question_requests__no_commit,
@@ -245,7 +246,13 @@ def follow_up_due(db_session: Session, response_id: int) -> bool:
                     response.id == response_id,
                     ChatSession.id == response.chat_session_id,
                     QuestionRequest.chat_session_id == response.chat_session_id,
-                    _CONNECTED,
+                    or_(
+                        _CONNECTED,
+                        and_(
+                            BROWSER_SWITCH_ACCEPTED,
+                            QuestionRequest.chat_message_id == response.id,
+                        ),
+                    ),
                     QuestionRequest.resolved_at > response.time_sent,
                     ~exists().where(
                         ScheduledTaskRun.chat_session_id == response.chat_session_id,

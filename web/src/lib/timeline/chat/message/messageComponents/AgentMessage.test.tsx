@@ -2663,34 +2663,34 @@ test("a tool step after an accepted user message follows that message", async ()
   }
 });
 
+const authError = (turn_index: number): Packet[] => [
+  {
+    placement: { turn_index, tab_index: 0 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_START,
+      tool_name: "mcp__Api7__get_user",
+      display_name: "Get user",
+      tool_id: 7,
+    },
+  },
+  {
+    placement: { turn_index, tab_index: 0 },
+    obj: {
+      type: PacketType.CUSTOM_TOOL_DELTA,
+      tool_name: "mcp__Api7__get_user",
+      tool_id: 7,
+      response_type: "text",
+      error: {
+        is_auth_error: true,
+        is_unreachable: false,
+        status_code: 401,
+        message: "unauthorized",
+      },
+    },
+  },
+];
 test("an auth error after an accepted user message shows its card without an answer", async () => {
   seedSessionAwaitingAnswer();
-  const authError = (turn_index: number): Packet[] => [
-    {
-      placement: { turn_index, tab_index: 0 },
-      obj: {
-        type: PacketType.CUSTOM_TOOL_START,
-        tool_name: "mcp__Api7__get_user",
-        display_name: "Get user",
-        tool_id: 7,
-      },
-    },
-    {
-      placement: { turn_index, tab_index: 0 },
-      obj: {
-        type: PacketType.CUSTOM_TOOL_DELTA,
-        tool_name: "mcp__Api7__get_user",
-        tool_id: 7,
-        response_type: "text",
-        error: {
-          is_auth_error: true,
-          is_unreachable: false,
-          status_code: 401,
-          message: "unauthorized",
-        },
-      },
-    },
-  ];
   const packets: Packet[] = [
     ...answerPackets.slice(0, 2),
     ...authError(1),
@@ -3086,4 +3086,40 @@ test("a finished section keeps its slot until the typewriter shows buffered text
     window.matchMedia = matchMedia;
     jest.useRealTimers();
   }
+});
+
+test("replay never changes the live drain flag, stops audio, or offers a connection", async () => {
+  seedSessionAwaitingAnswer();
+  const store = useChatSessionStore.getState();
+  store.setIsStreamDraining(SESSION_ID, true);
+  mockStopTTS.mockClear();
+  const replay = (packets: Packet[]) => (
+    <AgentMessage
+      rawPackets={packets}
+      nodeId={-1}
+      chatState={{ agent, isReplay: true }}
+      llmManager={null}
+      hideFooter
+      disableTTS
+    />
+  );
+  const view = render(replay(answerPackets.slice(0, 2)));
+  await screen.findByText("A quick answer.");
+  view.rerender(
+    replay([
+      ...answerPackets.slice(0, 2),
+      ...authError(1),
+      {
+        placement: { turn_index: 1 },
+        obj: { type: PacketType.STOP, stop_reason: StopReason.USER_CANCELLED },
+      },
+    ])
+  );
+  await act(async () => {});
+  expect(screen.queryByText("Connect Get user")).not.toBeInTheDocument();
+  view.unmount();
+  expect(mockStopTTS).not.toHaveBeenCalled();
+  expect(
+    useChatSessionStore.getState().sessions.get(SESSION_ID)?.isStreamDraining
+  ).toBe(true);
 });

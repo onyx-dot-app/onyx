@@ -72,6 +72,18 @@ ORG_MEMBERSHIPS = [
     ZendeskMembership(user_id=ORG_AGENT.id, container_id=SHARED_ORG.id),
     ZendeskMembership(user_id=SUSPENDED.id, container_id=SHARED_ORG.id),
 ]
+BRAND = 60
+OTHER_BRAND = 61
+BRAND_MEMBERSHIPS = [
+    *(
+        ZendeskMembership(user_id=user.id, container_id=BRAND)
+        for user in (ADMIN, LEAD, GROUP_AGENT, PUBLIC_AGENT, ORG_AGENT, ODD_AGENT)
+    ),
+    *(
+        ZendeskMembership(user_id=user.id, container_id=OTHER_BRAND)
+        for user in (ADMIN, PUBLIC_AGENT)
+    ),
+]
 GROUP_MEMBERSHIPS = [
     ZendeskMembership(user_id=user.id, container_id=GROUP)
     for user in (ADMIN, LEAD, GROUP_AGENT, PUBLIC_AGENT, ORG_AGENT)
@@ -183,6 +195,8 @@ def _connector(content_type: str, grant_end_users: bool = False) -> ZendeskConne
     ops.iterate_group_memberships.side_effect = lambda: iter([GROUP_MEMBERSHIPS])
     ops.iterate_organizations.side_effect = lambda: iter([[SHARED_ORG, PRIVATE_ORG]])
     ops.list_user_segments.return_value = SEGMENTS
+    ops.list_brand_ids.return_value = [BRAND, OTHER_BRAND]
+    ops.iterate_brand_memberships.side_effect = lambda: iter([BRAND_MEMBERSHIPS])
     connector._ops = ops
     return connector
 
@@ -216,10 +230,13 @@ def test_ticket_groups_without_end_users() -> None:
     groups = _groups(connector)
     assert groups == {
         "acme:admins": ["admin@acme.com"],
-        "acme:all_tickets": ["lead@acme.com"],
-        "acme:public_groups": ["public@acme.com"],
-        "acme:group:40": ["group@acme.com", "public@acme.com"],
-        "acme:org_agents:30": ["org@acme.com"],
+        "acme:brand:60:all_tickets": ["lead@acme.com"],
+        "acme:brand:60:public_groups": ["public@acme.com"],
+        "acme:brand:60:group:40": ["group@acme.com", "public@acme.com"],
+        "acme:brand:60:org_agents:30": ["org@acme.com"],
+        # Only the public-groups agent is in the other brand.
+        "acme:brand:61:public_groups": ["public@acme.com"],
+        "acme:brand:61:group:40": ["public@acme.com"],
     }
     # Without end-user grants, only staff are read, and only the memberships of
     # agents limited to organizations.
@@ -229,6 +246,24 @@ def test_ticket_groups_without_end_users() -> None:
     assert [c.kwargs for c in ops.iterate_organization_memberships.call_args_list] == [
         {"user_id": ORG_AGENT.id}
     ]
+
+
+def test_one_brand_without_memberships_groups_every_agent() -> None:
+    connector = _connector("tickets")
+    ops: Any = connector.ops
+    ops.list_brand_ids.return_value = [BRAND]
+    ops.iterate_brand_memberships.side_effect = lambda: iter([])
+    groups = _groups(connector)
+    assert groups["acme:brand:60:all_tickets"] == ["lead@acme.com"]
+    assert groups["acme:brand:60:group:40"] == ["group@acme.com", "public@acme.com"]
+
+
+def test_article_groups_do_not_read_brands() -> None:
+    connector = _connector("articles")
+    _groups(connector)
+    ops: Any = connector.ops
+    ops.list_brand_ids.assert_not_called()
+    ops.iterate_brand_memberships.assert_not_called()
 
 
 def test_ticket_groups_with_end_users() -> None:

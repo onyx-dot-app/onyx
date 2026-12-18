@@ -12,18 +12,26 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL, NO_AUTH_PLACEHOLDER_USER_EMAIL
 from onyx.db.api_key import get_api_key_email_pattern
-from onyx.db.engine.async_sql_engine import (
-    get_async_session,
-    get_async_session_context_manager,
-)
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.permissions import holds_granted_permission
 from onyx.utils.variable_functionality import (
     fetch_versioned_implementation_with_fallback,
 )
+from shared_configs.contextvars import get_optional_tenant_id
 
 T = TypeVar("T", bound=tuple[Any, ...])
+
+
+async def lock_user_for_password_change(
+    db_session: AsyncSession, user_id: UUID
+) -> str | None:
+    """Lock the user before their PATs and return the current email, if present."""
+    users = User.__table__.c
+    return await db_session.scalar(
+        select(users.email).where(users.id == user_id).with_for_update()
+    )
 
 
 async def reload_user_oidc_expiry(db_session: AsyncSession, user: User) -> None:
@@ -112,14 +120,26 @@ async def get_user_count(only_admin_users: bool = False) -> int:
         return user_count
 
 
+async def get_auth_session() -> AsyncGenerator[AsyncSession, None]:
+    # FastAPI Users constructs its user manager before login or registration
+    # resolves a workspace. An unbound session cannot issue SQL. The manager
+    # binds its user database once it resolves the workspace.
+    if get_optional_tenant_id() is None:
+        async with AsyncSession(expire_on_commit=False) as session:
+            yield session
+        return
+    async with get_async_session_context_manager() as session:
+        yield session
+
+
 async def get_user_db(
-    session: AsyncSession = Depends(get_async_session),
+    session: AsyncSession = Depends(get_auth_session),
 ) -> AsyncGenerator[SQLAlchemyUserDatabase, None]:
     yield SQLAlchemyUserDatabase(session, User, OAuthAccount)
 
 
 async def get_access_token_db(
-    session: AsyncSession = Depends(get_async_session),
+    session: AsyncSession = Depends(get_auth_session),
 ) -> AsyncGenerator[SQLAlchemyAccessTokenDatabase, None]:
     yield SQLAlchemyAccessTokenDatabase(session, AccessToken)
 

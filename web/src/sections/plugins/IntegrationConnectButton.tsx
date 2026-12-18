@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useTranslations } from "next-intl";
 import { Button, type ButtonProps } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
@@ -125,7 +127,7 @@ export default function IntegrationConnectButton({
           size={size}
           prominence={iconOnly ? "tertiary" : prominence}
           icon={busy ? IconLoader : SvgPlus}
-          disabled={busy}
+          disabled={busy || isFixtureId(integration.id)}
           aria-label={t(`${connectCopy}.ariaLabel`, { name })}
           tooltip={
             iconOnly ? t(`${connectCopy}.ariaLabel`, { name }) : undefined

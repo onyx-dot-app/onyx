@@ -225,6 +225,8 @@ export const SWR_KEYS = {
   reindexErrors: "/api/search-settings/reindex-errors",
   embeddingProviders: "/api/admin/embedding/embedding-provider",
 
+  devIntegrations: "/api/chat/dev/integrations",
+  devChats: "/api/chat/dev/chats",
   chatSessions: "/api/chat/get-user-chat-sessions",
   chatSearch: "/api/chat/search",
 

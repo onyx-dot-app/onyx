@@ -1,4 +1,45 @@
 {
+  "devMode": {
+    "local": {
+      "title": "Lokale Integrationen",
+      "description": "Die schreibgeschützten Dienste laufen lokal ohne Anmeldedaten oder externe Anfragen. Beende sie separat vom Löschen der Demodaten.",
+      "blocked": "Die lokalen Dienste laufen. Die Arbeitsbereichsrichtlinie verhindert die automatische Registrierung.",
+      "launch": "Lokale Integrationen starten",
+      "teardown": "Lokale Integrationen beenden",
+      "endpoints": "Anbieter-URLs ({count})",
+      "copy": "URL für {name} kopieren",
+      "retry": "Status erneut prüfen",
+      "failed": "Lokale Integrationen konnten nicht aktualisiert werden."
+    },
+    "title": "Entwicklermodus",
+    "close": "Schließen",
+    "actual": "Original",
+    "basic": "Basis",
+    "curator": "Kurator",
+    "admin": "Admin",
+    "notice": "Nur UI-Vorschau. Anfragen verwenden weiterhin {email}.",
+    "replay": "Stream-Wiedergabe",
+    "restart": "Neu starten",
+    "play": "Abspielen",
+    "pause": "Pause",
+    "step": "Nächstes Paket",
+    "latest": "Letzte Antwort abspielen",
+    "seed": "{count} {name} hinzufügen",
+    "clear": "Demo-Daten löschen ({name})",
+    "stop": "Wiedergabe beenden",
+    "chats": "Chats",
+    "projects": "Projekte",
+    "agents": "Agenten",
+    "automations": "Automatisierungen",
+    "skills": "Skills",
+    "integrations": "Integrationen",
+    "plugins": "Plugins",
+    "all": "Alle hinzufügen",
+    "kept": "{count} bearbeitete Chats wurden behalten.",
+    "seedFailed": "Demo-Chats konnten nicht aktualisiert werden.",
+    "stored": "Demo-Chats bleiben bis zum Löschen in der lokalen Datenbank.",
+    "reset": "Alle Demos löschen"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Mit Onyx verbinden",
@@ -494,7 +535,7 @@
           "description": "Arbeitsmanagement"
         },
         "s3": {
-          "description": "AWS-Storage-Buckets"
+          "description": "S3-Storage-Buckets"
         },
         "azureDatalake": {
           "description": "Dateien in Azure Data Lake Storage-Containern"
@@ -3623,9 +3664,17 @@
             "prefix": {
               "label": "Präfix"
             },
+            "endpoint_url": {
+              "label": "Endpunkt-URL",
+              "description": "Für Amazon S3 leer lassen. Für einen S3-kompatiblen Speicher geben Sie die URL seiner S3-API ein, z. B. https://s3.example.com. Onyx liest den Bucket als Pfad dieser URL."
+            },
+            "virtual_hosted_style": {
+              "label": "Virtual-Hosted-Style",
+              "description": "Den Bucket als Subdomain des Endpunkts ansprechen (https://bucket.s3.example.com). Nur aktivieren, wenn der Speicher Anfragen im Pfadstil ablehnt."
+            },
             "region_name": {
-              "label": "AWS-Region",
-              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet."
+              "label": "Region",
+              "description": "Die AWS-Region des Buckets (z. B. us-east-1). Erforderlich für Buckets in nicht standardmäßigen Partitionen wie GovCloud (us-gov-west-1); andernfalls wird die Standard-Regionsauflösung verwendet. Mit einer Endpunkt-URL: die Region, mit der Onyx Anfragen signiert. Leer lassen, sofern der Speicher keine bestimmte Region erwartet. Standard ist us-east-1."
             },
             "bucket_type": {
               "label": "Bucket-Typ"
@@ -4824,8 +4873,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}",
-        "title": "Fehler"
+        "loadFailed": "Der Konnektor konnte nicht geladen werden: {details}"
       },
       "form": {
         "channelInput": {
@@ -4836,9 +4884,6 @@
         },
         "configSchemaLoadError": {
           "message": "Konfigurationsschema konnte nicht geladen werden: {error}"
-        },
-        "configTitle": {
-          "text": "Konfiguration des föderierten Konnektors"
         },
         "configuration": {
           "heading": "Konfiguration"
@@ -4884,10 +4929,6 @@
         "listInput": {
           "placeholder": "Tippen und Enter drücken, um einen Eintrag hinzuzufügen"
         },
-        "loadingSchema": {
-          "description": "Erforderliche Felder für diesen Konnektortyp werden abgerufen",
-          "title": "Zugangsdaten-Schema wird geladen..."
-        },
         "manageButton": {
           "label": "Verwalten"
         },
@@ -4930,10 +4971,6 @@
           "invalid": "Zugangsdaten sind ungültig",
           "valid": "Zugangsdaten sind gültig"
         }
-      },
-      "loading": {
-        "description": "Konnektordetails und Schema der Anmeldedaten werden abgerufen",
-        "title": "Konnektorkonfiguration wird geladen..."
       }
     },
     "federatedCallback": {
@@ -6993,9 +7030,6 @@
         "ai": {
           "label": "KI"
         },
-        "errorTitle": {
-          "title": "Etwas ist schiefgelaufen :("
-        },
         "feedback": {
           "title": "Feedback"
         },
@@ -7620,6 +7654,25 @@
           "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten.",
           "updateFailed": "Fehler beim Aktualisieren des Dienstkontos - {detail}",
           "updated": "Dienstkonto erfolgreich aktualisiert!"
+        },
+        "publicKeyHint": "Ein Schlüssel in öffentlichem HTML, zum Beispiel in einem Website-Widget, sollte nur den Agenten des Widgets erlauben und den Chatverlauf ausschalten.",
+        "agents": {
+          "restrict": {
+            "title": "Auf bestimmte Agenten beschränken",
+            "description": "Der Schlüssel kann nur mit den ausgewählten Agenten chatten. Seine Chats verwenden nur das Suchwerkzeug des Agenten."
+          },
+          "select": {
+            "title": "Erlaubte Agenten",
+            "placeholder": "Agenten auswählen",
+            "loading": "Agenten werden geladen…",
+            "loadError": "Die Agenten wurden nicht geladen.",
+            "retry": "Erneut versuchen"
+          },
+          "required": "Wählen Sie mindestens einen Agenten aus"
+        },
+        "chatHistory": {
+          "title": "Darf Chatverlauf lesen",
+          "description": "Wenn dies aus ist, kann der Schlüssel seine Chats nicht auflisten oder durchsuchen. Er kann einen Chat weiterhin über seine ID öffnen."
         }
       },
       "keyModal": {
@@ -7688,7 +7741,11 @@
           "tooltip": "Mehr"
         },
         "name": {
-          "unnamed": "Ohne Namen"
+          "unnamed": "Ohne Namen",
+          "restrictedBadge": {
+            "label": "Beschränkt",
+            "tooltip": "Dieser Schlüssel kann nur mit bestimmten Agenten chatten."
+          }
         },
         "regenerateButton": {
           "tooltip": "Neu erzeugen"
@@ -14097,6 +14154,13 @@
         "error": "Die Dateien konnten nicht hochgeladen werden. Versuchen Sie es erneut."
       },
       "answerError": "Die Antwort an die Seite ist fehlgeschlagen. Versuchen Sie es erneut."
+    },
+    "browserSwitch": {
+      "chromeTitle": "{requester} möchte dein Chrome verwenden",
+      "sandboxTitle": "{requester} möchte den Sandbox-Browser verwenden",
+      "chromeDescription": "Nutzt deine Anmeldungen nur auf genehmigten Websites.",
+      "sandboxDescription": "Der Chrome-Zugriff endet. Tabs und Anmeldungen bleiben in Chrome.",
+      "switchButton": "Wechseln und fortfahren"
     },
     "chromeBrowser": {
       "switch": {

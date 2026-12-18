@@ -31,7 +31,10 @@ import {
 } from "@/lib/customize/hooks";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { installedSkills, skillSearchText } from "@/lib/customize/skills";
-import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import {
+  useIntegrationCatalog,
+  useMemberIntegrations,
+} from "@/lib/integrations/hooks";
 import { useChatBuiltInSkillIds } from "@/lib/skills/hooks";
 import { awaitsReview } from "@/lib/skills/sharing";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
@@ -181,6 +184,8 @@ function InstalledSkills() {
   const skillName = useSkillName();
   const chatBuiltInIds = useChatBuiltInSkillIds();
   const { data, isLoading } = useUserSkills();
+  // Let the open list load before fetching setup cards for Integrations.
+  useIntegrationCatalog(!!data && pathname === customizeTabHref("skills"));
   const { entries } = usePluginEntries("customize");
   const items = useMemo(
     () =>
@@ -229,9 +234,10 @@ function InstalledSkills() {
 function InstalledPlugins() {
   const pathname = usePathname();
   const {
-    skills: { isLoading },
+    skills: { data, isLoading },
     entries,
   } = usePluginEntries("customize");
+  useIntegrationCatalog(!!data && pathname === customizeTabHref("plugins"));
   return (
     <InstalledList
       loading={isLoading}
@@ -257,7 +263,9 @@ function ConnectedIntegrations() {
   const locale = useLocale();
   const describe = useIntegrationDescription();
   const pathname = usePathname();
-  const { data, isLoading } = useMemberIntegrations();
+  const { data, isLoading } = useMemberIntegrations(true, {
+    includeExamples: true,
+  });
   const connected = useMemo(
     () => connectedIntegrations(data ?? [], locale),
     [data, locale]
@@ -279,8 +287,7 @@ function ConnectedIntegrations() {
 }
 
 /** The Customize window: one tab per Customize list, then what the user
- * installed from the open tab. The lists read the same cached data
- * as the pages, so the sidebar adds no requests. */
+ * installed from the open tab. */
 export default function CustomizeSidebarContent() {
   const t = useTranslations("customize");
   const navigation = useNavigation();

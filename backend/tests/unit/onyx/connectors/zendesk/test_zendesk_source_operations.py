@@ -366,3 +366,87 @@ def test_a_custom_role_without_configuration_grants_nothing(
     roles = connector.ops.list_custom_roles()
     assert roles is not None
     assert roles[0].ticket_access is None
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        InsufficientPermissionsError("not on this plan"),
+        ZendeskRequestError(404, "not found"),
+    ],
+)
+def test_no_brand_memberships_on_plans_without_them(
+    monkeypatch: pytest.MonkeyPatch, answer: Exception
+) -> None:
+    connector = ZendeskConnector()
+    set_request_function(monkeypatch, connector, MagicMock(side_effect=answer))
+    assert list(connector.ops.iterate_brand_memberships()) == []
+
+
+def test_a_failure_after_the_first_brand_membership_page_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A partial listing would drop agents from their brands without an error."""
+    connector = ZendeskConnector()
+    set_request_function(
+        monkeypatch,
+        connector,
+        MagicMock(
+            side_effect=[
+                {
+                    "brand_agents": [{"user_id": 1, "brand_id": 2}],
+                    "meta": {"has_more": True, "after_cursor": "next"},
+                },
+                InsufficientPermissionsError("lost access"),
+            ]
+        ),
+    )
+    with pytest.raises(InsufficientPermissionsError):
+        list(connector.ops.iterate_brand_memberships())
+
+
+def _two_brand_membership_pages() -> MagicMock:
+    def make_request(endpoint: str, _params: dict[str, Any]) -> dict[str, Any]:
+        if endpoint == "brands":
+            return {"brands": [{"id": 1}, {"id": 2}], "meta": {"has_more": False}}
+        if endpoint == "brand_agents" and not _params.get("page[after]"):
+            return {
+                "brand_agents": [{"user_id": 7, "brand_id": 1}],
+                "meta": {"has_more": True, "after_cursor": "next"},
+            }
+        if endpoint == "brand_agents":
+            return {
+                "brand_agents": [{"user_id": 8, "brand_id": 2}],
+                "meta": {"has_more": False},
+            }
+        return {"tickets": [], "end_of_stream": True, "end_time": 0}
+
+    return MagicMock(side_effect=make_request)
+
+
+def test_slim_perm_sync_reports_progress_per_brand_membership_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A long membership read at a low rate limit must not look stalled."""
+    connector = ZendeskConnector(content_type="tickets")
+    set_request_function(monkeypatch, connector, _two_brand_membership_pages())
+    callback = MagicMock()
+    callback.should_stop.return_value = False
+    list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+    assert (
+        callback.progress.call_args_list.count((("zendesk_brand_memberships", 1),)) == 2
+    )
+
+
+def test_a_stop_during_the_brand_membership_read_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    connector = ZendeskConnector(content_type="tickets")
+    make_request = _two_brand_membership_pages()
+    set_request_function(monkeypatch, connector, make_request)
+    callback = MagicMock()
+    callback.should_stop.return_value = True
+    with pytest.raises(RuntimeError, match="stop signal"):
+        list(connector.retrieve_all_slim_docs_perm_sync(callback=callback))
+    # Stops after the first page, not after the whole listing.
+    assert [c.args[0] for c in make_request.call_args_list].count("brand_agents") == 1

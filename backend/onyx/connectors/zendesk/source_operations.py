@@ -644,6 +644,38 @@ class ZendeskSourceOperations(SourceOperations):
         ),
         consumes=OperationConsumes.CREDENTIAL,
     )
-    def count_brands(self) -> int:
-        """How many brands the account has."""
-        return sum(len(page) for page in self._cursor_pages("brands", "brands"))
+    def list_brand_ids(self) -> list[int]:
+        return [
+            brand["id"]
+            for page in self._cursor_pages("brands", "brands")
+            for brand in page
+        ]
+
+    @source_operation(
+        capabilities=(
+            CredentialCapability.DOC_PERMISSION_SYNC,
+            CredentialCapability.EXTERNAL_GROUP_SYNC,
+        ),
+        consumes=OperationConsumes.CREDENTIAL,
+    )
+    def iterate_brand_memberships(self) -> Iterator[list[ZendeskMembership]]:
+        """Which agents belong to which brands. Yields nothing when Zendesk
+        does not serve the listing (HTTP 403 or 404), so the caller must decide
+        what no memberships mean."""
+        pages = self._cursor_pages("brand_agents", "brand_agents")
+        try:
+            page: list[dict[str, Any]] | None = next(pages, None)
+        except InsufficientPermissionsError:
+            return
+        except ZendeskRequestError as e:
+            if e.status_code == 404:
+                return
+            raise
+        while page is not None:
+            yield [
+                ZendeskMembership(
+                    user_id=membership["user_id"], container_id=membership["brand_id"]
+                )
+                for membership in page
+            ]
+            page = next(pages, None)

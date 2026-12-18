@@ -1,6 +1,7 @@
 "use client";
 
-import { IconLoader } from "@opal/loaders";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { LineLoader } from "@opal/loaders";
 import React, { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useDropzone } from "react-dropzone";
@@ -12,8 +13,8 @@ import { useProjectsContext } from "@/lib/projects/providers";
 import FilePickerPopover from "@/refresh-components/popovers/FilePickerPopover";
 import { UserFileStatus, type ProjectFile } from "@/lib/projects/types";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import { Button, Divider, LineItemButton, Text } from "@opal/components";
-import { Content, ContentAction } from "@opal/layouts";
+import { Button, LineItemButton, Text } from "@opal/components";
+import { ContentAction, SettingsLayouts } from "@opal/layouts";
 import AddInstructionModal from "@/sections/modals/AddInstructionModal";
 import UserFilesModal from "@/sections/modals/UserFilesModal";
 import { useCreateModal } from "@opal/components";
@@ -71,22 +72,26 @@ export default function ProjectContextPanel({
     [setPresentingDocument]
   );
   const {
-    currentProjectDetails,
+    currentProjectDetails: details,
     currentProjectId,
     unlinkFileFromProject,
     linkFileToProject,
     allCurrentProjectFiles,
     isLoadingProjectDetails,
+    isProjectDetailsRetained,
     beginUpload,
     projects,
     renameProject,
   } = useProjectsContext();
+  const currentProjectDetails =
+    details?.project.id === currentProjectId ? details : null;
+  const example = isFixtureId(currentProjectId);
   const handleUploadFiles = useCallback(
     async (files: File[]) => {
-      if (!files || files.length === 0) return;
+      if (example || !files || files.length === 0) return;
       beginUpload(Array.from(files), currentProjectId);
     },
-    [currentProjectId, beginUpload]
+    [currentProjectId, beginUpload, example]
   );
 
   const totalFiles = allCurrentProjectFiles.length;
@@ -109,6 +114,7 @@ export default function ProjectContextPanel({
 
   // Nested dropzone for drag-and-drop within ProjectContextPanel
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    disabled: example,
     noClick: true,
     noKeyboard: true,
     multiple: true,
@@ -120,7 +126,9 @@ export default function ProjectContextPanel({
 
   const currentProject = projects.find((p) => p.id === currentProjectId);
   const projectName =
-    currentProject?.name || t("projects.contextPanel.loadingProject.label");
+    currentProject?.name ||
+    currentProjectDetails?.project.name ||
+    t("projects.contextPanel.loadingProject.label");
 
   if (!currentProjectId) return null; // no selection yet
 
@@ -139,18 +147,23 @@ export default function ProjectContextPanel({
           description={t("projects.contextPanel.filesModal.description")}
           recentFiles={[...allCurrentProjectFiles]}
           onView={handleOnView}
-          handleUploadChange={handleUploadChange}
-          onDelete={async (file: ProjectFile) => {
-            if (!currentProjectId) return;
-            await unlinkFileFromProject(currentProjectId, file.id);
-          }}
+          handleUploadChange={example ? undefined : handleUploadChange}
+          onDelete={
+            example
+              ? undefined
+              : async (file: ProjectFile) => {
+                  if (!currentProjectId) return;
+                  await unlinkFileFromProject(currentProjectId, file.id);
+                }
+          }
         />
       </projectFilesModal.Provider>
 
-      <div className="w-(--app-page-main-content-width) mx-auto flex flex-col gap-6 pb-6">
-        <Content
-          font="heading-headline"
-          orientation="stacked"
+      {/* As a settings page: the header and the sections have the same 1rem
+          at each side. The box is that much wider than the page's column,
+          so their content is in line with the input bar. */}
+      <div className="w-[calc(var(--app-page-main-content-width)+2rem)] max-w-full mx-auto pb-6">
+        <SettingsLayouts.Header
           icon={SvgFolderOpen}
           title={projectName}
           editable
@@ -159,145 +172,169 @@ export default function ProjectContextPanel({
               await renameProject(currentProjectId, newName);
             }
           }}
+          divider
+          // The page's own space is above the panel.
+          topSpace={false}
         />
-
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
-
-        <ContentAction
-          font="main-ui-action"
-          title={t("projects.contextPanel.instructions.title")}
-          description={
-            isLoadingProjectDetails && !currentProjectDetails
-              ? undefined
-              : currentProjectDetails?.project?.instructions ||
-                t("projects.contextPanel.instructions.emptyDescription")
-          }
-          descriptionMaxLines={2}
-          padding={0}
-          center
-          rightChildren={
-            <Button
-              prominence="tertiary"
-              icon={SvgAddLines}
-              onClick={() => addInstructionModal.toggle(true)}
-              interaction={addInstructionModal.isOpen ? "active" : undefined}
-            >
-              {t("projects.contextPanel.setInstructionsButton.label")}
-            </Button>
-          }
-        />
-
-        <div
-          className="flex flex-col gap-2 pb-2"
-          {...getRootProps({ onClick: (e) => e.stopPropagation() })}
-        >
+        <div className="flex flex-col gap-6 px-4 pt-6">
           <ContentAction
             font="main-ui-action"
-            title={t("projects.contextPanel.files.title")}
-            description={t("projects.contextPanel.files.description")}
+            title={t("projects.contextPanel.instructions.title")}
+            // The project list holds the instructions too, so the line shows
+            // while the details load and the section keeps its height.
+            description={
+              (currentProjectDetails?.project ?? currentProject)
+                ?.instructions ||
+              t("projects.contextPanel.instructions.emptyDescription")
+            }
+            descriptionMaxLines={2}
             padding={0}
             center
             rightChildren={
-              <FilePickerPopover
-                trigger={(open) => (
-                  <Button
-                    icon={SvgPlusCircle}
-                    prominence="tertiary"
-                    interaction={open ? "active" : undefined}
-                  >
-                    {t("projects.contextPanel.addFilesButton.label")}
-                  </Button>
-                )}
-                onFileClick={handleOnView}
-                onPickRecent={async (file) => {
-                  if (file.status === UserFileStatus.UPLOADING) return;
-                  if (file.status === UserFileStatus.DELETING) return;
-                  if (!currentProjectId) return;
-                  if (!linkFileToProject) return;
-                  linkFileToProject(currentProjectId, file);
-                }}
-                onUnpickRecent={async (file) => {
-                  if (!currentProjectId) return;
-                  await unlinkFileFromProject(currentProjectId, file.id);
-                }}
-                handleUploadChange={handleUploadChange}
-                selectedFileIds={(allCurrentProjectFiles || []).map(
-                  (f) => f.id
-                )}
-              />
+              example ? undefined : (
+                <Button
+                  prominence="tertiary"
+                  icon={SvgAddLines}
+                  onClick={() => addInstructionModal.toggle(true)}
+                  interaction={
+                    addInstructionModal.isOpen ? "active" : undefined
+                  }
+                  // The editor starts from the details: before they come it
+                  // would open empty or with old text, and a save would replace
+                  // the instructions.
+                  disabled={
+                    isProjectDetailsRetained ||
+                    (isLoadingProjectDetails && !currentProjectDetails)
+                  }
+                >
+                  {t("projects.contextPanel.setInstructionsButton.label")}
+                </Button>
+              )
             }
           />
 
-          {/* Hidden input just to satisfy dropzone contract; we rely on FilePicker for clicks */}
-          <input {...getInputProps()} />
-
-          {isLoadingProjectDetails && !currentProjectDetails ? (
-            <IconLoader />
-          ) : allCurrentProjectFiles.length > 0 ? (
-            <>
-              <div className="sm:hidden">
-                <LineItemButton
-                  font="main-ui-action"
-                  title={t("projects.contextPanel.viewFiles.label")}
-                  description={fileCountLabel}
-                  icon={SvgFiles}
-                  width="full"
-                  onClick={() => projectFilesModal.toggle(true)}
-                />
-              </div>
-
-              <div className="hidden sm:flex gap-1 relative items-center">
-                {allCurrentProjectFiles.slice(0, 4).map((f) => (
-                  <FileCard
-                    key={f.id}
-                    file={f}
-                    removeFile={async (fileId: string) => {
-                      if (!currentProjectId) return;
-                      await unlinkFileFromProject(currentProjectId, fileId);
-                    }}
+          <div
+            className="flex flex-col gap-2 pb-2"
+            {...getRootProps({ onClick: (e) => e.stopPropagation() })}
+          >
+            <ContentAction
+              font="main-ui-action"
+              title={t("projects.contextPanel.files.title")}
+              description={t("projects.contextPanel.files.description")}
+              padding={0}
+              center
+              rightChildren={
+                example ? undefined : (
+                  <FilePickerPopover
+                    trigger={(open) => (
+                      <Button
+                        icon={SvgPlusCircle}
+                        prominence="tertiary"
+                        interaction={open ? "active" : undefined}
+                      >
+                        {t("projects.contextPanel.addFilesButton.label")}
+                      </Button>
+                    )}
                     onFileClick={handleOnView}
-                    compactImages={shouldCompactImages}
+                    onPickRecent={async (file) => {
+                      if (file.status === UserFileStatus.UPLOADING) return;
+                      if (file.status === UserFileStatus.DELETING) return;
+                      if (!currentProjectId) return;
+                      if (!linkFileToProject) return;
+                      linkFileToProject(currentProjectId, file);
+                    }}
+                    onUnpickRecent={async (file) => {
+                      if (!currentProjectId) return;
+                      await unlinkFileFromProject(currentProjectId, file.id);
+                    }}
+                    handleUploadChange={handleUploadChange}
+                    selectedFileIds={(allCurrentProjectFiles || []).map(
+                      (f) => f.id
+                    )}
                   />
-                ))}
+                )
+              }
+            />
 
-                {totalFiles > 4 && (
+            {/* Hidden input just to satisfy dropzone contract; we rely on FilePicker for clicks */}
+            <input {...getInputProps()} />
+
+            {isLoadingProjectDetails && !currentProjectDetails ? (
+              // As tall as the empty box and a row of file cards
+              <LineLoader height={12} />
+            ) : allCurrentProjectFiles.length > 0 ? (
+              <>
+                <div className="sm:hidden">
                   <LineItemButton
                     font="main-ui-action"
-                    title={t("projects.contextPanel.viewAll.label")}
+                    title={t("projects.contextPanel.viewFiles.label")}
                     description={fileCountLabel}
-                    rightChildren={
-                      <SvgFiles className="h-5 w-5 stroke-text-02" />
-                    }
+                    icon={SvgFiles}
+                    width="full"
                     onClick={() => projectFilesModal.toggle(true)}
                   />
-                )}
-                {isDragActive && (
-                  <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-dashed border-action-selection-05" />
-                )}
-              </div>
+                </div>
 
-              {projectTokenCount > availableContextTokens && (
-                <Text as="p" font="secondary-body" color="text-02">
-                  {t("projects.contextPanel.contextExceeded.message")}
+                <div className="hidden sm:flex gap-1 relative items-center">
+                  {allCurrentProjectFiles.slice(0, 4).map((f) => (
+                    <FileCard
+                      key={f.id}
+                      file={f}
+                      removeFile={
+                        example
+                          ? undefined
+                          : async (fileId: string) => {
+                              if (!currentProjectId) return;
+                              await unlinkFileFromProject(
+                                currentProjectId,
+                                fileId
+                              );
+                            }
+                      }
+                      onFileClick={handleOnView}
+                      compactImages={shouldCompactImages}
+                    />
+                  ))}
+
+                  {totalFiles > 4 && (
+                    <LineItemButton
+                      font="main-ui-action"
+                      title={t("projects.contextPanel.viewAll.label")}
+                      description={fileCountLabel}
+                      rightChildren={
+                        <SvgFiles className="h-5 w-5 stroke-text-02" />
+                      }
+                      onClick={() => projectFilesModal.toggle(true)}
+                    />
+                  )}
+                  {isDragActive && (
+                    <div className="pointer-events-none absolute inset-0 rounded-lg border-2 border-dashed border-action-selection-05" />
+                  )}
+                </div>
+
+                {projectTokenCount > availableContextTokens && (
+                  <Text as="p" font="secondary-body" color="text-02">
+                    {t("projects.contextPanel.contextExceeded.message")}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <div
+                className={cn(
+                  "h-12 rounded-xl border border-dashed flex items-center ps-2",
+                  isDragActive
+                    ? "bg-action-selection-01 border-action-selection-05 text-action-selection-05"
+                    : "border-border-01 text-text-02"
+                )}
+              >
+                <Text as="p" font="secondary-body" color="inherit">
+                  {isDragActive
+                    ? t("projects.contextPanel.dropFiles.message")
+                    : t("projects.contextPanel.emptyFiles.message")}
                 </Text>
-              )}
-            </>
-          ) : (
-            <div
-              className={cn(
-                "h-12 rounded-xl border border-dashed flex items-center ps-2",
-                isDragActive
-                  ? "bg-action-selection-01 border-action-selection-05 text-action-selection-05"
-                  : "border-border-01 text-text-02"
-              )}
-            >
-              <Text as="p" font="secondary-body" color="inherit">
-                {isDragActive
-                  ? t("projects.contextPanel.dropFiles.message")
-                  : t("projects.contextPanel.emptyFiles.message")}
-              </Text>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </>

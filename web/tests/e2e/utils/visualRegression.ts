@@ -27,7 +27,7 @@ const DEFAULT_MASK_SELECTORS: string[] = [];
  */
 const DEFAULT_HIDE_SELECTORS: string[] = [
   '[data-testid="toast-container"]',
-  '[data-testid="onyx-logo"] p',
+  '[data-testid="onyx-logo"] [data-opal-content-title]',
   '[data-testid="actions-container"]',
 ];
 

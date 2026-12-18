@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  createContext,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -9,17 +11,22 @@ import {
 } from "react";
 import type { Route } from "next";
 import {
-  usePathname,
+  type ReadonlyURLSearchParams,
+  usePathname as useNextPathname,
   useRouter,
-  useSearchParams,
+  useSearchParams as useNextSearchParams,
   useSelectedLayoutSegments,
 } from "next/navigation";
 
-// All of the app's navigation. `go` and `linkTo` write the URL first and ask
-// Next for the page after, so everything that reads the URL (the tabs) follows
-// the click at once, and `PendingRoute` shows the URL's loader until Next
-// renders the page. `clampedBack` goes back without leaving the app. The rest
-// are Next's own, here so navigation has one import.
+// All of the app's navigation. There is one URL: the one that the last click
+// wrote. `go` and `linkTo` write it first and ask Next for the page after.
+// `usePathname`, `useSearchParams` and `useUrl` read it, so everything that
+// shows where the user is (the rail, the sidebar, a title) follows the click
+// in the same frame, with no choice to make. `PendingRoute` shows the URL's
+// loader until Next renders the page, and the page being left keeps its own
+// URL until then (`SubtreeUrlContext`). The route that Next has rendered is
+// for the few places that decide what is mounted (`useRoutePathname`).
+// `clampedBack` goes back without leaving the app.
 
 type Router = ReturnType<typeof useRouter>;
 
@@ -54,9 +61,29 @@ function urlKey(pathname: string, search: URLSearchParams): string {
 let routeNavigationInFlight = false;
 
 // Next applies a URL change in a transition, which React renders when it has
-// time. `go` tells these listeners at once, so `useUrl` follows the click in
-// the same frame.
+// time, and gives a new route's URL only with that route's first render. `go`
+// tells these listeners at once, so `useUrl` follows the click in the same
+// frame.
 const urlListeners = new Set<() => void>();
+
+// The URL that a click or Back wrote and that Next does not show yet. Next
+// stays the source of the URL: this covers only the time from the click until
+// Next's URL moves away from `from`, to the new URL or to one that Next chose
+// itself (a redirect).
+let ahead: { url: string; from: string } | null = null;
+// Next's URL at the last commit, which is where the next click starts from.
+let lastNextUrl: string | null = null;
+
+function readUrl(): string {
+  return `${window.location.pathname}${window.location.search}`;
+}
+
+function markAhead() {
+  const url = readUrl();
+  ahead = { url, from: ahead?.from ?? lastNextUrl ?? url };
+}
+
+let listensToHistory = false;
 
 /**
  * Calls `listener` at once after each URL change, before anything renders
@@ -64,6 +91,11 @@ const urlListeners = new Set<() => void>();
  * URL. Returns the function that stops the calls.
  */
 export function subscribeUrl(listener: () => void): () => void {
+  // Before any subscriber's own listener, so each reads the new URL.
+  if (!listensToHistory) {
+    listensToHistory = true;
+    window.addEventListener("popstate", markAhead);
+  }
   urlListeners.add(listener);
   window.addEventListener("popstate", listener);
   return () => {
@@ -72,48 +104,132 @@ export function subscribeUrl(listener: () => void): () => void {
   };
 }
 
-function readUrl(): string {
-  return `${window.location.pathname}${window.location.search}`;
+/** The URL that a subtree has in place of the app's. */
+export interface SubtreeUrl {
+  pathname: string;
+  /** The query without the `?`. */
+  query: string;
 }
 
 /**
- * A value read from the URL (its pathname and query), at once after `go`.
- * `usePathname` and `useSearchParams` follow later, in a transition. Use this
- * for what must follow a click in the same frame, such as which kept page
- * shows. The component renders again only when the value changes, so `select`
- * returns a string, a number or a boolean.
+ * The URL of a subtree that must not follow the app's: a page that is hidden
+ * or being left (`KeptPage`, `PendingRoute`), or a list item that reads the
+ * URL only while it is the current one (`CurrentUrl`). Null gives the app's.
+ */
+export const SubtreeUrlContext = createContext<SubtreeUrl | null>(null);
+
+function subscribeNothing(): () => void {
+  return () => {};
+}
+
+/**
+ * A value from the URL: from `heldUrl` when the caller's subtree has its own,
+ * and otherwise from the app's, which is the URL that the click wrote while
+ * Next still shows the one it left, and Next's after that. The snapshot is
+ * the selected value, so a click renders the caller again only when the
+ * value changes, and a subtree with its own URL does not listen to clicks.
+ */
+function useUrlFrom<T extends string | number | boolean>(
+  select: (url: string) => T,
+  heldUrl: string | null
+): T {
+  const pathname = useNextPathname();
+  const query = useNextSearchParams().toString();
+  const nextUrl = query ? `${pathname}?${query}` : pathname;
+  useEffect(() => {
+    lastNextUrl = nextUrl;
+    if (ahead !== null && ahead.from !== nextUrl) ahead = null;
+  });
+  const snapshot = () =>
+    select(
+      heldUrl ??
+        // The browser's URL must still be the one that was written: a URL
+        // that something else wrote since is Next's to show.
+        (ahead !== null && ahead.from === nextUrl && ahead.url === readUrl()
+          ? ahead.url
+          : nextUrl)
+    );
+  return useSyncExternalStore(
+    heldUrl === null ? subscribeUrl : subscribeNothing,
+    snapshot,
+    snapshot
+  );
+}
+
+/** The app's URL, at once after `go`, whatever subtree the caller is in. */
+function useAppUrl<T extends string | number | boolean>(
+  select: (url: string) => T
+): T {
+  return useUrlFrom(select, null);
+}
+
+/**
+ * A value read from the URL (its pathname and query). A click renders the
+ * component again only when the value changes, so `select` returns a string,
+ * a number or a boolean. Use it in place of `usePathname` or
+ * `useSearchParams` for a component that needs one fact from the URL, such as
+ * which window it names.
  */
 export function useUrl<T extends string | number | boolean>(
   select: (url: string) => T
 ): T {
-  const pathname = usePathname();
-  const query = useSearchParams().toString();
-  return useSyncExternalStore(
-    subscribeUrl,
-    () => select(readUrl()),
-    () => select(query ? `${pathname}?${query}` : pathname)
+  const held = useContext(SubtreeUrlContext);
+  return useUrlFrom(
+    select,
+    held === null
+      ? null
+      : held.query
+        ? `${held.pathname}?${held.query}`
+        : held.pathname
   );
-}
-
-/** The URL's pathname, at once after `go`; see `useUrl`. */
-export function useUrlPathname(): string {
-  return useUrl(urlPathname);
 }
 
 function urlPathname(url: string): string {
   return url.split("?")[0] ?? url;
 }
 
-/** The URL's query without the `?`, at once after `go`; see `useUrl`. */
-export function useUrlQuery(): string {
-  const searchParams = useSearchParams();
-  return useSyncExternalStore(subscribeUrl, readQuery, () =>
-    searchParams.toString()
+function urlQuery(url: string): string {
+  const start = url.indexOf("?");
+  return start === -1 ? "" : url.slice(start + 1);
+}
+
+/** The URL's pathname, in the frame of the click that wrote it. */
+export function usePathname(): string {
+  return useUrl(urlPathname);
+}
+
+/** The URL's query without the `?`, in the frame of the click. */
+export function useQuery(): string {
+  return useUrl(urlQuery);
+}
+
+/** The URL's query, in the frame of the click that wrote it. The same query
+ * gives the same object. */
+export function useSearchParams(): ReadonlyURLSearchParams {
+  const query = useQuery();
+  // Not Next's class: the desktop app and the tests replace `next/navigation`
+  // with a module that has the type alone.
+  // SAFETY: Next's class is `URLSearchParams` whose writers throw, and the
+  // type has no writer that a caller can use.
+  return useMemo(
+    () => new URLSearchParams(query) as ReadonlyURLSearchParams,
+    [query]
   );
 }
 
-function readQuery(): string {
-  return window.location.search.slice(1);
+/**
+ * The pathname of the route that Next has rendered, which follows a click
+ * later than `usePathname`. Only for code that decides what is mounted for
+ * the rendered route, or that records the page on screen. What shows where
+ * the user is reads `usePathname`.
+ */
+export function useRoutePathname(): string {
+  return useNextPathname();
+}
+
+/** The query of the route that Next has rendered; see `useRoutePathname`. */
+export function useRouteSearchParams(): ReadonlyURLSearchParams {
+  return useNextSearchParams();
 }
 
 // The same for a router request that changes only the query, which renders
@@ -215,6 +331,7 @@ function navigate<T extends string>(
   const state = { [DEPTH_KEY]: depth };
   if (replace) window.history.replaceState(state, "", href);
   else window.history.pushState(state, "", href);
+  markAhead();
   // A listener that throws must not stop the navigation after the URL changed.
   for (const listener of urlListeners) {
     try {
@@ -488,7 +605,8 @@ export function useRenderedPathname(base: string): string {
  * `base` renders (e.g. the chrome), so the rendered segments are read below it.
  */
 export function useRouteRendering(base: string): boolean {
-  const pathname = usePathname();
+  // The app's URL, and not a subtree's: this compares it with Next's route.
+  const pathname = useAppUrl(urlPathname);
   const renderedPathname = useRenderedPathname(base);
   // Segments may come decoded while the URL keeps `%31`, so compare both
   // decoded, segment by segment.

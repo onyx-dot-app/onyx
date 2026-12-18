@@ -62,7 +62,7 @@ from onyx.configs.constants import (
     PUBLIC_API_TAGS,
     FileOrigin,
 )
-from onyx.db.api_key import is_api_key_email_address
+from onyx.db.api_key import fetch_api_key_chat_scope, is_api_key_email_address
 from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission, PermissionAuthority
@@ -1199,16 +1199,22 @@ def verify_user_logged_in(
             [],
         ),
     )
-    sources = list_memory_line_sources(user.id, db_session)
-    memories = [
-        MemoryFile(
-            path=f.path,
-            content=f.memory_text,
-            updated_at=f.updated_at,
-            sources=sources.get(f.path, []),
-        )
-        for f in list_memory_files(user.id, db_session)
-    ]
+    # The memories of a key that keeps its chats private could show what
+    # another holder of the key asked, and their sources name those chats.
+    key_scope = fetch_api_key_chat_scope(db_session, user)
+    if key_scope is not None and key_scope.keeps_history_private:
+        memories: list[MemoryFile] = []
+    else:
+        sources = list_memory_line_sources(user.id, db_session)
+        memories = [
+            MemoryFile(
+                path=f.path,
+                content=f.memory_text,
+                updated_at=f.updated_at,
+                sources=sources.get(f.path, []),
+            )
+            for f in list_memory_files(user.id, db_session)
+        ]
 
     preferences = fetch_user_preferences(user, db_session)
     user_info = UserInfo.from_model(

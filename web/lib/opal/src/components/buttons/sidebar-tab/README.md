@@ -44,6 +44,7 @@ Both tooltips (the folded name and an explicit `tooltip`) wrap the overlay contr
 | `disabled`            | `boolean`                            | `false`           | Disables the tab                                                                                          |
 | `loading`             | `boolean`                            | `false`           | Shimmers a string label with `TextLoader`, for work still in progress                                     |
 | `interaction`   | `"rest" \| "hover" \| "active"` | `"rest"` | Forces a visual state, e.g. `"hover"` while the tab's label is edited in place. |
+| `labelEditor` | `React.ReactNode` | — | The input that edits a string label in place. It takes the title's place, so the icon and the text do not move, and the tab takes the look of a focused input. |
 | `folded`              | `boolean`                            | sidebar state     | Collapses label, shows tooltip on hover. Overrides the enclosing sidebar                                  |
 | `nested`              | `boolean`                            | `false`           | Renders spacer instead of icon for indented items                                                         |
 | `href`                | `string`                             | —                 | Client-side navigation URL                                                                                |
@@ -78,3 +79,5 @@ import { SvgSettings, SvgLock } from "@opal/icons";
   Settings
 </SidebarTab>
 ```
+
+Keyboard focus on the tab shows as its hover look. The tab has no focus outline.

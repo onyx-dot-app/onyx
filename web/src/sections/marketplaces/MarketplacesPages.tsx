@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { MessageCard } from "@opal/components";
-import { Section } from "@opal/layouts";
+import { Section, type SettingsHeaderBack } from "@opal/layouts";
 import { SvgPackage } from "@opal/icons";
 import { SvgGitHub } from "@opal/logos";
 import { usePanel } from "@/lib/customize/hooks";
@@ -18,10 +18,7 @@ import {
   useInstallationPolicyCopy,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
-import {
-  BackLink,
-  DetailOverview,
-} from "@/sections/customize/CustomizeDetailLayout";
+import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
@@ -88,9 +85,10 @@ export default function MarketplacesPages({
   const pluginsBack = useListBack("plugins");
   const panel = usePanel();
   const toList = () => onView({ kind: "list" });
-  const listBack = (
-    <BackLink to={marketplacesHref(panel)} label={t("page.title")} />
-  );
+  const listBack = {
+    href: marketplacesHref(panel),
+    title: t("page.title"),
+  };
 
   if (view.kind === "add" && canCreate)
     return (
@@ -114,7 +112,7 @@ export default function MarketplacesPages({
 
   return (
     <CustomizePanel
-      back={<BackLink {...pluginsBack} />}
+      back={pluginsBack}
       icon={SvgPackage}
       title={t("page.title")}
       description={t(
@@ -147,7 +145,7 @@ interface MarketplaceDetailViewProps {
   id: string;
   list: MarketplacesState;
   /** The link back to the marketplaces list. */
-  back: ReactNode;
+  back: SettingsHeaderBack;
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
 }

@@ -17,7 +17,7 @@ from onyx.auth.users import (
     optional_user,
 )
 from onyx.configs.constants import ANONYMOUS_USER_UUID
-from onyx.db.engine.async_sql_engine import get_async_session
+from onyx.db.auth import get_auth_session
 from shared_configs.contextvars import (
     CURRENT_TENANT_ID_CONTEXTVAR,
     CURRENT_USER_ID_CONTEXTVAR,
@@ -67,7 +67,7 @@ def _authenticated_app(user_id: Any | None) -> FastAPI:
 
     app = FastAPI()
     app.dependency_overrides[optional_fastapi_current_user] = fake_auth
-    app.dependency_overrides[get_async_session] = fake_dependency
+    app.dependency_overrides[get_auth_session] = fake_dependency
     app.dependency_overrides[get_user_manager] = fake_dependency
     app.state.skip_oauth_refresh = skip_oauth_refresh
     return app
@@ -170,7 +170,7 @@ async def test_websocket_user_context_is_set_and_reset(
         email = "test@example.com"
 
     async def retrieve_token(_: str) -> dict[str, str]:
-        return {"sub": str(user_id), "tenant_id": "tenant-a"}
+        return {"sub": str(user_id), "tenant_id": "tenant_dev"}
 
     seen_tenant_ids: list[str] = []
 
@@ -198,12 +198,12 @@ async def test_websocket_user_context_is_set_and_reset(
             resolved_user = await anext(dependency)
             assert resolved_user.id == user_id
             assert get_current_user_id() == str(user_id)
-            assert get_current_tenant_id() == "tenant-a"
+            assert get_current_tenant_id() == "tenant_dev"
         finally:
             await dependency.aclose()
         assert get_current_user_id() == "outer-user"
         assert get_current_tenant_id() == "outer-tenant"
-        assert seen_tenant_ids == ["tenant-a", "tenant-a"]
+        assert seen_tenant_ids == ["tenant_dev", "tenant_dev"]
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(outer_tenant_token)
         CURRENT_USER_ID_CONTEXTVAR.reset(outer_user_token)

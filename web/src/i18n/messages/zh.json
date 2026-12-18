@@ -1,4 +1,45 @@
 {
+  "devMode": {
+    "local": {
+      "title": "本地集成",
+      "description": "只读服务在本地运行，无需凭据，也不会发送外部请求。清除演示数据后仍需单独停止服务。",
+      "blocked": "本地服务正在运行。工作区策略阻止了自动注册。",
+      "launch": "启动本地集成",
+      "teardown": "停止本地集成",
+      "endpoints": "提供商网址（{count}）",
+      "copy": "复制 {name} 的网址",
+      "retry": "重新检查状态",
+      "failed": "无法更新本地集成。"
+    },
+    "title": "开发模式",
+    "close": "关闭",
+    "actual": "当前",
+    "basic": "普通用户",
+    "curator": "策展人",
+    "admin": "管理员",
+    "notice": "仅预览界面。请求仍使用 {email}。",
+    "replay": "回放数据流",
+    "restart": "重新开始",
+    "play": "播放",
+    "pause": "暂停",
+    "step": "下一个数据包",
+    "latest": "回放上次回答",
+    "seed": "添加 {count} 个示例{name}",
+    "clear": "清除示例{name}",
+    "stop": "退出回放",
+    "chats": "对话",
+    "projects": "项目",
+    "agents": "智能体",
+    "automations": "自动化",
+    "skills": "技能",
+    "integrations": "集成",
+    "plugins": "插件",
+    "all": "添加所有示例",
+    "kept": "已保留 {count} 个修改过的聊天。",
+    "seedFailed": "无法更新演示聊天。",
+    "stored": "演示聊天会保存在本地数据库中，直到清除为止。",
+    "reset": "清除所有示例"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "连接到 Onyx",
@@ -494,7 +535,7 @@
           "description": "工作管理"
         },
         "s3": {
-          "description": "AWS 存储桶"
+          "description": "S3 存储桶"
         },
         "azureDatalake": {
           "description": "Azure Data Lake Storage 容器中的文件"
@@ -3623,9 +3664,17 @@
             "prefix": {
               "label": "前缀"
             },
+            "endpoint_url": {
+              "label": "端点 URL",
+              "description": "使用 Amazon S3 时请留空。对于 S3 兼容存储，请输入其 S3 API 的 URL（例如 https://s3.example.com）。Onyx 将存储桶作为此 URL 下的路径读取。"
+            },
+            "virtual_hosted_style": {
+              "label": "虚拟托管样式",
+              "description": "将存储桶作为端点的子域名进行寻址（https://bucket.s3.example.com）。仅当该存储拒绝路径样式请求时才开启。"
+            },
             "region_name": {
-              "label": "AWS 区域",
-              "description": "存储桶所在的 AWS 区域（例如 us-east-1）。对于位于非默认分区（如 GovCloud，us-gov-west-1）的存储桶，此项为必填；否则将使用默认区域解析。"
+              "label": "区域",
+              "description": "存储桶所在的 AWS 区域（例如 us-east-1）。对于位于非默认分区（如 GovCloud，us-gov-west-1）的存储桶，此项为必填；否则将使用默认区域解析。设置端点 URL 时：Onyx 用于签署请求的区域。除非该存储要求特定区域，否则请留空。默认值为 us-east-1。"
             },
             "bucket_type": {
               "label": "存储桶类型"
@@ -4824,8 +4873,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "加载连接器失败：{details}",
-        "title": "错误"
+        "loadFailed": "加载连接器失败：{details}"
       },
       "form": {
         "channelInput": {
@@ -4836,9 +4884,6 @@
         },
         "configSchemaLoadError": {
           "message": "加载配置架构失败：{error}"
-        },
-        "configTitle": {
-          "text": "联合连接器配置"
         },
         "configuration": {
           "heading": "配置"
@@ -4884,10 +4929,6 @@
         "listInput": {
           "placeholder": "输入内容并按 Enter 添加条目"
         },
-        "loadingSchema": {
-          "description": "正在获取此连接器类型所需的字段",
-          "title": "正在加载凭据架构..."
-        },
         "manageButton": {
           "label": "管理"
         },
@@ -4930,10 +4971,6 @@
           "invalid": "凭据无效",
           "valid": "凭据有效"
         }
-      },
-      "loading": {
-        "description": "正在获取连接器详情和凭证结构",
-        "title": "正在加载连接器配置..."
       }
     },
     "federatedCallback": {
@@ -6993,9 +7030,6 @@
         "ai": {
           "label": "AI"
         },
-        "errorTitle": {
-          "title": "出错了 :("
-        },
         "feedback": {
           "title": "反馈"
         },
@@ -7620,6 +7654,25 @@
           "unexpectedError": "发生意外错误。",
           "updateFailed": "更新服务账号出错 - {detail}",
           "updated": "服务账号更新成功！"
+        },
+        "publicKeyHint": "放在公开 HTML 中的密钥（例如网站小组件）应只允许该小组件的智能体，并关闭聊天记录。",
+        "agents": {
+          "restrict": {
+            "title": "仅限特定智能体",
+            "description": "此密钥只能与你选择的智能体聊天。其聊天只使用该智能体的搜索工具。"
+          },
+          "select": {
+            "title": "允许的智能体",
+            "placeholder": "选择智能体",
+            "loading": "正在加载智能体…",
+            "loadError": "智能体未能加载。",
+            "retry": "重试"
+          },
+          "required": "请至少选择一个智能体"
+        },
+        "chatHistory": {
+          "title": "可读取聊天记录",
+          "description": "关闭后，此密钥无法列出或搜索其聊天。它仍可通过 ID 打开聊天。"
         }
       },
       "keyModal": {
@@ -7688,7 +7741,11 @@
           "tooltip": "更多"
         },
         "name": {
-          "unnamed": "未命名"
+          "unnamed": "未命名",
+          "restrictedBadge": {
+            "label": "受限",
+            "tooltip": "此密钥只能与特定智能体聊天。"
+          }
         },
         "regenerateButton": {
           "tooltip": "重新生成"
@@ -14097,6 +14154,13 @@
         "error": "无法上传文件。请重试。"
       },
       "answerError": "无法响应该页面。请重试。"
+    },
+    "browserSwitch": {
+      "chromeTitle": "{requester} 想使用你的 Chrome",
+      "sandboxTitle": "{requester} 想使用沙盒浏览器",
+      "chromeDescription": "仅在你批准的网站上使用你的登录状态。",
+      "sandboxDescription": "将停止访问 Chrome。标签页和登录状态会保留在 Chrome 中。",
+      "switchButton": "切换并继续"
     },
     "chromeBrowser": {
       "switch": {

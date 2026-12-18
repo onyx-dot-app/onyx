@@ -27,7 +27,7 @@ from onyx.server.manage.voice.websocket_api import router
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.db.shard_test_utils import temporary_database
 
-TENANT_ID = "tenant_voice_ws"
+TENANT_ID = f"tenant_{uuid4()}"
 
 
 def _voice_tables() -> list[Table]:

@@ -555,13 +555,15 @@ function Main({ ccPairId }: { ccPairId: number }) {
         />
       </deleteConnectorModal.Provider>
 
-      <BackToConnectors narrow={!activityPanel.open} />
       <SettingsLayouts.Header
         width={activityPanel.open ? undefined : "sm"}
+        back={{
+          title: t("backButton.label"),
+          href: ADMIN_ROUTES.INDEXING_STATUS.path,
+        }}
         icon={getSourceMetadata(source).icon}
         title={ccPair.name}
         editable={canOperate}
-        editButton="rest"
         onTitleChange={(name) => void handleUpdateName(name)}
         divider
         actions={

@@ -136,7 +136,6 @@ export function sortByName<T>(
   name: (item: T) => string,
   locale: string
 ): T[] {
-  return [...items].sort((a, b) =>
-    name(a).localeCompare(name(b), locale, { sensitivity: "base" })
-  );
+  const collator = new Intl.Collator(locale, { sensitivity: "base" });
+  return [...items].sort((a, b) => collator.compare(name(a), name(b)));
 }

@@ -239,6 +239,22 @@ describe("readWaitingToolRequests", () => {
     };
   }
 
+  it("keeps demo cards in the transcript without posting synthetic decisions", () => {
+    const packets = [
+      request("dev-review"),
+      question("dev-study"),
+      request("live"),
+    ];
+    const tree = new Map([
+      [1, message(1, "user", [], null)],
+      [2, message(2, "assistant", packets, 1, null)],
+    ]);
+    expect(readToolRequests(packets)).toHaveLength(3);
+    expect(
+      readWaitingToolRequests(tree, NO_LOCAL_DECISIONS).map((r) => r.id)
+    ).toEqual(["live"]);
+  });
+
   it("lists both kinds, oldest response first and by turn", () => {
     const tree = new Map(
       [
@@ -290,7 +306,7 @@ describe("readWaitingToolRequests", () => {
     ).toEqual(["newer"]);
   });
 
-  it("lists an open offer to connect an app as a connect request", () => {
+  it("lists an open offer to connect an app as an offer", () => {
     const tree = new Map(
       [
         message(1, "user", [], null),
@@ -302,7 +318,7 @@ describe("readWaitingToolRequests", () => {
         item.id,
         item.kind,
       ])
-    ).toEqual([["c", "connect"]]);
+    ).toEqual([["c", "offer"]]);
     expect(
       readWaitingToolRequests(tree, {
         localStatuses: new Map(),

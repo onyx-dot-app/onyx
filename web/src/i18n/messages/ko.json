@@ -1,4 +1,45 @@
 {
+  "devMode": {
+    "local": {
+      "title": "로컬 연동",
+      "description": "읽기 전용 서비스는 인증 정보나 외부 요청 없이 로컬에서 실행됩니다. 데모 데이터 삭제와 별도로 중지하세요.",
+      "blocked": "로컬 서비스가 실행 중입니다. 워크스페이스 정책에 따라 자동 등록이 차단되었습니다.",
+      "launch": "로컬 연동 시작",
+      "teardown": "로컬 연동 중지",
+      "endpoints": "제공업체 URL ({count})",
+      "copy": "{name} URL 복사",
+      "retry": "상태 다시 확인",
+      "failed": "로컬 연동을 업데이트할 수 없습니다."
+    },
+    "title": "개발 모드",
+    "close": "닫기",
+    "actual": "현재",
+    "basic": "기본",
+    "curator": "큐레이터",
+    "admin": "관리자",
+    "notice": "화면 미리보기입니다. 요청에는 계속 {email} 계정을 사용합니다.",
+    "replay": "스트림 재생",
+    "restart": "다시 시작",
+    "play": "재생",
+    "pause": "일시 정지",
+    "step": "다음 패킷",
+    "latest": "마지막 답변 재생",
+    "seed": "{name} 예시 {count}개 추가",
+    "clear": "{name} 예시 지우기",
+    "stop": "재생 종료",
+    "chats": "채팅",
+    "projects": "프로젝트",
+    "agents": "에이전트",
+    "automations": "자동화",
+    "skills": "스킬",
+    "integrations": "연동",
+    "plugins": "플러그인",
+    "all": "모두 추가",
+    "kept": "수정한 채팅 {count}개를 유지했습니다.",
+    "seedFailed": "데모 채팅을 업데이트할 수 없습니다.",
+    "stored": "데모 채팅은 지울 때까지 로컬 데이터베이스에 저장됩니다.",
+    "reset": "모든 예시 삭제"
+  },
   "mcpOAuth": {
     "consent": {
       "title": "Onyx에 연결",
@@ -494,7 +535,7 @@
           "description": "업무 관리"
         },
         "s3": {
-          "description": "AWS 스토리지 버킷"
+          "description": "S3 스토리지 버킷"
         },
         "azureDatalake": {
           "description": "Azure Data Lake Storage 컨테이너의 파일"
@@ -3623,9 +3664,17 @@
             "prefix": {
               "label": "접두사"
             },
+            "endpoint_url": {
+              "label": "엔드포인트 URL",
+              "description": "Amazon S3의 경우 비워 두세요. S3 호환 스토어의 경우 해당 S3 API의 URL을 입력합니다 (예: https://s3.example.com). Onyx는 버킷을 이 URL의 경로로 읽습니다."
+            },
+            "virtual_hosted_style": {
+              "label": "가상 호스팅 스타일",
+              "description": "버킷을 엔드포인트의 하위 도메인으로 지정합니다 (https://bucket.s3.example.com). 스토어가 경로 스타일 요청을 거부하는 경우에만 켜세요."
+            },
             "region_name": {
-              "label": "AWS 리전",
-              "description": "버킷의 AWS 리전입니다 (예: us-east-1). GovCloud(us-gov-west-1)와 같이 기본 파티션이 아닌 곳의 버킷에 필요하며, 그 외에는 기본 리전 확인 방식을 사용합니다."
+              "label": "리전",
+              "description": "버킷의 AWS 리전입니다 (예: us-east-1). GovCloud(us-gov-west-1)와 같이 기본 파티션이 아닌 곳의 버킷에 필요하며, 그 외에는 기본 리전 확인 방식을 사용합니다. 엔드포인트 URL을 지정한 경우: Onyx가 요청에 서명할 때 사용하는 리전입니다. 스토어가 특정 리전을 요구하지 않는 한 비워 두세요. 기본값은 us-east-1입니다."
             },
             "bucket_type": {
               "label": "버킷 유형"
@@ -4824,8 +4873,7 @@
     },
     "federated": {
       "error": {
-        "loadFailed": "커넥터를 불러오지 못했습니다: {details}",
-        "title": "오류"
+        "loadFailed": "커넥터를 불러오지 못했습니다: {details}"
       },
       "form": {
         "channelInput": {
@@ -4836,9 +4884,6 @@
         },
         "configSchemaLoadError": {
           "message": "구성 스키마를 불러오지 못했습니다: {error}"
-        },
-        "configTitle": {
-          "text": "페더레이션 커넥터 구성"
         },
         "configuration": {
           "heading": "구성"
@@ -4884,10 +4929,6 @@
         "listInput": {
           "placeholder": "입력 후 Enter 키를 눌러 항목을 추가하세요"
         },
-        "loadingSchema": {
-          "description": "이 커넥터 유형에 필요한 필드를 가져오는 중",
-          "title": "자격 증명 스키마를 불러오는 중..."
-        },
         "manageButton": {
           "label": "관리"
         },
@@ -4930,10 +4971,6 @@
           "invalid": "자격 증명이 유효하지 않습니다",
           "valid": "자격 증명이 유효합니다"
         }
-      },
-      "loading": {
-        "description": "커넥터 세부 정보와 자격 증명 스키마를 가져오는 중입니다",
-        "title": "커넥터 구성을 불러오는 중..."
       }
     },
     "federatedCallback": {
@@ -6993,9 +7030,6 @@
         "ai": {
           "label": "AI"
         },
-        "errorTitle": {
-          "title": "문제가 발생했습니다 :("
-        },
         "feedback": {
           "title": "피드백"
         },
@@ -7620,6 +7654,25 @@
           "unexpectedError": "예기치 않은 오류가 발생했습니다.",
           "updateFailed": "서비스 계정 업데이트 오류 - {detail}",
           "updated": "서비스 계정을 업데이트했습니다!"
+        },
+        "publicKeyHint": "웹사이트 위젯처럼 공개 HTML에 넣는 키는 위젯의 에이전트만 허용하고 채팅 기록을 꺼야 합니다.",
+        "agents": {
+          "restrict": {
+            "title": "특정 에이전트로 제한",
+            "description": "이 키는 선택한 에이전트와만 채팅할 수 있습니다. 채팅에서는 에이전트의 검색 도구만 사용합니다."
+          },
+          "select": {
+            "title": "허용된 에이전트",
+            "placeholder": "에이전트 선택",
+            "loading": "에이전트를 불러오는 중…",
+            "loadError": "에이전트를 불러오지 못했습니다.",
+            "retry": "다시 시도"
+          },
+          "required": "에이전트를 하나 이상 선택하세요"
+        },
+        "chatHistory": {
+          "title": "채팅 기록 읽기 허용",
+          "description": "끄면 키가 자신의 채팅을 나열하거나 검색할 수 없습니다. ID로 채팅을 여는 것은 계속 가능합니다."
         }
       },
       "keyModal": {
@@ -7688,7 +7741,11 @@
           "tooltip": "더 보기"
         },
         "name": {
-          "unnamed": "이름 없음"
+          "unnamed": "이름 없음",
+          "restrictedBadge": {
+            "label": "제한됨",
+            "tooltip": "이 키는 특정 에이전트와만 채팅할 수 있습니다."
+          }
         },
         "regenerateButton": {
           "tooltip": "재생성"
@@ -14097,6 +14154,13 @@
         "error": "파일을 업로드하지 못했습니다. 다시 시도하세요."
       },
       "answerError": "페이지에 응답하지 못했습니다. 다시 시도하세요."
+    },
+    "browserSwitch": {
+      "chromeTitle": "{requester}에서 내 Chrome 사용을 요청합니다",
+      "sandboxTitle": "{requester}에서 샌드박스 브라우저 사용을 요청합니다",
+      "chromeDescription": "승인한 사이트에서만 로그인 상태를 사용합니다.",
+      "sandboxDescription": "Chrome 접근이 종료됩니다. 탭과 로그인 상태는 Chrome에 남습니다.",
+      "switchButton": "전환하고 계속"
     },
     "chromeBrowser": {
       "switch": {

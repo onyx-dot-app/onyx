@@ -14,7 +14,6 @@ import {
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { groupBySection, searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { originCounts } from "@/lib/customize/sources";
@@ -47,7 +46,6 @@ import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
 import { useListBack } from "@/sections/customize/useListCrumb";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeCatalog,
@@ -213,7 +211,7 @@ export default function CustomizePluginsPage() {
     return (
       <UploadPluginFlow
         onClose={() => navigation.go(pluginsHref(panel))}
-        page={{ back: <BackLink {...pluginsBack} /> }}
+        page={{ back: pluginsBack }}
       />
     );
   if (marketplacesView)
@@ -280,7 +278,6 @@ export default function CustomizePluginsPage() {
     return (
       <CustomizeLayout
         tab="plugins"
-        icon={ADMIN_ROUTES.PLUGINS.icon}
         description={adminCopy("description")}
         controls={
           <>

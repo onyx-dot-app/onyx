@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from datetime import datetime, timezone
 from functools import partial
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
 from pydantic import JsonValue, TypeAdapter
@@ -89,6 +90,10 @@ from onyx.tools.models import CapabilityEntry, ToolContext
 from onyx.tools.tool_implementations.api_app.openapi_parsing import MethodSpec
 from onyx.tools.tool_implementations.api_app.rest_tool import RestTool
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    BrowserSwitchTool,
+)
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
 from onyx.tools.tool_implementations.subagents.subagent_tools import SpawnAgentTool
@@ -131,6 +136,17 @@ def chat_agent(
         )[0],
     )
     return feature.agent(AgentState()), feature
+
+
+@pytest.mark.parametrize("code_mode", [False, True])
+def test_only_the_root_agent_can_offer_a_browser_switch(code_mode: bool) -> None:
+    switch = BrowserSwitchTool(uuid4(), BrowserTarget.SANDBOX)
+    llm = ScriptedLLM([])
+    _, root = chat_agent(llm, [switch], code_mode=code_mode)
+    _, child = chat_agent(llm, [switch], code_mode=code_mode, is_subagent=True)
+
+    assert switch in root.configured_tools
+    assert switch not in child.configured_tools
 
 
 @pytest.mark.parametrize("multiple_operations", [False, True])

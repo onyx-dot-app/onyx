@@ -74,7 +74,9 @@ export default function CustomizeIntegrationsPage() {
   const pathname = usePathname();
   const openAdd = pathname.endsWith("/new");
   const selected = Number(params.integrationId);
-  const { data, error, isLoading } = useMemberIntegrations();
+  const { data, error, isLoading } = useMemberIntegrations(true, {
+    includeExamples: true,
+  });
   const catalog = useIntegrationCatalog();
   const createAuthority = usePermissionAuthority(
     Permission.CREATE_INTEGRATIONS

@@ -22,15 +22,15 @@ from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
-from onyx.auth.api_key import get_hashed_api_key_from_request
+from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import (
     has_explicit_permission,
     require_permission,
     token_allows,
 )
-from onyx.auth.users import current_chat_accessible_user
 from onyx.background.task_utils import enqueue_user_file_deletes
+from onyx.browser_extension.relay import connected_installations, end_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
@@ -102,6 +102,7 @@ from onyx.db.access import (
     user_can_read_chat_session,
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
+from onyx.db.api_key import fetch_api_key_chat_scope, require_api_key_chat_history
 from onyx.db.approval_request import (
     approval_scope,
     approvals_version,
@@ -130,6 +131,7 @@ from onyx.db.chat import (
     get_owned_chat_session,
     get_selected_branch,
     lock_agent,
+    lock_chat_session_for_edit,
     response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
@@ -190,6 +192,7 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
+from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -216,6 +219,7 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
+from onyx.microvm.availability import browser_tools_available, sandbox_tools_available
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
@@ -235,6 +239,7 @@ from onyx.server.query_and_chat.command_approvals import (
     decide_command_approval,
     saved_answer_or_conflict,
 )
+from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
@@ -287,6 +292,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
+from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -295,6 +301,7 @@ from onyx.server.usage_limits import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
+from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
@@ -367,6 +374,7 @@ def get_user_chat_sessions(
     page_size: int = Query(default=50, ge=1, le=100),
     before: str | None = Query(default=None),
 ) -> ChatSessionsResponse:
+    require_api_key_chat_history(db_session, user)
     user_id = user.id
 
     try:
@@ -426,7 +434,7 @@ def update_chat_session_temperature(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -466,7 +474,7 @@ def update_chat_session_reasoning(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -501,7 +509,7 @@ def update_chat_session_model(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -663,6 +671,19 @@ def get_chat_session(
     chat_message_details, replay_packet_lists = _session_messages_and_packets(
         db_session, session_id, user_id, page_message_ids
     )
+    if (
+        LOCAL_SEEDING
+        and session_id.version == 5
+        and user_id is not None
+        and not is_shared
+    ):
+        add_example_steps(
+            session_id,
+            chat_session.time_created,
+            user_id,
+            chat_message_details,
+            replay_packet_lists,
+        )
     # The client keeps the list from a latest-page load, and the shared view
     # from its full load; an older page does not need it. Read after the
     # replay, so the list holds every file that a replayed call published.
@@ -1124,7 +1145,7 @@ def handle_send_chat_message(
     # Override origin to API when authenticated via API key, PAT or OAuth
     # token to prevent clients from polluting telemetry data
     if (
-        get_hashed_api_key_from_request(request)
+        get_api_key_from_request(request)
         or get_hashed_pat_from_request(request)
         or mcp_oauth_client
     ):
@@ -1316,7 +1337,9 @@ def set_preferred_response_endpoint(
 )
 def create_chat_feedback(
     feedback: ChatFeedbackRequest,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1337,7 +1360,9 @@ def create_chat_feedback(
 )
 def remove_chat_feedback(
     chat_message_id: int,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1710,6 +1735,7 @@ def search_chats(
     Search for chat sessions based on the provided query.
     If no query is provided, returns recent chat sessions.
     """
+    require_api_key_chat_history(db_session, user)
 
     # Use the enhanced database function for chat search
     chat_sessions, has_more = search_chat_sessions(
@@ -2376,6 +2402,15 @@ def submit_pending_chat_message(
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
     chat_session = get_human_input_session(db_session, session_id, user)
+    # A running response takes a sent message without a new turn's checks.
+    key_scope = fetch_api_key_chat_scope(db_session, user)
+    if key_scope is not None:
+        key_scope.check_persona(chat_session.persona_id)
+        key_scope.check_project(chat_session.project_id)
+        key_scope.check_message_input(
+            overrides_model=body.llm_override is not None,
+            has_mentions=bool(body.mentions) or body.deep_research,
+        )
     _reject_while_user_input_waits(db_session, session_id)
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(
@@ -2685,6 +2720,10 @@ def answer_questions(
     its `value`, and a question that is not required can stay empty. `decline`
     declines the form.
 
+    A browser switch card only accepts a card answer. Switch changes the
+    browser for this chat and starts a follow-up after the response ends.
+    Not now dismisses the card.
+
     A connect card's request (`connect` on its question) does not hold up its
     response, and only its card answers it. "Connect" says that the user
     connected the app: the chat then uses it, and the agent learns of it, a
@@ -2816,6 +2855,10 @@ def answer_questions(
             )
             for answer in answers
         ]
+        browser = saved.questions[0].browser_switch
+        switch = browser is not None and answers[0].option_labels == [SWITCH_LABEL]
+        if switch:
+            lock_agent(db_session, str(chat_session.id))
         target = connect_target(saved.questions)
         if target is not None:
             answered = (
@@ -2840,6 +2883,35 @@ def answer_questions(
                 answered_via=QuestionAnsweredVia.CARD,
                 answers=saved_answers,
             )
+        if switch and answered:
+            selected, _ = get_selected_branch(db_session, chat_session.id)
+            if selected is None or selected.id != response_id:
+                raise OnyxError(
+                    OnyxErrorCode.CONFLICT, "This browser offer has expired."
+                )
+            use_chrome = browser is BrowserTarget.CHROME
+            tenant_id = get_current_tenant_id()
+            if use_chrome:
+                available = load_browser_enabled(chrome=True) and bool(
+                    connected_installations(tenant_id, user.id)
+                )
+            else:
+                available = (
+                    load_browser_enabled()
+                    and sandbox_tools_available()
+                    and browser_tools_available(resumed=False)
+                )
+            if (
+                not available
+                or chat_session.incognito_record_mode is not None
+                or chat_session.spawned_by_message_id is not None
+            ):
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT, "This browser is no longer available."
+                )
+            chat_session.use_chrome = use_chrome
+            if not use_chrome:
+                end_grant(tenant_id, user.id, chat_session.id, notify=True)
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
             # returns them.

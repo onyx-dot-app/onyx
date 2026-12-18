@@ -145,7 +145,15 @@ def _bulk_fetch_request(
     resp: requests.Response = client._session.post(  # ty: ignore[unresolved-attribute]
         client._get_url("issue/bulkfetch"), json=payload
     )
-    return resp.json()["issues"]
+    body: dict[str, Any] = resp.json()
+    issue_errors: Any = body.get("issueErrors")
+    if issue_errors:
+        logger.warning(
+            "Jira bulk fetch reported errors for %s issue(s): %s",
+            len(issue_errors),
+            issue_errors,
+        )
+    return body["issues"]
 
 
 def _bulk_fetch_batch(
@@ -348,6 +356,19 @@ class JiraSourceOperations(SourceOperations):
             except Exception as e:
                 logger.error("Error fetching issues: %s", e)
                 raise
+        returned_ids: set[str] = {str(issue.get("id")) for issue in raw_issues}
+        missing_ids: list[str] = [
+            issue_id for issue_id in issue_ids if issue_id not in returned_ids
+        ]
+        if missing_ids:
+            # The search matched these issues, but they were deleted, moved, or
+            # made unreadable before the fetch. This run indexes none of them.
+            logger.warning(
+                "Jira bulk fetch returned %s of %s requested issues; skipped ids: %s",
+                len(raw_issues),
+                len(issue_ids),
+                missing_ids,
+            )
         return raw_issues
 
     @source_operation(
