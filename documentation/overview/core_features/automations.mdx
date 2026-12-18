@@ -187,7 +187,7 @@ Run chats do not appear in your normal chat history or chat search. Open them fr
 | **Succeeded** | The run finished normally. |
 | **Failed** | The run hit an error, needed a disconnected integration, or reached the one-hour turn limit. Open the run chat to inspect. |
 | **Cancelled** | You stopped the run, or an approval timed out or was superseded by the next fire. |
-| **Skipped** | The run did not start because the previous run of the automation was still running. |
+| **Skipped** | The run did not start because the previous run of the automation was still queued or running. |
 
 Failed runs send an Onyx notification and do not retry automatically. If 5 consecutive non-skipped runs fail, Onyx automatically pauses the automation and notifies you. Fix the issue, then select **Resume**.
 
@@ -217,7 +217,7 @@ On an automation's detail page, the header provides the gear icon (**Edit**), tr
   </Accordion>
 
   <Accordion title="A run was skipped">
-    The previous run was still in progress when the next scheduled time arrived. Shorten the prompt or choose a less frequent schedule. If a previous run is still queued, Onyx runs it once with the latest prompt instead of recording a skip.
+    The previous run was still queued or running when the next scheduled time arrived, so Onyx recorded a skipped run instead of starting a second one. Shorten the prompt or choose a less frequent schedule.
   </Accordion>
 
   <Accordion title="A run is awaiting approval">

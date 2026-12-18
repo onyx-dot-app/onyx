@@ -43,7 +43,7 @@ Tracing forwards every LLM call Onyx makes to an external observability platform
 
 ## Privacy and Incognito Chats
 
-Onyx masks stored secrets and credentials before sending traces. Traces follow the workspace's **Incognito Chat Records** setting on **Admin Panel → Security & Hardening**:
+Before sending traces, Onyx redacts fields and string values matching `private_key`, `authorization`, or `Authorization: Bearer` patterns, and truncates strings longer than `TRACING_MASKING_LENGTH` (default 500,000 characters). Arbitrary secrets inside prompt or tool payloads are not automatically scrubbed. Traces follow the workspace's **Incognito Chat Records** setting on **Admin Panel → Security & Hardening**:
 
 - **Usage Only**: Onyx drops traces for incognito chats.
 - **Full History**: Onyx sends traces for incognito chats like any other chat.
