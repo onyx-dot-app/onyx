@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button, Dropdown } from "@opal/components";
 import type { UseSearchableGridReturn } from "@opal/hooks";
 import { SvgClock, SvgEdit, SvgPlus } from "@opal/icons";
-import { SettingsLayouts } from "@opal/layouts";
+import { SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { GridSearchInput } from "@/lib/common/components";
 import { Logo } from "@/lib/app/components/Logo";
@@ -66,10 +66,13 @@ export default function ScheduledTasksHeader({
                 icon: Logo,
                 title: t("buildWithChat.button", { appName }),
                 description: t("buildWithChat.description", { appName }),
-                onSelect: () =>
-                  navigation.go(
-                    handOffScheduledTaskToChat(t("buildWithChat.prompt"))
-                  ),
+                onSelect: () => {
+                  const href = handOffScheduledTaskToChat(
+                    t("buildWithChat.prompt")
+                  );
+                  if (href) navigation.go(href);
+                  else toast.error(t("buildWithChat.handoffFailed"));
+                },
               },
             ]}
           />

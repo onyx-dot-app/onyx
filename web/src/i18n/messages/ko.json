@@ -18036,7 +18036,8 @@
       "prompt": "다음 작업을 하는 자동화를 만들어 주세요: ",
       "promptWithDraft": "다음 프롬프트를 실행하는 자동화를 만들어 주세요:\n\n{prompt}",
       "description": "원하는 내용을 설명하세요. {appName}이(가) 필요한 것을 질문합니다.",
-      "footer": "무엇을 쓸지 모르겠나요?"
+      "footer": "무엇을 쓸지 모르겠나요?",
+      "handoffFailed": "채팅을 열 수 없습니다. 다시 시도하세요."
     },
     "actions": {
       "runNow": "한 번 실행",

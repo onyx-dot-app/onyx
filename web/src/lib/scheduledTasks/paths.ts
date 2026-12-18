@@ -1,3 +1,4 @@
+import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { handOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { routeWithQuery } from "@/lib/routes";
 
@@ -29,10 +30,16 @@ export function editScheduledTaskHref(
   return `/app/automations/${taskId}/edit`;
 }
 
-/** A new chat with a request to create a task in its composer, not sent.
- * The chat agent creates the task with its schedule tools, after the user
- * approves the card. Call it on the click: it keeps the request in session
- * storage (`handOffChatPrompt`). */
-export function handOffScheduledTaskToChat(message: string): `/app?${string}` {
-  return routeWithQuery("/app", handOffChatPrompt(message));
+/** A new chat with a request to create a task in its composer, not sent,
+ * or null when session storage refuses the request. The chat agent creates
+ * the task with its schedule tools, after the user approves the card. Call
+ * it on the click: it keeps the request in session storage
+ * (`handOffChatPrompt`), never in the URL. */
+export function handOffScheduledTaskToChat(
+  message: string
+): `/app?${string}` | null {
+  const id = handOffChatPrompt(message);
+  return id
+    ? routeWithQuery("/app", { [SEARCH_PARAM_NAMES.PROMPT_HANDOFF]: id })
+    : null;
 }

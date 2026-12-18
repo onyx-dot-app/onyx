@@ -18036,7 +18036,8 @@
       "prompt": "Crie uma automação que ",
       "promptWithDraft": "Crie uma automação que execute este prompt:\n\n{prompt}",
       "description": "Descreva o que você quer. {appName} pergunta o que precisa.",
-      "footer": "Não sabe o que escrever?"
+      "footer": "Não sabe o que escrever?",
+      "handoffFailed": "Não foi possível abrir o chat. Tente novamente."
     },
     "actions": {
       "runNow": "Executar uma vez",

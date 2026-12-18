@@ -1,4 +1,5 @@
 import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import { toast } from "@opal/layouts";
 import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { draftKey } from "@/hooks/useDraft";
 import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
@@ -460,6 +461,32 @@ it("opens a chat that creates the automation", async () => {
 
   await waitFor(() => expect(window.location.pathname).toBe("/app"));
   expect(chatPrompt()).toBe("Create an automation that ");
+});
+
+it("keeps the typed prompt on the form when the storage refuses the handoff", async () => {
+  const user = setupUser();
+  const showError = jest.spyOn(toast, "error");
+  render(<ScheduledTaskEditor />);
+  const before = window.location.href;
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Secret plan");
+  const setItem = jest
+    .spyOn(Storage.prototype, "setItem")
+    .mockImplementation(() => {
+      throw new Error("blocked");
+    });
+  try {
+    await user.click(screen.getByRole("button", { name: "Build with Onyx" }));
+  } finally {
+    setItem.mockRestore();
+  }
+
+  expect(showError).toHaveBeenCalledWith("Could not open the chat. Try again.");
+  expect(window.location.href).toBe(before);
+  expect(window.location.href).not.toContain("Secret");
+  expect(screen.getByTestId("scheduled-task-prompt")).toHaveValue(
+    "Secret plan"
+  );
+  showError.mockRestore();
 });
 
 it("takes the typed prompt to the chat without a leave warning", async () => {

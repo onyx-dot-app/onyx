@@ -18036,7 +18036,8 @@
       "prompt": "创建一个自动化任务，用于",
       "promptWithDraft": "创建一个运行以下提示词的自动化任务：\n\n{prompt}",
       "description": "描述你想要的内容，{appName} 会询问所需的信息。",
-      "footer": "不确定写什么？"
+      "footer": "不确定写什么？",
+      "handoffFailed": "无法打开聊天。请重试。"
     },
     "actions": {
       "runNow": "运行一次",

@@ -12,12 +12,8 @@ beforeEach(() => window.sessionStorage.clear());
 it("gives each handoff its own id and keeps only the newest", () => {
   // Both in the same millisecond.
   const now = jest.spyOn(Date, "now").mockReturnValue(1000);
-  const first = handOffChatPrompt("Create an automation that A")[
-    "prompt-handoff"
-  ];
-  const second = handOffChatPrompt("Create an automation that B")[
-    "prompt-handoff"
-  ];
+  const first = handOffChatPrompt("Create an automation that A");
+  const second = handOffChatPrompt("Create an automation that B");
 
   expect(first).toBeTruthy();
   expect(second).toBeTruthy();
@@ -34,7 +30,7 @@ it("works where crypto.randomUUID is missing, as on a plain-HTTP address", () =>
     configurable: true,
   });
   try {
-    const id = handOffChatPrompt("Create")["prompt-handoff"];
+    const id = handOffChatPrompt("Create");
     expect(handedOffChatPrompt(id)).toBe("Create");
   } finally {
     Object.defineProperty(crypto, "randomUUID", {
@@ -54,17 +50,19 @@ it("keeps the handed-off prompt under the prefix that logout clears", () => {
   );
 });
 
-it("puts the prompt in the URL when the storage refuses it", () => {
+it("gives no id and keeps nothing when the storage refuses the prompt", () => {
+  handOffChatPrompt("an older prompt");
   const setItem = jest
     .spyOn(Storage.prototype, "setItem")
     .mockImplementation(() => {
       throw new Error("blocked");
     });
   try {
-    expect(handOffChatPrompt("Create")).toEqual({ "user-prompt": "Create" });
+    expect(handOffChatPrompt("private prompt")).toBeNull();
   } finally {
     setItem.mockRestore();
   }
+  expect(Object.keys(window.sessionStorage)).toEqual([]);
 });
 
 it("has no prompt without an id", () => {

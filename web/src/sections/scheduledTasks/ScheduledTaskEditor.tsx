@@ -235,12 +235,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
 
   function buildInChat() {
     const text = prompt.trim();
-    const open = () =>
-      navigation.go(
-        handOffScheduledTaskToChat(
-          text ? tBuild("promptWithDraft", { prompt: text }) : tBuild("prompt")
-        )
+    const open = () => {
+      const href = handOffScheduledTaskToChat(
+        text ? tBuild("promptWithDraft", { prompt: text }) : tBuild("prompt")
       );
+      // The form stays as it is, so the user can try again or copy the text.
+      if (href) navigation.go(href);
+      else toast.error(tBuild("handoffFailed"));
+    };
     if (editsBesidesPrompt) unsaved.requestLeave(open);
     else open();
   }
