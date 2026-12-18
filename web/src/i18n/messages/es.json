@@ -1281,7 +1281,7 @@
         "title": "Idioma predeterminado"
       },
       "disableDefaultChat": {
-        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Define [agentes destacados](/admin/agents) para ayudar a los nuevos usuarios a empezar.",
+        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Configura [agentes](/admin/agents) como Activado por defecto para ayudar a los nuevos usuarios a empezar.",
         "title": "Empezar siempre con un agente"
       },
       "fileLimits": {

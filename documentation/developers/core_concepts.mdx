@@ -60,6 +60,18 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
 
     - Call `GET /persona` to list the Agents you can access, or `GET /agents` for a paginated list
     - In the Onyx UI, open the Agent. The number in the URL is its ID
+
+    **Agent availability**
+
+    Each Agent returns an `installation_policy`: `REQUIRED`, `DEFAULT` (**On by default**), or `AVAILABLE`. See [Agent Availability](/admins/agents/overview#agent-availability). The `is_featured` field and the `PATCH /admin/persona/{persona_id}/featured` endpoint do not exist. Use these endpoints:
+
+    | Endpoint | What it does |
+    | --- | --- |
+    | `PATCH /admin/persona/{persona_id}/installation-policy` | Sets the Agent's `installation_policy` and the `group_settings` list of `{group_id, installation_policy}`. A `null` group value gives the group the Agent's setting. Needs **Manage Agents** for the whole organization. |
+    | `GET /persona/states` | Lists the Agents that the user can turn on, each with `persona_id`, `installation_policy`, `active`, and `can_toggle`. |
+    | `PUT /persona/{persona_id}/preference` | Turns the Agent on or off for the user with `{"enabled": true}` or `{"enabled": false}`. Returns 400 for a **Required** Agent and 404 for an Agent that the user cannot turn on. |
+
+    `POST /persona` and `PATCH /persona/{persona_id}` also accept `installation_policy`. Only an agent manager can set it. Each `group_shares` item of an Agent has its own `installation_policy`. `NOT_AVAILABLE` is not a valid value for an Agent.
   </Accordion>
 </AccordionGroup>
 

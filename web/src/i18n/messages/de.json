@@ -1281,7 +1281,7 @@
         "title": "Standardsprache"
       },
       "disableDefaultChat": {
-        "description": "Dies entfernt den Standard-Chat. Nutzer starten immer in einem Agenten, und neue Chats werden in ihrem zuletzt aktiven Agenten erstellt. Legen Sie [hervorgehobene Agenten](/admin/agents) fest, um neuen Nutzern den Einstieg zu erleichtern.",
+        "description": "Dies entfernt den Standard-Chat. Nutzer starten immer in einem Agenten, und neue Chats werden in ihrem zuletzt aktiven Agenten erstellt. Setzen Sie [Agenten](/admin/agents) auf Standardmäßig an, um neuen Nutzern den Einstieg zu erleichtern.",
         "title": "Immer mit einem Agenten starten"
       },
       "fileLimits": {

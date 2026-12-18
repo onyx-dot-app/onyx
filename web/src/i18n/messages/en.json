@@ -1281,7 +1281,7 @@
         "title": "Default Language"
       },
       "disableDefaultChat": {
-        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [featured agents](/admin/agents) to help new users get started.",
+        "description": "This removes the default chat. Users will always start in an agent, and new chats will be created in their last active agent. Set [agents](/admin/agents) to On by default to help new users get started.",
         "title": "Always Start with an Agent"
       },
       "fileLimits": {

@@ -528,6 +528,16 @@ describe("agents", () => {
     expect(place(over, mine, userState)).toMatchObject(expected);
   });
 
+  test("an agent whose owner the API hides is the organization's", () => {
+    expect(
+      place(
+        { owner: { ...colleague, email: "" } },
+        false,
+        state("AVAILABLE", false)
+      )
+    ).toMatchObject({ source: { kind: "organization" } });
+  });
+
   test("an agent the user cannot add is hidden", () => {
     expect(place({ owner: colleague }, false, undefined)).toBeNull();
   });

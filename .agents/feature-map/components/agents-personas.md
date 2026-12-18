@@ -1,10 +1,11 @@
 # Agents (Persona)
 
-> Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, pins and the default assistant.
+> Agents (`Persona` in the database and most Python code): the configurable row of instructions, tools, knowledge and model that a user talks to. This component owns the row, who can see and change it, sharing, which agents are on for each user, pins and the default assistant.
 
 **Verified against:** `6bac4e012f` (2026-10-29)
-**Edition:** CE for the row, user shares, pins and the default assistant. EE
-adds group shares, group ownership and per-agent usage stats.
+**Edition:** CE for the row, user shares, the install setting, pins and the
+default assistant. EE adds group shares and group settings, group ownership
+and per-agent usage stats.
 
 ---
 
@@ -95,14 +96,15 @@ adds group shares, group ownership and per-agent usage stats.
   so a guest never follows a link into the signed-in guard.
   Agents is a fourth Customize catalog tab
   (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
-  placed by `lib/customize/placement.ts:placeItem` like the other tabs: a pin
-  adds an agent, as Enable adds a skill. Your agents holds the pinned agents
-  and the user's own (an unpinned own one is Not active, reads Not pinned, and
-  has a "+" that pins it; a local example agent cannot be pinned); From your organization holds the other agents with an owner or an
-  owner group; From Onyx those with neither. A featured agent has a badge and
-  leads its section. An
+  placed by `lib/customize/placement.ts:placeItem` like the other tabs, from
+  `GET /persona/states`: an agent is added and disabled as a plugin is
+  ([[#install-setting-not-access]]). Your agents holds the agents that are on
+  for the user and the user's own (an own one that is off reads Off and has a
+  "+" that adds it); From your organization holds the other agents with an
+  owner or an owner group; From Onyx those with neither. "+" adds an agent;
+  Disable in "…" turns it off, and a Required agent shows Disable locked. An
   agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
-  `CustomizePanel`) has Chat, the editor gear, Share, the Agent ID and chat link
+  `CustomizePanel`) has Enable when the user can add the agent, else Chat; the editor gear, Share, the Agent ID and chat link
   (`/app?agentId=<id>`) with copy buttons, and the avatar before the title.
   An editor clicks the avatar to open the editor's avatar list
   (`web/src/sections/agents/AgentAvatarPicker.tsx`); a pick saves at once
@@ -113,12 +115,18 @@ adds group shares, group ownership and per-agent usage stats.
   `/<id>/edit`; a save opens the agent's page. The tab's layout
   stays mounted across agents, so the editor is keyed by agent id: without the
   key, Formik keeps the last agent's values and saves them onto the next.
-- **Pins.** Each user pins agents in their own order. A new account starts
-  with the agents that an admin featured. Featuring an agent later does not
-  change the pins of existing users. The web lists no pins; they drive the
-  mobile agent sidebar and `useSessionAgent` when the default assistant is off.
-- **Admins** feature, unlist, reorder, delete and restore agents. EE shows
-  daily messages and unique users for each agent.
+- **Pins.** Each user pins agents in their own order. Pins are separate from
+  the on state: a new pin adds the agent, and Disable removes the pin. A new
+  account has no pins. Pins drive the Chat sidebar's Pinned Agents
+  ([[chat-frontend]]), the mobile agent sidebar, and `useSessionAgent` when
+  the default assistant is off. `@` in the composer lists every agent the user
+  can read, on or off.
+- **Admins** unlist, reorder, delete and restore agents, and set the install
+  setting in the agent's Share dialog
+  (`web/src/lib/agents/components/ShareAgentModal.tsx`): Required, On by
+  default or Available for a public agent, and a setting for each shared
+  group. Mobile lists Required and On by default agents as Recommended. EE
+  shows daily messages and unique users for each agent.
 - **The default "Assistant"** is the agent for every chat that names no agent.
   An admin edits only its system prompt and tools, at Admin > Chat
   Preferences. Nobody can delete it.
@@ -129,8 +137,11 @@ When it fails:
 - A name that the creator already uses returns a 400 that asks for a rename.
 - An editor who is not the owner can save the form, but a change to public
   status is dropped without an error. A request from a non-manager that sets
-  featured to true returns a 400 ([[#editor-fields-dropped]]). Listed status
-  changes only through the admin listed route.
+  `installation_policy` returns a 400 ([[#editor-fields-dropped]]). Listed
+  status changes only through the admin listed route.
+- `NOT_AVAILABLE` for an agent returns a 400 that says to make the agent
+  private. Disable of a Required agent returns a 400; Add or Disable of an
+  agent the user cannot turn on returns a 404.
 - Deleting another user's agent returns 403. The default assistant: 400.
 - With user knowledge turned off, attaching files fails. With
   `DISABLE_VECTOR_DB` set, attaching document sets, documents or folders fails.
@@ -140,8 +151,8 @@ When it fails:
 ## Scope
 
 This component owns the agent row and its join rows, the read and edit access
-filters, sharing and ownership, pins, labels, display order, featured and
-listed status, the default-assistant row, and the connector-folder picker that
+filters, sharing and ownership, the install setting and each user's Add or Disable
+choice, pins, labels, display order, listed status, the default-assistant row, and the connector-folder picker that
 the agent editor uses.
 
 Neighbours own the rest:
@@ -149,8 +160,8 @@ Neighbours own the rest:
   `replace_base_system_prompt` and `datetime_aware` reach the model.
 - [[tools-framework]]: how `persona.tools` becomes live tools, and the memory
   tool that skips the agent's tool list.
-- [[plugins]]: which tools the default assistant offers, and per-user tool
-  preferences. [[mcp-and-custom-tools]] owns MCP and OpenAPI tool rows.
+- [[plugins]]: which tools the default assistant offers, per-user tool
+  preferences, and the install-setting helpers that agents reuse. [[mcp-and-custom-tools]] owns MCP and OpenAPI tool rows.
 - [[internal-search]]: how the knowledge scope filters retrieval, including the
   `search_start_date` floor.
 - [[access-control]]: document ACLs, which still apply to every viewer.
@@ -168,7 +179,7 @@ Neighbours own the rest:
 
 ```
 POST/PATCH /persona               server/features/persona/api.py
-  -> create_update_persona        db/persona.py   scoped-manager gate, featured gate
+  -> create_update_persona        db/persona.py   scoped-manager gate, policy gate
        -> upsert_persona          attach guards, field writes
        -> update_persona_access   CE or EE (fetch_versioned_implementation)
             -> mark_persona_user_files_for_sync
@@ -200,9 +211,24 @@ the agent's audience in its index ACL. Each write that changes the audience
 `UserFile.needs_persona_sync`, with one gap (see Known issues). A background task then rewrites the chunk
 metadata ([[file-store-and-user-files]]).
 
+**Which agents are on.** `backend/onyx/db/persona_access.py` applies the
+plugin rule to agents with the helpers of `backend/onyx/db/plugin_access.py`.
+`Persona.installation_policy` is the organization setting of a public agent;
+a private agent's is Not available. Each `persona__user_group` row can carry
+its own setting (null: the organization one). Each non-default group of the
+user gives its setting, the most open wins, and owners and shares get at
+least Available. `user_persona_preference` holds each user's choice.
+`db/persona_access.py:get_active_persona_ids_for_user` is the one function that
+answers "which agents are on for this user". Call it; do not repeat the rule.
+`GET /persona/states`, `PUT /persona/{id}/preference` and
+`PATCH /admin/persona/{id}/installation-policy` are its routes.
+
 **Pins.** `db/pinned_personas.py:set_pinned_personas` replaces the whole pin
 set and drops, without an error, the default assistant and ids the user cannot
-read. `seed_pinned_personas_from_featured` runs once, at account creation.
+read. It adds each new pin
+(`db/persona_access.py:add_personas_for_user__no_commit`).
+`db/persona_access.py:set_persona_preference__no_commit` removes the pin on
+Disable.
 
 ---
 
@@ -217,11 +243,13 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
 2. `editor-fields-dropped` **Some fields are dropped, not rejected, for
    editors.** On update, `upsert_persona` ignores `is_public` unless the caller
    can delete the agent (`backend/onyx/db/persona.py:can_delete_persona`: owner, owner group or global
-   `MANAGE_AGENTS`). It ignores `is_listed` and `is_featured` unless the caller
-   has global `MANAGE_AGENTS`. Before that, `backend/onyx/db/persona.py:create_update_persona` returns a
-   400 to a non-manager who sends `is_featured: true`, on create and on update.
-   `PersonaUpsertRequest` has no `is_listed` field, so the create and update
-   routes never change it; the admin `listed` and `featured` routes do.
+   `MANAGE_AGENTS`). It ignores `is_listed` and `installation_policy` unless
+   the caller has global `MANAGE_AGENTS`. Before that,
+   `backend/onyx/db/persona.py:create_update_persona` returns a 400 to a
+   non-manager who sends `installation_policy`, on create and on update.
+   `PersonaUpsertRequest` has no `is_listed` field and no group settings, so
+   the create and update routes never change them; the admin `listed` and
+   `installation-policy` routes do.
 3. `display-priority-reorder-only` **`display_priority` changes only through
    the reorder route.** `upsert_persona` stores it only when the stored value
    is null, and the web form (`web/src/lib/agents/svc.ts`) always sends null.
@@ -293,6 +321,17 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
     `ADD_AGENTS` alone lets a user create an agent, not share it with a group.
     Skills apply a stricter form of this rule with `MANAGE_PLUGINS`
     ([[skills]]).
+14. `install-setting-not-access` **The install setting never gives access;
+    sharing does.** `db/persona_access.py:_user_persona_pairs` admits only
+    agents the user can use, so Required on a private agent reaches only its
+    owners and shares. Agents stop at Available
+    (`db/persona_access.py:check_agent_installation_policy`): a private agent is
+    the agent form of Not available. One exception writes a share:
+    `db/persona_access.py:set_persona_group_settings__no_commit` shares the
+    agent as viewer with a group that gets a setting and has no share. It
+    returns True then, and the `installation-policy` route marks the agent's
+    files for sync ([[#add-audience-write]]). A user who loses
+    access keeps the saved choice, so it applies again when access returns.
 
 ---
 
@@ -310,11 +349,10 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
   of a deleted agent that the creator owns (any owner, for a global manager)
   reuses that row and its id.
 - **Pins are rows, not a JSON array.** `User__PinnedPersona` has foreign keys,
-  so a deleted agent cannot leave a dangling pin. Seeding is one statement, so
-  a user is never half seeded.
-- **Seeding does not use the access filter.** Admins skip `_add_user_filters`
-  and would get other users' private featured agents. Seeding uses
-  `is_public` directly (`build_seed_pinned_personas_stmt`).
+  so a deleted agent cannot leave a dangling pin.
+- **Agents use the plugin install settings, and pins stay.** Customize treats
+  agents, skills and plugins alike, so one rule and one set of labels serve
+  all of them. Pins stay as the sidebar order; they are not the on state.
 - **An agent mention hands off one turn** ([[core-chat-loop]] `turn-agent`).
   The session's `persona_id` answers messages without one. The web sends the
   mention from its `@` chip ([[chat-frontend]] `agent-chip-is-composer-state`).
@@ -368,7 +406,7 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
   `web/src/lib/agents/types.ts`, and `buildAgentUpsertRequest` in
   `web/src/lib/agents/svc.ts`. If search needs it, follow
   [[#persona-search-info-detached]]. If an editor must not set it, gate it like
-  `is_featured` ([[#editor-fields-dropped]]).
+  `installation_policy` ([[#editor-fields-dropped]]).
 - `add-audience-write` **Add a write that changes an agent's audience.** Copy
   `mark_persona_as_deleted`: change the row, then call
   `mark_persona_user_files_for_sync` (or `_mark_files_need_persona_sync`) for
@@ -391,9 +429,10 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
 
 - `backend/tests/external_dependency_unit/db/` (the `test_agent_sharing_*`
   files) covers sharing, transfer, lifecycle and the attach guards.
-- `backend/tests/integration/tests/personas/` covers create, update, labels
-  and pagination.
-- `web/tests/e2e/agents/` covers the editor.
+- `backend/tests/integration/tests/personas/` covers create, update, labels,
+  pagination and the install setting.
+- `web/tests/e2e/agents/` covers the editor and Customize Add and Disable;
+  `web/tests/e2e/chat/` covers the Pinned Agents sidebar.
 - By hand: share an agent as viewer with a second user who lacks access to one
   of its document sets. The agent must appear in their list, and a search must
   not return the hidden documents.

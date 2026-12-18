@@ -54,9 +54,13 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
   alt="The Create Agent editor with Name, Instructions, Knowledge, and Actions"
 />
 
-Open **Customize → Agents** from the rail, the thin column at the far left. **Your agents** lists your own Agents and the Agents you pinned to the sidebar. **From your organization** lists the Agents that are shared with you, and **From Onyx** lists the Agents that Onyx provides. Click **\+** on an Agent to pin it. Pinned Agents show at the top of the **Chats** sidebar. Click one to start a chat with it, and drag one to change the order. Click **Add** to create one. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
+Open **Customize → Agents** from the rail, the thin column at the far left. **Your agents** lists your own Agents and the Agents that are on for you. **From your organization** lists the other Agents that are shared with you, and **From Onyx** lists the Agents that Onyx provides. Click **Add** to create one. A new Agent is on for its creator. Admins manage all Agents at **Admin Panel → Agents**, and edit the default Agent that powers plain chats.
 
-Click an Agent to open its page. **Chat** starts a chat with the Agent, and the gear opens the editor. If you can edit the Agent, click its avatar beside the name to upload an image or pick an icon. The change saves at once. The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
+Click **\+** on an Agent to turn it on. To turn an Agent off, open its **…** menu and click **Disable**. Your own Agents stay in **Your agents** and show **Off**. An admin can make an Agent **Required** or **On by default** for you. You cannot disable a **Required** Agent. See [Agent Availability](/admins/agents/overview#agent-availability). In a chat, **@** lists every Agent that you can access, also when the Agent is off.
+
+Pins are separate from **Your agents**. Click **Pin to Sidebar** in an Agent's **…** menu to pin it. Pinned Agents show at the top of the **Chats** sidebar. Click one to start a chat with it, and drag one to change the order. A pin also turns the Agent on, and **Disable** removes the pin.
+
+Click an Agent to open its page. When the Agent is off, the header shows **Enable**, which turns it on. When the Agent is on, **Chat** starts a chat with it. The gear opens the editor. If you can edit the Agent, click its avatar beside the name to upload an image or pick an icon. The change saves at once. The **Summary** shows the **Agent ID** and the **Chat link**, such as `/app?agentId=12`, each with a copy button. To make the Agent answer API chats, set `chat_session_info.persona_id` to that ID in `POST /api/chat/send-chat-message`. See [Send a Message to Onyx](/developers/guides/chat_new_guide).
 
 <Note>
   In Community Edition, every user can create Agents. On **Enterprise** or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
@@ -69,13 +73,14 @@ Click an Agent to open its page. **Chat** starts a chat with the Agent, and the 
   <Step title="Write Instructions and Conversation Starters">
     In **Instructions**, write plain-language rules for how the Agent should answer. Select the `{}` icon to insert user variables such as `{{user.name}}`, `{{user.email}}`, `{{user.department}}`, or `{{user.job_title}}`, which Onyx fills from each user's profile at chat time.
 
-    Add optional **Conversation Starters** so users see example prompts when they open the Agent.
-  </Step>
-  <Step title="Attach Knowledge">
-    Turn on **Knowledge** to limit what the Agent searches. Attach [Connectors](/overview/core_features/connectors), Document Sets, specific folders, individual documents, or uploaded files.
-  </Step>
-  <Step title="Configure Actions and Integrations">
-    Under **Actions**, turn on the built-in capabilities the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
+| Section | What to set |
+| --- | --- |
+| **Instructions** | The system prompt that controls the Agent's behavior. |
+| **Conversation Starters** | Example prompts shown when a user opens the Agent. |
+| **Knowledge** | Connectors, Document Sets, and uploaded files the Agent can search. |
+| **Actions** | Built-in actions, and the plugins the Agent can use with a setting for each action. |
+| **Advanced Options** | Reminders that Onyx repeats to the model, the option to overwrite the default system prompt, and [tool argument overrides](#tool-argument-overrides). |
+| **Share** | Who can use the Agent. Admins can also add labels and set the Agent's [availability](/admins/agents/overview#agent-availability). |
 
     Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
   </Step>

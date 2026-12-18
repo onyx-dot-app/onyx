@@ -310,11 +310,13 @@ function placeAgent(
   state: AgentUserState | undefined
 ): Placement | null {
   if (!state && !mine) return null;
+  // The API blanks the owner's email for other viewers, so an agent whose
+  // owner it hides reads as the organization's.
   const source: PlacementSource = mine
     ? { kind: "you" }
-    : agent.owner
+    : agent.owner?.email
       ? { kind: "sharedBy", name: agent.owner.email }
-      : agent.owner_group
+      : agent.owner || agent.owner_group
         ? { kind: "organization" }
         : { kind: "onyx" };
   const active = state?.active ?? false;
