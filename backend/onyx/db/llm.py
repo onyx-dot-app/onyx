@@ -2278,6 +2278,14 @@ def sync_auto_mode_models(
             ~is_image_model,
             ~model_has_voice_flow(),
         )
+        # Before any model row is written: the release takes card locks, then
+        # model locks, in the order every other writer takes them.
+        release_models_from_limits__no_commit(
+            db_session,
+            db_session.scalars(
+                select(ModelConfiguration.id).where(*retired, ~chosen_elsewhere)
+            ).all(),
+        )
         disabled = db_session.execute(
             update(ModelConfiguration)
             .where(
@@ -2289,12 +2297,6 @@ def sync_auto_mode_models(
             .execution_options(synchronize_session="fetch")
         )
         changes += int(disabled.rowcount)  # ty: ignore[unresolved-attribute]
-        release_models_from_limits__no_commit(
-            db_session,
-            db_session.scalars(
-                select(ModelConfiguration.id).where(*retired, ~chosen_elsewhere)
-            ).all(),
-        )
         removed = db_session.execute(
             delete(ModelConfiguration)
             .where(*retired, ~chosen_elsewhere)
