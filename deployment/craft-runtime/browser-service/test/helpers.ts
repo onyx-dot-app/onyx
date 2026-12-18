@@ -263,6 +263,8 @@ const PAGES: Record<string, string> = {
 export type Site = {
   readonly url: string;
   readonly crossUrl: string;
+  /** Each request as `<host><path>`, in order. */
+  readonly requests: ReadonlyArray<string>;
   readonly stop: () => Promise<void>;
   readonly bigDownloadsStopped: number;
   readonly bigDownloadsPeak: number;
@@ -272,9 +274,11 @@ export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
+  const requests: Array<string> = [];
   const server = NodeHttp.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://site");
     const path = url.pathname;
+    requests.push(`${request.headers.host ?? ""}${path}`);
     if (path === "/big-download") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -341,6 +345,7 @@ export const startSite = async (): Promise<Site> => {
   return {
     url: `http://127.0.0.1:${address.port}`,
     crossUrl: `http://localhost:${address.port}`,
+    requests,
     get bigDownloadsStopped() {
       return bigDownloadsStopped;
     },

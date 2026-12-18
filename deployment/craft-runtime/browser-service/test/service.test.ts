@@ -343,6 +343,36 @@ describe("browser service", () => {
     assert.equal(await refusedCode("open", { url: redirect, origins: approved }), "site_not_allowed");
   });
 
+  test("with origins, a redirect to another site stops before its request", async () => {
+    const chat = newChat();
+    const approved = [site.url];
+    const crossHost = new URL(site.crossUrl).host;
+    const redirectTo = (to: string) => `${site.url}/redirect?to=${encodeURIComponent(to)}`;
+    const crossRequests = () => site.requests.filter((request) => request.startsWith(`${crossHost}/`));
+    const before = crossRequests().length;
+
+    // A new tab and the current tab: the other site never gets the document request.
+    const opened = await call(service.socketPath, chat, "open", { url: redirectTo(`${site.crossUrl}/second`), origins: approved });
+    assert.equal(errorCode(opened), "site_not_allowed");
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/form`, origins: approved });
+    const moved = await call(service.socketPath, chat, "navigate", {
+      url: redirectTo(`${site.crossUrl}/second`),
+      origins: approved,
+    });
+    assert.equal(errorCode(moved), "site_not_allowed");
+    assert.equal(crossRequests().length, before);
+
+    // A redirect to an approved site works, and frames from another site still load.
+    const same = await ok(service.socketPath, chat, "navigate", { url: redirectTo(`${site.url}/second`), origins: approved });
+    assert.equal((same.tab as TabJson).url, `${site.url}/second`);
+    await ok(service.socketPath, chat, "navigate", { url: `${site.url}/cross-frame?inner=second`, origins: approved });
+    await waitUntil(() => crossRequests().length > before);
+
+    // A call without origins, such as one before a takeover, is not blocked.
+    const free = await ok(service.socketPath, chat, "navigate", { url: redirectTo(`${site.crossUrl}/second`) });
+    assert.equal((free.tab as TabJson).url, `${site.crossUrl}/second`);
+  });
+
   test("a call that waits in the tab's queue is checked again after a takeover", async () => {
     const own = await startService();
     cleanups.unshift(() => own.stop());

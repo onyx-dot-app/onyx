@@ -878,7 +878,7 @@ export class BrowserService {
           throw invalid("history must be back, forward or reload.");
         const target =
           url === undefined ? { history: history as HistoryStep } : { url: normalizeUrl(url) };
-        await this.agentWrite(tab, deadlineMs, async () => {
+        await this.agentWrite(tab, gate, deadlineMs, async () => {
           // Before the tab moves; the check after it catches a redirect.
           checkOrigin(gate, await this.destinationOrigin(tab, target));
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
@@ -908,7 +908,7 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, deadlineMs, () => {
+        const message = await this.agentWrite(tab, gate, deadlineMs, () => {
           checkSite(gate, tab);
           return this.act(tab, params, deadlineMs);
         });
@@ -921,7 +921,7 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, deadlineMs, () => {
+        const value = await this.agentWrite(tab, gate, deadlineMs, () => {
           checkSite(gate, tab);
           return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
         });
@@ -971,7 +971,7 @@ export class BrowserService {
     const newTab = optBoolean(params, "newTab") ?? false;
     const existing = newTab || chat.current === null ? undefined : chat.tabs.get(chat.current);
     if (existing) {
-      await this.agentWrite(existing, deadlineMs, async () => {
+      await this.agentWrite(existing, gate, deadlineMs, async () => {
         if (url === undefined) return;
         checkOrigin(gate, originOf(url));
         await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
@@ -983,7 +983,7 @@ export class BrowserService {
     this.setCurrent(chat, tab);
     if (url !== undefined && url !== "about:blank") {
       try {
-        await this.agentWrite(tab, deadlineMs, async () => {
+        await this.agentWrite(tab, gate, deadlineMs, async () => {
           await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
           checkSite(gate, tab);
         });
@@ -998,7 +998,7 @@ export class BrowserService {
   }
 
   /** Agent writes need the tab free of human control and dialogs. */
-  private agentWrite<A>(tab: Tab, deadlineMs: number, run: () => Promise<A>): Promise<A> {
+  private agentWrite<A>(tab: Tab, gate: SiteGate, deadlineMs: number, run: () => Promise<A>): Promise<A> {
     if (tab.dialog) return Promise.reject(dialogPending());
     return tab.control.agent(async () => {
       if (tab.dialog) throw dialogPending();
@@ -1007,8 +1007,44 @@ export class BrowserService {
         tab.agentUsed = true;
         this.broadcastControl(tab);
       }
-      return run();
+      return this.withSiteGuard(tab, gate, run);
     }, deadlineMs);
+  }
+
+  /**
+   * With `origins`, the main frame requests no document from another site while `run` runs, so a
+   * redirect stops before it reaches that site. Only agent calls pass origins: the live view moves
+   * freely between them. Playwright routes do not see redirects, so this uses the Fetch domain.
+   */
+  private async withSiteGuard<A>(tab: Tab, gate: SiteGate, run: () => Promise<A>): Promise<A> {
+    const { origins } = gate;
+    if (origins === undefined) return run();
+    const { frameTree } = await tab.cdp.send("Page.getFrameTree");
+    let blocked: string | null = null;
+    const onPaused = (event: { requestId: string; frameId: string; request: { url: string } }) => {
+      const origin = event.frameId === frameTree.frame.id ? originOf(event.request.url) : null;
+      // A user who takes control during the call navigates freely.
+      if (origin === null || origins.includes(origin) || tab.control.controller !== null) {
+        void tab.cdp.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);
+        return;
+      }
+      blocked ??= origin;
+      void tab.cdp.send("Fetch.failRequest", { requestId: event.requestId, errorReason: "BlockedByClient" }).catch(noop);
+    };
+    tab.cdp.on("Fetch.requestPaused", onPaused);
+    let result: A;
+    try {
+      await tab.cdp.send("Fetch.enable", { patterns: [{ resourceType: "Document", requestStage: "Request" }] });
+      result = await run();
+    } catch (cause) {
+      if (blocked !== null) checkOrigin(gate, blocked);
+      throw cause;
+    } finally {
+      tab.cdp.off("Fetch.requestPaused", onPaused);
+      await tab.cdp.send("Fetch.disable").catch(noop);
+    }
+    if (blocked !== null) checkOrigin(gate, blocked);
+    return result;
   }
 
   /** Reads queue behind agent work, but run at once while a human controls the tab. */

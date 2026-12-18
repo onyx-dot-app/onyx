@@ -379,10 +379,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         forward destination, none for a blank new tab,
                                         else the tab) and one grant read,
                                         and keeps the sites that the call may use in the
-                                        cache for the call (once: that call only). The call
+                                        cache for that tool call only (once: that call
+                                        only), keyed by chat, run ID, call ID and call
+                                        digest (`browser_call_key`): provider call IDs
+                                        repeat across runs. The call
                                         sends them as `origins`; the service refuses
                                         (site_not_allowed) a main frame on another site
                                         before it acts, before and after open/navigate,
+                                        blocks the main frame's document requests to
+                                        another site during agent writes (a redirect
+                                        stops before its request; withSiteGuard),
                                         and shows only the origin of such a tab. After a
                                         takeover, it also refuses a call with no `origins`
                                         unless the call sends `anySite`, which only a turn

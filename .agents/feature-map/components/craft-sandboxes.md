@@ -102,9 +102,12 @@ This component owns:
   call with `origins` acts only on a tab whose main frame is on one of
   those sites, see code-execution.md. This is a site approval, not a network
   allowlist: `open` and `navigate` check the URL or history destination
-  before the tab moves, but a redirect reaches its site and then the call
-  is refused, and a refused `open` on the current tab leaves the tab on that
-  page. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
+  before the tab moves. While an agent write with `origins` runs, the tab's
+  main frame requests no document from another site (CDP `Fetch`, since
+  Playwright routes do not see redirects), so a redirect stops before its
+  request, the call is refused and the tab shows Chrome's error page.
+  Subresources, frames and the live view between agent calls are not
+  blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
   before the user gets control and fails if the write fails; "clear browser
   data" deletes it with the profile. Before Chrome starts, the service
   stamps the profile with `onyx-profile-version`; a profile with data but no
