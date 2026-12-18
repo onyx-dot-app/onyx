@@ -169,7 +169,17 @@ step "Go binaries"
 )
 
 # A stale test name would make -test.run exit successfully without running it.
-diff -u <(tr ' ' '\n' <<<"${full}" | sort) <("${work}/bin/hostagent-kvm.test" -test.list '^Test' | sort)
+inventory=$("${work}/bin/hostagent-kvm.test" -test.list '^Test' | sort)
+if [ "${lane}" = full ]; then
+  diff -u <(tr ' ' '\n' <<<"${full}" | sort) - <<<"${inventory}"
+else
+  for test in ${tests}; do
+    grep -Fx "${test}" <<<"${inventory}" >/dev/null || {
+      echo "Missing KVM test: ${test}" >&2
+      exit 1
+    }
+  done
+fi
 
 # Images the tests run, pulled through the cache and tagged with the names
 # the tests use.
