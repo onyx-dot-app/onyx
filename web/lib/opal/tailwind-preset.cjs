@@ -121,6 +121,7 @@ module.exports = {
         "action-selection-02": "var(--action-selection-02)",
         "action-selection-01": "var(--action-selection-01)",
         "action-selection-00": "var(--action-selection-00)",
+        "action-mask-highlight-02": "var(--action-mask-highlight-02)",
         "action-danger-06": "var(--action-danger-06)",
         "action-danger-05": "var(--action-danger-05)",
         "action-danger-04": "var(--action-danger-04)",

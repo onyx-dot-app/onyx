@@ -13,7 +13,7 @@
       "type": "color"
     },
     "text-04": {
-      "value": "{alpha-grey-100-75}",
+      "value": "{alpha-grey-100-80}",
       "type": "color"
     },
     "text-03": {
@@ -546,6 +546,10 @@
     },
     "action-selection-00": {
       "value": "{blue-01}",
+      "type": "color"
+    },
+    "action-mask-highlight-02": {
+      "value": "{blue-45-a20}",
       "type": "color"
     },
     "action-danger-06": {
