@@ -18134,32 +18134,32 @@
     },
     "templates": {
       "industryNews": {
-        "title": "Industry news",
+        "title": "Industry News",
         "description": "A weekly roundup of what changed in your industry.",
         "prompt": "Search the web for the most important news in [your industry] from the past week. Summarize the top five stories in a few sentences each, explain why each one matters, and link the sources."
       },
       "competitorWatch": {
-        "title": "Competitor watch",
+        "title": "Competitor Watch",
         "description": "Track launches, pricing and news from your competitors.",
         "prompt": "Search the web for news from the past week about [competitor names]: product launches, pricing changes, partnerships, hiring and funding. List what changed for each competitor, with links to the sources."
       },
       "morningBriefing": {
-        "title": "Morning briefing",
+        "title": "Morning Briefing",
         "description": "Start each workday with what needs your attention.",
         "prompt": "Give me a short briefing for today. Search our company documents for updates from the last day that relate to my work, and list what needs my attention first."
       },
       "teamUpdate": {
-        "title": "Weekly team update",
+        "title": "Weekly Team Update",
         "description": "Draft a summary of what your team did this week.",
         "prompt": "Search our company documents for what [team name] worked on this week. Write a short update with sections for what shipped, what is in progress and what is blocked."
       },
       "researchDigest": {
-        "title": "Research digest",
+        "title": "Research Digest",
         "description": "New papers and articles on a topic you follow.",
         "prompt": "Search the web for new research papers and articles from the past week about [topic]. Summarize the three most useful ones, explain the main finding of each, and link the sources."
       },
       "customerFeedback": {
-        "title": "Customer feedback",
+        "title": "Customer Feedback",
         "description": "Find themes in what customers said this week.",
         "prompt": "Search our company documents for customer feedback from the past week, such as support tickets, call notes and survey answers. Group it into themes, count how often each one comes up, and quote one example for each."
       }

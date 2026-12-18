@@ -192,6 +192,7 @@ export default function ScheduledTasksPage() {
                           icon={SCHEDULED_TASK_TEMPLATES[id].icon}
                           title={t(`templates.${id}.title`)}
                           description={t(`templates.${id}.description`)}
+                          gapping={0}
                           titleMaxLines={1}
                           descriptionMaxLines={1}
                           padding={2}

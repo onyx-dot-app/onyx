@@ -55,7 +55,7 @@ it("lists the user's tasks, then the suggestions", () => {
   expect(mine).toHaveTextContent("Paused");
   expect(
     screen.getByRole("region", { name: "Suggested Automations" })
-  ).toHaveTextContent("Industry news");
+  ).toHaveTextContent("Industry News");
   expect(screen.getByRole("link", { name: "New Automation" })).toHaveAttribute(
     "href",
     "/app/automations/new"
@@ -74,6 +74,6 @@ it("filters the tasks and the suggestions by the search", async () => {
   const suggested = screen.getByRole("region", {
     name: "Suggested Automations",
   });
-  expect(suggested).toHaveTextContent("Industry news");
-  expect(suggested).not.toHaveTextContent("Morning briefing");
+  expect(suggested).toHaveTextContent("Industry News");
+  expect(suggested).not.toHaveTextContent("Morning Briefing");
 });
