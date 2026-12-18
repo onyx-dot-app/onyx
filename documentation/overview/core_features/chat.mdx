@@ -186,7 +186,7 @@ Onyx can render interactive visuals directly inside an answer: charts, diagrams,
 - Visuals stream progressively inside the answer, match your Onyx theme (including dark mode), and persist when you reload the chat.
 - Charts include a **Chart / Table** switch at the top right to view the underlying data.
 - Each visual runs in a sandboxed frame with no access to your Onyx session, cookies, storage, or external networks. Charting libraries are bundled locally, so visuals work in air-gapped deployments.
-- Interactive forms submit your choices as your next chat message (disabled in shared chats).
+- Interactive forms submit your choices as your next chat message (disabled in shared chats). If Onyx is still responding when you submit, the web app queues the message; on mobile, wait for the answer to finish and tap **Retry**. If delivery is uncertain, check the chat before sending again.
 
 Visuals and Mermaid diagrams work in the web, desktop, and mobile apps and in the Chrome extension. On mobile, tap **Expand** to view full screen and pinch to zoom, or tap **Code** and **Copy** on Mermaid diagrams. Answers in Slack, Discord, the website widget, and the API do not include inline visuals.
 

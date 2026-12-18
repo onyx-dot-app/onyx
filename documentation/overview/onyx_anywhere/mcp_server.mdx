@@ -178,7 +178,7 @@ Search indexed knowledge in Onyx. By default, search runs query expansion, retri
 
 Unknown source types, Document Sets, Agents, or invalid `time_cutoff` values return an error with suggested values rather than falling back silently.
 
-Each item in `results` includes `title`, `url`, `source_type`, `content`, and `updated_at`, plus `metadata` when provided by the source. Indexed documents also include `uri`, which points to the full document via `onyx://documents/{document_id}` (live Slack results have no `uri`).
+The response is one JSON text block with a `results` array and no separate `structuredContent` copy. Each item in `results` includes `title`, `url`, `source_type`, `content`, and `updated_at`, plus `metadata` when provided by the source. Indexed documents also include `uri`, which points to the full document via `onyx://documents/{document_id}` (live Slack results have no `uri`).
 
 ### `query_metadata`
 
@@ -198,7 +198,7 @@ Table-specific filters (such as `source_type`, `title_contains`, `owned_by`, `up
 
 Notes for `content_contains`:
 
-- Matches whole words or phrases across document text, title start, and indexed metadata (including AI-generated summaries when contextual retrieval is enabled).
+- Matches whole words or phrases across document text, title start, and indexed metadata (including AI-generated summaries when contextual retrieval is enabled). It searches Salesforce only through public connectors, and matches each indexed section independently so a phrase crossing two indexed sections can be missed.
 - Each value supports up to 200 characters, and each filter supports up to 20 values. A value that the index analyzer reduces to no words (such as `the and` under default settings) returns an error.
 - Document lists with `content_contains` sort by date only and do not support `group_by`.
 - A broad count can return `"At least N matching documents"` instead of an exact number when it reaches a time or size limit, and a count can be higher than the total rows returned across list pages.
@@ -214,6 +214,8 @@ Notes for `content_contains`:
   "group_by": "source"
 }
 ```
+
+The response returns a `result` string with the count or rows (listed documents include their links). When a document list has more pages, the result ends with a `next_cursor` value. Only document lists support paging; lists from other tables stop at `limit` rows, so use narrower filters to see the rest.
 
 ### `search_web`
 
