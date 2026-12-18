@@ -93,6 +93,7 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    list_chat_runs_in_flight,
     lock_task_of_run,
     mark_run_status,
     pause_scheduled_task__no_commit,
@@ -1380,6 +1381,57 @@ def test_a_started_run_without_a_response_fails_after_the_start_limit(
     assert stuck.status == ScheduledTaskRunStatus.FAILED
     assert stuck.error_class == ScheduledTaskErrorClass.WORKER_STOPPED
     assert _notifications(db_session, owner) == []
+
+
+def test_a_failure_committed_after_the_snapshot_is_not_dropped(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    now = datetime.now(timezone.utc)
+    chat = create_chat_session(
+        db_session,
+        description=task.name,
+        user_id=task.user_id,
+        persona_id=DEFAULT_PERSONA_ID,
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    mark_run_status(
+        db_session=db_session,
+        run_id=run.id,
+        status=ScheduledTaskRunStatus.RUNNING,
+        chat_session_id=chat.id,
+        started_at=now - NO_RESPONSE_OLDER_THAN - timedelta(minutes=1),
+    )
+    db_session.commit()
+    snapshot = list_chat_runs_in_flight(db_session=db_session)
+
+    # The worker records its own failure after the dispatcher's read.
+    with get_session_with_current_tenant() as worker_session:
+        mark_run_status(
+            db_session=worker_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.FAILED,
+            error_class=ScheduledTaskErrorClass.AGENT_EXCEPTION,
+            error_detail="The model failed",
+        )
+        worker_session.commit()
+
+    with patch(
+        "onyx.background.celery.tasks.scheduled_tasks.tasks.list_chat_runs_in_flight",
+        return_value=snapshot,
+    ):
+        _sync_chat_runs(db_session, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, now)
+    db_session.commit()
+
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_class == ScheduledTaskErrorClass.AGENT_EXCEPTION
 
 
 def test_a_fire_that_hits_a_passing_error_keeps_its_schedule(
