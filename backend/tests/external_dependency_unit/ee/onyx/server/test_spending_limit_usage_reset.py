@@ -506,3 +506,58 @@ def test_unknown_limit_is_not_found(db_session: Session, created: _Created) -> N
             limit_id=2_000_000_000, user=admin, db_session=db_session
         )
     assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def test_percent_alert_card_display_tracks_paired_block_reset(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    member = _user(db_session, created)
+    group_id = _group(db_session, created, admin, member)
+    block_id = _limit(db_session, created, _POOL, group_id)
+    alert = TokenRateLimit(
+        enabled=True,
+        period=DAILY,
+        scope=_POOL,
+        user_group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+        threshold_percent=50,
+    )
+    db_session.add(alert)
+    db_session.commit()
+    created.limit_ids.append(alert.id)
+
+    _spend(db_session, member, 60)
+    card_before = _card(db_session, _POOL, group_id)
+    alert_before = next(lim for lim in card_before.limits if lim.id == alert.id)
+    assert alert_before.used_cost_cents == pytest.approx(60.0)
+
+    reset_spending_limit_usage(limit_id=block_id, user=admin, db_session=db_session)
+    card_after = _card(db_session, _POOL, group_id)
+    alert_after = next(lim for lim in card_after.limits if lim.id == alert.id)
+    assert alert_after.used_cost_cents == pytest.approx(0.0)
+
+
+def test_default_group_per_member_limit_writes_are_rejected(
+    db_session: Session, created: _Created
+) -> None:
+    from onyx.db.models import UserGroup
+
+    admin = _user(db_session, created, is_admin=True)
+    default_group = UserGroup(
+        name=f"default-test-{uuid4().hex[:8]}",
+        is_up_to_date=True,
+        is_up_for_deletion=False,
+        is_default=True,
+    )
+    db_session.add(default_group)
+    db_session.commit()
+    created.group_ids.append(default_group.id)
+
+    member_limit_id = _limit(db_session, created, _MEMBER, default_group.id)
+    with pytest.raises(OnyxError) as exc_info:
+        reset_spending_limit_usage(
+            limit_id=member_limit_id, user=admin, db_session=db_session
+        )
+    assert exc_info.value.error_code is OnyxErrorCode.CONFLICT
+    db_session.rollback()

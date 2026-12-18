@@ -545,3 +545,39 @@ def test_cost_budget_outside_stored_range_is_rejected(
 ) -> None:
     with pytest.raises(ValidationError):
         SpendingLimitRequest(period=DAILY, cost_budget_cents=cost_budget_cents)
+
+
+def test_hidden_disabled_leftover_does_not_block_writes(
+    db_session: Session, group_id: int
+) -> None:
+    db_session.add(
+        TokenRateLimit(
+            enabled=False,
+            cost_budget_cents=100,
+            period=DAILY,
+            scope=_MEMBER,
+            user_group_id=group_id,
+        )
+    )
+    active = TokenRateLimit(
+        enabled=True,
+        cost_budget_cents=200,
+        period=MONTHLY,
+        scope=_MEMBER,
+        user_group_id=group_id,
+    )
+    db_session.add(active)
+    db_session.commit()
+
+    created = create_token_rate_limit(
+        db_session,
+        _MEMBER,
+        group_id,
+        SpendingLimitRequest(period=DAILY, cost_budget_cents=300),
+    )
+    assert created.enabled
+    rows = fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
+    assert {(row.period, row.enabled) for row in rows} == {
+        (DAILY, True),
+        (MONTHLY, True),
+    }

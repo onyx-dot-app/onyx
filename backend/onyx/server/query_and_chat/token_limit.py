@@ -26,7 +26,9 @@ from onyx.configs.constants import (
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
+from onyx.db.api_key import is_api_key_email_address
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.enums import AccountType
 from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.notification import batch_create_notifications
@@ -494,12 +496,24 @@ _PERIOD_PHRASES: dict[TokenRateLimitPeriod, str] = {
     TokenRateLimitPeriod.MONTHLY: "this month",
 }
 _ADMIN_LINK = "/admin/spending-limits"
-# (tenant, limit id, models, period, period start) this process sent. Each request
+
+
+def is_shared_spend_principal(user: User) -> bool:
+    """Shared principals carry traffic for many callers, so only the workspace
+    pool applies to them."""
+    return (
+        user.is_anonymous
+        or user.account_type == AccountType.SERVICE_ACCOUNT
+        or is_api_key_email_address(user.email)
+    )
+
+
+# Cache of (tenant, limit id, models, period, period start, reset_at) this process sent. Each request
 # with a reached alert would otherwise query the recipients. The short TTL lets
 # an admin or manager added during the period get the alert within minutes.
 # The period is in the key: a daily and a weekly period can start at the same
 # time.
-_AlertKey = tuple[str, int, tuple[int, ...], str, str]
+_AlertKey = tuple[str, int, tuple[int, ...], str, str, str]
 _notified_alerts: TTLCache[_AlertKey, bool] = TTLCache(maxsize=10_000, ttl=5 * 60)
 _notified_alerts_lock = RLock()
 
@@ -558,12 +572,18 @@ def notify_reached_alerts(
         if window.action != TokenRateLimitAction.ALERT_ONLY or window.limit_id is None:
             continue
         period_start = get_period_window_start(now, window.period).isoformat()
+        reset_at = (
+            window.usage_reset_at.isoformat()
+            if window.usage_reset_at is not None
+            else ""
+        )
         key = (
             tenant_id,
             window.limit_id,
             window.model_ids,
             window.period.value,
             period_start,
+            reset_at,
         )
         with _notified_alerts_lock:
             if key in _notified_alerts:
@@ -581,23 +601,26 @@ def notify_reached_alerts(
                 # notification's unique index dedupes concurrent sends. The
                 # models are part of it: an alert edited to other models is a
                 # new budget and alerts again in the same period.
+                additional_data: dict[str, object] = {
+                    "limit_id": window.limit_id,
+                    "model_ids": list(window.model_ids),
+                    "period": window.period.value,
+                    "period_start": key[4],
+                    "link": (
+                        _ADMIN_LINK
+                        if window.user_group_id is None
+                        else f"/admin/groups/{window.user_group_id}"
+                    ),
+                }
+                if key[5]:
+                    additional_data["usage_reset_at"] = key[5]
                 batch_create_notifications(
                     user_ids=sorted(recipients),
                     notif_type=NotificationType.SPENDING_LIMIT_ALERT,
                     db_session=db_session,
                     title="Spending alert reached",
                     description=_alert_description(db_session, window, user_id),
-                    additional_data={
-                        "limit_id": window.limit_id,
-                        "model_ids": list(window.model_ids),
-                        "period": window.period.value,
-                        "period_start": key[4],
-                        "link": (
-                            _ADMIN_LINK
-                            if window.user_group_id is None
-                            else f"/admin/groups/{window.user_group_id}"
-                        ),
-                    },
+                    additional_data=additional_data,
                 )
         except Exception:
             logger.exception("Failed to send spending limit alert %s", key)

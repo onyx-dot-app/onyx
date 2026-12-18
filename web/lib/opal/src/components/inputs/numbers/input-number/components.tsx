@@ -239,8 +239,11 @@ export default function InputNumber({
     setInputValue(rawValue);
     typedRef.current = true;
 
-    // Allow empty input while typing (fallback applied on blur)
+    // Allow empty input while typing (fallback applied on blur when !allowEmpty)
     if (rawValue === "") {
+      if (allowEmpty) {
+        onChange(null);
+      }
       return;
     }
 

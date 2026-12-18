@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  Divider,
   Dropdown,
   LineItemButton,
   ProgressRing,
@@ -217,11 +218,19 @@ export default function LimitCard({
                 </>
               )}
               {editable && (
-                <SvgChevronRight
-                  size={16}
-                  className="stroke-text-02"
-                  aria-hidden
-                />
+                <Section
+                  gap={0}
+                  width={1.5}
+                  height={1.5}
+                  alignItems="center"
+                  justifyContent="center"
+                >
+                  <SvgChevronRight
+                    size={16}
+                    className="stroke-text-02"
+                    aria-hidden
+                  />
+                </Section>
               )}
             </Section>
           }
@@ -279,6 +288,7 @@ export default function LimitCard({
       rounding={4}
       border="solid"
       color={allOff ? "background-tint-02" : "background-tint-00"}
+      className="overflow-hidden"
       data-testid={testId ?? `spending-limit-card-${parts[0]?.path}`}
     >
       <Section gap={0} alignItems="stretch" height="auto" padding={2}>
@@ -303,6 +313,15 @@ export default function LimitCard({
             </Section>
           }
         />
+      </Section>
+      <Divider paddingParallel={0} paddingPerpendicular={0} />
+      <Section
+        gap={0}
+        alignItems="stretch"
+        height="auto"
+        padding={[2, 2, 2, 8]}
+        className={allOff ? undefined : "bg-background-tint-01"}
+      >
         {filled
           .filter((part) => !part.canEdit && part.readOnlyNote)
           .map((part) => (

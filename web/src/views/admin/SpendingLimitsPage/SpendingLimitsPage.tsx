@@ -2,12 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  EmptyMessageCard,
-  SelectButton,
-} from "@opal/components";
+import { Button, Dropdown, EmptyMessageCard, Tabs } from "@opal/components";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { SvgOrganization, SvgPlus, SvgUser, SvgUsers } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
@@ -91,26 +86,19 @@ export default function SpendingLimitsPage() {
       }
     >
       {ready && (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          height="auto"
-          gap={0.5}
-          wrap
+        <Tabs
+          variant="contained"
+          value={section}
+          onValueChange={(value) => setSection(value as SectionId)}
         >
-          {SECTIONS.map(({ id, icon }) => (
-            <SelectButton
-              key={id}
-              icon={icon}
-              rounding="full"
-              state={section === id ? "selected" : "empty"}
-              aria-pressed={section === id}
-              onClick={() => setSection(id)}
-            >
-              {t(`${id}.title`)}
-            </SelectButton>
-          ))}
-        </Section>
+          <Tabs.List>
+            {SECTIONS.map(({ id, icon }) => (
+              <Tabs.Trigger key={id} value={id} icon={icon}>
+                {t(`${id}.title`)}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs>
       )}
     </SettingsLayouts.Header>
   );

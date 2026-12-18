@@ -45,6 +45,15 @@ it("ignores a minus sign when min is not negative", async () => {
   expect(screen.getByTestId("value")).toHaveTextContent("5");
 });
 
+it("emits null immediately when a cleared field allows empty", async () => {
+  const user = userEvent.setup();
+  render(<Harness initial={5} />);
+
+  await user.clear(screen.getByRole("textbox"));
+
+  expect(screen.getByTestId("value")).toHaveTextContent("null");
+});
+
 it("commits null when a cleared field loses focus", async () => {
   const user = userEvent.setup();
   render(<Harness initial={5} />);

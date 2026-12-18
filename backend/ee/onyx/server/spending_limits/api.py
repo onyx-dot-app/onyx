@@ -24,7 +24,6 @@ from ee.onyx.db.token_limit import (
     set_card_enabled,
     update_token_rate_limit,
 )
-from ee.onyx.server.query_and_chat.token_limit import is_shared_spend_principal
 from ee.onyx.server.spending_limits.models import (
     EffectiveSpendingLimit,
     EffectiveSpendingLimitsResponse,
@@ -80,6 +79,7 @@ from onyx.server.query_and_chat.token_limit import (
     BudgetWindow,
     budget_windows,
     invalidate_any_rate_limit_exists_cache,
+    is_shared_spend_principal,
     resolve_member_allowance,
 )
 
@@ -161,6 +161,15 @@ def _card(
     names = _model_labels(db_session, limits)
     now = datetime.now(timezone.utc)
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
+    blocks = (
+        {
+            (limit.model_ids, limit.period): limit
+            for limit in limits
+            if limit.action == TokenRateLimitAction.BLOCK
+        }
+        if is_pool
+        else {}
+    )
     views: list[SpendingLimitView] = []
     for limit in limits:
         view = SpendingLimitView(
@@ -175,7 +184,15 @@ def _card(
             reset_at=get_period_window_reset(now, limit.period),
         )
         if is_pool:
-            view.used_tokens, view.used_cost_cents = _pool_usage(db_session, limit, now)
+            source = (
+                blocks.get((limit.model_ids, limit.period))
+                if limit.threshold_percent is not None
+                else limit
+            )
+            if source is not None:
+                view.used_tokens, view.used_cost_cents = _pool_usage(
+                    db_session, source, now
+                )
         views.append(view)
     return SpendingLimitCard(enabled=enabled, limits=views)
 
@@ -268,6 +285,10 @@ def _authorized_limit(user: User, db_session: Session, limit_id: int) -> TokenRa
         raise OnyxError(
             OnyxErrorCode.INSUFFICIENT_PERMISSIONS,
             "This token cannot change workspace or per-member limits.",
+        )
+    if limit.user_group_id is not None:
+        assert_group_config_is_editable(
+            db_session, limit.user_group_id, "set spending limits on"
         )
     return limit
 
