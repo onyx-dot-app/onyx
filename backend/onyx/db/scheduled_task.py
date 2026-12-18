@@ -924,6 +924,26 @@ def missing_chat_session_ids(
     return set(chat_session_ids) - present
 
 
+def drop_run_without_response(db_session: Session, run_id: UUID) -> None:
+    """Drop a started run that made no chat response (``worker_stopped``).
+    The caller saw the run in an unlocked read. Under the row lock, a run
+    that ended or made its response since then keeps its outcome, because a
+    drop does not count toward the pause."""
+    run = get_run(db_session=db_session, run_id=run_id, for_update=True)
+    if run.status.is_terminal() or (
+        run.chat_session_id is not None
+        and get_run_response(db_session, run.chat_session_id) is not None
+    ):
+        return
+    mark_run_status(
+        db_session=db_session,
+        run_id=run_id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.WORKER_STOPPED,
+        error_detail="no chat response",
+    )
+
+
 def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
     """The run's latest response: the response to the task prompt, or a
     hidden follow-up of it, such as the turn that a Connect answer on the
