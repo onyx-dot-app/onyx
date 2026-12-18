@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.license import acquire_advisory_xact_lock, advisory_lock_id
 from ee.onyx.server.spending_limits.models import (
     GroupWithLimits,
     SpendingLimitRequest,
@@ -26,6 +25,7 @@ from onyx.db.token_limit import (
     CardBucketKey,
     card_bucket_key,
     commit_token_rate_limit,
+    lock_limit_card,
 )
 from onyx.db.user_usage import (
     get_period_window_start,
@@ -34,9 +34,6 @@ from onyx.db.user_usage import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from shared_configs.contextvars import get_current_tenant_id
-
-_WORKSPACE_CARD_LOCK_NAMESPACE = "onyx_spending_limit_card"
 
 
 def fetch_token_rate_limit(db_session: Session, limit_id: int) -> TokenRateLimit | None:
@@ -106,21 +103,7 @@ def fetch_model_configuration_labels(
 def _lock_card(
     db_session: Session, scope: TokenRateLimitScope, user_group_id: int | None
 ) -> None:
-    """Group cards lock the group row; workspace cards have no row to lock and
-    take an advisory lock on the scope. Released on commit or rollback."""
-    if user_group_id is None:
-        acquire_advisory_xact_lock(
-            db_session,
-            advisory_lock_id(
-                f"{_WORKSPACE_CARD_LOCK_NAMESPACE}:{scope.value}",
-                get_current_tenant_id(),
-            ),
-        )
-        return
-    locked_group_id = db_session.scalar(
-        select(UserGroup.id).where(UserGroup.id == user_group_id).with_for_update()
-    )
-    if locked_group_id is None:
+    if not lock_limit_card(db_session, scope, user_group_id):
         raise OnyxError(
             OnyxErrorCode.NOT_FOUND, f"User group {user_group_id} not found"
         )

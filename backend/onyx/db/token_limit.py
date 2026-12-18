@@ -28,12 +28,15 @@ from onyx.db.models import (
     TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
     User__UserGroup,
+    UserGroup,
 )
 from onyx.db.utils import is_unique_violation
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from shared_configs.contextvars import get_current_tenant_id
 
 TOKEN_RATE_LIMIT_BUCKET_INDEX = "uq_token_rate_limit_bucket"
+_WORKSPACE_CARD_LOCK_NAMESPACE = "onyx_spending_limit_card"
 
 
 class UsageBaseline(BaseModel):
@@ -155,6 +158,54 @@ def _smallest(values: Iterable[float | None]) -> float | None:
     return min((value for value in values if value is not None), default=None)
 
 
+def lock_limit_card(
+    db_session: Session, scope: TokenRateLimitScope, user_group_id: int | None
+) -> bool:
+    """Serialize writes to one card's limits until commit or rollback. A group
+    card locks its group row; a workspace card has no row and takes an
+    advisory lock on its scope. False when the group no longer exists."""
+    if user_group_id is None:
+        key = (
+            f"{_WORKSPACE_CARD_LOCK_NAMESPACE}:{get_current_tenant_id()}:{scope.value}"
+        )
+        db_session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0)))
+        )
+        return True
+    locked = db_session.scalar(
+        select(UserGroup.id).where(UserGroup.id == user_group_id).with_for_update()
+    )
+    return locked is not None
+
+
+_Card = tuple[TokenRateLimitScope, int | None]
+
+
+def _cards_with_models(db_session: Session, model_ids: Collection[int]) -> set[_Card]:
+    return set(
+        db_session.execute(
+            select(TokenRateLimit.scope, TokenRateLimit.user_group_id)
+            .where(
+                TokenRateLimit.all_models.is_(False),
+                TokenRateLimit.model_links.any(
+                    TokenRateLimit__ModelConfiguration.model_configuration_id.in_(
+                        model_ids
+                    )
+                ),
+            )
+            .distinct()
+        ).tuples()
+    )
+
+
+def _lock_cards(db_session: Session, cards: Iterable[_Card]) -> None:
+    """In one order, so two removals cannot deadlock on each other's cards."""
+    for scope, user_group_id in sorted(
+        cards, key=lambda card: (card[0].value, card[1] or 0)
+    ):
+        lock_limit_card(db_session, scope, user_group_id)
+
+
 def release_models_from_limits__no_commit(
     db_session: Session, model_ids: Collection[int]
 ) -> None:
@@ -166,29 +217,22 @@ def release_models_from_limits__no_commit(
     if not model_ids:
         return
     removed = set(model_ids)
-    # Lock the models first. A save that links one of them takes a key-share
-    # lock on the model row: one that committed first is seen below, and a
-    # later one waits for the delete and fails on the missing model.
+    # Take the card locks a save takes first, so a save cannot add a limit
+    # that this cleanup does not see and merge. Then lock the models: a save
+    # on another card links a model under a key-share lock on its row, so one
+    # that committed first is found below, and a later one waits for the
+    # delete and fails on the missing model.
+    cards = _cards_with_models(db_session, removed)
+    _lock_cards(db_session, cards)
     db_session.execute(
         select(ModelConfiguration.id)
         .where(ModelConfiguration.id.in_(removed))
         .order_by(ModelConfiguration.id)
         .with_for_update()
     )
-    cards = set(
-        db_session.execute(
-            select(TokenRateLimit.scope, TokenRateLimit.user_group_id)
-            .where(
-                TokenRateLimit.all_models.is_(False),
-                TokenRateLimit.model_links.any(
-                    TokenRateLimit__ModelConfiguration.model_configuration_id.in_(
-                        removed
-                    )
-                ),
-            )
-            .distinct()
-        ).all()
-    )
+    late = _cards_with_models(db_session, removed) - cards
+    _lock_cards(db_session, late)
+    cards |= late
     if not cards:
         return
     # Lock every row a change or merge can write, in one query ordered by id,

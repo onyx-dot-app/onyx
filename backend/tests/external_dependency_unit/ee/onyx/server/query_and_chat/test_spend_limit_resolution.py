@@ -40,6 +40,7 @@ from onyx.db.models import (
 from onyx.db.token_limit import (
     fetch_enforced_token_rate_limits,
     fetch_user_group_enforced_token_rate_limits,
+    lock_limit_card,
     release_models_from_limits__no_commit,
 )
 from onyx.db.user_usage import get_period_window_start, record_user_usage
@@ -503,6 +504,31 @@ def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
             TokenRateLimitUsageBaseline.token_rate_limit_id == shared_id
         )
     ).all()
+
+
+def test_a_model_removal_holds_the_card_lock_a_save_takes(
+    db_session: Session, created: _Created
+) -> None:
+    """A save checks for a duplicate under the card lock. The release holds the
+    same lock, so no save can add a limit while the release merges the card."""
+    model = _model(db_session, created)
+    _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        100,
+        model_configuration_id=model,
+    )
+    release_models_from_limits__no_commit(db_session, [model])
+    try:
+        with get_session_with_current_tenant() as other:
+            other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            with pytest.raises(OperationalError):
+                lock_limit_card(other, TokenRateLimitScope.GLOBAL, None)
+            other.rollback()
+    finally:
+        db_session.rollback()
 
 
 def test_a_save_cannot_link_a_model_while_it_is_being_removed(
