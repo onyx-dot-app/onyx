@@ -1,6 +1,6 @@
-// Package browsertest turns a test binary into a fake Chrome or a fake
-// browser service for tests of the browser package and its callers. It also
-// has the service framing for tests.
+// Package browsertest turns a test binary into a fake browser service for
+// tests of the browser package and its callers. It also has the service
+// framing for tests.
 package browsertest
 
 import (
@@ -10,90 +10,41 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
-	"strings"
+	"syscall"
 	"testing"
 )
 
-// EnvMode selects the fake: ModeServe or ModeFail. A process without it
-// is not a fake.
-const EnvMode = "GUESTD_FAKE_CHROME"
+// EnvMode selects the fake service: ModeServe or ModeFail.
+const EnvMode = "GUESTD_FAKE_SERVICE"
 
 const (
-	// ModeServe answers /json/version on --remote-debugging-port (0 picks a
-	// free port) and writes the port to DevToolsActivePort in --user-data-dir,
-	// like Chrome. When its
-	// DevTools pipe (fd 3) closes, it writes FlushedFile in --user-data-dir
-	// and exits 0, like Chrome flushing its profile.
+	// ModeServe writes LaunchedFile in ONYX_BROWSER_PROFILE and answers
+	// every call on ONYX_BROWSER_SOCKET with its settings. On SIGTERM it
+	// writes FlushedFile there and exits 0, like Chrome flushing its profile.
 	ModeServe = "serve"
 	// ModeFail writes "boom" to stderr and exits with status 1.
 	ModeFail = "fail"
 )
 
-// FlushedFile is the file that ModeServe writes in --user-data-dir on a clean exit.
+// LaunchedFile is the file that ModeServe writes in the profile at start.
+const LaunchedFile = "launched"
+
+// FlushedFile is the file that ModeServe writes in the profile on a clean exit.
 const FlushedFile = "flushed"
 
 // ServiceScript is the browser.Config.ServiceScript that makes the test
 // binary (as browser.Config.Node) a fake browser service.
 const ServiceScript = "fake-browser-service"
 
-// EnvServiceMode selects the fake service: empty serves, ServiceFail fails.
-const EnvServiceMode = "GUESTD_FAKE_SERVICE"
-
-// ServiceFail writes "service boom" to stderr and exits with status 1.
-const ServiceFail = "fail"
-
-// Main makes the process a fake Chrome when EnvMode is set, or a fake
-// service when its first argument is ServiceScript; it then never returns.
-// Call it first in TestMain.
+// Main makes the process a fake service when its first argument is
+// ServiceScript; it then never returns. Call it first in TestMain.
 func Main() {
 	if len(os.Args) > 1 && os.Args[1] == ServiceScript {
 		serviceMain()
 	}
-	switch os.Getenv(EnvMode) {
-	case "":
-		return
-	case ModeFail:
-		fmt.Fprintln(os.Stderr, "boom")
-		os.Exit(1)
-	}
-	port, profile := "", ""
-	for _, a := range os.Args[1:] {
-		if v, ok := strings.CutPrefix(a, "--remote-debugging-port="); ok {
-			port = v
-		}
-		if v, ok := strings.CutPrefix(a, "--user-data-dir="); ok {
-			profile = v
-		}
-	}
-	go func() {
-		_, _ = io.Copy(io.Discard, os.NewFile(3, "devtools-pipe"))
-		if err := os.MkdirAll(profile, 0o700); err == nil {
-			_ = os.WriteFile(filepath.Join(profile, FlushedFile), nil, 0o600)
-		}
-		os.Exit(0)
-	}()
-	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
-	if err == nil {
-		err = os.MkdirAll(profile, 0o700)
-	}
-	if err == nil {
-		active := fmt.Sprintf("%d\n/devtools/browser/fake\n", ln.Addr().(*net.TCPAddr).Port)
-		err = os.WriteFile(filepath.Join(profile, "DevToolsActivePort"), []byte(active), 0o600)
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "fake chrome:", err)
-		os.Exit(1)
-	}
-	fmt.Fprintln(os.Stderr, "fake chrome listening on", ln.Addr())
-	mux := http.NewServeMux()
-	mux.HandleFunc("/json/version", func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = fmt.Fprintf(w, `{"Browser":"FakeChrome/1.0","Pid":%d}`, os.Getpid())
-	})
-	_ = http.Serve(ln, mux)
-	os.Exit(1)
 }
 
 // Binary returns the path of the running test binary.
@@ -107,12 +58,30 @@ func Binary(t testing.TB) string {
 }
 
 func serviceMain() {
-	if os.Getenv(EnvServiceMode) == ServiceFail {
-		fmt.Fprintln(os.Stderr, "service boom")
+	if os.Getenv(EnvMode) == ModeFail {
+		fmt.Fprintln(os.Stderr, "boom")
 		os.Exit(1)
 	}
-	cdp := os.Getenv("ONYX_BROWSER_CDP_URL")
-	ln, err := net.Listen("unix", os.Getenv("ONYX_BROWSER_SOCKET"))
+	profile := os.Getenv("ONYX_BROWSER_PROFILE")
+	var args []string
+	err := json.Unmarshal([]byte(os.Getenv("ONYX_BROWSER_ARGS")), &args)
+	if err == nil {
+		err = os.MkdirAll(profile, 0o700)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(profile, LaunchedFile), nil, 0o600)
+	}
+	term := make(chan os.Signal, 1)
+	signal.Notify(term, syscall.SIGTERM)
+	go func() {
+		<-term
+		_ = os.WriteFile(filepath.Join(profile, FlushedFile), nil, 0o600)
+		os.Exit(0)
+	}()
+	var ln net.Listener
+	if err == nil {
+		ln, err = net.Listen("unix", os.Getenv("ONYX_BROWSER_SOCKET"))
+	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "fake service:", err)
 		os.Exit(1)
@@ -131,7 +100,8 @@ func serviceMain() {
 				return
 			}
 			_ = WriteJSON(conn, map[string]any{"ok": true, "result": map[string]any{
-				"method": call.Method, "cdpUrl": cdp, "sessionsRoot": os.Getenv("ONYX_SESSIONS_ROOT"), "pid": os.Getpid(),
+				"method": call.Method, "profile": profile, "binary": os.Getenv("ONYX_BROWSER_BINARY"), "args": args,
+				"sessionsRoot": os.Getenv("ONYX_SESSIONS_ROOT"), "home": os.Getenv("HOME"), "pid": os.Getpid(),
 			}})
 		}()
 	}

@@ -90,7 +90,10 @@ def test_every_browser_tool_has_a_strict_definition_and_browser_open_guides_use(
     assert "sign in" in description
 
 
-def test_act_sends_the_service_params_with_session_paths() -> None:
+def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
+    """The browser user cannot read the chat's files, so an upload sends the
+    service the copies that the daemon made for it. The call stages them on
+    the instance that serves it: a copy is only on the VM that made it."""
     turn, sandbox = _turn({"tab": {"id": "t1"}})
     ref = turn.start_call.return_value
     result = BrowserActTool(SandboxBrowser(turn))._run(
@@ -106,20 +109,35 @@ def test_act_sends_the_service_params_with_session_paths() -> None:
         MagicMock(),
     )
 
+    sandbox.browser_stage_upload.assert_not_called()
     sandbox.browser_call.assert_called_once()
     args, kwargs = sandbox.browser_call.call_args
-    assert args == (
-        ref,
-        "act",
-        {
-            "action": "upload",
-            "ref": "e2_5",
-            "paths": ["a.pdf", "b/c.png"],
-            "timeoutMs": 30_000,
-        },
-    )
+    assert args[:2] == (ref, "act")
+    assert args[2]["action"] == "upload"
+    assert kwargs["upload_paths"] == ["a.pdf", "b/c.png"]
     assert kwargs["timeout_seconds"] > 30
     assert result.content == '{"tab":{"id":"t1"}}'
+
+
+def test_an_upload_of_no_files_clears_the_input_without_staging() -> None:
+    turn, sandbox = _turn({"tab": {"id": "t1"}})
+    BrowserActTool(SandboxBrowser(turn))._run(
+        _invocation(
+            {
+                "action": "upload",
+                "ref": "e2_5",
+                "paths": [],
+                "modifiers": None,
+                "timeout_ms": 30_000,
+            }
+        ),
+        MagicMock(),
+    )
+
+    sandbox.browser_stage_upload.assert_not_called()
+    args, kwargs = sandbox.browser_call.call_args
+    assert args[2]["paths"] == []
+    assert kwargs["upload_paths"] is None
 
 
 @pytest.mark.parametrize("timeout_ms", [0, 60_001])
@@ -148,6 +166,38 @@ def test_open_and_snapshot_map_their_arguments() -> None:
         _invocation({}), MagicMock()
     )
     assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example\n- link'
+
+
+def test_a_screenshot_goes_to_the_chat_folder_through_the_daemon() -> None:
+    turn, sandbox = _turn(
+        {"tab": {"id": "t2"}, "text": "Title: Example", "screenshot": "iVBORw0K"}
+    )
+    result = BrowserSnapshotTool(SandboxBrowser(turn))._run(
+        _invocation({"screenshot_path": "shots/page.png"}), MagicMock()
+    )
+    assert sandbox.browser_call.call_args.args[1:] == ("snapshot", {"screenshot": True})
+    _, path, data = sandbox.write_file.call_args.args
+    assert (path, data) == ("shots/page.png", b"\x89PNG\r\n")
+    # The write stays inside the call's time.
+    write_timeout = sandbox.write_file.call_args.kwargs["timeout_seconds"]
+    timeout = sandbox.browser_call.call_args.kwargs["timeout_seconds"]
+    assert write_timeout == timeout
+    assert result.content == '{"tab":{"id":"t2"}}\nTitle: Example'
+
+    turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
+    with pytest.raises(ToolCallException):
+        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+            _invocation({"screenshot_path": "page.png"}), MagicMock()
+        )
+    sandbox.write_file.assert_not_called()
+
+    # A bad path takes no snapshot, which would replace the tab's refs.
+    turn, sandbox = _turn({"tab": {"id": "t2"}, "text": "Title: Example"})
+    with pytest.raises(ToolCallException):
+        BrowserSnapshotTool(SandboxBrowser(turn))._run(
+            _invocation({"screenshot_path": "../out.png"}), MagicMock()
+        )
+    sandbox.browser_call.assert_not_called()
 
 
 def test_evaluate_keeps_its_description_from_the_service() -> None:

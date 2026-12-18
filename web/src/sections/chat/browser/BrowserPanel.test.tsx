@@ -8,6 +8,7 @@ import {
 } from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { uploadBrowserFiles } from "@/lib/chat/browser/api";
+import { FetchError } from "@/lib/fetcher";
 import { useBrowserStream } from "@/lib/chat/browser/hooks";
 import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
 
@@ -301,9 +302,91 @@ test("a file chooser can be cancelled", async () => {
     id: "f1",
     paths: [],
   });
+  // The prompt waits for the page to take the answer
+  expect(screen.getByText("The page asks for a file.")).toBeInTheDocument();
+  act(() => socket().receive({ type: "fileChooserClosed", id: "f1" }));
   expect(
     screen.queryByText("The page asks for a file.")
   ).not.toBeInTheDocument();
+});
+
+test("a file chooser answer that the page refuses keeps the prompt to pick again", async () => {
+  jest.mocked(uploadBrowserFiles).mockResolvedValue(["/run/s/0/a.txt"]);
+  await renderPanel();
+  act(() => {
+    socket().open();
+    socket().receive({ type: "tabs", tabs: [TAB], selected: "t1" });
+    socket().receive({ type: "control", controller: "you" });
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false });
+  });
+  await userEvent.upload(
+    screen.getByLabelText("Files for the page"),
+    new File(["a"], "a.txt")
+  );
+  await waitFor(() =>
+    expect(socket().sent.at(-1)).toEqual({
+      type: "fileChooser",
+      id: "f1",
+      paths: ["/run/s/0/a.txt"],
+    })
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  // The service offers the same chooser again with a control message
+  act(() =>
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false })
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  act(() =>
+    socket().receive({
+      type: "fileChooserFailed",
+      id: "f1",
+      message: "One upload may hold at most 50 MiB.",
+    })
+  );
+  act(() =>
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false })
+  );
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "One upload may hold at most 50 MiB."
+  );
+  expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  expect(screen.getByLabelText("Files for the page")).toBeEnabled();
+});
+
+test.each([
+  [
+    "the API's reason",
+    new FetchError("Upload failed", 413, {
+      detail: "The files must be at most 50 MiB in all.",
+    }),
+    "The files must be at most 50 MiB in all.",
+  ],
+  [
+    "the generic text for a response with no reason",
+    new FetchError("Upload failed", 500, null),
+    "Could not upload the files. Try again.",
+  ],
+  [
+    "the generic text for a network error",
+    new TypeError("Failed to fetch"),
+    "Could not upload the files. Try again.",
+  ],
+])("an upload that fails shows %s", async (_case, uploadError, message) => {
+  jest.mocked(uploadBrowserFiles).mockRejectedValue(uploadError);
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const toastError = jest.spyOn(toast, "error");
+  await renderPanel();
+  openControlled();
+  act(() =>
+    socket().receive({ type: "fileChooser", id: "f1", multiple: false })
+  );
+  await userEvent.upload(
+    screen.getByLabelText("Files for the page"),
+    new File(["a"], "a.txt")
+  );
+  await waitFor(() => expect(toastError).toHaveBeenCalledWith(message));
+  expect(screen.getByLabelText("Files for the page")).toBeEnabled();
+  expect(socket().sent).toEqual([]);
 });
 
 test("an upload that ends after its file chooser closed does not answer", async () => {

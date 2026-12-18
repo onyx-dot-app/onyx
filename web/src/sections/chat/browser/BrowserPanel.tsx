@@ -25,6 +25,7 @@ import {
 import { SvgEmpty } from "@opal/illustrations";
 import { IconLoader } from "@opal/loaders";
 import { clearBrowserData, uploadBrowserFiles } from "@/lib/chat/browser/api";
+import { fetchErrorDetail } from "@/lib/fetcher";
 import type { BrowserStream } from "@/lib/chat/browser/hooks";
 import {
   browserOriginLabel,
@@ -257,6 +258,8 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
                   sessionId={sessionId}
                   multiple={fileChooser.multiple}
                   origin={fileChooser.origin}
+                  sending={fileChooser.sending}
+                  error={fileChooser.error}
                   onClosed={focusPage}
                   onAnswer={(paths) => answerFileChooser(fileChooser.id, paths)}
                 />
@@ -502,20 +505,28 @@ interface FileChooserPromptProps {
   sessionId: string;
   multiple: boolean;
   origin: string | null;
+  // The answer went to the page, which has not taken it yet
+  sending: boolean;
+  // The page did not take the last answer; the user can pick again
+  error: string | null;
   onAnswer: (paths: string[]) => boolean;
   onClosed: () => void;
 }
 
-/** The page asks for files: upload the picked ones into the chat's VM. */
+/** The page asks for files: upload the picked ones into the chat's VM. The
+ * prompt stays until the page takes the files. */
 function FileChooserPrompt({
   sessionId,
   multiple,
   origin,
+  sending,
+  error,
   onAnswer,
   onClosed,
 }: FileChooserPromptProps) {
   const t = useTranslations("chat.browser");
   const [uploading, setUploading] = useState(false);
+  const busy = uploading || sending;
   const cardRef = usePromptFocus(true, onClosed);
   // The chooser closes, or the user loses control, while the upload runs
   const shownRef = useRef(false);
@@ -533,14 +544,17 @@ function FileChooserPrompt({
         sessionId,
         multiple ? files : files.slice(0, 1)
       );
-      if (shownRef.current && !onAnswer(paths)) setUploading(false);
-    } catch (error) {
+      if (!shownRef.current) return;
+      onAnswer(paths);
+      setUploading(false);
+    } catch (uploadError) {
       console.error("Failed to upload files for the page", {
         sessionId,
-        error,
+        error: uploadError,
       });
       if (!shownRef.current) return;
-      toast.error(t("fileChooser.error"));
+      // The API names the cap that refused the files, which a retry cannot pass
+      toast.error(fetchErrorDetail(uploadError) ?? t("fileChooser.error"));
       setUploading(false);
     }
   };
@@ -565,11 +579,22 @@ function FileChooserPrompt({
                 { origin: browserOriginLabel(origin) }
               )}
         </Text>
+        {error !== null && !busy && (
+          <Text
+            as="p"
+            role="alert"
+            font="secondary-body"
+            color="status-error-05"
+            wordWrap="wrap-anywhere"
+          >
+            {error}
+          </Text>
+        )}
         <Section flexDirection="row" justifyContent="end" gap={2}>
           <Button
             prominence="secondary"
             size="sm"
-            disabled={uploading}
+            disabled={busy}
             onClick={() => onAnswer([])}
           >
             {t("fileChooser.cancel")}
@@ -577,8 +602,8 @@ function FileChooserPrompt({
           <FilePickerButton
             data-prompt-focus
             size="sm"
-            icon={uploading ? IconLoader : undefined}
-            disabled={uploading}
+            icon={busy ? IconLoader : undefined}
+            disabled={busy}
             multiple={multiple}
             inputLabel={t("fileChooser.inputLabel")}
             onFiles={(files) => void upload(files)}

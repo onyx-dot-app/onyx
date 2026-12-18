@@ -462,13 +462,22 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         per instance, like a chat session's, and the stop's saves keep it.
         The chat's own session is set up too, on the same instance: its
         downloads go there."""
-        chat_instance, _ = self._session_vm(ref)
+        chat_instance, chat_daemon = self._session_vm(ref)
+        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+        # An older image would restore the profile and start Chrome before
+        # BrowserStart reports its protocol, so the daemon's protocol is
+        # checked first, once per instance.
+        if not browser_started_on(tenant_cache, ref.sandbox_id, chat_instance.identity):
+            try:
+                protocol = chat_daemon.health().browser_service_protocol
+            except (HostAgentError, SandboxDaemonError) as e:
+                raise HarnessSandboxError(f"The browser did not start: {e}") from e
+            if protocol != BROWSER_SERVICE_PROTOCOL:
+                raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
+        # On the instance that was checked: a second placement lookup could
+        # find a successor of an older image and restore the profile there.
         profile = ref.model_copy(update={"session_id": ref.sandbox_id})
-        instance, daemon = self._session_vm(profile)
-        if instance.identity != chat_instance.identity:
-            raise HarnessSandboxError(
-                "The sandbox restarted while the browser started. Run the call again."
-            )
+        instance, daemon = self._set_up_session(chat_instance, profile)
         # Under the profile's setup lock: a clear holds it, so Chrome never
         # starts on a profile that the clear is deleting.
         try:
@@ -478,7 +487,8 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
                 ref.sandbox_id,
             ):
                 service_protocol = daemon.browser_start(
-                    profile_session_id=str(ref.sandbox_id)
+                    profile_session_id=str(ref.sandbox_id),
+                    chat_session_id=str(ref.session_id),
                 )
         except (HostAgentError, SandboxDaemonError) as e:
             if e.code is grpc.StatusCode.UNIMPLEMENTED:
@@ -492,6 +502,35 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             instance.identity,
         )
         return instance
+
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        return self._stage_upload_on(
+            self._browser_instance(ref), ref, paths, timeout_seconds=timeout_seconds
+        )
+
+    def _stage_upload_on(
+        self,
+        instance: InstanceT,
+        ref: HarnessSandboxRef,
+        paths: list[str],
+        *,
+        timeout_seconds: float,
+    ) -> list[str]:
+        """A stop of the turn ends the staging wait with AgentCancelled."""
+        check_cancelled()
+        cancellation = current_cancellation()
+        try:
+            return instance.daemon.browser_stage_upload(
+                chat_session_id=str(ref.session_id),
+                paths=paths,
+                timeout_seconds=timeout_seconds,
+                on_cancel=None if cancellation is None else cancellation.on_cancel,
+            )
+        except (HostAgentError, SandboxDaemonError) as e:
+            check_cancelled()
+            raise HarnessSandboxError(f"The files cannot go to the browser: {e}") from e
 
     def browser_running(self, ref: HarnessSandboxRef) -> bool:
         """Also requires the chat's session on the instance: a chat that has
@@ -567,7 +606,13 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     ) -> tuple[InstanceT, SandboxDaemonClient]:
         """The running instance and its daemon, with the session's last save
         restored once per instance. Uses no command slot."""
-        instance = self._instance(ref)
+        return self._set_up_session(self._instance(ref), ref)
+
+    def _set_up_session(
+        self, instance: InstanceT, ref: HarnessSandboxRef
+    ) -> tuple[InstanceT, SandboxDaemonClient]:
+        """Restore the session's last save on `instance` once. Raises
+        HarnessSandboxError when the instance stopped meanwhile."""
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
 
         def set_up() -> bool:
@@ -584,7 +629,14 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             if transfer is not None:
                 try:
                     with tenant_scope(ref.tenant_id):
-                        restore_session(tenant_cache, transfer, ref.session_id)
+                        restore_session(
+                            tenant_cache,
+                            transfer,
+                            ref.session_id,
+                            # The browser profile is the session named by
+                            # the sandbox ID.
+                            browser_profile=ref.session_id == ref.sandbox_id,
+                        )
                 except (HostAgentError, SandboxDaemonError) as e:
                     raise SessionSaveError(
                         f"could not restore the saved files of this session: {e}"
@@ -1111,8 +1163,10 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
             for found in stats
         ]
 
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        return _delete(*self._file_target(ref, path))
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        return _delete(*self._file_target(ref, path), recursive=recursive)
 
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:
         tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
@@ -1648,11 +1702,17 @@ def _read(
     return data
 
 
-def _delete(daemon: SandboxDaemonClient, session_id: str, target: str) -> bool:
+def _delete(
+    daemon: SandboxDaemonClient,
+    session_id: str,
+    target: str,
+    *,
+    recursive: bool = False,
+) -> bool:
     """The delete of delete_file and SessionFiles.delete."""
     if not target:
         raise SandboxPathError("cannot delete the session directory itself")
-    return daemon.delete_file(session_id=session_id, path=target)
+    return daemon.delete_file(session_id=session_id, path=target, recursive=recursive)
 
 
 class _SessionFiles(SessionFiles):

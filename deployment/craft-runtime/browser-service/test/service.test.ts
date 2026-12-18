@@ -6,11 +6,10 @@ import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
 import { encodeJson, FrameDecoder, MAX_FRAME_LENGTH } from "../src/framing.ts";
 import { HUMAN_CONTROL_MESSAGE } from "../src/errors.ts";
-import { chromium } from "playwright-core";
 import { normalizeUrl } from "../src/paths.ts";
 import {
   call,
-  launchChrome,
+  launchTestContext,
   ok,
   rawSocket,
   startService,
@@ -18,11 +17,25 @@ import {
   ViewerClient,
   waitUntil,
 } from "./helpers.ts";
-import type { Chrome, Service, Site } from "./helpers.ts";
+import type { Service, Site } from "./helpers.ts";
 
 type TabJson = { id: string; url: string; title: string; controller: string };
 
 const newChat = () => NodeCrypto.randomUUID();
+
+// The guest daemon copies an upload's chat files into a new folder in the chat's folder of the
+// uploads root (BrowserStageUpload) and passes the paths of the copies.
+const stage = async (uploadsRoot: string, chat: string, files: Record<string, string>): Promise<Array<string>> => {
+  const dir = NodePath.join(uploadsRoot, chat, NodeCrypto.randomUUID());
+  const paths: Array<string> = [];
+  for (const [name, content] of Object.entries(files)) {
+    const path = NodePath.join(dir, String(paths.length), name);
+    await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+    await NodeFSP.writeFile(path, content);
+    paths.push(path);
+  }
+  return paths;
+};
 
 const refFor = (text: string, label: string) => {
   const line = text.split("\n").find((each) => each.includes(label) && each.includes("[ref="));
@@ -74,15 +87,12 @@ describe("normalizeUrl", () => {
 });
 
 describe("browser service", () => {
-  let chrome: Chrome;
   let service: Service;
   let site: Site;
   const cleanups: Array<() => Promise<void>> = [];
 
   before(async () => {
-    chrome = await launchChrome();
-    cleanups.unshift(() => chrome.stop());
-    service = await startService(chrome.cdpUrl);
+    service = await startService();
     cleanups.unshift(() => service.stop());
     site = await startSite();
     cleanups.unshift(() => site.stop());
@@ -150,14 +160,11 @@ describe("browser service", () => {
     });
     assert.equal(value.value, "Ada");
 
-    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshotPath: "shots/page.png" });
+    // The screenshot comes back as data: the browser user may not write in the chat's folder.
+    const screenshot = await ok(service.socketPath, chat, "snapshot", { screenshot: true });
     assert.ok(screenshot.text);
-    const png = await NodeFSP.readFile(NodePath.join(service.sessionsRoot, chat, "shots", "page.png"));
-    assert.equal(png.subarray(1, 4).toString(), "PNG");
-
-    const escape = await call(service.socketPath, chat, "snapshot", { screenshotPath: "../x.png" });
-    assert.equal(escape.ok, false);
-    if (!escape.ok) assert.equal(escape.error.code, "invalid_argument");
+    assert.equal(Buffer.from(screenshot.screenshot as string, "base64").subarray(1, 4).toString(), "PNG");
+    assert.equal((await ok(service.socketPath, chat, "snapshot")).screenshot, undefined);
   });
 
   test("a ref from an older snapshot is stale", async () => {
@@ -443,9 +450,7 @@ describe("browser service", () => {
 
   test("the file chooser goes to the controlling viewer", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -456,9 +461,11 @@ describe("browser service", () => {
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
       assert.equal(chooser.multiple, false);
+      // A refused answer names the picker, which stays open, so the viewer can pick again.
       viewer.send({ type: "fileChooser", id: chooser.id, paths: ["../escape.txt"] });
-      await viewer.message("error");
-      viewer.send({ type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] });
+      const failed = await viewer.message("fileChooserFailed", (m) => m.id === chooser.id);
+      assert.match(String(failed.message), /not a file that the sandbox staged/);
+      viewer.send({ type: "fileChooser", id: chooser.id, paths: [notes] });
       await viewer.message("fileChooserClosed", (m) => m.id === chooser.id);
       await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
     } finally {
@@ -468,9 +475,7 @@ describe("browser service", () => {
 
   test("a file chooser answer sent before a release does not set files", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -481,14 +486,26 @@ describe("browser service", () => {
       clickAt(viewer, center.x, center.y);
       const chooser = await viewer.message("fileChooser");
       viewer.sendAll([
-        { type: "fileChooser", id: chooser.id, paths: ["browser-uploads/notes.txt"] },
+        { type: "fileChooser", id: chooser.id, paths: [notes] },
         { type: "releaseControl" },
       ]);
-      await viewer.message("error");
+      await viewer.message("fileChooserFailed", (m) => m.id === chooser.id);
       const text = await ok(service.socketPath, chat, "evaluate", {
         expression: "document.getElementById('picked').textContent",
       });
       assert.notEqual(text.value, "picked notes.txt");
+
+      // The refused answer kept the stage. The picker is still open, and the retake offers it
+      // again: the same paths answer it.
+      await NodeFSP.access(notes!);
+      const seen = viewer.messages.length;
+      const after = (m: unknown) => viewer.messages.indexOf(m as (typeof viewer.messages)[number]) >= seen;
+      viewer.send({ type: "takeControl" });
+      const again = await viewer.message("fileChooser", after);
+      viewer.send({ type: "fileChooser", id: again.id, paths: [notes] });
+      await viewer.message("fileChooserClosed", (m) => m.id === again.id && after(m));
+      await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
+      assert.deepEqual(await NodeFSP.readdir(NodePath.join(service.uploadsRoot, chat)), []);
     } finally {
       viewer.close();
     }
@@ -496,9 +513,7 @@ describe("browser service", () => {
 
   test("a file chooser closes on a new document but stays on a history rewrite", async () => {
     const chat = newChat();
-    const uploads = NodePath.join(service.sessionsRoot, chat, "browser-uploads");
-    await NodeFSP.mkdir(uploads, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(uploads, "notes.txt"), "hello");
+    const [notes] = await stage(service.uploadsRoot, chat, { "notes.txt": "hello" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload-rewrite` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -510,7 +525,7 @@ describe("browser service", () => {
       const first = await viewer.message("fileChooser");
       await viewer.message("tabs", (m) => (m.tabs as Array<TabJson>)[0]?.url.endsWith("?rewritten") ?? false);
       assert.ok(!viewer.messages.some((m) => m.type === "fileChooserClosed" && m.id === first.id));
-      viewer.send({ type: "fileChooser", id: first.id, paths: ["browser-uploads/notes.txt"] });
+      viewer.send({ type: "fileChooser", id: first.id, paths: [notes] });
       await viewer.message("fileChooserClosed", (m) => m.id === first.id);
       await ok(service.socketPath, chat, "waitFor", { text: "picked notes.txt", timeoutMs: 5_000 });
 
@@ -523,19 +538,67 @@ describe("browser service", () => {
     }
   });
 
-  test("agent upload sets files from the chat session dir", async () => {
+  test("agent upload sets the files that the daemon staged, once", async () => {
     const chat = newChat();
-    const dir = NodePath.join(service.sessionsRoot, chat);
-    await NodeFSP.mkdir(dir, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
+    const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-    const result = await ok(service.socketPath, chat, "act", {
-      action: "upload",
-      selector: "#file",
-      paths: ["data.csv"],
-    });
+    const result = await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
     assert.equal(result.message, "Uploaded 1 file.");
     await ok(service.socketPath, chat, "waitFor", { text: "picked data.csv" });
+    // The service deletes the stage folder when it takes the files.
+    assert.deepEqual(await NodeFSP.readdir(NodePath.join(service.uploadsRoot, chat)), []);
+    const again = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
+    assert.equal(again.ok ? "ok" : again.error.code, "invalid_argument");
+  });
+
+  // The reply of a timed-out call does not stop it, so a read that uses up the time starts no upload.
+  test("an upload whose staged read uses up its time sets no files", async () => {
+    const chat = newChat();
+    const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
+    const probe = await NodeFSP.open(paths[0]!, "r");
+    const proto = Object.getPrototypeOf(probe) as { read: (...args: Array<unknown>) => Promise<unknown> };
+    await probe.close();
+    const read = proto.read;
+    proto.read = async function (this: unknown, ...args: Array<unknown>) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return read.apply(this, args);
+    };
+    try {
+      const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths, timeoutMs: 300 });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    } finally {
+      proto.read = read;
+    }
+    const files = await ok(service.socketPath, chat, "evaluate", { expression: "document.getElementById('file').files.length" });
+    assert.equal(files.value, 0);
+  });
+
+  // Chrome gets the checked bytes, never the path: a link in its place later reaches nothing.
+  test("an upload sends the bytes that it checked, within the size limit", async () => {
+    const chat = newChat();
+    const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
+    try {
+      await NodeFSP.writeFile(NodePath.join(outside, "Cookies"), "secret");
+      const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
+      await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
+      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths });
+      await NodeFSP.mkdir(NodePath.dirname(paths[0]!), { recursive: true });
+      await NodeFSP.symlink(NodePath.join(outside, "Cookies"), paths[0]!);
+      const read = await ok(service.socketPath, chat, "evaluate", {
+        expression:
+          "(async () => { const f = document.getElementById('file').files[0]; return f.type + ' ' + await f.text().catch((e) => e.name); })()",
+      });
+      assert.equal(read.value, "text/csv a,b");
+
+      const [big] = await stage(service.uploadsRoot, chat, { "big.bin": "" });
+      await NodeFSP.truncate(big!, 50 * 1024 * 1024 + 1);
+      const refused = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [big] });
+      assert.equal(refused.ok ? "ok" : refused.error.code, "invalid_argument");
+    } finally {
+      await NodeFSP.rm(outside, { recursive: true, force: true });
+    }
   });
 
   test("a download lands in the chat's downloads folder", async () => {
@@ -581,6 +644,18 @@ describe("browser service", () => {
     const dir = NodePath.join(service.sessionsRoot, chat, "downloads");
     await NodeFSP.mkdir(dir, { recursive: true });
     for (let n = 0; n < 20; n += 1) await NodeFSP.writeFile(NodePath.join(dir, `saved-${n}.txt`), "x");
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/download-page` });
+    await ok(service.socketPath, chat, "act", { action: "click", selector: "#dl" });
+    await waitUntil(() => service.events.some((e) => e.event === "download_refused" && e.chat === chat));
+    assert.equal((await NodeFSP.readdir(dir)).length, 20);
+  });
+
+  // A failed save removes its file, so an empty file in the folder is a saved empty download.
+  test("the download budget counts the empty downloads that the chat saved", async () => {
+    const chat = newChat();
+    const dir = NodePath.join(service.sessionsRoot, chat, "downloads");
+    await NodeFSP.mkdir(dir, { recursive: true });
+    for (let n = 0; n < 20; n += 1) await NodeFSP.writeFile(NodePath.join(dir, `saved-${n}.txt`), n % 2 ? "x" : "");
     await ok(service.socketPath, chat, "open", { url: `${site.url}/download-page` });
     await ok(service.socketPath, chat, "act", { action: "click", selector: "#dl" });
     await waitUntil(() => service.events.some((e) => e.event === "download_refused" && e.chat === chat));
@@ -693,14 +768,9 @@ describe("browser service", () => {
   test("a crashed tab closes so the agent can open another", async () => {
     const chat = newChat();
     await ok(service.socketPath, chat, "open", { url: `${site.url}/second?crash` });
-    const targets = (await (await fetch(`${chrome.cdpUrl}/json/list`)).json()) as Array<{
-      url: string;
-      webSocketDebuggerUrl: string;
-    }>;
-    const target = targets.find((each) => each.url.endsWith("?crash"))!;
-    const socket = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve) => socket.addEventListener("open", resolve));
-    socket.send(JSON.stringify({ id: 1, method: "Page.crash" }));
+    const page = service.context.pages().find((each) => each.url().endsWith("?crash"))!;
+    const session = await service.context.newCDPSession(page);
+    void session.send("Page.crash").catch(() => {});
     try {
       const deadline = Date.now() + 5_000;
       let status = await ok(service.socketPath, chat, "status");
@@ -711,7 +781,7 @@ describe("browser service", () => {
       assert.deepEqual(status, { tabs: [], current: null });
       await ok(service.socketPath, chat, "open", { url: `${site.url}/second` });
     } finally {
-      socket.close();
+      await session.detach().catch(() => {});
     }
   });
 
@@ -772,10 +842,8 @@ describe("browser service", () => {
 
   test("an agent upload by selector closes the pending file chooser", async () => {
     const chat = newChat();
-    const dir = NodePath.join(service.sessionsRoot, chat);
-    await NodeFSP.mkdir(dir, { recursive: true });
-    await NodeFSP.writeFile(NodePath.join(dir, "a.csv"), "a");
-    await NodeFSP.writeFile(NodePath.join(dir, "b.csv"), "b");
+    const a = await stage(service.uploadsRoot, chat, { "a.csv": "a" });
+    const b = await stage(service.uploadsRoot, chat, { "b.csv": "b" });
     await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
     const center = await boxOf(service.socketPath, chat, "#file");
     const viewer = await ViewerClient.connect(service.socketPath, chat);
@@ -787,9 +855,9 @@ describe("browser service", () => {
       const chooser = await viewer.message("fileChooser");
       viewer.send({ type: "releaseControl" });
       await viewer.message("control", (m) => m.controller === "agent");
-      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: ["a.csv"] });
+      await ok(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: a });
       await viewer.message("fileChooserClosed", (m) => m.id === chooser.id);
-      const untargeted = await call(service.socketPath, chat, "act", { action: "upload", paths: ["b.csv"] });
+      const untargeted = await call(service.socketPath, chat, "act", { action: "upload", paths: b });
       assert.equal(untargeted.ok, false);
       await ok(service.socketPath, chat, "waitFor", { text: "picked a.csv" });
     } finally {
@@ -797,26 +865,40 @@ describe("browser service", () => {
     }
   });
 
-  test("a path through a symlink cannot leave the chat session dir", async () => {
+  // The browser never opens a chat file, and a link never takes an upload out of the chat's stages.
+  test("an upload takes only regular files that the daemon staged for the chat", async () => {
     const chat = newChat();
     const dir = NodePath.join(service.sessionsRoot, chat);
     const outside = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-outside-"));
     try {
       await NodeFSP.writeFile(NodePath.join(outside, "secret.txt"), "secret");
       await NodeFSP.mkdir(dir, { recursive: true });
-      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(dir, "link.txt"));
-      await NodeFSP.symlink(outside, NodePath.join(dir, "out"));
-      await NodeFSP.symlink(NodePath.join(outside, "new.png"), NodePath.join(dir, "dangling.png"));
+      await NodeFSP.writeFile(NodePath.join(dir, "data.csv"), "a,b");
       await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
-      for (const path of ["link.txt", "out/secret.txt"]) {
+      // A refused file removes its stage, so each case gets a new one.
+      const newStage = async () => {
+        const stageDir = NodePath.join(service.uploadsRoot, chat, NodeCrypto.randomUUID());
+        await NodeFSP.mkdir(stageDir, { recursive: true });
+        return stageDir;
+      };
+      const linkStage = await newStage();
+      await NodeFSP.symlink(NodePath.join(outside, "secret.txt"), NodePath.join(linkStage, "link.txt"));
+      const dirLinkStage = await newStage();
+      await NodeFSP.symlink(outside, NodePath.join(dirLinkStage, "out"));
+      const [otherChat] = await stage(service.uploadsRoot, newChat(), { "other.csv": "c" });
+      for (const [path, message] of [
+        ["data.csv", /not a file that the sandbox staged/],
+        [NodePath.join(dir, "data.csv"), /not a file that the sandbox staged/],
+        [NodePath.join(linkStage, "link.txt"), /not a file that the sandbox staged/],
+        [NodePath.join(dirLinkStage, "out", "secret.txt"), /not a file that the sandbox staged/],
+        [otherChat!, /staged for another chat/],
+      ] as const) {
         const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths: [path] });
         assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
-      }
-      for (const path of ["out/shot.png", "out/sub/shot.png", "dangling.png"]) {
-        const reply = await call(service.socketPath, chat, "snapshot", { screenshotPath: path });
-        assert.equal(reply.ok ? "ok" : reply.error.code, "invalid_argument", path);
+        assert.match(reply.ok ? "" : reply.error.message, message, path);
       }
       assert.deepEqual(await NodeFSP.readdir(outside), ["secret.txt"]);
+      assert.equal(await NodeFSP.readFile(otherChat!, "utf8"), "c");
     } finally {
       await NodeFSP.rm(outside, { recursive: true, force: true });
     }
@@ -1109,25 +1191,24 @@ describe("browser service", () => {
 
 describe("browser service restart", () => {
   test("start closes pages and downloads left by an earlier service", async () => {
-    const chrome = await launchChrome();
     const dir = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-restart-"));
+    const context = await launchTestContext(dir);
     let service: Service | null = null;
     try {
-      const earlier = await chromium.connectOverCDP(chrome.cdpUrl);
-      const context = earlier.contexts()[0]!;
       await context.newPage();
       await context.newPage();
       const stale = NodePath.join(dir, "downloads", "partial");
       await NodeFSP.mkdir(NodePath.dirname(stale), { recursive: true });
       await NodeFSP.writeFile(stale, "x");
-      service = await startService(chrome.cdpUrl, dir);
+      service = await startService({ dir, context });
       await waitUntil(() => context.pages().length === 0);
       assert.deepEqual(await NodeFSP.readdir(NodePath.dirname(stale)), []);
-      await earlier.close();
     } finally {
-      await service?.stop();
-      await chrome.stop();
-      await NodeFSP.rm(dir, { recursive: true, force: true });
+      if (service) await service.stop();
+      else {
+        await context.close();
+        await NodeFSP.rm(dir, { recursive: true, force: true });
+      }
     }
   });
 });

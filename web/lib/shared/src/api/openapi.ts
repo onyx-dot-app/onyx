@@ -892,7 +892,12 @@ export interface paths {
         /**
          * Upload Chat Browser Files
          * @description Write files for the browser's file chooser into the chat session
-         *     directory; returns their session-relative paths.
+         *     directory, and stage copies that the browser can read; returns their
+         *     paths for the `fileChooser` answer. The files hold at most
+         *     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
+         *     anything is written. When a write or the staging fails, the folders that
+         *     this request made are deleted with their files: the caller gets no paths
+         *     to them, and a retry writes new ones.
          */
         post: operations["upload_chat_browser_files"];
         delete?: never;
@@ -13693,7 +13698,8 @@ export interface components {
         BrowserTarget: "sandbox" | "chrome";
         /**
          * BrowserUploadResponse
-         * @description Paths of uploaded files, relative to the chat session directory.
+         * @description Paths of the staged copies of the uploaded files, which only the
+         *     browser can open. The `fileChooser` answer passes them; each is used once.
          */
         BrowserUploadResponse: {
             /** Paths */

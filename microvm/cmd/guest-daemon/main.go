@@ -75,7 +75,7 @@ func main() {
 	flag.Int64Var(&fc.Limits.Entries, "capture-max-entries", files.DefaultLimits.Entries, "most files and directories in a session archive")
 	zlevel := flag.String("capture-zstd-level", "fastest", "zstd level of CaptureSession: fastest, default, better or best")
 	fileOwner := flag.String("file-owner", files.DefaultOwner, "uid:gid that gets the files and directories that WriteFile, UploadFile and RestoreSession make in the sessions root and the onyx root (the image's sandbox user); empty: they stay root's")
-	browserBin := flag.String("browser-binary", browser.DefaultBinary, "Chrome that BrowserStart runs; empty turns the browser calls, the browser service and its relay off")
+	browserBin := flag.String("browser-binary", browser.DefaultBinary, "Chrome that the browser service runs; empty turns the browser calls, the browser service and its relay off")
 	cmdUser := flag.String("command-user", files.DefaultOwner, "uid:gid that runs every command (the image's sandbox user); empty: commands run as root")
 	flag.Parse()
 	if *container {
@@ -108,6 +108,12 @@ func main() {
 	if ident != nil && os.Geteuid() != 0 {
 		fmt.Fprintf(os.Stderr, "--command-user=%s needs a root daemon; run as root or set --command-user=\n", *cmdUser)
 		os.Exit(2)
+	}
+	// A root daemon runs the browser as its own user, so no command can
+	// drive Chrome or read its profile.
+	var bident *commandIdentity
+	if os.Geteuid() == 0 && !*container {
+		bident, _ = parseUser(browserUser, lookupAccount, fallbackBrowserHome, fallbackBrowserName)
 	}
 	if err := checkPorts(*port, *listen, *browserBin); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -179,9 +185,12 @@ func main() {
 	var bcfg *browser.Config
 	if *browserBin != "" {
 		bcfg = &browser.Config{Binary: *browserBin, ServiceScript: browser.DefaultServiceScript,
-			SessionsRoot: fstore.Config().SessionsRoot, Log: log}
-		if ident != nil {
-			bcfg.Credential = ident.cred
+			SessionsRoot: fstore.Config().SessionsRoot, NoSandbox: *container, Log: log}
+		if bident != nil {
+			bcfg.Credential = bident.cred
+			for _, k := range []string{"HOME", "USER", "LOGNAME"} {
+				bcfg.Env = append(bcfg.Env, k+"="+bident.env[k])
+			}
 		}
 	}
 	lc := listenConfig{Spec: *listen, Port: *port, TLSCert: *tlsCert, TLSKey: *tlsKey, KeyFile: *keyFile}
@@ -270,9 +279,13 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		}
 	}
 	base := baseEnv(os.Environ(), ident)
+	var cmdCred *syscall.Credential
+	if ident != nil {
+		cmdCred = ident.cred
+	}
 	srv, err := guestd.NewServer(guestd.Config{
 		Version: version, GrowMounts: mounts, StateFile: stateFile, BaseEnv: base, Managed: managed, Browser: br,
-		BrowserRelay: br != nil && lc.Spec == "", Reclaimer: reclaimer, Files: fstore, Key: key, Log: log,
+		BrowserRelay: br != nil && lc.Spec == "", CommandCredential: cmdCred, Reclaimer: reclaimer, Files: fstore, Key: key, Log: log,
 	}, sys, m)
 	if err != nil {
 		return err
@@ -290,7 +303,7 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 		grpc.ReadBufferSize(1<<20), grpc.WriteBufferSize(1<<20))...)
 
 	if br != nil && lc.Spec == "" {
-		bln, err := vsock.Listen(browser.RelayPort)
+		bln, err := vsock.ListenHost(browser.RelayPort)
 		if err != nil {
 			return fmt.Errorf("browser relay port %d: %w", browser.RelayPort, err)
 		}
@@ -309,6 +322,9 @@ func run(log *slog.Logger, sys guestd.System, managed *guestd.ManagedConfig, rec
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	go reclaimer.Run(ctx)
+	if br != nil {
+		go br.SweepUploadStages(ctx, browser.StageSweepInterval)
+	}
 	go func() {
 		<-ctx.Done()
 		log.Info("stopping")

@@ -58,11 +58,15 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
     def __init__(self, transfer: SessionTransfer | None) -> None:
         super().__init__(archive_store=None, turn_end_save_interval_seconds=0)
         self.daemon = MagicMock()
+        self.daemon.health.return_value.browser_service_protocol = (
+            daemon_harness.BROWSER_SERVICE_PROTOCOL
+        )
         self.generation = 1
         self.running = True
         self.transfer = transfer
         self.calls: list[str] = []
         self.stop_error: Exception | None = None
+        self.transfer_generations: list[int] = []
 
     def _egress_proxy_address(self) -> str:
         return "egress.test:8080"
@@ -83,7 +87,8 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
     ) -> RunningInstance | None:
         return self._current() if self.running else None
 
-    def _transfer(self, instance: RunningInstance) -> SessionTransfer | None:  # noqa: ARG002
+    def _transfer(self, instance: RunningInstance) -> SessionTransfer | None:
+        self.transfer_generations.append(instance.generation)
         return self.transfer
 
     def _mark_session_set_up(
@@ -126,6 +131,7 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         raise NotImplementedError
 
@@ -157,7 +163,9 @@ def test_a_session_is_restored_once_per_instance(
 
     backend.stat_files(ref, ["a"])
     backend.stat_files(ref, ["a"])
-    transfer.restore.assert_called_once_with(session_id=ref.session_id, save=save)
+    transfer.restore.assert_called_once_with(
+        session_id=ref.session_id, save=save, browser_profile=False
+    )
     assert backend.calls.count("mark") == 1
 
     backend.generation = 2
@@ -166,6 +174,76 @@ def test_a_session_is_restored_once_per_instance(
     assert harness_state.sessions_on_instance(cache, ref.sandbox_id, (1, 2)) == [
         ref.session_id
     ]
+
+
+def test_the_browser_profile_is_restored_private_to_the_browser(
+    cache: FakeCache, ref: HarnessSandboxRef
+) -> None:
+    """The daemon makes the profile session private before it extracts, so
+    no command opens a restored profile file before the browser takes it."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    backend.daemon.browser_start.return_value = daemon_harness.BROWSER_SERVICE_PROTOCOL
+    backend._browser_instance(ref)
+    transfer.restore.assert_called_once_with(
+        session_id=ref.sandbox_id, save=save, browser_profile=True
+    )
+
+
+@pytest.mark.parametrize("protocol", [0, daemon_harness.BROWSER_SERVICE_PROTOCOL - 1])
+def test_an_older_daemon_gets_no_profile_and_no_browser(
+    cache: FakeCache, ref: HarnessSandboxRef, protocol: int
+) -> None:
+    """The protocol check comes before the profile restore and the start: an
+    older image must not start Chrome with the saved sign-ins."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    backend.daemon.health.return_value.browser_service_protocol = protocol
+    backend.daemon.browser_start.return_value = protocol
+    with pytest.raises(HarnessSandboxError, match="older image"):
+        backend._browser_instance(ref)
+    for call in transfer.restore.call_args_list:
+        assert call.kwargs["browser_profile"] is False
+    backend.daemon.browser_start.assert_not_called()
+
+
+def test_the_profile_is_restored_only_on_the_instance_that_was_checked(
+    cache: FakeCache, ref: HarnessSandboxRef
+) -> None:
+    """A placement that changes after the protocol check can find an older
+    image. The profile restore goes to the checked instance, never to the
+    new one, and the call fails without a browser start."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    older = MagicMock()
+    older.health.return_value.browser_service_protocol = 0
+    checked = backend.daemon
+
+    def replaced_after_the_check() -> None:
+        backend.generation = 2
+        backend.daemon = older
+
+    checked.health.side_effect = lambda: (
+        replaced_after_the_check(),
+        MagicMock(browser_service_protocol=daemon_harness.BROWSER_SERVICE_PROTOCOL),
+    )[1]
+    with pytest.raises(HarnessSandboxError):
+        backend._browser_instance(ref)
+    assert 2 not in backend.transfer_generations
+    checked.browser_start.assert_not_called()
+    older.browser_start.assert_not_called()
 
 
 def test_without_a_transfer_a_session_is_set_up_without_a_restore(

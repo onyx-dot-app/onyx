@@ -273,6 +273,10 @@ export function parseBrowserServerMessage(
       return typeof m.id === "string"
         ? { type: "fileChooserClosed", id: m.id }
         : null;
+    case "fileChooserFailed":
+      return typeof m.id === "string" && typeof m.message === "string"
+        ? { type: "fileChooserFailed", id: m.id, message: m.message }
+        : null;
     case "download":
       return typeof m.fileName === "string"
         ? { type: "download", fileName: m.fileName }

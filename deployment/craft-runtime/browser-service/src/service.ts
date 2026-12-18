@@ -19,7 +19,7 @@ import { encodeFrame, encodeJson, KIND_JPEG, KIND_JSON, MAX_FRAME_LENGTH, readMe
 import type { Message } from "./framing.ts";
 import * as BrowserPage from "./page.ts";
 import type { Point, Target } from "./page.ts";
-import { CHAT_ID_PATTERN, chatDir, normalizeUrl, reserveUniqueFile, resolveInChat } from "./paths.ts";
+import { CHAT_ID_PATTERN, chatDir, normalizeUrl, readStagedFiles, resolveInChat, saveDownloadFile } from "./paths.ts";
 import { BrowserControlInterrupted, SessionControl } from "./SessionControl.ts";
 
 const noop = () => {};
@@ -178,6 +178,7 @@ type ViewerEvent =
     }
   | { readonly type: "fileChooser"; readonly id: string; readonly multiple: boolean; readonly origin: string | null }
   | { readonly type: "fileChooserClosed"; readonly id: string }
+  | { readonly type: "fileChooserFailed"; readonly id: string; readonly message: string }
   | { readonly type: "download"; readonly fileName: string }
   | { readonly type: "error"; readonly message: string };
 
@@ -295,6 +296,7 @@ class DownloadStarted extends OperationError {}
 export class BrowserService {
   private readonly context: BrowserContext;
   private readonly sessionsRoot: string;
+  private readonly uploadsRoot: string;
   private readonly log: Log;
   private readonly chats = new Map<string, ChatState>();
   private readonly pageTabs = new WeakMap<Page, Tab>();
@@ -306,9 +308,16 @@ export class BrowserService {
   private tabCounter = 0;
   private pointerSequence = 0;
 
-  constructor(options: { context: BrowserContext; sessionsRoot: string; downloadDir: string; log: Log }) {
+  constructor(options: {
+    context: BrowserContext;
+    sessionsRoot: string;
+    uploadsRoot: string;
+    downloadDir: string;
+    log: Log;
+  }) {
     this.context = options.context;
     this.sessionsRoot = options.sessionsRoot;
+    this.uploadsRoot = options.uploadsRoot;
     this.downloadDir = options.downloadDir;
     this.log = options.log;
   }
@@ -320,8 +329,8 @@ export class BrowserService {
     const leftover = this.context.pages();
     await Promise.all(leftover.map((page) => page.close()));
     if (leftover.length > 0) this.log("leftover_tabs_closed", { count: leftover.length });
-    await NodeFSP.rm(this.downloadDir, { recursive: true, force: true });
-    await NodeFSP.mkdir(this.downloadDir, { recursive: true, mode: 0o700 });
+    for (const name of await NodeFSP.readdir(this.downloadDir))
+      await NodeFSP.rm(NodePath.join(this.downloadDir, name), { recursive: true, force: true });
     const session = await browser.newBrowserCDPSession();
     this.browserSession = session;
     session.on("Target.targetCreated", ({ targetInfo }) => {
@@ -747,24 +756,21 @@ export class BrowserService {
       }
       case "snapshot": {
         const tab = this.resolveTab(chat, params);
-        const screenshotPath = optString(params, "screenshotPath");
-        const file =
-          screenshotPath === undefined ? undefined : await resolveInChat(this.sessionsRoot, chat.id, screenshotPath);
-        const text = await this.agentRead(tab, deadlineMs, async () => {
+        const wantScreenshot = optBoolean(params, "screenshot") === true;
+        const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
-          if (file !== undefined) {
-            const png = await this.withScreencastsPaused(tab, () =>
-              BrowserPage.captureViewport(tab.cdp, { format: "png" }),
-            );
-            await NodeFSP.mkdir(NodePath.dirname(file), { recursive: true });
-            await NodeFSP.writeFile(file, Buffer.from(png, "base64"));
-          }
-          return `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
-            0,
-            BrowserPage.MAX_SNAPSHOT_CHARS,
-          );
+          const png = wantScreenshot
+            ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
+            : undefined;
+          return {
+            text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
+              0,
+              BrowserPage.MAX_SNAPSHOT_CHARS,
+            ),
+            screenshot: png,
+          };
         });
-        return { tab: await this.freshTabJson(tab), text };
+        return { tab: await this.freshTabJson(tab), text, ...(screenshot === undefined ? {} : { screenshot }) };
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
@@ -1013,9 +1019,18 @@ export class BrowserService {
       case "upload": {
         const paths = optStrings(params, "paths");
         if (paths === undefined) throw invalid("upload needs paths.");
-        const absolute = await Promise.all(paths.map((path) => resolveInChat(this.sessionsRoot, tab.chat.id, path)));
-        await this.uploadFiles(tab, { ...target, paths: absolute, timeoutMs });
-        return `Uploaded ${absolute.length} file${absolute.length === 1 ? "" : "s"}.`;
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
+        try {
+          // The read can use up the call's time. The reply of a timed-out call does not stop it, so
+          // it must not start the upload then.
+          if (performance.now() >= deadlineMs)
+            throw new OperationError("timeout", `Reading the staged files took the ${timeoutMs}ms of the call.`);
+          await this.uploadFiles(tab, { ...target, files, timeoutMs: remainingMs(deadlineMs) });
+        } finally {
+          // The API server stages the files again for each upload call.
+          await remove();
+        }
+        return `Uploaded ${files.length} file${files.length === 1 ? "" : "s"}.`;
       }
       default:
         throw invalid("action must be click, type, hover, select, drag, press, scroll or upload.");
@@ -1077,6 +1092,7 @@ export class BrowserService {
     try {
       names = NodeFS.readdirSync(dir);
     } catch {}
+    // A failed save removes its file, so each file is a saved download, also an empty one.
     const sizes = names.map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0);
     return { downloads: sizes.length, downloadBytes: sizes.reduce((total, size) => total + size, 0) };
   }
@@ -1134,18 +1150,19 @@ export class BrowserService {
       return false;
     }
     chat.downloadBytes += size;
-    let path: string | null = null;
     try {
       const dir = await resolveInChat(this.sessionsRoot, chat.id, "downloads");
-      const fileName = await reserveUniqueFile(dir, download.fileName);
-      path = NodePath.join(dir, fileName);
-      await NodeFSP.copyFile(temporary, path);
+      // The daemon makes the folder in a VM, where the browser cannot write in the chat's directory.
+      await NodeFSP.mkdir(dir, { recursive: true });
+      const expected = NodePath.join(await NodeFSP.realpath(chatDir(this.sessionsRoot, chat.id)), "downloads");
+      const fileName = await saveDownloadFile(dir, expected, download.fileName, () =>
+        NodeFS.createReadStream(temporary),
+      );
       this.log("download_saved", { chat: chat.id, fileName, size });
       for (const viewer of chat.viewers) this.send(viewer, { type: "download", fileName });
       return true;
     } catch (error) {
       chat.downloadBytes -= size;
-      if (path !== null) await NodeFSP.rm(path, { force: true }).catch(noop);
       this.log("download_failed", { chat: chat.id, error: String(error) });
       return false;
     }
@@ -1218,10 +1235,10 @@ export class BrowserService {
         "failed",
         "No file picker is open. Click the page's upload control first, or pass the file input's ref.",
       );
-    if (input.paths.length > 1 && !open.chooser.isMultiple())
+    if (input.files.length > 1 && !open.chooser.isMultiple())
       throw new OperationError("invalid_argument", "This file picker accepts one file.");
-    if (input.paths.length > 0)
-      await open.chooser.setFiles([...input.paths], { timeout: input.timeoutMs });
+    if (input.files.length > 0)
+      await open.chooser.setFiles([...input.files], { timeout: input.timeoutMs });
     if (tab.fileChooser === open) this.closeFileChooser(tab);
   }
 
@@ -1492,7 +1509,10 @@ export class BrowserService {
     }
     void this.handleViewerInput(viewer, message).catch((cause: unknown) => {
       const error = toOperationError(cause);
-      this.send(viewer, { type: "error", message: error.message });
+      // The viewer keeps its file picker prompt until it gets the result of its answer.
+      if (message.type === "fileChooser" && typeof message.id === "string")
+        this.send(viewer, { type: "fileChooserFailed", id: message.id, message: error.message });
+      else this.send(viewer, { type: "error", message: error.message });
       if (viewer.selected) this.sendControl(viewer);
     });
   }
@@ -1571,12 +1591,12 @@ export class BrowserService {
           open.offeredTo === viewer.id &&
           tab.control.controller === viewer.id;
         if (!offered()) throw new OperationError("failed", "That file picker is no longer open.");
-        const files = await Promise.all(
-          paths.map((path) => resolveInChat(this.sessionsRoot, chat.id, path)),
-        );
+        const { files, remove } = await readStagedFiles(this.uploadsRoot, chat.id, paths);
+        // A refused answer keeps the stage, so the viewer can send the same paths again.
         if (!open || !offered()) throw new OperationError("failed", "That file picker is no longer open.");
         if (files.length > 0)
           await open.chooser.setFiles(open.chooser.isMultiple() ? files : files.slice(0, 1));
+        await remove();
         if (tab.fileChooser === open) this.closeFileChooser(tab);
         return;
       }

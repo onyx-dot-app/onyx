@@ -91,6 +91,10 @@ describe("parseBrowserServerMessage", () => {
         { type: "fileChooserClosed", id: "f1" },
       ],
       [
+        { type: "fileChooserFailed", id: "f1", message: "Too large." },
+        { type: "fileChooserFailed", id: "f1", message: "Too large." },
+      ],
+      [
         {
           type: "download",
           fileName: "a.csv",

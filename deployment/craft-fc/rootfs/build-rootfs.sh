@@ -186,7 +186,7 @@ cp "${here}/craft-init" "${here}/attach.sh" "${here}/init.conf" "${ctx}/"
 cp "${relay_bin}" "${ctx}/egress-relay"
 # With --ca the CA goes into the stores now. Without it, the guest daemon adds
 # the deployment CA at Init: the drive only gets the bundle link and an empty
-# NSS database that the sandbox user owns.
+# NSS database that the browser user (onyx-browser) owns.
 if [ -n "${ca}" ]; then
   cp "${ca}" "${ctx}/egress-ca.crt"
   ca_steps='COPY egress-ca.crt /usr/local/share/ca-certificates/craft-egress-ca.crt
@@ -214,11 +214,18 @@ RUN apt-get update \\
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \\
  && rm -f /workspace/firewall-init.sh /workspace/sidecar-entrypoint.sh
 ${ca_steps}
-RUN install -d -m 0755 /etc/ssl/sandbox \\
+# onyx-browser (uid and gid 900) runs the browser service and Chrome, apart
+# from the commands, so no command can read the browser profile.
+RUN groupadd --system --gid 900 onyx-browser \\
+ && useradd --system --uid 900 --gid 900 --no-log-init --create-home --home-dir /home/onyx-browser \\
+      --shell /usr/sbin/nologin onyx-browser \\
+ && chmod 0700 /home/onyx-browser \\
+ && install -d -m 0755 /etc/ssl/sandbox \\
  && ln -sf /etc/ssl/certs/ca-certificates.crt ${bundle} \\
- && db=/home/sandbox/.pki/nssdb && mkdir -p "\${db}" \\
+ && db=/home/onyx-browser/.pki/nssdb && mkdir -p "\${db}" \\
  && { [ -f "\${db}/cert9.db" ] || certutil -d "sql:\${db}" -N --empty-password; } ${nss_add} \\
- && chown -R sandbox:sandbox /home/sandbox/.pki
+ && chown -R onyx-browser:onyx-browser /home/onyx-browser/.pki \\
+ && [ "\$(stat -c %u:%a /home/onyx-browser)" = 900:700 ]
 COPY craft-init /sbin/craft-init
 # /craft-fc: everything init starts. A top-level directory on the read-only
 # root, outside every overlay (/sbin is a link into the /usr overlay here).
@@ -232,11 +239,11 @@ RUN chown -R root:root /craft-fc \\
  && printf 'Acquire::http::Proxy "${proxy}";\nAcquire::https::Proxy "${proxy}";\n' >/etc/apt/apt.conf.d/80craft-egress-proxy \\
  && printf 'while IFS= read -r l; do case "\$l" in ""|"#"*) ;; *=*) export "\$l" ;; esac; done < /craft-fc/etc/guest.env\n' >/etc/profile.d/craft-guest-env.sh \\
  && install -d -m 0755 -o root -g root /mnt/scratch /mnt/user-uploads /mnt/spaces /var/lib/onyx /var/lib/onyx/skills \\
- && install -d -m 0755 -o sandbox -g sandbox /home/onyx /home/onyx/workspaces \\
+ && install -d -m 0755 -o root -g root /home/onyx /home/onyx/workspaces \\
  && dpkg-query -W libreoffice-writer zstd xvfb \\
  && for p in iptables gosu; do if dpkg -s "\$p" >/dev/null 2>&1; then echo "\$p is still installed"; exit 1; fi; done \\
  && [ ! -e /workspace/firewall-init.sh ] && [ ! -e /workspace/sidecar-entrypoint.sh ] \\
- && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = sandbox:sandbox ]
+ && [ "\$(stat -c %U:%G /home/onyx /home/onyx/workspaces | sort -u)" = root:root ]
 EOF
 
 log "convert"

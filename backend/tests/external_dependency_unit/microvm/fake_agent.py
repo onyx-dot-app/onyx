@@ -231,6 +231,16 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
         # Browser and session save calls in order: "browser_start:<profile>",
         # "browser_stop", "capture:<session>".
         self.events: list[str] = []
+        # The chat_session_id of each BrowserStart, in order.
+        self.browser_chats: list[str] = []
+        # (session_id, browser_profile) of each RestoreSession, in order.
+        self.restores: list[tuple[str, bool]] = []
+        # (chat_session_id, paths) of each BrowserStageUpload, in order.
+        self.staged_uploads: list[tuple[str, list[str]]] = []
+        # A stage waits this long, or until stage_upload_release is set.
+        self.stage_upload_seconds = 0.0
+        self.stage_upload_release = threading.Event()
+        self.stage_upload_started = threading.Event()
 
     def add_vm(
         self,
@@ -641,6 +651,7 @@ class FakeHostAgent(hostagent_pb2_grpc.HostAgentServicer):
                 abort_with_reason(
                     context, HostAgentErrorReason.ARCHIVE_MISMATCH, "other archive"
                 )
+            self.restores.append((request.session_id, request.browser_profile))
             archived = _unzip(archive)
             members = {
                 p.removeprefix(f"{TOP_FILES_ROOT}/"): d for p, d in archived.items()
@@ -890,6 +901,7 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             generation = self.agent.daemon_inits.get(sandbox_id)
             return sandboxd_pb2.HealthResponse(
                 version="fake",
+                browser_service_protocol=self.agent.browser_service_protocol,
                 sandbox_id=sandbox_id,
                 key_set=sandbox_id in self.agent.daemon_keys,
                 initialized=generation is not None,
@@ -1730,8 +1742,36 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             if self.agent.browser_start_error is not None:
                 context.abort(self.agent.browser_start_error, "no browser")
             self.agent.events.append(f"browser_start:{request.profile_session_id}")
+            self.agent.browser_chats.append(request.chat_session_id)
             return sandboxd_pb2.BrowserStartResponse(
                 service_protocol=self.agent.browser_service_protocol
+            )
+
+    def BrowserStageUpload(  # noqa: N802
+        self,
+        request: sandboxd_pb2.BrowserStageUploadRequest,
+        context: grpc.ServicerContext,
+    ) -> sandboxd_pb2.BrowserStageUploadResponse:
+        self.agent.stage_upload_started.set()
+        if self.agent.stage_upload_seconds:
+            self.agent.stage_upload_release.wait(self.agent.stage_upload_seconds)
+        with self.agent.lock:
+            sandbox_id, key = self._route(context)
+            self._check_key(context, sandbox_id, key)
+            paths = list(request.paths)
+            self.agent.staged_uploads.append((request.chat_session_id, paths))
+            if any(
+                (sandbox_id, request.chat_session_id, p) not in self.agent.files
+                for p in paths
+            ):
+                abort_daemon(
+                    context, SandboxDaemonErrorReason.INVALID_ARGUMENT, "no file"
+                )
+            return sandboxd_pb2.BrowserStageUploadResponse(
+                paths=[
+                    f"/run/onyx-browser/uploads/s/{i}/{p.rsplit('/', 1)[-1]}"
+                    for i, p in enumerate(paths)
+                ]
             )
 
     def BrowserStop(  # noqa: N802
