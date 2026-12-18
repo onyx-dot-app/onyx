@@ -35,16 +35,13 @@ def upgrade() -> None:
             "WHERE is_featured IS TRUE"
         )
         op.drop_column("persona", "is_featured")
-
-    bind = op.get_bind()
-    with_bounded_lock_wait(bind, change_persona, "Replacing persona.is_featured")
-    with_bounded_lock_wait(
-        bind,
-        lambda: op.add_column(
+        op.add_column(
             "persona__user_group",
             sa.Column("installation_policy", sa.String(), nullable=True),
-        ),
-        "Adding persona__user_group.installation_policy",
+        )
+
+    with_bounded_lock_wait(
+        op.get_bind(), change_persona, "Adding the agent installation policy"
     )
 
     op.create_table(
@@ -79,12 +76,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(
-        "ix_user_persona_preference_persona_id", table_name="user_persona_preference"
-    )
     op.drop_table("user_persona_preference")
 
     def restore_persona() -> None:
+        op.drop_column("persona__user_group", "installation_policy")
         op.add_column(
             "persona",
             sa.Column(
@@ -100,10 +95,6 @@ def downgrade() -> None:
         )
         op.drop_column("persona", "installation_policy")
 
-    bind = op.get_bind()
     with_bounded_lock_wait(
-        bind,
-        lambda: op.drop_column("persona__user_group", "installation_policy"),
-        "Dropping persona__user_group.installation_policy",
+        op.get_bind(), restore_persona, "Restoring persona.is_featured"
     )
-    with_bounded_lock_wait(bind, restore_persona, "Restoring persona.is_featured")

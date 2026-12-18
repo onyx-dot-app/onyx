@@ -10815,9 +10815,6 @@
       },
       "viewStats": {
         "tooltip": "Agenten-Statistiken anzeigen"
-      },
-      "enableFailed": {
-        "message": "Der Agent konnte nicht aktualisiert werden. Versuchen Sie es erneut."
       }
     },
     "editor": {
@@ -11206,8 +11203,7 @@
           "title": "Verfügbarkeit",
           "description": "Wählen Sie, wie Mitglieder diesen Agenten erhalten.",
           "groupSection": "Verfügbarkeit für {name}",
-          "sameAsEveryone": "Wie für alle",
-          "saveFailed": "Die Verfügbarkeit konnte nicht gespeichert werden. Versuchen Sie es erneut."
+          "sameAsEveryone": "Wie für alle"
         }
       },
       "viewer": {

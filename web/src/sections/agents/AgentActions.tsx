@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useCreateModal, type DropdownMenuItem } from "@opal/components";
 import { toast } from "@opal/layouts";
@@ -14,7 +15,8 @@ import {
 import { useNavigation } from "@opal/navigation";
 import type { IconFunctionComponent } from "@opal/types";
 import { ShareAgentModal } from "@/lib/agents/components/ShareAgentModal";
-import { useAgentEnablement, usePinnedAgents } from "@/lib/agents/hooks";
+import { useAgentStates, usePinnedAgents } from "@/lib/agents/hooks";
+import { setAgentEnabled } from "@/lib/agents/svc";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
@@ -24,20 +26,21 @@ import { Tier } from "@/lib/tiers/types";
 import type { Placement } from "@/lib/customize/placement";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { RowControl } from "@/sections/customize/PlacementRow";
+import { useUser } from "@/providers/UserProvider";
 
 /** What a user can do with an agent, for its card's menu and its page's
- * header. An action the user cannot take is null. `placement` gives Add and
- * Disable, as for a plugin. */
+ * header. An action the user cannot take is null. */
 export function useAgentActions(
   agent: MinimalAgent,
   placement: Placement | null
 ) {
   const t = useTranslations("agents");
   const placementCopy = useTranslations("customize.catalog.placement");
-  const enablement = useAgentEnablement();
-  const pending = enablement.isPending(agent.id) || isFixtureId(agent.id);
-  const required =
-    placement?.notes.some((note) => note.kind === "required") ?? false;
+  const { refresh: refreshStates } = useAgentStates();
+  const { refreshUser } = useUser();
+  const [saving, setSaving] = useState(false);
+  const pending = saving || isFixtureId(agent.id);
+  const required = placement?.notes.some((note) => note.kind === "required");
   const appPosition = useAppPosition();
   const navigation = useNavigation();
   const pins = usePinnedAgents();
@@ -57,6 +60,18 @@ export function useAgentActions(
       toast.error(t("card.pinFailed.message"));
     }
   }
+  // Disable also unpins the agent.
+  async function setEnabled(enabled: boolean) {
+    setSaving(true);
+    try {
+      await setAgentEnabled(agent.id, enabled);
+      await Promise.all([refreshStates(), enabled || refreshUser()]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    } finally {
+      setSaving(false);
+    }
+  }
   // Starting a chat pins the agent.
   function startChat() {
     if (canWritePins && !pinned) void setPinned(true);
@@ -71,37 +86,25 @@ export function useAgentActions(
 
   return {
     startChat,
-    /** Adds the agent; null when it is on or the user cannot add it. */
     enable:
-      placement?.primary === "enable"
-        ? () => void enablement.setEnabled(agent, true)
-        : null,
-    enablePending: pending,
-    /** Disable, or a Disable that explains Required; null otherwise. */
-    disable: required
-      ? {
-          ...action(
-            "required",
-            SvgXCircle,
-            placementCopy("actions.disable"),
-            () => undefined
-          ),
-          disabled: true,
-          tooltip: placementCopy("requiredByOrganization", { kind: "agent" }),
-        }
-      : placement?.removable
+      placement?.primary === "enable" ? () => void setEnabled(true) : null,
+    pending,
+    required,
+    disable:
+      required || placement?.removable
         ? {
             ...action(
-              "disable",
+              required ? "required" : "disable",
               SvgXCircle,
               placementCopy("actions.disable"),
-              () => void enablement.setEnabled(agent, false)
+              () => void (required || setEnabled(false))
             ),
-            disabled: pending,
+            disabled: required || pending,
+            tooltip: required
+              ? placementCopy("requiredByOrganization", { kind: "agent" })
+              : undefined,
           }
         : null,
-    /** Pins the agent; null when it is pinned or pins cannot be written. */
-    addPin: canWritePins && !pinned ? () => void setPinned(true) : null,
     chat: action(
       "chat",
       SvgBubbleText,
@@ -178,7 +181,7 @@ export function AgentRowControl({
         verb="enable"
         placement={placement}
         onPrimary={actions.enable ?? undefined}
-        disabled={actions.enablePending}
+        disabled={actions.pending}
         menu={
           <MoreMenu
             label={catalogCopy("state.menuLabel", { name: agent.name })}

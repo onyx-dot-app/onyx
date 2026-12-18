@@ -107,14 +107,3 @@ link here from **Known issues** and do not restate the entry.
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
-## Test for one agent-policy migration
-
-- **What:** A test checks the upgrade, downgrade and data changes of the
-  migration that adds the agent install setting and
-  `user_persona_preference`.
-- **Why:** It checked the migration while the migration was written.
-- **Where:** `backend/tests/integration/tests/migrations/test_agent_policy_migration.py`,
-  for `backend/alembic/versions/2ed1f79bbf86_agent_installation_policy_and_user_.py`.
-- **Ends when:** The PR that adds the migration merges. `backend/AGENTS.md`
-  says to delete a test for one migration before the merge. Delete the test.
-- **Owner:** rohoswagger. **Added:** 2026-12-18.

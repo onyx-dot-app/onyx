@@ -1,9 +1,6 @@
 "use client";
 
-import type {
-  MinimalUserSnapshot,
-  PluginInstallationPolicy,
-} from "@onyx-ai/shared/api";
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
@@ -30,7 +27,6 @@ import {
   INHERIT,
   fromPolicyChoice,
   isPolicyChoice,
-  toPolicyChoice,
   type PolicyChoice,
 } from "@/lib/skills/installationPolicy";
 import { usePolicyOptions } from "@/lib/skills/hooks";
@@ -130,12 +126,9 @@ const GROUP_OPTION_PREFIX = "group:";
 
 export type ShareDraftState = BaseShareDraftState<PersonaSharePermission>;
 
-/** An agent's access comes from sharing, so its settings stop at Available
- * (`persona_access.AGENT_INSTALLATION_POLICIES`). */
-const AGENT_POLICIES: readonly Exclude<
-  PluginInstallationPolicy,
-  "NOT_AVAILABLE"
->[] = ["REQUIRED", "DEFAULT", "AVAILABLE"];
+/** Sharing gives an agent's access, so its settings stop at Available. */
+const AGENT_POLICIES = ["REQUIRED", "DEFAULT", "AVAILABLE"] as const;
+type AgentPolicy = (typeof AGENT_POLICIES)[number];
 
 export interface ShareAgentModalProps {
   agentId?: number;
@@ -188,7 +181,6 @@ async function refreshAgentShareCaches(agentId: number) {
   await Promise.all([
     mutate(SWR_KEYS.agents),
     mutate(SWR_KEYS.agent(agentId)),
-    // The sharing and the availability decide each user's agent states.
     mutate(SWR_KEYS.agentStates),
     mutate(
       (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
@@ -277,14 +269,10 @@ export function ShareAgentModal({
   const wasOpenRef = useRef(false);
   const [hydratedFromAgent, setHydratedFromAgent] = useState(false);
   const [isRefreshingAgent, setIsRefreshingAgent] = useState(false);
-  // The admin's unsaved policy edits: the organization setting, and each
-  // group's own setting.
-  const [policyEdit, setPolicyEdit] = useState<PluginInstallationPolicy | null>(
-    null
+  const [policyEdit, setPolicyEdit] = useState<AgentPolicy>();
+  const [groupPolicyEdits, setGroupPolicyEdits] = useState(
+    new Map<number, PolicyChoice>()
   );
-  const [groupPolicyEdits, setGroupPolicyEdits] = useState<
-    ReadonlyMap<number, PolicyChoice>
-  >(new Map());
 
   useEffect(() => {
     if (shareAgentModal.isOpen && !wasOpenRef.current) {
@@ -294,7 +282,7 @@ export function ShareAgentModal({
       setStagedGroups([]);
       setQuery("");
       setHydratedFromAgent(false);
-      setPolicyEdit(null);
+      setPolicyEdit(undefined);
       setGroupPolicyEdits(new Map());
 
       if (!agentId) {
@@ -356,7 +344,6 @@ export function ShareAgentModal({
     (agent?.user_permission === "OWNER" ||
       (isAdmin && agent?.ownership_vacant === true));
 
-  // A global agent manager sets how members get a saved agent.
   const canSetPolicy = !!agentId && can(agent, "set_policy");
   const storedPolicy = agent?.installation_policy ?? "AVAILABLE";
   const policy = policyEdit ?? storedPolicy;
@@ -366,22 +353,17 @@ export function ShareAgentModal({
     inherit: { scope: "group", policy },
   });
   const storedGroupPolicy = (groupId: number): PolicyChoice =>
-    toPolicyChoice(
-      agent?.group_shares.find((share) => share.group_id === groupId)
-        ?.installation_policy ?? null
-    );
-  const groupPolicy = (groupId: number): PolicyChoice =>
+    agent?.group_shares.find((share) => share.group_id === groupId)
+      ?.installation_policy ?? INHERIT;
+  const groupPolicy = (groupId: number) =>
     groupPolicyEdits.get(groupId) ?? storedGroupPolicy(groupId);
-  // Only the groups that stay shared keep a setting.
   const groupSettingChanges = effectiveState.groupShares
     .filter(
-      (share) =>
-        groupPolicyEdits.has(share.group_id) &&
-        groupPolicy(share.group_id) !== storedGroupPolicy(share.group_id)
+      ({ group_id }) => groupPolicy(group_id) !== storedGroupPolicy(group_id)
     )
-    .map((share) => ({
-      group_id: share.group_id,
-      installation_policy: fromPolicyChoice(groupPolicy(share.group_id)),
+    .map(({ group_id }) => ({
+      group_id,
+      installation_policy: fromPolicyChoice(groupPolicy(group_id)),
     }));
   const policyDirty = policy !== storedPolicy || groupSettingChanges.length > 0;
   const sharesDirty =
@@ -565,48 +547,43 @@ export function ShareAgentModal({
         return;
       }
 
-      const error = !sharesDirty
-        ? null
-        : await updateAgentShares(
-            agentId,
-            {
-              group_shares: effectiveState.groupShares
-                .filter((share) => share.group_id !== agent?.owner_group?.id)
-                .map((share) => ({
-                  group_id: share.group_id,
-                  permission: share.permission,
-                })),
-              is_public: effectiveState.isPublic,
-              label_ids: labelIds.length > 0 ? labelIds : undefined,
-              public_permission: effectiveState.publicPermission,
-              user_shares: effectiveState.userShares
-                .filter((share) => share.user.id !== agent?.owner?.id)
-                .map((share) => ({
-                  permission: share.permission,
-                  user_id: share.user.id,
-                })),
-            },
-            isPaidEnterpriseFeaturesEnabled
-          );
+      const error =
+        (sharesDirty
+          ? await updateAgentShares(
+              agentId,
+              {
+                group_shares: effectiveState.groupShares
+                  .filter((share) => share.group_id !== agent?.owner_group?.id)
+                  .map((share) => ({
+                    group_id: share.group_id,
+                    permission: share.permission,
+                  })),
+                is_public: effectiveState.isPublic,
+                label_ids: labelIds.length > 0 ? labelIds : undefined,
+                public_permission: effectiveState.publicPermission,
+                user_shares: effectiveState.userShares
+                  .filter((share) => share.user.id !== agent?.owner?.id)
+                  .map((share) => ({
+                    permission: share.permission,
+                    user_id: share.user.id,
+                  })),
+              },
+              isPaidEnterpriseFeaturesEnabled
+            )
+          : null) ||
+        (policyDirty
+          ? await setAgentInstallationPolicy(agentId, {
+              installation_policy: policy !== storedPolicy ? policy : null,
+              group_settings: groupSettingChanges,
+            }).then(
+              () => null,
+              (policyError: Error) => policyError.message
+            )
+          : null);
 
       if (error) {
         toast.error(error);
         return;
-      }
-      if (policyDirty) {
-        try {
-          await setAgentInstallationPolicy(agentId, {
-            installation_policy: policy !== storedPolicy ? policy : null,
-            group_settings: groupSettingChanges,
-          });
-        } catch (policyError) {
-          toast.error(
-            policyError instanceof Error
-              ? policyError.message
-              : t("shareAgent.policy.saveFailed")
-          );
-          return;
-        }
       }
 
       await refreshAgentShareCaches(agentId);
@@ -807,6 +784,15 @@ export function ShareAgentModal({
         ),
       });
     }
+    const groupSectionOptions = groupPolicyOptions.map((option) => ({
+      value: option.value,
+      label: option.title,
+      shortLabel:
+        option.value === INHERIT
+          ? t("shareAgent.policy.sameAsEveryone")
+          : undefined,
+      description: option.description,
+    }));
     for (const share of effectiveState.groupShares) {
       const choice = groupPolicy(share.group_id);
       tableRows.push({
@@ -814,8 +800,8 @@ export function ShareAgentModal({
         name: share.group_name,
         description:
           canSetPolicy && choice !== INHERIT
-            ? groupPolicyOptions.find((option) => option.value === choice)
-                ?.title
+            ? groupSectionOptions.find((option) => option.value === choice)
+                ?.label
             : undefined,
         icon: SvgUsers,
         trailing: (
@@ -827,15 +813,7 @@ export function ShareAgentModal({
                       name: share.group_name,
                     }),
                     value: choice,
-                    options: groupPolicyOptions.map((option) => ({
-                      value: option.value,
-                      label: option.title,
-                      shortLabel:
-                        option.value === INHERIT
-                          ? t("shareAgent.policy.sameAsEveryone")
-                          : undefined,
-                      description: option.description,
-                    })),
+                    options: groupSectionOptions,
                     onChange: (next) => {
                       if (isSaving || !isPolicyChoice(next)) return;
                       setGroupPolicyEdits((edits) =>
@@ -987,9 +965,7 @@ export function ShareAgentModal({
                     options={policyOptions}
                     disabled={isSaving}
                     onValueChange={(value) => {
-                      const next = AGENT_POLICIES.find(
-                        (level) => level === value
-                      );
+                      const next = AGENT_POLICIES.find((p) => p === value);
                       if (next) setPolicyEdit(next);
                     }}
                   />

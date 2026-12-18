@@ -28,11 +28,7 @@ from onyx.auth.users import (
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import PUBLIC_API_TAGS, FileOrigin, MilestoneRecordType
 from onyx.db.engine.sql_engine import get_session, get_session_with_current_tenant
-from onyx.db.enums import (
-    Permission,
-    PermissionAuthority,
-    PersonaSharePermission,
-)
+from onyx.db.enums import Permission, PermissionAuthority, PersonaSharePermission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
 from onyx.db.integration_access import load_user_integration_states
 from onyx.db.integration_policy import (
@@ -293,22 +289,18 @@ def patch_agent_installation_policy(
     persona = fetch_persona_by_id_for_user(
         db_session=db_session, persona_id=persona_id, user=user, get_editable=True
     )
-    group_ids = [setting.group_id for setting in request.group_settings]
-    if len(group_ids) != len(set(group_ids)):
+    group_settings = {
+        setting.group_id: setting.installation_policy
+        for setting in request.group_settings
+    }
+    if len(group_settings) != len(request.group_settings):
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT, "Each group can appear only one time."
         )
     if request.installation_policy is not None:
         check_agent_installation_policy(request.installation_policy)
         persona.installation_policy = request.installation_policy
-    if set_persona_group_settings__no_commit(
-        persona_id,
-        {
-            setting.group_id: setting.installation_policy
-            for setting in request.group_settings
-        },
-        db_session,
-    ):
+    if set_persona_group_settings__no_commit(persona_id, group_settings, db_session):
         mark_persona_user_files_for_sync(persona_id, db_session)
     db_session.commit()
     _emit_persona_event(
@@ -319,12 +311,8 @@ def patch_agent_installation_policy(
             "change": "installation_policy",
             "installation_policy": persona.installation_policy.value,
             "group_settings": {
-                str(setting.group_id): (
-                    setting.installation_policy.value
-                    if setting.installation_policy
-                    else None
-                )
-                for setting in request.group_settings
+                str(group_id): policy.value if policy else None
+                for group_id, policy in group_settings.items()
             },
         },
     )
@@ -826,15 +814,7 @@ def list_agent_states(
 ) -> list[AgentUserState]:
     """The agents the user can add, each with whether it is on for the
     user."""
-    return [
-        AgentUserState(
-            persona_id=state.persona_id,
-            installation_policy=state.installation_policy,
-            active=state.active,
-            can_toggle=state.can_toggle,
-        )
-        for state in load_user_persona_states([user.id], db_session)
-    ]
+    return load_user_persona_states(user.id, db_session)
 
 
 @basic_router.put("/{persona_id}/preference")

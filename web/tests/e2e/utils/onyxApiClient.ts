@@ -1548,31 +1548,23 @@ export class OnyxApiClient {
     );
   }
 
-  /** Replaces the signed-in user's pinned agents with these, in this order. */
   async setPinnedAgents(agentIds: number[]): Promise<void> {
     const response = await this.patch("/user/pinned-assistants", {
       ordered_assistant_ids: agentIds,
     });
-    if (!response.ok()) {
-      throw new Error(
-        `Failed to set pinned agents: ${response.status()} - ${await response.text()}`
-      );
-    }
-    this.log(`Pinned agents: ${agentIds.join(", ")}`);
+    await this.handleResponse(response, "Failed to set pinned agents");
   }
 
-  /** Sets an agent's organization setting: REQUIRED, DEFAULT or AVAILABLE.
-   * Agent managers only. */
+  /** Sets an agent's organization setting. Agent managers only. */
   async setAgentInstallationPolicy(
     agentId: number,
     installationPolicy: "REQUIRED" | "DEFAULT" | "AVAILABLE"
   ): Promise<void> {
-    const response = await this.request.patch(
-      `${this.baseUrl}/admin/persona/${agentId}/installation-policy`,
-      { data: { installation_policy: installationPolicy } }
+    const response = await this.patch(
+      `/admin/persona/${agentId}/installation-policy`,
+      { installation_policy: installationPolicy }
     );
     await this.handleResponse(response, "Failed to set the agent policy");
-    this.log(`Agent ${agentId} is ${installationPolicy}`);
   }
 
   async findAgentByName(

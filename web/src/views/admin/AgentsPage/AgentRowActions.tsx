@@ -168,20 +168,22 @@ export default function AgentRowActions({
             />
           </div>
         )}
-        {!agent.is_listed && canList && (
-          <Button
-            prominence="tertiary"
-            icon={SvgEyeOff}
-            tooltip={t("rowActions.relistAgentButton.label")}
-            aria-label={t("rowActions.relistAgentButton.label")}
-            onClick={() =>
-              handleAction(
-                () => toggleAgentListed(agent.id, agent.is_listed),
-                () => {}
-              )
-            }
-          />
-        )}
+        {!agent.is_listed
+          ? canList && (
+              <Button
+                prominence="tertiary"
+                icon={SvgEyeOff}
+                tooltip={t("rowActions.relistAgentButton.label")}
+                aria-label={t("rowActions.relistAgentButton.label")}
+                onClick={() =>
+                  handleAction(
+                    () => toggleAgentListed(agent.id, agent.is_listed),
+                    () => {}
+                  )
+                }
+              />
+            )
+          : null}
 
         {/* Overflow menu */}
         {hasOverflowItems && (

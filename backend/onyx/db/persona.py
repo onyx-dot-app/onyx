@@ -57,8 +57,8 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_access import (
-    add_personas_for_user__no_commit,
     check_agent_installation_policy,
+    write_persona_preferences__no_commit,
 )
 from onyx.db.persona_sharing import (
     get_persona_access_level,
@@ -697,7 +697,9 @@ def create_update_persona(
         )
         # A new agent is on for its creator.
         if persona_id is None:
-            add_personas_for_user__no_commit(user.id, [persona.id], db_session)
+            write_persona_preferences__no_commit(
+                user.id, [persona.id], True, db_session
+            )
         db_session.commit()
 
     except ValueError as e:

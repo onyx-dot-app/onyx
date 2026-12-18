@@ -217,7 +217,7 @@ answers "which agents are on for this user". Call it; do not repeat the rule.
 **Pins.** `db/pinned_personas.py:set_pinned_personas` replaces the whole pin
 set and drops, without an error, the default assistant and ids the user cannot
 read. It adds each new pin
-(`db/persona_access.py:add_personas_for_user__no_commit`).
+(`db/persona_access.py:write_persona_preferences__no_commit`).
 `db/persona_access.py:set_persona_preference__no_commit` removes the pin on
 Disable.
 
@@ -313,7 +313,7 @@ Disable.
     Skills apply a stricter form of this rule with `MANAGE_PLUGINS`
     ([[skills]]).
 14. `install-setting-not-access` **The install setting never gives access;
-    sharing does.** `db/persona_access.py:_user_persona_pairs` admits only
+    sharing does.** `db/persona_access.py:load_user_persona_states` admits only
     agents the user can use, so Required on a private agent reaches only its
     owners and shares. Agents stop at Available
     (`db/persona_access.py:check_agent_installation_policy`): a private agent is

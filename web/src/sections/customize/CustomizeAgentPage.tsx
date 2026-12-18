@@ -38,8 +38,6 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
     state: states.get(agent.id),
   });
   const actions = useAgentActions(agent, placement);
-  const required =
-    placement?.notes.some((note) => note.kind === "required") ?? false;
   const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const none = t("page.none");
@@ -69,11 +67,8 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
       trail={[crumb]}
       title={agent.name}
       badge={
-        required
-          ? {
-              title: catalogCopy("state.required"),
-              color: "info",
-            }
+        actions.required
+          ? { title: catalogCopy("state.required"), color: "info" }
           : undefined
       }
       loading={false}
@@ -218,14 +213,8 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
         secondary: actions.share
           ? { label: t("card.share.tooltip"), onClick: actions.share }
           : undefined,
-        // An agent the user can add offers Enable, as a plugin does; else
-        // Chat.
         primary: actions.enable
-          ? {
-              on: false,
-              onClick: actions.enable,
-              pending: actions.enablePending,
-            }
+          ? { on: false, onClick: actions.enable, pending: actions.pending }
           : {
               label: t("modals.viewer.links.chat"),
               onClick: actions.startChat,
