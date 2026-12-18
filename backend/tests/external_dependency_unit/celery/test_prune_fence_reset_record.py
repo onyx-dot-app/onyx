@@ -226,6 +226,32 @@ def test_validator_keeps_a_started_prune_past_the_generator_expiry(
     assert record.sync_status == SyncStatus.IN_PROGRESS
 
 
+def test_drop_keeps_a_prune_that_started_after_the_validator_read_it(
+    db_session: Session, cc_pair: ConnectorCredentialPair
+) -> None:
+    """A worker can take the generator just before it expires, then mark the
+    start after the validator read the fence. The drop must see the start."""
+    redis_connector = RedisConnector(get_current_tenant_id(), cc_pair.id)
+    record_id = insert_sync_record(db_session, cc_pair.id, SyncType.PRUNING).id
+    submitted = datetime.now(timezone.utc) - _PAST_EXPIRY
+    redis_connector.prune.set_fence(
+        RedisConnectorPrunePayload(
+            id="test",
+            submitted=submitted,
+            started=datetime.now(timezone.utc),
+            celery_task_id=f"{redis_connector.prune.generator_task_key}_taken",
+        )
+    )
+
+    pruning_tasks.drop_expired_prune(
+        redis_connector, get_redis_client(tenant_id=get_current_tenant_id()), "test"
+    )
+
+    assert redis_connector.prune.fenced
+    record = _prune_records(db_session, cc_pair.id)[record_id]
+    assert record.sync_status == SyncStatus.IN_PROGRESS
+
+
 def test_startup_reset_holds_the_dispatch_lock_past_a_dispatch_hold(
     tenant_context: None,  # noqa: ARG001
 ) -> None:

@@ -78,7 +78,7 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import HierarchyNode as DBHierarchyNode
 from onyx.db.permission_sync_attempt import get_open_doc_permission_sync_attempt
 from onyx.db.sync_record import (
-    delete_in_progress_sync_records,
+    delete_in_progress_sync_records__no_commit,
     delete_sync_record,
     fail_in_progress_sync_records,
     insert_sync_record,
@@ -1056,22 +1056,27 @@ def drop_expired_prune(
     record is deleted, not failed: the prune never ran, so it is not one of the
     three attempts on the pair's prune request, and the beat dispatches again.
     Under the dispatch lock, a prune an API call starts meanwhile keeps its
-    fence and record. The record goes first, so a failed write keeps the fence
-    up."""
+    fence and record. Under the pair's row lock, which the generator holds
+    while it marks the start, a generator that a worker took just before the
+    expiry either has marked the start, and is kept, or finds the fence gone
+    and stops. The row lock holds until the fence is reset. The delete runs
+    first, so a failed write keeps the fence up."""
     lock: RedisLock = r.lock(
         PRUNE_DISPATCH_LOCK_NAME, timeout=PRUNE_DISPATCH_LOCK_TIMEOUT
     )
     if not lock.acquire(blocking_timeout=PRUNE_DISPATCH_LOCK_TIMEOUT / 2):
         return
     try:
-        payload = redis_connector.prune.payload
-        if not payload or payload.id != payload_id:
-            return
         with get_session_with_current_tenant() as db_session:
-            deleted_ids = delete_in_progress_sync_records(
+            lock_connector_credential_pair_row(db_session, redis_connector.cc_pair_id)
+            payload = redis_connector.prune.payload
+            if not payload or payload.id != payload_id or payload.started:
+                return
+            deleted_ids = delete_in_progress_sync_records__no_commit(
                 db_session, SyncType.PRUNING, redis_connector.cc_pair_id
             )
-        redis_connector.prune.reset()
+            redis_connector.prune.reset()
+            db_session.commit()
     finally:
         if lock.owned():
             lock.release()

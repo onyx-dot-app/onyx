@@ -149,7 +149,9 @@ the run history. A dispatch whose fence write or task send fails deletes its
 record and resets the fence, so it is not an attempt. So does a dispatch whose
 generator expired in the queue before a worker took it: Celery discards that
 message only when a worker takes it, so the validator drops the prune once
-`submitted` is past the generator's expiry and `started` is unset. Request and record
+`submitted` is past the generator's expiry and `started` is unset. It checks
+`started` again under the pair's row lock, which the generator holds while it
+marks the start, and holds that lock until the fence is reset. Request and record
 timestamps use `clock_timestamp()`, because an open beat transaction can predate
 a new request. Scheduled pruning without a request keeps its retry behavior.
 

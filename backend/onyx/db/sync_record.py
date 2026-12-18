@@ -212,7 +212,7 @@ def fail_in_progress_sync_records(
     return failed_ids
 
 
-def delete_in_progress_sync_records(
+def delete_in_progress_sync_records__no_commit(
     db_session: Session, sync_type: SyncType, entity_id: int
 ) -> list[int]:
     """Deletes the entity's running sync records of the type. Returns their ids."""
@@ -225,5 +225,4 @@ def delete_in_progress_sync_records(
             .returning(SyncRecord.id)
         ).scalars()
     )
-    db_session.commit()
     return deleted_ids
