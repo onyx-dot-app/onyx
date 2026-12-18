@@ -14,9 +14,11 @@ import { Section } from "@opal/layouts";
 import { prefersReducedMotion } from "@opal/utils";
 import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { FullChatState } from "@/lib/timeline/chat/message/messageComponents/types";
+import { packetsByCall } from "@/lib/timeline/chat/packetHelpers";
 import {
   TurnGroup,
   TransformedStep,
+  groupPostgresSteps,
   groupSpawnSteps,
 } from "@/lib/timeline/chat/transformers";
 import { useTimelineHeader } from "@/lib/timeline/chat/hooks/useTimelineHeader";
@@ -142,7 +144,10 @@ export const AgentTimeline = React.memo(function AgentTimeline({
   const memoryChanges = useTimelineStepState(turnGroups);
   const streamingStartTime = useStreamingStartTime();
   const runSteps = useMemo(
-    () => groupSpawnSteps(turnGroups.flatMap((group) => group.steps)),
+    () =>
+      groupPostgresSteps(
+        groupSpawnSteps(turnGroups.flatMap((group) => group.steps))
+      ),
     [turnGroups]
   );
   const steps: ChatRunStep[] = useStepPresentations(
@@ -185,7 +190,10 @@ export const AgentTimeline = React.memo(function AgentTimeline({
     for (const { step, status } of steps) {
       if (status === "error") continue;
       const kind = runStepKind(step.packets);
-      if (kind) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      if (!kind) continue;
+      const stepCount =
+        kind === "query" ? Math.max(1, packetsByCall(step.packets).length) : 1;
+      counts.set(kind, (counts.get(kind) ?? 0) + stepCount);
     }
     if (counts.size === 0) return undefined;
     // A run that changed memory says so, whatever it also read.

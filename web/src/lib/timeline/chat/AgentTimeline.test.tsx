@@ -257,6 +257,20 @@ describe("AgentTimeline's collapsed run card", () => {
     expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
   });
 
+  it("counts grouped same-table queries by call count in the run summary", () => {
+    // Web searches, a command, then two consecutive document queries that group into one row.
+    const mixed = [
+      ...longRun,
+      queryTurn(MAX_HOISTED_STEPS + 1, "document"),
+      queryTurn(MAX_HOISTED_STEPS + 2, "document"),
+    ];
+    render(
+      <AgentTimeline turnGroups={mixed} chatState={{ agent }} stopPacketSeen />
+    );
+
+    expect(screen.getByText("Searched the web, ran 3 commands")).toBeVisible();
+  });
+
   // A memory step of `command`, as its own turn.
   function memoryTurn(
     turnIndex: number,

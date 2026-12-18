@@ -224,3 +224,43 @@ export function postgresQueryChips(
 
   return chips;
 }
+
+function chipId(chip: PostgresQueryChip): string {
+  return `${chip.key}\0${chip.label}`;
+}
+
+/**
+ * Combines chips from consecutive queries into one deduplicated list: chips
+ * shared by every query come first (once), followed by the varying chips in
+ * first-seen order.
+ */
+export function combinePostgresQueryChips(
+  chipLists: readonly (readonly PostgresQueryChip[])[]
+): PostgresQueryChip[] {
+  if (chipLists.length <= 1) return [...(chipLists[0] ?? [])];
+
+  const [first, ...rest] = chipLists;
+  const restSets = rest.map((list) => new Set(list.map(chipId)));
+  const sharedIds = new Set<string>();
+  const combined: PostgresQueryChip[] = [];
+
+  for (const chip of first ?? []) {
+    const id = chipId(chip);
+    if (!sharedIds.has(id) && restSets.every((set) => set.has(id))) {
+      sharedIds.add(id);
+      combined.push(chip);
+    }
+  }
+
+  const seen = new Set(sharedIds);
+  for (const list of chipLists) {
+    for (const chip of list) {
+      const id = chipId(chip);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      combined.push(chip);
+    }
+  }
+
+  return combined;
+}

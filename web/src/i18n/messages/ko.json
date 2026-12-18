@@ -12818,10 +12818,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "지식 베이스 조회 완료"
+            "status": "{count, plural, =1 {지식 베이스 조회 완료} other {지식 베이스 조회 완료 (#)}}"
           },
           "querying": {
-            "status": "지식 베이스 조회 중..."
+            "status": "{count, plural, =1 {지식 베이스 조회 중...} other {지식 베이스 조회 중 (#)...}}"
           },
           "query": {
             "table": {
@@ -12866,17 +12866,17 @@
             "nextPage": "다음 페이지"
           },
           "failed": {
-            "status": "지식 베이스를 조회하지 못했습니다"
+            "status": "{count, plural, =1 {지식 베이스를 조회하지 못했습니다} other {지식 베이스를 조회하지 못했습니다 (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "채팅 기록 검색 중..."
+              "status": "{count, plural, =1 {채팅 기록 검색 중...} other {채팅 기록 검색 중 (#)...}}"
             },
             "queried": {
-              "status": "채팅 기록 검색됨"
+              "status": "{count, plural, =1 {채팅 기록 검색됨} other {채팅 기록 검색됨 (#)}}"
             },
             "failed": {
-              "status": "채팅 기록을 검색하지 못했습니다"
+              "status": "{count, plural, =1 {채팅 기록을 검색하지 못했습니다} other {채팅 기록을 검색하지 못했습니다 (#)}}"
             }
           }
         },

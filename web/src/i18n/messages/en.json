@@ -12818,10 +12818,10 @@
         },
         "postgres": {
           "queried": {
-            "status": "Queried knowledge base"
+            "status": "{count, plural, one {Queried knowledge base} other {Queried knowledge base (#)}}"
           },
           "querying": {
-            "status": "Querying knowledge base..."
+            "status": "{count, plural, one {Querying knowledge base...} other {Querying knowledge base (#)...}}"
           },
           "query": {
             "table": {
@@ -12866,17 +12866,17 @@
             "nextPage": "Next page"
           },
           "failed": {
-            "status": "Could not query knowledge base"
+            "status": "{count, plural, one {Could not query knowledge base} other {Could not query knowledge base (#)}}"
           },
           "chatHistory": {
             "querying": {
-              "status": "Searching chat history..."
+              "status": "{count, plural, one {Searching chat history...} other {Searching chat history (#)...}}"
             },
             "queried": {
-              "status": "Searched chat history"
+              "status": "{count, plural, one {Searched chat history} other {Searched chat history (#)}}"
             },
             "failed": {
-              "status": "Could not search chat history"
+              "status": "{count, plural, one {Could not search chat history} other {Could not search chat history (#)}}"
             }
           }
         },

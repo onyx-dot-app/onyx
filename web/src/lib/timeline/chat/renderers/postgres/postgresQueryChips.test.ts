@@ -1,5 +1,6 @@
 import { PostgresToolQuery } from "@/app/app/services/streamingModels";
 import {
+  combinePostgresQueryChips,
   formatQueryDate,
   postgresQueryChips,
   postgresQueryFolderId,
@@ -113,6 +114,50 @@ describe("postgresQueryChips", () => {
       labels({ table: "nope", group_by: "x", title_contains: " " })
     ).toEqual([]);
     expect(labels({})).toEqual([]);
+  });
+});
+
+describe("combinePostgresQueryChips", () => {
+  test("places shared chips once first, followed by unique varying chips", () => {
+    const q1 = postgresQueryChips(
+      {
+        table: "document",
+        updated_after: "2026-07-02",
+        updated_before: "2026-07-03",
+        count: true,
+      },
+      label,
+      "en-US",
+      sourceName
+    );
+    const q2 = postgresQueryChips(
+      {
+        table: "document",
+        updated_after: "2026-07-03",
+        updated_before: "2026-07-04",
+        count: true,
+      },
+      label,
+      "en-US",
+      sourceName
+    );
+    expect(combinePostgresQueryChips([q1, q2]).map((c) => c.label)).toEqual([
+      "table.document",
+      "count",
+      "updated.between(Jul 2, 2026, Jul 3, 2026)",
+      "updated.between(Jul 3, 2026, Jul 4, 2026)",
+    ]);
+  });
+
+  test("returns single-query chips unchanged", () => {
+    const q1 = postgresQueryChips(
+      { table: "document", source_type: "jira" },
+      label,
+      "en-US",
+      sourceName
+    );
+    expect(combinePostgresQueryChips([q1])).toEqual(q1);
+    expect(combinePostgresQueryChips([])).toEqual([]);
   });
 });
 
