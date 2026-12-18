@@ -3,7 +3,7 @@
 import json
 import threading
 import time
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence, Set
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
@@ -410,31 +410,28 @@ def _waits_on_user(request: PendingToolInput) -> bool:
 
 
 def _approves_another_action(
-    approval: ApprovalRequest, identities: Mapping[str, Set[int]]
+    approval: ApprovalRequest, identities: Mapping[str, int]
 ) -> bool:
-    """No tool that now has the request's tool name is the integration action
-    that the user approved (``identities``: the action ids of the integration
-    tools by name; a delegated agent's tool can share a root tool's name),
-    such as after two integrations swapped names while the call waited. A
-    built-in action has no id, and its name is fixed."""
-    action_id = approval.integration_action_id
-    return action_id is not None and action_id not in identities.get(
-        approval.tool_name, set()
-    )
+    """The tool that now has the request's tool name is not the integration
+    action that the user approved (``identities``: the action id of each
+    integration tool by name, of the agent whose run waits), such as after
+    two integrations swapped names while the call waited. A built-in action
+    has no id, and its name is fixed."""
+    return identities.get(approval.tool_name) != approval.integration_action_id
 
 
 def _saved_answers(
     session: Session,
     requests: Sequence[PendingToolInput],
-    identities: Mapping[str, Set[int]],
+    identities: Callable[[int], Mapping[str, int]],
     *,
     deleted: bool = True,
 ) -> dict[str, HumanToolAnswer]:
     """The answers that the saved rows give `requests`, by request ID: each
     approval request's decision and each question's answer. A deleted row
     gives its call no tool, or with `deleted` False no answer; a row that
-    still waits gives no answer. `identities` holds the actions of the tools
-    by name: an approval of a call whose tool is now another action gives
+    still waits gives no answer. `identities(response_id)` holds the action
+    of each tool by name, for the agent of that response: an approval of a call whose tool is now another action gives
     the call no tool."""
     approval_ids = [
         UUID(request.request_id) for request in requests if request.approval
@@ -456,7 +453,9 @@ def _saved_answers(
                 if approval is not None
                 and not (
                     approval.decision == ApprovalDecision.APPROVED
-                    and _approves_another_action(approval, identities)
+                    and _approves_another_action(
+                        approval, identities(approval.chat_message_id)
+                    )
                 )
                 else None,
             )
@@ -582,7 +581,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        self._tool_identities: dict[str, set[int]] = {}
+        self._tool_identities: dict[str, int] = {}
+        # A delegated agent's tools, by the agent's address: they can share a
+        # name with another agent's tool.
+        self._delegate_identities: dict[str, dict[str, int]] = {}
         self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
@@ -1671,7 +1673,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 answers = _saved_answers(
                     session,
                     [request for _, request in waits],
-                    self._tool_identities,
+                    self._identities_of(
+                        session, {int(run.id): run.agent_id for run, _ in waits}
+                    ),
                     deleted=False,
                 )
         except Exception:
@@ -1720,14 +1724,36 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
-    def add_tool_identities(self, tools: Sequence[Tool]) -> None:
+    def add_tool_identities(
+        self, tools: Sequence[Tool], owner: str | None = None
+    ) -> None:
         """Record the action of each integration tool of `tools`: the
-        configured tools, the tools that only a root agent offers, and the
-        tools of a delegated agent's child. A saved approval applies only to
-        a tool of the action it names."""
-        for tool in tools:
-            if (action := tool.integration_action) is not None:
-                self._tool_identities.setdefault(tool.name, set()).add(action.action_id)
+        configured tools, and the tools that only a root agent offers; with
+        `owner`, the tools of that delegated agent and its children. A saved
+        approval applies only to a tool of the action it names."""
+        identities = (
+            self._tool_identities
+            if owner is None
+            else self._delegate_identities.setdefault(owner, {})
+        )
+        identities |= {
+            tool.name: action.action_id
+            for tool in tools
+            if (action := tool.integration_action) is not None
+        }
+
+    def _identities_of(
+        self, session: Session, runs: Mapping[int, str]
+    ) -> Callable[[int], Mapping[str, int]]:
+        """The tool identities of the agent of each response, from `runs`
+        (the agent id of each response id)."""
+        owners = delegated_owners(session, [UUID(agent) for agent in runs.values()])
+        return lambda response_id: (
+            self._delegate_identities.get(owner, {})
+            if (agent := runs.get(response_id)) is not None
+            and (owner := owners.get(UUID(agent))) is not None
+            else self._tool_identities
+        )
 
     def request_approval(
         self,
@@ -1738,13 +1764,17 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        # A tool that joined the run after it started, such as a connected
-        # integration's, has an action that the store did not record yet.
-        self.add_tool_identities([tool])
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+            owner = delegated_owners(session, [UUID(run.agent_id)]).get(
+                UUID(run.agent_id)
+            )
+        self.add_tool_identities([tool], owner)
         if details.builtin_action is not None:
             scope = scope.model_copy(update={"builtin_action": details.builtin_action})
         arguments = tool_arguments_for_display(call)
@@ -1898,7 +1928,13 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             if _is_question(request)
                         ],
                     )
-                    answers = _saved_answers(session, requests, self._tool_identities)
+                    answers = _saved_answers(
+                        session,
+                        requests,
+                        self._identities_of(
+                            session, {int(run.id): run.agent_id for run in runs}
+                        ),
+                    )
                     session.commit()
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
@@ -2094,7 +2130,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 answers = _saved_answers(
                     session,
                     progress.input_requests if progress else [],
-                    self._tool_identities,
+                    self._identities_of(session, {int(run_id): saved.agent.id}),
                 )
             self._coordinator.register(saved.agent)
             for info in self.list_agents():

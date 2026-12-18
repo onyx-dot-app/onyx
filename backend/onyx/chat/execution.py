@@ -800,8 +800,8 @@ class ChatTurnExecution:
                     cancellation,
                     self._auto_filters,
                     with_subagents=with_subagents,
-                    on_delegated_tools=lambda child_tools: (
-                        store.add_tool_identities(callable_tools(child_tools))
+                    on_delegated_tools=lambda owner, child_tools: (
+                        store.add_tool_identities(callable_tools(child_tools), owner)
                         if store is not None
                         else None
                     ),
@@ -1073,7 +1073,9 @@ def bind_run_store(
         setup,
         user,
         tools,
-        lambda child_tools: store.add_tool_identities(callable_tools(child_tools)),
+        lambda owner, child_tools: store.add_tool_identities(
+            callable_tools(child_tools), owner
+        ),
     )
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
@@ -1540,10 +1542,11 @@ def create_chat_agent(
     auto_detect_search_filters: bool,
     *,
     with_subagents: bool,
-    on_delegated_tools: Callable[[Sequence[Tool]], None] | None = None,
+    on_delegated_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """The root agent of a new response, and its feature.
-    `on_delegated_tools` gets the tools of each delegated agent's child."""
+    `on_delegated_tools` gets the address and tools of each delegated agent's
+    child."""
     tools, turn, attach_tool_hooks = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
     )
@@ -1605,10 +1608,11 @@ def _delegate_builder(
     setup: ChatTurnSetup,
     user: User,
     root_tools: Sequence[Tool],
-    on_tools: Callable[[Sequence[Tool]], None] | None = None,
+    on_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
 ) -> DelegateBuilder:
     """Builds a delegated agent's child on the sandbox turn of `root_tools`.
-    `on_tools` gets the child's tools, for the run store's approvals."""
+    `on_tools` gets the agent's address and the child's tools, for the run
+    store's approvals."""
 
     def build(address: str | None) -> DelegatedChild:
         definition, child_setup, llm = delegated_child_setup(setup, user, address)
@@ -1624,7 +1628,7 @@ def _delegate_builder(
             ),
         )
         if on_tools is not None:
-            on_tools(tools)
+            on_tools(address, tools)
         return DelegatedChild(definition, child_setup, llm, tools, attach_tool_hooks)
 
     return build
