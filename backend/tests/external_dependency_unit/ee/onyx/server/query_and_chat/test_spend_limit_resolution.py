@@ -736,7 +736,8 @@ def test_an_alert_reaches_a_new_admin_once_and_a_promoted_manager_never_twice(
 def test_an_alert_edited_to_other_models_alerts_again_in_the_period(
     db_session: Session, created: _Created
 ) -> None:
-    """New models are a new budget: its alert is not the old one's."""
+    """New models are a new budget, also a narrower set or all models: its
+    alert is not the old one's."""
     admin = _user(db_session, created, is_admin=True)
     first, second = _model(db_session, created), _model(db_session, created)
     alert = _limit(
@@ -757,9 +758,13 @@ def test_an_alert_edited_to_other_models_alerts_again_in_the_period(
         limit_id=alert.id,
         action=TokenRateLimitAction.ALERT_ONLY,
     )
+    window = window.model_copy(update={"model_ids": (first, second)})
     token_limit.notify_reached_alerts([(window, now)], now)
-    edited = window.model_copy(update={"model_ids": (second,)})
-    token_limit.notify_reached_alerts([(edited, now)], now)
+    # A narrower set and all models are new budgets too, not a match of the
+    # notification sent for the wider set.
+    for models in ((first,), ()):
+        edited = window.model_copy(update={"model_ids": models})
+        token_limit.notify_reached_alerts([(edited, now)], now)
     rows = db_session.scalars(
         select(Notification).where(
             Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
@@ -767,7 +772,7 @@ def test_an_alert_edited_to_other_models_alerts_again_in_the_period(
             Notification.user_id == admin.id,
         )
     ).all()
-    assert len(rows) == 2
+    assert len(rows) == 3
 
 
 def test_a_percent_alert_fires_before_its_limit_blocks(
