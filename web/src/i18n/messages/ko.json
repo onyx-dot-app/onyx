@@ -4208,7 +4208,8 @@
         "authenticationMethod": "인증 방법",
         "primaryAdminEmail": "기본 관리자 이메일",
         "serviceAccountKey": "서비스 계정 키",
-        "personalAccessToken": "개인 액세스 토큰"
+        "personalAccessToken": "개인 액세스 토큰",
+        "orgAdminToken": "{source} 조직 관리자 토큰"
       },
       "hints": {
         "boxUserEmail": "선택 사항입니다. 대신 접근할 Box 사용자입니다.",
@@ -4229,7 +4230,8 @@
         "pfxFile": "앱 등록의 개인 키가 포함된 `.pfx` 파일을 업로드하세요. 10KB 미만이어야 합니다.",
         "testrailBaseUrl": "예: https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "도메인 전체 위임이 설정된 Google 서비스 계정의 `.json` 키를 업로드하거나 붙여 넣으세요.",
-        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요."
+        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요.",
+        "slackOrgAdminToken": "같은 앱의 User OAuth Token(`xoxp-`)으로, 비공개 채널을 관리할 수 있는 조직 관리자 또는 소유자가 Enterprise Grid 조직 전체에 설치한 것입니다. 사용자 스코프 `admin.conversations:read` 및 `admin.conversations:write`를 추가하세요."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4251,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth 클라이언트",
-          "apiToken": "API 토큰"
+          "apiToken": "API 토큰",
+          "botToken": "봇 토큰",
+          "botAndOrgAdminTokens": "봇 및 조직 관리자 토큰"
         },
         "descriptions": {
           "sharepointClientSecret": "이 모드를 선택하면 SharePoint 커넥터가 클라이언트 시크릿으로 인증합니다. 클라이언트 ID와 클라이언트 시크릿을 입력해야 합니다.",
@@ -4263,7 +4267,9 @@
           "azureDatalakeAccountKey": "커넥터는 스토리지 계정의 키로 각 요청에 서명합니다. 계정 이름과 액세스 키 중 하나를 입력하세요.",
           "s3AssumeRole": "이 모드를 선택하면 Amazon EC2 인스턴스가 기존 역할을 수임하여 S3에 액세스합니다. 추가 자격 증명은 필요하지 않습니다.",
           "zendeskOAuthClient": "커넥터는 Zendesk 관리 센터의 OAuth 클라이언트로 로그인합니다. 클라이언트 종류를 기밀로 설정하고 클라이언트 ID와 시크릿을 입력하세요.",
-          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요."
+          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요.",
+          "slackBotToken": "커넥터는 Slack 앱의 봇 토큰으로 로그인합니다. 봇은 공개 채널에 스스로 참여합니다. 비공개 채널을 인덱싱하려면 해당 채널에 봇을 초대하세요.",
+          "slackOrgAdmin": "Slack Enterprise Grid 전용입니다. 커넥터는 봇 토큰으로 채널을 읽습니다. 조직 관리자 토큰으로 범위 안의 모든 비공개 채널을 찾아 봇을 추가하므로 봇을 초대할 필요가 없습니다. 채널 멤버에게는 봇이 참여한 것이 표시됩니다. 채널 멤버만 비공개 메시지를 검색할 수 있도록 문서 액세스를 “Slack와(과) 동기화”로 설정하세요. 멤버 변경 사항은 다음 권한 동기화 때 적용됩니다."
         }
       },
       "oauth": {

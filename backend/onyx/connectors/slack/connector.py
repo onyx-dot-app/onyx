@@ -1,13 +1,16 @@
 import contextvars
 import copy
+import hashlib
 import itertools
+import json
 import re
 import threading
+import time
 from collections.abc import Callable, Generator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from urllib.parse import urlparse
 
 import regex
@@ -15,6 +18,7 @@ from pydantic import BaseModel, ConfigDict
 from typing_extensions import override
 
 from onyx.access.models import ExternalAccess
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.app_configs import (
     ENABLE_EXPENSIVE_EXPERT_CALLS,
     INDEX_BATCH_SIZE,
@@ -25,6 +29,7 @@ from onyx.configs.slack_configs import is_slack_host
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    InconclusiveValidationError,
     InsufficientPermissionsError,
     UnexpectedValidationError,
 )
@@ -54,9 +59,13 @@ from onyx.connectors.models import (
 from onyx.connectors.slack.access import get_channel_access
 from onyx.connectors.slack.models import ChannelType, MessageType, ThreadType
 from onyx.connectors.slack.source_operations import (
+    SLACK_CONNECTION_ERRORS,
     SlackApiError,
+    SlackAuthTestResponse,
     SlackChannelVariant,
     SlackSourceOperations,
+    SlackTeamsPage,
+    slack_api_error_status,
 )
 from onyx.connectors.slack.utils import (
     SlackTextCleaner,
@@ -87,6 +96,10 @@ class SlackCheckpoint(ConnectorCheckpoint):
     seen_thread_ts: list[
         str
     ]  # apparently we identify threads/messages uniquely by timestamp?
+
+    # Private channels in scope that the bot is not in. With an Org Admin
+    # token, the crawl adds the bot to each one when it reaches it.
+    channels_to_join: list[str] = []
 
 
 def _collect_paginated_channels(
@@ -162,6 +175,32 @@ def list_grid_team_ids(slack_client: SlackSourceOperations) -> list[str]:
             if team_id:
                 team_ids.append(team_id)
     return team_ids
+
+
+# Bound on the ``auth.teams.list`` pages read to find one workspace.
+_TEAM_LOOKUP_PAGE_LIMIT = 5
+
+
+def first_grid_team_id(
+    slack_client: SlackSourceOperations, fast: bool = False
+) -> str | None:
+    """The first workspace of a Grid org from ``auth.teams.list``. A page can
+    be empty and still point to a next page, so this follows the cursor, up to
+    ``_TEAM_LOOKUP_PAGE_LIMIT`` pages. None when Slack lists no workspace.
+    Raises ``InconclusiveValidationError`` when the page bound stops the lookup
+    before Slack's last page."""
+    pages = slack_client.list_teams(limit=100, fast=fast)
+    page: SlackTeamsPage | None = None
+    for page in itertools.islice(pages, _TEAM_LOOKUP_PAGE_LIMIT):
+        for team in page.teams:
+            if team.get("id"):
+                return str(team["id"])
+    if page is not None and page.response_metadata.next_cursor:
+        raise InconclusiveValidationError(
+            f"`auth.teams.list` returned no workspace in its first "
+            f"{_TEAM_LOOKUP_PAGE_LIMIT} pages, and has more pages."
+        )
+    return None
 
 
 def fetch_team_url(slack_client: SlackSourceOperations, team_id: str) -> str | None:
@@ -481,13 +520,18 @@ def filter_channels(
     include_regex_enabled: bool,
     channels_to_exclude: list[str] | None = None,
     exclude_regex_enabled: bool = False,
+    require_every_entry: bool = True,
 ) -> list[ChannelType]:
+    """``require_every_entry`` makes an exact include entry that names no
+    channel of ``all_channels`` an error. Without it, the entry is logged."""
     filtered_channels = all_channels
 
     if channels_to_include:
         if not include_regex_enabled:
             channels_to_include = normalize_channel_entries(channels_to_include)
-            _validate_channels_exist(all_channels, channels_to_include)
+            _validate_channels_exist(
+                all_channels, channels_to_include, strict=require_every_entry
+            )
         filtered_channels = [
             channel
             for channel in filtered_channels
@@ -613,20 +657,31 @@ def channel_keys(channels: list[ChannelType]) -> set[str]:
 
 
 def _validate_channels_exist(
-    all_channels: list[ChannelType], channels_to_include: list[str]
+    all_channels: list[ChannelType], channels_to_include: list[str], strict: bool
 ) -> None:
     # fail loudly on an unknown channel so the user knows one of the
     # channels they've specified is typo'd or private
     known_channels = channel_keys(all_channels)
     all_channel_names = {channel["name"] for channel in all_channels}
     for channel in channels_to_include:
-        if channel not in known_channels:
-            raise ValueError(
-                f"Channel '{channel}' not found in workspace. "
-                f"Available channels (Showing {len(all_channel_names)} of "
-                f"{min(len(all_channel_names), SlackConnector.MAX_CHANNELS_TO_LOG)}): "
-                f"{list(itertools.islice(all_channel_names, SlackConnector.MAX_CHANNELS_TO_LOG))}"
+        if channel in known_channels:
+            continue
+        if not strict:
+            # The channel list may be incomplete: the entry can name a private
+            # channel that the Org Admin search did not get to.
+            logger.warning(
+                "Cannot find channel '%s' in the channels that Onyx can read "
+                "now. The private channel search did not complete, so Onyx "
+                "cannot verify this entry.",
+                channel,
             )
+            continue
+        raise ValueError(
+            f"Channel '{channel}' not found in workspace. "
+            f"Available channels (Showing {len(all_channel_names)} of "
+            f"{min(len(all_channel_names), SlackConnector.MAX_CHANNELS_TO_LOG)}): "
+            f"{list(itertools.islice(all_channel_names, SlackConnector.MAX_CHANNELS_TO_LOG))}"
+        )
 
 
 def validate_channel_regexes(patterns: list[str] | None, label: str) -> None:
@@ -798,10 +853,8 @@ def _thread_to_filtered_doc(
 
 def _get_all_doc_ids(
     slack_client: SlackSourceOperations,
-    channels_to_include: list[str] | None = None,
-    include_regex_enabled: bool = False,
-    channels_to_exclude: list[str] | None = None,
-    exclude_regex_enabled: bool = False,
+    channels: list[ChannelType],
+    open_channel: Callable[[ChannelType], ChannelType | None],
     msg_filter_func: Callable[
         [MessageType], SlackMessageFilterReason | None
     ] = default_msg_filter,
@@ -809,7 +862,6 @@ def _get_all_doc_ids(
     workspace_url: str | None = None,
     start: SecondsSinceUnixEpoch | None = None,
     end: SecondsSinceUnixEpoch | None = None,
-    team_ids: list[str] | None = None,
     team_id_to_url: dict[str, str] | None = None,
     team_id_to_user_emails: dict[str, set[str]] | None = None,
 ) -> GenerateSlimDocumentOutput:
@@ -817,24 +869,16 @@ def _get_all_doc_ids(
     Get all document ids in the workspace, channel by channel
     This is pretty identical to get_all_docs, but it returns a set of ids instead of documents
     This makes it an order of magnitude faster than get_all_docs
-    """
 
-    if team_ids:
-        all_channels = get_channels_across_teams(
-            slack_client=slack_client, team_ids=team_ids
-        )
-    else:
-        all_channels = get_channels(slack_client)
-    filtered_channels = filter_channels(
-        all_channels,
-        channels_to_include,
-        include_regex_enabled,
-        channels_to_exclude,
-        exclude_regex_enabled,
-    )
+    ``channels`` are the channels in scope. ``open_channel`` returns the
+    channel to read, or None for a channel that the crawl cannot read.
+    """
     user_cache: dict[str, BasicExpertInfo | None] = {}
 
-    for channel in filtered_channels:
+    for listed_channel in channels:
+        channel = open_channel(listed_channel)
+        if channel is None:
+            continue
         channel_id = channel["id"]
         # NOTE: external_access is a frozen object, so it's okay to safe to use a single
         # instance for all documents in the channel
@@ -979,6 +1023,21 @@ def _reindex_failure(
     )
 
 
+class _OrgAdminState(BaseModel):
+    """What the credential's Org Admin token can do in this attempt."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The credential has an Org Admin token for its method.
+    configured: bool = False
+    # Set when the token can add the bot to private channels: the bot's user
+    # id, which the admin adds.
+    bot_user_id: str | None = None
+    # The token's sign-in failed with an error after which a retry can
+    # succeed: a connection error, a rate limit or a Slack server error.
+    retry_later: bool = False
+
+
 class _WorkspaceMetadata(BaseModel):
     """Workspace URL and Enterprise Grid topology for a single bot token."""
 
@@ -989,6 +1048,153 @@ class _WorkspaceMetadata(BaseModel):
     team_ids: list[str] = []
     team_id_to_url: dict[str, str] = {}
     team_id_to_user_emails: dict[str, set[str]] = {}
+    org_admin: _OrgAdminState = _OrgAdminState()
+
+
+class _ChannelsInScope(NamedTuple):
+    """The channels that the config selects, from the bot's listing and the
+    Org Admin search. A tuple, not a model: a model would validate the
+    channels, and a search result has only some of the channel fields."""
+
+    channels: list[ChannelType]
+    # The private channels that the bot must be added to before the crawl
+    # reads them.
+    ids_to_join: set[str]
+
+
+# Slack errors after which a later request can succeed. The client already
+# retried the request. ``org_login_required`` and ``team_added_to_org``: the
+# workspace is in an Enterprise migration until the migration completes.
+_SLACK_RETRY_LATER_ERRORS = frozenset(
+    {
+        "ratelimited",
+        "internal_error",
+        "fatal_error",
+        "service_unavailable",
+        "request_timeout",
+        "org_login_required",
+        "team_added_to_org",
+        # A search cursor that expired: the search can start again.
+        "invalid_cursor",
+    }
+)
+
+
+def _retry_later(e: Exception) -> bool:
+    """True when the error does not say that the request cannot succeed."""
+    if not isinstance(e, SlackApiError):
+        return isinstance(e, SLACK_CONNECTION_ERRORS)
+    # A Slack server error can come with a body that has no error code.
+    status = slack_api_error_status(e)
+    if status is not None and (status == 429 or status >= 500):
+        return True
+    return e.response.get("error", "") in _SLACK_RETRY_LATER_ERRORS
+
+
+# Org Admin token errors: every later add would fail the same way, so the
+# attempt stops adding the bot after the first one.
+_ORG_ADMIN_TOKEN_ERRORS = frozenset(
+    {
+        "invalid_auth",
+        "not_authed",
+        "account_inactive",
+        "token_revoked",
+        "token_expired",
+        "missing_scope",
+        "not_allowed",
+        "not_allowed_token_type",
+        "not_an_admin",
+        "user_must_be_admin",
+        "feature_not_enabled",
+    }
+)
+
+
+def _added_or_already_member(error: SlackApiError) -> bool:
+    """True when an ``admin.conversations.invite`` error only says the bot is
+    already in the channel."""
+    response = error.response
+    if response.get("error") == "already_in_channel":
+        return True
+    if response.get("error") != "failed_for_some_users":
+        return False
+    failed = response.get("failed_user_ids") or {}
+    return bool(failed) and all(
+        reason == "already_in_channel" for reason in failed.values()
+    )
+
+
+def _org_channel_stub(conversation: dict[str, Any]) -> ChannelType:
+    """An ``admin.conversations.search`` result in the shape of a listed
+    channel. The channel filter reads its id and name; the crawl reads the
+    full channel with ``conversations.info`` after it adds the bot."""
+    return cast(
+        ChannelType,
+        {
+            "id": conversation["id"],
+            "name": conversation.get("name") or conversation["id"],
+            "is_private": True,
+            "is_member": False,
+            "is_archived": False,
+            "created": conversation.get("created", 0),
+        },
+    )
+
+
+# One search of an org's private channels is 1 request for 20 channels, at
+# about 20 requests a minute: 50 minutes for 20,000 channels. Index attempts,
+# pruning and the permission sync all need the list, so a complete search
+# serves all of them for one hour. A search that took more than 6 minutes is
+# kept for 10 times as long as it took, up to one day, so the search uses at
+# most about a tenth of the time. A private channel that is created while a
+# list is stored is found by the first search after it.
+_ORG_PRIVATE_CHANNELS_MIN_TTL_SECONDS = 60 * 60
+_ORG_PRIVATE_CHANNELS_MAX_TTL_SECONDS = 24 * 60 * 60
+_ORG_PRIVATE_CHANNELS_TTL_PER_SEARCH_SECOND = 10
+
+
+def _org_private_channels_ttl_seconds(search_seconds: float) -> int:
+    return int(
+        min(
+            _ORG_PRIVATE_CHANNELS_MAX_TTL_SECONDS,
+            max(
+                _ORG_PRIVATE_CHANNELS_MIN_TTL_SECONDS,
+                _ORG_PRIVATE_CHANNELS_TTL_PER_SEARCH_SECOND * search_seconds,
+            ),
+        )
+    )
+
+
+def _org_private_channels_cache_key(team_ids: list[str]) -> str:
+    workspaces = hashlib.sha256(",".join(sorted(team_ids)).encode()).hexdigest()
+    return f"slack:org_private_channels:{workspaces}"
+
+
+def _cached_org_private_channels(team_ids: list[str]) -> list[ChannelType] | None:
+    """The last complete search of these workspaces' private channels, or None
+    when there is none that is new enough."""
+    raw = get_cache_backend().get(_org_private_channels_cache_key(team_ids))
+    if raw is None:
+        return None
+    return [
+        _org_channel_stub({"id": channel_id, "name": name, "created": created})
+        for channel_id, name, created in json.loads(raw)
+    ]
+
+
+def _cache_org_private_channels(
+    team_ids: list[str], channels: list[ChannelType], search_seconds: float
+) -> None:
+    get_cache_backend().set(
+        _org_private_channels_cache_key(team_ids),
+        json.dumps(
+            [
+                [channel["id"], channel["name"], channel["created"]]
+                for channel in channels
+            ]
+        ),
+        ex=_org_private_channels_ttl_seconds(search_seconds),
+    )
 
 
 class SlackConnector(
@@ -1042,6 +1248,8 @@ class SlackConnector(
         # None until _ensure_workspace_metadata() resolves it.
         self._workspace_metadata: _WorkspaceMetadata | None = None
         self._workspace_metadata_lock = threading.Lock()
+        # Set when Slack rejects the Org Admin token during an attempt.
+        self._org_admin_adds_stopped = False
 
     @property
     def workspace_url(self) -> str | None:
@@ -1064,6 +1272,15 @@ class SlackConnector(
         return (
             metadata.team_id_to_user_emails if metadata and metadata.is_grid else None
         )
+
+    @property
+    def org_admin_bot_user_id(self) -> str | None:
+        """The bot's user id when the Org Admin token can add the bot to
+        private channels, else None."""
+        metadata = self._workspace_metadata
+        if metadata is None or self._org_admin_adds_stopped:
+            return None
+        return metadata.org_admin.bot_user_id
 
     @classmethod
     @override
@@ -1128,6 +1345,7 @@ class SlackConnector(
 
         with self._workspace_metadata_lock:
             self._workspace_metadata = None
+            self._org_admin_adds_stopped = False
 
     def _ensure_workspace_metadata(self) -> None:
         """Resolves workspace metadata once, for the indexing paths.
@@ -1165,6 +1383,8 @@ class SlackConnector(
 
         url = auth_response.url
         if not auth_response.enterprise_id:
+            # The admin API works only in an Enterprise org, so an Org Admin
+            # token is not used here. Its sign-in check reports this.
             return _WorkspaceMetadata(url=url)
 
         team_ids = list_grid_team_ids(slack_client)
@@ -1187,7 +1407,54 @@ class SlackConnector(
             team_ids=team_ids,
             team_id_to_url=team_id_to_url,
             team_id_to_user_emails=team_id_to_user_emails,
+            org_admin=self._org_admin_state(slack_client, auth_response),
         )
+
+    @staticmethod
+    def _org_admin_state(
+        slack_client: SlackSourceOperations, bot_auth: SlackAuthTestResponse
+    ) -> _OrgAdminState:
+        """Signs in with the Org Admin token. The token can add the bot when
+        it works for the bot's org.
+
+        A token that does not work only stops the adds: the crawl then reads
+        the channels that the bot is in, as without the token. The capability
+        checks report the cause.
+        """
+        not_usable = _OrgAdminState(configured=True)
+        try:
+            admin_auth = slack_client.check_org_admin_auth()
+        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
+            if _retry_later(e):
+                logger.error(
+                    "Slack did not complete the Org Admin sign-in (%r). Onyx "
+                    "does not add the bot to private channels in this attempt.",
+                    e,
+                )
+                return _OrgAdminState(configured=True, retry_later=True)
+            logger.error(
+                "Slack rejected the Org Admin token (%s). Onyx does not add the "
+                "bot to private channels.",
+                e.response.get("error", "") if isinstance(e, SlackApiError) else e,
+            )
+            return not_usable
+        if admin_auth is None:
+            return _OrgAdminState()
+        if admin_auth.enterprise_id != bot_auth.enterprise_id:
+            logger.error(
+                "The Org Admin token is for Enterprise org %s, but the bot is in "
+                "org %s. Onyx does not add the bot to private channels.",
+                admin_auth.enterprise_id,
+                bot_auth.enterprise_id,
+            )
+            return not_usable
+        if not bot_auth.user_id:
+            logger.error(
+                "Slack returned no user id for the bot. Onyx does not add the "
+                "bot to private channels."
+            )
+            return not_usable
+        return _OrgAdminState(configured=True, bot_user_id=bot_auth.user_id)
 
     @staticmethod
     def _fetch_team_urls(
@@ -1211,6 +1478,323 @@ class SlackConnector(
                     team_id_to_url[tid] = url
         return team_id_to_url
 
+    def _channels_in_scope(
+        self,
+        slack_client: SlackSourceOperations,
+        retry_later_raises: bool,
+        callback: IndexingHeartbeatInterface | None = None,
+    ) -> _ChannelsInScope:
+        """The channels that the config selects: the channels that the bot
+        lists, and with an Org Admin token, the private channels that the bot
+        is not in.
+
+        ``retry_later_raises`` is for the slim listing, which pruning reads: a
+        listing that misses a channel deletes that channel's documents. So an
+        Org Admin error after which a retry can succeed raises there, and so
+        does an exact channel entry that names no channel. Any other Org Admin
+        error leaves out what the crawl also leaves out.
+        """
+        grid_team_ids = self.grid_team_ids
+        if grid_team_ids:
+            listed = get_channels_across_teams(
+                slack_client=slack_client, team_ids=grid_team_ids
+            )
+        else:
+            listed = get_channels(slack_client)
+        to_join, search_complete = self._org_private_channels_to_join(
+            slack_client, listed, retry_later_raises, callback
+        )
+        channels = filter_channels(
+            listed + to_join,
+            self.channels,
+            self.channel_regex_enabled,
+            self.exclude_channels,
+            self.exclude_channel_regex_enabled,
+            # The crawl reads the selected channels that it can find. The slim
+            # listing must not drop a selected channel that it cannot verify.
+            require_every_entry=search_complete or retry_later_raises,
+        )
+        logger.info(
+            "Channels in scope: all=%s post_filtering=%s",
+            len(listed) + len(to_join),
+            len(channels),
+        )
+        join_ids = {c["id"] for c in to_join}
+        return _ChannelsInScope(
+            channels=channels,
+            ids_to_join={c["id"] for c in channels if c["id"] in join_ids},
+        )
+
+    def _org_private_channels_to_join(
+        self,
+        slack_client: SlackSourceOperations,
+        listed: list[ChannelType],
+        retry_later_raises: bool,
+        callback: IndexingHeartbeatInterface | None = None,
+    ) -> tuple[list[ChannelType], bool]:
+        """The unarchived private channels of the bot's workspaces that the bot
+        is not in, read with the Org Admin token, and whether that list is
+        complete. Empty and complete without an Org Admin token, and when the
+        config selects only channels that the bot lists.
+
+        A complete search is stored and serves each run of the next hour, or
+        longer after a long search (``_org_private_channels_ttl_seconds``). A
+        listing that fails part way keeps what it read: a channel it missed is
+        only not added in this attempt, and the next attempt lists again.
+        """
+        metadata = self._workspace_metadata
+        org_admin = metadata.org_admin if metadata else _OrgAdminState()
+        if not org_admin.configured:
+            return [], True
+        if self._bot_lists_every_selected_channel(listed):
+            return [], True
+        if org_admin.retry_later and retry_later_raises:
+            raise RuntimeError(
+                "Slack did not complete the Org Admin sign-in, so Onyx cannot "
+                "list the private channels that the bot is not in. A later "
+                "run can succeed."
+            )
+        if self.org_admin_bot_user_id is None:
+            return [], False
+        team_ids = self.grid_team_ids
+        if not team_ids:
+            # Without team ids the search covers the whole org, including
+            # workspaces that the bot is not deployed to.
+            logger.warning(
+                "Slack listed no workspace for the bot, so Onyx adds it to no "
+                "private channel."
+            )
+            return [], False
+        known_ids = {channel["id"] for channel in listed}
+
+        def not_listed(org_channels: list[ChannelType]) -> list[ChannelType]:
+            to_join: list[ChannelType] = []
+            for channel in org_channels:
+                if channel["id"] not in known_ids:
+                    known_ids.add(channel["id"])
+                    to_join.append(channel)
+            return to_join
+
+        # The slim listing reads the stored search too. It can miss a private
+        # channel that opened after the search, but pruning loses documents
+        # only if that channel also got them and lost the bot in that time.
+        org_channels = (
+            _cached_org_private_channels(team_ids) if self.use_redis else None
+        )
+        if org_channels is not None:
+            to_join = not_listed(org_channels)
+            logger.info(
+                "Private channels that the bot is not in: %s (from the stored search)",
+                len(to_join),
+            )
+            return to_join, True
+        org_channels = []
+        search_start = time.monotonic()
+        try:
+            for page in slack_client.search_org_private_channels(team_ids=team_ids):
+                # The search of a large org takes more than one hour. A prune
+                # holds its lock for one hour, and a permission sync fails
+                # after one hour with no progress. A page is progress, and a
+                # permission sync does not count an amount of 0.
+                if callback is not None:
+                    if callback.should_stop():
+                        raise RuntimeError(
+                            "Slack private channel search: Stop signal detected"
+                        )
+                    callback.progress("slack_org_private_channels", 1)
+                org_channels.extend(
+                    _org_channel_stub(conversation)
+                    for conversation in page.conversations
+                    if conversation.get("id")
+                )
+        except (SlackApiError, *SLACK_CONNECTION_ERRORS) as e:
+            if retry_later_raises and _retry_later(e):
+                raise
+            to_join = not_listed(org_channels)
+            logger.error(
+                "Cannot list private channels with the Org Admin token (%s). "
+                "Onyx adds the bot only to the %s private channels listed before "
+                "the error.",
+                e.response.get("error", "")
+                if isinstance(e, SlackApiError)
+                else repr(e),
+                len(to_join),
+            )
+            return to_join, False
+        if self.use_redis:
+            _cache_org_private_channels(
+                team_ids, org_channels, time.monotonic() - search_start
+            )
+        to_join = not_listed(org_channels)
+        logger.info("Private channels that the bot is not in: %s", len(to_join))
+        return to_join, True
+
+    def _bot_lists_every_selected_channel(self, listed: list[ChannelType]) -> bool:
+        """True when the config selects channels by id only, as the channel
+        picker stores them, and the bot lists each one. An id names one
+        channel, so the Org Admin search has nothing to add. A name can match
+        a channel in each workspace, so a name entry still needs the search."""
+        if not self.channels or self.channel_regex_enabled:
+            return False
+        listed_ids = {channel["id"] for channel in listed}
+        return all(
+            _CHANNEL_ID_PATTERN.fullmatch(entry) is not None and entry in listed_ids
+            for entry in normalize_channel_entries(self.channels)
+        )
+
+    def _add_bot_to_private_channel(
+        self,
+        slack_client: SlackSourceOperations,
+        channel_id: str,
+        retry_later_raises: bool = False,
+    ) -> bool:
+        """Adds the bot to a private channel with the Org Admin token. False
+        when Slack refuses; the crawl then skips the channel, as it skips a
+        public channel that the bot cannot join. ``retry_later_raises``: see
+        ``_channels_in_scope``."""
+        bot_user_id = self.org_admin_bot_user_id
+        if bot_user_id is None:
+            return False
+        try:
+            slack_client.add_user_to_org_channel(
+                channel_id=channel_id, user_id=bot_user_id
+            )
+        except SlackApiError as e:
+            if _added_or_already_member(e):
+                return True
+            if retry_later_raises and _retry_later(e):
+                raise
+            error = e.response.get("error", "")
+            if error in _ORG_ADMIN_TOKEN_ERRORS:
+                logger.error(
+                    "Slack rejected the Org Admin token (%s). Onyx stops adding "
+                    "the bot to private channels for this attempt.",
+                    error,
+                )
+                self._org_admin_adds_stopped = True
+            else:
+                logger.warning(
+                    "Cannot add the bot to private channel %s (%s). Skipping.",
+                    channel_id,
+                    error,
+                )
+            return False
+        except SLACK_CONNECTION_ERRORS as e:
+            if retry_later_raises:
+                raise
+            # Every later add would wait out the same retries.
+            logger.error(
+                "Cannot reach Slack with the Org Admin token (%r). Onyx stops "
+                "adding the bot to private channels for this attempt.",
+                e,
+            )
+            self._org_admin_adds_stopped = True
+            return False
+        logger.info("Added the bot to private channel %s", channel_id)
+        return True
+
+    def _open_channel(
+        self,
+        slack_client: SlackSourceOperations,
+        channel_id: str,
+        checkpoint: SlackCheckpoint,
+        listed: dict[str, ChannelType] | None,
+    ) -> ChannelType | None:
+        """The channel to crawl, or None when the bot cannot be added to it.
+
+        Slack hides a private channel from the bot until the bot is a member,
+        so the channel is read after the add.
+        """
+        if channel_id in checkpoint.channels_to_join:
+            return self._add_bot_and_read_channel(slack_client, channel_id)
+        if listed is not None and channel_id in listed:
+            return listed[channel_id]
+        return _get_channel_by_id(slack_client, channel_id)
+
+    def _add_bot_and_read_channel(
+        self,
+        slack_client: SlackSourceOperations,
+        channel_id: str,
+        retry_later_raises: bool = False,
+    ) -> ChannelType | None:
+        """Slack hides a private channel from the bot until the bot is a
+        member, so the channel is read after the add. When the add fails, the
+        bot can still be a member: someone can invite it after the search.
+        None when the bot is not in the channel. Another read error raises, as
+        the read of a listed channel does.
+
+        None also when someone archived the channel after the search, or its
+        name left the channel filters. The search leaves out archived channels
+        and the filters saw the name from the search, which can be as old as
+        the stored list. So Onyx checks the channel that Slack has now before
+        it reads a message. The bot stays in the channel: Slack tells the
+        members about each add and each removal."""
+        if self._add_bot_to_private_channel(
+            slack_client, channel_id, retry_later_raises
+        ):
+            channel = _get_channel_by_id(slack_client, channel_id)
+        else:
+            try:
+                channel = _get_channel_by_id(slack_client, channel_id)
+            except SlackApiError as e:
+                # Slack hides a private channel that the bot is not in.
+                if e.response.get("error", "") == "channel_not_found":
+                    return None
+                raise
+            if not channel.get("is_member"):
+                return None
+        if channel.get("is_archived"):
+            logger.info(
+                "Private channel %s is archived. Onyx does not read it.", channel_id
+            )
+            return None
+        if not channel_in_scope(
+            channel,
+            self.channels,
+            self.channel_regex_enabled,
+            self.exclude_channels,
+            self.exclude_channel_regex_enabled,
+        ):
+            logger.warning(
+                "Private channel %s has a new name that the connector's channel "
+                "filters leave out. Onyx does not read it.",
+                channel_id,
+            )
+            return None
+        return channel
+
+    def _move_to_next_channel(
+        self,
+        slack_client: SlackSourceOperations,
+        checkpoint: SlackCheckpoint,
+        include_permissions: bool,
+        end: SecondsSinceUnixEpoch,
+        listed: dict[str, ChannelType] | None = None,
+    ) -> None:
+        """Opens the first channel that the attempt has not crawled. A channel
+        that the bot cannot be added to counts as crawled: it has nothing to
+        read. ``listed`` holds channels already read, by id."""
+        for channel_id in checkpoint.channel_ids or []:
+            if channel_id in checkpoint.channel_completion_map:
+                continue
+            channel = self._open_channel(slack_client, channel_id, checkpoint, listed)
+            if channel is None:
+                checkpoint.channel_completion_map[channel_id] = str(end)
+                continue
+            # The access is read first: if the read fails, the checkpoint keeps
+            # the previous channel with its own access, and never pairs this
+            # channel with the access of another one.
+            if include_permissions:
+                checkpoint.current_channel_access = get_channel_access(
+                    slack_client=slack_client,
+                    channel=channel,
+                    user_cache=self.user_cache,
+                    team_id_to_user_emails=self.grid_team_id_to_user_emails,
+                )
+            checkpoint.current_channel = channel
+            return
+        checkpoint.current_channel = None
+
     def retrieve_all_slim_docs_perm_sync(
         self,
         start: SecondsSinceUnixEpoch | None = None,
@@ -1222,20 +1806,55 @@ class SlackConnector(
 
         self._ensure_workspace_metadata()
 
-        return _get_all_doc_ids(
-            slack_client=self.slack_client,
-            channels_to_include=self.channels,
-            include_regex_enabled=self.channel_regex_enabled,
-            channels_to_exclude=self.exclude_channels,
-            exclude_regex_enabled=self.exclude_channel_regex_enabled,
+        return self._slim_docs(self.slack_client, start, end, callback)
+
+    def _slim_docs(
+        self,
+        slack_client: SlackSourceOperations,
+        start: SecondsSinceUnixEpoch | None,
+        end: SecondsSinceUnixEpoch | None,
+        callback: IndexingHeartbeatInterface | None,
+    ) -> GenerateSlimDocumentOutput:
+        """Lists the same channels as the crawl. With an Org Admin token, this
+        adds the bot to each private channel that it is not in, so that a
+        channel that someone removed the bot from is still listed and pruning
+        keeps its documents."""
+        scope = self._channels_in_scope(
+            slack_client, retry_later_raises=True, callback=callback
+        )
+        # Every channel in scope is one that the config names.
+        exact_selection = bool(self.channels) and not self.channel_regex_enabled
+
+        def open_channel(channel: ChannelType) -> ChannelType | None:
+            if channel["id"] not in scope.ids_to_join:
+                return channel
+            # An add cannot be undone, and Slack tells the channel about it.
+            if callback is not None and callback.should_stop():
+                raise RuntimeError("Slack slim listing: Stop signal detected")
+            opened = self._add_bot_and_read_channel(
+                slack_client, channel["id"], retry_later_raises=True
+            )
+            if opened is None and exact_selection:
+                # As for a selected channel that the listing cannot find.
+                raise RuntimeError(
+                    f"Onyx cannot read the selected private channel "
+                    f"'{channel['name']}': it cannot add the bot, or the channel "
+                    "is archived or has a new name. So it cannot list the "
+                    "channel's messages."
+                )
+            return opened
+
+        yield from _get_all_doc_ids(
+            slack_client=slack_client,
+            channels=scope.channels,
+            open_channel=open_channel,
             msg_filter_func=self.msg_filter_func,
             callback=callback,
             workspace_url=self.workspace_url,
             start=start,
             end=end,
-            team_ids=self.grid_team_ids,
             team_id_to_url=self.grid_team_id_to_url,
-            team_id_to_user_emails=(self.grid_team_id_to_user_emails),
+            team_id_to_user_emails=self.grid_team_id_to_user_emails,
         )
 
     def _load_from_checkpoint(
@@ -1269,44 +1888,24 @@ class SlackConnector(
         # if this is the very first time we've called this, need to
         # get all relevant channels and save them into the checkpoint
         if checkpoint.channel_ids is None:
-            grid_team_ids = self.grid_team_ids
-            if grid_team_ids:
-                raw_channels = get_channels_across_teams(
-                    slack_client=self.slack_client, team_ids=grid_team_ids
-                )
-            else:
-                raw_channels = get_channels(self.slack_client)
-            filtered_channels = filter_channels(
-                raw_channels,
-                self.channels,
-                self.channel_regex_enabled,
-                self.exclude_channels,
-                self.exclude_channel_regex_enabled,
-            )
-            logger.info(
-                "Channels - initial checkpoint: all=%s post_filtering=%s",
-                len(raw_channels),
-                len(filtered_channels),
-            )
-
+            scope = self._channels_in_scope(self.slack_client, retry_later_raises=False)
+            filtered_channels = scope.channels
             checkpoint.channel_ids = [c["id"] for c in filtered_channels]
+            checkpoint.channels_to_join = [
+                c["id"] for c in filtered_channels if c["id"] in scope.ids_to_join
+            ]
             if len(filtered_channels) == 0:
                 checkpoint.has_more = False
                 return checkpoint
 
-            checkpoint.current_channel = filtered_channels[0]
-            if include_permissions:
-                # checkpoint.current_channel is guaranteed to be non-None here since we just assigned it
-                if checkpoint.current_channel is None:
-                    raise RuntimeError("Slack checkpoint has no current channel.")
-                channel_access = get_channel_access(
-                    slack_client=self.slack_client,
-                    channel=checkpoint.current_channel,
-                    user_cache=self.user_cache,
-                    team_id_to_user_emails=(self.grid_team_id_to_user_emails),
-                )
-                checkpoint.current_channel_access = channel_access
-            checkpoint.has_more = True
+            self._move_to_next_channel(
+                self.slack_client,
+                checkpoint,
+                include_permissions,
+                end,
+                listed={c["id"]: c for c in filtered_channels},
+            )
+            checkpoint.has_more = checkpoint.current_channel is not None
             return checkpoint
 
         final_channel_ids = checkpoint.channel_ids
@@ -1481,29 +2080,9 @@ class SlackConnector(
 
             if not has_more_in_channel:
                 num_channels_remaining -= 1
-
-                new_channel_id = next(
-                    (
-                        channel_id
-                        for channel_id in final_channel_ids
-                        if channel_id not in checkpoint.channel_completion_map
-                    ),
-                    None,
+                self._move_to_next_channel(
+                    self.slack_client, checkpoint, include_permissions, end
                 )
-
-                if new_channel_id:
-                    new_channel = _get_channel_by_id(self.slack_client, new_channel_id)
-                    checkpoint.current_channel = new_channel
-                    if include_permissions:
-                        channel_access = get_channel_access(
-                            slack_client=self.slack_client,
-                            channel=new_channel,
-                            user_cache=self.user_cache,
-                            team_id_to_user_emails=(self.grid_team_id_to_user_emails),
-                        )
-                        checkpoint.current_channel_access = channel_access
-                else:
-                    checkpoint.current_channel = None
 
             checkpoint.has_more = checkpoint.current_channel is not None
 
@@ -1736,10 +2315,24 @@ class SlackConnector(
                 error_msg = auth_response.error or "Unknown error from Slack auth_test"
                 raise ConnectorValidationError(f"Failed Slack auth_test: {error_msg}")
 
+            # 2) Grid: an org-wide token lists channels and users one workspace
+            # at a time, so this also verifies team:read.
+            team_id: str | None = None
+            if auth_response.enterprise_id:
+                team_id = first_grid_team_id(self.slack_client, fast=True)
+                if team_id is None:
+                    # A request without a team_id fails on an org-wide token.
+                    raise ConnectorValidationError(
+                        "Slack listed no workspace for this Enterprise Grid org "
+                        "(`auth.teams.list`), so Onyx cannot list its channels. "
+                        "Check that the app is installed to a workspace in the org."
+                    )
+
             test_resp = next(
                 self.slack_client.list_channels(
                     variant=SlackChannelVariant.PUBLIC,
                     channel_types=["public_channel"],
+                    team_id=team_id,
                     limit=1,
                     fast=True,
                 )
@@ -1758,17 +2351,10 @@ class SlackConnector(
                     f"Slack API returned a failure: {error_msg}"
                 )
 
-            # 3) Grid: verify team:read, and the users scopes that public-channel
-            # ACLs depend on, so a missing scope fails here instead of at index time.
-            if auth_response.enterprise_id:
-                teams_response = next(self.slack_client.list_teams(limit=1, fast=True))
-                teams = teams_response.teams
-                if teams:
-                    next(
-                        self.slack_client.list_users(
-                            team_id=teams[0]["id"], limit=1, fast=True
-                        )
-                    )
+            # 3) Grid: verify the users scopes that public-channel ACLs depend
+            # on, so a missing scope fails here instead of at index time.
+            if team_id:
+                next(self.slack_client.list_users(team_id=team_id, limit=1, fast=True))
 
             # 4) If channels are specified and regex is not enabled, verify each is accessible
             # NOTE: removed this for now since it may be too slow for large workspaces which may
@@ -1825,8 +2411,8 @@ class SlackConnector(
             raise UnexpectedValidationError(
                 f"Unexpected Slack error '{slack_error}' during settings validation."
             )
-        except ConnectorValidationError as e:
-            raise e
+        except (ConnectorValidationError, InconclusiveValidationError):
+            raise
         except Exception as e:
             raise UnexpectedValidationError(
                 f"Unexpected error during Slack settings validation: {e}"
@@ -1840,6 +2426,7 @@ class SlackConnector(
             current_channel=None,
             current_channel_access=None,
             seen_thread_ts=[],
+            channels_to_join=[],
             has_more=True,
         )
 

@@ -4208,7 +4208,8 @@
         "authenticationMethod": "Méthode d'authentification",
         "primaryAdminEmail": "E-mail de l’administrateur principal",
         "serviceAccountKey": "Clé du compte de service",
-        "personalAccessToken": "Jeton d'accès personnel"
+        "personalAccessToken": "Jeton d'accès personnel",
+        "orgAdminToken": "Jeton d'administrateur d'organisation {source}"
       },
       "hints": {
         "boxUserEmail": "Facultatif. L'utilisateur Box à usurper.",
@@ -4229,7 +4230,8 @@
         "pfxFile": "Importez le fichier `.pfx` contenant la clé privée de l’inscription d’application. Doit faire moins de 10 Ko.",
         "testrailBaseUrl": "Par exemple https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Importez ou collez la clé `.json` d’un compte de service Google avec délégation au niveau du domaine.",
-        "confluencePersonalAccessToken": "Collez le [jeton d'accès personnel](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de votre compte administrateur Confluence."
+        "confluencePersonalAccessToken": "Collez le [jeton d'accès personnel](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de votre compte administrateur Confluence.",
+        "slackOrgAdminToken": "Le User OAuth Token (`xoxp-`) de la même app, installée sur toute l'organisation Enterprise Grid par un administrateur ou propriétaire de l'organisation autorisé à gérer les canaux privés. Ajoutez les scopes utilisateur `admin.conversations:read` et `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4251,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "Client OAuth",
-          "apiToken": "Jeton d'API"
+          "apiToken": "Jeton d'API",
+          "botToken": "Jeton du bot",
+          "botAndOrgAdminTokens": "Jetons du bot et d'administrateur"
         },
         "descriptions": {
           "sharepointClientSecret": "Dans ce mode, le connecteur SharePoint s'authentifie avec un secret client. Vous devez fournir l'ID client et le secret client.",
@@ -4263,7 +4267,9 @@
           "azureDatalakeAccountKey": "Le connecteur signe chaque requête avec une clé du compte de stockage. Indiquez le nom du compte et l'une de ses clés d'accès.",
           "s3AssumeRole": "Dans ce mode, l'instance Amazon EC2 endosse son rôle existant pour accéder à S3. Aucun autre identifiant n'est nécessaire.",
           "zendeskOAuthClient": "Le connecteur se connecte avec un client OAuth du Centre d'administration Zendesk. Définissez le type de client sur Confidentiel. Indiquez l'ID et le secret du client.",
-          "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs."
+          "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs.",
+          "slackBotToken": "Le connecteur se connecte avec le jeton du bot d'une app Slack. Le bot rejoint seul les canaux publics. Pour indexer un canal privé, invitez le bot dans ce canal.",
+          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés. Les changements de membres s'appliquent à la prochaine synchronisation des autorisations."
         }
       },
       "oauth": {

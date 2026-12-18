@@ -4208,7 +4208,8 @@
         "authenticationMethod": "Método de autenticação",
         "primaryAdminEmail": "E-mail do administrador principal",
         "serviceAccountKey": "Chave da conta de serviço",
-        "personalAccessToken": "Token de acesso pessoal"
+        "personalAccessToken": "Token de acesso pessoal",
+        "orgAdminToken": "Token de administrador da organização do {source}"
       },
       "hints": {
         "boxUserEmail": "Opcional. O usuário do Box a ser representado.",
@@ -4229,7 +4230,8 @@
         "pfxFile": "Envie o arquivo `.pfx` com a chave privada do registro do aplicativo. Deve ter menos de 10 KB.",
         "testrailBaseUrl": "Por exemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Envie ou cole a chave `.json` de uma conta de serviço do Google com delegação em todo o domínio.",
-        "confluencePersonalAccessToken": "Cole o [token de acesso pessoal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) da sua conta de administrador do Confluence."
+        "confluencePersonalAccessToken": "Cole o [token de acesso pessoal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) da sua conta de administrador do Confluence.",
+        "slackOrgAdminToken": "O User OAuth Token (`xoxp-`) do mesmo app, instalado em toda a organização Enterprise Grid por um administrador ou proprietário da organização que pode gerenciar canais privados. Adicione os escopos de usuário `admin.conversations:read` e `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4251,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "Cliente OAuth",
-          "apiToken": "Token de API"
+          "apiToken": "Token de API",
+          "botToken": "Token do bot",
+          "botAndOrgAdminTokens": "Tokens do bot e de administrador"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -4263,7 +4267,9 @@
           "azureDatalakeAccountKey": "O conector assina cada solicitação com uma chave da conta de armazenamento. Informe o nome da conta e uma de suas chaves de acesso.",
           "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária.",
           "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
-          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores."
+          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores.",
+          "slackBotToken": "O conector entra com o token do bot de um app do Slack. O bot entra sozinho nos canais públicos. Para indexar um canal privado, convide o bot para ele.",
+          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas. As alterações de membros se aplicam na próxima sincronização de permissões."
         }
       },
       "oauth": {

@@ -4208,7 +4208,8 @@
         "authenticationMethod": "طريقة المصادقة",
         "primaryAdminEmail": "البريد الإلكتروني للمسؤول الرئيسي",
         "serviceAccountKey": "مفتاح حساب الخدمة",
-        "personalAccessToken": "رمز الوصول الشخصي"
+        "personalAccessToken": "رمز الوصول الشخصي",
+        "orgAdminToken": "رمز مسؤول مؤسسة {source}"
       },
       "hints": {
         "boxUserEmail": "اختياري. مستخدم Box الذي يتم انتحال هويته.",
@@ -4229,7 +4230,8 @@
         "pfxFile": "ارفع ملف `.pfx` الذي يحتوي على المفتاح الخاص لتسجيل التطبيق. يجب أن يكون أصغر من 10 كيلوبايت.",
         "testrailBaseUrl": "مثل https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "ارفع أو الصق مفتاح `.json` لحساب خدمة Google مع التفويض على مستوى النطاق.",
-        "confluencePersonalAccessToken": "الصق [رمز الوصول الشخصي](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) من حساب مسؤول Confluence."
+        "confluencePersonalAccessToken": "الصق [رمز الوصول الشخصي](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) من حساب مسؤول Confluence.",
+        "slackOrgAdminToken": "رمز User OAuth Token (`xoxp-`) للتطبيق نفسه، الذي ثبّته على مؤسسة Enterprise Grid بالكامل مسؤول أو مالك للمؤسسة يمكنه إدارة القنوات الخاصة. أضف نطاقي المستخدم `admin.conversations:read` و`admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4251,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "عميل OAuth",
-          "apiToken": "رمز API"
+          "apiToken": "رمز API",
+          "botToken": "رمز البوت",
+          "botAndOrgAdminTokens": "رمزا البوت ومسؤول المؤسسة"
         },
         "descriptions": {
           "sharepointClientSecret": "إذا اخترت هذا الوضع، فسيستخدم موصل SharePoint سر العميل للمصادقة. ستحتاج إلى تقديم معرّف العميل وسر العميل.",
@@ -4263,7 +4267,9 @@
           "azureDatalakeAccountKey": "يوقّع الموصل كل طلب بمفتاح حساب التخزين. أدخل اسم الحساب وأحد مفاتيح الوصول الخاصة به.",
           "s3AssumeRole": "إذا اخترت هذا الوضع، فسيتولّى مثيل Amazon EC2 دوره الحالي للوصول إلى S3. لا حاجة إلى بيانات اعتماد إضافية.",
           "zendeskOAuthClient": "يسجّل الموصل الدخول باستخدام عميل OAuth من مركز إدارة Zendesk. اضبط نوع العميل على سري. أدخل معرّف العميل والسر.",
-          "zendeskApiToken": "يسجّل الموصل الدخول باستخدام البريد الإلكتروني ورمز API لأحد الوكلاء. يتوقف Zendesk عن قبول رموز API في 30 أبريل 2027. استخدم عميل OAuth للموصلات الجديدة."
+          "zendeskApiToken": "يسجّل الموصل الدخول باستخدام البريد الإلكتروني ورمز API لأحد الوكلاء. يتوقف Zendesk عن قبول رموز API في 30 أبريل 2027. استخدم عميل OAuth للموصلات الجديدة.",
+          "slackBotToken": "يسجّل الموصل الدخول باستخدام رمز البوت لتطبيق Slack. ينضم البوت إلى القنوات العامة تلقائيًا. لفهرسة قناة خاصة، ادعُ البوت إليها.",
+          "slackOrgAdmin": "لـ Slack Enterprise Grid فقط. يقرأ الموصل القنوات باستخدام رمز البوت. ويستخدم رمز مسؤول المؤسسة للعثور على كل قناة خاصة ضمن نطاقه وإضافة البوت إليها، لذلك لا يحتاج أحد إلى دعوة البوت. يرى أعضاء القناة انضمام البوت. اضبط الوصول إلى المستندات على المزامنة مع Slack حتى يتمكن أعضاء القناة فقط من البحث في الرسائل الخاصة. تُطبَّق تغييرات العضوية عند مزامنة الأذونات التالية."
         }
       },
       "oauth": {

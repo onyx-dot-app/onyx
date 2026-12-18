@@ -4208,7 +4208,8 @@
         "authenticationMethod": "身份验证方式",
         "primaryAdminEmail": "主管理员邮箱",
         "serviceAccountKey": "服务账号密钥",
-        "personalAccessToken": "个人访问令牌"
+        "personalAccessToken": "个人访问令牌",
+        "orgAdminToken": "{source} 组织管理员令牌"
       },
       "hints": {
         "boxUserEmail": "可选。要模拟的 Box 用户。",
@@ -4229,7 +4230,8 @@
         "pfxFile": "上传包含应用注册私钥的 `.pfx` 文件。必须小于 10 KB。",
         "testrailBaseUrl": "例如 https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "上传或粘贴已启用全网域委派的 Google 服务账号的 `.json` 密钥。",
-        "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。"
+        "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。",
+        "slackOrgAdminToken": "同一应用的 User OAuth Token（`xoxp-`），由能够管理私有频道的组织管理员或所有者安装到整个 Enterprise Grid 组织。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4251,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth 客户端",
-          "apiToken": "API 令牌"
+          "apiToken": "API 令牌",
+          "botToken": "机器人令牌",
+          "botAndOrgAdminTokens": "机器人和组织管理员令牌"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -4263,7 +4267,9 @@
           "azureDatalakeAccountKey": "连接器使用存储帐户的密钥为每个请求签名。请提供帐户名称及其一个访问密钥。",
           "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。",
           "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
-          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。"
+          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。",
+          "slackBotToken": "连接器使用 Slack 应用的机器人令牌登录。机器人会自动加入公开频道。要索引私有频道，请将机器人邀请到该频道。",
+          "slackOrgAdmin": "仅适用于 Slack Enterprise Grid。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。成员变更会在下一次权限同步时生效。"
         }
       },
       "oauth": {
