@@ -1,81 +1,88 @@
 ---
 title: "Desktop App"
-description: "Accessing Onyx via the desktop application"
+description: "Use Onyx from a native desktop application on macOS, Windows, and Linux."
 icon: "desktop"
 ---
 
-Features include:
-
-- A launcher that opens on a global shortcut from any app. Ask a question or search without leaving your work.
-- Native sign-in, with SSO in your browser
-- Quick launch from the menu bar or system tray
-- A notification when a launcher answer is ready
+Use the Onyx Desktop App to open your Onyx workspace in a native window and ask questions from any app with a global launcher. The app is built with Tauri and runs on macOS 13+, Windows, and Linux (glibc 2.35+). It is available on all editions.
 
 <img
   className="rounded-image"
   src="/assets/overview/onyx_anywhere/desktop_app.webp"
-  alt="Onyx Desktop App"
+  alt="Onyx Desktop App main window"
 />
 
-<Note>
-  The desktop app shows the web app of your Onyx server in a native window. It is available on all editions.
-</Note>
+## Key Features
+
+- **Global launcher**: Open a floating panel from any app to ask questions or run searches without leaving your current window.
+- **Native sign-in and SSO**: Sign in with email and password or complete SSO in your system browser.
+- **OS credential storage**: Session tokens stay in macOS Keychain, Windows Credential Manager, or Linux Secret Service, and renew automatically on launch and every 12 hours.
+- **Menu bar and system tray**: Keep Onyx running in the background and open it from the tray icon.
+- **Automatic offline recovery**: If your Onyx server is unreachable, the app shows an offline window and reconnects automatically when the server returns.
 
 ## Download
 
 <CardGroup cols={3}>
   <Card title="Windows" icon="windows" href="https://github.com/onyx-dot-app/onyx/releases/latest/download/Onyx_x64.exe">
-    Download .exe
+    Download `.exe` (x64)
   </Card>
 
   <Card title="macOS" icon="apple" href="https://github.com/onyx-dot-app/onyx/releases/latest/download/Onyx_universal.dmg">
-    Download .dmg
+    Download `.dmg` (Universal)
   </Card>
 
   <Card title="Linux" icon="linux" href="https://github.com/onyx-dot-app/onyx/releases/latest/download/Onyx_amd64.deb">
-    Download .deb
+    Download `.deb` (amd64)
   </Card>
 </CardGroup>
 
 <Tip>
-  Other formats and architectures are on the [GitHub Releases page](https://github.com/onyx-dot-app/onyx/releases/latest): `.msi` and ARM64 `.exe` for Windows, `.rpm`, `.AppImage`, and ARM64 `.deb` and `.rpm` for Linux. To install the app on company devices, see [Desktop App](/deployment/local/desktop_app).
+  Additional packages are available on the [GitHub Releases page](https://github.com/onyx-dot-app/onyx/releases/latest), including `.msi` and ARM64 `.exe` for Windows, and `.rpm`, `.AppImage`, and ARM64 `.deb` and `.rpm` for Linux. For MDM and Group Policy deployment across company devices, see [Desktop App Deployment](/deployment/local/desktop_app).
 </Tip>
 
 ## Getting Started
 
 <Steps>
-  <Step title="Enter your server">
-    On first launch, enter the URL of your Onyx server, for example `https://onyx.example.com`. For Onyx Cloud, enter `https://cloud.onyx.app`. If your organization set the server for you, the app skips this step.
+  <Step title="Enter your server URL">
+    On first launch, enter the URL of your Onyx server, such as `https://onyx.example.com`. For Onyx Cloud, enter `https://cloud.onyx.app`. If your organization preconfigured the server with a managed policy, the app skips this step.
   </Step>
   <Step title="Sign in">
-    Sign in with your email and password, or select an SSO button. SSO can continue in your browser. When the browser sign-in is complete, the browser opens Onyx again.
+    Sign in with your email and password, or select an SSO provider. Google and OIDC providers configured for native app SSO open in your system browser and return to Onyx automatically. SAML providers, Onyx Cloud workspaces, and older servers sign in inside an app window.
   </Step>
 </Steps>
 
-To change the server or sign out, open **Preferences** (`Cmd+,` on macOS, `Ctrl+,` on Windows and Linux).
+To change your server, toggle **Launch at login**, or sign out, open **Preferences** (`Cmd+,` on macOS, `Ctrl+,` on Windows and Linux).
 
 <Note>
-  If you used the previous Onyx desktop app, the new app uses your server from it. Sign in one time after the upgrade.
+  If you upgrade from an earlier Onyx Desktop App release, the new app imports your saved server URL automatically. Sign in once after upgrading to store your session in the OS credential store.
 </Note>
 
-## The launcher
+## Global Launcher
 
-Press the launcher shortcut from any app:
+Press the launcher shortcut from any app to open the floating panel:
 
 - **macOS**: `Cmd+Shift+Space`
 - **Windows and Linux**: `Ctrl+Alt+Space`
 
-Type a question and press `Enter` for an answer. Press `Tab` to switch to search. To change the shortcut, open **Preferences**.
+Type a question and press `Enter` to stream an answer in **Ask** mode. Press `Tab` to switch to **Search** mode (Enterprise Edition). To change the shortcut or disable launcher notifications, open **Preferences**.
 
-- Type `@` at the start, or press `Cmd+K` (`Ctrl+K` on Windows and Linux), to pick an agent.
-- Paste or drop files into the launcher to attach them to the question.
-- Press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux) to open the chat in the main window.
-- Press `Cmd+N` (`Ctrl+N` on Windows and Linux) for a new chat, and `Esc` to close the launcher.
+- Type `@` at the start of the input, or press `Cmd+K` (`Ctrl+K` on Windows and Linux), to pick an Agent.
+- Paste or drop up to 10 files into the launcher to attach them (up to 250 MB or your server's upload limit).
+- Press `Cmd+Enter` (`Ctrl+Enter` on Windows and Linux) to open the conversation in the main window.
+- Press `Cmd+N` (`Ctrl+N` on Windows and Linux) to start a new chat, or `Esc` to hide the launcher.
+
+When an answer finishes while the launcher is hidden, Onyx sends a native desktop notification. Click the notification to reopen the launcher with the answer. Notifications do not display question or answer text on lock screens.
+
+## Updates
+
+- **macOS**: The app checks for signed updates 15 seconds after launch and every 6 hours. You can also select **Check for Updates...** in the app menu and then select **Restart to Update** when a new version is ready. Organizations can disable automatic updates with managed policy.
+- **Windows and Linux**: Automatic updates are not enabled on Windows or Linux. Download and install the latest package from the [GitHub Releases page](https://github.com/onyx-dot-app/onyx/releases/latest) to update.
 
 ## Keyboard Shortcuts
 
 | Shortcut (macOS / Windows and Linux) | Action |
 | --- | --- |
+| `Cmd+Shift+Space` / `Ctrl+Alt+Space` | Open Launcher |
 | `Cmd+N` / `Ctrl+N` | New Chat |
 | `Cmd+,` / `Ctrl+,` | Preferences |
 | `Cmd+R` / `Ctrl+R` | Reload |
@@ -86,4 +93,4 @@ Type a question and press `Enter` for an answer. Press `Tab` to switch to search
 | `Cmd+W` / `Ctrl+W` | Close Window |
 | `Cmd+Q` / `Ctrl+Q` | Quit |
 
-Closing the main window keeps the app running in the menu bar or the system tray. Select the tray icon, or open the app again, to show the window.
+Closing the main window keeps Onyx running in the menu bar or system tray. Select **Open Onyx** from the tray icon, or launch the app again, to reopen the window.
