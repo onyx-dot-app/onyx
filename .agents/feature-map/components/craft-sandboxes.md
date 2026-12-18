@@ -506,6 +506,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   after the object store copy, and the legacy write replay
   (`legacy_copy._resync_key`) deletes its MinIO copy when the object is
   gone after its put, so a replay cannot bring back a deleted archive.
+  Both check the object store again after their MinIO delete: when a save
+  of the same ID wrote it since, the replay mirrors it again and the store
+  marks the key for the replay.
   `delete_session_archives` removes the save record before it deletes the
   archive. The delete transactions do not read the cache: a chat delete
   (`db/chat.py`) adds a session row due after `SESSION_SAVE_MAX_SECONDS`,
@@ -519,7 +522,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
   without a file record). A failed row or a cache that fails moves one hour
   forward. A due row whose session's save still names its archive is
-  obsolete: it goes, and the archive stays. The migration's downgrade locks
+  obsolete: it goes, only if it still has the time the task read (a save
+  can write it again), and the archive stays. The migration's downgrade locks
   the three tables (`with_bounded_lock_wait`) and refuses while any of
   them has rows.
   Like the other sandbox tasks, it has no entry in the Lite poller
