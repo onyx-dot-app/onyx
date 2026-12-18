@@ -28,7 +28,7 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     status: "ACTIVE",
     next_run_at: null,
     next_runs: [],
-    dispatch_offset_seconds: 0,
+    pending_dispatch_at: null,
     last_run: null,
     integrations: [],
     integration_problems: [],
@@ -570,10 +570,10 @@ it("shows the fetched runs of the loaded rule, and words for a rule saved elsewh
   );
 });
 
-it("fetches the task again once its next run has started", async () => {
+it("fetches the task again when the server's pending run starts", async () => {
   mockTask = savedTask({
-    next_runs: [new Date(Date.now() - 10 * 60_000).toISOString()],
-    dispatch_offset_seconds: 60,
+    next_runs: ["2026-01-01T10:00:00Z"],
+    pending_dispatch_at: new Date(Date.now() - 1000).toISOString(),
   });
   render(<ScheduledTaskEditor taskId="task" />);
 

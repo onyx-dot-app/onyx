@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
+import { useDeadline } from "@opal/hooks";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
@@ -87,8 +88,9 @@ interface TaskDraft {
   payload: EditorPayload;
 }
 
-// The dispatcher starts a due run within this time of its dispatch time.
-const DISPATCH_PICKUP_MS = 2 * 60_000;
+// How long the form waits to ask again for a task whose pending run the
+// dispatcher has not started yet.
+const OVERDUE_RETRY_MS = 30_000;
 
 export default function ScheduledTaskEditor({
   taskId,
@@ -180,23 +182,28 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ? task.next_runs
         : null
       : undefined;
-  // The task decides which run is still pending, so the form fetches it
-  // again once the first run has started.
-  const firstRun = task?.next_runs[0];
-  const firstRunStartsAt = firstRun
-    ? Date.parse(firstRun) +
-      (task?.dispatch_offset_seconds ?? 0) * 1000 +
-      DISPATCH_PICKUP_MS
-    : null;
+  // The server knows when it starts the pending run, so the form fetches
+  // the task again then. While the server still shows that time as pending,
+  // it asks again after a short wait.
+  const pending = task?.pending_dispatch_at ?? null;
+  const [overdue, setOverdue] = useState<{
+    pending: string;
+    retryAt: number;
+  }>();
   const taskId = task?.id;
-  useEffect(() => {
-    if (firstRunStartsAt === null || !taskId) return;
-    const timer = setTimeout(
-      () => void mutate(SWR_KEYS.chatScheduledTask(taskId)),
-      Math.max(0, firstRunStartsAt - Date.now())
-    );
-    return () => clearTimeout(timer);
-  }, [firstRunStartsAt, taskId]);
+  useDeadline(
+    pending === null
+      ? null
+      : overdue?.pending === pending
+        ? overdue.retryAt
+        : Date.parse(pending),
+    () => {
+      if (!taskId || pending === null) return;
+      void mutate(SWR_KEYS.chatScheduledTask(taskId)).then(() =>
+        setOverdue({ pending, retryAt: Date.now() + OVERDUE_RETRY_MS })
+      );
+    }
+  );
   // A completed task keeps its schedule.
   const scheduleReadOnly =
     task !== undefined && (decoded === null || task.status === "COMPLETED");

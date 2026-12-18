@@ -8,7 +8,7 @@ import type {
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
-import { useDebouncedValue } from "@opal/hooks";
+import { useDeadline, useDebouncedValue } from "@opal/hooks";
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { subscribeToNothing } from "@/lib/app/hooks";
 import { locationKey } from "@/lib/routes";
@@ -158,14 +158,9 @@ export function useSchedulePreview(
     };
   }, [settledKey, round]);
   const firstRun = answer?.runs[0];
-  useEffect(() => {
-    if (!firstRun) return;
-    const timer = setTimeout(
-      () => setRound((was) => was + 1),
-      Math.max(0, Date.parse(firstRun) - Date.now())
-    );
-    return () => clearTimeout(timer);
-  }, [firstRun]);
+  useDeadline(firstRun ? Date.parse(firstRun) : null, () =>
+    setRound((was) => was + 1)
+  );
   return answer && answer.key === key ? answer.runs : null;
 }
 

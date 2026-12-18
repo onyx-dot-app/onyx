@@ -157,8 +157,9 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
-    # Seconds after each of its times at which the task's run starts.
-    dispatch_offset_seconds: int
+    # When the dispatcher starts the next run: the first of next_runs plus
+    # the task's offset. Null when no run is pending.
+    pending_dispatch_at: datetime | None
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
