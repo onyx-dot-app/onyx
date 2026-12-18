@@ -64,8 +64,8 @@ import SourcesButton from "@/lib/timeline/chat/message/messageComponents/Sources
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
 import { Hoverable } from "@opal/core";
-import { MessageCard } from "@opal/components";
-import { SvgClock, SvgHourglass, SvgStopCircle } from "@opal/icons";
+import { MessageCard, Text } from "@opal/components";
+import { SvgClock, SvgHourglass } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
 import {
@@ -562,13 +562,12 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "stopped",
         node: (
-          <MessageCard
-            variant="default"
-            outerPadding={1}
-            innerPadding={1}
-            icon={SvgStopCircle}
-            title={t("agentMessage.stoppedGeneration.text")}
-          />
+          // The line starts on the answer text rail.
+          <div className="ps-3">
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("agentMessage.stoppedGeneration.text")}
+            </Text>
+          </div>
         ),
       });
     }
