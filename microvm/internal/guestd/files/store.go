@@ -543,23 +543,19 @@ func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 	}
 }
 
-// closeTree gives every directory and regular file in r to the daemon user
-// and takes the group and other bits off it, parents before their
-// children. After it, another user cannot open, make, remove or rename a
-// file in r, also through a directory handle that it kept.
+// closeTree gives every directory in r to the daemon user with mode 0700,
+// parents before their children. After it, another user cannot open, make,
+// remove or rename a file in r, also through a directory handle that it
+// kept. Files keep their owner and mode.
 func closeTree(r *os.Root) error {
 	uid, gid := os.Geteuid(), os.Getegid()
 	return fs.WalkDir(r.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && (d.IsDir() || d.Type().IsRegular()) {
-			var fi fs.FileInfo
-			if fi, err = d.Info(); err == nil {
-				mode := fi.Mode().Perm() & 0o700
-				if d.IsDir() {
-					mode = 0o700
-				}
-				// The parent is closed already, so p cannot become a link.
-				err = errors.Join(r.Lchown(p, uid, gid), r.Chmod(p, mode))
-			}
+		// Only directories: once each one is the daemon's with mode 0700, the
+		// old owner reaches no file by path. A file can have a second link
+		// outside the tree, so its owner and mode stay as they are.
+		if err == nil && d.IsDir() {
+			// The parent is closed already, so p cannot become a link.
+			err = errors.Join(r.Lchown(p, uid, gid), r.Chmod(p, 0o700))
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil

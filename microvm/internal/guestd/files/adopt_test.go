@@ -107,7 +107,7 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 			return
 		}
 		copies++
-		for p, want := range map[string]os.FileMode{old: 0o700, filepath.Join(old, "chrome"): 0o700, cookies: 0o600} {
+		for p, want := range map[string]os.FileMode{old: 0o700, filepath.Join(old, "chrome"): 0o700} {
 			fi, err := os.Lstat(p)
 			if err != nil {
 				t.Fatal(err)
@@ -202,5 +202,39 @@ func TestCopyOutReadsAsTheCommandUser(t *testing.T) {
 	// The daemon's own reads stay root's.
 	if _, err := os.ReadFile(filepath.Join(sd, "root.txt")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A file with a second link outside the profile keeps its owner and mode:
+// the adoption closes the profile's directories, not the files in them.
+func TestAdoptionLeavesALinkedFileAlone(t *testing.T) {
+	sessions, _ := legacySession(t)
+	outside := filepath.Join(filepath.Dir(sessions), "chat-file")
+	if err := os.WriteFile(outside, []byte("chat"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, filepath.Join(sessions, sid, "chrome", "linked")); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Lstat(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := New(Config{SessionsRoot: sessions})
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := selfOwner()
+	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Lstat(outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, a := before.Sys().(*syscall.Stat_t), after.Sys().(*syscall.Stat_t)
+	if after.Mode().Perm() != before.Mode().Perm() || a.Uid != b.Uid || a.Gid != b.Gid {
+		t.Fatalf("chat file is %v %d:%d after the adoption, want %v %d:%d",
+			after.Mode().Perm(), a.Uid, a.Gid, before.Mode().Perm(), b.Uid, b.Gid)
 	}
 }
