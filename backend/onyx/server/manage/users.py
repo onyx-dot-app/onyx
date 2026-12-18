@@ -609,10 +609,7 @@ def bulk_invite_users(
                 db_session, seats_needed=len(emails_needing_seats)
             )
 
-        # The rate limit rejects without recording, and it runs before the
-        # reservation: a rejected batch must not use up trial invites.
-        on_trial = MULTI_TENANT and is_tenant_on_trial_fn(tenant_id)
-        if on_trial:
+        def check_invite_rate_limit() -> None:
             enforce_invite_rate_limit(
                 cache=get_cache_backend(tenant_id=tenant_id),
                 admin_user_id=current_user.id,
@@ -625,7 +622,7 @@ def bulk_invite_users(
         # concurrent bulk-invite flows for the same tenant are serialized without
         # an advisory lock. On reject we ROLLBACK so the reservation does not stick.
         trial_invite_reservation = 0
-        if on_trial:
+        if MULTI_TENANT and is_tenant_on_trial_fn(tenant_id):
             num_new_invites = len(emails_needing_seats)
             if num_new_invites > 0:
                 with get_session_with_shared_schema() as shared_session:
@@ -638,8 +635,20 @@ def bulk_invite_users(
                             OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
                             "You have hit your invite limit. Please upgrade for unlimited invites.",
                         )
+                    # After the cap check and before the commit: a batch the cap
+                    # rejects counts against no rate limit, and a batch the rate
+                    # limit rejects rolls its reservation back.
+                    try:
+                        check_invite_rate_limit()
+                    except OnyxError:
+                        shared_session.rollback()
+                        raise
                     shared_session.commit()
                     trial_invite_reservation = num_new_invites
+            else:
+                # Still counts the request, so a flood of invites that are
+                # already sent cannot pass the per-minute limit.
+                check_invite_rate_limit()
 
         if MULTI_TENANT:
             try:
