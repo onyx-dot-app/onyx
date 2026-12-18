@@ -609,6 +609,14 @@ def bulk_invite_users(
                 db_session, seats_needed=len(emails_needing_seats)
             )
 
+        def check_invite_rate_limit() -> None:
+            enforce_invite_rate_limit(
+                cache=get_cache_backend(tenant_id=tenant_id),
+                admin_user_id=current_user.id,
+                num_invites=len(emails_needing_seats),
+                tenant_id=tenant_id,
+            )
+
         # Enforce the trial invite cap via the monotonic `tenant_invite_counter`.
         # The UPSERT holds a row-level lock on `tenant_id` during the UPDATE, so
         # concurrent bulk-invite flows for the same tenant are serialized without
@@ -627,14 +635,20 @@ def bulk_invite_users(
                             OnyxErrorCode.TRIAL_INVITE_LIMIT_EXCEEDED,
                             "You have hit your invite limit. Please upgrade for unlimited invites.",
                         )
+                    # After the cap check and before the commit: a batch the cap
+                    # rejects counts against no rate limit, and a batch the rate
+                    # limit rejects rolls its reservation back.
+                    try:
+                        check_invite_rate_limit()
+                    except OnyxError:
+                        shared_session.rollback()
+                        raise
                     shared_session.commit()
                     trial_invite_reservation = num_new_invites
-            enforce_invite_rate_limit(
-                cache=get_cache_backend(tenant_id=tenant_id),
-                admin_user_id=current_user.id,
-                num_invites=len(emails_needing_seats),
-                tenant_id=tenant_id,
-            )
+            else:
+                # Still counts the request, so a flood of invites that are
+                # already sent cannot pass the per-minute limit.
+                check_invite_rate_limit()
 
         if MULTI_TENANT:
             try:

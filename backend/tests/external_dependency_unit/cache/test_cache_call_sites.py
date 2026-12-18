@@ -73,8 +73,8 @@ def test_invite_limiter_checks_every_bucket_before_it_counts(
     cache: CacheBackend, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(invite_rate_limit, "_INVITE_ADMIN_PER_MIN", 100)
-    monkeypatch.setattr(invite_rate_limit, "_INVITE_ADMIN_PER_DAY", 5)
-    monkeypatch.setattr(invite_rate_limit, "_INVITE_TENANT_PER_DAY", 100)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_ADMIN_PER_DAY", 5)
+    monkeypatch.setattr(invite_rate_limit, "TRIAL_INVITES_PER_TENANT_PER_DAY", 100)
     admin = uuid4()
     tenant = f"tenant_{uuid4().hex}"
     tenant_key = f"ratelimit:invite_put:tenant:{tenant}:day"
