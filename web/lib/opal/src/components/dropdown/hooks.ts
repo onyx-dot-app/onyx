@@ -57,16 +57,16 @@ export function useFoldedGroups({
   // The selection as the session found it. Held as state, not derived, so
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
-  // Keyed by the view it was made for: a new view's first render sees an
-  // empty map, before the effect below replaces it.
-  const [toggledState, setToggledState] = useState<{
-    viewKey: string;
-    map: ReadonlyMap<string, boolean>;
-  }>({ viewKey, map: new Map() });
+  // Keyed per view so pushing a view and popping back keeps the view's own
+  // manual folds until the list closes or search state changes.
+  const [toggledByView, setToggledByView] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, boolean>>
+  >(() => new Map());
   const toggled: ReadonlyMap<string, boolean> =
-    toggledState.viewKey === viewKey ? toggledState.map : new Map();
+    toggledByView.get(viewKey) ?? new Map();
   const setToggled = useCallback(
-    (map: ReadonlyMap<string, boolean>) => setToggledState({ viewKey, map }),
+    (map: ReadonlyMap<string, boolean>) =>
+      setToggledByView((prev) => new Map(prev).set(viewKey, map)),
     [viewKey]
   );
 
@@ -77,8 +77,8 @@ export function useFoldedGroups({
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
-    setToggled(new Map());
-  }, [isOpen, searching, viewKey]);
+    setToggledByView(new Map());
+  }, [isOpen, searching]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
