@@ -123,6 +123,27 @@ def test_request_stops_after_three_lost_attempts(
     assert celery_app.send_task.call_count == 3
 
 
+def test_generators_that_expired_in_the_queue_do_not_use_up_the_request(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """A generator that no worker took before it expired never ran. Dropping
+    it must leave the request's three attempts for prunes that do run."""
+    request_prune__no_commit(db_session, pair.id)
+    db_session.commit()
+    celery_app = MagicMock()
+    celery_app.send_task.return_value.id = "starved-generator"
+    connector = RedisConnector(get_current_tenant_id(), pair.id)
+    for _ in range(4):
+        payload_id = tasks.try_creating_prune_generator_task(
+            celery_app, pair, db_session, get_redis_client(), get_current_tenant_id()
+        )
+        assert payload_id
+        tasks.drop_expired_prune(connector, get_redis_client(), payload_id)
+    db_session.refresh(pair)
+    assert pair.prune_requested_at is not None
+    assert tasks._is_pruning_due(pair)
+
+
 def test_dispatch_transaction_before_request_counts_as_an_attempt(
     db_session: Session, pair: ConnectorCredentialPair
 ) -> None:
