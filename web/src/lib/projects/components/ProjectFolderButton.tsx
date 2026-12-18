@@ -5,7 +5,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -34,7 +33,7 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
-import { cn, prefersReducedMotion } from "@opal/utils";
+import { cn } from "@opal/utils";
 import { Hoverable } from "@opal/core";
 import {
   SvgEdit,
@@ -151,13 +150,25 @@ export function FolderIconProvider({
 // window away from Chat and back remounts the rows.
 const expandedProjects = new Map<number, boolean>();
 
-/** After a drop, the row glides to its place for this long. The new order
- *  can come a render after the drag ends, so the glide follows it. */
-const DROP_GLIDE_MS = 200;
-
 /** How long a dragged chat rests over a folded project before it opens:
  *  short, yet long enough that a drag passing over does not open it. */
 const DRAG_HOVER_OPEN_MS = 150;
+
+export interface ProjectDragPreviewProps {
+  project: Project;
+}
+
+/**
+ * The copy of a project that follows the pointer while the project is
+ * dragged: its tab, in the hover state, as the copy of a dragged chat is.
+ */
+export function ProjectDragPreview({ project }: ProjectDragPreviewProps) {
+  return (
+    <SidebarTab icon={SvgFolder} interaction="hover">
+      {project.name}
+    </SidebarTab>
+  );
+}
 
 export interface ProjectFolderButtonProps {
   project: Project;
@@ -268,57 +279,6 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
     )
   );
 
-  // A dragged project is the row itself, with no drag copy, so nothing
-  // carries it from where it was let go to its place: the row does.
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const draggedTop = useRef<number | null>(null);
-  const dropGlide = useRef<{
-    from: number;
-    until: number;
-    animation: Animation | null;
-  } | null>(null);
-  useLayoutEffect(() => {
-    const row = rowRef.current;
-    if (!row) return;
-    if (isDragging) {
-      // A row grabbed again while it glides follows the pointer at once.
-      dropGlide.current?.animation?.cancel();
-      draggedTop.current = row.getBoundingClientRect().top;
-      dropGlide.current = null;
-      return;
-    }
-    const now = performance.now();
-    if (draggedTop.current !== null) {
-      dropGlide.current = {
-        from: draggedTop.current,
-        until: now + DROP_GLIDE_MS,
-        animation: null,
-      };
-      draggedTop.current = null;
-    }
-    const glide = dropGlide.current;
-    if (!glide) return;
-    if (now > glide.until || prefersReducedMotion()) {
-      dropGlide.current = null;
-      return;
-    }
-    // Where the row is drawn now, then where the layout has it.
-    const drawn = glide.animation
-      ? row.getBoundingClientRect().top
-      : glide.from;
-    glide.animation?.cancel();
-    glide.animation = null;
-    const distance = drawn - row.getBoundingClientRect().top;
-    if (Math.abs(distance) < 1) return;
-    glide.animation = row.animate(
-      [
-        { transform: `translateY(${distance}px)` },
-        { transform: "translateY(0)" },
-      ],
-      { duration: DROP_GLIDE_MS, easing: "ease-out" }
-    );
-  });
-
   function handleTextClick() {
     appPosition.openProject(project.id);
   }
@@ -353,19 +313,19 @@ export function ProjectFolderButton({ project }: ProjectFolderButtonProps) {
   return (
     <div
       ref={(node) => {
-        rowRef.current = node;
         setNodeRef(node);
         setOrderNodeRef(node);
       }}
       style={{
         transform: CSS.Translate.toString(transform),
         transition,
+        // Hidden while dragged, as a chat row is: its slot is the gap, and
+        // the sidebar's drag copy is the project then.
+        opacity: isDragging ? 0 : 1,
       }}
       className={cn(
         "transition-colors duration-200 rounded-08",
-        highlighted && "bg-background-tint-03",
-        // The dragged project moves with its chats, above the other rows.
-        isDragging && "relative z-10 bg-background-tint-02 shadow-box-01"
+        highlighted && "bg-background-tint-03"
       )}
     >
       {/* Confirmation Modal (only for deletion) */}
