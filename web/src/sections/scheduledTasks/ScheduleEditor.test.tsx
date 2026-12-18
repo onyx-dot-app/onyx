@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { render, screen, setupUser, waitFor } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import { previewSchedule } from "@/lib/scheduledTasks/svc";
 import type { EditorMode, EditorPayload } from "@/lib/scheduledTasks/taskTypes";
@@ -309,4 +315,53 @@ it("keeps a run time listed while its run can still start", async () => {
   );
 
   expect(await screen.findByText(/^Next runs: /)).toBeVisible();
+});
+
+it("does not show a cached answer from before the editor opened", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockReturnValue(new Promise(() => {}));
+  // The two editors share one SWR cache, as in the app.
+  const cache = new Map();
+  const swrConfig = { provider: () => cache };
+  const first = render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig,
+  });
+  await screen.findByText(/^Next runs: Dec 18, 2099/);
+  first.unmount();
+
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, { swrConfig });
+
+  await waitFor(() => expect(previewSchedule).toHaveBeenCalledTimes(2));
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+});
+
+it("drops a run time once its run can no longer start", () => {
+  jest.useFakeTimers();
+  try {
+    const run = new Date(Date.now() - 9 * 60_000).toISOString();
+    render(
+      <ScheduleEditor
+        mode="daily_weekly"
+        payload={WEEKDAYS}
+        onChange={() => {}}
+        timeZone="UTC"
+        savedRuns={[run]}
+      />
+    );
+    expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+      "Next runs"
+    );
+
+    act(() => jest.advanceTimersByTime(2 * 60_000));
+
+    expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+      "Next runs"
+    );
+  } finally {
+    jest.useRealTimers();
+  }
 });
