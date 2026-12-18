@@ -15,7 +15,12 @@ jest.mock("next/navigation", () => ({
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    user: { id: "user-1", email: "me@example.com", is_anonymous_user: false },
+    user: {
+      id: "user-1",
+      email: "me@example.com",
+      is_anonymous_user: false,
+      preferences: { pinned_assistants: [] },
+    },
     userResolution: "resolved",
     isAdmin: false,
     permissions: [Permission.ADD_AGENTS],

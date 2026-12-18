@@ -22,6 +22,7 @@ import { useListCrumb } from "@/sections/customize/useListCrumb";
 function AgentPanel({ agent }: { agent: FullAgent }) {
   const t = useTranslations("agents");
   const tabCopy = useTranslations("customize.skillPage.tabs");
+  const catalogCopy = useTranslations("customize.catalog");
   const crumb = useListCrumb("agents");
   const navigation = useNavigation();
   const tab = useSearchParams().get("tab") === "api" ? "api" : "overview";
@@ -206,7 +207,7 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
           onClick: actions.startChat,
         },
         overflow: {
-          label: t("row.menu", { name: agent.name }),
+          label: catalogCopy("state.menuLabel", { name: agent.name }),
           items: [actions.pin, actions.stats].filter((item) => item !== null),
         },
       }}

@@ -3,6 +3,7 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import { skillOrigin } from "@/lib/customize/sources";
 import type { Skill } from "@/lib/skills/types";
+import type { MinimalAgent } from "@/lib/agents/types";
 
 /** The sections of a Customize tab, in order. */
 export const PLACEMENT_SECTIONS = [
@@ -51,9 +52,14 @@ type PlacementNote =
   /** A plugin that is on but needs integrations the user has not connected. */
   | { kind: "needs"; names: string[] };
 
-/** The one action a row offers the user. Enable and Connect show as a "+"
- * in the From sections; Reconnect and Finish setup are labeled buttons. */
-type PlacementAction = "enable" | "connect" | "reconnect" | "finishSetup";
+/** The one action a row offers the user. Enable, Connect and Pin show as a
+ * "+" in the From sections; Reconnect and Finish setup are labeled buttons. */
+type PlacementAction =
+  | "enable"
+  | "connect"
+  | "pin"
+  | "reconnect"
+  | "finishSetup";
 
 export interface Placement {
   section: PlacementSection;
@@ -73,7 +79,9 @@ export interface Placement {
 type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
-  | { kind: "integration"; integration: MemberIntegration };
+  | { kind: "integration"; integration: MemberIntegration }
+  /** `mine`: the user owns it. `pinned`: it is in the user's sidebar. */
+  | { kind: "agent"; agent: MinimalAgent; mine: boolean; pinned: boolean };
 
 /** The organization's item, also for its owner: its library's, or a
  * company marketplace's. */
@@ -290,6 +298,35 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
   };
 }
 
+/** An agent: a pin adds it, as Enable adds a skill. Your agents holds the
+ * pinned agents and the user's own, an unpinned own one Not active; From
+ * your organization holds the others with an owner, From Onyx those with
+ * none. */
+function placeAgent(
+  agent: MinimalAgent,
+  mine: boolean,
+  pinned: boolean
+): Placement {
+  const source: PlacementSource = mine
+    ? { kind: "you" }
+    : agent.owner
+      ? { kind: "sharedBy", name: agent.owner.email }
+      : agent.owner_group
+        ? { kind: "organization" }
+        : { kind: "onyx" };
+  const section: PlacementSection =
+    mine || pinned ? "yours" : source.kind === "onyx" ? "onyx" : "organization";
+  return {
+    section,
+    active: pinned,
+    needsYou: false,
+    source,
+    notes: [],
+    primary: pinned ? null : "pin",
+    removable: pinned,
+  };
+}
+
 /** Where an item of a Customize tab shows, and how its row reads: its
  * section, whether it is active, its source and states, and the one action
  * the user takes on it. Null hides the item. Every item is in exactly one
@@ -304,6 +341,8 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
  * - From Onyx: what the user can add themself from Onyx. Catalog entries
  *   are not API items of a tab, so the Integrations tab places them there. */
 export function placeItem(item: PlacementItem): Placement | null {
+  if (item.kind === "agent")
+    return placeAgent(item.agent, item.mine, item.pinned);
   return item.kind === "integration"
     ? placeIntegration(item.integration)
     : placeSkill(item.skill, item.kind === "plugin");

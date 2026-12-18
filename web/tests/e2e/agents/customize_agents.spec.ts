@@ -19,14 +19,17 @@ test("Customize → Agents creates, lists, edits and shares an agent", async ({
   await editor.fill({ name, instructions: "Answer briefly." });
   const agentId = await editor.create();
   try {
-    await customize.goto("Agents", "mine");
-    await customize.search(name);
-    await customize.openMenuItem(name, "Edit Agent");
+    await customize.goto("Agents");
+    await customize.expectInSection(name, "Your agents");
+    await customize.pin(name);
+    await customize.openMenuItem(name, "Unpin from Sidebar");
+    await customize.openAgent(name);
+    await customize.editAgent();
     await page.waitForURL(`**/app/customize/agents/${agentId}/edit`);
     await editor.nameInput.fill(`${name} edited`);
     await editor.save();
 
-    await customize.goto("Agents", "mine");
+    await customize.goto("Agents");
     await customize.search(name);
     expect(await customize.openAgent(`${name} edited`)).toBe(agentId);
     const chat = new ChatPage(page);

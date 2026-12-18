@@ -11089,9 +11089,6 @@
         "tooltip": "إدراج متغير مستخدم"
       }
     },
-    "row": {
-      "menu": "المزيد لـ {name}"
-    },
     "page": {
       "owner": "المالك",
       "access": "الوصول",
@@ -17744,7 +17741,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} other {إضافاتك}}",
+          "yours": "{tab, select, skills {مهاراتك} integrations {تكاملاتك} agents {وكلاؤك} other {إضافاتك}}",
           "organization": "من مؤسستك",
           "marketplaces": "من متاجرك",
           "onyx": "من Onyx"
@@ -17773,6 +17770,7 @@
         },
         "actions": {
           "enableName": "تفعيل {name}",
+          "pinName": "تثبيت {name}",
           "enable": "تفعيل",
           "connect": "ربط {name}",
           "reconnect": "إعادة الربط",

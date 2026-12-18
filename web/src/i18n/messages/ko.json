@@ -11089,9 +11089,6 @@
         "tooltip": "사용자 변수 삽입"
       }
     },
-    "row": {
-      "menu": "{name} 더보기"
-    },
     "page": {
       "owner": "소유자",
       "access": "액세스",
@@ -17744,7 +17741,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {내 스킬} integrations {내 통합} other {내 플러그인}}",
+          "yours": "{tab, select, skills {내 스킬} integrations {내 통합} agents {내 에이전트} other {내 플러그인}}",
           "organization": "조직에서",
           "marketplaces": "내 마켓플레이스에서",
           "onyx": "Onyx에서"
@@ -17773,6 +17770,7 @@
         },
         "actions": {
           "enableName": "{name} 사용 설정",
+          "pinName": "{name} 고정",
           "enable": "사용 설정",
           "connect": "{name} 연결",
           "reconnect": "다시 연결",

@@ -11089,9 +11089,6 @@
         "tooltip": "插入用户变量"
       }
     },
-    "row": {
-      "menu": "{name} 的更多操作"
-    },
     "page": {
       "owner": "所有者",
       "access": "访问权限",
@@ -17744,7 +17741,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {你的技能} integrations {你的集成} other {你的插件}}",
+          "yours": "{tab, select, skills {你的技能} integrations {你的集成} agents {你的智能体} other {你的插件}}",
           "organization": "来自你的组织",
           "marketplaces": "来自你的市场",
           "onyx": "来自 Onyx"
@@ -17773,6 +17770,7 @@
         },
         "actions": {
           "enableName": "启用 {name}",
+          "pinName": "固定 {name}",
           "enable": "启用",
           "connect": "连接 {name}",
           "reconnect": "重新连接",
