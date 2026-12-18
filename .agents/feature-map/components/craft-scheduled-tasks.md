@@ -402,7 +402,10 @@ desktop launcher's Ask send none (UTC).
   one hour). The run then ends FAILED with `timeout`. A response whose worker
   died is interrupted through `interrupt_ownerless_responses`.
 - **Skip, not queue, an overlapping fire.** A slow task cannot pile up runs.
-- **No retries.** A partly done run may have acted on external integrations.
+- **No run retries.** A partly done run may have acted on external
+  integrations. The LLM layer retries transient provider errors, rate limits
+  too, before the first chunk (`LitellmLLM.stream_raw`), so a passing error
+  rarely fails a run.
 
 ---
 
