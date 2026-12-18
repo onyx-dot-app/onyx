@@ -129,8 +129,9 @@ export function useSchedulePreview(
 ): string[] | null {
   const key = schedule ? JSON.stringify(schedule) : null;
   // The schedule that the editor last asked for, and when it asked. A
-  // cached answer from before that shows only after a new answer comes.
-  const [asked, setAsked] = useState({ schedule, at: 0 });
+  // cached answer from before that, also from before this editor opened,
+  // shows only after a new answer comes.
+  const [asked, setAsked] = useState(() => ({ schedule, at: Date.now() }));
   useEffect(() => {
     const timer = setTimeout(() => {
       const at = Date.now();
@@ -153,6 +154,9 @@ export function useSchedulePreview(
     }),
     {
       revalidateOnFocus: false,
+      // Each new ask needs its own request, also for a schedule asked for a
+      // moment ago.
+      dedupingInterval: 0,
       // The server refuses the same schedule each time; the user must edit it.
       shouldRetryOnError: false,
       // The server counts from now, so a run that passes drops off.

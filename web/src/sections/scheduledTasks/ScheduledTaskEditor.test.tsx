@@ -545,3 +545,22 @@ it("keeps a long prompt out of the chat URL", async () => {
     `Create an automation that runs this prompt:\n\n${long.trim()}`
   );
 });
+
+it("keeps the saved runs that the form loaded when the task is fetched again", () => {
+  mockTask = savedTask({ next_runs: ["2099-01-01T10:00:00Z"] });
+  const { rerender } = render(<ScheduledTaskEditor taskId="task" />);
+
+  mockTask = savedTask({
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=DAILY",
+    timezone: OTHER_ZONE,
+    next_runs: ["2099-01-02T00:00:00Z"],
+  });
+  rerender(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("schedule-saved-runs")).toHaveTextContent(
+    '["2099-01-01T10:00:00Z"]'
+  );
+  expect(screen.getByTestId("schedule-editor-time-zone")).toHaveTextContent(
+    mockBrowserZone
+  );
+});

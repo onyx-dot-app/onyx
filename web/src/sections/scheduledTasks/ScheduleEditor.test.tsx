@@ -277,3 +277,36 @@ it("does not show cached runs again until a new answer comes", async () => {
     "Next runs"
   );
 });
+
+it("shows no next runs for a paused task", () => {
+  render(
+    <ScheduleEditor
+      mode="daily_weekly"
+      payload={WEEKDAYS}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={["2099-01-01T09:00:00Z"]}
+      paused
+    />
+  );
+
+  expect(screen.getByTestId("schedule-summary")).not.toHaveTextContent(
+    "Next runs"
+  );
+  expect(previewSchedule).not.toHaveBeenCalled();
+});
+
+it("keeps a run time listed while its run can still start", async () => {
+  const justPassed = new Date(Date.now() - 2 * 60_000).toISOString();
+  render(
+    <ScheduleEditor
+      mode="daily_weekly"
+      payload={WEEKDAYS}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={[justPassed]}
+    />
+  );
+
+  expect(await screen.findByText(/^Next runs: /)).toBeVisible();
+});
