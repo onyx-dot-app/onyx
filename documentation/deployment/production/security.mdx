@@ -6,7 +6,7 @@ icon: "user-lock"
 
 ## Pin the Onyx version
 
-Each chart version runs one Onyx release, its `APP VERSION`. `global.version` is empty by default, so the chart uses that release. Pin the chart with `--version` on each `helm install` and `helm upgrade`. Then the Onyx version changes only when you change the chart version:
+From chart 0.16.0, each chart version runs one Onyx release, its `APP VERSION`. `global.version` is empty by default, so the chart uses that release. Pin the chart with `--version` on each `helm install` and `helm upgrade`. Then the Onyx version changes only when you change the chart version:
 
 ```bash
 helm search repo onyx/onyx --versions | head  # CHART VERSION and APP VERSION
@@ -20,7 +20,7 @@ global:
   version: "v6.0.0"  # Use the release that you tested
 ```
 
-Charts before 0.16.0 use `global.version: "latest"` by default. If your values set `latest`, remove the key or set a release tag. A floating `latest` tag is risky:
+Charts before 0.16.0 use `global.version: "latest"` by default. On those charts, set `global.version` to a release tag, or upgrade to chart 0.16.0 or later. If your values set `latest`, upgrade the chart first, then remove the key, or set a release tag. A floating `latest` tag is risky:
 
 - A new pod can pull a newer image than the pods that already run. This occurs on scale-up, node drain, or reschedule.
 - The API server runs database migrations when it starts. One new pod can change the schema under older pods.

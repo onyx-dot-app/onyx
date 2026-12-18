@@ -449,14 +449,14 @@ The `l7_*` outputs are `null` when `enable_l7_ingress = false`.
     helm repo add onyx https://onyx-dot-app.github.io/onyx/
     helm repo update
     
-    # Find a chart version. The chart runs the Onyx release in APP VERSION.
+    # Find a chart version, 0.16.0 or later. It runs the Onyx release in APP VERSION.
     helm search repo onyx/onyx --versions | head
     
     helm upgrade --install onyx onyx/onyx --namespace onyx \
       --version <chart version> -f values.yaml
     ```
 
-    Always set `--version`. Without it, each upgrade installs the newest chart and its Onyx release.
+    Always set `--version`. Without it, each upgrade installs the newest chart and its Onyx release. A chart before 0.16.0 runs the moving `latest` image unless you set `global.version` to a release tag.
   </Step>
 </Steps>
 
