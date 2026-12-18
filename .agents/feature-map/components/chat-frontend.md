@@ -542,7 +542,7 @@
   the Files list, whose empty state says that the chat has no files. The panel
   has no close button of its own. The right panel has a tab strip (Files,
   Sources, the browser's pages and a closable tab per opened file), a URL bar, and the active
-  tab's content. The URL bar of a Files tab starts with a refresh button, which
+  tab's content. The URL bar of a Files tab has a refresh button after its search field, which
   loads the chat's file list again
   (`lib/chat/pagedSession.ts:reloadChatPublishedFiles`, the latest page of
   `get-chat-session`, which has the server's list; a shared chat reads its
@@ -1221,12 +1221,12 @@ panel does not watch the width; it measures again when it opens.
 `ChatSidePanel`'s `reserve` keeps the medium width in the row's flow, and the
 panel sits over the row's end: at the reserve's width at medium size, at the
 row's full width (`100%`) when it covers. A change of size moves only the
-panel's edge, never the page or the panel's position. With a reserve, open,
-close and every change of shape or width apply in one frame, as T3 Code's
-panels do by default: a width slide beside the page lays out the whole chat
-transcript, and the panel's content from zero width, on each frame, which
-showed as lag and a shifting layout. Only a panel without a reserve (NRF's
-Sources) slides; it carries transition timing only while it slides, because
+panel's edge, never the page or the panel's position. Open, close and a
+switch to or from covering the page slide the width at the sidebar's fold
+duration. With a reserve, the content keeps its full width on the panel's end
+edge, so the slide reveals it instead of laying it out on each frame. A change
+of the reserve alone, such as a window resize, applies in one frame. The panel
+carries transition timing only while it slides, because
 CSS `transition-property` defaults to `all`. The chat panel throws without the
 workspace context.
 In the panel, `sections/chat/SourcesPanel.tsx` gets no `onClose` and draws
@@ -1551,9 +1551,10 @@ while a chat is open: it renders `SubagentView` in the ChatUI slot (no
 parent chat's; subagents never open in the output panel. The header title
 reads `{chat title} / {subagent name}` (`layouts/chromes/AppChrome.tsx:ChatTitle`),
 and the chat title links back to the parent chat. It gives way first on a narrow screen.
-`sections/chat/SubagentView.tsx:SubagentView` starts with T3 Code's "Subagent
-of · {chat title}" divider, a pill that opens the parent, then renders the
-agent's conversation read-only, as the shared view does (`HumanMessage`,
+`sections/chat/SubagentView.tsx:SubagentView` renders the
+agent's conversation; the way back to the parent is the back button of the
+subagent bar, and in a shared chat, which has no bar, a "Subagent
+of · {chat title}" pill above the conversation. The conversation shows read-only, as the shared view does (`HumanMessage`,
 `AgentMessage`), in the chat column's width, with its own scroller that keeps
 to the end unless the user scrolled up. It reads
 `GET .../agents/{agent_id}/history`. `useSubagentTranscript` follows the live

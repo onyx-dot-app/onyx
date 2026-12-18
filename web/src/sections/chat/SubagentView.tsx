@@ -308,7 +308,8 @@ export function SubagentBar({ sessionId, agentId }: SubagentBarProps) {
           onClick={openParent}
         />
         <Section
-          alignItems="start"
+          // Stretched, so a long model name is cut at the column's width.
+          alignItems="stretch"
           justifyContent="start"
           gap={0}
           height="fit"

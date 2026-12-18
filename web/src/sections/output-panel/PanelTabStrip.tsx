@@ -354,9 +354,7 @@ export function PanelTabStrip({
                           </Hoverable.Item>
                         </Section>
                       </div>
-                      {/* Focus is always on the active tab, which has the fill, so
-                          the label needs no focus underline */}
-                      <div className="min-w-0 overflow-hidden pe-2 [&_.opal-text-label]:no-underline! [&_p]:truncate">
+                      <div className="min-w-0 overflow-hidden pe-2 [&_p]:truncate">
                         <TextButton
                           passive
                           disabled={disabled}
