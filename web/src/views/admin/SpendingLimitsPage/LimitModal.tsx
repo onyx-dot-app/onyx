@@ -500,6 +500,7 @@ export default function LimitModal({
           description={t("modal.deleteConfirm.description")}
           onClose={() => confirmDelete.toggle(false)}
           twoTone={false}
+          cancelLabel={t("card.cancel")}
           submit={
             <Button
               variant="danger"
