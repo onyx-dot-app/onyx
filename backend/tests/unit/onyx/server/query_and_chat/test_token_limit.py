@@ -21,21 +21,43 @@ from onyx.configs.constants import TokenRateLimitPeriod
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import TokenRateLimit, TokenRateLimitScope, UserUsage
 from onyx.db.user_usage import (
-    TokenUsageBucket,
+    ModelUsageBucket,
     get_period_window_reset,
     get_period_window_start,
     record_user_usage,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.server.query_and_chat.token_limit import _token_budget_reset
+from onyx.server.query_and_chat.token_limit import (
+    BudgetUnit,
+    BudgetWindow,
+    budget_windows,
+    exhausted_windows,
+    latest_reset,
+)
+
+
+def _budget_reset(
+    rate_limits: list[TokenRateLimit], usage: list[ModelUsageBucket]
+) -> datetime.datetime | None:
+    return latest_reset(exhausted_windows(budget_windows(rate_limits), usage))
 
 
 def _is_rate_limited(
-    rate_limits: list[TokenRateLimit],
-    usage: list[TokenUsageBucket],
+    rate_limits: list[TokenRateLimit], usage: list[ModelUsageBucket]
 ) -> bool:
-    return _token_budget_reset(rate_limits, usage) is not None
+    return _budget_reset(rate_limits, usage) is not None
+
+
+def _bucket(
+    window_start: datetime.datetime, tokens: int = 0, cost_cents: float = 0.0
+) -> ModelUsageBucket:
+    return ModelUsageBucket(
+        window_start=window_start,
+        model_configuration_id=None,
+        tokens=tokens,
+        cost_cents=cost_cents,
+    )
 
 
 # Postgres-only column types -> SQLite equivalents so the real UserUsage table
@@ -72,9 +94,8 @@ def _make_limit(token_budget: int) -> TokenRateLimit:
     )
 
 
-def _usage(token_count: int) -> list[TokenUsageBucket]:
-    now = datetime.datetime.now(tz=datetime.timezone.utc)
-    return [TokenUsageBucket(window_start=now, tokens=token_count)]
+def _usage(token_count: int) -> list[ModelUsageBucket]:
+    return [_bucket(datetime.datetime.now(tz=datetime.timezone.utc), token_count)]
 
 
 class TestIsRateLimitedUnit:
@@ -124,9 +145,9 @@ class TestIsRateLimitedUnit:
         weekly = _make_limit(token_budget=1)
         weekly.period = TokenRateLimitPeriod.WEEKLY
         for order in ([daily, weekly], [weekly, daily]):
-            assert _token_budget_reset(
-                order, _usage(10_000)
-            ) == get_period_window_reset(now, TokenRateLimitPeriod.WEEKLY)
+            assert _budget_reset(order, _usage(10_000)) == get_period_window_reset(
+                now, TokenRateLimitPeriod.WEEKLY
+            )
 
     def test_monthly_window_counts_only_this_calendar_month(self) -> None:
         limit = _make_limit(token_budget=1)
@@ -135,17 +156,9 @@ class TestIsRateLimitedUnit:
             datetime.datetime.now(datetime.timezone.utc), TokenRateLimitPeriod.MONTHLY
         )
 
-        assert _is_rate_limited(
-            [limit], [TokenUsageBucket(window_start=month_start, tokens=1_000)]
-        )
+        assert _is_rate_limited([limit], [_bucket(month_start, 1_000)])
         assert not _is_rate_limited(
-            [limit],
-            [
-                TokenUsageBucket(
-                    window_start=month_start - datetime.timedelta(days=1),
-                    tokens=1_000,
-                )
-            ],
+            [limit], [_bucket(month_start - datetime.timedelta(days=1), 1_000)]
         )
 
 
@@ -185,6 +198,14 @@ class TestRaiseRateLimited:
         assert _structured_reset_at(ei.value, TokenRateLimitScope.GLOBAL) == reset_at
 
 
+def _patch_usage(
+    monkeypatch: pytest.MonkeyPatch, usage: list[ModelUsageBucket]
+) -> None:
+    monkeypatch.setattr(
+        token_limit, "get_model_usage_buckets_since", lambda *_, **__: {None: usage}
+    )
+
+
 class _SessionCtx:
     """Minimal stand-in for get_session_with_current_tenant (only the limit fetch is patched)."""
 
@@ -210,9 +231,7 @@ class TestGlobalRejectionPath:
             "fetch_enforced_token_rate_limits",
             lambda *_: [limit],
         )
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(1_500_000)
-        )
+        _patch_usage(monkeypatch, _usage(1_500_000))
 
         with pytest.raises(OnyxError) as ei:
             token_limit._user_is_rate_limited_by_global(None)
@@ -230,9 +249,7 @@ class TestGlobalRejectionPath:
             "fetch_enforced_token_rate_limits",
             lambda *_: [limit],
         )
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(10)
-        )
+        _patch_usage(monkeypatch, _usage(10))
 
         token_limit._user_is_rate_limited_by_global(None)  # no raise
 
@@ -253,9 +270,9 @@ def _cost_limit(
     return limit
 
 
-def _recent_cost_buckets(total: float) -> list[tuple[datetime.datetime, float]]:
+def _recent_cost_buckets(total: float) -> list[ModelUsageBucket]:
     """A single just-now cost bucket, so it lands inside any limit's window."""
-    return [(datetime.datetime.now(datetime.timezone.utc), total)]
+    return [_bucket(datetime.datetime.now(datetime.timezone.utc), cost_cents=total)]
 
 
 class TestCostBudgetReset:
@@ -266,7 +283,7 @@ class TestCostBudgetReset:
         limit = _cost_limit(
             100.0, TokenRateLimitScope.USER, TokenRateLimitPeriod.WEEKLY
         )
-        assert token_limit._cost_budget_reset(
+        assert _budget_reset(
             [limit], _recent_cost_buckets(150.0)
         ) == get_period_window_reset(now, TokenRateLimitPeriod.WEEKLY)
 
@@ -276,38 +293,31 @@ class TestCostBudgetReset:
             100.0, TokenRateLimitScope.USER, TokenRateLimitPeriod.WEEKLY
         )
         oldest_day = [
-            (get_period_window_start(now, TokenRateLimitPeriod.WEEKLY), 150.0)
+            _bucket(
+                get_period_window_start(now, TokenRateLimitPeriod.WEEKLY),
+                cost_cents=150.0,
+            )
         ]
-        assert token_limit._cost_budget_reset(
-            [limit], oldest_day
-        ) == get_period_window_reset(now, TokenRateLimitPeriod.WEEKLY)
+        assert _budget_reset([limit], oldest_day) == get_period_window_reset(
+            now, TokenRateLimitPeriod.WEEKLY
+        )
 
     def test_over_cost_budget_returns_reset(self) -> None:
         limit = _cost_limit(100.0, TokenRateLimitScope.USER)
-        assert (
-            token_limit._cost_budget_reset([limit], _recent_cost_buckets(150.0))
-            is not None
-        )
+        assert _budget_reset([limit], _recent_cost_buckets(150.0)) is not None
 
     def test_under_cost_budget_returns_none(self) -> None:
         limit = _cost_limit(100.0, TokenRateLimitScope.USER)
-        assert (
-            token_limit._cost_budget_reset([limit], _recent_cost_buckets(99.99)) is None
-        )
+        assert _budget_reset([limit], _recent_cost_buckets(99.99)) is None
 
     def test_at_cost_budget_triggers(self) -> None:
         limit = _cost_limit(100.0, TokenRateLimitScope.USER)
-        assert (
-            token_limit._cost_budget_reset([limit], _recent_cost_buckets(100.0))
-            is not None
-        )
+        assert _budget_reset([limit], _recent_cost_buckets(100.0)) is not None
 
     def test_row_without_cost_budget_is_exempt(self) -> None:
         # token-only row (cost_budget_cents is None) is never cost-limited
         limit = _cost_limit(None, TokenRateLimitScope.USER)
-        assert (
-            token_limit._cost_budget_reset([limit], _recent_cost_buckets(10**9)) is None
-        )
+        assert _budget_reset([limit], _recent_cost_buckets(10**9)) is None
 
 
 class TestGlobalCostRejectionPath:
@@ -322,14 +332,7 @@ class TestGlobalCostRejectionPath:
             token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
         )
         # under token budget so only cost can trigger
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
-        )
-        monkeypatch.setattr(
-            token_limit,
-            "get_total_cost_cents_buckets_since",
-            lambda *_: _recent_cost_buckets(600.0),
-        )
+        _patch_usage(monkeypatch, _recent_cost_buckets(600.0))
 
         with pytest.raises(OnyxError) as ei:
             token_limit._user_is_rate_limited_by_global(None)
@@ -345,60 +348,23 @@ class TestGlobalCostRejectionPath:
         monkeypatch.setattr(
             token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
         )
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
-        )
-        monkeypatch.setattr(
-            token_limit,
-            "get_total_cost_cents_buckets_since",
-            lambda *_: _recent_cost_buckets(100.0),
-        )
+        _patch_usage(monkeypatch, _recent_cost_buckets(100.0))
 
         token_limit._user_is_rate_limited_by_global(None)  # no raise
 
-    def test_cost_only_skips_token_aggregation(
+    def test_one_query_covers_every_budget(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # A cost-only limit (token_budget=None) must not run the token-usage query.
-        limit = TokenRateLimit(
-            enabled=True,
-            token_budget=None,
-            cost_budget_cents=500.0,
-            period=TokenRateLimitPeriod.DAILY,
-            scope=TokenRateLimitScope.GLOBAL,
-        )
-        monkeypatch.setattr(
-            token_limit, "get_session_with_current_tenant", lambda: _SessionCtx()
-        )
-        monkeypatch.setattr(
-            token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
-        )
-
-        def _boom(*_a: object) -> object:
-            raise AssertionError("token aggregation ran for a cost-only limit")
-
-        monkeypatch.setattr(token_limit, "get_total_token_buckets_since", _boom)
-        monkeypatch.setattr(
-            token_limit,
-            "get_total_cost_cents_buckets_since",
-            lambda *_: _recent_cost_buckets(100.0),
-        )
-
-        token_limit._user_is_rate_limited_by_global(None)  # no raise, no token query
-
-    def test_each_budget_fetches_from_its_own_window(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+        """Token and cost budgets with different periods read usage in one
+        query, from the earliest period start."""
         now = datetime.datetime.now(datetime.timezone.utc)
         month_start = get_period_window_start(now, TokenRateLimitPeriod.MONTHLY)
-        day_start = get_period_window_start(now, TokenRateLimitPeriod.DAILY)
         token_limit_row = _make_limit(token_budget=1)
         token_limit_row.period = TokenRateLimitPeriod.MONTHLY
         cost_limit_row = _cost_limit(
             500.0, TokenRateLimitScope.GLOBAL, token_budget=None
         )
-        token_cutoffs: list[datetime.datetime] = []
-        cost_cutoffs: list[datetime.datetime] = []
+        calls: list[tuple[datetime.datetime, object]] = []
 
         monkeypatch.setattr(
             token_limit, "get_session_with_current_tenant", lambda: _SessionCtx()
@@ -409,22 +375,16 @@ class TestGlobalCostRejectionPath:
             lambda *_: [token_limit_row, cost_limit_row],
         )
 
-        def _fetch_tokens(
-            _session: object, cutoff: datetime.datetime, _model: int | None
-        ) -> list[TokenUsageBucket]:
-            token_cutoffs.append(cutoff)
-            return [TokenUsageBucket(window_start=month_start, tokens=1_000)]
+        def _fetch(
+            _session: object,
+            cutoff: datetime.datetime,
+            model_ids: object,
+            **_: object,
+        ) -> dict[int | None, list[ModelUsageBucket]]:
+            calls.append((cutoff, model_ids))
+            return {None: [_bucket(month_start, tokens=1_000, cost_cents=1.0)]}
 
-        def _fetch_cost(
-            _session: object, cutoff: datetime.datetime, _model: int | None
-        ) -> list[tuple[datetime.datetime, float]]:
-            cost_cutoffs.append(cutoff)
-            return [(day_start, 1.0)]
-
-        monkeypatch.setattr(token_limit, "get_total_token_buckets_since", _fetch_tokens)
-        monkeypatch.setattr(
-            token_limit, "get_total_cost_cents_buckets_since", _fetch_cost
-        )
+        monkeypatch.setattr(token_limit, "get_model_usage_buckets_since", _fetch)
 
         with pytest.raises(OnyxError) as exc_info:
             token_limit._user_is_rate_limited_by_global(None)
@@ -432,8 +392,31 @@ class TestGlobalCostRejectionPath:
         _assert_reset(
             exc_info.value, TokenRateLimitScope.GLOBAL, TokenRateLimitPeriod.MONTHLY
         )
-        assert token_cutoffs == [month_start]
-        assert cost_cutoffs == [day_start]
+        assert calls == [(month_start, None)]
+
+    def test_each_limit_counts_only_its_models(self) -> None:
+        now = datetime.datetime.now(datetime.timezone.utc)
+        windows = [
+            BudgetWindow(
+                period=TokenRateLimitPeriod.DAILY,
+                unit=BudgetUnit.COST,
+                budget=100.0,
+                model_ids=model_ids,
+            )
+            for model_ids in ((1, 2), (3,), ())
+        ]
+        usage = [
+            ModelUsageBucket(
+                window_start=now,
+                model_configuration_id=model_id,
+                tokens=0,
+                cost_cents=60,
+            )
+            for model_id in (1, 2, 3)
+        ]
+
+        exhausted = exhausted_windows(windows, usage, now)
+        assert [window.model_ids for window, _ in exhausted] == [(1, 2), ()]
 
 
 class _RealLedgerSessionCtx:
@@ -495,9 +478,6 @@ class TestCostEnforcementRealLedgerPath:
         monkeypatch.setattr(
             token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
         )
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
-        )
 
         with pytest.raises(OnyxError) as ei:
             token_limit._user_is_rate_limited_by_global(None)
@@ -535,9 +515,6 @@ class TestCostEnforcementRealLedgerPath:
         )
         monkeypatch.setattr(
             token_limit, "fetch_enforced_token_rate_limits", lambda *_: [limit]
-        )
-        monkeypatch.setattr(
-            token_limit, "get_total_token_buckets_since", lambda *_: _usage(1)
         )
 
         token_limit._user_is_rate_limited_by_global(None)  # no raise

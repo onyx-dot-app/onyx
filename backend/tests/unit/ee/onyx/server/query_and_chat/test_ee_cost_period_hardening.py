@@ -6,6 +6,7 @@ from uuid import uuid4
 import pytest
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
+import onyx.server.query_and_chat.token_limit as token_limit
 from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
 from onyx.db.models import TokenRateLimit
 from onyx.server.query_and_chat.token_limit import budget_windows
@@ -54,10 +55,10 @@ def test_user_path_fetch_cutoff_covers_every_window(
     captured: list[datetime] = []
 
     def _capture_cutoff(
-        _db: object, _user: object, cutoff: datetime, _model: int | None
-    ) -> list[tuple[datetime, float]]:
+        _db: object, cutoff: datetime, _models: object, **_: object
+    ) -> dict[int | None, list[object]]:
         captured.append(cutoff)
-        return []
+        return {}
 
     monkeypatch.setattr(ee_token_limit, "datetime", _FixedDatetime)
     monkeypatch.setattr(
@@ -65,9 +66,7 @@ def test_user_path_fetch_cutoff_covers_every_window(
         "fetch_member_allowance",
         lambda *_: budget_windows([weekly, monthly]),
     )
-    monkeypatch.setattr(
-        ee_token_limit, "get_user_cost_cents_buckets_since", _capture_cutoff
-    )
+    monkeypatch.setattr(token_limit, "get_model_usage_buckets_since", _capture_cutoff)
 
     ee_token_limit._user_is_rate_limited(uuid4(), None)
 
@@ -84,8 +83,8 @@ def test_group_path_fetch_cutoff_covers_every_window(
     captured: list[datetime] = []
 
     def _capture_cutoff(
-        _db: object, _group_ids: object, cutoff: datetime, _model: int | None
-    ) -> dict[int, list[tuple[datetime, float]]]:
+        _db: object, cutoff: datetime, _models: object, **_: object
+    ) -> dict[int | None, list[object]]:
         captured.append(cutoff)
         return {}
 
@@ -96,7 +95,7 @@ def test_group_path_fetch_cutoff_covers_every_window(
         lambda *_: {1: [weekly, monthly]},
     )
     monkeypatch.setattr(
-        ee_token_limit, "get_group_cost_cents_buckets_since", _capture_cutoff
+        ee_token_limit, "get_model_usage_buckets_since", _capture_cutoff
     )
 
     ee_token_limit._user_is_rate_limited_by_group(uuid4(), None)
