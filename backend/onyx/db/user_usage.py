@@ -29,9 +29,17 @@ from onyx.db.models import (
 from onyx.utils.datetime import datetime_to_utc, get_window_start
 
 USER_USAGE_BUCKET_SECONDS = 24 * 60 * 60
-# cost_cents is Numeric(18, 6). Usage summed from per-model subtotals rounds
-# to it, or a sum can land a hair under a budget it reached exactly.
+# cost_cents is Numeric(18, 6). Sums of usage cost run in whole millionths of
+# a cent: float cents can land a hair under a budget they reached exactly, and
+# rounding a float sum to 6 decimals is not exact near the 1e9-cent cap.
 USAGE_COST_DECIMALS = 6
+COST_MICROS_PER_CENT = 10**USAGE_COST_DECIMALS
+
+
+def cost_micros(cost_cents: float) -> int:
+    return round(cost_cents * COST_MICROS_PER_CENT)
+
+
 # Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
 _CONFLICT_COLS = [

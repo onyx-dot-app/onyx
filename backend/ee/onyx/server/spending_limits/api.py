@@ -65,7 +65,8 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_group import assert_group_config_is_editable
 from onyx.db.user_usage import (
-    USAGE_COST_DECIMALS,
+    COST_MICROS_PER_CENT,
+    cost_micros,
     get_limit_usage_start,
     get_model_usage_buckets_since,
     get_period_window_reset,
@@ -125,7 +126,7 @@ def _pool_usage(
     cost_cents: dict[datetime, float] = defaultdict(float)
     for bucket in usage:
         tokens[bucket.window_start] += bucket.tokens
-        cost_cents[bucket.window_start] += bucket.cost_cents
+        cost_cents[bucket.window_start] += cost_micros(bucket.cost_cents)
     return int(
         sum_limit_usage(
             list(tokens.items()),
@@ -134,15 +135,15 @@ def _pool_usage(
             limit.usage_reset_at,
             baseline.tokens,
         )
-    ), round(
+    ), (
         sum_limit_usage(
             list(cost_cents.items()),
             now,
             limit.period,
             limit.usage_reset_at,
-            baseline.cost_cents,
-        ),
-        USAGE_COST_DECIMALS,
+            cost_micros(baseline.cost_cents),
+        )
+        / COST_MICROS_PER_CENT
     )
 
 

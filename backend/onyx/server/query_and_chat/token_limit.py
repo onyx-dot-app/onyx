@@ -36,8 +36,9 @@ from onyx.db.token_limit import (
     usage_baseline,
 )
 from onyx.db.user_usage import (
-    USAGE_COST_DECIMALS,
+    COST_MICROS_PER_CENT,
     ModelUsageBucket,
+    cost_micros,
     get_limit_usage_start,
     get_model_usage_buckets_since,
     get_period_window_reset,
@@ -115,23 +116,26 @@ class BudgetWindow(BaseModel):
         return get_limit_usage_start(now, self.period, self.usage_reset_at)
 
     def used(self, usage: Sequence[ModelUsageBucket], now: datetime) -> float:
-        """This period's usage of the window's models, in its unit."""
+        """This period's usage of the window's models, in its unit. Cost adds
+        up in whole micro-cents, so it is exact up to the budget cap."""
+        tokens = self.unit == BudgetUnit.TOKENS
+        scale = 1 if tokens else COST_MICROS_PER_CENT
         buckets: dict[datetime, float] = defaultdict(float)
         for bucket in usage:
             if self.model_ids and bucket.model_configuration_id not in self.model_ids:
                 continue
             buckets[bucket.window_start] += (
-                bucket.tokens if self.unit == BudgetUnit.TOKENS else bucket.cost_cents
+                bucket.tokens if tokens else cost_micros(bucket.cost_cents)
             )
-        return round(
+        return (
             sum_limit_usage(
                 list(buckets.items()),
                 now,
                 self.period,
                 self.usage_reset_at,
-                self.usage_baseline,
-            ),
-            USAGE_COST_DECIMALS,
+                round(self.usage_baseline * scale),
+            )
+            / scale
         )
 
 
