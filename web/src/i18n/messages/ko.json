@@ -9806,13 +9806,14 @@
       },
       "pendingBackfills": {
         "title": "대기 중인 백필",
-        "description": "편집에서 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
+        "description": "편집 또는 Onyx가 소스에서 나중에 찾은 항목이 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
         "window": "{start} ~ {end}",
         "windowFromStart": "{end}까지 전체",
         "waiting": "실행을 기다리는 중입니다.",
         "runningNow": "인덱싱 시도가 지금 실행 중입니다.",
         "retry": "{count, plural, other {#회 실패했습니다. 다음 재시도: {time}.}}",
         "scoped": "추가되거나 변경된 항목만",
+        "newParents": "{count, plural, other {나중에 찾은 항목 #개}}",
         "failures": "{count, plural, other {실패 #회}}"
       }
     },

@@ -24,6 +24,7 @@ from onyx.access.access import source_should_fetch_permissions_during_indexing
 from onyx.background.indexing.run_docfetching import (
     _get_run_config,
     cache_and_upsert_hierarchy_nodes,
+    new_parent_backfill_for_attempt,
     select_docprocessing_priority,
     send_docprocessing_batch,
     set_document_parent_node_ids,
@@ -50,6 +51,7 @@ from onyx.connectors.models import (
     ResolveTarget,
     SlimDocumentStub,
 )
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType, IndexModelStatus
 from onyx.db.index_attempt import create_index_attempt_error, get_index_attempt
@@ -109,6 +111,7 @@ class ConversionContext(BaseModel):
     recheck_finalizing: bool
     search_settings_id: int | None
     is_backfill: bool
+    new_parent_backfill: NewParentBackfill | None
     built_at: float
 
 
@@ -184,6 +187,7 @@ def _build_context(
             ),
             search_settings_id=attempt.search_settings_id,
             is_backfill=attempt.is_backfill,
+            new_parent_backfill=new_parent_backfill_for_attempt(db_session, attempt),
             built_at=time.monotonic(),
         )
         # The rows are read after the session closes.
@@ -557,6 +561,7 @@ def _convert_claimed_stub_batch(
             context.db_credential,
             context.is_connector_public,
             hierarchy_nodes,
+            context.new_parent_backfill,
         )
 
     documents = strip_null_characters(documents)

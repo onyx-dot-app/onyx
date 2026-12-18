@@ -39,6 +39,7 @@ from onyx.connectors.interfaces import (
     CredentialsConnector,
     CredentialsProviderInterface,
     GenerateSlimDocumentOutput,
+    NewParentBackfillConnector,
     NormalizationResult,
     Resolver,
     SecondsSinceUnixEpoch,
@@ -100,6 +101,10 @@ class SlackCheckpoint(ConnectorCheckpoint):
     # Private channels in scope that the bot is not in. With an Org Admin
     # token, the crawl adds the bot to each one when it reaches it.
     channels_to_join: list[str] = []
+
+    # Set for a backfill of channels that are new on the pair: the run reads
+    # only these channels, and opens each by id with no channel listing.
+    only_channel_ids: list[str] | None = None
 
 
 def _collect_paginated_channels(
@@ -281,6 +286,19 @@ _RUN_LEVEL_SLACK_ERRORS = frozenset(
         "ratelimited",
     }
 )
+
+
+def _backfill_channel_is_hidden(
+    checkpoint: SlackCheckpoint, error: SlackApiError
+) -> bool:
+    """True when Slack hides a channel from a backfill of new channels: the
+    channel was deleted, or the bot left it. The backfill skips the channel
+    and does not fail, because its request retries until a run succeeds. An
+    update run fails, and its next attempt lists the channels again."""
+    return (
+        checkpoint.only_channel_ids is not None
+        and error.response.get("error", "") == "channel_not_found"
+    )
 
 
 def _join_channel(slack_client: SlackSourceOperations, channel: ChannelType) -> None:
@@ -712,6 +730,7 @@ def _channel_to_hierarchy_node(
         f"{resolved_url.rstrip('/')}/archives/{channel['id']}" if resolved_url else None
     )
 
+    created = channel.get("created")
     return HierarchyNode(
         raw_node_id=channel["id"],
         raw_parent_id=None,  # Direct child of SOURCE
@@ -719,6 +738,9 @@ def _channel_to_hierarchy_node(
         link=link,
         node_type=HierarchyNodeType.CHANNEL,
         external_access=channel_access,
+        created_at=(
+            datetime.fromtimestamp(created, tz=timezone.utc) if created else None
+        ),
     )
 
 
@@ -747,11 +769,12 @@ def _get_messages(
     oldest: str | None = None,
     latest: str | None = None,
     limit: int = _SLACK_LIMIT,
-) -> tuple[list[MessageType], bool]:
-    """Slack goes from newest to oldest."""
+) -> tuple[list[MessageType], bool] | None:
+    """One page of messages and whether the channel has more, or None when
+    Slack refuses the join. Slack goes from newest to oldest."""
 
     if not _join_channel_or_skip(slack_client, channel):
-        return [], False
+        return None
 
     # Single page: the gateway paginator is lazy, so taking one yield makes
     # exactly one request, and the page still carries the cursor metadata.
@@ -1201,11 +1224,16 @@ class SlackConnector(
     SlimConnectorWithPermSync,
     CredentialsConnector,
     CheckpointedConnectorWithPermSync[SlackCheckpoint],
+    NewParentBackfillConnector[SlackCheckpoint],
     Resolver,
 ):
     # A thread whose root is older than `start` is indexed through a newer
     # broadcast reply, but the slim listing lists only the reply.
     slim_listing_honors_indexing_start = False
+
+    # An update run reads a channel only over its window, so a channel that
+    # the bot joins later needs a backfill of its older messages.
+    backfill_parent_node_type = HierarchyNodeType.CHANNEL
 
     MAX_CHANNELS_TO_LOG = 50
 
@@ -1525,6 +1553,42 @@ class SlackConnector(
             ids_to_join={c["id"] for c in channels if c["id"] in join_ids},
         )
 
+    def _backfill_channel_in_scope(
+        self, slack_client: SlackSourceOperations, channel_id: str
+    ) -> ChannelType | None:
+        """The channel of a backfill if an update run would read it now. If
+        not, the channel is skipped and logged: Slack does not show it (it
+        was deleted, or it is private and the bot left it), or it was archived
+        or filtered out after the request. A skipped channel must not fail
+        the run, because the request retries until a run succeeds.
+
+        The run joins a public channel that the bot is not in, as an update
+        run does. It does not add the bot to a private channel."""
+        try:
+            channel = _get_channel_by_id(slack_client, channel_id)
+        except SlackApiError as e:
+            # Slack hides a private channel that the bot is not in.
+            if e.response.get("error", "") != "channel_not_found":
+                raise
+            reason = "Slack does not show it to the bot"
+        else:
+            if channel.get("is_archived"):
+                reason = "it is archived"
+            elif channel.get("is_private") and not channel.get("is_member"):
+                reason = "the bot is not in it"
+            elif not channel_in_scope(
+                channel,
+                self.channels,
+                self.channel_regex_enabled,
+                self.exclude_channels,
+                self.exclude_channel_regex_enabled,
+            ):
+                reason = "it is outside the channel filters"
+            else:
+                return channel
+        logger.info("Skipping the backfill of channel %s: %s.", channel_id, reason)
+        return None
+
     def _org_private_channels_to_join(
         self,
         slack_client: SlackSourceOperations,
@@ -1704,11 +1768,18 @@ class SlackConnector(
 
         Slack hides a private channel from the bot until the bot is a member,
         so the channel is read after the add.
+
+        None also when a backfill of new channels opens a channel that left
+        its scope after the request: the run skips it. A backfill reads its
+        channels here and not at its start, so it reads each one a single
+        time, just before it reads the channel's messages.
         """
         if channel_id in checkpoint.channels_to_join:
             return self._add_bot_and_read_channel(slack_client, channel_id)
         if listed is not None and channel_id in listed:
             return listed[channel_id]
+        if checkpoint.only_channel_ids is not None:
+            return self._backfill_channel_in_scope(slack_client, channel_id)
         return _get_channel_by_id(slack_client, channel_id)
 
     def _add_bot_and_read_channel(
@@ -1785,12 +1856,25 @@ class SlackConnector(
             # the previous channel with its own access, and never pairs this
             # channel with the access of another one.
             if include_permissions:
-                checkpoint.current_channel_access = get_channel_access(
-                    slack_client=slack_client,
-                    channel=channel,
-                    user_cache=self.user_cache,
-                    team_id_to_user_emails=self.grid_team_id_to_user_emails,
-                )
+                try:
+                    access = get_channel_access(
+                        slack_client=slack_client,
+                        channel=channel,
+                        user_cache=self.user_cache,
+                        team_id_to_user_emails=self.grid_team_id_to_user_emails,
+                    )
+                except SlackApiError as e:
+                    # A channel can close between its open and this read.
+                    if not _backfill_channel_is_hidden(checkpoint, e):
+                        raise
+                    logger.info(
+                        "Skipping the backfill of channel %s: Slack does not "
+                        "show it to the bot any more.",
+                        channel_id,
+                    )
+                    checkpoint.channel_completion_map[channel_id] = str(end)
+                    continue
+                checkpoint.current_channel_access = access
             checkpoint.current_channel = channel
             return
         checkpoint.current_channel = None
@@ -1888,11 +1972,23 @@ class SlackConnector(
         # if this is the very first time we've called this, need to
         # get all relevant channels and save them into the checkpoint
         if checkpoint.channel_ids is None:
+            if checkpoint.only_channel_ids is not None:
+                # ``_open_channel`` reads each channel when the run gets to
+                # it, and skips one that left the scope: one read for each
+                # channel.
+                checkpoint.channel_ids = list(checkpoint.only_channel_ids)
+                self._move_to_next_channel(
+                    self.slack_client, checkpoint, include_permissions, end
+                )
+                checkpoint.has_more = checkpoint.current_channel is not None
+                return checkpoint
+
             scope = self._channels_in_scope(self.slack_client, retry_later_raises=False)
             filtered_channels = scope.channels
+            ids_to_join = scope.ids_to_join
             checkpoint.channel_ids = [c["id"] for c in filtered_channels]
             checkpoint.channels_to_join = [
-                c["id"] for c in filtered_channels if c["id"] in scope.ids_to_join
+                c["id"] for c in filtered_channels if c["id"] in ids_to_join
             ]
             if len(filtered_channels) == 0:
                 checkpoint.has_more = False
@@ -1942,14 +2038,6 @@ class SlackConnector(
             channel_message_ts = checkpoint.channel_completion_map.get(channel_id)
             if channel_message_ts:
                 oldest = channel_message_ts
-            else:
-                # First time processing this channel - yield its hierarchy node
-                yield _channel_to_hierarchy_node(
-                    channel,
-                    checkpoint.current_channel_access,
-                    self.workspace_url,
-                    team_id_to_url=self.grid_team_id_to_url,
-                )
 
             logger.debug(
                 "Getting messages for channel %s within range %s - %s",
@@ -1958,9 +2046,30 @@ class SlackConnector(
                 latest,
             )
 
-            message_batch, has_more_in_channel = _get_messages(
-                channel, self.slack_client, oldest, latest
-            )
+            try:
+                page = _get_messages(channel, self.slack_client, oldest, latest)
+            except SlackApiError as e:
+                # A channel can close between two pages.
+                if not _backfill_channel_is_hidden(checkpoint, e):
+                    raise
+                logger.info(
+                    "Skipping the rest of the backfill of channel %s: Slack "
+                    "does not show it to the bot any more.",
+                    channel_id,
+                )
+                page = None
+            message_batch, has_more_in_channel = page or ([], False)
+            # The node goes out on the first page, and only for a channel that
+            # the bot reads. The first link of a node to a pair queues the
+            # backfill of the channel's older messages, and a channel that
+            # refuses the join must keep that for the run that reads it.
+            if page is not None and not channel_message_ts:
+                yield _channel_to_hierarchy_node(
+                    channel,
+                    checkpoint.current_channel_access,
+                    self.workspace_url,
+                    team_id_to_url=self.grid_team_id_to_url,
+                )
 
             logger.info(
                 "Retrieved messages: len(message_batch)=%r channel=%r oldest=%r latest=%r",
@@ -2429,6 +2538,14 @@ class SlackConnector(
             channels_to_join=[],
             has_more=True,
         )
+
+    @override
+    def build_parent_backfill_checkpoint(
+        self, parent_raw_node_ids: list[str]
+    ) -> SlackCheckpoint:
+        checkpoint = self.build_dummy_checkpoint()
+        checkpoint.only_channel_ids = parent_raw_node_ids
+        return checkpoint
 
     @override
     def validate_checkpoint_json(self, checkpoint_json: str) -> SlackCheckpoint:

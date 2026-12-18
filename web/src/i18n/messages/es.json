@@ -9806,13 +9806,14 @@
       },
       "pendingBackfills": {
         "title": "Rellenos pendientes",
-        "description": "Una edición solicitó estas ejecuciones. Cada una permanece aquí hasta que una ejecución tenga éxito.",
+        "description": "Una edición, o un elemento que Onyx encontró más tarde en la fuente, solicitó estas ejecuciones. Cada una permanece aquí hasta que una ejecución tenga éxito.",
         "window": "De {start} a {end}",
         "windowFromStart": "Todo hasta {end}",
         "waiting": "Espera su ejecución.",
         "runningNow": "Un intento de indexación lo ejecuta ahora.",
         "retry": "{count, plural, one {Falló una vez. Próximo reintento: {time}.} other {Falló # veces. Próximo reintento: {time}.}}",
         "scoped": "Solo elementos añadidos o cambiados",
+        "newParents": "{count, plural, one {# elemento encontrado más tarde} other {# elementos encontrados más tarde}}",
         "failures": "{count, plural, one {# fallo} other {# fallos}}"
       }
     },

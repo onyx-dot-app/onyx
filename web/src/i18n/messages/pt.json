@@ -9806,13 +9806,14 @@
       },
       "pendingBackfills": {
         "title": "Preenchimentos pendentes",
-        "description": "Uma edição solicitou estas execuções. Cada uma fica aqui até uma execução ser bem-sucedida.",
+        "description": "Uma edição, ou um item que o Onyx encontrou mais tarde na fonte, solicitou estas execuções. Cada uma fica aqui até uma execução ser bem-sucedida.",
         "window": "De {start} a {end}",
         "windowFromStart": "Tudo até {end}",
         "waiting": "Aguardando a execução.",
         "runningNow": "Uma tentativa de indexação o executa agora.",
         "retry": "{count, plural, one {Falhou uma vez. Próxima tentativa: {time}.} other {Falhou # vezes. Próxima tentativa: {time}.}}",
         "scoped": "Apenas itens adicionados ou alterados",
+        "newParents": "{count, plural, one {# item encontrado mais tarde} other {# itens encontrados mais tarde}}",
         "failures": "{count, plural, one {# falha} other {# falhas}}"
       }
     },

@@ -9806,13 +9806,14 @@
       },
       "pendingBackfills": {
         "title": "Rattrapages en attente",
-        "description": "Une modification a demandé ces exécutions. Chacune reste ici jusqu'à ce qu'une exécution réussisse.",
+        "description": "Une modification, ou un élément qu'Onyx a trouvé plus tard dans la source, a demandé ces exécutions. Chacune reste ici jusqu'à ce qu'une exécution réussisse.",
         "window": "Du {start} au {end}",
         "windowFromStart": "Tout jusqu'au {end}",
         "waiting": "En attente de son exécution.",
         "runningNow": "Une tentative d'indexation l'exécute maintenant.",
         "retry": "{count, plural, one {Échec une fois. Prochaine tentative : {time}.} other {Échec # fois. Prochaine tentative : {time}.}}",
         "scoped": "Éléments ajoutés ou modifiés uniquement",
+        "newParents": "{count, plural, one {# élément trouvé plus tard} other {# éléments trouvés plus tard}}",
         "failures": "{count, plural, one {# échec} other {# échecs}}"
       }
     },
