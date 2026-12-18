@@ -120,7 +120,9 @@ models (provider edit, provider removal, model sync) first calls
 `release_models_from_limits__no_commit`: it deletes a limit left with no
 models, clears the usage reset of a limit that lost some (its baselines counted
 the removed models), and merges limits on one card left with the same key into
-one with the smallest budgets.
+one with the smallest budgets. It locks the model rows first, so a save that
+links one of those models either commits before it (and is seen) or waits and
+fails on the deleted model.
 Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
 rows for a future notification feature. The four scopes
 combine like this

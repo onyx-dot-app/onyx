@@ -223,7 +223,6 @@ def reset_token_rate_limit_usage(
     current bucket as the baseline to subtract from it. Takes the card lock, so
     a reset and a card replace serialize and the replace carries the reset over."""
     limit_id = limit.id
-    model_filter = limit.model_ids or None
     _lock_card(db_session, limit.scope, limit.user_group_id)
     # A replace that committed before the lock deleted the row.
     updated_id = db_session.scalar(
@@ -235,13 +234,22 @@ def reset_token_rate_limit_usage(
     if updated_id is None:
         db_session.rollback()
         raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit_id} not found")
+    # Read the models now that the UPDATE holds the row lock: removing a model
+    # locks the row too, so this sees the models that stay.
+    model_filter = tuple(
+        db_session.scalars(
+            select(TokenRateLimit__ModelConfiguration.model_configuration_id).where(
+                TokenRateLimit__ModelConfiguration.token_rate_limit_id == limit_id
+            )
+        )
+    )
     db_session.execute(
         delete(TokenRateLimitUsageBaseline).where(
             TokenRateLimitUsageBaseline.token_rate_limit_id == limit_id
         )
     )
     insert_user_usage_baselines__no_commit(
-        db_session, limit_id, get_usage_bucket_start(now), model_filter
+        db_session, limit_id, get_usage_bucket_start(now), model_filter or None
     )
     db_session.commit()
 
