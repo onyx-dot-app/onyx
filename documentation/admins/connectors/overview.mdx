@@ -52,9 +52,9 @@ The **Document Access** setting controls who can see the Connector's documents i
   If you configure the Connector to access private data in the source, all Onyx users will be able to see this data.
 </Warning>
 
-**Specific Groups** (Private): Only the user who created the Connector and the User Groups you name can see its data. User Groups need a Business plan or higher.
+**Specific Groups** (Private): Only the user who created the Connector and the User Groups you name can see its data. User Groups need Onyx Cloud or Enterprise Edition.
 
-**Only Me**: Only the Onyx user who owns the Connector's credential can see its data through this Connector. If you pick a credential that another user shared with you, that user is the one who sees the data, not you. For a source that uses no credential, such as File or Web, the user who created the Connector sees its data. This option needs a Business plan or higher.
+**Only Me**: Only the Onyx user who owns the Connector's credential can see its data through this Connector. If you pick a credential that another user shared with you, that user is the one who sees the data, not you. For a source that uses no credential, such as File or Web, the user who created the Connector sees its data. This option needs Onyx Cloud or Enterprise Edition.
 
 A document that another Connector also indexes is visible to that Connector's readers too. For example, if a public Connector indexes the same document, every user can see it.
 
@@ -76,7 +76,7 @@ The **Connector Access** setting controls who can manage the Connector itself, s
 #### Permission-Syncing Connectors
 
 <Note>
-  Permission syncing is available on **Business**, **Enterprise**, and **Cloud** plans.
+  Permission syncing is available on Onyx Cloud and Enterprise Edition.
 </Note>
 
 With **Sync with the source**, Onyx keeps an access list from the source and updates it on a schedule. Group membership from the source is also synced where the source supports it. A permission change in the source can take from a few minutes to an hour to appear in Onyx. Click **Sync Permissions** on the Connector's page to pull permissions now. If a group sync cannot read a user or a group, it skips it. The sync's card in the **Activities** panel counts these failed users and groups. Click a count to see each one with its error, and click **Resolve** to close it. Google Drive and Confluence report these failures.

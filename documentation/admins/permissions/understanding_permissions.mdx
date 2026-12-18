@@ -59,7 +59,7 @@ Standard users are assigned to default groups based on their access level.
 Custom groups let you grant specific permissions to the users in that group.
 
 <Info>
-  Custom groups and configurable group permissions require a **Business** or **Enterprise** plan, or Onyx Cloud. Community Edition has the **Admin** and **Basic** groups only.
+  Custom groups and configurable group permissions require an **Enterprise** plan, or Onyx Cloud. Community Edition has the **Admin** and **Basic** groups only.
 </Info>
 
 The **Basic** group has four permissions you can change: **Create User Access Token**, **Create Agents**, **Create Integrations** and **Create Plugins and Skills**. **Create User Access Token** is on by default. Turn it off on the Basic group's page to stop users from creating personal access tokens. **Create Agents** is off by default. Turn it on to let every user create and edit their own agents. **Create Integrations** and **Create Plugins and Skills** are on by default, also in Community Edition. They let users add their own integrations (private until an admin shares them), plugins and skills. A user's own integration follows the **SSRF Protection** level in the security settings, so it cannot call a private network address unless that level allows it. It cannot use OAuth with one account for the organization, because only an admin can connect that account.
@@ -177,7 +177,7 @@ The following permissions can be assigned to custom groups:
 </Note>
 
 <Info>
-  Community Edition has no group permission configuration, so **Create Agents** is available to everyone. The permissions in this table are configured per group on the **Business** and **Enterprise** plans.
+  Community Edition has no group permission configuration, so **Create Agents** is available to everyone. The permissions in this table are configured per group on the **Enterprise** plan.
 </Info>
 
 ## Document Access Is Separate
@@ -189,9 +189,9 @@ Connectors can be:
 - **Private**: Visible only to the creator, plus any groups explicitly granted access.
 - **Organization**: Visible to all Onyx users in your organization.
 - **Auto-sync**: Restricted using permissions synced from the source system.
-- **Auto-sync, restricted**: Synced permissions apply, and only members of the selected groups can see the documents. Turn on **Restrict Access to Groups** on the connector. An admin must first turn on **Allow Group Restrictions on Permission-Synced Connectors** on **Security & Hardening**. Requires a **Business** or **Enterprise** plan.
+- **Auto-sync, restricted**: Synced permissions apply, and only members of the selected groups can see the documents. Turn on **Restrict Access to Groups** on the connector. An admin must first turn on **Allow Group Restrictions on Permission-Synced Connectors** on **Security & Hardening**. Requires an **Enterprise** plan.
 
-Group-based document access needs a **Business** or **Enterprise** plan. In Community Edition, a document is visible to its connector's creator and to everyone when the connector is public.
+Group-based document access needs an **Enterprise** plan. In Community Edition, a document is visible to its connector's creator and to everyone when the connector is public.
 
 ## Common Setups
 
