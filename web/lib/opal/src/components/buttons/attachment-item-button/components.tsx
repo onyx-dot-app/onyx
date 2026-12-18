@@ -118,6 +118,14 @@ type AttachmentItemButtonOwnProps = Pick<
     /** Container width. @default "full" */
     width?: ExtremaSizeVariants;
 
+    /**
+     * Draws a 1px border inside the row. The padding gives up that 1px, so
+     * the tile keeps its place and the row stays 44px tall.
+     *
+     * @default false
+     */
+    border?: boolean;
+
     /** Tooltip text shown on hover. */
     tooltip?: string;
 
@@ -163,6 +171,7 @@ function AttachmentItemButton({
   presentational,
 
   width = "full",
+  border = false,
   tooltip,
   tooltipSide = "top",
 
@@ -219,10 +228,14 @@ function AttachmentItemButton({
         width={width}
         size="fit"
         rounding={3}
+        border={border}
         {...rowProps}
         {...rowButtonProps}
       >
-        <div className="opal-attachment-item-button">
+        <div
+          className="opal-attachment-item-button"
+          data-border={border ? "true" : undefined}
+        >
           <div className="opal-attachment-item-button-title">
             <div className="opal-attachment-item-button-tile">
               {state === "selected" ? (
