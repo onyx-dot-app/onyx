@@ -3,6 +3,7 @@ import { SidebarStateProvider } from "@opal/layouts";
 import AppRail from "@/sections/sidebar/AppRail";
 
 let mockAnonymous = false;
+let mockWindow = "chat";
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
@@ -24,11 +25,12 @@ jest.mock("@/lib/scheduledTasks/hooks", () => ({
 jest.mock("@/lib/sidebar/hooks", () => ({
   useRailLink: () => () => ({ href: "/app", onClick: jest.fn() }),
   useRecordWindowPlace: () => undefined,
-  useSidebarWindow: () => "chat",
+  useSidebarWindow: () => mockWindow,
 }));
 
 afterEach(() => {
   mockAnonymous = false;
+  mockWindow = "chat";
 });
 
 test.each([
@@ -47,3 +49,24 @@ test.each([
     expect(screen.queryByTestId("AppRail/customize") !== null).toBe(shown);
   }
 );
+
+test("a change of window keeps each tab mounted", () => {
+  const rail = (
+    <SidebarStateProvider>
+      <AppRail />
+    </SidebarStateProvider>
+  );
+  const { rerender } = render(rail);
+  const tabOf = (name: string) =>
+    screen.getByTestId(`AppRail/${name}`).querySelector("a");
+  const chat = tabOf("chat");
+  const agents = tabOf("agents");
+  expect(chat).not.toBeNull();
+  expect(agents).not.toBeNull();
+
+  mockWindow = "agents";
+  rerender(rail);
+
+  expect(tabOf("chat")).toBe(chat);
+  expect(tabOf("agents")).toBe(agents);
+});
