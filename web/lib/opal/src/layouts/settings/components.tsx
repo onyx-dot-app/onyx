@@ -136,7 +136,8 @@ interface SettingsRootProps extends WithoutStyles<
 
 /**
  * Wrapper for settings pages. Creates a centered, scrollable container with
- * `ShadowDiv`'s scroll shadows; the top one falls under a pinned header.
+ * `ShadowDiv`: a shadow at the top, which falls under a pinned header, and a
+ * mask at the bottom, where the content fades out.
  * `Header` and sticky content in the body find the scroll area by
  * `id="page-wrapper-scroll-container"` — do not remove it.
  */
@@ -172,6 +173,9 @@ function SettingsRoot({
         id="page-wrapper-scroll-container"
         containerClassName="w-full h-full"
         className="w-full h-full flex flex-col items-center [scrollbar-gutter:stable_both-edges]"
+        // The top shadow falls under the pinned header. The bottom is the
+        // page's open end, so the content fades out there.
+        variant={{ top: "shadow", bottom: "mask" }}
         topInset={`${pinnedHeaderHeight}px`}
         // The column below keeps the window's height; the page inside it is
         // what grows.

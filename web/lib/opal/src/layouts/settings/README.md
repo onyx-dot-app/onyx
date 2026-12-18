@@ -12,8 +12,8 @@ structure with a sticky scroll-aware header, centered content container, and bod
 Scrollable wrapper that centers content at a configurable max-width. It also
 holds the page's state, which `Body` renders. The scroll area is a
 [`ShadowDiv`](../../components/shadow-div/README.md): a shadow shows at the
-top when the page has scrolled, under a sticky header, and at the bottom
-while more content is below.
+top when the page has scrolled, under a sticky header. At the bottom, the
+content fades out (a mask) while more content is below.
 
 | Prop            | Type                                     | Default | Description                                                                                                                                                                                              |
 | --------------- | ---------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
