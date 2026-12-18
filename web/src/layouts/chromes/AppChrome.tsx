@@ -516,7 +516,7 @@ function Footer() {
           // Because the content area in `AppChrome` uses `overflow-auto`, the shadow would be
           // clipped at the container boundary — causing a visible rendering artefact.
           //
-          // To fix this, `AppPage.tsx` uses animated spacer divs around `AppInputBar` to
+          // To fix this, `ChatShell` puts spacer divs around `AppInputBar` to
           // give the shadow breathing room. However, that extra space adds visible gap
           // between the input and the Footer. To compensate, we remove the Footer's top
           // padding on a chat page, the user's own or a shared one: both

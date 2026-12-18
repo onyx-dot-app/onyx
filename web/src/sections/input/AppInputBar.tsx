@@ -1540,10 +1540,9 @@ const AppInputBar = React.memo(function AppInputBar({
               // Because the content area in `Root` (app-layouts.tsx) uses `overflow-auto`,
               // shadows that exceed the container bounds are clipped.
               //
-              // The 14px breathing room is now applied externally via animated spacer
-              // divs in `AppPage.tsx` (above and below the AppInputBar) so that the
-              // spacing can transition smoothly when switching between search and chat
-              // modes. See the corresponding note there for details.
+              // The 14px breathing room is applied externally by spacer divs in
+              // `ChatShell` (above and below the AppInputBar), which also moves the
+              // bar smoothly between the search and chat layouts.
             )}
           >
             <div

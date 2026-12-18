@@ -252,6 +252,8 @@ export function ProjectsProvider({ children }: ProjectsProviderProps) {
         throw new Error("No project selected");
       }
       await svcUpsertProjectInstructions(currentProjectId, instructions);
+      // This also reads the project list again, which holds the instructions
+      // that the project's page shows while its details load.
       await refreshCurrentProjectDetails();
     },
     [currentProjectId, refreshCurrentProjectDetails]

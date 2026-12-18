@@ -650,6 +650,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     "chat";
 
   const isNewSession = appPosition.isNewSession();
+  // The page has shown something else than a chat, so the next chat comes
+  // from there and not from a page load.
+  const isChat = appPosition.isChat();
+  const [leftChat, setLeftChat] = useState(!isChat);
+  useEffect(() => {
+    if (!isChat) setLeftChat(true);
+  }, [isChat]);
 
   const isSearch =
     state.phase === "searching" || state.phase === "search-results";
@@ -985,7 +992,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     ? t(`scrollToBottomButton.reason.${jumpToLatestReason}`)
                     : undefined,
                 }}
-                top={
+                transcript={
                   <>
                     <Presence
                       show={
@@ -1126,8 +1133,11 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         </Section>
                       </div>
                     </Presence>
-
-                    {appPosition.isProject() && (
+                  </>
+                }
+                top={
+                  appPosition.isProject() && (
+                    <Presence from="none">
                       <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
                         <ProjectContextPanel
                           projectTokenCount={projectContextTokenCount}
@@ -1136,41 +1146,42 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                           setPresentingDocument={setPresentingDocument}
                         />
                       </div>
-                    )}
-
-                    <Fade
-                      show={isWelcomeFocus && !onboardingPending}
-                      className="w-full flex-1 flex flex-col items-center justify-end px-2 sm:px-4"
+                    </Presence>
+                  )
+                }
+                greeting={
+                  <Fade
+                    show={isWelcomeFocus && !onboardingPending}
+                    className="w-full flex flex-col items-center"
+                  >
+                    <Section
+                      flexDirection="row"
+                      justifyContent="between"
+                      alignItems="end"
+                      className={CHAT_COLUMN_WIDTH}
                     >
-                      <Section
-                        flexDirection="row"
-                        justifyContent="between"
-                        alignItems="end"
-                        className={CHAT_COLUMN_WIDTH}
-                      >
-                        <WelcomeMessage
-                          agent={activeAgent}
-                          isDefaultAgent={isPlainChat}
-                        />
-                        {!isSearch &&
-                          !(
-                            state.phase === "idle" && state.appMode === "search"
-                          ) &&
-                          activeAgent &&
-                          llmManager.hasAnyProvider && (
-                            <MultiModelSelector
-                              selectedModels={multiModel.selectedModels}
-                              onAdd={multiModel.addModel}
-                              onRemove={multiModel.removeModel}
-                              onReplace={multiModel.replaceModel}
-                              temperatureManager={llmManager}
-                              reasoningManager={llmManager}
-                            />
-                          )}
-                      </Section>
-                      <Spacer rem={1.5} />
-                    </Fade>
-                  </>
+                      <WelcomeMessage
+                        agent={activeAgent}
+                        isDefaultAgent={isPlainChat}
+                      />
+                      {!isSearch &&
+                        !(
+                          state.phase === "idle" && state.appMode === "search"
+                        ) &&
+                        activeAgent &&
+                        llmManager.hasAnyProvider && (
+                          <MultiModelSelector
+                            selectedModels={multiModel.selectedModels}
+                            onAdd={multiModel.addModel}
+                            onRemove={multiModel.removeModel}
+                            onReplace={multiModel.replaceModel}
+                            temperatureManager={llmManager}
+                            reasoningManager={llmManager}
+                          />
+                        )}
+                    </Section>
+                    <Spacer rem={1.5} />
+                  </Fade>
                 }
                 composerHeader={
                   onboardingLaidOut && (
@@ -1219,18 +1230,28 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       ) : (
                         <>
                           {appPosition.isChat() && <ReadAloudCard />}
-                          {appPosition.isChat() && activeAgent && (
-                            <div className="pb-1">
-                              <MultiModelSelector
-                                selectedModels={multiModel.selectedModels}
-                                onAdd={multiModel.addModel}
-                                onRemove={multiModel.removeModel}
-                                onReplace={multiModel.replaceModel}
-                                temperatureManager={llmManager}
-                                reasoningManager={llmManager}
-                              />
-                            </div>
-                          )}
+                          {appPosition.isChat() &&
+                            activeAgent && (
+                              // Its room opens after the greeting above the
+                              // composer, with a selector of its own, has left.
+                              <Presence
+                                from="none"
+                                grow
+                                delay={200}
+                                appear={leftChat}
+                              >
+                                <div className="pb-1">
+                                  <MultiModelSelector
+                                    selectedModels={multiModel.selectedModels}
+                                    onAdd={multiModel.addModel}
+                                    onRemove={multiModel.removeModel}
+                                    onReplace={multiModel.replaceModel}
+                                    temperatureManager={llmManager}
+                                    reasoningManager={llmManager}
+                                  />
+                                </div>
+                              </Presence>
+                            )}
                           <AppInputBar
                             queue={queue}
                             toolConfiguration={toolConfiguration}
