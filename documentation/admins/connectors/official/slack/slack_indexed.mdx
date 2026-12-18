@@ -1,0 +1,282 @@
+---
+title: "Slack Indexed"
+description: "Set up the Slack Indexed connector"
+---
+
+## How it works
+
+The Slack connector indexes messages and threads from the channels you select in a workspace. By default it indexes all public channels. The bot joins public channels on its own.
+
+To index a private channel, invite the Slack app to that channel. On a Slack Enterprise Grid org only, Onyx can add the bot to every private channel for you. See [Index every private channel (Grid)](#index-every-private-channel-grid).
+
+When the connector finds a channel after the first index attempt, Onyx also indexes the older messages of that channel. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
+
+For Slack Enterprise Grid orgs, a single install covers every workspace in the org. See [Enterprise Grid setup](#enterprise-grid-setup) below.
+
+The connector is available in all editions.
+
+<Note>
+  For GovSlack, set `SLACK_API_URL=https://slack-gov.com/api/` on every Onyx service and create the app at [https://api.slack-gov.com/apps](https://api.slack-gov.com/apps). See [SLACK_API_URL](/admins/getting_started/slack_bot_setup).
+</Note>
+
+## Setting up
+
+### Authorization
+
+<Steps>
+  <Step title="Create new Slack app">
+    You must be an admin of the Slack workspace to set up the connector. Sign in to [https://api.slack.com/apps](https://api.slack.com/apps). Click **Create New App**, select **Paste a manifest**, and click **Continue**.
+
+    <img
+      className="rounded-image"
+      src="/assets/admins/connectors/slack/SlackApp.webp"
+      alt="Slack Create new app dialog with the Paste a manifest option circled"
+    />
+  </Step>
+  <Step title="Configure app manifest">
+    Select the **YAML** tab and paste the following manifest into the text box. Under **Workspace**, select your workspace and click **Next**:
+
+    ```text
+    display_information:
+      name: OnyxConnector
+      description: ReadOnly Connector for indexing Onyx
+    features:
+      bot_user:
+        display_name: OnyxConnector
+        always_online: false
+    oauth_config:
+      scopes:
+        bot:
+          - channels:history
+          - channels:read
+          - groups:history
+          - groups:read
+          - channels:join
+          - im:history
+          - users:read
+          - users:read.email
+          - usergroups:read
+    settings:
+      org_deploy_enabled: false
+      socket_mode_enabled: false
+      token_rotation_enabled: false
+    ```
+  </Step>
+  <Step title="Install the app and copy the OAuth token">
+    Click **Create**. In the app page, open the **OAuth & Permissions** tab under the **Features** header. Click **Install to Workspace** and approve the request. Copy the **Bot User OAuth Token**.
+  </Step>
+</Steps>
+
+<img
+  className="rounded-image"
+  src="/assets/admins/connectors/slack/SlackBotToken.webp"
+  alt={"Slack OAuth & Permissions page showing Bot User OAuth Token"}
+/>
+
+### Indexing
+
+<Steps>
+  <Step title="Add the credential">
+    In the Admin Panel, go to **Connectors** and select **Slack**. Under **Authentication Account**, click **New Slack Account** and paste the **Bot User OAuth Token** into **Slack Bot Token**. Onyx checks the token and reports any missing scopes before it saves the credential.
+
+    <img
+      className="rounded-image"
+      src="/assets/admins/connectors/slack/SlackConnectorSetting.webp"
+      alt="Onyx Slack connector settings showing the Slack Bot Token input"
+    />
+  </Step>
+  <Step title="Choose channels (optional)">
+    Open **Advanced Options** to limit what Onyx indexes:
+
+    - **Channels**: Pick the channels to index. Leave empty to index all public channels and the private channels that the bot is in.
+    - **Enable Channel Regex**: Treat each entry in **Channels** as a regular expression.
+    - **Channels to Exclude**: Skip these channels.
+    - **Enable Exclude Channel Regex**: Treat each entry in **Channels to Exclude** as a regular expression.
+    - **Include Bot Messages**: Index messages posted by bots. Off by default.
+  </Step>
+  <Step title="Set access and create">
+    Under **Connector Settings**, choose **Document Access** and click **Create Connector**.
+  </Step>
+</Steps>
+
+**Note:** The first indexing pulls all of the public channels and takes longer than future updates.
+
+## Document access
+
+- **Everyone in Your Organization**: All Onyx users can search the indexed channels.
+- **Specific Groups**: Only members of the selected Onyx user groups can search the indexed channels. This is available on Onyx Cloud and Enterprise Edition.
+- **Sync with Slack**: Onyx mirrors Slack channel membership. Messages from public channels stay visible to all users. Messages from private channels are visible only to Onyx users whose email matches a channel member. This needs the `users:read.email` scope. This is available on Onyx Cloud and Enterprise Edition.
+
+## Channels that the connector finds later
+
+The first index attempt reads each channel from **Index Documents After**, or from its first message. A later attempt reads only the messages since the last successful attempt, with a 30-minute overlap.
+
+The connector can find a channel after the first index attempt. For example:
+
+- Someone invites the Slack app to a private channel.
+- On a Grid org, Onyx adds the bot to a private channel.
+- A channel gets a new name that **Channels** matches.
+
+Onyx then indexes the older messages of that channel in a separate run. You do not need **Full Re-index**.
+
+- The run reads the channel from **Index Documents After**, or from its first message.
+- The run starts when no other index attempt of the connector runs.
+- When the connector finds many channels at one time, Onyx indexes their older messages in several runs. One run reads at most 100 channels. The update runs of the connector continue between these runs, so new messages are not held back.
+- The connector page lists the run under **Pending backfills** until it succeeds. If the run fails, Onyx tries it again.
+
+<Note>
+  Onyx does not do this for a channel that the connector started to read on an earlier Onyx version. To index the older messages of such a channel, run **Manage Index** → **Full Re-index**.
+
+  Onyx also does not do this for a channel that the Slack app leaves and joins again. Onyx can then miss the messages that were posted while the app was out of the channel. To index them, run **Full Re-index**.
+</Note>
+
+## Enterprise Grid setup
+
+If your Slack instance is an [Enterprise Grid](https://slack.com/help/articles/360000281563) org with multiple workspaces, you go through the app-creation flow once at the org level and use a single org-level bot token in Onyx. Slack still requires the org admin to choose which workspaces the bot is deployed to (it is not auto-deployed to every workspace just because the app is approved at the org level). Onyx detects Grid automatically from the bot token and indexes every workspace the bot has been deployed to.
+
+<Note>
+  You must be an **Org Owner** or **Org Admin** of the Slack Enterprise Grid org to do the org-level install.
+</Note>
+
+### Authorization (Grid)
+
+<Steps>
+  <Step title="Create a new Slack app">
+    On [https://api.slack.com/apps](https://api.slack.com/apps), click **Create New App** → **Paste a manifest**. Under **Workspace**, select **any** workspace in your Grid org as the development workspace. The manifest below makes the app an org-level app when you install it.
+  </Step>
+  <Step title="Use the Grid manifest">
+    Paste the following manifest. The two differences from the single-workspace manifest are `org_deploy_enabled:
+    true` and the added `team:read` bot scope:
+
+    ```yaml
+    display_information:
+      name: OnyxConnector
+      description: ReadOnly Connector for indexing Onyx
+    features:
+      bot_user:
+        display_name: OnyxConnector
+        always_online: false
+    oauth_config:
+      scopes:
+        bot:
+          - channels:history
+          - channels:read
+          - groups:history
+          - groups:read
+          - channels:join
+          - im:history
+          - users:read
+          - users:read.email
+          - usergroups:read
+          - team:read
+    settings:
+      org_deploy_enabled: true
+      socket_mode_enabled: false
+      token_rotation_enabled: false
+    ```
+  </Step>
+  <Step title="Install to the organization">
+    Under **Settings**, open **Install App** and click **Install to organization**, followed by your org name. Do not click **Install to**, followed by a workspace name. That install gives tokens for one workspace, and this setup needs tokens for the whole org. Approve the request as an Org Admin. On the approval page, use **Add to specific workspaces now** to deploy the bot to up to 5 workspaces.
+  </Step>
+  <Step title="Deploy the bot to each workspace you want indexed">
+    Onyx indexes only the workspaces that the bot is deployed to. The bot must be in at least one workspace. Slack does not deploy an org-approved app to every workspace. To add workspaces after the install, or more than 5, open the Grid org admin panel (`https://<your-org>.enterprise.slack.com/admin`) → **Apps** → **OnyxConnector**, and select the workspaces the bot should be deployed to.
+  </Step>
+  <Step title="Copy the org-level bot token">
+    Back on the app's **Install App** page, copy the **Bot User OAuth Token**. The token starts with `xoxb-` just like a regular bot token but carries org-level permissions.
+  </Step>
+</Steps>
+
+### Indexing (Grid)
+
+The connector setup in Onyx is identical to the single-workspace flow. Paste the bot token and click **Create Connector**. Onyx detects the Grid org from the token and:
+
+- Indexes every workspace the bot is deployed to
+- Indexes org-shared channels once
+- Builds channel links with the correct per-workspace URL
+
+### Index every private channel (Grid)
+
+By default, the bot reads a private channel only after someone invites it. On a Grid org, Onyx can use an Org Admin token to add the bot to private channels. Onyx then indexes the private channels of every workspace that the bot is deployed to. Nobody has to invite the bot.
+
+<Note>
+  This option is for Slack Enterprise Grid orgs only. It uses Slack's Admin API, which other Slack plans do not have. On other plans, use **Bot Token** and invite the bot to each private channel that you want to index.
+</Note>
+
+<Warning>
+  Onyx adds the bot to every private channel that **Channels** and **Channels to Exclude** allow. Set **Document Access** to **Sync with Slack**, so that only the members of a channel can search its messages. Onyx applies membership changes at the next permission sync. With **Everyone in Your Organization** or **Specific Groups**, all users who can search the connector can read these private messages. **Sync with Slack** needs a paid Onyx plan. See [Document access](#document-access).
+</Warning>
+
+<Steps>
+  <Step title="Get permission to manage private channels">
+    Onyx finds private channels with the account of the Org Admin who installs the app. That admin needs two permissions: **Manage private channels at the org level** and **Manage public channels at the org level**. By default, only the Org Primary Owner has them. The Primary Owner can give them to Org Owners and Org Admins. In the org admin dashboard, open **Roles & permissions** → **Account types** and edit each permission. See [Manage permissions for channel management tools](https://slack.com/help/articles/360052445454).
+  </Step>
+  <Step title="Add the admin user scopes">
+    Add a `user` scope list to the Grid manifest, below the `bot` list:
+
+    ```yaml
+    oauth_config:
+      scopes:
+        bot:
+          # The bot scopes of the Grid manifest stay the same.
+        user:
+          - admin.conversations:read
+          - admin.conversations:write
+    ```
+
+    You can also add the two scopes under **OAuth & Permissions** → **User Token Scopes**.
+  </Step>
+  <Step title="Install to the organization again">
+    Sign in to Slack as the admin from the first step. On **Install App**, click **Reinstall to organization** (or **Install to organization** for a new app) and approve the request. Copy the **Bot User OAuth Token** and the **User OAuth Token**. The user token starts with `xoxp-`. Both tokens show **Access Level: Org**.
+  </Step>
+  <Step title="Add the credential in Onyx">
+    Under **Authentication Account**, click **New Slack Account**. Set **Authentication Method** to **Bot and Org Admin Tokens**. Paste the bot token into **Slack Bot Token** and the user token into **Slack Org Admin Token**. Onyx checks both tokens. The **Sign in as Org Admin** and **Search private channels** checks show the result. **Advanced Options** → **Channels** then also lists the private channels, marked **Private**.
+  </Step>
+</Steps>
+
+How Onyx adds the bot:
+
+- When an index attempt starts, Onyx lists the unarchived private channels of the bot's workspaces. **Channels** and **Channels to Exclude** apply to these channels. An attempt that continues a failed attempt uses the channel list of the failed attempt, so it does not find the private channels that were created after that list. **Manage Index** → **Full Re-index** starts a new list.
+- Onyx adds the bot to a private channel when the index attempt gets to that channel. Slack shows the channel members that the bot was added.
+- Permission sync and pruning also list the private channels and add the bot. If someone removes the bot from a private channel, Onyx adds it again. This happens in the next permission sync, pruning run, or index attempt that starts a new channel list. When Onyx adds the bot again, pruning keeps the channel's messages in the index. If Slack refuses to add the bot again, or rejects the Org Admin token, pruning removes the channel's messages. If **Channels** names the channel exactly (not with a regex), pruning stops with an error and keeps the messages.
+- To stop indexing a channel, add it to **Channels to Exclude**. If **Channels** names the channel exactly, also remove it from **Channels**. Onyx checks the exact entries before it applies **Channels to Exclude**. If the channel is the only entry in **Channels**, pause or delete the connector instead. An empty **Channels** field indexes every channel, and Onyx then adds the bot to every private channel.
+- If Onyx adds the bot to a channel after the first index attempt, a separate run indexes that channel's older messages. This happens when you switch an existing connector to **Bot and Org Admin Tokens**, or when an earlier add failed. In an org with many private channels, Onyx indexes them in runs of at most 100 channels, and all the runs together can take days. See [Channels that the connector finds later](#channels-that-the-connector-finds-later).
+- If Slack refuses to add the bot to a channel, Onyx skips that channel and indexes the other channels.
+- If Slack rejects the Org Admin token, Onyx stops adding the bot. It still indexes the channels that the bot is in. Slack rejects the token, for example, when the admin is deactivated. Install the app again as an active admin and paste the new user token into the credential.
+- Slack returns at most 20 private channels for each list request and limits how often Onyx can send these requests. In an org with 20,000 private channels, one list takes about 50 minutes. Onyx makes the list at most one time per hour. If a list takes more than 6 minutes, Onyx uses it for 10 times as long as the list took, up to 24 hours (about 8 hours for 20,000 private channels). Index attempts, permission syncs, and pruning runs use the same list. Thus Onyx finds a new private channel only when it makes the next list. Onyx does not make the list when **Channels** has only channels that you picked from the channel list and the bot is in each of them.
+- The list has the name that each private channel had when Onyx made the list. After Onyx adds the bot to a channel, Onyx reads the current name of the channel. If **Channels** and **Channels to Exclude** do not allow the current name, Onyx does not index the channel. The bot stays in the channel.
+
+### Permission scoping behavior
+
+This table applies when **Document Access** is set to **Sync with Slack**.
+
+| Channel type | Who can see the documents in Onyx |
+| --- | --- |
+| Public channel in one workspace | Users of that workspace |
+| Org-shared public channel | Users of every workspace the channel is shared into |
+| Private channel | The channel's members |
+| More than 5000 users, or workspaces unknown to Onyx | Everyone, so the documents stay searchable |
+
+### Troubleshooting (Grid)
+
+<AccordionGroup>
+  <Accordion title="Validation error: missing `team:read` scope">
+    The Grid path requires `team:read` to list workspaces. Add the scope to the manifest, reinstall the app to the organization, and copy the new bot token into Onyx.
+  </Accordion>
+
+  <Accordion title="Onyx only indexes channels from one workspace">
+    Slack only reports the workspaces the bot has been added to. Open the Grid org admin panel → **Apps** → **OnyxConnector** and add it to every workspace you want indexed, then start a new index attempt from the connector page.
+  </Accordion>
+
+  <Accordion title="Onyx does not add the bot to private channels">
+    Make sure that **Authentication Method** is **Bot and Org Admin Tokens**. With **Bot Token**, Onyx does not use the Org Admin token.
+
+    Then open the credential checks and find the row that fails:
+
+    - **Sign in as Org Admin**: The user token must start with `xoxp-`, have both admin scopes, and come from an install on the whole org. The bot token and the user token must come from the same Grid org. The bot token must have `groups:read` and `groups:history`, so that the bot can read the private channels that Onyx adds it to. **Workspace is not on Enterprise Grid** means that the workspace cannot use this option. Use **Bot Token**.
+    - **Search private channels**: The admin cannot manage private channels. Give the admin permission to manage public and private channels, or install the app as the Org Primary Owner.
+  </Accordion>
+
+  <Accordion title="A user from another workspace can search a workspace's public-channel content">
+    This happens when more than 5000 users belong to the channel's workspaces. Above that limit Onyx marks the documents public so they stay accessible. The same fallback applies when none of the channel's workspaces are known to Onyx (for example a workspace added to the Grid org after the connector was set up). Re-saving the credential rebuilds the workspace list.
+  </Accordion>
+</AccordionGroup>
