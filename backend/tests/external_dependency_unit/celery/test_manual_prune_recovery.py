@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.pruning import tasks
-from onyx.configs.constants import DocumentSource
+from onyx.configs.constants import DocumentSource, OnyxCeleryPriority
 from onyx.db.connector_edit_requests import request_prune__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SyncType
@@ -142,6 +142,22 @@ def test_generators_that_expired_in_the_queue_do_not_use_up_the_request(
     db_session.refresh(pair)
     assert pair.prune_requested_at is not None
     assert tasks._is_pruning_due(pair)
+
+
+def test_generator_is_not_queued_behind_permission_syncs(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """The heavy worker takes higher-priority messages from all of its queues
+    first. Doc permission and external group syncs share it at MEDIUM, so a
+    lower priority leaves the generator in the queue while they keep coming."""
+    celery_app = MagicMock()
+    celery_app.send_task.return_value.id = "generator"
+    assert tasks.try_creating_prune_generator_task(
+        celery_app, pair, db_session, get_redis_client(), get_current_tenant_id()
+    )
+    assert celery_app.send_task.call_args.kwargs["priority"] <= (
+        OnyxCeleryPriority.MEDIUM
+    )
 
 
 def test_dispatch_transaction_before_request_counts_as_an_attempt(

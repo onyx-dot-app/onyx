@@ -131,6 +131,13 @@ validate_pruning_fences                    rate-limited; resets a fence whose ta
                                            unstarted (drop_expired_prune)
 ```
 
+**Priority on the heavy worker.** The Redis broker uses
+`queue_order_strategy: "priority"`, and kombu reads every queue's higher
+priority before any queue's lower one. A heavy task sent below MEDIUM waits
+while doc permission or external group syncs are queued. The prune generator
+is sent at MEDIUM for this reason; at LOW it waited for hours, and its fence
+held off every other prune.
+
 On a self-hosted start, the primary worker runs
 `background/celery/tasks/pruning/tasks.py:reset_prune_fences_on_startup`
 (under `MULTI_TENANT` it skips the Redis reset). It
