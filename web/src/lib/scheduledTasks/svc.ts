@@ -1,6 +1,8 @@
 import type {
   SchedulePreview,
-  SchedulePreviewBody,
+  SchedulePreviewRequest,
+} from "@onyx-ai/shared/api";
+import type {
   ScheduledTaskCreateBody,
   ScheduledTaskPatchBody,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -15,7 +17,7 @@ import type {
 type RequestBody =
   | ScheduledTaskCreateBody
   | ScheduledTaskPatchBody
-  | SchedulePreviewBody
+  | SchedulePreviewRequest
   | { revisions: Record<string, number> };
 
 async function request(
@@ -54,7 +56,7 @@ function scheduledTasksClient(apiBase: string) {
 
   return {
     /** The next run times of a schedule that is not saved. */
-    async previewSchedule(body: SchedulePreviewBody): Promise<string[]> {
+    async previewSchedule(body: SchedulePreviewRequest): Promise<string[]> {
       const res = await request(`${tasksUrl}/schedule-preview`, "POST", body);
       const preview: SchedulePreview = await res.json();
       return preview.next_runs;

@@ -1,7 +1,10 @@
 "use client";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
-import type { UnviewedTaskCountResponse } from "@onyx-ai/shared/api";
+import type {
+  SchedulePreviewRequest,
+  UnviewedTaskCountResponse,
+} from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
@@ -11,7 +14,6 @@ import { locationKey } from "@/lib/routes";
 import type { SettingsTrailItem } from "@opal/layouts";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import type {
-  SchedulePreviewBody,
   TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -121,7 +123,7 @@ const SCHEDULE_PREVIEW_DELAY_MS = 300;
  * compiles it as a save does. Null while the first answer loads, when the
  * schedule has an error, and when the server refuses it. */
 export function useSchedulePreview(
-  schedule: SchedulePreviewBody | null
+  schedule: SchedulePreviewRequest | null
 ): string[] | null {
   const key = schedule ? JSON.stringify(schedule) : null;
   const [settled, setSettled] = useState(schedule);
@@ -135,7 +137,7 @@ export function useSchedulePreview(
   const { data, error } = useSWR<
     string[],
     Error,
-    readonly ["schedule-preview", SchedulePreviewBody] | null
+    readonly ["schedule-preview", SchedulePreviewRequest] | null
   >(
     settled ? ["schedule-preview", settled] : null,
     ([, body]) => previewSchedule(body),

@@ -1114,6 +1114,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scheduled-tasks/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Schedule
+         * @description The next fires of a schedule that the editor has not saved, compiled
+         *     and checked as a save would, so the form can show them.
+         */
+        post: operations["preview_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scheduled-tasks/{task_id}": {
         parameters: {
             query?: never;
@@ -23399,6 +23420,29 @@ export interface components {
             /** Use Port Flow */
             use_port_flow?: boolean | null;
         };
+        /** SchedulePreview */
+        SchedulePreview: {
+            /** Next Runs */
+            next_runs: string[];
+        };
+        /**
+         * SchedulePreviewRequest
+         * @description Request body for ``POST /scheduled-tasks/schedule-preview``.
+         */
+        SchedulePreviewRequest: {
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            /** Editor Payload */
+            editor_payload: components["schemas"]["IntervalPayload"] | components["schemas"]["DailyWeeklyPayload"] | components["schemas"]["AdvancedPayload"];
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
         /**
          * ScheduledRunContextResponse
          * @description The run of a scheduled-run session, for the banner above its chat.
@@ -29357,6 +29401,8 @@ export type SandboxStatus = components['schemas']['SandboxStatus'];
 export type SandboxToolsOffReason = components['schemas']['SandboxToolsOffReason'];
 export type SavedSearchDoc = components['schemas']['SavedSearchDoc'];
 export type SavedSearchSettings = components['schemas']['SavedSearchSettings'];
+export type SchedulePreview = components['schemas']['SchedulePreview'];
+export type SchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type ScheduledRunContextResponse = components['schemas']['ScheduledRunContextResponse'];
 export type ScheduledTaskCreate = components['schemas']['ScheduledTaskCreate'];
 export type ScheduledTaskDetail = components['schemas']['ScheduledTaskDetail'];
@@ -31396,6 +31442,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScheduledRunContextResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
                 };
             };
             /** @description Validation Error */
