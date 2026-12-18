@@ -4,7 +4,10 @@
    what is past it. Clipped, not a scroll container, so focus or
    scrollIntoView cannot scroll the content while the height animates. */
 .opal-fold-inner {
-  overflow: clip;
+  /* Only the height animates, so only that axis clips. A focus ring at the
+     side of the content stays whole. */
+  overflow-x: visible;
+  overflow-y: clip;
   /* A clip does not reset a flex or grid item's automatic minimum size as a
      scroll container does, so wide content would widen the fold past its
      parent. */

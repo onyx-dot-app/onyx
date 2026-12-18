@@ -282,11 +282,11 @@ export const AppearanceThemeSettings = forwardRef<
                 limit={charLimits.application_name}
               />
             }
-            error={errorOf("application_name")}
-            withLabel
+            withLabel="application_name"
           >
             <InputTypeIn
               ref={applicationNameInputRef}
+              id="application_name"
               data-label="application-name-input"
               clearButton
               variant={errors.application_name ? "error" : undefined}
@@ -426,11 +426,11 @@ export const AppearanceThemeSettings = forwardRef<
             limit={charLimits.custom_greeting_message}
           />
         }
-        error={errorOf("custom_greeting_message")}
-        withLabel
+        withLabel="custom_greeting_message"
       >
         <InputTypeIn
           ref={greetingMessageInputRef}
+          id="custom_greeting_message"
           data-label="greeting-message-input"
           clearButton
           variant={errors.custom_greeting_message ? "error" : undefined}
@@ -450,11 +450,11 @@ export const AppearanceThemeSettings = forwardRef<
             limit={charLimits.custom_header_content}
           />
         }
-        error={errorOf("custom_header_content")}
-        withLabel
+        withLabel="custom_header_content"
       >
         <InputTypeIn
           ref={headerContentInputRef}
+          id="custom_header_content"
           data-label="chat-header-input"
           clearButton
           variant={errors.custom_header_content ? "error" : undefined}
@@ -475,11 +475,11 @@ export const AppearanceThemeSettings = forwardRef<
             limit={charLimits.custom_lower_disclaimer_content}
           />
         }
-        error={errorOf("custom_lower_disclaimer_content")}
-        withLabel
+        withLabel="custom_lower_disclaimer_content"
       >
         <InputTextArea
           ref={lowerDisclaimerInputRef}
+          id="custom_lower_disclaimer_content"
           data-label="chat-footer-textarea"
           rows={3}
           placeholder={t("markdownContent.placeholder")}
@@ -501,11 +501,11 @@ export const AppearanceThemeSettings = forwardRef<
             limit={charLimits.custom_login_subtitle}
           />
         }
-        error={errorOf("custom_login_subtitle")}
-        withLabel
+        withLabel="custom_login_subtitle"
       >
         <InputTypeIn
           ref={loginSubtitleInputRef}
+          id="custom_login_subtitle"
           data-label="login-subtitle-input"
           clearButton
           placeholder={tAuth("login.welcomeSubtitle.text")}
@@ -581,11 +581,11 @@ export const AppearanceThemeSettings = forwardRef<
                       limit={charLimits.custom_popup_header}
                     />
                   }
-                  error={errorOf("custom_popup_header")}
-                  withLabel
+                  withLabel="custom_popup_header"
                 >
                   <InputTypeIn
                     ref={noticeHeaderInputRef}
+                    id="custom_popup_header"
                     data-label="notice-header-input"
                     clearButton
                     variant={errors.custom_popup_header ? "error" : undefined}
@@ -604,11 +604,11 @@ export const AppearanceThemeSettings = forwardRef<
                       limit={charLimits.custom_popup_content}
                     />
                   }
-                  error={errorOf("custom_popup_content")}
-                  withLabel
+                  withLabel="custom_popup_content"
                 >
                   <InputTextArea
                     ref={noticeContentInputRef}
+                    id="custom_popup_content"
                     data-label="notice-content-textarea"
                     rows={3}
                     placeholder={t("markdownContent.placeholder")}
@@ -648,11 +648,11 @@ export const AppearanceThemeSettings = forwardRef<
                         limit={charLimits.consent_screen_prompt}
                       />
                     }
-                    error={errorOf("consent_screen_prompt")}
-                    withLabel
+                    withLabel="consent_screen_prompt"
                   >
                     <InputTextArea
                       ref={consentPromptTextAreaRef}
+                      id="consent_screen_prompt"
                       data-label="consent-prompt-textarea"
                       rows={3}
                       placeholder={t("markdownContent.placeholder")}
@@ -698,11 +698,11 @@ export const AppearanceThemeSettings = forwardRef<
                     limit={charLimits.system_announcement_header}
                   />
                 }
-                error={errorOf("system_announcement_header")}
-                withLabel
+                withLabel="system_announcement_header"
               >
                 <InputTypeIn
                   ref={systemAnnouncementHeaderInputRef}
+                  id="system_announcement_header"
                   data-label="system-announcement-header-input"
                   clearButton
                   placeholder={t("announcement.header.placeholder")}
@@ -724,11 +724,11 @@ export const AppearanceThemeSettings = forwardRef<
                     limit={charLimits.system_announcement_content}
                   />
                 }
-                error={errorOf("system_announcement_content")}
-                withLabel
+                withLabel="system_announcement_content"
               >
                 <InputTextArea
                   ref={systemAnnouncementContentInputRef}
+                  id="system_announcement_content"
                   data-label="system-announcement-content-textarea"
                   rows={3}
                   placeholder={t("markdownContent.placeholder")}
@@ -923,13 +923,13 @@ function ThemeColorField({
       title={label}
       tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : undefined}
       subDescription={description}
-      error={error}
       disabled={!enterpriseTier}
       disabledTooltip={t("colors.enterpriseTooltip")}
-      withLabel
+      withLabel={name}
     >
       <InputColor
         ref={inputRef}
+        id={name}
         data-label={`${name}-input`}
         placeholder={placeholder}
         disabled={!enterpriseTier}

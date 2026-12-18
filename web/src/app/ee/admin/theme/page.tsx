@@ -12,7 +12,7 @@ import {
 } from "./AppearanceThemeSettings";
 import { useRef, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
-import { Formik, Form } from "formik";
+import { Formik, Form, setNestedObjectValues } from "formik";
 import * as Yup from "yup";
 import { EnterpriseSettings } from "@/lib/settings/types";
 import useSWR, { mutate } from "swr";
@@ -413,6 +413,9 @@ export default function ThemePage() {
                     onClick={async () => {
                       const errors = await validateForm();
                       if (Object.keys(errors).length > 0) {
+                        // Formik shows a field's message only when the
+                        // field is touched, as its own submit does.
+                        setTouched(setNestedObjectValues(errors, true), false);
                         setErrors(errors);
                         appearanceSettingsRef.current?.focusFirstError(errors);
                         return;
