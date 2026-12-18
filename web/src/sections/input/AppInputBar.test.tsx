@@ -1843,7 +1843,7 @@ describe("`/` skill mentions", () => {
     ).not.toBeNull();
     await user.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: `${large} /Google Calendar `,
+      message: `${large} /Google Calendar`,
       mentions: [
         {
           type: "integration",
