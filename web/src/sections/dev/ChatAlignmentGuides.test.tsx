@@ -65,3 +65,42 @@ it("uses the transcript width when the composer has no width", () => {
     columnRect.mockRestore();
   }
 });
+
+it("keeps quoted and list text off the content rail", () => {
+  localStorage.setItem(storageKey, '["content","indent"]');
+  const createRange = document.createRange.bind(document);
+  const ranges = jest.spyOn(document, "createRange").mockImplementation(() => {
+    const range = createRange();
+    range.getClientRects = () => {
+      const x = Number(range.startContainer.parentElement?.dataset.x);
+      const rect = DOMRect.fromRect({ x });
+      return Object.assign([rect], { item: () => rect });
+    };
+    return range;
+  });
+  try {
+    render(
+      <>
+        <div data-testid="onyx-ai-message">
+          <div className="response-text">
+            <blockquote>
+              <p data-x="204">Quote</p>
+            </blockquote>
+            <ul>
+              <li>
+                <p data-x="214">List</p>
+              </li>
+            </ul>
+            <p data-x="182">Answer</p>
+          </div>
+        </div>
+        <ChatAlignmentGuides slot={null} />
+      </>
+    );
+    expect(screen.getByText("Content rail 180")).toBeInTheDocument();
+    expect(screen.getByText("Indent 1 202")).toBeInTheDocument();
+    expect(screen.getByText("Indent 1 212")).toBeInTheDocument();
+  } finally {
+    ranges.mockRestore();
+  }
+});

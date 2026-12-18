@@ -473,7 +473,9 @@ function measureRails(): Rail[] {
   )?.getBoundingClientRect();
   add("flow", step?.left ?? bubble?.left);
   add("flow", bubble?.right ?? step?.right, true);
-  const paragraph = answerElements(".response-text p", column)[0];
+  const paragraph = answerElements(".response-text p", column).find(
+    (element) => !element.closest("blockquote, ul, ol, [data-alert]")
+  );
   if (paragraph) {
     addText("content", textStart(paragraph));
     addContentEnd(textEnd(paragraph));
