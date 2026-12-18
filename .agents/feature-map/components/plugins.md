@@ -296,10 +296,11 @@ Group or user restriction needs EE.
   paging (`lib/customize/catalog.ts:CATALOG_PAGE_SIZE`); the Your page splits
   Active and Not active. The From your marketplaces page has one section per marketplace
   (from the page's `marketplaces` prop, the company's first), each with Show all to that
-  marketplace's own page (`&marketplace=<id>`); an unknown id lists nothing. One pure function,
+  marketplace's own page (`&marketplace=<id>`); an unknown id shows a
+  not-found page. One pure function,
   `lib/customize/placement.ts:placeItem`, places a skill, plugin or
   integration from the API's fields (section, active, source, states, the one
-  action and whether the user can remove it), and the catalog writes each
+  action and whether the user can disable it), and the catalog writes each
   row line under the heading the row shows under
   (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
   page's `linePrefix` such as a plugin's contents first, and nothing that
@@ -317,8 +318,8 @@ Group or user restriction needs EE.
   plugin off. The search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
   The list keeps its query in
   `sections/customize/useListCrumb.ts:customizeListQueries`, so a subpage's list crumb
-  (`useListCrumb`) returns to the list with its section,
-  search and opened sections, at its first page; the sidebar and tab links
+  (`useListCrumb`) returns to the list with its section page, marketplace and
+  search, at its first page; the sidebar and tab links
   open it fresh. The lists on detail pages, previews and confirm dialogs show
   ten to a page: tables through `sections/customize/AdminTable.tsx` (an Opal
   `SearchableTable`, with no bar above a list that has no search), card and line lists through
@@ -340,16 +341,17 @@ Group or user restriction needs EE.
   `lib/plugins/directory.ts:memberPluginEntries` that the panel shows
   (`lib/plugins/directory.ts:panelShowsSkill`: given to the user, and
   available) with `placeItem({ kind: "plugin" })`: Your plugins, From your
-  organization (the library, company and personal marketplaces with the
-  repository on the row, and colleagues' shares) and From Onyx. Its row line
+  organization (the library and colleagues' shares), From your marketplaces
+  (company and personal marketplaces, with the repository on the row) and
+  From Onyx. Its row line
   starts with the plugin's contents ("3 skills · 1 integration · 1 hook"),
   then the source where it adds to the heading and the states that matter
-  (Required, Needs {integration}, Has errors). The "+" adds the plugin in one
-  click, and the turn-on dialog below opens for the needs it leaves unmet. The row's "…" has Share, Move to or Request for
-  organization, Manage in Admin (an organization or built-in plugin, for a
-  user who opens the admin plugins), Manage or View marketplace (the
-  marketplace's own page, by its `can_manage`), Remove and Delete. The
-  plugin's page has Add or Remove (`sections/customize/skillToggle.ts`; a
+  (Required, Needs {integration}, Has errors). The "+" (Enable {name})
+  enables the plugin in one click, and the turn-on dialog below opens for the needs it leaves unmet. The row's "…" has Share, Move to or Request for
+  organization, Manage in Admin (a custom plugin, the user's own too, for a
+  user who opens the admin plugins; a built-in has none), Manage or View
+  marketplace (the marketplace's own page, by its `can_manage`), Disable and
+  Delete. The plugin's page has Enable plugin or Disable plugin (`sections/customize/skillToggle.ts`; a
   Required plugin has the badge and no button). A built-in plugin
   (deep-research) is in Your plugins, always on, and its page is read-only. A plugin card shows a
   "Partly supported" tag when a part of the plugin does not run in Onyx
@@ -378,9 +380,9 @@ Group or user restriction needs EE.
   `CustomizeDetailLayout` draws in `CustomizePanel` under the trail Plugins
   (also for a synced one, whose Overview names its marketplace as its Source
   fact, `sections/skills/useSkillAudience.ts`). Its detail header has the
-  gear ("Manage in Admin", on the Customize panel only, for an organization
-  or built-in plugin and whoever can open the admin plugin page:
-  `lib/customize/hooks.ts:useSkillActions`), the
+  gear ("Manage in Admin", on the Customize panel only, for a custom plugin,
+  the user's own too, and whoever can open the admin plugin page; a built-in
+  has none: `lib/customize/hooks.ts:useSkillActions`), the
   trash (Delete plugin), Share, Enable or Disable, and "…" with Upload New
   Version (through `sections/plugins/UploadPluginFlow.tsx`, for an uploaded
   plugin that the user can edit), Move to or Request for organization and
@@ -402,7 +404,7 @@ Group or user restriction needs EE.
   skill subpage has the trail Plugins › {plugin}, a
   one-line subtitle, "Part of {plugin}" linked to the plugin, its "Use in
   chat" name as an Overview fact, and the "added with the whole plugin"
-  note as the tooltip of Add plugin / Remove plugin. Its Contents tab has
+  note as the tooltip of Enable plugin / Disable plugin. Its Contents tab has
   Download and the plugin's versions that the user may read (the one they
   run and the earlier ones, `?version=`); an earlier version shows the
   skill's SKILL.md and files from that version. A detail header
@@ -507,8 +509,8 @@ Group or user restriction needs EE.
   section (`lib/integrations/utils.ts:integrationSectionHref`,
   `?tab=configuration&section=access`), which the admin page scrolls to and
   focuses with `useOpenConfiguration`. Then come Disconnect (disabled with
-  "Remove {plugins} to disconnect this integration." while an installed
-  plugin needs it) and Delete (the user's own
+  "This integration is required by your organization." when Required; it
+  asks for confirmation when a plugin needs it, below) and Delete (the user's own
   private integration, `useOwnsPrivateIntegration`; always the member
   route). Elsewhere the one member control is
   `sections/plugins/IntegrationConnectButton.tsx` (the chat connect card,

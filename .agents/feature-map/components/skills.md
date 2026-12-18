@@ -34,17 +34,17 @@
   with no control; its page has the Has errors badge. Customize leaves out only what an
   organization-wide manager sees but was not given (`member_visible` false):
   the catalogs, and the skill and plugin pages, which then say "not
-  available". The skill page takes its title badge and Install or Uninstall
+  available". The skill page takes its title badge and Enable or Disable
   from the same state. A built-in in the plugin layout
   (`BuiltInSkillDefinition.is_plugin`: deep-research) is a plugin in the
-  list (`kind` "plugin", with its skills): the Plugins pages, their sidebar
-  and the admin table list it, in the catalog under From Onyx
-  (`lib/plugins/directory.ts:panelPluginSkills`), its skills are cards under
-  not rows here (a search finds them as Part of it), and its plugin page is read-only, with no install button,
-  share, upload, versions or uninstall. `GET /api/plugins/{id}/preview?path=`
+  list (`kind` "plugin", with its skills): the Plugins tab and the admin
+  table list it, in the catalog under Your plugins as Always on
+  (`lib/plugins/directory.ts:panelPluginSkills`), its skills are
+  not rows here (a search finds them as Part of it), and its plugin page is read-only, with no Enable,
+  Disable, share, upload or versions. `GET /api/plugins/{id}/preview?path=`
   reads only the skill folders that the built-in lists. A member's panel leaves out
   a built-in plugin that is not available. A search that matches skills
-  of plugins the user has not installed points to Plugins with the query
+  of plugins the user has not enabled points to Plugins with the query
   (`?q=`). The Customize sidebar is navigation only. Add has Upload skill and Create a
   skill. Both are subpages under a Skills > Create breadcrumb
   (`sections/customize/CustomizePanel.tsx:CreatePage`, through
@@ -58,12 +58,12 @@
   marketplace ([[#github-marketplaces]]). A custom skill
   opens at `/app/customize/skills/[id]` as a subpage (the `skills/(list)`
   layout keeps `CustomizeSkillsPage` mounted, and it renders the catalog or a
-  subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an installed
+  subpage from the path, so search and data stay). A multi-skill plugin has no row: each skill of an enabled
   plugin is a card that shows the plugin's name as a note
   (`lib/customize/skills.ts:listSkills` builds the `SkillListItem`s), and
   opens under Plugins at `/app/customize/plugins/[id]?skill=<path>`
   (`lib/customize/paths.ts:pluginSkillHref`, `MemberPluginDetailPage`), with
-  Install plugin and Uninstall plugin; a built-in opens its own read-only
+  Enable plugin and Disable plugin; a built-in opens its own read-only
   page (Source and Status facts, its SKILL.md and supporting files on
   Contents) under its display
   name (`lib/customize/hooks.ts:useSkillName`). A custom
@@ -143,7 +143,7 @@
   starts on the entries that the sync adds, which the heading counts; the
   status filter shows the others, and all entries when the sync adds none. On the Plugins tab
   (`lib/plugins/directory.ts`, `lib/customize/plugins.ts`) a synced plugin
-  that the user has not added is in From your organization, with its
+  that the user has not enabled is in From your marketplaces, with its
   repository on the row (`lib/customize/placement.ts:placeItem`).
   The plugin page
   names its marketplace as its Source fact
@@ -169,7 +169,7 @@
   plugin.json at its top level (`lib/skills/bundleUpload.ts:prepareSkillBundleUpload`
   with `allowPlugin`).
 - **Admins** set the installation policy of a custom skill: available (the user
-  opts in), installed by default (on until the user opts out), required (on,
+  opts in), on by default (on until the user opts out), required (on,
   and the user cannot turn it off), or not available (hidden). With no own
   setting ("Default access" in the UI) the skill follows the Organization
   library default; an own `AVAILABLE` overrides a stricter default. This needs
@@ -212,7 +212,7 @@
   or not Craft is on: Skill
   Publishing ([[#publishing-review]]), **Default Access** (the Organization
   library default for published skills with no own setting: Available,
-  Installed by default or Not available; never Required) and **Sharing** (off:
+  On by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
   ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
@@ -245,12 +245,12 @@
   current and published versions, and the detail header: the gear (Manage in Admin, to
   `/admin/skills/[id]`, on Customize only, for whoever can open that page:
   the admin route's permission, `ADMIN_ROUTES.SKILLS.requiredPermission`;
-  Contents > Edit opens the editor at `?edit=1`), the trash, Share and Install
-  or Uninstall (`skillToggle`); tabs
+  Contents > Edit opens the editor at `?edit=1`), the trash, Share and Enable
+  or Disable (`skillToggle`); tabs
   Overview and Contents (an unknown `?tab=` opens Overview). The title badge
   (`useSkillStatusBadge`) is Has errors while the version that the user
   runs has errors, also for a required skill, else Required: with errors,
-  the header has no Install or Uninstall (`can_toggle` is false), and a
+  the header has no Enable or Disable (`can_toggle` is false), and a
   user with `can_delete` deletes it with the trash. On Customize, a skill
   with `member_visible` false (a manager sees it outside its audience)
   shows the not-available page; the admin
@@ -363,10 +363,10 @@
   for everyone after a confirmation that names the object), one labeled
   `secondary` (Share, Test connection, Run once, Sync now), the
   `primary` slot (`sections/customize/HeaderPrimaryButton.tsx`): a toggle on
-  a detail page (Install, Connect or Connect my account as the primary
-  button; Uninstall, Disconnect or Disconnect my account as a plain
+  a detail page (Enable, Connect or Connect my account as the primary
+  button; Disable, Disconnect or Disconnect my account as a plain
   secondary) or a plain primary action on a list page (Add on the
-  marketplace list); `{ reason }` shows text such as "Used by" in its place.
+  marketplace list).
   In flight, the button keeps the label and look of the action that was
   clicked (an optimistic toggle or the refresh after Connect does not flip it), shows its loader and
   ignores clicks, with no disabled state. Then the "…" `overflow` menu, only when it has
@@ -374,7 +374,7 @@
   the "…" do, and the slot types take no icon. An empty slot takes no space.
   A lasting block (Required, Always on)
   has no primary action: the `badge` sits beside the title (`SettingsLayouts.Header`
-  `badge`). Uninstall only turns a skill or plugin off
+  `badge`). Disable only turns a skill or plugin off
   (`sections/customize/skillToggle.ts`); Delete is always the trash. The
   marketplace detail page deletes the marketplace and its plugins for
   everyone from the trash, and puts Default Access and Replace login in
@@ -1306,7 +1306,7 @@ publishes.
     on for the user, at the version the user runs (turning a plugin on runs
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
-    Installed by default, OFF; set on the admin skills page's
+    On by default, OFF; set on the admin skills page's
     `SkillPublishingCard`). Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
