@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 import { useEffect, useRef } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -100,12 +101,24 @@ export function useMarketplaces(enabled = true) {
 
 export type MarketplacesState = ReturnType<typeof useMarketplaces>;
 
+/** A dialog can outlive a reset. Never send its example ID to the API. */
+export function useMarketplaceExample() {
+  const { marketplaceDemo } = useSeeds();
+  return (id: string) => {
+    if (!isFixtureId(id)) return;
+    if (!marketplaceDemo) throw new Error("Marketplace examples are off.");
+    return marketplaceDemo;
+  };
+}
+
 export function useMarketplace(marketplaceId: string | null) {
   const example = useSeeds().marketplaces?.find(
     (row) => row.id === marketplaceId
   );
   const { data, error, isLoading, mutate } = useSWR<MarketplaceDetail, Error>(
-    marketplaceId && !example ? SWR_KEYS.marketplace(marketplaceId) : null,
+    marketplaceId && !isFixtureId(marketplaceId)
+      ? SWR_KEYS.marketplace(marketplaceId)
+      : null,
     errorHandlingFetcher,
     {
       refreshInterval: (latest) =>
@@ -126,6 +139,7 @@ export function useMarketplaceAdded(): (
   const refreshPluginLists = useRefreshPluginLists();
   return (marketplace) => {
     toast.success(t("added", { name: marketplace.name }));
+    if (isFixtureId(marketplace.id)) return;
     // useMarketplaces refreshes the plugins only on a change after its first
     // response, and that response may already show this sync as finished.
     void mutate(SWR_KEYS.marketplaces).then(refreshPluginLists);

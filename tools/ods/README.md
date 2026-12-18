@@ -205,18 +205,32 @@ ods pull
 ods pull --tag edge
 ```
 
-### `seed chats` - Manage local demo chats
+### `seed` - Manage local workspace examples
 
 Use an existing account on a local single-tenant database with `DEV_MODE=true`.
-Check the account's demo chat IDs and the total number of examples as JSON.
+Use `--status` to inspect examples as JSON without changing them.
 
 ```shell
+ods seed all --user wenxi@onyx.app --status
 ods seed chats --user wenxi@onyx.app --status
 ```
 
-Omit `--status` to add missing examples. Use `--clear` to remove unchanged
-examples. Chats you renamed, moved into a project, or continued stay in place.
-Refresh the browser to see changes.
+Omit `--status` to seed examples. Use `--clear` to remove examples in the
+selected scope. Refresh the browser after changes.
+
+- Choose `all` or one scope from `chats`, `projects`, `agents`, `automations`,
+  `skills`, `integrations`, `plugins`, and `admin`. The `plugins` scope includes
+  marketplaces. You can also call it `marketplaces`.
+- Set `--preset` to `populated` (default), `large`, `degraded`, `restricted`,
+  or `empty`. For example, use `--preset degraded` to exercise error states.
+- The default `chats` preset returns the existing gallery IDs and counts.
+  Clearing the gallery preserves chats you renamed, moved, or continued.
+
+Connectors, indexing, and automations use recorded results. Seeding or
+advancing a simulation does not schedule jobs, start services, or use model
+keys. The separate launch control on the Integrations page starts local
+providers. Use its teardown control to stop them. Marketplace examples use
+browser data so the server never needs to sync an example repository.
 
 ODS uses the selected stack. For a local scratch database, set `POSTGRES_DB`
 in the shell without stack flags. Shell values override `.vscode/.env`.

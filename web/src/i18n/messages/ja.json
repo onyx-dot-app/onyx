@@ -1,5 +1,31 @@
 {
   "devMode": {
+    "workspace": "ローカルワークスペース",
+    "safe": "コネクタと自動化には記録済みの結果を使用します。インデックス作成やモデルの呼び出しは行いません。",
+    "simulation": "シミュレーション",
+    "populated": "標準",
+    "large": "大規模",
+    "degraded": "障害あり",
+    "restricted": "制限あり",
+    "empty": "空",
+    "adminData": "管理データ",
+    "populate": "{name}の例を追加",
+    "actions": {
+      "run": "実行",
+      "retry": "再試行",
+      "cancel": "キャンセル",
+      "approve": "承認",
+      "reject": "拒否",
+      "resume": "続行",
+      "pause": "一時停止",
+      "sync": "同期",
+      "revoke": "取り消す",
+      "install": "インストール",
+      "update": "更新",
+      "remove": "削除",
+      "restore": "復元",
+      "submit": "送信"
+    },
     "local": {
       "title": "ローカル連携",
       "description": "読み取り専用サービスは認証情報や外部へのリクエストなしでローカル実行されます。デモデータの削除とは別に停止してください。",

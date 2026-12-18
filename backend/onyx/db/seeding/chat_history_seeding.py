@@ -332,6 +332,14 @@ def dev_chat_history(
     """One private gallery per local user. Never clear a continued or renamed chat."""
     if action == "status":
         return dev_chat_status(db, user_id)
+    result = change_gallery__no_commit(db, user_id, action)
+    db.commit()
+    return result
+
+
+def change_gallery__no_commit(
+    db: Session, user_id: UUID, action: Literal["seed", "clear"]
+) -> SeedState:
     examples, existing, edited = _load_gallery(db, user_id, for_update=True)
     now = datetime.now(timezone.utc)
     for i, (key, example) in enumerate(examples.items()):
@@ -345,6 +353,4 @@ def dev_chat_history(
                 existing[key] = chat
         elif key not in edited:
             chat.deleted = action == "clear"
-    state = _gallery_state(examples, existing, edited)
-    db.commit()
-    return state
+    return _gallery_state(examples, existing, edited)

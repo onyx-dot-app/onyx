@@ -1,6 +1,8 @@
 import type {
   MarketplaceDetail,
   MarketplaceEntry,
+  MarketplacePreview,
+  MarketplaceSource,
   SkillMarketplace,
 } from "@/lib/marketplaces/types";
 import type { Skill, SkillInstallationPolicy } from "@/lib/skills/types";
@@ -23,6 +25,29 @@ interface Catalog {
   ][];
   rejected?: MarketplaceEntry[];
 }
+
+export const workshopRepository = "demo-studio/workshop";
+
+const rejected: MarketplaceEntry[] = [
+  {
+    key: "external-script",
+    path: "plugins/external-script",
+    status: "blocked",
+    reason: "The plugin path points outside the repository.",
+    reason_code: null,
+    unused_parts: [],
+    plugin_id: null,
+  },
+  {
+    key: "terminal-themes",
+    path: "plugins/terminal-themes",
+    status: "not_supported",
+    reason: null,
+    reason_code: "skills_and_mcp_only",
+    unused_parts: ["themes"],
+    plugin_id: null,
+  },
+];
 
 const catalogs: Catalog[] = [
   {
@@ -85,26 +110,7 @@ const catalogs: Catalog[] = [
         "Group roadmap changes by audience and highlight revised dates.",
       ],
     ],
-    rejected: [
-      {
-        key: "external-script",
-        path: "plugins/external-script",
-        status: "blocked",
-        reason: "The plugin path points outside the repository.",
-        reason_code: null,
-        unused_parts: [],
-        plugin_id: null,
-      },
-      {
-        key: "terminal-themes",
-        path: "plugins/terminal-themes",
-        status: "not_supported",
-        reason: null,
-        reason_code: "skills_and_mcp_only",
-        unused_parts: ["themes"],
-        plugin_id: null,
-      },
-    ],
+    rejected,
   },
   {
     name: "Field guides",
@@ -166,6 +172,22 @@ const catalogs: Catalog[] = [
     policy: "AVAILABLE",
     syncedDaysAgo: 90,
     plugins: [],
+  },
+  {
+    name: "Workshop",
+    repository: workshopRepository,
+    rejected,
+    policy: null,
+    syncedDaysAgo: 0,
+    plugins: [
+      [
+        "Release checklist",
+        "Check the release notes against the deployment checklist.",
+        undefined,
+        ["agents"],
+      ],
+      ["Sprint recap", "Summarize completed work, risks and open questions."],
+    ],
   },
 ];
 
@@ -248,4 +270,62 @@ export function marketplaceExamples(
       entries: [...entries, ...(catalog.rejected ?? [])],
     };
   });
+}
+
+export function demoRepository(input: string) {
+  const repository = input
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\/github\.com\//, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/, "");
+  return catalogs.find((catalog) => catalog.repository === repository)
+    ?.repository;
+}
+
+export function marketplacePreviewExample(
+  source: MarketplaceSource,
+  template: MarketplaceDetail,
+  installed: MarketplaceDetail[],
+  plugins: Skill[]
+): MarketplacePreview {
+  const existing = installed.find((row) => row.id === template.id);
+  const failed =
+    source.ref === "missing" ||
+    (template.last_error && !template.last_synced_at);
+  return {
+    ...source,
+    repository: template.repository,
+    name: failed ? null : template.name,
+    status: failed ? "failed" : "complete",
+    revision:
+      template.last_synced_revision ??
+      "f27428b6c736f25530d9a5bec57527e3279ca819",
+    reason: failed
+      ? (template.last_error ?? "No marketplace manifest found at this ref.")
+      : null,
+    added_personal: existing?.scope === "personal",
+    added_company: existing?.scope === "company",
+    entries: failed
+      ? []
+      : template.entries.map((entry, index) => {
+          const plugin = plugins.find(
+            (item) => item.id === entry.plugin_id
+          )?.plugin;
+          const deferred =
+            template.repository === workshopRepository && index === 1;
+          return {
+            ...entry,
+            status: deferred ? "checked_during_sync" : entry.status,
+            source: deferred ? "demo-studio/sprint-recap" : null,
+            description: plugin?.manifest?.description ?? null,
+            version: plugin?.manifest?.version ?? null,
+            skills: deferred ? [] : (plugin?.skills ?? []),
+            needs: plugin?.needs ?? [],
+            warnings: deferred
+              ? ["This entry uses a separate repository."]
+              : [],
+          };
+        }),
+  };
 }

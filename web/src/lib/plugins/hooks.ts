@@ -1,5 +1,6 @@
 "use client";
 
+import { useCatalogExample } from "@/lib/dev/useCatalogDetail";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
@@ -16,10 +17,11 @@ export function useCanCreatePlugins(): boolean {
 }
 
 export function usePluginDetail(pluginId: string | null, fallback?: Skill) {
+  const example = useCatalogExample(pluginId);
   const { data, error, isLoading, mutate } = useSWR<Skill, Error>(
-    pluginId ? SWR_KEYS.userSkill(pluginId) : null,
+    pluginId && !example ? SWR_KEYS.userSkill(pluginId) : null,
     errorHandlingFetcher,
     { fallbackData: fallback }
   );
-  return { data, error, isLoading, refresh: mutate };
+  return { data: example ?? data, error, isLoading, refresh: mutate };
 }

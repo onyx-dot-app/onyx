@@ -28,8 +28,9 @@ it("opens every seeded chat and project through its ordinary detail route", asyn
     );
     expect(chain.at(-1)?.packets.length).toBeGreaterThan(0);
   }
+  expect(projects.filter((p) => p.chat_sessions.length === 0)).toHaveLength(1);
   for (const project of projects) {
-    expect(project.chat_sessions.length).toBeGreaterThan(1);
+    expect(project.chat_sessions.length).not.toBe(1);
     expect(project.instructions).toBeTruthy();
     expect(
       fixtureResponse("/api/user/projects/" + project.id, "DELETE").status

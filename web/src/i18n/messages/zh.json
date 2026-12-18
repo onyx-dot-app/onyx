@@ -1,5 +1,31 @@
 {
   "devMode": {
+    "workspace": "本地工作区",
+    "safe": "连接器和自动化使用已保存的结果，不会创建索引或调用模型。",
+    "simulation": "模拟",
+    "populated": "标准",
+    "large": "大型",
+    "degraded": "异常",
+    "restricted": "受限",
+    "empty": "空白",
+    "adminData": "管理数据",
+    "populate": "添加示例{name}",
+    "actions": {
+      "run": "运行",
+      "retry": "重试",
+      "cancel": "取消",
+      "approve": "批准",
+      "reject": "拒绝",
+      "resume": "继续",
+      "pause": "暂停",
+      "sync": "同步",
+      "revoke": "撤销",
+      "install": "安装",
+      "update": "更新",
+      "remove": "移除",
+      "restore": "恢复",
+      "submit": "提交"
+    },
     "local": {
       "title": "本地集成",
       "description": "只读服务在本地运行，无需凭据，也不会发送外部请求。清除演示数据后仍需单独停止服务。",

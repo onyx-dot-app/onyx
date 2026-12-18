@@ -1,5 +1,31 @@
 {
   "devMode": {
+    "workspace": "Espace de travail local",
+    "safe": "Les connecteurs et les automatisations utilisent des résultats enregistrés. Aucune indexation ni requête au modèle.",
+    "simulation": "Simulation",
+    "populated": "Standard",
+    "large": "Grand",
+    "degraded": "Dégradé",
+    "restricted": "Restreint",
+    "empty": "Vide",
+    "adminData": "données administratives",
+    "populate": "Créer des exemples ({name})",
+    "actions": {
+      "run": "Exécuter",
+      "retry": "Réessayer",
+      "cancel": "Annuler",
+      "approve": "Approuver",
+      "reject": "Refuser",
+      "resume": "Continuer",
+      "pause": "Suspendre",
+      "sync": "Synchroniser",
+      "revoke": "Révoquer",
+      "install": "Installer",
+      "update": "Mettre à jour",
+      "remove": "Supprimer",
+      "restore": "Restaurer",
+      "submit": "Envoyer"
+    },
     "local": {
       "title": "Intégrations locales",
       "description": "Les services en lecture seule fonctionnent en local sans identifiants ni requêtes externes. Effacer les données de démonstration ne les arrête pas.",

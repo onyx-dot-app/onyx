@@ -92,3 +92,64 @@ class Listener(BaseModel):
     thread: Thread
     retired: Event
     registered: bool = False
+
+
+SeedScope = Literal[
+    "chats",
+    "projects",
+    "agents",
+    "automations",
+    "skills",
+    "integrations",
+    "plugins",
+    "admin",
+]
+SeedPreset = Literal["populated", "large", "degraded", "restricted", "empty"]
+DemoAction = Literal[
+    "run",
+    "retry",
+    "cancel",
+    "approve",
+    "reject",
+    "resume",
+    "pause",
+    "sync",
+    "revoke",
+    "install",
+    "update",
+    "remove",
+    "restore",
+    "submit",
+]
+
+
+class DemoRecord(BaseModel):
+    id: str
+    scope: SeedScope
+    category: str
+    title: str
+    detail: str
+    state: str
+    actions: list[DemoAction]
+
+
+class WorkspaceSeedState(BaseModel):
+    profiles: dict[str, SeedPreset]
+    ids: dict[str, list[str]]
+    run_chats: list[UUID]
+    records: list[DemoRecord]
+    history: list[str]
+    gallery: SeedState
+
+
+class WorkspaceSeedRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: SeedScope | Literal["all"]
+    preset: SeedPreset
+    action: Literal["seed", "clear"]
+
+
+class DemoTransition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=100)
+    action: DemoAction

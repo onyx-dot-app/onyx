@@ -8,6 +8,7 @@ import {
 } from "@/lib/skills/sharing";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
 import useSWR from "swr";
 import {
   Button,
@@ -392,10 +393,7 @@ function FilesTab({ skill, current }: FilesTabProps) {
     data: versions,
     error: versionsError,
     mutate: refreshVersions,
-  } = useSWR<SkillVersion[], Error>(
-    SWR_KEYS.pluginVersions(skill.id),
-    errorHandlingFetcher
-  );
+  } = useSkillVersions(skill.id);
   // Only the labels: this tab does not restore or publish a version.
   const labels = useSkillVersionActions({
     skill,

@@ -12,6 +12,8 @@ import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { LocalIntegrations } from "./LocalIntegrations";
+import { useWorkspace } from "@/lib/dev/workspace";
+import WorkspaceControls from "./WorkspaceControls";
 import { SeedControls } from "./Seeds";
 import { UserContext, useUser } from "@/providers/UserProvider";
 
@@ -87,9 +89,12 @@ export function DevMode({ children }: { children: ReactNode }) {
   const id = actual.user?.id;
   const view = preview && preview.id === id ? preview.view : "actual";
   const context = previewUser(actual, view);
+  const workspace = useWorkspace(id);
   const examples = useExamples(
     id,
-    hasPermission(context.permissions, Permission.MANAGE_PLUGINS)
+    hasPermission(context.permissions, Permission.MANAGE_PLUGINS),
+    workspace.data,
+    workspace.data ? workspace.change : undefined
   );
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
@@ -197,7 +202,15 @@ export function DevMode({ children }: { children: ReactNode }) {
                   }
                 />
               )}
-              <SeedControls {...examples} />
+              {workspace.data ? (
+                <WorkspaceControls
+                  state={workspace.data}
+                  change={workspace.change}
+                  saving={workspace.saving}
+                />
+              ) : (
+                !workspace.isLoading && <SeedControls {...examples} />
+              )}
             </Section>
           )}
           <Button

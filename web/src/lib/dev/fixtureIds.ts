@@ -8,3 +8,37 @@ export function isFixtureId(id: string | number | undefined | null) {
     )
   );
 }
+
+// Match the resource identifier only. Later segments can be user filenames.
+const fixtureCollections = new Set([
+  "chat/get-chat-session",
+  "chat/chat-session",
+  "chat/delete-chat-session",
+  "chat/end-incognito-session",
+  "chat/stop-chat-session",
+  "chat/sessions",
+  "chat/file",
+  "user/projects",
+  "user/projects/file",
+  "user/projects/files",
+  "persona",
+  "admin/persona",
+  "llm/persona",
+  "scheduled-tasks",
+  "scheduled-tasks/chat-sessions",
+  "plugins",
+  "marketplaces",
+  "integrations",
+  "admin/integrations",
+  "integrations/agents",
+  "action-policies/integration",
+]);
+
+export function isFixtureRoute(path: readonly string[]): boolean {
+  return path.some(
+    (segment, index) =>
+      isFixtureId(segment) &&
+      (fixtureCollections.has(path.slice(0, index).join("/")) ||
+        (index === 3 && path[0] === "plugins" && path[2] === "versions"))
+  );
+}

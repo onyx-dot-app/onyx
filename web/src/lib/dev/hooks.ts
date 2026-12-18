@@ -1,25 +1,46 @@
 import { agents, integrations, automations, skills } from "./catalogExamples";
-import { marketplaceExamples } from "./marketplaceExamples";
+import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
+import type { WorkspaceSeedState, DemoTransition } from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
 import type { Project } from "@/lib/projects/types";
-import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
+import { recordedCatalog } from "./catalogSimulation";
+import { recordedTask } from "./runs";
+import type {
+  ScheduledTaskDetail,
+  ScheduledTaskListItem,
+} from "@/lib/scheduledTasks/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill } from "@/lib/skills/types";
 
 interface SeedData {
   projects: Project[];
   agents: Agent[];
-  automations: ScheduledTaskListItem[];
+  automations: (ScheduledTaskListItem & ScheduledTaskDetail)[];
   skills: Skill[];
   integrations: MemberIntegration[];
   plugins: Skill[];
 }
 
 export type Collection = keyof SeedData;
-type SeedRows = Partial<SeedData> & { marketplaces?: MarketplaceDetail[] };
+const localCollections: Collection[] = [
+  "projects",
+  "agents",
+  "automations",
+  "skills",
+  "integrations",
+  "plugins",
+];
+type SeedRows = Partial<SeedData> & {
+  marketplaces?: MarketplaceDetail[];
+  marketplaceDemo?: ReturnType<
+    typeof useMarketplaceExamples
+  >["marketplaceDemo"];
+  workspace?: WorkspaceSeedState;
+  transition?: (change: DemoTransition) => Promise<void>;
+};
 export const SeedContext = createContext<SeedRows>({});
 export function useSeedRows<T>(
   data: T[] | undefined,
@@ -68,9 +89,21 @@ function useAutomationExamples(enabled: boolean, now: number) {
   return rows;
 }
 
-export function useExamples(id: string | undefined, canManagePlugins = false) {
-  const [enabled, setEnabled] = useState<Collection[]>([]);
+export function useExamples(
+  id: string | undefined,
+  canManagePlugins = false,
+  workspace?: WorkspaceSeedState,
+  transition?: SeedRows["transition"]
+) {
+  const [local, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
+  const enabled = useMemo(
+    () =>
+      workspace
+        ? localCollections.filter((key) => workspace.profiles[key])
+        : local,
+    [workspace, local]
+  );
   const tasks = useAutomationExamples(enabled.includes("automations"), now);
   const catalog = useMemo(() => {
     const { projects } = chatExamples(now, id ?? "");
@@ -82,20 +115,32 @@ export function useExamples(id: string | undefined, canManagePlugins = false) {
       integrations,
     };
   }, [id, now]);
-  const data = useMemo(
-    () => ({ ...catalog, automations: tasks }),
-    [catalog, tasks]
+  const { marketplaces, plugins, marketplaceDemo } = useMarketplaceExamples(
+    catalog.plugins,
+    now,
+    canManagePlugins,
+    enabled.includes("plugins"),
+    id
   );
-  const marketplaces = useMemo(
-    () => marketplaceExamples(catalog.plugins, now, canManagePlugins),
-    [catalog.plugins, now, canManagePlugins]
+  const data = useMemo(
+    () => ({
+      ...catalog,
+      ...recordedCatalog({ ...catalog, plugins }, workspace),
+      automations: workspace
+        ? tasks.map((task) => recordedTask(task, workspace))
+        : tasks,
+    }),
+    [catalog, plugins, tasks, workspace]
   );
   const rows = useMemo<SeedRows>(
     () => ({
       ...Object.fromEntries(enabled.map((key) => [key, data[key]])),
+      workspace,
+      transition,
+      marketplaceDemo,
       marketplaces: enabled.includes("plugins") ? marketplaces : undefined,
     }),
-    [enabled, data, marketplaces]
+    [enabled, data, marketplaces, marketplaceDemo, workspace, transition]
   );
   return { data, enabled, setEnabled, rows, marketplaces };
 }

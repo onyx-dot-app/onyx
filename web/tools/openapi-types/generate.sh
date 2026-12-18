@@ -51,12 +51,12 @@ import json
 import sys
 from pathlib import Path
 from pydantic.json_schema import models_json_schema
-from onyx.db.seeding.models import LocalServices, SeedState
+from onyx.db.seeding.models import DemoTransition, LocalServices, SeedState, WorkspaceSeedRequest, WorkspaceSeedState
 
 schema = Path(sys.argv[1])
 api = json.loads(schema.read_bytes())
 _, dev = models_json_schema(
-    [(SeedState, "serialization"), (LocalServices, "serialization")],
+    [(model, "serialization") for model in (SeedState, LocalServices, WorkspaceSeedRequest, WorkspaceSeedState, DemoTransition)],
     ref_template="#/components/schemas/{model}",
 )
 schemas = api["components"]["schemas"]

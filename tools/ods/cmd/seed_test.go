@@ -42,12 +42,70 @@ func TestSeedChats(t *testing.T) {
 	}
 }
 
-func TestSeedChatsRejectsInvalidArguments(t *testing.T) {
+func TestSeedWorkspaceScopes(t *testing.T) {
+	root, calls, _ := devtoolBackendRepo(t, "")
+	t.Setenv("POSTGRES_DB", "scratch")
+	t.Setenv("POSTGRES_HOST", "localhost")
+	devtoolFakeTool(t, filepath.Dir(calls), "uv", `printf '%s\n' '{"total":3}'`)
+	for _, tc := range []struct{ scope, preset, action string }{
+		{"all", "", "status"},
+		{"chats", "large", "seed"},
+		{"projects", "populated", "seed"},
+		{"agents", "restricted", "seed"},
+		{"automations", "degraded", "seed"},
+		{"skills", "empty", "seed"},
+		{"integrations", "degraded", "status"},
+		{"plugins", "large", "clear"},
+		{"marketplaces", "", "seed"},
+		{"admin", "", "clear"},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			args := []string{tc.scope, "--user", "wenxi@onyx.app"}
+			if tc.preset != "" {
+				args = append(args, "--preset", tc.preset)
+			}
+			if tc.action != "seed" {
+				args = append(args, "--"+tc.action)
+			}
+			cmd := NewSeedCommand()
+			var out strings.Builder
+			cmd.SetOut(&out)
+			cmd.SetArgs(args)
+			if err := cmd.Execute(); err != nil {
+				t.Fatal(err)
+			}
+			if out.String() != "{\"total\":3}\n" {
+				t.Fatalf("unexpected stdout: %q", out.String())
+			}
+			scope := tc.scope
+			if scope == "marketplaces" {
+				scope = "plugins"
+			}
+			preset := tc.preset
+			if preset == "" {
+				preset = "populated"
+			}
+			want := devtoolCall{
+				Dir:  filepath.Join(root, "backend"),
+				Args: []string{"run", "--frozen", "python", "-m", "onyx.db.seeding.workspace", "--user=wenxi@onyx.app", "--scope=" + scope, "--preset=" + preset, "--action=" + tc.action},
+			}
+			got := devtoolCalls(t, calls)
+			if len(got) == 0 || !reflect.DeepEqual(got[len(got)-1], want) {
+				t.Fatalf("expected last invocation %q, got %q", want, got)
+			}
+		})
+	}
+}
+
+func TestSeedRejectsInvalidArguments(t *testing.T) {
 	for _, tc := range []struct {
 		args []string
 		want string
 	}{
 		{[]string{"chats"}, "--user"},
+		{[]string{"all", "--user", "wenxi@onyx.app", "--preset", "unknown"}, "--preset"},
+		{[]string{"agents", "--user", "wenxi@onyx.app", "--clear", "--status"}, "none of the others"},
+		{[]string{"unknown", "--user", "wenxi@onyx.app"}, "unknown command"},
 		{[]string{"chats", "--user", " "}, "--user"},
 		{[]string{"chats", "--user", "wenxi@onyx.app", "--clear", "--status"}, "none of the others"},
 	} {

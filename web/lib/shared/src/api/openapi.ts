@@ -28353,6 +28353,36 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoRecord */
+        DemoRecord: {
+            /** Id */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin";
+            /** Category */
+            category: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** State */
+            state: string;
+            /** Actions */
+            actions: ("run" | "retry" | "cancel" | "approve" | "reject" | "resume" | "pause" | "sync" | "revoke" | "install" | "update" | "remove" | "restore" | "submit")[];
+        };
+        /** DemoTransition */
+        DemoTransition: {
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "run" | "retry" | "cancel" | "approve" | "reject" | "resume" | "pause" | "sync" | "revoke" | "install" | "update" | "remove" | "restore" | "submit";
+        };
         /** LocalEndpoint */
         LocalEndpoint: {
             /** Name */
@@ -28391,6 +28421,39 @@ export interface components {
             total: number;
             /** Kept */
             kept: number;
+        };
+        /** WorkspaceSeedRequest */
+        WorkspaceSeedRequest: {
+            /** Scope */
+            scope: ("chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin") | "all";
+            /**
+             * Preset
+             * @enum {string}
+             */
+            preset: "populated" | "large" | "degraded" | "restricted" | "empty";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "seed" | "clear";
+        };
+        /** WorkspaceSeedState */
+        WorkspaceSeedState: {
+            /** Profiles */
+            profiles: {
+                [key: string]: "populated" | "large" | "degraded" | "restricted" | "empty";
+            };
+            /** Ids */
+            ids: {
+                [key: string]: string[];
+            };
+            /** Run Chats */
+            run_chats: string[];
+            /** Records */
+            records: components["schemas"]["DemoRecord"][];
+            /** History */
+            history: string[];
+            gallery: components["schemas"]["SeedState"];
         };
     };
     responses: never;
@@ -29490,9 +29553,13 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoRecord = components['schemas']['DemoRecord'];
+export type DemoTransition = components['schemas']['DemoTransition'];
 export type LocalEndpoint = components['schemas']['LocalEndpoint'];
 export type LocalServices = components['schemas']['LocalServices'];
 export type SeedState = components['schemas']['SeedState'];
+export type WorkspaceSeedRequest = components['schemas']['WorkspaceSeedRequest'];
+export type WorkspaceSeedState = components['schemas']['WorkspaceSeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
     change_my_password: {

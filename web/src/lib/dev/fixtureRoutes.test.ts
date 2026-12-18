@@ -142,3 +142,64 @@ it("omits comparison text when the requested version is already published", asyn
     ).json()
   ).toEqual([]);
 });
+
+it.each(["Engineering toolkit", "release-notes"])(
+  "compares current and previous files for %s",
+  async (name) => {
+    const { id } = skills.find((skill) => skill.name === name)!;
+    const [current, previous] = await fixtureResponse(
+      SWR_KEYS.pluginVersions(id),
+      "GET"
+    ).json();
+    expect(current.id).not.toEqual(previous.id);
+    const diff = async (version: string, base: string) =>
+      fixtureResponse(
+        SWR_KEYS.pluginVersionChanges(id, version, base),
+        "GET"
+      ).json();
+    const changes = await diff(current.id, previous.id);
+    expect(changes).toContainEqual(
+      expect.objectContaining({ status: "modified" })
+    );
+    expect(
+      fixtureResponse(
+        SWR_KEYS.pluginVersionChanges(id, current.id, "missing"),
+        "GET"
+      ).status
+    ).toBe(404);
+    if (name === "Engineering toolkit") {
+      expect(changes).toContainEqual(
+        expect.objectContaining({ status: "added", path: "hooks/hooks.json" })
+      );
+      expect(await diff(previous.id, current.id)).toContainEqual(
+        expect.objectContaining({ status: "removed", path: "hooks/hooks.json" })
+      );
+    }
+  }
+);
+
+it("shows connected actions with effective policies and reverse plugin usage", async () => {
+  const item = integrations.find(
+    (integration) => integration.name === "Field notes"
+  )!;
+  expect(item.used_by_plugins).toEqual(
+    expect.arrayContaining(["Engineering toolkit", "Research desk"])
+  );
+  const { actions } = await fixtureResponse(
+    SWR_KEYS.integration(item.id),
+    "GET"
+  ).json();
+  expect(actions).toEqual(
+    ["auto", "ask", "blocked"].map((effective_admin_policy) =>
+      expect.objectContaining({ effective_admin_policy })
+    )
+  );
+  expect(
+    (
+      await fixtureResponse(
+        SWR_KEYS.integrationActionPolicies(item.id),
+        "GET"
+      ).json()
+    ).actions
+  ).toEqual(actions);
+});

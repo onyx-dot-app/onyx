@@ -1,5 +1,31 @@
 {
   "devMode": {
+    "workspace": "로컬 워크스페이스",
+    "safe": "커넥터와 자동화는 저장된 결과를 사용합니다. 색인 생성이나 모델 호출을 하지 않습니다.",
+    "simulation": "시뮬레이션",
+    "populated": "표준",
+    "large": "대규모",
+    "degraded": "오류",
+    "restricted": "제한됨",
+    "empty": "비어 있음",
+    "adminData": "관리 데이터",
+    "populate": "{name} 예시 추가",
+    "actions": {
+      "run": "실행",
+      "retry": "다시 시도",
+      "cancel": "취소",
+      "approve": "승인",
+      "reject": "거부",
+      "resume": "계속",
+      "pause": "일시 중지",
+      "sync": "동기화",
+      "revoke": "철회",
+      "install": "설치",
+      "update": "업데이트",
+      "remove": "제거",
+      "restore": "복원",
+      "submit": "제출"
+    },
     "local": {
       "title": "로컬 연동",
       "description": "읽기 전용 서비스는 인증 정보나 외부 요청 없이 로컬에서 실행됩니다. 데모 데이터 삭제와 별도로 중지하세요.",

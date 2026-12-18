@@ -302,7 +302,7 @@ const integrationExamples: IntegrationExample[] = [
   ],
 ];
 
-export const integrations: MemberIntegration[] = integrationExamples.map(
+const connections: MemberIntegration[] = integrationExamples.map(
   ([name, description, shape, auth_mode, auth_method, state, reason], i) => {
     const shared = auth_mode === "shared";
     const required = shared && state === "connected";
@@ -362,7 +362,7 @@ function problem(
   kind: TaskIntegrationProblem["kind"],
   reason: IntegrationStateReason
 ): TaskIntegrationProblem {
-  const integration = integrations.find(
+  const integration = connections.find(
     (item) => item.access.reason === reason
   )!;
   return { kind, integration_id: integration.id, name: integration.name };
@@ -629,7 +629,7 @@ function pluginNeed(
   state: NonNullable<SkillEditableDetail["plugin"]>["needs"][number]["state"],
   name: string
 ): NonNullable<SkillEditableDetail["plugin"]>["needs"][number] {
-  const match = integrations.find((item) => item.name === name);
+  const match = connections.find((item) => item.name === name);
   const supported = state !== "not_supported";
   return {
     kind: "mcp",
@@ -695,6 +695,10 @@ const library: LibraryExample[] = [
     "plugin",
     "REQUIRED",
     bundledSkills[1],
+    [
+      pluginNeed("connected", "Field notes"),
+      pluginNeed("connected", "Atlas issues"),
+    ],
   ],
   [
     "Editorial suite",
@@ -868,11 +872,47 @@ export const skills: SkillEditableDetail[] = library.map(
                 description,
               })),
               needs,
-              hooks: [],
+              hooks:
+                name === "Engineering toolkit"
+                  ? [
+                      {
+                        event: "PreToolUse",
+                        matcher: "Bash",
+                        type: "command",
+                        command: "printf 'Checking build inputs'",
+                        arguments: null,
+                        timeout_seconds: 5,
+                        block_on_failure: true,
+                        supported: true,
+                        unsupported_reason: null,
+                      },
+                      {
+                        event: "Notification",
+                        matcher: null,
+                        type: "prompt",
+                        command: null,
+                        arguments: null,
+                        timeout_seconds: null,
+                        block_on_failure: false,
+                        supported: false,
+                        unsupported_reason:
+                          "Onyx does not run notification hooks.",
+                      },
+                    ]
+                  : [],
             }
           : null,
       marketplace,
       content_locked: !!marketplace || required,
     };
   }
+);
+
+export const integrations: MemberIntegration[] = connections.map(
+  (integration) => ({
+    ...integration,
+    used_by_plugins: skills
+      .filter((skill) => skill.integration_ids.includes(integration.id))
+      .map((skill) => skill.name),
+  })
 );

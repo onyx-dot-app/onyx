@@ -1,0 +1,251 @@
+import io
+from collections.abc import Generator
+from contextlib import nullcontext
+from unittest.mock import patch
+from uuid import UUID
+from zipfile import ZipFile
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.enums import LinkValue, Permission
+from onyx.db.models import (
+    Integration,
+    KVStore,
+    Persona,
+    Persona__Integration,
+    Persona__Tool,
+    Plugin,
+    PluginVersion,
+    User,
+    UserIntegrationPreference,
+    UserPluginPreference,
+)
+from onyx.db.seeding import catalog, catalog_bundles, chat_history_seeding
+from onyx.db.seeding.models import WorkspaceSeedRequest
+from onyx.db.seeding.workspace import change_workspace
+from onyx.db.skill import delete_skill
+from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations.plugin_needs import needs_of_versions
+from onyx.integrations.service import list_member_integrations
+from onyx.skills.content import read_skill_bundle_blob
+from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.permission_grants import grant_through_group
+
+ALL = {"plugins", "skills", "integrations"}
+
+
+@pytest.fixture
+def db(db_session: Session) -> Generator[Session]:
+    with (
+        Session(
+            db_session.connection(), join_transaction_mode="create_savepoint"
+        ) as session,
+        patch.object(catalog, "LOCAL_SEEDING", True),
+        patch.object(chat_history_seeding, "LOCAL_SEEDING", True),
+        patch.object(
+            catalog_bundles,
+            "get_session_with_current_tenant",
+            return_value=nullcontext(session),
+        ),
+        patch(
+            "onyx.skills.validation.get_default_file_store",
+            side_effect=AssertionError("Unexpected storage access"),
+        ),
+    ):
+        yield session
+
+
+@pytest.fixture
+def owner(db: Session) -> User:
+    user = create_test_user(db, "catalog-owner", assign_default_group=False)
+    grant_through_group(
+        db,
+        user,
+        [
+            Permission.ADD_AGENTS,
+            Permission.CREATE_INTEGRATIONS,
+            Permission.CREATE_PLUGINS,
+            Permission.BASIC_ACCESS,
+        ],
+    )
+    return user
+
+
+def test_catalog_round_trip(db: Session, owner: User) -> None:
+    other = create_test_user(db, "catalog-other", assign_default_group=False)
+    with patch(
+        "socket.getaddrinfo", side_effect=AssertionError("Unexpected network call")
+    ):
+        catalog.apply_catalog(db, owner, ALL, "populated")
+        db.commit()
+    ids = catalog.catalog_ids(db, owner)
+    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 5)
+    catalog.apply_catalog(db, owner, ALL, "populated")
+    assert catalog.catalog_ids(db, owner) == ids
+    assert not any(catalog.catalog_counts(db, other).values())
+    assert set(ids["integrations"]) <= {
+        str(i.id) for i in list_member_integrations(owner, db)
+    }
+    assert not set(ids["integrations"]) & {
+        str(i.id) for i in list_member_integrations(other, db)
+    }
+    assert (
+        list(
+            db.scalars(
+                select(UserIntegrationPreference.enabled).where(
+                    UserIntegrationPreference.integration_id.in_(
+                        [int(i) for i in ids["integrations"]]
+                    )
+                )
+            )
+        )
+        == [False] * 5
+    )
+    plugins = [UUID(i) for i in ids["plugins"] + ids["skills"]]
+    assert (
+        list(
+            db.scalars(
+                select(UserPluginPreference.enabled).where(
+                    UserPluginPreference.plugin_id.in_(plugins)
+                )
+            )
+        )
+        == [False] * 10
+    )
+    versions = list(
+        db.scalars(select(PluginVersion).where(PluginVersion.plugin_id.in_(plugins)))
+    )
+    assert len(versions) > 10
+    needs = needs_of_versions(owner, [v.id for v in versions], db)
+    assert any(len(n) == 2 for n in needs.values())
+    assert {
+        str(n.integration_id)
+        for group in needs.values()
+        for n in group
+        if n.integration_id
+    } == set(ids["integrations"])
+    blobs = []
+    for v in versions:
+        assert v.bundle_file_id
+        blobs.append(v.bundle_file_id)
+        with ZipFile(
+            io.BytesIO(read_skill_bundle_blob(v.bundle_file_id, "demo"))
+        ) as archive:
+            assert "README.md" in archive.namelist()
+            assert any(f.endswith("SKILL.md") for f in archive.namelist())
+    with (
+        patch.object(chat_history_seeding, "LOCAL_SEEDING", False),
+        pytest.raises(OnyxError),
+    ):
+        read_skill_bundle_blob(blobs[0], "demo")
+    catalog.clear_catalog(db, other, ALL)
+    assert catalog.catalog_ids(db, owner) == ids
+    catalog.clear_catalog(db, owner, ALL)
+    assert not any(catalog.catalog_counts(db, owner).values())
+    assert not db.scalar(select(Plugin.id).where(Plugin.id.in_(plugins)))
+    assert not db.scalar(select(KVStore.key).where(KVStore.key.in_(blobs)))
+    assert not db.scalar(
+        select(Integration.id).where(
+            Integration.id.in_([int(i) for i in ids["integrations"]])
+        )
+    )
+    with pytest.raises(OnyxError):
+        read_skill_bundle_blob(blobs[0], "demo")
+
+
+def test_edits_survive_clear(db: Session, owner: User) -> None:
+    catalog.apply_catalog(db, owner, ALL, "restricted")
+    ids = catalog.catalog_ids(db, owner)
+    plugin = db.get(Plugin, UUID(ids["plugins"][0]))
+    integration = db.get(Integration, catalog.first_demo_integration_id(db, owner))
+    assert plugin and integration
+    rest = db.get_one(Integration, int(ids["integrations"][1]))
+    tool_id = rest.tool_id
+    assert tool_id
+    db.add(Persona__Tool(persona_id=DEFAULT_PERSONA_ID, tool_id=tool_id))
+    plugin.name = "custom-toolkit"
+    integration.description = "Custom instructions"
+    db.flush()
+    catalog.clear_catalog(db, owner, ALL)
+    assert db.get(Persona__Tool, (DEFAULT_PERSONA_ID, tool_id))
+    assert db.get(Plugin, plugin.id) == plugin
+    assert db.get(Integration, integration.id) == integration
+
+
+def test_replace_presets(db: Session, owner: User) -> None:
+    catalog.apply_catalog(db, owner, ALL, "degraded")
+    catalog.apply_catalog(db, owner, ALL, "large")
+    assert catalog.catalog_counts(db, owner) == dict.fromkeys(ALL, 25)
+    catalog.clear_catalog(db, owner, ALL)
+
+
+def test_manual_delete_keeps_shared_demo_blobs(db: Session, owner: User) -> None:
+    catalog.apply_catalog(db, owner, {"skills"}, "populated")
+    ids = catalog.catalog_ids(db, owner)["skills"]
+    first, second = (db.get(Plugin, UUID(key)) for key in ids[:2])
+    assert first and second
+    original = db.get(PluginVersion, first.current_version_id)
+    copied = db.get(PluginVersion, second.current_version_id)
+    assert original and copied and original.bundle_file_id
+    key = original.bundle_file_id
+    copied.bundle_file_id = key
+    db.flush()
+    assert delete_skill(first, db) == []
+    assert db.get(KVStore, key)
+    assert delete_skill(second, db) == []
+    assert db.get(KVStore, key) is None
+
+
+@pytest.mark.parametrize("scoped", [True, False])
+def test_workspace_clear_removes_real_demo_integrations_and_agent_links(
+    db: Session, owner: User, scoped: bool
+) -> None:
+    seed = WorkspaceSeedRequest(scope="all", action="seed", preset="populated")
+    ids = change_workspace(db, owner, seed).ids
+    agents = [int(key) for key in ids["agents"]]
+    integrations = [int(key) for key in ids["integrations"]]
+    assert db.get(Persona__Integration, (agents[0], integrations[0]))
+    if scoped:
+        clear = seed.model_copy(update={"scope": "integrations", "action": "clear"})
+        state = change_workspace(db, owner, clear)
+        assert state.ids["agents"] == ids["agents"]
+        assert not db.scalar(
+            select(Integration.id).where(Integration.id.in_(integrations))
+        )
+        assert not db.scalar(
+            select(Persona__Integration.persona_id).where(
+                Persona__Integration.persona_id.in_(agents)
+            )
+        )
+    change_workspace(db, owner, seed.model_copy(update={"action": "clear"}))
+    assert not db.scalar(select(Integration.id).where(Integration.id.in_(integrations)))
+    assert not db.scalar(
+        select(Persona.id).where(Persona.id.in_(agents), Persona.deleted.is_(False))
+    )
+
+
+@pytest.mark.parametrize("edit", ["agent", "integration", "link"])
+def test_scoped_clear_keeps_edited_demo_links(
+    db: Session, owner: User, edit: str
+) -> None:
+    seed = WorkspaceSeedRequest(scope="all", action="seed", preset="populated")
+    ids = change_workspace(db, owner, seed).ids
+    agent = db.get_one(Persona, int(ids["agents"][0]))
+    integration = db.get_one(Integration, int(ids["integrations"][0]))
+    key = (agent.id, integration.id)
+    link = db.get_one(Persona__Integration, key)
+    if edit == "agent":
+        agent.description = "My instructions"
+    elif edit == "integration":
+        integration.description = "Edited integration"
+    else:
+        link.default_policy = LinkValue.BLOCKED
+    db.commit()
+    clear = seed.model_copy(update={"scope": "integrations", "action": "clear"})
+    change_workspace(db, owner, clear)
+    assert db.get(Persona__Integration, key) is not None
+    assert db.get(Integration, key[1])
+    assert not agent.deleted

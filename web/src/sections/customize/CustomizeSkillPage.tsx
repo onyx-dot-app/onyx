@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
+import { hasExampleContent } from "@/lib/dev/catalogSimulation";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import useSWR, { useSWRConfig } from "swr";
 import { Button, MessageCard, useCreateModal } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -33,7 +36,6 @@ import {
 import type {
   SkillEditableDetail,
   SkillPreview,
-  SkillVersion,
   SkillVersionPreview,
 } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -109,18 +111,20 @@ export default function CustomizeSkillPage({
       listed?.user_permission === "EDITOR");
   const locked = listed?.content_locked === true;
   const canChangeContent = canEdit && !locked;
+  const example =
+    canEdit && isFixtureId(skillId) && hasExampleContent(listed)
+      ? listed
+      : undefined;
   const detail = useSWR<SkillEditableDetail>(
-    canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
-    errorHandlingFetcher
+    canEdit && !example ? SWR_KEYS.editablePlugin(skillId) : null,
+    errorHandlingFetcher,
+    { fallbackData: example }
   );
   const preview = useSWR<SkillPreview>(
     listed && !isPlugin && !canEdit ? SWR_KEYS.userSkillPreview(skillId) : null,
     errorHandlingFetcher
   );
-  const versions = useSWR<SkillVersion[]>(
-    canEdit ? SWR_KEYS.pluginVersions(skillId) : null,
-    errorHandlingFetcher
-  );
+  const versions = useSkillVersions(canEdit ? skillId : null);
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
   const pluginSkillPath = searchParams.get("skill");
   useEffect(() => {

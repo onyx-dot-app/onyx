@@ -1,0 +1,121 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+import { Button, Text } from "@opal/components";
+import { SvgChevronDown, SvgChevronUp, SvgDevKit } from "@opal/icons";
+import { Section, toast } from "@opal/layouts";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { useSeeds } from "@/lib/dev/hooks";
+
+const categories = new Map<string, string>([
+  [ADMIN_ROUTES.USERS.path, "Users"],
+  [ADMIN_ROUTES.GROUPS.path, "Groups"],
+  [ADMIN_ROUTES.WORKSPACE_ANALYTICS.path, "Analytics"],
+  [ADMIN_ROUTES.USAGE.path, "Usage"],
+  [ADMIN_ROUTES.INDEXING_STATUS.path, "Index attempts"],
+  [ADMIN_ROUTES.CONNECTORS.path, "Connectors"],
+  [ADMIN_ROUTES.EXPORT_LOGS.path, "Audit log"],
+]);
+
+export function AdminSimulation({ pathname }: { pathname: string }) {
+  const t = useTranslations("devMode");
+  const { workspace, transition } = useSeeds();
+  const [open, setOpen] = useState(true);
+  const [pending, setPending] = useState(false);
+  const category = categories.get(pathname.replace(/^\/ee\//, "/"));
+  const rows = workspace?.records.filter(
+    (row) => row.scope === "admin" && row.category === category
+  );
+  if (!category || !rows?.length) return null;
+  const connectors = category === "Connectors";
+
+  return (
+    <Section
+      height="fit"
+      shrink={false}
+      gap={2}
+      padding={[2, 4]}
+      alignItems="stretch"
+      className="border-b border-border-01 bg-background-tint-01"
+    >
+      <Section
+        height="fit"
+        flexDirection="row"
+        justifyContent="start"
+        gap={2}
+        wrap
+      >
+        <Button
+          size="sm"
+          icon={SvgDevKit}
+          rightIcon={open ? SvgChevronUp : SvgChevronDown}
+          prominence="secondary"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {t("simulation")}
+        </Button>
+        <Text font="main-content-emphasis">{category}</Text>
+        <Text font="secondary-body" color="text-03">
+          {String(rows.length)}
+        </Text>
+        {open && connectors && (
+          <Text font="secondary-body" color="text-03">
+            {t("safe")}
+          </Text>
+        )}
+      </Section>
+      {open && (
+        <Section
+          height="fit"
+          justifyContent="start"
+          gap={1}
+          className="max-h-[24dvh] overflow-y-auto overscroll-contain"
+        >
+          {rows.map((row) => (
+            <Section
+              key={row.id}
+              height="fit"
+              shrink={false}
+              flexDirection="row"
+              justifyContent="start"
+              gap={2}
+              padding={[2, 3]}
+              wrap
+              className="rounded-12 bg-background-tint-00"
+            >
+              <Text font="main-content-emphasis">{row.title}</Text>
+              <Text font="secondary-body" color="text-03">
+                {row.detail}
+              </Text>
+              {row.state && <Text font="secondary-body">{row.state}</Text>}
+              {connectors &&
+                transition &&
+                row.actions.map((action) => (
+                  <Button
+                    key={action}
+                    size="sm"
+                    prominence="secondary"
+                    disabled={pending}
+                    onClick={async () => {
+                      setPending(true);
+                      try {
+                        await transition({ id: row.id, action });
+                      } catch {
+                        toast.error(t("actions.retry"));
+                      } finally {
+                        setPending(false);
+                      }
+                    }}
+                  >
+                    {t(`actions.${action}`)}
+                  </Button>
+                ))}
+            </Section>
+          ))}
+        </Section>
+      )}
+    </Section>
+  );
+}

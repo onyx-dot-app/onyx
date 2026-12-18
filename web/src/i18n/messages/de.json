@@ -1,5 +1,31 @@
 {
   "devMode": {
+    "workspace": "Lokaler Arbeitsbereich",
+    "safe": "Konnektoren und Automatisierungen verwenden gespeicherte Ergebnisse. Keine Indizierung oder Modellaufrufe.",
+    "simulation": "Simulation",
+    "populated": "Standard",
+    "large": "Groß",
+    "degraded": "Gestört",
+    "restricted": "Eingeschränkt",
+    "empty": "Leer",
+    "adminData": "Admin-Daten",
+    "populate": "{name} hinzufügen",
+    "actions": {
+      "run": "Ausführen",
+      "retry": "Wiederholen",
+      "cancel": "Abbrechen",
+      "approve": "Genehmigen",
+      "reject": "Ablehnen",
+      "resume": "Fortsetzen",
+      "pause": "Pausieren",
+      "sync": "Synchronisieren",
+      "revoke": "Widerrufen",
+      "install": "Installieren",
+      "update": "Aktualisieren",
+      "remove": "Entfernen",
+      "restore": "Wiederherstellen",
+      "submit": "Einreichen"
+    },
     "local": {
       "title": "Lokale Integrationen",
       "description": "Die schreibgeschützten Dienste laufen lokal ohne Anmeldedaten oder externe Anfragen. Beende sie separat vom Löschen der Demodaten.",
