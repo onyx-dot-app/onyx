@@ -1,3 +1,4 @@
+import os
 from collections.abc import Sequence
 from datetime import datetime, timedelta, timezone
 from time import monotonic
@@ -68,6 +69,22 @@ from shared_configs.contextvars import (
 
 logger = setup_logger()
 
+
+def _load_marketplace_resync_interval() -> timedelta | None:
+    raw = os.environ.get("MARKETPLACE_RESYNC_INTERVAL_HOURS", "24")
+    try:
+        interval = timedelta(hours=int(raw))
+        if interval > timedelta(0):
+            return interval
+    except (ValueError, OverflowError):
+        pass
+    logger.error(
+        "MARKETPLACE_RESYNC_INTERVAL_HOURS must be a positive integer within "
+        "the supported duration range. Scheduled marketplace syncs are disabled."
+    )
+    return None
+
+
 # A short lease that each sync step renews, so a dead worker frees it soon.
 SYNC_LOCK_TIMEOUT_SECONDS: Final = 5 * 60
 # Celery thread pools do not enforce time limits, so the heartbeat stops a
@@ -82,7 +99,7 @@ SYNC_BUDGET: Final = ReadBudget(
 )
 SYNC_TASK_EXPIRES_SECONDS: Final = 60 * 60
 # How old a GitHub marketplace's last sync is before the beat check syncs it.
-MARKETPLACE_RESYNC_INTERVAL: Final = timedelta(days=1)
+MARKETPLACE_RESYNC_INTERVAL: Final = _load_marketplace_resync_interval()
 LOGIN_GONE_ERROR: Final = (
     "The login user of this marketplace is gone. Replace the login."
 )
@@ -427,9 +444,13 @@ def enqueue_due_marketplace_syncs(tenant_id: str) -> int:
     Each sync is ``full``, because a remote that tracks a branch can change at
     the same marketplace commit. Runs on a Celery worker, so Onyx Lite does
     not resync on its own."""
+    if MARKETPLACE_RESYNC_INTERVAL is None:
+        return 0
+    now = datetime.now(timezone.utc)
+    max_age = now - datetime.min.replace(tzinfo=timezone.utc)
     with get_session_with_current_tenant() as db_session:
         due = list_marketplaces_due_for_sync(
-            datetime.now(timezone.utc) - MARKETPLACE_RESYNC_INTERVAL, db_session
+            now - min(MARKETPLACE_RESYNC_INTERVAL, max_age), db_session
         )
     queued = 0
     for marketplace_id in due:
