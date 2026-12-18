@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "Wird synchronisiert..."
         },
+        "trial": {
+          "subtitle": "Kostenlose Testphase"
+        },
         "trialDays": {
           "subtitle": "Die Testphase endet in {days} Tagen. Zahlung erforderlich am {date}"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, registrieren Sie sich über Stripe oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
+          "text": "Wenn Sie der Administrator sind, besuchen Sie bitte die Seite <billingLink>Admin-Abrechnung</billingLink>, um Ihre Lizenz zu {hadLicense, select, true {verlängern} other {aktivieren}}, kontaktieren Sie den Vertrieb, um eine Lizenz zu erhalten, oder wenden Sie sich an <supportLink>support@onyx.app</supportLink> für Unterstützung bei der Abrechnung."
         },
         "downgradeButton": {
           "label": "Auf Community herabstufen"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "Vertrieb kontaktieren"
+        },
+        "contactAdmin": {
+          "description": "Bitten Sie Ihren Workspace-Administrator, den Zugriff auf {appName} wiederherzustellen."
         },
         "contactSales": {
           "description": "Um {appName} weiter zu nutzen, wenden Sie sich bitte an unser Vertriebsteam, um ein Abonnement einzurichten."

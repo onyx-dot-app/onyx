@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "同步中..."
         },
+        "trial": {
+          "subtitle": "免费试用"
+        },
         "trialDays": {
           "subtitle": "试用将在 {days} 天后结束。需在 {date} 付款"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，通过 Stripe 注册，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
+          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，联系销售团队获取许可证，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
         },
         "downgradeButton": {
           "label": "降级到 Community"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "联系销售"
+        },
+        "contactAdmin": {
+          "description": "请联系您的工作区管理员以恢复对 {appName} 的访问。"
         },
         "contactSales": {
           "description": "要继续使用 {appName}，请联系我们的销售团队开通订阅。"

@@ -25,7 +25,11 @@ import httpx
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel, ValidationError
 
-from ee.onyx.server.billing.models import SeatUpdateRequest, SeatUpdateResponse
+from ee.onyx.server.billing.models import (
+    SELF_SERVE_CLOSED_DETAIL,
+    SeatUpdateRequest,
+    SeatUpdateResponse,
+)
 from ee.onyx.server.license.models import LicensePayload
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.utils.license import is_license_valid, verify_license_signature
@@ -229,17 +233,16 @@ async def proxy_create_checkout_session(
 ) -> CreateCheckoutSessionResponse:
     """Proxy checkout session creation to control plane.
 
-    Auth: Optional license. An expired one is OK (for renewals).
+    Auth: A signed license that names a tenant. An expired one is OK (for
+    renewals). The control plane decides if that tenant may still buy.
     """
-    # Without a license the body carries no tenant_id, and the control plane
-    # refuses the request: it sells only to a tenant it already bills.
-    tenant_id = license_payload.tenant_id if license_payload else None
+    if license_payload is None or not license_payload.tenant_id:
+        raise OnyxError(OnyxErrorCode.UNAUTHORIZED, SELF_SERVE_CLOSED_DETAIL)
 
     body: dict = {
         "billing_period": request_body.billing_period,
+        "tenant_id": license_payload.tenant_id,
     }
-    if tenant_id:
-        body["tenant_id"] = tenant_id
     if request_body.seats is not None:
         body["seats"] = request_body.seats
     if request_body.email:
@@ -287,10 +290,19 @@ async def proxy_claim_license(
     license_data = result.get("license")
 
     if not tenant_id or not license_data:
-        logger.error("Control plane returned incomplete claim response: %s", result)
+        # The response can hold a signed license, which is a credential here.
+        logger.error(
+            "Control plane claim response is incomplete: tenant_id present=%s, "
+            "license present=%s",
+            bool(tenant_id),
+            bool(license_data),
+        )
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, "Control plane returned incomplete license data"
         )
+
+    # The claimed license can carry a new subscription.
+    _drop_billing_snapshot(tenant_id)
 
     return ClaimLicenseResponse(
         tenant_id=tenant_id,
@@ -434,7 +446,9 @@ async def proxy_license_fetch(
 
     license_data = result.get("license")
     if not license_data:
-        logger.error("Control plane returned incomplete license response: %s", result)
+        logger.error(
+            "Control plane license response for tenant %s has no license", tenant_id
+        )
         raise OnyxError(
             OnyxErrorCode.BAD_GATEWAY, "Control plane returned incomplete license data"
         )

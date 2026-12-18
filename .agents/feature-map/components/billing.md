@@ -21,7 +21,13 @@ backends.
   (`web/src/lib/billing/types.ts:canRenewSubscription`). It opens a checkout form
   for seats and billing period. On return from Stripe, the page claims the
   license. The control plane refuses a tenant whose subscription ended more than
-  14 days ago, and the page shows its message.
+  14 days ago, and the page shows its message. "Update Seats" is off until the
+  license is live again. Checkout needs a signed license that names a tenant:
+  the instance and the cloud proxy both refuse a request with none.
+- **A cloud tenant that never paid** (a trial, or a trial that ended) sees
+  Contact Sales and no "Manage Plan" or "Update Seats", on the billing page and
+  on the lock page (`web/src/lib/billing/types.ts:hadPaidSubscription`). The
+  lock page reads billing only for an admin. Other members are told to ask one.
 - **An air-gapped admin** enters a signed license key in the activation card. The
   upload needs no network access.
 - **An admin who changes the seat count** cannot set it below the seats in use. A

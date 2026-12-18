@@ -6,6 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
+SELF_SERVE_CLOSED_DETAIL = (
+    "Onyx plans are no longer sold by card. Contact sales at "
+    "https://www.onyx.app/contact-sales to get a license."
+)
+
 
 class StripePortalFlowType(str, Enum):
     """Stripe billing portal `flow_data.type` values supported by the API.

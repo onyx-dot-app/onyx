@@ -86,6 +86,7 @@ export default function BillingPage() {
     useState(false);
   const [licenseCardAutoOpened, setLicenseCardAutoOpened] = useState(false);
   const [isActivating, setIsActivating] = useState<boolean>(false);
+  const [isClaimingLicense, setIsClaimingLicense] = useState<boolean>(false);
 
   const {
     data: billingData,
@@ -228,7 +229,10 @@ export default function BillingPage() {
       }
       if (!isCancelled()) refreshBilling();
     };
-    handleBillingReturn();
+    setIsClaimingLicense(true);
+    handleBillingReturn().finally(() => {
+      if (!isCancelled()) setIsClaimingLicense(false);
+    });
     // changeView intentionally omitted: it only calls stable state setters and the
     // effect runs at most once (when session_id/portal_return params are present).
   }, [searchParams, navigation, refreshBilling, refreshLicense]);
@@ -406,7 +410,7 @@ export default function BillingPage() {
           onViewPlans={() => changeView("plans")}
           onRefresh={handleRefresh}
           onRenew={
-            canRenew && !isGraceSyncing
+            canRenew && !isGraceSyncing && !isActivating && !isClaimingLicense
               ? () => changeView("checkout")
               : undefined
           }

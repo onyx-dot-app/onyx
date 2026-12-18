@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "同期しています..."
         },
+        "trial": {
+          "subtitle": "無料トライアル"
+        },
         "trialDays": {
           "subtitle": "トライアルはあと {days} 日で終了します。{date} にお支払いが必要です"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "管理者の場合は、<billingLink>管理者請求</billingLink>ページでライセンスを{hadLicense, select, true {更新} other {有効化}}するか、Stripe経由で登録するか、請求に関するサポートは<supportLink>support@onyx.app</supportLink>までお問い合わせください。"
+          "text": "管理者の場合は、<billingLink>管理者請求</billingLink>ページでライセンスを{hadLicense, select, true {更新} other {有効化}}するか、営業チームに連絡してライセンスを取得するか、請求に関するサポートは<supportLink>support@onyx.app</supportLink>までお問い合わせください。"
         },
         "downgradeButton": {
           "label": "Community にダウングレード"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "営業担当に問い合わせ"
+        },
+        "contactAdmin": {
+          "description": "{appName}へのアクセスを復旧するには、ワークスペースの管理者にお問い合わせください。"
         },
         "contactSales": {
           "description": "{appName}を引き続きご利用いただくには、営業チームに連絡してサブスクリプションを設定してください。"

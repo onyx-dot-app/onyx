@@ -28,6 +28,7 @@ import {
   BillingInformation,
   BillingStatus,
   LicenseStatus,
+  hadPaidSubscription,
   isLicenseExpired,
 } from "@/lib/billing/types";
 import {
@@ -64,7 +65,7 @@ function getExpirationState(
       (expiresAt.getTime() - now.getTime()) / (1000 * 60 * 60 * 24)
     );
 
-    if (daysRemaining <= 0 || license.status === "expired") {
+    if (daysRemaining <= 0 || isLicenseExpired(license)) {
       const gracePeriodEnd = license.grace_period_end
         ? new Date(license.grace_period_end)
         : new Date(
@@ -152,14 +153,15 @@ function SubscriptionCard({
   onReconnect,
   onRefresh,
   onRenew,
-  isCloudTrial,
+  neverPaid,
 }: {
   billing?: BillingInformation;
   license?: LicenseStatus;
   onViewPlans: () => void;
   /** Set only when the lapsed subscription can be bought again. */
   onRenew?: () => void;
-  isCloudTrial: boolean;
+  /** A cloud tenant that has never paid. Sales is its one way to a subscription. */
+  neverPaid: boolean;
   disabled?: boolean;
   isManualLicenseOnly?: boolean;
   onReconnect?: () => Promise<void>;
@@ -191,10 +193,12 @@ function SubscriptionCard({
     subtitle = t("subscription.expired.subtitle", { date: formattedDate });
   } else if (isCanceling) {
     subtitle = t("subscription.validUntil.subtitle", { date: formattedDate });
-  } else if (isOnTrial && isCloudTrial) {
-    subtitle = t("subscription.trialEnds.subtitle", {
-      date: formatDateShort(trialEndIso, locale),
-    });
+  } else if (neverPaid) {
+    subtitle = isOnTrial
+      ? t("subscription.trialEnds.subtitle", {
+          date: formatDateShort(trialEndIso, locale),
+        })
+      : t("subscription.trial.subtitle");
   } else if (isOnTrial) {
     // The trial ending and the first charge are one event, so both halves of
     // this line have to come from the same date.
@@ -310,7 +314,7 @@ function SubscriptionCard({
                 ? t("subscription.connecting.label")
                 : t("subscription.connectToStripe.label")}
             </Button>
-          ) : isCloudTrial ? (
+          ) : neverPaid ? (
             <Button
               href={CONTACT_SALES_URL}
               target="_blank"
@@ -727,9 +731,13 @@ export default function BillingDetailsView({
     : null;
   const disableBillingActions =
     isAirGapped || hasStripeError || isManualLicenseOnly;
-  // A cloud trial has never paid, so sales is its one way to a subscription.
-  const isCloudTrial =
-    NEXT_PUBLIC_CLOUD_ENABLED && billing?.status === BillingStatus.TRIALING;
+  const neverPaid =
+    NEXT_PUBLIC_CLOUD_ENABLED &&
+    billing !== undefined &&
+    !hadPaidSubscription(billing);
+  // The control plane refuses a seat change on an expired license.
+  const licenseExpired =
+    !NEXT_PUBLIC_CLOUD_ENABLED && isLicenseExpired(license);
 
   return (
     <Section gap={4} height="auto" width="full">
@@ -792,7 +800,7 @@ export default function BillingDetailsView({
           onReconnect={onRefresh}
           onRefresh={onRefresh}
           onRenew={onRenew}
-          isCloudTrial={isCloudTrial}
+          neverPaid={neverPaid}
         />
       )}
 
@@ -802,8 +810,8 @@ export default function BillingDetailsView({
         billing={billing}
         license={license}
         onRefresh={onRefresh}
-        disabled={disableBillingActions}
-        hideUpdateSeats={isManualLicenseOnly || isCloudTrial}
+        disabled={disableBillingActions || licenseExpired}
+        hideUpdateSeats={isManualLicenseOnly || neverPaid}
       />
     </Section>
   );

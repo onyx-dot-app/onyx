@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "جارٍ المزامنة..."
         },
+        "trial": {
+          "subtitle": "فترة تجريبية مجانية"
+        },
         "trialDays": {
           "subtitle": "تنتهي الفترة التجريبية خلال {days} أيام. الدفع مطلوب في {date}"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التسجيل عبر Stripe، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
+          "text": "إذا كنت المسؤول، فيرجى زيارة صفحة <billingLink>فوترة المسؤول</billingLink> من أجل {hadLicense, select, true {تجديد} other {تفعيل}} ترخيصك، أو التواصل مع فريق المبيعات للحصول على ترخيص، أو التواصل مع <supportLink>support@onyx.app</supportLink> للمساعدة في الفوترة."
         },
         "downgradeButton": {
           "label": "الرجوع إلى إصدار المجتمع"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "التواصل مع المبيعات"
+        },
+        "contactAdmin": {
+          "description": "اطلب من مسؤول مساحة العمل استعادة الوصول إلى {appName}."
         },
         "contactSales": {
           "description": "لمواصلة استخدام {appName}، يرجى التواصل مع فريق المبيعات لإعداد اشتراك."

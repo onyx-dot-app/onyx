@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "Synchronisation..."
         },
+        "trial": {
+          "subtitle": "Essai gratuit"
+        },
         "trialDays": {
           "subtitle": "L'essai se termine dans {days} jours. Paiement requis le {date}"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "Si vous êtes l'administrateur, rendez-vous sur la page <billingLink>Facturation admin</billingLink> pour {hadLicense, select, true {renouveler} other {activer}} votre licence, inscrivez-vous via Stripe ou contactez <supportLink>support@onyx.app</supportLink> pour toute question de facturation."
+          "text": "Si vous êtes l'administrateur, rendez-vous sur la page <billingLink>Facturation admin</billingLink> pour {hadLicense, select, true {renouveler} other {activer}} votre licence, contactez l'équipe commerciale pour obtenir une licence ou contactez <supportLink>support@onyx.app</supportLink> pour toute question de facturation."
         },
         "downgradeButton": {
           "label": "Passer à Community"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "Contacter le service commercial"
+        },
+        "contactAdmin": {
+          "description": "Demandez à l'administrateur de votre espace de travail de rétablir l'accès à {appName}."
         },
         "contactSales": {
           "description": "Pour continuer à utiliser {appName}, contactez notre équipe commerciale afin de mettre en place un abonnement."

@@ -1314,6 +1314,9 @@
         "syncing": {
           "label": "Syncing..."
         },
+        "trial": {
+          "subtitle": "Free trial"
+        },
         "trialDays": {
           "subtitle": "Trial ends in {days} days. Payment required on {date}"
         },
@@ -14423,7 +14426,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "If you are the administrator, please visit the <billingLink>Admin Billing</billingLink> page to {hadLicense, select, true {renew} other {activate}} your license, sign up through Stripe or reach out to <supportLink>support@onyx.app</supportLink> for billing assistance."
+          "text": "If you are the administrator, please visit the <billingLink>Admin Billing</billingLink> page to {hadLicense, select, true {renew} other {activate}} your license, contact sales to get a license, or reach out to <supportLink>support@onyx.app</supportLink> for billing assistance."
         },
         "downgradeButton": {
           "label": "Downgrade to Community"
@@ -14473,6 +14476,9 @@
         },
         "contactSalesButton": {
           "label": "Contact Sales"
+        },
+        "contactAdmin": {
+          "description": "Ask your workspace administrator to restore access to {appName}."
         },
         "contactSales": {
           "description": "To keep using {appName}, contact our sales team to set up a subscription."

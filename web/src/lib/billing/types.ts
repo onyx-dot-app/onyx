@@ -6,6 +6,8 @@
  * - BillingInformationResponse (backend/ee/onyx/server/billing/models.py)
  */
 
+import type { ApplicationStatus } from "@onyx-ai/shared/api";
+
 // ----------------------------------------------------------------------------
 // License Types (Self-hosted only)
 // ----------------------------------------------------------------------------
@@ -13,13 +15,6 @@
 export type PlanType = "monthly" | "annual";
 
 export type LicenseSource = "auto_fetch" | "manual_upload";
-
-export type ApplicationStatus =
-  | "active"
-  | "payment_reminder"
-  | "gated_access"
-  | "expired"
-  | "seat_limit_exceeded";
 
 export type ExpiryWarningStage = "none" | "t_30d" | "t_14d" | "t_1d" | "grace";
 
@@ -148,11 +143,19 @@ export function hadPaidSubscription(
 /** True once a license has run out, whether in grace or gated. */
 export function isLicenseExpired(license: LicenseStatus | undefined): boolean {
   if (!license) return false;
-  return (
-    license.status === "expired" ||
-    license.status === "gated_access" ||
-    (license.expires_at !== null && new Date(license.expires_at) < new Date())
-  );
+  switch (license.status) {
+    case "grace_period":
+    case "gated_access":
+      return true;
+    case "active":
+    case "payment_reminder":
+      return false;
+    default:
+      // No verdict from the server, so this browser's clock decides.
+      return (
+        license.expires_at !== null && new Date(license.expires_at) < new Date()
+      );
+  }
 }
 
 /** True when a self-hosted instance may buy its lapsed subscription again. */
