@@ -266,6 +266,7 @@ def automation_views(
                 cron_expression=rrule_to_cron(rule),
                 next_runs=fires,
                 next_run_at=next(iter(fires), None),
+                pending_dispatch_at=next(iter(fires), None),
                 created_at=created,
                 updated_at=seeded_at,
                 history=history,

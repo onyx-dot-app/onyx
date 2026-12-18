@@ -28455,6 +28455,8 @@ export interface components {
             updated_at: string;
             /** Next Runs */
             next_runs: string[];
+            /** Pending Dispatch At */
+            pending_dispatch_at: string | null;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */

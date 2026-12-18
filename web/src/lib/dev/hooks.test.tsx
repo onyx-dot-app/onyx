@@ -21,6 +21,7 @@ it("renders the workspace automation schedule without recalculating it in the br
     status: "PAUSED",
     next_run_at: "2026-11-02T09:00:00Z",
     next_runs: ["2026-11-02T09:00:00Z"],
+    pending_dispatch_at: "2026-11-02T09:00:00Z",
     integration_problems: [],
     integrations: [],
     unviewed_run_count: 0,
