@@ -15,7 +15,7 @@ from concurrent.futures import Future
 from contextlib import ExitStack, contextmanager, nullcontext
 from functools import partial
 from pathlib import Path
-from typing import Literal, NamedTuple, NoReturn
+from typing import Literal, NoReturn
 
 import psutil
 from pydantic_monty import (
@@ -1238,8 +1238,43 @@ def _watched(run: _Run, pid: int | None) -> Iterator[None]:
             computing = None
 
 
+def _worker_memory_bytes(pid: int | None) -> int | None:
+    """Resident memory of a sandbox worker; None when it cannot be read."""
+    if pid is None:
+        return None
+    try:
+        return psutil.Process(pid).memory_info().rss
+    except psutil.Error:
+        return None
+
+
+class _Worker:
+    """A checked-out worker and its resident memory before the program ran."""
+
+    __slots__ = ("pid", "idle_bytes")
+
+    def __init__(self, pid: int | None, idle_bytes: int | None) -> None:
+        self.pid = pid
+        self.idle_bytes = idle_bytes
+
+    def record_baseline(self) -> None:
+        """Sample resident memory after worker startup and prelude imports."""
+        self.idle_bytes = _worker_memory_bytes(self.pid)
+
+    def memory_growth(self) -> int | None:
+        """Bytes the worker grew by since its baseline; None when unknown."""
+        memory = _worker_memory_bytes(self.pid)
+        if memory is None or self.idle_bytes is None:
+            return None
+        return memory - self.idle_bytes
+
+
+def _checked_out(session: MontySession) -> _Worker:
+    return _Worker(session.worker_pid, _worker_memory_bytes(session.worker_pid))
+
+
 def _start(
-    session: MontySession, code: str, run: _Run
+    session: MontySession, code: str, run: _Run, worker: _Worker
 ) -> SyncSnapshot | ProgramStopped:
     """Import the allowed modules, then type-check and start the program.
 
@@ -1248,6 +1283,7 @@ def _start(
     """
     with metrics.PROGRAM_START_DURATION.time():
         session.feed_run(_PRELUDE, skip_type_check=True)
+        worker.record_baseline()
         try:
             return session.feed_start(code, print_callback=run.print_callback)
         except MontyTypingError as error:
@@ -1307,34 +1343,6 @@ def _segment(
 
 def _resumed(waiting: ProgramWaiting) -> SyncSnapshot:
     return waiting.state
-
-
-def _worker_memory_bytes(pid: int | None) -> int | None:
-    """Resident memory of a sandbox worker; None when it cannot be read."""
-    if pid is None:
-        return None
-    try:
-        return psutil.Process(pid).memory_info().rss
-    except psutil.Error:
-        return None
-
-
-class _Worker(NamedTuple):
-    """A checked-out worker and its resident memory before the program ran."""
-
-    pid: int | None
-    idle_bytes: int | None
-
-    def memory_growth(self) -> int | None:
-        """Bytes the worker grew by since checkout; None when unknown."""
-        memory = _worker_memory_bytes(self.pid)
-        if memory is None or self.idle_bytes is None:
-            return None
-        return memory - self.idle_bytes
-
-
-def _checked_out(session: MontySession) -> _Worker:
-    return _Worker(session.worker_pid, _worker_memory_bytes(session.worker_pid))
 
 
 def _dump(
@@ -1566,9 +1574,9 @@ def execute_program(
                 on_call_queued(pending.external)
         run.start_queued()
 
-    def begin(session: MontySession) -> SyncSnapshot | ProgramStopped:
+    def begin(session: MontySession, worker: _Worker) -> SyncSnapshot | ProgramStopped:
         if parked is None:
-            return _start(session, code, run)
+            return _start(session, code, run, worker)
         return session.load_snapshot(parked.snapshot, print_callback=run.print_callback)
 
     def bounded(text: str | None, label: str) -> str | None:
@@ -1646,7 +1654,7 @@ def execute_program(
 def _drive(
     run: _Run,
     *,
-    begin: Callable[[MontySession], SyncSnapshot | ProgramStopped],
+    begin: Callable[[MontySession, _Worker], SyncSnapshot | ProgramStopped],
     resumed: bool,
     stubs: str,
     park: Callable[[ParkedProgram | None], bool] | None,
@@ -1675,7 +1683,7 @@ def _drive(
                     step = _segment(
                         session,
                         run,
-                        partial(begin, session)
+                        partial(begin, session, worker)
                         if loading is None
                         else partial(_load, session, run, loading),
                     )

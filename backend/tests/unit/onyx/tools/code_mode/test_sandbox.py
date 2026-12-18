@@ -979,6 +979,23 @@ def test_the_worker_s_own_memory_does_not_count_toward_a_dump(
     assert _suspensions("dumped") == dumped + 1
 
 
+def test_prelude_memory_does_not_count_toward_a_dump(
+    monkeypatch: pytest.MonkeyPatch, two_workers: Monty
+) -> None:
+    monkeypatch.setattr(sandbox._worker_demand, "gives_up", lambda _wake: True)
+    dumped = _suspensions("dumped")
+    result = run(
+        "data = 'a' * (6 * 1024 * 1024)\n"
+        "print(await tools.slow(seconds=0.1), len(data))\n",
+        pool=two_workers,
+    )
+    assert (result.status, result.stdout) == (
+        "completed",
+        f"done {6 * 1024 * 1024}\n",
+    ), result
+    assert _suspensions("dumped") == dumped + 1
+
+
 def test_a_dump_that_runs_out_of_memory_fails_the_program_clearly(
     monkeypatch: pytest.MonkeyPatch, two_workers: Monty
 ) -> None:
