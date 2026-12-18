@@ -120,15 +120,16 @@ export default function ScheduledTasksPage() {
                         rightChildren={
                           <Section
                             flexDirection="row"
-                            width="auto"
-                            height="auto"
+                            alignItems="center"
+                            width="fit"
+                            height="fit"
                             gap={0.5}
                             onClick={(event) => event.stopPropagation()}
                           >
                             {task.status !== "ACTIVE" && (
                               <TaskStatusBadge status={task.status} />
                             )}
-                            <ScheduledTaskMenu task={task} />
+                            <ScheduledTaskMenu task={task} placement="card" />
                           </Section>
                         }
                       />

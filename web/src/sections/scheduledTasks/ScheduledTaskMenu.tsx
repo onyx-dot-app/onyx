@@ -122,12 +122,17 @@ interface ScheduledTaskMenuProps {
   task: ScheduledTaskListItem;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Where the button is. In a card it is the card's action button: it has
+   * the size that aligns with the card's title, and it is not a tab stop.
+   * @default "row" */
+  placement?: "row" | "card";
 }
 
 export default function ScheduledTaskMenu({
   task,
   open,
   onOpenChange,
+  placement = "row",
 }: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
@@ -139,8 +144,9 @@ export default function ScheduledTaskMenu({
         <Dropdown.Trigger asChild>
           <Button
             icon={SvgMoreHorizontal}
-            prominence="internal"
-            size="sm"
+            {...(placement === "card"
+              ? { prominence: "tertiary", tabIndex: -1 }
+              : { prominence: "internal", size: "sm" })}
             interaction={open ? "hover" : "rest"}
             aria-label={label}
           />
