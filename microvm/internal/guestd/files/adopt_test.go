@@ -173,7 +173,7 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := selfOwner()
+	o := adoptOwner()
 	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func treeState(t *testing.T, sessions, cookies string) string {
 // adopts it.
 func TestAdoptionRefusesAProfileThatAProcessCanWrite(t *testing.T) {
 	t.Cleanup(func() { adoptStep = nil })
-	o := selfOwner()
+	o := adoptOwner()
 	refused := func(t *testing.T, sessions, cookies string) {
 		t.Helper()
 		before := treeState(t, sessions, cookies)
@@ -345,7 +345,8 @@ func TestAdoptionRefusesAProfileThatAProcessCanWrite(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Without root the daemon is the browser user, and the closed old
-		// tree is already private to it, so only root adopts it again.
+		// tree is already private to it. As root the browser user is
+		// another user, so the closed tree is adopted again.
 		if os.Geteuid() == 0 {
 			adopts(t, sessions, cookies)
 		} else if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
@@ -417,7 +418,7 @@ func TestAdoptionLeavesALinkedFileAlone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := selfOwner()
+	o := adoptOwner()
 	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
 		t.Fatal(err)
 	}
