@@ -130,6 +130,8 @@ export interface ScheduledTaskDetail {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   next_runs: string[];
+  /** Seconds after each of its times at which the task's run starts. */
+  dispatch_offset_seconds: number;
   last_run: ScheduledRunSummary | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];

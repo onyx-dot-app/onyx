@@ -85,9 +85,8 @@ function cronOf(payload: DailyWeeklyPayload): string {
 }
 
 const RUNS_CLOCK_MS = 60_000;
-// A run starts up to SCHEDULED_TASK_FIRE_WINDOW_SECONDS (5 minutes by
-// default) after its time, so a time stays listed a while after it passes.
-const RUN_DISPATCH_GRACE_MS = 10 * 60_000;
+// The dispatcher starts a due run within this time of its dispatch time.
+const DISPATCH_PICKUP_MS = 2 * 60_000;
 
 interface ScheduleEditorProps {
   mode: EditorMode;
@@ -101,6 +100,9 @@ interface ScheduleEditorProps {
   /** The next runs of the saved schedule, while the user has not changed it.
    * A preview counts an interval from now, not from the saved start. */
   savedRuns?: string[];
+  /** Seconds after each of its times at which a saved run starts. A saved
+   * time stays listed until then. */
+  savedRunDelaySeconds?: number;
   /** A paused task runs at none of its times until the user resumes it. */
   paused?: boolean;
 }
@@ -113,6 +115,7 @@ export default function ScheduleEditor({
   allowAdvanced = false,
   timeZone,
   savedRuns,
+  savedRunDelaySeconds = 0,
   paused = false,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
@@ -190,10 +193,15 @@ export default function ScheduleEditor({
     const timer = setInterval(() => setNow(Date.now()), RUNS_CLOCK_MS);
     return () => clearInterval(timer);
   }, []);
+  // A saved run stays pending until the dispatcher starts it; an unsaved
+  // schedule has no run pending.
+  const pendingMs = savedRuns
+    ? savedRunDelaySeconds * 1000 + DISPATCH_PICKUP_MS
+    : 0;
   const nextRuns = paused
     ? null
     : (savedRuns ?? preview)?.filter(
-        (run) => Date.parse(run) + RUN_DISPATCH_GRACE_MS > now
+        (run) => Date.parse(run) + pendingMs > now
       );
   // The error takes the place of the summary, so the card keeps its height
   // while the user types. The next runs show once the server gives them.

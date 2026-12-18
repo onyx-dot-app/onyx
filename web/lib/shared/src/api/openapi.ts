@@ -23540,6 +23540,8 @@ export interface components {
             updated_at: string;
             /** Next Runs */
             next_runs: string[];
+            /** Dispatch Offset Seconds */
+            dispatch_offset_seconds: number;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */

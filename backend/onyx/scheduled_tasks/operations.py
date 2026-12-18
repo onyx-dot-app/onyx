@@ -70,6 +70,7 @@ from onyx.scheduled_tasks.schedule import (
     describe_rrule,
     dispatch_fire,
     next_fires,
+    offset_seconds,
     rrule_to_cron,
     validate_rrule,
 )
@@ -132,6 +133,7 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         ]
         if next_run is not None
         else [],
+        dispatch_offset_seconds=offset_seconds(task.id),
         integrations=[
             IntegrationLinkConfiguration(
                 integration_id=integration_id, action_settings=settings

@@ -238,7 +238,10 @@ it("hides the runs of the earlier schedule while the new one loads", async () =>
     .mocked(previewSchedule)
     .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
     .mockReturnValue(new Promise(() => {}));
-  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  // The app's SWR deduplicates requests for two seconds.
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig: { dedupingInterval: 2000 },
+  });
   await screen.findByText(/^Next runs: Dec 18, 2099/);
 
   await pick(user, "Cron expression");
@@ -269,7 +272,10 @@ it("does not show cached runs again until a new answer comes", async () => {
     .mocked(previewSchedule)
     .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
     .mockReturnValue(new Promise(() => {}));
-  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
+  // The app's SWR deduplicates requests for two seconds.
+  render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
+    swrConfig: { dedupingInterval: 2000 },
+  });
   await screen.findByText(/^Next runs: Dec 18, 2099/);
 
   await pick(user, "Cron expression");
@@ -302,19 +308,21 @@ it("shows no next runs for a paused task", () => {
   expect(previewSchedule).not.toHaveBeenCalled();
 });
 
-it("keeps a run time listed while its run can still start", async () => {
-  const justPassed = new Date(Date.now() - 2 * 60_000).toISOString();
+it("keeps a saved run time listed until the task's run starts", () => {
+  // A dispatch window over 10 minutes: this task starts 15 minutes late.
+  const passed = new Date(Date.now() - 14 * 60_000).toISOString();
   render(
     <ScheduleEditor
       mode="daily_weekly"
       payload={WEEKDAYS}
       onChange={() => {}}
       timeZone="UTC"
-      savedRuns={[justPassed]}
+      savedRuns={[passed]}
+      savedRunDelaySeconds={15 * 60}
     />
   );
 
-  expect(await screen.findByText(/^Next runs: /)).toBeVisible();
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent("Next runs");
 });
 
 it("does not show a cached answer from before the editor opened", async () => {
@@ -339,10 +347,12 @@ it("does not show a cached answer from before the editor opened", async () => {
   );
 });
 
-it("drops a run time once its run can no longer start", () => {
+it("drops a saved run time once its run can no longer start", () => {
   jest.useFakeTimers();
   try {
-    const run = new Date(Date.now() - 9 * 60_000).toISOString();
+    // The run starts 5 minutes after its time, and the dispatcher takes up
+    // to 2 more minutes.
+    const run = new Date(Date.now() - 6 * 60_000).toISOString();
     render(
       <ScheduleEditor
         mode="daily_weekly"
@@ -350,6 +360,7 @@ it("drops a run time once its run can no longer start", () => {
         onChange={() => {}}
         timeZone="UTC"
         savedRuns={[run]}
+        savedRunDelaySeconds={5 * 60}
       />
     );
     expect(screen.getByTestId("schedule-summary")).toHaveTextContent(

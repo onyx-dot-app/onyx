@@ -168,7 +168,13 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // The saved schedule as the form loaded it. A later fetch of the task (as
   // after an integration is removed) can bring one that another tab saved.
   const [loaded] = useState(() =>
-    task ? { timeZone: task.timezone, nextRuns: task.next_runs } : null
+    task
+      ? {
+          timeZone: task.timezone,
+          nextRuns: task.next_runs,
+          runDelaySeconds: task.dispatch_offset_seconds,
+        }
+      : null
   );
   // A completed task keeps its schedule.
   const scheduleReadOnly =
@@ -481,6 +487,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 savedRuns={
                   loaded && !scheduleChanged ? loaded.nextRuns : undefined
                 }
+                savedRunDelaySeconds={loaded?.runDelaySeconds}
                 paused={task?.status === "PAUSED"}
               />
             )}
