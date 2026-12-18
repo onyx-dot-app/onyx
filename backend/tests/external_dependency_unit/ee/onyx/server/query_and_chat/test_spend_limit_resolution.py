@@ -9,16 +9,18 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import delete, event, select, text
+from sqlalchemy import delete, event, select, text, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
+import onyx.server.query_and_chat.token_limit as token_limit
 from ee.onyx.db.token_limit import (
     reset_token_rate_limit_usage,
 )
 from onyx.configs.constants import (
+    NotificationType,
     TokenRateLimitAction,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
@@ -29,6 +31,7 @@ from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     LLMProvider,
     ModelConfiguration,
+    Notification,
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
@@ -81,6 +84,14 @@ def created(db_session: Session) -> Generator[_Created, None, None]:
     yield created
     db_session.rollback()
     db_session.execute(
+        delete(Notification).where(
+            Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+            Notification.additional_data["limit_id"]
+            .as_integer()
+            .in_(created.limit_ids),
+        )
+    )
+    db_session.execute(
         delete(TokenRateLimit).where(TokenRateLimit.id.in_(created.limit_ids))
     )
     db_session.execute(delete(UserUsage).where(UserUsage.model == _MODEL_NAME))
@@ -97,8 +108,10 @@ def created(db_session: Session) -> Generator[_Created, None, None]:
     db_session.commit()
 
 
-def _user(db_session: Session, created: _Created) -> User:
-    user = create_test_user(db_session, f"spend-limit-{uuid4().hex[:8]}")
+def _user(db_session: Session, created: _Created, is_admin: bool = False) -> User:
+    user = create_test_user(
+        db_session, f"spend-limit-{uuid4().hex[:8]}", is_admin=is_admin
+    )
     created.users.append(user)
     return user
 
@@ -606,3 +619,89 @@ def test_a_save_cannot_link_a_model_while_it_is_being_removed(
             other.rollback()
     finally:
         db_session.rollback()
+
+
+def _alerts(db_session: Session, limit_id: int) -> dict[object, Notification]:
+    """The limit's alert notifications, by recipient."""
+    db_session.expire_all()
+    return {
+        notification.user_id: notification
+        for notification in db_session.scalars(
+            select(Notification).where(
+                Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+                Notification.additional_data["limit_id"].as_integer() == limit_id,
+            )
+        )
+    }
+
+
+def test_an_alert_notifies_admins_and_managers_once_and_never_blocks(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    manager, member = _user(db_session, created), _user(db_session, created)
+    group_id = _group(db_session, created, manager, member)
+    db_session.execute(
+        update(User__UserGroup)
+        .where(User__UserGroup.user_id == manager.id)
+        .values(is_manager=True)
+    )
+    db_session.commit()
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        100,
+        group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+
+    _spend(db_session, member, 60)
+    ee_token_limit._user_is_rate_limited_by_group(member.id, None)
+    assert not _alerts(db_session, alert.id)
+
+    _spend(db_session, member, 60)
+    ee_token_limit._user_is_rate_limited_by_group(member.id, None)
+    alerts = _alerts(db_session, alert.id)
+    links = {
+        user_id: (notification.additional_data or {}).get("link")
+        for user_id, notification in alerts.items()
+    }
+    assert links[admin.id] == "/admin/spending-limits"
+    assert links[manager.id] == f"/admin/groups/{group_id}"
+    assert member.id not in alerts
+    assert "$1.00" in (alerts[admin.id].description or "")
+
+    # Once per period, also from a process that did not send it.
+    token_limit._notified_alerts.clear()
+    ee_token_limit._user_is_rate_limited_by_group(member.id, None)
+    assert len(_alerts(db_session, alert.id)) == len(alerts)
+
+
+def test_a_percent_alert_fires_before_its_limit_blocks(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    user = _user(db_session, created)
+    _limit(db_session, created, TokenRateLimitScope.USER, DAILY, 100)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER,
+        DAILY,
+        100,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    alert.cost_budget_cents = None
+    alert.threshold_percent = 50
+    db_session.commit()
+
+    _spend(db_session, user, 60)
+    assert _blocked_scope(user) is None
+    description = _alerts(db_session, alert.id)[admin.id].description or ""
+    assert "$0.50" in description
+    assert user.email in description
+
+    _spend(db_session, user, 40)
+    assert _blocked_scope(user) == TokenRateLimitScope.USER

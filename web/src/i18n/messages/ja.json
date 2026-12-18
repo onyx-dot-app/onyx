@@ -9957,7 +9957,7 @@
         "allLimits": "上限"
       },
       "alerts": {
-        "description": "API で設定されたアラートのみの上限です。利用はブロックされず、ここで保存しても変更されません。",
+        "description": "API で上限の割合として設定されたアラートです。API で変更してください。",
         "percent": "上限の {percent}%",
         "rowDescription": "{target}でアラート / {period}",
         "badge": "アラート"
@@ -10013,6 +10013,20 @@
           },
           "blockModel": {
             "description": "選択したモデルは、次のリセットまでチャット、ボット、API で使用できなくなります。"
+          },
+          "title": "到達時",
+          "options": {
+            "BLOCK": {
+              "title": "使用をブロック",
+              "description": "次のリセットまで使用が停止します。"
+            },
+            "ALERT_ONLY": {
+              "title": "通知のみ",
+              "description": "管理者に通知が届きます。使用は継続します。"
+            }
+          },
+          "alert": {
+            "description": "Onyx はリセット期間ごとに 1 回管理者に通知し、グループ上限ではグループのマネージャーにも通知します。使用は停止しません。"
           }
         },
         "errors": {

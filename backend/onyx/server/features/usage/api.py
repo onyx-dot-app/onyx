@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import current_user, scope_exempt
-from onyx.configs.constants import PUBLIC_API_TAGS, TokenRateLimitScope
+from onyx.configs.constants import (
+    PUBLIC_API_TAGS,
+    TokenRateLimitAction,
+    TokenRateLimitScope,
+)
 from onyx.db.cost_override import (
     create_cost_override,
     delete_cost_override,
@@ -156,6 +160,7 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
         window
         for window in fetch_member_allowance(db_session, UUID(user_id), None)
         if window.unit == BudgetUnit.COST
+        and window.action == TokenRateLimitAction.BLOCK
     ]
     if allowance:
         user_buckets = get_model_usage_buckets_since(
@@ -205,9 +210,18 @@ def _group_cost_budget_candidate(
 ) -> EffectiveCostBudget | None:
     """Group cost headroom. Gate requires all groups over budget → pick most
     permissive; cost-exempt group exempts scope."""
-    group_limits = fetch_user_group_enforced_token_rate_limits(
-        db_session, UUID(user_id), TokenRateLimitScope.USER_GROUP
-    )
+    # Alert limits never block, so a group with only alerts has no budget here.
+    group_limits = {
+        group_id: blocks
+        for group_id, limits in fetch_user_group_enforced_token_rate_limits(
+            db_session, UUID(user_id), TokenRateLimitScope.USER_GROUP
+        ).items()
+        if (
+            blocks := [
+                limit for limit in limits if limit.action == TokenRateLimitAction.BLOCK
+            ]
+        )
+    }
     if not group_limits:
         return None
 

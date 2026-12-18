@@ -9957,7 +9957,7 @@
         "allLimits": "Limits"
       },
       "alerts": {
-        "description": "Reine Warnlimits, die über die API festgelegt wurden. Sie blockieren die Nutzung nicht und bleiben beim Speichern hier unverändert.",
+        "description": "Über die API als Anteil eines Limits festgelegte Warnung. Ändern Sie sie über die API.",
         "percent": "{percent} % des Limits",
         "rowDescription": "Warnung bei {target} / {period}",
         "badge": "Warnung"
@@ -10013,6 +10013,20 @@
           },
           "blockModel": {
             "description": "Die Nutzung der ausgewählten Modelle, einschließlich Chat, Bot und API-Aufrufen, stoppt bis zum nächsten Zurücksetzen."
+          },
+          "title": "Bei Erreichen",
+          "options": {
+            "BLOCK": {
+              "title": "Nutzung Blockieren",
+              "description": "Die Nutzung stoppt bis zum nächsten Zurücksetzen."
+            },
+            "ALERT_ONLY": {
+              "title": "Nur Benachrichtigen",
+              "description": "Admins erhalten eine Benachrichtigung. Die Nutzung geht weiter."
+            }
+          },
+          "alert": {
+            "description": "Onyx benachrichtigt Admins einmal pro Zeitraum, bei einem Gruppenlimit auch die Manager der Gruppe. Die Nutzung stoppt nicht."
           }
         },
         "errors": {

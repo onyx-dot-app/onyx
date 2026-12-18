@@ -126,8 +126,16 @@ one with the smallest budgets. It first takes the card lock a save takes
 a limit while it merges. Then it locks the model rows, so a save on another
 card that links one of those models either commits before it (and is seen) or
 waits and fails on the deleted model.
-Enforcement reads enabled `BLOCK` rows. The database stores `ALERT_ONLY`
-rows for a future notification feature. The four scopes
+Each check reads every enabled row. A `BLOCK` row stops usage. An
+`ALERT_ONLY` row never blocks: when reached, it notifies active admins, and a
+group limit's managers, once per limit and period
+(`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
+The notification's unique `(user, type, additional_data)` index dedupes across
+processes; a process-local set skips the repeat write. A percentage alert
+(`threshold_percent`) takes its budgets from the card's `BLOCK` row for the
+same models and period, and has none without one. Alerts fire from the
+request-path check, so a reached alert notifies on the next request. The
+Usage tab budget counts only `BLOCK` rows. The four scopes
 combine like this
 (`backend/ee/onyx/server/query_and_chat/token_limit.py`):
 

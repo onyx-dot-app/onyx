@@ -9957,7 +9957,7 @@
         "allLimits": "Límites"
       },
       "alerts": {
-        "description": "Límites solo de alerta establecidos mediante la API. No bloquean el uso y al guardar aquí se mantienen sin cambios.",
+        "description": "Alerta definida mediante la API como porcentaje de un límite. Cámbiala mediante la API.",
         "percent": "{percent} % del límite",
         "rowDescription": "Alerta al {target} / {period}",
         "badge": "Alerta"
@@ -10013,6 +10013,20 @@
           },
           "blockModel": {
             "description": "El uso de los modelos seleccionados en el chat, los bots y la API se detiene hasta el próximo reinicio."
+          },
+          "title": "Al Alcanzarlo",
+          "options": {
+            "BLOCK": {
+              "title": "Bloquear Uso",
+              "description": "El uso se detiene hasta el próximo reinicio."
+            },
+            "ALERT_ONLY": {
+              "title": "Solo Notificar",
+              "description": "Los administradores reciben una notificación. El uso continúa."
+            }
+          },
+          "alert": {
+            "description": "Onyx notifica a los administradores una vez por periodo y, en un límite de grupo, a los responsables del grupo. El uso no se detiene."
           }
         },
         "errors": {

@@ -15,7 +15,7 @@ from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from onyx.configs.constants import TokenRateLimitPeriod
+from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitPeriod
 from onyx.db.enums import UsageActorKind
 from onyx.db.llm_usage import LLMUsageRecord, build_usage_upsert_values
 from onyx.db.models import (
@@ -169,7 +169,13 @@ def period_fetch_cutoff(
 
 
 def cost_budget_limits(rate_limits: Sequence[TokenRateLimit]) -> list[TokenRateLimit]:
-    return [limit for limit in rate_limits if limit.cost_budget_cents is not None]
+    """The BLOCK limits with a cost budget: what can stop the user's usage."""
+    return [
+        limit
+        for limit in rate_limits
+        if limit.cost_budget_cents is not None
+        and limit.action == TokenRateLimitAction.BLOCK
+    ]
 
 
 class UserUsageByDay(BaseModel):

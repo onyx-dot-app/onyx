@@ -159,3 +159,20 @@ test("a token change keeps a saved cost budget on a model that lost its price", 
     "unpriced"
   );
 });
+
+test("an alert and a block limit can share models and period, but two alerts cannot", () => {
+  const savedAlert = limit({
+    id: 5,
+    action: LimitAction.ALERT_ONLY,
+    cost_budget_cents: 300,
+  });
+  const block = { ...toDraft(allModelsDaily), saved: null };
+  const newAlert = { ...block, action: LimitAction.ALERT_ONLY };
+
+  expect(draftError(block, [savedAlert])).toBeUndefined();
+  expect(draftError(newAlert, [allModelsDaily])).toBeUndefined();
+  expect(draftError(newAlert, [savedAlert])).toBe("duplicate");
+  expect(draftError(newAlert, [alert])).toBeUndefined();
+  expect(toDraft(savedAlert).action).toBe(LimitAction.ALERT_ONLY);
+  expect(draftRequest(newAlert).action).toBe(LimitAction.ALERT_ONLY);
+});

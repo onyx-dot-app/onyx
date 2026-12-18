@@ -13,7 +13,7 @@ once, by day and model, and each limit sums its own models."""
 from datetime import datetime, timezone
 from uuid import UUID
 
-from onyx.configs.constants import TokenRateLimitScope
+from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitScope
 from onyx.db.api_key import is_api_key_email_address
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccountType
@@ -24,12 +24,15 @@ from onyx.db.token_limit import (
 )
 from onyx.db.user_usage import get_model_usage_buckets_since
 from onyx.server.query_and_chat.token_limit import (
+    BudgetWindow,
     _user_is_rate_limited_by_global,
+    blocking,
     budget_windows,
     check_budget_windows,
     exhausted_windows,
     fetch_member_allowance,
     latest_reset,
+    notify_reached_alerts,
     raise_rate_limited,
     usage_scope,
 )
@@ -68,10 +71,11 @@ Per-user allowance
 def _user_is_rate_limited(user_id: UUID, model_configuration_id: int | None) -> None:
     with get_session_with_current_tenant() as db_session:
         windows = fetch_member_allowance(db_session, user_id, model_configuration_id)
-        exhausted = check_budget_windows(
-            db_session, windows, datetime.now(timezone.utc), str(user_id)
-        )
+        now = datetime.now(timezone.utc)
+        exhausted = check_budget_windows(db_session, windows, now, str(user_id))
 
+    notify_reached_alerts(exhausted, now, user_id)
+    exhausted = blocking(exhausted)
     if reset := latest_reset(exhausted):
         from_group = any(window.user_group_id is not None for window, _ in exhausted)
         raise_rate_limited(
@@ -121,18 +125,28 @@ def _user_is_rate_limited_by_group(
             if scope
             else {}
         )
+        reached: list[tuple[BudgetWindow, datetime]] = []
         resets: dict[int, datetime] = {}
         shared_model_budget = False
         for group in limits_by_group:
             group_windows = [w for w in windows if w.user_group_id == group]
             exhausted = exhausted_windows(group_windows, usage.get(group, []), now)
+            reached.extend(exhausted)
+            exhausted = blocking(exhausted)
             if reset := latest_reset(exhausted):
                 resets[group] = reset
                 shared_model_budget |= any(
                     len(window.model_ids) > 1 for window, _ in exhausted
                 )
 
-    if resets and all(window.user_group_id in resets for window in windows):
+    notify_reached_alerts(reached, now)
+    # A group with only alert limits has no say in blocking.
+    blocking_groups = {
+        window.user_group_id
+        for window in windows
+        if window.action == TokenRateLimitAction.BLOCK
+    }
+    if resets and blocking_groups <= set(resets):
         raise_rate_limited(
             TokenRateLimitScope.USER_GROUP,
             min(resets.values()),

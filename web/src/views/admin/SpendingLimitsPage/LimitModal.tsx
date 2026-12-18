@@ -25,6 +25,8 @@ import {
   updateSpendingLimit,
 } from "@/lib/spendingLimits/svc";
 import {
+  LIMIT_ACTIONS,
+  LimitAction,
   PERIODS,
   type CardPath,
   type GroupSpendingLimitCards,
@@ -352,6 +354,23 @@ export default function LimitModal({
               disabled={busy}
             />
           </InputVertical>
+          <InputVertical title={t("row.whenReached.title")}>
+            <InputSingleSelect
+              value={row.action}
+              onValueChange={(v) => {
+                const action = LIMIT_ACTIONS.find((a) => a === v);
+                if (action) update({ action });
+              }}
+              defaultOption={row.action}
+              placeholder={t("row.whenReached.title")}
+              options={LIMIT_ACTIONS.map((action) => ({
+                value: action,
+                title: t(`row.whenReached.options.${action}.title`),
+                description: t(`row.whenReached.options.${action}.description`),
+              }))}
+              disabled={busy}
+            />
+          </InputVertical>
           {shownError === "duplicate" && (
             <InputErrorText>{t("row.errors.duplicate")}</InputErrorText>
           )}
@@ -424,9 +443,11 @@ export default function LimitModal({
             ) : (
               <Text font="secondary-body" color="text-03">
                 {t(
-                  ids.length > 0
-                    ? "row.whenReached.blockModel.description"
-                    : "row.whenReached.blockAll.description"
+                  row.action === LimitAction.ALERT_ONLY
+                    ? "row.whenReached.alert.description"
+                    : ids.length > 0
+                      ? "row.whenReached.blockModel.description"
+                      : "row.whenReached.blockAll.description"
                 )}
               </Text>
             )}

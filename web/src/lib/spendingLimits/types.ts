@@ -16,6 +16,8 @@ export enum LimitAction {
   ALERT_ONLY = "ALERT_ONLY",
 }
 
+export const LIMIT_ACTIONS = [LimitAction.BLOCK, LimitAction.ALERT_ONLY];
+
 export type {
   GroupSpendingLimits,
   GroupSpendingLimitsResponse,

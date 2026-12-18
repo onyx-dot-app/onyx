@@ -77,6 +77,16 @@ A card can hold one limit for the same selection of models and reset period. Dif
 
 To remove a limit, click its row, then click **Delete Limit**. Onyx stops enforcing the limit at once.
 
+## Alerts
+
+To get a notification instead of a block, set **When Reached** to **Notify Only** when you create or change a limit. Usage continues after an alert limit is reached.
+
+When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. Onyx sends one notification for each alert limit in each reset period. The notification shows on the next request after usage reaches the limit.
+
+On the card, an alert limit shows an **Alert** badge. Alert limits do not count toward the budget on a user's **Usage** page.
+
+Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100. The alert uses the budgets of the limit on the same card with the same models and reset period. Change these alerts through the API.
+
 ## Turn Off a Card
 
 To pause the limits on a card, click the more actions icon on the card, then click **Turn Off Limits**. On a group card, select the shared budget or the per-member limits. The card keeps its limits and shows that they are off. To turn the limits on again, click **Re-enable**, or use the same menu.

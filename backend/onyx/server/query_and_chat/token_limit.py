@@ -9,6 +9,7 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 from enum import Enum
+from itertools import chain
 from math import ceil
 from threading import RLock
 from uuid import UUID
@@ -20,18 +21,25 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.users import current_chat_accessible_user
 from onyx.configs.constants import (
+    NotificationType,
+    TokenRateLimitAction,
     TokenRateLimitPeriod,
     TokenRateLimitScope,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.llm import fetch_model_configuration_by_id
 from onyx.db.models import TokenRateLimit, User
+from onyx.db.notification import batch_create_notifications
 from onyx.db.token_limit import (
     UsageBaseline,
     enforced_token_rate_limit_exists,
     fetch_enforced_token_rate_limits,
+    fetch_group_manager_ids,
+    fetch_model_configuration_labels,
     fetch_pool_usage_baselines,
+    fetch_user_email,
     fetch_user_group_enforced_token_rate_limits,
+    fetch_user_group_name,
     fetch_user_usage_baselines,
     usage_baseline,
 )
@@ -42,8 +50,10 @@ from onyx.db.user_usage import (
     get_limit_usage_start,
     get_model_usage_buckets_since,
     get_period_window_reset,
+    get_period_window_start,
     sum_limit_usage,
 )
+from onyx.db.users import get_active_admin_users
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
@@ -108,6 +118,8 @@ class BudgetWindow(BaseModel):
     budget: float
     user_group_id: int | None = None
     model_ids: tuple[int, ...] = ()
+    limit_id: int | None = None
+    action: TokenRateLimitAction = TokenRateLimitAction.BLOCK
     # The source row's usage reset; see TokenRateLimit.usage_reset_at.
     usage_reset_at: datetime | None = None
     usage_baseline: float = 0.0
@@ -144,37 +156,81 @@ def budget_windows(
     user_group_id: int | None = None,
     baselines: Mapping[int, UsageBaseline] | None = None,
 ) -> list[BudgetWindow]:
-    """`baselines`: reset baselines by limit id, the user's own for per-user
-    limits or the pool's sum. Without them a reset counts the whole reset day."""
+    """`rate_limits`: the rows of one card. A percentage ALERT_ONLY row takes
+    its budgets from the card's BLOCK row for the same models and period, and
+    has none without one. `baselines`: reset baselines by limit id, the user's
+    own for per-user limits or the pool's sum. Without them a reset counts the
+    whole reset day."""
+    # An unsaved row has no action until the column default applies on insert.
+    actions = {
+        id(limit): limit.action or TokenRateLimitAction.BLOCK for limit in rate_limits
+    }
+    blocks = {
+        (limit.model_ids, limit.period): limit
+        for limit in rate_limits
+        if actions[id(limit)] == TokenRateLimitAction.BLOCK
+    }
     windows: list[BudgetWindow] = []
     for limit in rate_limits:
+        source: TokenRateLimit | None = limit
+        share = 1.0
+        if limit.threshold_percent is not None:
+            source = blocks.get((limit.model_ids, limit.period))
+            share = limit.threshold_percent / 100
+        if source is None:
+            continue
         baseline = usage_baseline(limit, baselines or {})
+        base = BudgetWindow(
+            period=limit.period,
+            unit=BudgetUnit.TOKENS,
+            budget=0,
+            user_group_id=user_group_id,
+            model_ids=limit.model_ids,
+            limit_id=limit.id,
+            action=actions[id(limit)],
+            usage_reset_at=limit.usage_reset_at,
+        )
         # A non-positive token budget only comes from legacy rows; never block on it.
-        if limit.token_budget is not None and limit.token_budget > 0:
+        if source.token_budget is not None and source.token_budget > 0:
             windows.append(
-                BudgetWindow(
-                    period=limit.period,
-                    unit=BudgetUnit.TOKENS,
-                    budget=limit.token_budget * TOKEN_BUDGET_UNIT,
-                    user_group_id=user_group_id,
-                    model_ids=limit.model_ids,
-                    usage_reset_at=limit.usage_reset_at,
-                    usage_baseline=baseline.tokens,
+                base.model_copy(
+                    update={
+                        "budget": source.token_budget * TOKEN_BUDGET_UNIT * share,
+                        "usage_baseline": baseline.tokens,
+                    }
                 )
             )
-        if limit.cost_budget_cents is not None:
+        if source.cost_budget_cents is not None:
             windows.append(
-                BudgetWindow(
-                    period=limit.period,
-                    unit=BudgetUnit.COST,
-                    budget=limit.cost_budget_cents,
-                    user_group_id=user_group_id,
-                    model_ids=limit.model_ids,
-                    usage_reset_at=limit.usage_reset_at,
-                    usage_baseline=baseline.cost_cents,
+                base.model_copy(
+                    update={
+                        "unit": BudgetUnit.COST,
+                        "budget": source.cost_budget_cents * share,
+                        "usage_baseline": baseline.cost_cents,
+                    }
                 )
             )
     return windows
+
+
+_Slot = tuple[tuple[int, ...], TokenRateLimitPeriod, BudgetUnit]
+
+
+def _most_specific(
+    defaults: Sequence[BudgetWindow], members: Sequence[BudgetWindow]
+) -> dict[_Slot, BudgetWindow]:
+    """Per slot (models, period, unit): the largest among the user's groups
+    that set it, else the workspace default. A group that doesn't set a slot
+    has no say in it."""
+    chosen: dict[_Slot, BudgetWindow] = {}
+    for window in members:
+        key = (window.model_ids, window.period, window.unit)
+        current = chosen.get(key)
+        if current is None or window.budget > current.budget:
+            chosen[key] = window
+    for window in defaults:
+        chosen.setdefault((window.model_ids, window.period, window.unit), window)
+    return chosen
 
 
 def resolve_member_allowance(
@@ -182,21 +238,52 @@ def resolve_member_allowance(
     member_limits_by_group: dict[int, list[TokenRateLimit]],
     user_baselines: Mapping[int, UsageBaseline] | None = None,
 ) -> list[BudgetWindow]:
-    """The user's budget for each (period, unit): the largest among their
-    groups that set it, else the workspace default. A group that doesn't set a
-    bucket has no say in it."""
-    allowance: dict[
-        tuple[tuple[int, ...], TokenRateLimitPeriod, BudgetUnit], BudgetWindow
-    ] = {}
-    for group_id, limits in member_limits_by_group.items():
-        for window in budget_windows(limits, group_id, user_baselines):
-            key = (window.model_ids, window.period, window.unit)
-            current = allowance.get(key)
-            if current is None or window.budget > current.budget:
-                allowance[key] = window
-    for window in budget_windows(default_limits, None, user_baselines):
-        allowance.setdefault((window.model_ids, window.period, window.unit), window)
-    return list(allowance.values())
+    """The user's per-user windows. Blocks and alerts each take the most
+    specific limit per slot, so an alert never replaces a block. A percentage
+    alert applies only while the block it is a share of applies."""
+    defaults = budget_windows(default_limits, None, user_baselines)
+    members = [
+        window
+        for group_id, limits in member_limits_by_group.items()
+        for window in budget_windows(limits, group_id, user_baselines)
+    ]
+    percent_ids = {
+        limit.id
+        for limit in [*default_limits, *chain.from_iterable(member_limits_by_group.values())]
+        if limit.threshold_percent is not None
+    }
+
+    def _of(
+        windows: Sequence[BudgetWindow], action: TokenRateLimitAction
+    ) -> list[BudgetWindow]:
+        return [window for window in windows if window.action == action]
+
+    blocks = _most_specific(
+        _of(defaults, TokenRateLimitAction.BLOCK),
+        _of(members, TokenRateLimitAction.BLOCK),
+    )
+
+    def _alert_applies(window: BudgetWindow) -> bool:
+        if window.limit_id not in percent_ids:
+            return True
+        block = blocks.get((window.model_ids, window.period, window.unit))
+        return block is not None and block.user_group_id == window.user_group_id
+
+    alerts = _most_specific(
+        [w for w in _of(defaults, TokenRateLimitAction.ALERT_ONLY) if _alert_applies(w)],
+        [w for w in _of(members, TokenRateLimitAction.ALERT_ONLY) if _alert_applies(w)],
+    )
+    return [*blocks.values(), *alerts.values()]
+
+
+def blocking(
+    exhausted: Sequence[tuple[BudgetWindow, datetime]],
+) -> list[tuple[BudgetWindow, datetime]]:
+    return [
+        (window, reset)
+        for window, reset in exhausted
+        if window.action == TokenRateLimitAction.BLOCK
+    ]
 
 
 def fetch_member_allowance(
@@ -300,10 +387,11 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
         windows = budget_windows(
             limits, None, fetch_pool_usage_baselines(db_session, limits)
         )
-        exhausted = check_budget_windows(
-            db_session, windows, datetime.now(timezone.utc)
-        )
+        now = datetime.now(timezone.utc)
+        exhausted = check_budget_windows(db_session, windows, now)
 
+    notify_reached_alerts(exhausted, now)
+    exhausted = blocking(exhausted)
     if reset := latest_reset(exhausted):
         raise_rate_limited(
             TokenRateLimitScope.GLOBAL,
@@ -313,6 +401,128 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
                 len(window.model_ids) > 1 for window, _ in exhausted
             ),
         )
+
+
+"""
+Alerts
+"""
+
+_ALERT_SUBJECTS: dict[TokenRateLimitScope, str] = {
+    TokenRateLimitScope.GLOBAL: "The workspace shared budget",
+    TokenRateLimitScope.USER: "A per-user limit",
+    TokenRateLimitScope.USER_GROUP: "The {group} shared budget",
+    TokenRateLimitScope.USER_GROUP_MEMBER: "A {group} per-member limit",
+}
+_PERIOD_PHRASES: dict[TokenRateLimitPeriod, str] = {
+    TokenRateLimitPeriod.DAILY: "today",
+    TokenRateLimitPeriod.WEEKLY: "this week",
+    TokenRateLimitPeriod.MONTHLY: "this month",
+}
+_ADMIN_LINK = "/admin/spending-limits"
+# (tenant, limit id, period start) already notified by this process. The
+# notification's unique index dedupes across processes; this skips the write.
+_notified_alerts: TTLCache[tuple[str, int, str], bool] = TTLCache(
+    maxsize=10_000, ttl=24 * 60 * 60
+)
+_notified_alerts_lock = RLock()
+
+
+def _alert_description(
+    db_session: Session, window: BudgetWindow, user_id: UUID | None
+) -> str:
+    """`user_id`: the user whose usage reached a per-user limit; None for a
+    pool."""
+    group_id = window.user_group_id
+    group = fetch_user_group_name(db_session, group_id) if group_id else None
+    if user_id is None:
+        scope = (
+            TokenRateLimitScope.USER_GROUP if group_id else TokenRateLimitScope.GLOBAL
+        )
+    else:
+        scope = (
+            TokenRateLimitScope.USER_GROUP_MEMBER
+            if group_id
+            else TokenRateLimitScope.USER
+        )
+    subject = _ALERT_SUBJECTS[scope].format(group=group or "group")
+    labels = fetch_model_configuration_labels(db_session, set(window.model_ids))
+    models = (
+        ", ".join(" · ".join(labels.get(i, (str(i),))) for i in window.model_ids)
+        if window.model_ids
+        else "all models"
+    )
+    budget = (
+        f"${window.budget / 100:,.2f}"
+        if window.unit == BudgetUnit.COST
+        else f"{int(window.budget):,} tokens"
+    )
+    description = (
+        f"{subject} reached its {budget} alert on {models} "
+        f"{_PERIOD_PHRASES[window.period]}. Usage continues."
+    )
+    email = fetch_user_email(db_session, user_id) if user_id else None
+    if email:
+        description += f" First reached by {email}."
+    return description
+
+
+def notify_reached_alerts(
+    exhausted: Sequence[tuple[BudgetWindow, datetime]],
+    now: datetime,
+    user_id: UUID | None = None,
+) -> None:
+    """Notify admins, and a group limit's managers, of each reached ALERT_ONLY
+    limit, once per limit and period. `user_id` is set for per-user limits. A
+    failure is logged: an alert never fails the request it was checked for."""
+    tenant_id = get_current_tenant_id()
+    pending: dict[tuple[str, int, str], BudgetWindow] = {}
+    for window, _ in exhausted:
+        if window.action != TokenRateLimitAction.ALERT_ONLY or window.limit_id is None:
+            continue
+        period_start = get_period_window_start(now, window.period).isoformat()
+        key = (tenant_id, window.limit_id, period_start)
+        with _notified_alerts_lock:
+            if key in _notified_alerts:
+                continue
+        pending.setdefault(key, window)
+    for key, window in pending.items():
+        try:
+            with get_session_with_current_tenant() as db_session:
+                admin_ids = {admin.id for admin in get_active_admin_users(db_session)}
+                description = _alert_description(db_session, window, user_id)
+                alert = {"limit_id": window.limit_id, "period_start": key[2]}
+                batch_create_notifications(
+                    user_ids=list(admin_ids),
+                    notif_type=NotificationType.SPENDING_LIMIT_ALERT,
+                    db_session=db_session,
+                    title="Spending alert reached",
+                    description=description,
+                    additional_data={**alert, "link": _ADMIN_LINK},
+                )
+                if window.user_group_id is not None:
+                    managers = [
+                        manager_id
+                        for manager_id in fetch_group_manager_ids(
+                            db_session, window.user_group_id
+                        )
+                        if manager_id not in admin_ids
+                    ]
+                    batch_create_notifications(
+                        user_ids=managers,
+                        notif_type=NotificationType.SPENDING_LIMIT_ALERT,
+                        db_session=db_session,
+                        title="Spending alert reached",
+                        description=description,
+                        additional_data={
+                            **alert,
+                            "link": f"/admin/groups/{window.user_group_id}",
+                        },
+                    )
+        except Exception:
+            logger.exception("Failed to send spending limit alert %s", key)
+            continue
+        with _notified_alerts_lock:
+            _notified_alerts[key] = True
 
 
 """

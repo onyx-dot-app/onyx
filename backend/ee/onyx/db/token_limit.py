@@ -83,27 +83,6 @@ def fetch_groups_with_token_rate_limits(db_session: Session) -> list[GroupWithLi
     ]
 
 
-def fetch_model_configuration_labels(
-    db_session: Session, model_configuration_ids: set[int]
-) -> dict[int, tuple[str, str]]:
-    """Model and provider display names by model configuration ID."""
-    if not model_configuration_ids:
-        return {}
-    rows = db_session.execute(
-        select(
-            ModelConfiguration.id,
-            func.coalesce(
-                ModelConfiguration.display_name,
-                ModelConfiguration.name,
-            ),
-            func.coalesce(LLMProvider.name, LLMProvider.provider),
-        )
-        .join(LLMProvider, ModelConfiguration.llm_provider_id == LLMProvider.id)
-        .where(ModelConfiguration.id.in_(model_configuration_ids))
-    ).all()
-    return {model_id: (model, provider) for model_id, model, provider in rows}
-
-
 def _lock_card(
     db_session: Session, scope: TokenRateLimitScope, user_group_id: int | None
 ) -> None:

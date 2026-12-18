@@ -24,10 +24,12 @@ from onyx.configs.constants import (
     TokenRateLimitScope,
 )
 from onyx.db.models import (
+    LLMProvider,
     ModelConfiguration,
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
     TokenRateLimitUsageBaseline,
+    User,
     User__UserGroup,
     UserGroup,
 )
@@ -321,7 +323,6 @@ def _enforced_limits_query(
     return select(TokenRateLimit).where(
         TokenRateLimit.scope == scope,
         TokenRateLimit.enabled.is_(True),
-        TokenRateLimit.action == TokenRateLimitAction.BLOCK,
         model_filter,
     )
 
@@ -331,8 +332,8 @@ def fetch_enforced_token_rate_limits(
     scope: TokenRateLimitScope,
     model_configuration_id: int | None = None,
 ) -> Sequence[TokenRateLimit]:
-    """Enabled BLOCK limits of a workspace scope, on one model or, for None,
-    on all models."""
+    """Enabled limits of a workspace scope, BLOCK and ALERT_ONLY, on one model
+    or, for None, on all models."""
     return db_session.scalars(
         _enforced_limits_query(scope, model_configuration_id)
     ).all()
@@ -344,8 +345,8 @@ def fetch_user_group_enforced_token_rate_limits(
     scope: TokenRateLimitScope,
     model_configuration_id: int | None = None,
 ) -> dict[int, list[TokenRateLimit]]:
-    """Enabled BLOCK limits of a group scope for every group the user is in,
-    keyed by group id."""
+    """Enabled limits of a group scope, BLOCK and ALERT_ONLY, for every group
+    the user is in, keyed by group id."""
     query = (
         _enforced_limits_query(scope, model_configuration_id)
         .add_columns(User__UserGroup.user_group_id)
@@ -381,16 +382,60 @@ def fetch_token_rate_limits_applying_to_user(
 
 
 def enforced_token_rate_limit_exists(db_session: Session, is_model_limit: bool) -> bool:
-    """True when an enabled BLOCK limit exists in any scope: on a model, or
-    for False, on all models."""
+    """True when an enabled limit exists in any scope: on a model, or for
+    False, on all models."""
     return bool(
         db_session.scalar(
             select(
                 exists().where(
                     TokenRateLimit.enabled.is_(True),
-                    TokenRateLimit.action == TokenRateLimitAction.BLOCK,
                     ~_ALL_MODELS if is_model_limit else _ALL_MODELS,
                 )
             )
+        )
+    )
+
+
+def fetch_group_manager_ids(db_session: Session, user_group_id: int) -> list[UUID]:
+    rows = db_session.scalars(
+        select(User__UserGroup.user_id).where(
+            User__UserGroup.user_group_id == user_group_id,
+            User__UserGroup.is_manager.is_(True),
+        )
+    )
+    return [user_id for user_id in rows if user_id is not None]
+
+
+def fetch_model_configuration_labels(
+    db_session: Session, model_configuration_ids: set[int]
+) -> dict[int, tuple[str, str]]:
+    """Model and provider display names by model configuration ID."""
+    if not model_configuration_ids:
+        return {}
+    rows = db_session.execute(
+        select(
+            ModelConfiguration.id,
+            func.coalesce(
+                ModelConfiguration.display_name,
+                ModelConfiguration.name,
+            ),
+            func.coalesce(LLMProvider.name, LLMProvider.provider),
+        )
+        .join(LLMProvider, ModelConfiguration.llm_provider_id == LLMProvider.id)
+        .where(ModelConfiguration.id.in_(model_configuration_ids))
+    ).all()
+    return {model_id: (model, provider) for model_id, model, provider in rows}
+
+
+def fetch_user_group_name(db_session: Session, user_group_id: int) -> str | None:
+    return db_session.scalar(
+        select(UserGroup.name).where(UserGroup.id == user_group_id)
+    )
+
+
+def fetch_user_email(db_session: Session, user_id: UUID) -> str | None:
+    return db_session.scalar(
+        select(User.email).where(  # ty: ignore[no-matching-overload]
+            User.id == user_id
         )
     )
