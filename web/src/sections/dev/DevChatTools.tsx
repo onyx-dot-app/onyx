@@ -235,7 +235,7 @@ export function DevChatTools({
                     onMessageSelection: undefined,
                   }
                 : {})}
-              source={active ? replaySource(source, active) : source}
+              source={active ? replaySource(source, active) : props.source}
             />
           </WidgetSendContext.Provider>
         </PublishedFilesPanelContext.Provider>

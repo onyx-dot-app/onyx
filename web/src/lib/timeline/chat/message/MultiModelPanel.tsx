@@ -290,7 +290,11 @@ export default function MultiModelPanel({
           <AgentMessage
             key={replayRun}
             {...agentMessageProps}
-            hideFooter={isNonPreferredInSelection || Boolean(errorMessage)}
+            hideFooter={
+              Boolean(agentMessageProps.hideFooter) ||
+              isNonPreferredInSelection ||
+              Boolean(errorMessage)
+            }
             disableTTS
           />
         </div>

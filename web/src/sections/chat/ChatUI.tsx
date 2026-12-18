@@ -26,6 +26,7 @@ import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import {
+  useChatSessionStore,
   type SessionError,
   useCurrentChatState,
   useCurrentMessageHistory,
@@ -34,6 +35,11 @@ import {
   useLoadingError,
   useUncaughtError,
 } from "@/app/app/stores/useChatSessionStore";
+import {
+  useAgentWaitProgress,
+  useChatSessionStatus,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import WindowedRow, {
   ESTIMATED_ROW_HEIGHT_PX,
 } from "@/lib/chatScroll/components/WindowedRow";
@@ -189,6 +195,25 @@ const ChatUI = React.memo(function ChatUI({
     hasOlderMessages,
   } = source ?? storeSource;
   const shared = useIsSharedChat();
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  const sessionId = shared || source ? null : currentSessionId;
+  const { data: sessionStatus } = useChatSessionStatus(sessionId);
+  const activeWait = useAgentWaitProgress(
+    chatState === "input" ? sessionId : null,
+    messages.at(-1),
+    sessionStatus
+  );
+  const waitingToolRequests = useWaitingToolRequests();
+  const turnInProgress =
+    chatState !== "input" ||
+    (!shared &&
+      !source &&
+      waitingToolRequests.some(
+        (request) => request.agentName === null && request.kind !== "offer"
+      )) ||
+    Boolean(sessionStatus?.has_startable_input || sessionStatus?.is_processing);
   const scrollContainer = useOptionalScrollContainer();
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
   // Kept per chat, so a chat opened again lays out its windowed rows at
@@ -383,6 +408,7 @@ const ChatUI = React.memo(function ChatUI({
               }
               onMessageSelection={onMessageSelection}
               selectionDisabled={chatState !== "input"}
+              hideFooter={i === latestUserIndex && turnInProgress}
               alwaysShowFooter={i === latestUserIndex}
             />
           )}
@@ -408,6 +434,8 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "assistant" || message.type === "error") {
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
+      const isLatest = i === messages.length - 1;
+      const pendingFooter = isLatest && (turnInProgress || activeWait !== null);
 
       if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
@@ -442,6 +470,7 @@ const ChatUI = React.memo(function ChatUI({
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
+              activeWait={isLatest ? (activeWait ?? undefined) : undefined}
               rawPackets={message.packets}
               packetCount={message.packetCount}
               restoredPacketCount={message.restoredPacketCount}
@@ -459,10 +488,19 @@ const ChatUI = React.memo(function ChatUI({
               processingDurationSeconds={message.processingDurationSeconds}
               // A failed response's time sits in the error's toolbar, under
               // the error.
-              timeSent={message.type === "error" ? undefined : message.timeSent}
-              hideFooter={replaying || message.type === "error" || continued}
+              timeSent={
+                message.type === "error" || pendingFooter
+                  ? undefined
+                  : message.timeSent
+              }
+              hideFooter={
+                replaying ||
+                message.type === "error" ||
+                continued ||
+                pendingFooter
+              }
               followedByNotice={message.type === "error"}
-              alwaysShowFooter={i === messages.length - 1}
+              alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
             />
           )}

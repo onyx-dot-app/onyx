@@ -86,6 +86,8 @@ export type RegenerationFactory = (regenerationRequest: {
 }) => () => Promise<void>;
 
 export interface AgentMessageProps {
+  /** The wait call has ended, but its agents are still running. */
+  activeWait?: Packet;
   rawPackets: Packet[];
   restoredPacketCount?: number;
   packetCount?: number; // Tracked separately for React memo comparison (avoids reading from mutated array)
@@ -140,6 +142,7 @@ function arePropsEqual(
     // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
     prev.rawPackets === next.rawPackets &&
+    prev.activeWait === next.activeWait &&
     prev.restoredPacketCount === next.restoredPacketCount &&
     prev.chatState.isReplay === next.chatState.isReplay &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
@@ -162,6 +165,7 @@ function arePropsEqual(
 }
 
 const AgentMessage = React.memo(function AgentMessage({
+  activeWait,
   rawPackets,
   packetCount,
   restoredPacketCount: replayPacketCount = 0,
@@ -927,6 +931,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                 key: `run-${segment.key}`,
                                 node: (
                                   <AgentTimeline
+                                    activeWait={activeWait}
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
@@ -945,6 +950,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               key: `run-${segment.key}`,
                               node: (
                                 <AgentTimeline
+                                  activeWait={activeWait}
                                   turnGroups={segment.turnGroups}
                                   chatState={effectiveChatState}
                                   stopPacketSeen={

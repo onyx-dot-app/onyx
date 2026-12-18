@@ -2,9 +2,13 @@
 import {
   readCustomToolCall,
   PacketType,
+  StopReason,
   type Packet,
 } from "@/app/app/services/streamingModels";
-import { packetsByCall } from "@/lib/timeline/chat/packetHelpers";
+import {
+  isNestedPacket,
+  packetsByCall,
+} from "@/lib/timeline/chat/packetHelpers";
 
 export interface AgentTool {
   action: "spawn" | "send" | "interrupt" | "wait";
@@ -99,4 +103,46 @@ export function agentToolCalls(packets: readonly Packet[]): AgentToolCall[] {
     };
     return [call];
   });
+}
+
+/** A successful wait can end a response before the agents return their
+ * results. A wait followed by more output did not end the response. */
+export function terminalAgentWait(packets: readonly Packet[]) {
+  const stop = packets.at(-1)?.obj;
+  if (
+    stop?.type !== PacketType.STOP ||
+    (stop.stop_reason && stop.stop_reason !== StopReason.FINISHED)
+  )
+    return null;
+
+  const start = packets.findLast(
+    (packet) =>
+      !isNestedPacket(packet) && agentTool([packet])?.action === "wait"
+  );
+  if (!start) return null;
+  const { turn_index, tab_index } = start.placement;
+  const call: Packet[] = [];
+  for (const packet of packets) {
+    if (isNestedPacket(packet) || packet.obj.type === PacketType.STOP) continue;
+    if (packet.placement.turn_index > turn_index) return null;
+    if (
+      packet.placement.turn_index === turn_index &&
+      (packet.placement.tab_index ?? 0) === (tab_index ?? 0)
+    )
+      call.push(packet);
+  }
+  const { args, failed, isComplete } = readCustomToolCall(call);
+  if (
+    failed ||
+    !isComplete ||
+    call.some(({ obj }) => obj.type === PacketType.SECTION_END && obj.synthetic)
+  )
+    return null;
+  const targets = Array.isArray(args?.targets) ? args.targets : [];
+  return {
+    start,
+    targets: new Set(
+      targets.filter((item): item is string => typeof item === "string")
+    ),
+  };
 }
