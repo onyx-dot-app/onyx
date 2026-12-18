@@ -1314,7 +1314,10 @@ publishes.
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
     On by default, OFF; set in `SkillPublishingCard` on the Policy page of
-    Admin Panel → Plugins). Under OPEN publishing,
+    Admin Panel → Plugins). A share recipient runs the hooks of the version
+    `version_user_runs` gives them (the current version), with no per-user
+    pin or review of a new upload; others run the published version. The
+    policy is the control. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
