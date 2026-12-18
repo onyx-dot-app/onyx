@@ -337,3 +337,164 @@ func TestBrowserDownloads(t *testing.T) {
 		t.Fatalf("downloads link: %v", err)
 	}
 }
+
+func selfOwner() Owner { return Owner{UID: os.Getuid(), GID: os.Getgid()} }
+
+func perm(t *testing.T, p string) fs.FileMode {
+	t.Helper()
+	fi, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fi.Mode().Perm()
+}
+
+// A restore of the browser profile makes the session directory private
+// before the first file appears, so no command can open a restored file.
+func TestRestoreWithAnOwnerIsPrivateFromTheStart(t *testing.T) {
+	s, root := newStore(t, Config{CaptureRoots: []string{"chrome"}})
+	o := selfOwner()
+	ms := []member{
+		{h: tar.Header{Typeflag: tar.TypeDir, Name: "chrome/", Mode: 0o755}},
+		{h: tar.Header{Typeflag: tar.TypeReg, Name: "chrome/Cookies", Mode: 0o644}, data: "c"},
+	}
+	const profile = "profile-1"
+	sd := filepath.Join(filepath.Dir(root), profile)
+	var during fs.FileMode
+	s.chown = func(f *os.File, name string, uid, gid int) error {
+		if name == "chrome/Cookies" {
+			during = perm(t, sd)
+		}
+		return f.Chown(uid, gid)
+	}
+	if _, err := restore(s, profile, makeArchive(t, ms), RestoreSpec{Owner: &o}); err != nil {
+		t.Fatal(err)
+	}
+	if during != 0o700 {
+		t.Fatalf("session dir was %v while the restore wrote", during)
+	}
+	if got := perm(t, filepath.Join(sd, "chrome/Cookies")); got != 0o600 {
+		t.Fatalf("cookies %v", got)
+	}
+}
+
+// A profile session that commands could open (an older daemon made it) is
+// copied into a private tree: a handle that a command kept on a profile file
+// no longer reaches what Chrome reads. Links, special files and files with
+// a second link do not go to the copy.
+func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
+	s, root := newStore(t, Config{})
+	sd, err := s.SessionDir(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(filepath.Dir(filepath.Dir(root)), "outside")
+	chrome := filepath.Join(sd, "chrome")
+	err = errors.Join(os.WriteFile(outside, []byte("o"), 0o644), os.Mkdir(chrome, 0o755),
+		os.WriteFile(filepath.Join(chrome, "Cookies"), []byte("old"), 0o644),
+		os.WriteFile(filepath.Join(chrome, "run.sh"), nil, 0o755),
+		os.Symlink(outside, filepath.Join(chrome, "link")), os.Link(outside, filepath.Join(chrome, "hard")),
+		syscall.Mkfifo(filepath.Join(chrome, "fifo"), 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := os.OpenFile(filepath.Join(chrome, "Cookies"), os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = kept.Close() }()
+	o := selfOwner()
+	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := kept.WriteAt([]byte("bad"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(chrome, "Cookies")); err != nil || string(b) != "old" {
+		t.Fatalf("cookies %q %v: a kept handle reaches the profile", b, err)
+	}
+	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, filepath.Join(chrome, "Cookies"): 0o600, filepath.Join(chrome, "run.sh"): 0o700} {
+		if got := perm(t, p); got != want {
+			t.Fatalf("%s: %v, want %v", p, got, want)
+		}
+	}
+	for _, name := range []string{"link", "hard", "fifo"} {
+		if _, err := os.Lstat(filepath.Join(chrome, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s stayed: %v", name, err)
+		}
+	}
+	if b, _ := os.ReadFile(outside); string(b) != "o" {
+		t.Fatal("the outside file changed")
+	}
+	ents, _ := os.ReadDir(filepath.Dir(root))
+	if len(ents) != 1 || ents[0].Name() != sid {
+		t.Fatalf("sessions root holds %v", ents)
+	}
+	// A private session stays as it is: no second copy.
+	before, _ := os.Stat(filepath.Join(chrome, "Cookies"))
+	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.Stat(filepath.Join(chrome, "Cookies")); !os.SameFile(before, after) {
+		t.Fatal("a private session was copied again")
+	}
+}
+
+func TestOwnSessionMakesAMissingSessionPrivate(t *testing.T) {
+	s, root := newStore(t, Config{})
+	o := selfOwner()
+	if err := s.OwnSession("profile-1", o.UID, o.GID); err != nil {
+		t.Fatal(err)
+	}
+	if got := perm(t, filepath.Join(filepath.Dir(root), "profile-1")); got != 0o700 {
+		t.Fatalf("session dir %v", got)
+	}
+}
+
+func TestCopyOut(t *testing.T) {
+	s, root := newStore(t, Config{})
+	sd, err := s.SessionDir(sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = errors.Join(os.Mkdir(filepath.Join(sd, "d"), 0o755),
+		os.WriteFile(filepath.Join(sd, "d", "a.txt"), []byte("aa"), 0o600),
+		os.WriteFile(filepath.Join(sd, "a.txt"), []byte("b"), 0o644),
+		os.WriteFile(filepath.Join(filepath.Dir(root), "other"), []byte("x"), 0o644),
+		os.Symlink("../other", filepath.Join(sd, "out")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dst.Close() }()
+	o := selfOwner()
+	got, err := s.CopyOut(sid, []string{"d/a.txt", "/a.txt"}, 3, dst, &o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got, []string{"0/a.txt", "1/a.txt"}) {
+		t.Fatalf("names %v", got)
+	}
+	if b, _ := fs.ReadFile(dst.FS(), "0/a.txt"); string(b) != "aa" {
+		t.Fatalf("copy %q", b)
+	}
+	if fi, _ := dst.Stat("1/a.txt"); fi.Mode().Perm() != 0o600 {
+		t.Fatalf("copy mode %v", fi.Mode())
+	}
+	for name, paths := range map[string][]string{"link out": {"out"}, "dotdot": {"../other"}, "dir": {"d"}, "none": nil} {
+		if _, err := s.CopyOut(sid, paths, 10, dst, nil); !errors.Is(err, ErrInvalid) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	empty, _ := os.OpenRoot(t.TempDir())
+	defer func() { _ = empty.Close() }()
+	if _, err := s.CopyOut(sid, []string{"d/a.txt", "a.txt"}, 2, empty, nil); !errors.Is(err, ErrLimit) {
+		t.Fatalf("over the cap: %v", err)
+	}
+	if ents, _ := fs.ReadDir(empty.FS(), "."); len(ents) != 0 {
+		t.Fatalf("copied %v before the cap check", ents)
+	}
+}

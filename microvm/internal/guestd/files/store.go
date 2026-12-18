@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -51,6 +52,7 @@ const (
 	stagingPrefix = ".craft-restore-"
 	oldPrefix     = ".craft-old-"
 	writePrefix   = ".craft-write-"
+	adoptPrefix   = ".craft-adopt-"
 )
 
 // TopFilesRoot is the archive directory that holds the session's top-level
@@ -342,11 +344,27 @@ func (s *Store) SessionDir(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
+// SessionPath checks a session ID and returns the session directory. It
+// makes nothing.
+func (s *Store) SessionPath(id string) (string, error) {
+	if err := ValidSessionID(id); err != nil {
+		return "", err
+	}
+	return filepath.Join(s.cfg.SessionsRoot, id), nil
+}
+
 // OwnSession gives the session directory and all in it to uid:gid and
 // closes it to other users. It removes links and other special files, so
-// that the browser never writes through one. It never follows a link.
+// that the browser never writes through one. It never follows a link. A
+// session directory that other users could open is first replaced by a
+// private copy (see privateSession).
 func (s *Store) OwnSession(id string, uid, gid int) error {
-	root, err := s.openSession(id, true)
+	unlock, err := s.lock(context.Background(), id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	root, err := s.privateSession(id, Owner{UID: uid, GID: gid})
 	if err != nil {
 		return err
 	}
@@ -383,6 +401,245 @@ func ownEntry(root *os.Root, p string, d fs.DirEntry, uid, gid int) error {
 		return err
 	}
 	return root.Chmod(p, mode)
+}
+
+// privateSession opens the session directory so that only o can open it: o
+// owns it and its mode is 0700. The daemon makes a missing one with mode
+// 0700 before o gets it, so no other user opens it on the way. A process
+// can keep a handle to a file of a session directory that was open to other
+// users, and an owner change does not close that handle. So such a
+// directory is replaced by a private copy of its directories and regular
+// files, and the old files are deleted. Callers hold the session lock.
+func (s *Store) privateSession(id string, o Owner) (*os.Root, error) {
+	if err := ValidSessionID(id); err != nil {
+		return nil, err
+	}
+	sessions, err := s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = sessions.Close() }()
+	if err := sessions.Mkdir(id, 0o700); err == nil {
+		if err := s.ownPrivate(sessions, id, o); err != nil {
+			_ = sessions.Remove(id)
+			return nil, err
+		}
+	} else if !errors.Is(err, fs.ErrExist) {
+		return nil, fsErr(err)
+	}
+	r, err := s.openChildDir(sessions, id, false)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := r.Stat(".")
+	if err != nil {
+		_ = r.Close()
+		return nil, fsErr(err)
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); ok && int(st.Uid) == o.UID && fi.Mode().Perm()&0o077 == 0 {
+		return r, nil
+	}
+	_ = r.Close()
+	if err := s.adoptSession(sessions, id, o); err != nil {
+		return nil, fmt.Errorf("make session %s private: %w", id, err)
+	}
+	return s.openChildDir(sessions, id, false)
+}
+
+// ownPrivate gives name in root to o, with mode 0700 for a directory and
+// the owner bits only for a file, through an open handle.
+func (s *Store) ownPrivate(root *os.Root, name string, o Owner) error {
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return fsErr(err)
+	}
+	defer func() { _ = f.Close() }()
+	fi, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	mode := fi.Mode().Perm() & 0o700
+	if fi.IsDir() {
+		mode = 0o700
+	}
+	if err := s.chown(f, name, o.UID, o.GID); err != nil {
+		return fmt.Errorf("set the owner of %s: %w", name, err)
+	}
+	return f.Chmod(mode)
+}
+
+// adoptSession copies the directories and the regular files with one link
+// of session id into a new directory that only the daemon user can open,
+// gives the copy to o, and puts it in the place of the session directory.
+// The old files are deleted, so a handle that another process kept names
+// no file of the copy.
+func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
+	tmp := randName(adoptPrefix)
+	if err := sessions.Mkdir(tmp, 0o700); err != nil {
+		return fsErr(err)
+	}
+	defer func() { _ = sessions.RemoveAll(tmp) }()
+	dst, err := sessions.OpenRoot(tmp)
+	if err != nil {
+		return fsErr(err)
+	}
+	defer func() { _ = dst.Close() }()
+	src, err := s.openChildDir(sessions, id, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = src.Close() }()
+	err = fs.WalkDir(src.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil
+		case err != nil:
+			return err
+		case p == ".":
+			return nil
+		case d.IsDir():
+			if err := dst.Mkdir(p, 0o700); err != nil {
+				return err
+			}
+		case d.Type().IsRegular():
+			if copied, err := copyPrivate(src, dst, p); err != nil || !copied {
+				return err
+			}
+		default:
+			return nil
+		}
+		return s.ownPrivate(dst, p, o)
+	})
+	if err != nil {
+		return fsErr(err)
+	}
+	if err := s.ownPrivate(sessions, tmp, o); err != nil {
+		return err
+	}
+	old := randName(adoptPrefix)
+	if err := sessions.Rename(id, old); err != nil {
+		return fsErr(err)
+	}
+	if err := sessions.Rename(tmp, id); err != nil {
+		_ = sessions.Rename(old, id)
+		return fsErr(err)
+	}
+	_ = sessions.RemoveAll(old)
+	return nil
+}
+
+// copyPrivate copies the regular file p of src to a new file in dst with
+// mode 0600. It skips (false) a file that is not regular when it is open,
+// or that has a second link, which can name a file outside the session.
+func copyPrivate(src, dst *os.Root, p string) (bool, error) {
+	in, err := src.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ELOOP) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = in.Close() }()
+	fi, err := in.Stat()
+	if err != nil {
+		return false, err
+	}
+	if st, ok := fi.Sys().(*syscall.Stat_t); !fi.Mode().IsRegular() || (ok && st.Nlink > 1) {
+		return false, nil
+	}
+	out, err := dst.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false, err
+	}
+	_, err = io.Copy(out, in)
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = dst.Chmod(p, fi.Mode().Perm()&0o700)
+	}
+	return err == nil, err
+}
+
+// CopyOut copies regular files of session id into dst, the n-th one as
+// "<n>/<its base name>", and gives the copies to o (nil: no owner change).
+// It reads as the daemon user, through the session's os.Root, so a path or
+// a link never leaves the session directory. The files hold at most
+// maxBytes in all; it checks that before it copies. A file that grows
+// meanwhile is cut at its checked size. It returns the copies' paths in
+// dst.
+func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root, o *Owner) ([]string, error) {
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("%w: no paths", ErrInvalid)
+	}
+	sr, err := s.openSession(id, false)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = sr.Close() }()
+	type source struct {
+		f    *os.File
+		name string
+		size int64
+	}
+	srcs := make([]source, 0, len(paths))
+	defer func() {
+		for _, src := range srcs {
+			_ = src.f.Close()
+		}
+	}()
+	var total int64
+	for _, p := range paths {
+		rel, err := cleanPath(p)
+		if err != nil {
+			return nil, err
+		}
+		if rel == "." {
+			return nil, fmt.Errorf("%w: %q is not a file", ErrInvalid, p)
+		}
+		f, err := sr.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			return nil, fsErr(err)
+		}
+		fi, err := f.Stat()
+		if err == nil && !fi.Mode().IsRegular() {
+			err = fmt.Errorf("%w: %s is not a regular file", ErrInvalid, rel)
+		}
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+		srcs = append(srcs, source{f: f, name: path.Base(rel), size: fi.Size()})
+		if total += fi.Size(); total > maxBytes {
+			return nil, fmt.Errorf("%w: the files are over %d MiB", ErrLimit, maxBytes>>20)
+		}
+	}
+	out := make([]string, 0, len(srcs))
+	for i, src := range srcs {
+		dir := strconv.Itoa(i)
+		if err := dst.Mkdir(dir, 0o700); err != nil {
+			return nil, fsErr(err)
+		}
+		name := dir + "/" + src.name
+		w, err := dst.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err != nil {
+			return nil, fsErr(err)
+		}
+		_, err = io.Copy(w, io.LimitReader(src.f, src.size))
+		if cerr := w.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			return nil, err
+		}
+		if o != nil {
+			if err := errors.Join(s.ownPrivate(dst, dir, *o), s.ownPrivate(dst, name, *o)); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, name)
+	}
+	return out, nil
 }
 
 // BrowserDownloads makes the session directory and its downloads folder.

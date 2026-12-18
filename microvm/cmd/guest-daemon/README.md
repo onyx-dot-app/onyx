@@ -136,6 +136,7 @@ agent, every call also carries `x-sandbox-id`.
 | `CaptureSession`, `RestoreSession` | Session saves as tar + zstd (see Session saves). |
 | `InstallSkill` | Puts one skill in `--skills-root` (default `/var/lib/onyx/skills`), as root. See Skills. |
 | `BrowserStart`, `BrowserStop` | The browser service of the VM and the one headless Chrome that it launches (see Browser). `BrowserStart(profile_session_id, chat_session_id)` returns when the service accepts connections, with `service_protocol` 2 (0 when there is no relay, as with `--listen`). `BrowserStop` stops the service, which closes Chrome cleanly, and returns `stopped`. |
+| `BrowserStageUpload` | Copies chat files for a browser upload into a folder that only the browser user can open, and returns the paths of the copies (see Browser). |
 | `ManagedStatus(mount)` | The slot on the mount point (by the mount's device number) and, per slot, the device, size, ext4 UUID (read with `O_DIRECT`) and whether it is in use (an exclusive open fails with `EBUSY` while a mount holds it, also a detached one with open files). The node agent calls it. |
 | `MountManaged(mount, slot, size_bytes, fs_uuid)` | Makes the slot the drive on the mount point, in this order: refuse a slot in use (`MANAGED_SLOT_BUSY`); wait up to 5 s for the device size (Firecracker's config change after `PATCH /drives`); `BLKFLSBUF`; check the ext4 UUID (`MANAGED_DEVICE_MISMATCH`); `fsopen`/`fsmount` (`ro`, `noload`; `nodev`, `nosuid`, `noexec`, private) and `move_mount(MOVE_MOUNT_BENEATH)` beneath the current mount; `umount2(MNT_DETACH)` of the old top mount. Open files on the old drive keep working. The same slot with the same UUID is a no-op (`changed` false). A slot in use that is mounted beneath the top mount with the requested UUID is a swap that stopped before its detach: the call detaches the old top mount and finishes it. The node agent calls it during `SwapManaged`. |
 
@@ -191,12 +192,17 @@ Browser (`internal/guestd/browser`):
   `--proxy-server` from `HTTPS_PROXY` (else `HTTP_PROXY`) in the arguments.
 - Chrome runs with its sandbox: the guest kernel has user namespaces. With `--container` the daemon
   adds `--no-sandbox`, because a container has no user namespaces.
-- The profile is `<sessions root>/<profile_session_id>/chrome`. The daemon checks the ID and makes the
-  session directory as for the file calls (`INVALID_ARGUMENT` for a bad or empty ID). Before each launch,
-  the daemon (root) gives that session directory and everything in it to the browser user, closes it
-  to other users (directories 0700, files without group and other bits) and removes links and other
-  special files. It never follows a link. So a restore can write the profile with other owners, and no
-  command can read it after the start. The profile stays after `BrowserStop` and after a daemon
+- The profile is `<sessions root>/<profile_session_id>/chrome`. The daemon checks the ID
+  (`INVALID_ARGUMENT` for a bad or empty ID). The profile session directory is private to the browser
+  user from the time it appears: the daemon makes a missing one with mode 0700 and then gives it to
+  that user. A `RestoreSession` with `browser_profile` does the same before it extracts, and gives the
+  browser user all that it makes. A profile session directory that other users could open (an older
+  daemon made it) can hold a file that a command keeps open, and an owner change does not close that
+  handle. So the daemon copies its directories and its regular files with one link into a new private
+  directory, puts the copy in its place and deletes the old files. Before each launch, the daemon
+  (root) gives that session directory and everything in it to the browser user, closes it to other
+  users (directories 0700, files without group and other bits) and removes links, other special files
+  and files with a second link. It never follows a link. So no command can open a profile file. The profile stays after `BrowserStop` and after a daemon
   restart. A session save of that session keeps the profile only when its capture roots include
   `chrome`. The default roots (`attachments`) do not. Call `BrowserStop` before the save, so Chrome
   writes its cookies.
@@ -220,9 +226,16 @@ Browser (`internal/guestd/browser`):
   the service opens each download file once and writes it only through that handle. A
   `chat_session_id` equal to the profile session fails with `INVALID_ARGUMENT`.
 - The service never writes other files in a chat directory. A snapshot returns its screenshot as data,
-  and the API server writes it with `WriteFile`. An upload reads each chat file once, through a
-  handle that it checks is in the chat directory, and gives Chrome the bytes (at most 50 MiB per
-  upload), so a command cannot swap the file for a link to the profile.
+  and the API server writes it with `WriteFile`.
+- The service never reads a chat file. For an upload, the API server calls
+  `BrowserStageUpload(chat_session_id, paths)`. The daemon (root) opens each path in the chat session
+  directory as for the file calls (a path or a link that leaves it fails with `INVALID_ARGUMENT`), so
+  a file that only the command user can read goes too. It checks that the files are regular and hold at
+  most 50 MiB in all (`LIMIT_EXCEEDED`) before it copies them to
+  `/run/onyx-browser/uploads/<random>/<n>/<name>` (directories 0700, files 0600, owned by the browser
+  user). It refuses a session that is private to the browser user (the profile). The service
+  (`ONYX_BROWSER_UPLOADS`) reads only copies in that folder, gives Chrome the bytes and deletes the
+  copies. The daemon deletes a copy that waits more than 10 minutes.
 - All chats in the VM belong to one user and share one profile. The service keeps the tabs of each chat
   apart.
 - The wire format (length-prefixed JSON and JPEG frames) is the service's: see
@@ -296,7 +309,8 @@ Session saves:
   names, `..`, unclean names, names outside the roots, links, devices, FIFOs, sparse members and
   duplicate files, and stops at the limits (`LIMIT_EXCEEDED`), at a zstd window over 64 MiB and at a
   decoded stream larger than the files plus 16 KiB per member and 64 KiB after the tar end. Modes are
-  `& 0777`; the owner is `--file-owner` (root when it is empty). An error before the swap does not change the session. If one root
+  `& 0777`; the owner is `--file-owner` (root when it is empty). With `browser_profile` and a browser
+  user, the owner is the browser user and the session directory is private to it (see Browser). An error before the swap does not change the session. If one root
   fails to swap, the daemon tries to move the roots already swapped back. If a rollback rename fails,
   or the daemon stops during the swap, old and new roots can be mixed. The old roots then stay in a
   `.craft-old-*` trash directory, and the next restore or capture puts back each old root that has no

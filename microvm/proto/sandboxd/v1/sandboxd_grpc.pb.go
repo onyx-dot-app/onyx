@@ -19,30 +19,31 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Sandboxd_Health_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Health"
-	Sandboxd_SetKey_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/SetKey"
-	Sandboxd_Init_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/Init"
-	Sandboxd_Run_FullMethodName            = "/craft.sandboxd.v1.Sandboxd/Run"
-	Sandboxd_Start_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/Start"
-	Sandboxd_Stream_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Stream"
-	Sandboxd_Interact_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/Interact"
-	Sandboxd_Cancel_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/Cancel"
-	Sandboxd_Inspect_FullMethodName        = "/craft.sandboxd.v1.Sandboxd/Inspect"
-	Sandboxd_List_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/List"
-	Sandboxd_ReadFile_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/ReadFile"
-	Sandboxd_WriteFile_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/WriteFile"
-	Sandboxd_UploadFile_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/UploadFile"
-	Sandboxd_ListFiles_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/ListFiles"
-	Sandboxd_DeleteFile_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/DeleteFile"
-	Sandboxd_StatFiles_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/StatFiles"
-	Sandboxd_ZipFiles_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/ZipFiles"
-	Sandboxd_CaptureSession_FullMethodName = "/craft.sandboxd.v1.Sandboxd/CaptureSession"
-	Sandboxd_RestoreSession_FullMethodName = "/craft.sandboxd.v1.Sandboxd/RestoreSession"
-	Sandboxd_InstallSkill_FullMethodName   = "/craft.sandboxd.v1.Sandboxd/InstallSkill"
-	Sandboxd_BrowserStart_FullMethodName   = "/craft.sandboxd.v1.Sandboxd/BrowserStart"
-	Sandboxd_BrowserStop_FullMethodName    = "/craft.sandboxd.v1.Sandboxd/BrowserStop"
-	Sandboxd_ManagedStatus_FullMethodName  = "/craft.sandboxd.v1.Sandboxd/ManagedStatus"
-	Sandboxd_MountManaged_FullMethodName   = "/craft.sandboxd.v1.Sandboxd/MountManaged"
+	Sandboxd_Health_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Health"
+	Sandboxd_SetKey_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/SetKey"
+	Sandboxd_Init_FullMethodName               = "/craft.sandboxd.v1.Sandboxd/Init"
+	Sandboxd_Run_FullMethodName                = "/craft.sandboxd.v1.Sandboxd/Run"
+	Sandboxd_Start_FullMethodName              = "/craft.sandboxd.v1.Sandboxd/Start"
+	Sandboxd_Stream_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Stream"
+	Sandboxd_Interact_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/Interact"
+	Sandboxd_Cancel_FullMethodName             = "/craft.sandboxd.v1.Sandboxd/Cancel"
+	Sandboxd_Inspect_FullMethodName            = "/craft.sandboxd.v1.Sandboxd/Inspect"
+	Sandboxd_List_FullMethodName               = "/craft.sandboxd.v1.Sandboxd/List"
+	Sandboxd_ReadFile_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/ReadFile"
+	Sandboxd_WriteFile_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/WriteFile"
+	Sandboxd_UploadFile_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/UploadFile"
+	Sandboxd_ListFiles_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/ListFiles"
+	Sandboxd_DeleteFile_FullMethodName         = "/craft.sandboxd.v1.Sandboxd/DeleteFile"
+	Sandboxd_StatFiles_FullMethodName          = "/craft.sandboxd.v1.Sandboxd/StatFiles"
+	Sandboxd_ZipFiles_FullMethodName           = "/craft.sandboxd.v1.Sandboxd/ZipFiles"
+	Sandboxd_CaptureSession_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/CaptureSession"
+	Sandboxd_RestoreSession_FullMethodName     = "/craft.sandboxd.v1.Sandboxd/RestoreSession"
+	Sandboxd_InstallSkill_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/InstallSkill"
+	Sandboxd_BrowserStart_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/BrowserStart"
+	Sandboxd_BrowserStop_FullMethodName        = "/craft.sandboxd.v1.Sandboxd/BrowserStop"
+	Sandboxd_BrowserStageUpload_FullMethodName = "/craft.sandboxd.v1.Sandboxd/BrowserStageUpload"
+	Sandboxd_ManagedStatus_FullMethodName      = "/craft.sandboxd.v1.Sandboxd/ManagedStatus"
+	Sandboxd_MountManaged_FullMethodName       = "/craft.sandboxd.v1.Sandboxd/MountManaged"
 )
 
 // SandboxdClient is the client API for Sandboxd service.
@@ -188,6 +189,15 @@ type SandboxdClient interface {
 	// writes its cookies to the profile, and kills what is left after 10 s.
 	// The profile stays.
 	BrowserStop(ctx context.Context, in *BrowserStopRequest, opts ...grpc.CallOption) (*BrowserStopResponse, error)
+	// BrowserStageUpload copies chat files for an upload in the browser into
+	// a new folder that only the browser user can open, and returns the paths
+	// of the copies for the browser service. The daemon reads the files as
+	// root through the chat session directory, so a path or a link never
+	// leaves it, and a file that only the command user can read is sent too.
+	// At most 50 MiB in all (LIMIT_EXCEEDED), checked before the copy. The
+	// service deletes the folder when it takes the files; the daemon deletes
+	// a folder that waits more than 10 minutes.
+	BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.
 	ManagedStatus(ctx context.Context, in *ManagedStatusRequest, opts ...grpc.CallOption) (*ManagedStatusResponse, error)
@@ -487,6 +497,16 @@ func (c *sandboxdClient) BrowserStop(ctx context.Context, in *BrowserStopRequest
 	return out, nil
 }
 
+func (c *sandboxdClient) BrowserStageUpload(ctx context.Context, in *BrowserStageUploadRequest, opts ...grpc.CallOption) (*BrowserStageUploadResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(BrowserStageUploadResponse)
+	err := c.cc.Invoke(ctx, Sandboxd_BrowserStageUpload_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *sandboxdClient) ManagedStatus(ctx context.Context, in *ManagedStatusRequest, opts ...grpc.CallOption) (*ManagedStatusResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ManagedStatusResponse)
@@ -650,6 +670,15 @@ type SandboxdServer interface {
 	// writes its cookies to the profile, and kills what is left after 10 s.
 	// The profile stays.
 	BrowserStop(context.Context, *BrowserStopRequest) (*BrowserStopResponse, error)
+	// BrowserStageUpload copies chat files for an upload in the browser into
+	// a new folder that only the browser user can open, and returns the paths
+	// of the copies for the browser service. The daemon reads the files as
+	// root through the chat session directory, so a path or a link never
+	// leaves it, and a file that only the command user can read is sent too.
+	// At most 50 MiB in all (LIMIT_EXCEEDED), checked before the copy. The
+	// service deletes the folder when it takes the files; the daemon deletes
+	// a folder that waits more than 10 minutes.
+	BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error)
 	// ManagedStatus returns the slot that is mounted on the mount point and
 	// the state of each slot device.
 	ManagedStatus(context.Context, *ManagedStatusRequest) (*ManagedStatusResponse, error)
@@ -737,6 +766,9 @@ func (UnimplementedSandboxdServer) BrowserStart(context.Context, *BrowserStartRe
 }
 func (UnimplementedSandboxdServer) BrowserStop(context.Context, *BrowserStopRequest) (*BrowserStopResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method BrowserStop not implemented")
+}
+func (UnimplementedSandboxdServer) BrowserStageUpload(context.Context, *BrowserStageUploadRequest) (*BrowserStageUploadResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method BrowserStageUpload not implemented")
 }
 func (UnimplementedSandboxdServer) ManagedStatus(context.Context, *ManagedStatusRequest) (*ManagedStatusResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ManagedStatus not implemented")
@@ -1082,6 +1114,24 @@ func _Sandboxd_BrowserStop_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Sandboxd_BrowserStageUpload_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BrowserStageUploadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SandboxdServer).BrowserStageUpload(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sandboxd_BrowserStageUpload_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SandboxdServer).BrowserStageUpload(ctx, req.(*BrowserStageUploadRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Sandboxd_ManagedStatus_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(ManagedStatusRequest)
 	if err := dec(in); err != nil {
@@ -1176,6 +1226,10 @@ var Sandboxd_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "BrowserStop",
 			Handler:    _Sandboxd_BrowserStop_Handler,
+		},
+		{
+			MethodName: "BrowserStageUpload",
+			Handler:    _Sandboxd_BrowserStageUpload_Handler,
 		},
 		{
 			MethodName: "ManagedStatus",

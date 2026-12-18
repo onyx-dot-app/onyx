@@ -31,6 +31,11 @@ type RestoreSpec struct {
 	// Roots: nil means the configured capture roots.
 	Roots  []string
 	Limits Limits
+	// Owner, when set, gets the session directory (mode 0700, see
+	// privateSession) and all that the restore makes, in place of the
+	// configured owner. So no other user can open a file of the restore at
+	// any time.
+	Owner *Owner
 }
 
 // RestoreSummary describes a restore.
@@ -113,7 +118,12 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	defer unlock()
-	root, err := s.openSession(spec.SessionID, true)
+	var root *os.Root
+	if spec.Owner != nil {
+		root, err = s.privateSession(spec.SessionID, *spec.Owner)
+	} else {
+		root, err = s.openSession(spec.SessionID, true)
+	}
 	if err != nil {
 		return sum, err
 	}
@@ -144,6 +154,9 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	x := &extractor{root: st, lim: lim, allowed: setOf(roots), sum: &sum, present: map[string]bool{},
 		made: map[string]bool{}, buf: make([]byte, 1<<20), budget: br,
 		own: func(name string) error { return s.own(st, name) }}
+	if o := spec.Owner; o != nil {
+		x.own = func(name string) error { return s.ownPrivate(st, name, *o) }
+	}
 	if err := x.run(ctx, tar.NewReader(br)); err != nil {
 		return sum, err
 	}

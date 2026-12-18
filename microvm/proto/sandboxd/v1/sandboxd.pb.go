@@ -4033,10 +4033,16 @@ type RestoreSessionHeader struct {
 	SizeBytes int64  `protobuf:"varint,2,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	Sha256    string `protobuf:"bytes,3,opt,name=sha256,proto3" json:"sha256,omitempty"`
 	// Names the archive may hold. Empty means --capture-dirs.
-	Roots         []string       `protobuf:"bytes,4,rep,name=roots,proto3" json:"roots,omitempty"`
-	Limits        *ArchiveLimits `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Roots  []string       `protobuf:"bytes,4,rep,name=roots,proto3" json:"roots,omitempty"`
+	Limits *ArchiveLimits `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
+	// The session holds the browser profile. When the browser runs as its own
+	// user, the daemon makes the session directory that user's (mode 0700)
+	// before it extracts, and gives that user all that the restore makes, so
+	// no command can open a profile file at any time. A session directory
+	// that other users could open is first replaced by a private copy.
+	BrowserProfile bool `protobuf:"varint,6,opt,name=browser_profile,json=browserProfile,proto3" json:"browser_profile,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *RestoreSessionHeader) Reset() {
@@ -4102,6 +4108,13 @@ func (x *RestoreSessionHeader) GetLimits() *ArchiveLimits {
 		return x.Limits
 	}
 	return nil
+}
+
+func (x *RestoreSessionHeader) GetBrowserProfile() bool {
+	if x != nil {
+		return x.BrowserProfile
+	}
+	return false
 }
 
 type RestoreSessionRequest struct {
@@ -4485,9 +4498,10 @@ type BrowserStartRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Session whose directory holds the Chrome profile:
 	// <sessions root>/<profile_session_id>/chrome. The daemon checks the ID
-	// and creates the directory as for the file calls (INVALID_ARGUMENT for a
-	// bad or empty ID). Before a launch the browser user gets that session
-	// directory (mode 0700) and all in it.
+	// (INVALID_ARGUMENT for a bad or empty ID). Before a launch the browser
+	// user gets that session directory (mode 0700) and all in it. The daemon
+	// makes a missing one private to that user; one that other users could
+	// open is first replaced by a private copy.
 	ProfileSessionId string `protobuf:"bytes,1,opt,name=profile_session_id,json=profileSessionId,proto3" json:"profile_session_id,omitempty"`
 	// Chat session that will use the browser, empty for none. The daemon
 	// makes its directory as for the file calls, and in it the downloads
@@ -4589,6 +4603,107 @@ func (x *BrowserStartResponse) GetServiceProtocol() uint32 {
 	return 0
 }
 
+type BrowserStageUploadRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The chat session whose files go. Must not be the browser profile's
+	// session (INVALID_ARGUMENT).
+	ChatSessionId string `protobuf:"bytes,1,opt,name=chat_session_id,json=chatSessionId,proto3" json:"chat_session_id,omitempty"`
+	// Regular files, relative to the chat session directory, as for the file
+	// calls.
+	Paths         []string `protobuf:"bytes,2,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowserStageUploadRequest) Reset() {
+	*x = BrowserStageUploadRequest{}
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserStageUploadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserStageUploadRequest) ProtoMessage() {}
+
+func (x *BrowserStageUploadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserStageUploadRequest.ProtoReflect.Descriptor instead.
+func (*BrowserStageUploadRequest) Descriptor() ([]byte, []int) {
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *BrowserStageUploadRequest) GetChatSessionId() string {
+	if x != nil {
+		return x.ChatSessionId
+	}
+	return ""
+}
+
+func (x *BrowserStageUploadRequest) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+type BrowserStageUploadResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Absolute paths of the copies, in the order of the request.
+	Paths         []string `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowserStageUploadResponse) Reset() {
+	*x = BrowserStageUploadResponse{}
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowserStageUploadResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowserStageUploadResponse) ProtoMessage() {}
+
+func (x *BrowserStageUploadResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowserStageUploadResponse.ProtoReflect.Descriptor instead.
+func (*BrowserStageUploadResponse) Descriptor() ([]byte, []int) {
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *BrowserStageUploadResponse) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 type BrowserStopRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -4597,7 +4712,7 @@ type BrowserStopRequest struct {
 
 func (x *BrowserStopRequest) Reset() {
 	*x = BrowserStopRequest{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[57]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4609,7 +4724,7 @@ func (x *BrowserStopRequest) String() string {
 func (*BrowserStopRequest) ProtoMessage() {}
 
 func (x *BrowserStopRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[57]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4622,7 +4737,7 @@ func (x *BrowserStopRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserStopRequest.ProtoReflect.Descriptor instead.
 func (*BrowserStopRequest) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{57}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{59}
 }
 
 type BrowserStopResponse struct {
@@ -4635,7 +4750,7 @@ type BrowserStopResponse struct {
 
 func (x *BrowserStopResponse) Reset() {
 	*x = BrowserStopResponse{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[58]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4647,7 +4762,7 @@ func (x *BrowserStopResponse) String() string {
 func (*BrowserStopResponse) ProtoMessage() {}
 
 func (x *BrowserStopResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[58]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4660,7 +4775,7 @@ func (x *BrowserStopResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use BrowserStopResponse.ProtoReflect.Descriptor instead.
 func (*BrowserStopResponse) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{58}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *BrowserStopResponse) GetStopped() bool {
@@ -4680,7 +4795,7 @@ type ManagedStatusRequest struct {
 
 func (x *ManagedStatusRequest) Reset() {
 	*x = ManagedStatusRequest{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[59]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4692,7 +4807,7 @@ func (x *ManagedStatusRequest) String() string {
 func (*ManagedStatusRequest) ProtoMessage() {}
 
 func (x *ManagedStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[59]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4705,7 +4820,7 @@ func (x *ManagedStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedStatusRequest.ProtoReflect.Descriptor instead.
 func (*ManagedStatusRequest) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{59}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *ManagedStatusRequest) GetMount() string {
@@ -4735,7 +4850,7 @@ type ManagedSlotState struct {
 
 func (x *ManagedSlotState) Reset() {
 	*x = ManagedSlotState{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[60]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4747,7 +4862,7 @@ func (x *ManagedSlotState) String() string {
 func (*ManagedSlotState) ProtoMessage() {}
 
 func (x *ManagedSlotState) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[60]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4760,7 +4875,7 @@ func (x *ManagedSlotState) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedSlotState.ProtoReflect.Descriptor instead.
 func (*ManagedSlotState) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{60}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *ManagedSlotState) GetSlot() ManagedSlot {
@@ -4827,7 +4942,7 @@ type ManagedStatusResponse struct {
 
 func (x *ManagedStatusResponse) Reset() {
 	*x = ManagedStatusResponse{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[61]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4839,7 +4954,7 @@ func (x *ManagedStatusResponse) String() string {
 func (*ManagedStatusResponse) ProtoMessage() {}
 
 func (x *ManagedStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[61]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4852,7 +4967,7 @@ func (x *ManagedStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ManagedStatusResponse.ProtoReflect.Descriptor instead.
 func (*ManagedStatusResponse) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{61}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *ManagedStatusResponse) GetMountPoint() string {
@@ -4898,7 +5013,7 @@ type MountManagedRequest struct {
 
 func (x *MountManagedRequest) Reset() {
 	*x = MountManagedRequest{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[62]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4910,7 +5025,7 @@ func (x *MountManagedRequest) String() string {
 func (*MountManagedRequest) ProtoMessage() {}
 
 func (x *MountManagedRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[62]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4923,7 +5038,7 @@ func (x *MountManagedRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountManagedRequest.ProtoReflect.Descriptor instead.
 func (*MountManagedRequest) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{62}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *MountManagedRequest) GetSlot() ManagedSlot {
@@ -4974,7 +5089,7 @@ type MountManagedResponse struct {
 
 func (x *MountManagedResponse) Reset() {
 	*x = MountManagedResponse{}
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[63]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4986,7 +5101,7 @@ func (x *MountManagedResponse) String() string {
 func (*MountManagedResponse) ProtoMessage() {}
 
 func (x *MountManagedResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[63]
+	mi := &file_sandboxd_v1_sandboxd_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4999,7 +5114,7 @@ func (x *MountManagedResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MountManagedResponse.ProtoReflect.Descriptor instead.
 func (*MountManagedResponse) Descriptor() ([]byte, []int) {
-	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{63}
+	return file_sandboxd_v1_sandboxd_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *MountManagedResponse) GetActive() ManagedSlot {
@@ -5336,7 +5451,7 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x16CaptureSessionResponse\x12\x14\n" +
 	"\x04data\x18\x01 \x01(\fH\x00R\x04data\x12=\n" +
 	"\asummary\x18\x02 \x01(\v2!.craft.sandboxd.v1.CaptureSummaryH\x00R\asummaryB\x06\n" +
-	"\x04part\"\xbc\x01\n" +
+	"\x04part\"\xe5\x01\n" +
 	"\x14RestoreSessionHeader\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x1d\n" +
@@ -5344,7 +5459,8 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"size_bytes\x18\x02 \x01(\x03R\tsizeBytes\x12\x16\n" +
 	"\x06sha256\x18\x03 \x01(\tR\x06sha256\x12\x14\n" +
 	"\x05roots\x18\x04 \x03(\tR\x05roots\x128\n" +
-	"\x06limits\x18\x05 \x01(\v2 .craft.sandboxd.v1.ArchiveLimitsR\x06limits\"x\n" +
+	"\x06limits\x18\x05 \x01(\v2 .craft.sandboxd.v1.ArchiveLimitsR\x06limits\x12'\n" +
+	"\x0fbrowser_profile\x18\x06 \x01(\bR\x0ebrowserProfile\"x\n" +
 	"\x15RestoreSessionRequest\x12A\n" +
 	"\x06header\x18\x01 \x01(\v2'.craft.sandboxd.v1.RestoreSessionHeaderH\x00R\x06header\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\x06\n" +
@@ -5373,7 +5489,12 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x12profile_session_id\x18\x01 \x01(\tR\x10profileSessionId\x12&\n" +
 	"\x0fchat_session_id\x18\x02 \x01(\tR\rchatSessionId\"`\n" +
 	"\x14BrowserStartResponse\x12)\n" +
-	"\x10service_protocol\x18\x03 \x01(\rR\x0fserviceProtocolJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\bcdp_portR\astarted\"\x14\n" +
+	"\x10service_protocol\x18\x03 \x01(\rR\x0fserviceProtocolJ\x04\b\x01\x10\x02J\x04\b\x02\x10\x03R\bcdp_portR\astarted\"Y\n" +
+	"\x19BrowserStageUploadRequest\x12&\n" +
+	"\x0fchat_session_id\x18\x01 \x01(\tR\rchatSessionId\x12\x14\n" +
+	"\x05paths\x18\x02 \x03(\tR\x05paths\"2\n" +
+	"\x1aBrowserStageUploadResponse\x12\x14\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\x14\n" +
 	"\x12BrowserStopRequest\"/\n" +
 	"\x13BrowserStopResponse\x12\x18\n" +
 	"\astopped\x18\x01 \x01(\bR\astopped\",\n" +
@@ -5469,7 +5590,7 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\vManagedSlot\x12\x1c\n" +
 	"\x18MANAGED_SLOT_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eMANAGED_SLOT_A\x10\x01\x12\x12\n" +
-	"\x0eMANAGED_SLOT_B\x10\x022\xb7\x10\n" +
+	"\x0eMANAGED_SLOT_B\x10\x022\xaa\x11\n" +
 	"\bSandboxd\x12M\n" +
 	"\x06Health\x12 .craft.sandboxd.v1.HealthRequest\x1a!.craft.sandboxd.v1.HealthResponse\x12M\n" +
 	"\x06SetKey\x12 .craft.sandboxd.v1.SetKeyRequest\x1a!.craft.sandboxd.v1.SetKeyResponse\x12G\n" +
@@ -5494,7 +5615,8 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x0eRestoreSession\x12(.craft.sandboxd.v1.RestoreSessionRequest\x1a).craft.sandboxd.v1.RestoreSessionResponse(\x01\x12a\n" +
 	"\fInstallSkill\x12&.craft.sandboxd.v1.InstallSkillRequest\x1a'.craft.sandboxd.v1.InstallSkillResponse(\x01\x12_\n" +
 	"\fBrowserStart\x12&.craft.sandboxd.v1.BrowserStartRequest\x1a'.craft.sandboxd.v1.BrowserStartResponse\x12\\\n" +
-	"\vBrowserStop\x12%.craft.sandboxd.v1.BrowserStopRequest\x1a&.craft.sandboxd.v1.BrowserStopResponse\x12b\n" +
+	"\vBrowserStop\x12%.craft.sandboxd.v1.BrowserStopRequest\x1a&.craft.sandboxd.v1.BrowserStopResponse\x12q\n" +
+	"\x12BrowserStageUpload\x12,.craft.sandboxd.v1.BrowserStageUploadRequest\x1a-.craft.sandboxd.v1.BrowserStageUploadResponse\x12b\n" +
 	"\rManagedStatus\x12'.craft.sandboxd.v1.ManagedStatusRequest\x1a(.craft.sandboxd.v1.ManagedStatusResponse\x12_\n" +
 	"\fMountManaged\x12&.craft.sandboxd.v1.MountManagedRequest\x1a'.craft.sandboxd.v1.MountManagedResponseBCZAgithub.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1;sandboxdv1b\x06proto3"
 
@@ -5511,108 +5633,110 @@ func file_sandboxd_v1_sandboxd_proto_rawDescGZIP() []byte {
 }
 
 var file_sandboxd_v1_sandboxd_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_sandboxd_v1_sandboxd_proto_msgTypes = make([]protoimpl.MessageInfo, 69)
+var file_sandboxd_v1_sandboxd_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
 var file_sandboxd_v1_sandboxd_proto_goTypes = []any{
-	(ErrorReason)(0),               // 0: craft.sandboxd.v1.ErrorReason
-	(OutputStream)(0),              // 1: craft.sandboxd.v1.OutputStream
-	(Completion)(0),                // 2: craft.sandboxd.v1.Completion
-	(CancelSignal)(0),              // 3: craft.sandboxd.v1.CancelSignal
-	(ExecState)(0),                 // 4: craft.sandboxd.v1.ExecState
-	(FileType)(0),                  // 5: craft.sandboxd.v1.FileType
-	(StatError)(0),                 // 6: craft.sandboxd.v1.StatError
-	(ManagedSlot)(0),               // 7: craft.sandboxd.v1.ManagedSlot
-	(*HealthRequest)(nil),          // 8: craft.sandboxd.v1.HealthRequest
-	(*HealthResponse)(nil),         // 9: craft.sandboxd.v1.HealthResponse
-	(*SetKeyRequest)(nil),          // 10: craft.sandboxd.v1.SetKeyRequest
-	(*SetKeyResponse)(nil),         // 11: craft.sandboxd.v1.SetKeyResponse
-	(*InitRequest)(nil),            // 12: craft.sandboxd.v1.InitRequest
-	(*InitResponse)(nil),           // 13: craft.sandboxd.v1.InitResponse
-	(*GrownFS)(nil),                // 14: craft.sandboxd.v1.GrownFS
-	(*Command)(nil),                // 15: craft.sandboxd.v1.Command
-	(*RunRequest)(nil),             // 16: craft.sandboxd.v1.RunRequest
-	(*StartRequest)(nil),           // 17: craft.sandboxd.v1.StartRequest
-	(*StartResponse)(nil),          // 18: craft.sandboxd.v1.StartResponse
-	(*ExecStarted)(nil),            // 19: craft.sandboxd.v1.ExecStarted
-	(*OutputChunk)(nil),            // 20: craft.sandboxd.v1.OutputChunk
-	(*OutputGap)(nil),              // 21: craft.sandboxd.v1.OutputGap
-	(*ExecResult)(nil),             // 22: craft.sandboxd.v1.ExecResult
-	(*ExecEvent)(nil),              // 23: craft.sandboxd.v1.ExecEvent
-	(*StreamRequest)(nil),          // 24: craft.sandboxd.v1.StreamRequest
-	(*InteractRequest)(nil),        // 25: craft.sandboxd.v1.InteractRequest
-	(*InteractResponse)(nil),       // 26: craft.sandboxd.v1.InteractResponse
-	(*CancelRequest)(nil),          // 27: craft.sandboxd.v1.CancelRequest
-	(*CancelResponse)(nil),         // 28: craft.sandboxd.v1.CancelResponse
-	(*Execution)(nil),              // 29: craft.sandboxd.v1.Execution
-	(*InspectRequest)(nil),         // 30: craft.sandboxd.v1.InspectRequest
-	(*InspectResponse)(nil),        // 31: craft.sandboxd.v1.InspectResponse
-	(*ListRequest)(nil),            // 32: craft.sandboxd.v1.ListRequest
-	(*ListResponse)(nil),           // 33: craft.sandboxd.v1.ListResponse
-	(*FileInfo)(nil),               // 34: craft.sandboxd.v1.FileInfo
-	(*ReadFileRequest)(nil),        // 35: craft.sandboxd.v1.ReadFileRequest
-	(*ReadFileResponse)(nil),       // 36: craft.sandboxd.v1.ReadFileResponse
-	(*WriteFileHeader)(nil),        // 37: craft.sandboxd.v1.WriteFileHeader
-	(*WriteFileRequest)(nil),       // 38: craft.sandboxd.v1.WriteFileRequest
-	(*WriteFileResponse)(nil),      // 39: craft.sandboxd.v1.WriteFileResponse
-	(*UploadFileHeader)(nil),       // 40: craft.sandboxd.v1.UploadFileHeader
-	(*UploadFileRequest)(nil),      // 41: craft.sandboxd.v1.UploadFileRequest
-	(*UploadFileResponse)(nil),     // 42: craft.sandboxd.v1.UploadFileResponse
-	(*ListFilesRequest)(nil),       // 43: craft.sandboxd.v1.ListFilesRequest
-	(*ListFilesResponse)(nil),      // 44: craft.sandboxd.v1.ListFilesResponse
-	(*DeleteFileRequest)(nil),      // 45: craft.sandboxd.v1.DeleteFileRequest
-	(*DeleteFileResponse)(nil),     // 46: craft.sandboxd.v1.DeleteFileResponse
-	(*StatFilesRequest)(nil),       // 47: craft.sandboxd.v1.StatFilesRequest
-	(*PathStat)(nil),               // 48: craft.sandboxd.v1.PathStat
-	(*StatFilesResponse)(nil),      // 49: craft.sandboxd.v1.StatFilesResponse
-	(*ZipFilesRequest)(nil),        // 50: craft.sandboxd.v1.ZipFilesRequest
-	(*ZipSummary)(nil),             // 51: craft.sandboxd.v1.ZipSummary
-	(*ZipFilesResponse)(nil),       // 52: craft.sandboxd.v1.ZipFilesResponse
-	(*ArchiveLimits)(nil),          // 53: craft.sandboxd.v1.ArchiveLimits
-	(*CaptureSessionRequest)(nil),  // 54: craft.sandboxd.v1.CaptureSessionRequest
-	(*CaptureSummary)(nil),         // 55: craft.sandboxd.v1.CaptureSummary
-	(*CaptureSessionResponse)(nil), // 56: craft.sandboxd.v1.CaptureSessionResponse
-	(*RestoreSessionHeader)(nil),   // 57: craft.sandboxd.v1.RestoreSessionHeader
-	(*RestoreSessionRequest)(nil),  // 58: craft.sandboxd.v1.RestoreSessionRequest
-	(*RestoreSessionResponse)(nil), // 59: craft.sandboxd.v1.RestoreSessionResponse
-	(*InstallSkillHeader)(nil),     // 60: craft.sandboxd.v1.InstallSkillHeader
-	(*InstallSkillRequest)(nil),    // 61: craft.sandboxd.v1.InstallSkillRequest
-	(*InstallSkillResponse)(nil),   // 62: craft.sandboxd.v1.InstallSkillResponse
-	(*BrowserStartRequest)(nil),    // 63: craft.sandboxd.v1.BrowserStartRequest
-	(*BrowserStartResponse)(nil),   // 64: craft.sandboxd.v1.BrowserStartResponse
-	(*BrowserStopRequest)(nil),     // 65: craft.sandboxd.v1.BrowserStopRequest
-	(*BrowserStopResponse)(nil),    // 66: craft.sandboxd.v1.BrowserStopResponse
-	(*ManagedStatusRequest)(nil),   // 67: craft.sandboxd.v1.ManagedStatusRequest
-	(*ManagedSlotState)(nil),       // 68: craft.sandboxd.v1.ManagedSlotState
-	(*ManagedStatusResponse)(nil),  // 69: craft.sandboxd.v1.ManagedStatusResponse
-	(*MountManagedRequest)(nil),    // 70: craft.sandboxd.v1.MountManagedRequest
-	(*MountManagedResponse)(nil),   // 71: craft.sandboxd.v1.MountManagedResponse
-	nil,                            // 72: craft.sandboxd.v1.InitRequest.EnvEntry
-	nil,                            // 73: craft.sandboxd.v1.Command.EnvEntry
-	nil,                            // 74: craft.sandboxd.v1.Command.LabelsEntry
-	nil,                            // 75: craft.sandboxd.v1.Execution.LabelsEntry
-	nil,                            // 76: craft.sandboxd.v1.ListRequest.LabelsEntry
-	(*timestamppb.Timestamp)(nil),  // 77: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),    // 78: google.protobuf.Duration
+	(ErrorReason)(0),                   // 0: craft.sandboxd.v1.ErrorReason
+	(OutputStream)(0),                  // 1: craft.sandboxd.v1.OutputStream
+	(Completion)(0),                    // 2: craft.sandboxd.v1.Completion
+	(CancelSignal)(0),                  // 3: craft.sandboxd.v1.CancelSignal
+	(ExecState)(0),                     // 4: craft.sandboxd.v1.ExecState
+	(FileType)(0),                      // 5: craft.sandboxd.v1.FileType
+	(StatError)(0),                     // 6: craft.sandboxd.v1.StatError
+	(ManagedSlot)(0),                   // 7: craft.sandboxd.v1.ManagedSlot
+	(*HealthRequest)(nil),              // 8: craft.sandboxd.v1.HealthRequest
+	(*HealthResponse)(nil),             // 9: craft.sandboxd.v1.HealthResponse
+	(*SetKeyRequest)(nil),              // 10: craft.sandboxd.v1.SetKeyRequest
+	(*SetKeyResponse)(nil),             // 11: craft.sandboxd.v1.SetKeyResponse
+	(*InitRequest)(nil),                // 12: craft.sandboxd.v1.InitRequest
+	(*InitResponse)(nil),               // 13: craft.sandboxd.v1.InitResponse
+	(*GrownFS)(nil),                    // 14: craft.sandboxd.v1.GrownFS
+	(*Command)(nil),                    // 15: craft.sandboxd.v1.Command
+	(*RunRequest)(nil),                 // 16: craft.sandboxd.v1.RunRequest
+	(*StartRequest)(nil),               // 17: craft.sandboxd.v1.StartRequest
+	(*StartResponse)(nil),              // 18: craft.sandboxd.v1.StartResponse
+	(*ExecStarted)(nil),                // 19: craft.sandboxd.v1.ExecStarted
+	(*OutputChunk)(nil),                // 20: craft.sandboxd.v1.OutputChunk
+	(*OutputGap)(nil),                  // 21: craft.sandboxd.v1.OutputGap
+	(*ExecResult)(nil),                 // 22: craft.sandboxd.v1.ExecResult
+	(*ExecEvent)(nil),                  // 23: craft.sandboxd.v1.ExecEvent
+	(*StreamRequest)(nil),              // 24: craft.sandboxd.v1.StreamRequest
+	(*InteractRequest)(nil),            // 25: craft.sandboxd.v1.InteractRequest
+	(*InteractResponse)(nil),           // 26: craft.sandboxd.v1.InteractResponse
+	(*CancelRequest)(nil),              // 27: craft.sandboxd.v1.CancelRequest
+	(*CancelResponse)(nil),             // 28: craft.sandboxd.v1.CancelResponse
+	(*Execution)(nil),                  // 29: craft.sandboxd.v1.Execution
+	(*InspectRequest)(nil),             // 30: craft.sandboxd.v1.InspectRequest
+	(*InspectResponse)(nil),            // 31: craft.sandboxd.v1.InspectResponse
+	(*ListRequest)(nil),                // 32: craft.sandboxd.v1.ListRequest
+	(*ListResponse)(nil),               // 33: craft.sandboxd.v1.ListResponse
+	(*FileInfo)(nil),                   // 34: craft.sandboxd.v1.FileInfo
+	(*ReadFileRequest)(nil),            // 35: craft.sandboxd.v1.ReadFileRequest
+	(*ReadFileResponse)(nil),           // 36: craft.sandboxd.v1.ReadFileResponse
+	(*WriteFileHeader)(nil),            // 37: craft.sandboxd.v1.WriteFileHeader
+	(*WriteFileRequest)(nil),           // 38: craft.sandboxd.v1.WriteFileRequest
+	(*WriteFileResponse)(nil),          // 39: craft.sandboxd.v1.WriteFileResponse
+	(*UploadFileHeader)(nil),           // 40: craft.sandboxd.v1.UploadFileHeader
+	(*UploadFileRequest)(nil),          // 41: craft.sandboxd.v1.UploadFileRequest
+	(*UploadFileResponse)(nil),         // 42: craft.sandboxd.v1.UploadFileResponse
+	(*ListFilesRequest)(nil),           // 43: craft.sandboxd.v1.ListFilesRequest
+	(*ListFilesResponse)(nil),          // 44: craft.sandboxd.v1.ListFilesResponse
+	(*DeleteFileRequest)(nil),          // 45: craft.sandboxd.v1.DeleteFileRequest
+	(*DeleteFileResponse)(nil),         // 46: craft.sandboxd.v1.DeleteFileResponse
+	(*StatFilesRequest)(nil),           // 47: craft.sandboxd.v1.StatFilesRequest
+	(*PathStat)(nil),                   // 48: craft.sandboxd.v1.PathStat
+	(*StatFilesResponse)(nil),          // 49: craft.sandboxd.v1.StatFilesResponse
+	(*ZipFilesRequest)(nil),            // 50: craft.sandboxd.v1.ZipFilesRequest
+	(*ZipSummary)(nil),                 // 51: craft.sandboxd.v1.ZipSummary
+	(*ZipFilesResponse)(nil),           // 52: craft.sandboxd.v1.ZipFilesResponse
+	(*ArchiveLimits)(nil),              // 53: craft.sandboxd.v1.ArchiveLimits
+	(*CaptureSessionRequest)(nil),      // 54: craft.sandboxd.v1.CaptureSessionRequest
+	(*CaptureSummary)(nil),             // 55: craft.sandboxd.v1.CaptureSummary
+	(*CaptureSessionResponse)(nil),     // 56: craft.sandboxd.v1.CaptureSessionResponse
+	(*RestoreSessionHeader)(nil),       // 57: craft.sandboxd.v1.RestoreSessionHeader
+	(*RestoreSessionRequest)(nil),      // 58: craft.sandboxd.v1.RestoreSessionRequest
+	(*RestoreSessionResponse)(nil),     // 59: craft.sandboxd.v1.RestoreSessionResponse
+	(*InstallSkillHeader)(nil),         // 60: craft.sandboxd.v1.InstallSkillHeader
+	(*InstallSkillRequest)(nil),        // 61: craft.sandboxd.v1.InstallSkillRequest
+	(*InstallSkillResponse)(nil),       // 62: craft.sandboxd.v1.InstallSkillResponse
+	(*BrowserStartRequest)(nil),        // 63: craft.sandboxd.v1.BrowserStartRequest
+	(*BrowserStartResponse)(nil),       // 64: craft.sandboxd.v1.BrowserStartResponse
+	(*BrowserStageUploadRequest)(nil),  // 65: craft.sandboxd.v1.BrowserStageUploadRequest
+	(*BrowserStageUploadResponse)(nil), // 66: craft.sandboxd.v1.BrowserStageUploadResponse
+	(*BrowserStopRequest)(nil),         // 67: craft.sandboxd.v1.BrowserStopRequest
+	(*BrowserStopResponse)(nil),        // 68: craft.sandboxd.v1.BrowserStopResponse
+	(*ManagedStatusRequest)(nil),       // 69: craft.sandboxd.v1.ManagedStatusRequest
+	(*ManagedSlotState)(nil),           // 70: craft.sandboxd.v1.ManagedSlotState
+	(*ManagedStatusResponse)(nil),      // 71: craft.sandboxd.v1.ManagedStatusResponse
+	(*MountManagedRequest)(nil),        // 72: craft.sandboxd.v1.MountManagedRequest
+	(*MountManagedResponse)(nil),       // 73: craft.sandboxd.v1.MountManagedResponse
+	nil,                                // 74: craft.sandboxd.v1.InitRequest.EnvEntry
+	nil,                                // 75: craft.sandboxd.v1.Command.EnvEntry
+	nil,                                // 76: craft.sandboxd.v1.Command.LabelsEntry
+	nil,                                // 77: craft.sandboxd.v1.Execution.LabelsEntry
+	nil,                                // 78: craft.sandboxd.v1.ListRequest.LabelsEntry
+	(*timestamppb.Timestamp)(nil),      // 79: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),        // 80: google.protobuf.Duration
 }
 var file_sandboxd_v1_sandboxd_proto_depIdxs = []int32{
-	77, // 0: craft.sandboxd.v1.HealthResponse.guest_time:type_name -> google.protobuf.Timestamp
-	77, // 1: craft.sandboxd.v1.HealthResponse.initialized_at:type_name -> google.protobuf.Timestamp
-	78, // 2: craft.sandboxd.v1.HealthResponse.uptime:type_name -> google.protobuf.Duration
-	77, // 3: craft.sandboxd.v1.InitRequest.host_time:type_name -> google.protobuf.Timestamp
-	72, // 4: craft.sandboxd.v1.InitRequest.env:type_name -> craft.sandboxd.v1.InitRequest.EnvEntry
-	78, // 5: craft.sandboxd.v1.InitResponse.clock_step:type_name -> google.protobuf.Duration
+	79, // 0: craft.sandboxd.v1.HealthResponse.guest_time:type_name -> google.protobuf.Timestamp
+	79, // 1: craft.sandboxd.v1.HealthResponse.initialized_at:type_name -> google.protobuf.Timestamp
+	80, // 2: craft.sandboxd.v1.HealthResponse.uptime:type_name -> google.protobuf.Duration
+	79, // 3: craft.sandboxd.v1.InitRequest.host_time:type_name -> google.protobuf.Timestamp
+	74, // 4: craft.sandboxd.v1.InitRequest.env:type_name -> craft.sandboxd.v1.InitRequest.EnvEntry
+	80, // 5: craft.sandboxd.v1.InitResponse.clock_step:type_name -> google.protobuf.Duration
 	14, // 6: craft.sandboxd.v1.InitResponse.grown:type_name -> craft.sandboxd.v1.GrownFS
-	73, // 7: craft.sandboxd.v1.Command.env:type_name -> craft.sandboxd.v1.Command.EnvEntry
-	78, // 8: craft.sandboxd.v1.Command.deadline:type_name -> google.protobuf.Duration
-	74, // 9: craft.sandboxd.v1.Command.labels:type_name -> craft.sandboxd.v1.Command.LabelsEntry
+	75, // 7: craft.sandboxd.v1.Command.env:type_name -> craft.sandboxd.v1.Command.EnvEntry
+	80, // 8: craft.sandboxd.v1.Command.deadline:type_name -> google.protobuf.Duration
+	76, // 9: craft.sandboxd.v1.Command.labels:type_name -> craft.sandboxd.v1.Command.LabelsEntry
 	15, // 10: craft.sandboxd.v1.RunRequest.command:type_name -> craft.sandboxd.v1.Command
 	15, // 11: craft.sandboxd.v1.StartRequest.command:type_name -> craft.sandboxd.v1.Command
 	19, // 12: craft.sandboxd.v1.StartResponse.started:type_name -> craft.sandboxd.v1.ExecStarted
-	77, // 13: craft.sandboxd.v1.ExecStarted.started_at:type_name -> google.protobuf.Timestamp
-	77, // 14: craft.sandboxd.v1.ExecStarted.deadline_at:type_name -> google.protobuf.Timestamp
+	79, // 13: craft.sandboxd.v1.ExecStarted.started_at:type_name -> google.protobuf.Timestamp
+	79, // 14: craft.sandboxd.v1.ExecStarted.deadline_at:type_name -> google.protobuf.Timestamp
 	1,  // 15: craft.sandboxd.v1.OutputChunk.stream:type_name -> craft.sandboxd.v1.OutputStream
 	1,  // 16: craft.sandboxd.v1.OutputGap.stream:type_name -> craft.sandboxd.v1.OutputStream
 	2,  // 17: craft.sandboxd.v1.ExecResult.completion:type_name -> craft.sandboxd.v1.Completion
-	77, // 18: craft.sandboxd.v1.ExecResult.finished_at:type_name -> google.protobuf.Timestamp
+	79, // 18: craft.sandboxd.v1.ExecResult.finished_at:type_name -> google.protobuf.Timestamp
 	19, // 19: craft.sandboxd.v1.ExecEvent.started:type_name -> craft.sandboxd.v1.ExecStarted
 	20, // 20: craft.sandboxd.v1.ExecEvent.output:type_name -> craft.sandboxd.v1.OutputChunk
 	21, // 21: craft.sandboxd.v1.ExecEvent.gap:type_name -> craft.sandboxd.v1.OutputGap
@@ -5620,15 +5744,15 @@ var file_sandboxd_v1_sandboxd_proto_depIdxs = []int32{
 	3,  // 23: craft.sandboxd.v1.CancelRequest.signal:type_name -> craft.sandboxd.v1.CancelSignal
 	22, // 24: craft.sandboxd.v1.CancelResponse.result:type_name -> craft.sandboxd.v1.ExecResult
 	4,  // 25: craft.sandboxd.v1.Execution.state:type_name -> craft.sandboxd.v1.ExecState
-	75, // 26: craft.sandboxd.v1.Execution.labels:type_name -> craft.sandboxd.v1.Execution.LabelsEntry
-	77, // 27: craft.sandboxd.v1.Execution.started_at:type_name -> google.protobuf.Timestamp
-	77, // 28: craft.sandboxd.v1.Execution.deadline_at:type_name -> google.protobuf.Timestamp
+	77, // 26: craft.sandboxd.v1.Execution.labels:type_name -> craft.sandboxd.v1.Execution.LabelsEntry
+	79, // 27: craft.sandboxd.v1.Execution.started_at:type_name -> google.protobuf.Timestamp
+	79, // 28: craft.sandboxd.v1.Execution.deadline_at:type_name -> google.protobuf.Timestamp
 	22, // 29: craft.sandboxd.v1.Execution.result:type_name -> craft.sandboxd.v1.ExecResult
 	29, // 30: craft.sandboxd.v1.InspectResponse.execution:type_name -> craft.sandboxd.v1.Execution
-	76, // 31: craft.sandboxd.v1.ListRequest.labels:type_name -> craft.sandboxd.v1.ListRequest.LabelsEntry
+	78, // 31: craft.sandboxd.v1.ListRequest.labels:type_name -> craft.sandboxd.v1.ListRequest.LabelsEntry
 	29, // 32: craft.sandboxd.v1.ListResponse.executions:type_name -> craft.sandboxd.v1.Execution
 	5,  // 33: craft.sandboxd.v1.FileInfo.type:type_name -> craft.sandboxd.v1.FileType
-	77, // 34: craft.sandboxd.v1.FileInfo.modified_at:type_name -> google.protobuf.Timestamp
+	79, // 34: craft.sandboxd.v1.FileInfo.modified_at:type_name -> google.protobuf.Timestamp
 	34, // 35: craft.sandboxd.v1.ReadFileResponse.info:type_name -> craft.sandboxd.v1.FileInfo
 	37, // 36: craft.sandboxd.v1.WriteFileRequest.header:type_name -> craft.sandboxd.v1.WriteFileHeader
 	34, // 37: craft.sandboxd.v1.WriteFileResponse.info:type_name -> craft.sandboxd.v1.FileInfo
@@ -5648,7 +5772,7 @@ var file_sandboxd_v1_sandboxd_proto_depIdxs = []int32{
 	60, // 51: craft.sandboxd.v1.InstallSkillRequest.header:type_name -> craft.sandboxd.v1.InstallSkillHeader
 	7,  // 52: craft.sandboxd.v1.ManagedSlotState.slot:type_name -> craft.sandboxd.v1.ManagedSlot
 	7,  // 53: craft.sandboxd.v1.ManagedStatusResponse.active:type_name -> craft.sandboxd.v1.ManagedSlot
-	68, // 54: craft.sandboxd.v1.ManagedStatusResponse.slots:type_name -> craft.sandboxd.v1.ManagedSlotState
+	70, // 54: craft.sandboxd.v1.ManagedStatusResponse.slots:type_name -> craft.sandboxd.v1.ManagedSlotState
 	7,  // 55: craft.sandboxd.v1.MountManagedRequest.slot:type_name -> craft.sandboxd.v1.ManagedSlot
 	7,  // 56: craft.sandboxd.v1.MountManagedResponse.active:type_name -> craft.sandboxd.v1.ManagedSlot
 	7,  // 57: craft.sandboxd.v1.MountManagedResponse.previous:type_name -> craft.sandboxd.v1.ManagedSlot
@@ -5673,35 +5797,37 @@ var file_sandboxd_v1_sandboxd_proto_depIdxs = []int32{
 	58, // 76: craft.sandboxd.v1.Sandboxd.RestoreSession:input_type -> craft.sandboxd.v1.RestoreSessionRequest
 	61, // 77: craft.sandboxd.v1.Sandboxd.InstallSkill:input_type -> craft.sandboxd.v1.InstallSkillRequest
 	63, // 78: craft.sandboxd.v1.Sandboxd.BrowserStart:input_type -> craft.sandboxd.v1.BrowserStartRequest
-	65, // 79: craft.sandboxd.v1.Sandboxd.BrowserStop:input_type -> craft.sandboxd.v1.BrowserStopRequest
-	67, // 80: craft.sandboxd.v1.Sandboxd.ManagedStatus:input_type -> craft.sandboxd.v1.ManagedStatusRequest
-	70, // 81: craft.sandboxd.v1.Sandboxd.MountManaged:input_type -> craft.sandboxd.v1.MountManagedRequest
-	9,  // 82: craft.sandboxd.v1.Sandboxd.Health:output_type -> craft.sandboxd.v1.HealthResponse
-	11, // 83: craft.sandboxd.v1.Sandboxd.SetKey:output_type -> craft.sandboxd.v1.SetKeyResponse
-	13, // 84: craft.sandboxd.v1.Sandboxd.Init:output_type -> craft.sandboxd.v1.InitResponse
-	23, // 85: craft.sandboxd.v1.Sandboxd.Run:output_type -> craft.sandboxd.v1.ExecEvent
-	18, // 86: craft.sandboxd.v1.Sandboxd.Start:output_type -> craft.sandboxd.v1.StartResponse
-	23, // 87: craft.sandboxd.v1.Sandboxd.Stream:output_type -> craft.sandboxd.v1.ExecEvent
-	26, // 88: craft.sandboxd.v1.Sandboxd.Interact:output_type -> craft.sandboxd.v1.InteractResponse
-	28, // 89: craft.sandboxd.v1.Sandboxd.Cancel:output_type -> craft.sandboxd.v1.CancelResponse
-	31, // 90: craft.sandboxd.v1.Sandboxd.Inspect:output_type -> craft.sandboxd.v1.InspectResponse
-	33, // 91: craft.sandboxd.v1.Sandboxd.List:output_type -> craft.sandboxd.v1.ListResponse
-	36, // 92: craft.sandboxd.v1.Sandboxd.ReadFile:output_type -> craft.sandboxd.v1.ReadFileResponse
-	39, // 93: craft.sandboxd.v1.Sandboxd.WriteFile:output_type -> craft.sandboxd.v1.WriteFileResponse
-	42, // 94: craft.sandboxd.v1.Sandboxd.UploadFile:output_type -> craft.sandboxd.v1.UploadFileResponse
-	44, // 95: craft.sandboxd.v1.Sandboxd.ListFiles:output_type -> craft.sandboxd.v1.ListFilesResponse
-	46, // 96: craft.sandboxd.v1.Sandboxd.DeleteFile:output_type -> craft.sandboxd.v1.DeleteFileResponse
-	49, // 97: craft.sandboxd.v1.Sandboxd.StatFiles:output_type -> craft.sandboxd.v1.StatFilesResponse
-	52, // 98: craft.sandboxd.v1.Sandboxd.ZipFiles:output_type -> craft.sandboxd.v1.ZipFilesResponse
-	56, // 99: craft.sandboxd.v1.Sandboxd.CaptureSession:output_type -> craft.sandboxd.v1.CaptureSessionResponse
-	59, // 100: craft.sandboxd.v1.Sandboxd.RestoreSession:output_type -> craft.sandboxd.v1.RestoreSessionResponse
-	62, // 101: craft.sandboxd.v1.Sandboxd.InstallSkill:output_type -> craft.sandboxd.v1.InstallSkillResponse
-	64, // 102: craft.sandboxd.v1.Sandboxd.BrowserStart:output_type -> craft.sandboxd.v1.BrowserStartResponse
-	66, // 103: craft.sandboxd.v1.Sandboxd.BrowserStop:output_type -> craft.sandboxd.v1.BrowserStopResponse
-	69, // 104: craft.sandboxd.v1.Sandboxd.ManagedStatus:output_type -> craft.sandboxd.v1.ManagedStatusResponse
-	71, // 105: craft.sandboxd.v1.Sandboxd.MountManaged:output_type -> craft.sandboxd.v1.MountManagedResponse
-	82, // [82:106] is the sub-list for method output_type
-	58, // [58:82] is the sub-list for method input_type
+	67, // 79: craft.sandboxd.v1.Sandboxd.BrowserStop:input_type -> craft.sandboxd.v1.BrowserStopRequest
+	65, // 80: craft.sandboxd.v1.Sandboxd.BrowserStageUpload:input_type -> craft.sandboxd.v1.BrowserStageUploadRequest
+	69, // 81: craft.sandboxd.v1.Sandboxd.ManagedStatus:input_type -> craft.sandboxd.v1.ManagedStatusRequest
+	72, // 82: craft.sandboxd.v1.Sandboxd.MountManaged:input_type -> craft.sandboxd.v1.MountManagedRequest
+	9,  // 83: craft.sandboxd.v1.Sandboxd.Health:output_type -> craft.sandboxd.v1.HealthResponse
+	11, // 84: craft.sandboxd.v1.Sandboxd.SetKey:output_type -> craft.sandboxd.v1.SetKeyResponse
+	13, // 85: craft.sandboxd.v1.Sandboxd.Init:output_type -> craft.sandboxd.v1.InitResponse
+	23, // 86: craft.sandboxd.v1.Sandboxd.Run:output_type -> craft.sandboxd.v1.ExecEvent
+	18, // 87: craft.sandboxd.v1.Sandboxd.Start:output_type -> craft.sandboxd.v1.StartResponse
+	23, // 88: craft.sandboxd.v1.Sandboxd.Stream:output_type -> craft.sandboxd.v1.ExecEvent
+	26, // 89: craft.sandboxd.v1.Sandboxd.Interact:output_type -> craft.sandboxd.v1.InteractResponse
+	28, // 90: craft.sandboxd.v1.Sandboxd.Cancel:output_type -> craft.sandboxd.v1.CancelResponse
+	31, // 91: craft.sandboxd.v1.Sandboxd.Inspect:output_type -> craft.sandboxd.v1.InspectResponse
+	33, // 92: craft.sandboxd.v1.Sandboxd.List:output_type -> craft.sandboxd.v1.ListResponse
+	36, // 93: craft.sandboxd.v1.Sandboxd.ReadFile:output_type -> craft.sandboxd.v1.ReadFileResponse
+	39, // 94: craft.sandboxd.v1.Sandboxd.WriteFile:output_type -> craft.sandboxd.v1.WriteFileResponse
+	42, // 95: craft.sandboxd.v1.Sandboxd.UploadFile:output_type -> craft.sandboxd.v1.UploadFileResponse
+	44, // 96: craft.sandboxd.v1.Sandboxd.ListFiles:output_type -> craft.sandboxd.v1.ListFilesResponse
+	46, // 97: craft.sandboxd.v1.Sandboxd.DeleteFile:output_type -> craft.sandboxd.v1.DeleteFileResponse
+	49, // 98: craft.sandboxd.v1.Sandboxd.StatFiles:output_type -> craft.sandboxd.v1.StatFilesResponse
+	52, // 99: craft.sandboxd.v1.Sandboxd.ZipFiles:output_type -> craft.sandboxd.v1.ZipFilesResponse
+	56, // 100: craft.sandboxd.v1.Sandboxd.CaptureSession:output_type -> craft.sandboxd.v1.CaptureSessionResponse
+	59, // 101: craft.sandboxd.v1.Sandboxd.RestoreSession:output_type -> craft.sandboxd.v1.RestoreSessionResponse
+	62, // 102: craft.sandboxd.v1.Sandboxd.InstallSkill:output_type -> craft.sandboxd.v1.InstallSkillResponse
+	64, // 103: craft.sandboxd.v1.Sandboxd.BrowserStart:output_type -> craft.sandboxd.v1.BrowserStartResponse
+	68, // 104: craft.sandboxd.v1.Sandboxd.BrowserStop:output_type -> craft.sandboxd.v1.BrowserStopResponse
+	66, // 105: craft.sandboxd.v1.Sandboxd.BrowserStageUpload:output_type -> craft.sandboxd.v1.BrowserStageUploadResponse
+	71, // 106: craft.sandboxd.v1.Sandboxd.ManagedStatus:output_type -> craft.sandboxd.v1.ManagedStatusResponse
+	73, // 107: craft.sandboxd.v1.Sandboxd.MountManaged:output_type -> craft.sandboxd.v1.MountManagedResponse
+	83, // [83:108] is the sub-list for method output_type
+	58, // [58:83] is the sub-list for method input_type
 	58, // [58:58] is the sub-list for extension type_name
 	58, // [58:58] is the sub-list for extension extendee
 	0,  // [0:58] is the sub-list for field type_name
@@ -5752,7 +5878,7 @@ func file_sandboxd_v1_sandboxd_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sandboxd_v1_sandboxd_proto_rawDesc), len(file_sandboxd_v1_sandboxd_proto_rawDesc)),
 			NumEnums:      8,
-			NumMessages:   69,
+			NumMessages:   71,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -2,6 +2,7 @@ package guestd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -156,5 +157,60 @@ func TestBrowserStartServiceProtocol(t *testing.T) {
 				t.Fatalf("service protocol %d, want %d (err %v)", resp.GetServiceProtocol(), tc.want, err)
 			}
 		})
+	}
+}
+
+// An upload goes to the browser as a private copy that the daemon makes: the
+// browser user never opens a chat file itself, and never gets the profile.
+func TestBrowserStageUpload(t *testing.T) {
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
+	c := h.initialized()
+	ctx := keyed(context.Background())
+	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1", ChatSessionId: "chat-1"}); err != nil {
+		t.Fatal(err)
+	}
+	chat := filepath.Join(sessions, "chat-1")
+	if err := os.WriteFile(filepath.Join(chat, "private.pdf"), []byte("pdf"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"private.pdf"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resp.GetPaths()) != 1 || filepath.Base(resp.GetPaths()[0]) != "private.pdf" {
+		t.Fatalf("paths %v", resp.GetPaths())
+	}
+	staged := resp.GetPaths()[0]
+	if b, err := os.ReadFile(staged); err != nil || string(b) != "pdf" {
+		t.Fatalf("staged %q %v", b, err)
+	}
+	stage := filepath.Dir(filepath.Dir(staged))
+	if fi, err := os.Stat(stage); err != nil || fi.Mode().Perm() != 0o700 {
+		t.Fatalf("stage dir: %v %v", fi, err)
+	}
+	for name, req := range map[string]*pb.BrowserStageUploadRequest{
+		"profile": {ChatSessionId: "sbx-1", Paths: []string{"chrome/" + browsertest.LaunchedFile}},
+		"outside": {ChatSessionId: "chat-1", Paths: []string{"../sbx-1/chrome/" + browsertest.LaunchedFile}},
+		"no path": {ChatSessionId: "chat-1"},
+	} {
+		if _, err := c.BrowserStageUpload(ctx, req); reason(err) != "INVALID_ARGUMENT" {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(sessions, "sbx-1", "chrome", browsertest.LaunchedFile), filepath.Join(chat, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"link"}}); reason(err) != "INVALID_ARGUMENT" {
+		t.Fatalf("link to the profile: %v", err)
+	}
+	big, err := os.Create(filepath.Join(chat, "big.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(big.Truncate(browser.UploadMaxBytes+1), big.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"big.bin"}}); reason(err) != "LIMIT_EXCEEDED" {
+		t.Fatalf("over the cap: %v", err)
 	}
 }

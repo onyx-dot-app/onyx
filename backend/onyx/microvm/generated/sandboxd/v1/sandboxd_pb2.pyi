@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 13e47fcb969e2dd49572a43d63814d6550a20d4f)
-# at commit 7f6d9f40b3 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 00497fb5eebd3257debffb275300fa80c1f7b936)
+# at commit 4186ebfa3e by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -712,18 +712,20 @@ class CaptureSessionResponse(_message.Message):
     def __init__(self, data: _Optional[bytes] = ..., summary: _Optional[_Union[CaptureSummary, _Mapping]] = ...) -> None: ...
 
 class RestoreSessionHeader(_message.Message):
-    __slots__ = ("session_id", "size_bytes", "sha256", "roots", "limits")
+    __slots__ = ("session_id", "size_bytes", "sha256", "roots", "limits", "browser_profile")
     SESSION_ID_FIELD_NUMBER: _ClassVar[int]
     SIZE_BYTES_FIELD_NUMBER: _ClassVar[int]
     SHA256_FIELD_NUMBER: _ClassVar[int]
     ROOTS_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    BROWSER_PROFILE_FIELD_NUMBER: _ClassVar[int]
     session_id: str
     size_bytes: int
     sha256: str
     roots: _containers.RepeatedScalarFieldContainer[str]
     limits: ArchiveLimits
-    def __init__(self, session_id: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+    browser_profile: bool
+    def __init__(self, session_id: _Optional[str] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ..., browser_profile: bool = ...) -> None: ...
 
 class RestoreSessionRequest(_message.Message):
     __slots__ = ("header", "data")
@@ -790,6 +792,20 @@ class BrowserStartResponse(_message.Message):
     SERVICE_PROTOCOL_FIELD_NUMBER: _ClassVar[int]
     service_protocol: int
     def __init__(self, service_protocol: _Optional[int] = ...) -> None: ...
+
+class BrowserStageUploadRequest(_message.Message):
+    __slots__ = ("chat_session_id", "paths")
+    CHAT_SESSION_ID_FIELD_NUMBER: _ClassVar[int]
+    PATHS_FIELD_NUMBER: _ClassVar[int]
+    chat_session_id: str
+    paths: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, chat_session_id: _Optional[str] = ..., paths: _Optional[_Iterable[str]] = ...) -> None: ...
+
+class BrowserStageUploadResponse(_message.Message):
+    __slots__ = ("paths",)
+    PATHS_FIELD_NUMBER: _ClassVar[int]
+    paths: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, paths: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class BrowserStopRequest(_message.Message):
     __slots__ = ()

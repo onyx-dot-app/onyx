@@ -286,11 +286,17 @@ func (s *Server) RestoreSession(stream pb.Sandboxd_RestoreSessionServer) error {
 		_, isData := m.GetPart().(*pb.RestoreSessionRequest_Data)
 		return m.GetData(), isData, nil
 	}}
-	start := time.Now()
-	sum, err := s.files.Restore(stream.Context(), files.RestoreSpec{
+	spec := files.RestoreSpec{
 		SessionID: h.GetSessionId(), Size: h.GetSizeBytes(), SHA256: h.GetSha256(), Roots: h.GetRoots(),
 		Limits: toLimits(h.GetLimits()),
-	}, io.Reader(data))
+	}
+	if b := s.cfg.Browser; h.GetBrowserProfile() && b != nil {
+		if c := b.Credential(); c != nil {
+			spec.Owner = &files.Owner{UID: int(c.Uid), GID: int(c.Gid)}
+		}
+	}
+	start := time.Now()
+	sum, err := s.files.Restore(stream.Context(), spec, io.Reader(data))
 	if err != nil {
 		s.cfg.Log.Warn("restore failed", "session_id", h.GetSessionId(), "err", err)
 		return fileError(err)

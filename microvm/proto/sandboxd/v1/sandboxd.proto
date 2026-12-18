@@ -184,6 +184,15 @@ service Sandboxd {
   // writes its cookies to the profile, and kills what is left after 10 s.
   // The profile stays.
   rpc BrowserStop(BrowserStopRequest) returns (BrowserStopResponse);
+  // BrowserStageUpload copies chat files for an upload in the browser into
+  // a new folder that only the browser user can open, and returns the paths
+  // of the copies for the browser service. The daemon reads the files as
+  // root through the chat session directory, so a path or a link never
+  // leaves it, and a file that only the command user can read is sent too.
+  // At most 50 MiB in all (LIMIT_EXCEEDED), checked before the copy. The
+  // service deletes the folder when it takes the files; the daemon deletes
+  // a folder that waits more than 10 minutes.
+  rpc BrowserStageUpload(BrowserStageUploadRequest) returns (BrowserStageUploadResponse);
 
   // Managed drives. The node agent calls these during a managed drive swap
   // (HostAgent SwapManaged), with the VM's key. Each managed mount is a
@@ -819,6 +828,12 @@ message RestoreSessionHeader {
   // Names the archive may hold. Empty means --capture-dirs.
   repeated string roots = 4;
   ArchiveLimits limits = 5;
+  // The session holds the browser profile. When the browser runs as its own
+  // user, the daemon makes the session directory that user's (mode 0700)
+  // before it extracts, and gives that user all that the restore makes, so
+  // no command can open a profile file at any time. A session directory
+  // that other users could open is first replaced by a private copy.
+  bool browser_profile = 6;
 }
 
 message RestoreSessionRequest {
@@ -868,9 +883,10 @@ message InstallSkillResponse {
 message BrowserStartRequest {
   // Session whose directory holds the Chrome profile:
   // <sessions root>/<profile_session_id>/chrome. The daemon checks the ID
-  // and creates the directory as for the file calls (INVALID_ARGUMENT for a
-  // bad or empty ID). Before a launch the browser user gets that session
-  // directory (mode 0700) and all in it.
+  // (INVALID_ARGUMENT for a bad or empty ID). Before a launch the browser
+  // user gets that session directory (mode 0700) and all in it. The daemon
+  // makes a missing one private to that user; one that other users could
+  // open is first replaced by a private copy.
   string profile_session_id = 1;
   // Chat session that will use the browser, empty for none. The daemon
   // makes its directory as for the file calls, and in it the downloads
@@ -887,6 +903,20 @@ message BrowserStartResponse {
   // (1). 0: no service or no relay, for example an older daemon. A client
   // must not dial port 3011 when it is 0.
   uint32 service_protocol = 3;
+}
+
+message BrowserStageUploadRequest {
+  // The chat session whose files go. Must not be the browser profile's
+  // session (INVALID_ARGUMENT).
+  string chat_session_id = 1;
+  // Regular files, relative to the chat session directory, as for the file
+  // calls.
+  repeated string paths = 2;
+}
+
+message BrowserStageUploadResponse {
+  // Absolute paths of the copies, in the order of the request.
+  repeated string paths = 1;
 }
 
 message BrowserStopRequest {}

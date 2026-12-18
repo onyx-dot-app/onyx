@@ -20,17 +20,23 @@ func (b *Browser) accepts(ctx context.Context) bool {
 // prepareSocketDir makes the socket dir, owned by the browser user, and
 // removes a stale socket.
 func (b *Browser) prepareSocketDir() error {
+	if err := b.makeSocketDir(); err != nil {
+		return err
+	}
+	if err := os.Remove(b.SocketPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// makeSocketDir makes the socket dir, owned by the browser user.
+func (b *Browser) makeSocketDir() error {
 	dir := b.cfg.SocketDir
 	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 		return err
 	}
 	if c := b.cfg.Credential; c != nil {
-		if err := os.Lchown(dir, int(c.Uid), int(c.Gid)); err != nil {
-			return err
-		}
-	}
-	if err := os.Remove(b.SocketPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
+		return os.Lchown(dir, int(c.Uid), int(c.Gid))
 	}
 	return nil
 }

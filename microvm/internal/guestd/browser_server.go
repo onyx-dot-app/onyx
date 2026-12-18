@@ -2,12 +2,15 @@ package guestd
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"syscall"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser"
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/files"
 	pb "github.com/onyx-dot-app/onyx/microvm/proto/sandboxd/v1"
 )
 
@@ -25,11 +28,11 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 		return nil, errNoBrowser
 	}
 	id := req.GetProfileSessionId()
-	dir, err := s.files.SessionDir(id)
+	dir, err := s.files.SessionPath(id)
 	if err != nil {
 		return nil, fileError(err)
 	}
-	var prepare func() error
+	prepare := func() error { _, err := s.files.SessionDir(id); return err }
 	gid := -1
 	if c := b.Credential(); c != nil {
 		prepare = func() error { return s.files.OwnSession(id, int(c.Uid), int(c.Gid)) }
@@ -64,4 +67,43 @@ func (s *Server) BrowserStop(context.Context, *pb.BrowserStopRequest) (*pb.Brows
 		return nil, apiError(pb.ErrorReason_INTERNAL, "stop browser: %v", err)
 	}
 	return &pb.BrowserStopResponse{Stopped: stopped}, nil
+}
+
+// BrowserStageUpload implements pb.SandboxdServer.
+func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploadRequest) (*pb.BrowserStageUploadResponse, error) {
+	b := s.cfg.Browser
+	if b == nil {
+		return nil, errNoBrowser
+	}
+	chat := req.GetChatSessionId()
+	dir, err := s.files.SessionPath(chat)
+	if err != nil {
+		return nil, fileError(err)
+	}
+	var owner *files.Owner
+	if c := b.Credential(); c != nil {
+		owner = &files.Owner{UID: int(c.Uid), GID: int(c.Gid)}
+		// Only the profile session is private to the browser user: its
+		// cookies must never go to a site.
+		if fi, err := os.Lstat(dir); err == nil {
+			if st, ok := fi.Sys().(*syscall.Stat_t); ok && st.Uid == c.Uid && fi.Mode().Perm()&0o077 == 0 {
+				return nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "chat_session_id is the profile session")
+			}
+		}
+	}
+	stage, stageDir, remove, err := b.NewUploadStage()
+	if err != nil {
+		return nil, apiError(pb.ErrorReason_INTERNAL, "make the upload folder: %v", err)
+	}
+	defer func() { _ = stage.Close() }()
+	names, err := s.files.CopyOut(chat, req.GetPaths(), browser.UploadMaxBytes, stage, owner)
+	if err != nil {
+		remove()
+		return nil, fileError(err)
+	}
+	paths := make([]string, len(names))
+	for i, n := range names {
+		paths[i] = filepath.Join(stageDir, n)
+	}
+	return &pb.BrowserStageUploadResponse{Paths: paths}, nil
 }

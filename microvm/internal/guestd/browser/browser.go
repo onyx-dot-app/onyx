@@ -234,6 +234,7 @@ func (b *Browser) launch(profile string, env []string) (*running, error) {
 		"ONYX_BROWSER_ARGS="+string(args),
 		"ONYX_BROWSER_SOCKET="+b.SocketPath(),
 		"ONYX_SESSIONS_ROOT="+b.cfg.SessionsRoot,
+		"ONYX_BROWSER_UPLOADS="+b.UploadsDir(),
 	)
 	cmd := &exec.Cmd{Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env}
 	p, err := b.startProc(g, cmd)
