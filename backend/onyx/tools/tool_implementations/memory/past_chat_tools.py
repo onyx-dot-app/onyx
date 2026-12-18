@@ -35,6 +35,7 @@ from onyx.prompts.tool_prompts import (
     READ_CONVERSATION_DESCRIPTION,
     RECENT_CHATS_DESCRIPTION,
 )
+from onyx.tools.constants import READ_MESSAGE_CHARS, READ_PAGE_CHARS
 from onyx.tools.interface import (
     Tool,
     parse_tool_arguments,
@@ -71,10 +72,6 @@ from onyx.tools.tool_implementations.memory.models import (
 CURRENT_CHAT = "current"
 # Memory lines that personal_context_search returns at most.
 MEMORY_SEARCH_RESULTS = 10
-# read_conversation cuts each message to this many characters, and ends the
-# page after the turn that passes the page's limit.
-READ_MESSAGE_CHARS = 4_000
-READ_PAGE_CHARS = 30_000
 _UNTITLED = "Untitled chat"
 # A page_token: a message id; read_conversation's tokens add the last message
 # of the page's branch, and a previous page's token the first message of the

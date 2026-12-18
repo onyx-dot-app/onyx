@@ -45,7 +45,7 @@ from onyx.chat.prompt_utils import (
     build_chat_prompt,
     build_step_context,
     callable_tools,
-    memory_read_name,
+    called_tool_name,
     prepare_prompt,
     prompt_has_user_info,
 )
@@ -122,6 +122,7 @@ from onyx.tools.tool_implementations.connectors.connector_tools import (
 )
 from onyx.tools.tool_implementations.mcp.file_references import image_file
 from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
+from onyx.tools.tool_implementations.memory.memory_tool import MemoryReadTool
 from onyx.tools.tool_implementations.open_url.open_url_tool import (
     OPEN_URL_TOOL_NAMES,
 )
@@ -131,6 +132,7 @@ from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_TOOL_NAMES,
     QuestionShape,
 )
+from onyx.tools.tool_implementations.recall.recall_tool import ReadEarlierMessagesTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import BrowserTool
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -577,6 +579,9 @@ class ChatFeature(AgentFeature):
             if self.sandbox_turn is not None
             else None,
             unknown_tool_hint=self._unknown_tool_hint,
+            recall_name=called_tool_name(
+                self.application_tools, ReadEarlierMessagesTool, self.called_name
+            ),
             on_finish=None if self.code_cells is None else self._finished_cells,
             on_suspend=None if self.code_cells is None else self._suspended_cells,
             capture_state=self.capture_state,
@@ -870,7 +875,9 @@ class ChatFeature(AgentFeature):
             allowed_tool_names = frozenset()
             available_tool_names = set()
         code_tool = self._code_tool
-        memory_reader = memory_read_name(self.application_tools, self.called_name)
+        memory_reader = called_tool_name(
+            self.application_tools, MemoryReadTool, self.called_name
+        )
         memory_section = (
             MemorySection(
                 index=self.memory.memory_index,

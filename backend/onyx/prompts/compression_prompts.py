@@ -45,6 +45,8 @@ The system instructions, the reference files placed before the conversation, and
 Include the user's task and constraints, decisions, completed actions and their results, source and file references, citation markers, and the work that remains.
 Carry forward the content of any earlier conversation summary.
 Report results as the conversation states them, and keep unfinished work marked as unfinished.
+Quote the exact values that the remaining work needs, such as numbers, IDs, names, paths and error text.
+When the summary leaves out the content of a tool result, say that it is left out. Do not guess it.
 Reply with only the summary, in plain text, in at most {summary_tokens} tokens."""
 
 AGENT_COMPACTION_BATCH_PROMPT = (

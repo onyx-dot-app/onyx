@@ -31,12 +31,12 @@ from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.model_response import Delta
 from onyx.llm.models import ToolResult
+from onyx.tools.constants import READ_MESSAGE_CHARS
 from onyx.tools.interface import Tool
 from onyx.tools.models import MemoryResult, ToolContext
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.memory.past_chat_tools import (
     PAST_CHAT_TOOLS,
-    READ_MESSAGE_CHARS,
     ConversationSearchTool,
     PersonalContextSearchTool,
     ReadConversationTool,

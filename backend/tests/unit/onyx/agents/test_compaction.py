@@ -13,6 +13,7 @@ from pydantic import JsonValue
 from onyx.agents.compaction import (
     IMAGE_TOKEN_ESTIMATE,
     MESSAGE_OVERHEAD_TOKENS,
+    RECALL_TOOL_NAME,
     SUMMARY_TIMEOUT_SECONDS,
     CheckpointMismatchError,
     ContextLimitError,
@@ -23,6 +24,8 @@ from onyx.agents.compaction import (
     count_tokens,
     history_boundaries,
     message_tokens,
+    messages_after_compaction,
+    recall_note,
     request_tokens,
     working_messages,
 )
@@ -104,6 +107,7 @@ from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCh
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
 TASK = "Compare the evidence and preserve citations."
+RECALL_NOTE = recall_note(RECALL_TOOL_NAME)
 
 
 class ContextModel(LLM):
@@ -465,10 +469,13 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
     restored_checkpoint = CompactionCheckpoint.model_validate_json(
         checkpoint.model_dump_json()
     )
-    remaining = working_messages(reloaded, restored_checkpoint)
+    remaining = working_messages(
+        reloaded, restored_checkpoint, recall_name=RECALL_TOOL_NAME
+    )
     assert remaining[0].text == f"Conversation summary:\n{checkpoint.summary}"
+    assert remaining[1].text == RECALL_NOTE
     assert remaining[-1].text == "Next question"
-    assert [message.id for message in remaining[1:]] == ["chat:2", "chat:3"]
+    assert [message.id for message in remaining[2:]] == ["chat:2", "chat:3"]
 
 
 def test_compaction_rejects_missing_cutoff_identity_before_model_work() -> None:
@@ -1454,6 +1461,33 @@ def test_step_request_is_the_first_request_of_a_run_without_input(
     )
 
 
+def test_step_request_adds_the_recall_note() -> None:
+    history = _cached_history()
+    agent = Agent(
+        FakeModelClient(lambda *_: AssistantMessage(content=[])),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        tools=[
+            AgentTool(definition=definition, execute=lambda _: ToolResult(content=""))
+            for definition in CACHED_PREFIX_TOOLS
+        ],
+        feature=RunHooks(
+            prepare_step=lambda _: CACHED_PREFIX_STEP,
+            recall_name="tools.read_earlier_messages",
+        ),
+        state=AgentState(
+            messages=history[:4],
+            checkpoint=CompactionCheckpoint(
+                summary="The old question was answered.",
+                covered_through_message_id="answer",
+            ),
+        ),
+    )
+
+    texts = [message.text for message in agent.step_request(max_steps=2).messages]
+
+    assert any(text == recall_note("tools.read_earlier_messages") for text in texts)
+
+
 def test_cache_reading_source_is_the_range_that_compaction_summarizes() -> None:
     model = ContextModel(
         max_input_tokens=64000,
@@ -2122,4 +2156,72 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         SystemMessage(content="Conversation summary:\nResearch progress"),
         messages[0],
         *messages[covered_index + 1 :],
+    ]
+
+
+def test_tools_receive_the_messages_that_compaction_removed() -> None:
+    model = ContextModel(tool_rounds=5)
+    invocations: list[ToolInvocation] = []
+
+    def execute(invocation: ToolInvocation) -> ToolResult:
+        invocations.append(invocation)
+        return ToolResult(content="Evidence [1] 東京 " * 180)
+
+    agent = Agent(
+        model,
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(messages=[UserMessage(content=TASK)]),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="lookup", description="Search", parameters={}
+                ),
+                execute=execute,
+            )
+        ],
+        feature=RunHooks(recall_name="tools.read_earlier_messages"),
+    )
+    run = agent.start(max_steps=6)
+    run.result()
+    assert run.wait_for_idle(2)
+    assert model.summaries
+    assert not invocations[0].compacted_messages
+    compacted = [
+        invocation for invocation in invocations if invocation.compacted_messages
+    ]
+    assert compacted
+    recorded_ids = [message.id for message in agent.state.messages]
+    for invocation in compacted:
+        visible = {message.id for message in invocation.messages}
+        removed_ids = [message.id for message in invocation.compacted_messages]
+        assert removed_ids == [
+            message_id for message_id in recorded_ids if message_id in removed_ids
+        ]
+        assert not visible & set(removed_ids)
+        assert recall_note("tools.read_earlier_messages") in [
+            message.text for message in invocation.messages
+        ]
+
+
+def test_note_tells_the_model_how_to_read_removed_messages() -> None:
+    history: list[Message] = [
+        SystemMessage(id="system", content="Keep the system instructions."),
+        UserMessage(id="old-question", content="Old question"),
+        AssistantMessage(id="old-answer", content=[TextContent(text="Old answer")]),
+        UserMessage(id="task", content=TASK),
+    ]
+    assert [
+        message.text
+        for message in messages_after_compaction(history, 3, summary="Summary")
+    ] == ["Keep the system instructions.", "Conversation summary:\nSummary", TASK]
+    assert [
+        message.text
+        for message in messages_after_compaction(
+            history, 3, summary="Summary", recall_name="tools.read_earlier_messages"
+        )
+    ] == [
+        "Keep the system instructions.",
+        "Conversation summary:\nSummary",
+        recall_note("tools.read_earlier_messages"),
+        TASK,
     ]

@@ -2208,6 +2208,7 @@ class CodeCell:
             ),
             messages=source.messages,
             recorded_results=source.recorded_results,
+            compacted_messages=source.compacted_messages,
             agents=None,
             run_work=source.run_work,
             trace_metadata={

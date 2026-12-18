@@ -29,7 +29,8 @@ The full attachment text remains in recorded history. Project and persona file t
 
 A summary records what the agent knew when it was created. Changes to file content do not invalidate it.
 Chat lists files removed from context. The agent can reread them only if its available tools support file access.
-Without those tools, facts that are only in the attachment body, and not in the summary, are unavailable after compaction.
+The agent reads other removed messages, such as tool results and earlier answers, with `read_earlier_messages`.
+A list after the summary names them ([the runtime guide](../agents/README.md#compaction)).
 Compaction selects the cutoff before summarizing. Request-only additional context stays in the trailing prompt suffix and is not summarized.
 
 For chats that retain content, emergency truncation saves its cutoff in a SUMMARY row with empty summary text.
