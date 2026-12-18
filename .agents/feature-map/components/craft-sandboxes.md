@@ -534,9 +534,10 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   due archives
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
   without a file record). A failed row or a cache that fails moves one hour
-  forward. A due row whose session's save still names its archive is
-  obsolete: it goes, only if it still has the time the task read (a save
-  can write it again), and the archive stays. The task acts on a session
+  forward. A due row whose session's save still names its archive also
+  moves one hour forward, and the archive stays: a save that stalled past
+  its lock can still publish a replacement and stop before its own delete.
+  The row goes when no record names the archive. The task acts on a session
   row and on a session's archive row only while it holds
   `session_save_lock` of that session (otherwise the row waits for the next
   run), and `save_session(lock=...)` publishes only while it still owns

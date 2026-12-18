@@ -171,7 +171,8 @@ class ArchiveStorage(abc.ABC):
 
     @abc.abstractmethod
     def delete(self, file_id: str) -> None:
-        pass
+        """Delete through `delete_archive`: a cleanup row comes first and
+        stays when the delete fails, so the cleanup task retries it."""
 
 
 class SessionTransfer(abc.ABC):

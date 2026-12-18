@@ -175,16 +175,12 @@ def remove_archive_cleanup__no_commit(
     db_session: Session,
     file_id: str,
     session_id: UUID | None = None,
-    delete_after: datetime.datetime | None = None,
 ) -> None:
     """With `session_id`, only that session's row goes: a delete request
-    written since stays. With `delete_after`, only a row that still has that
-    time goes: a save that wrote the row again since keeps it."""
+    written since stays."""
     stmt = delete(SandboxArchiveCleanup).where(SandboxArchiveCleanup.file_id == file_id)
     if session_id is not None:
         stmt = stmt.where(SandboxArchiveCleanup.session_id == session_id)
-    if delete_after is not None:
-        stmt = stmt.where(SandboxArchiveCleanup.delete_after == delete_after)
     db_session.execute(stmt)
 
 

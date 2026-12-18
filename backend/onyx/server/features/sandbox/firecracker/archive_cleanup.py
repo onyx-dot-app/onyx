@@ -242,11 +242,10 @@ def _delete_due_archive(
             return
         save = get_session_save(cache, session_id)
         if save is not None and save.file_id == file_id:
-            with get_session_with_current_tenant() as db_session:
-                remove_archive_cleanup__no_commit(
-                    db_session, file_id, session_id, delete_after
-                )
-                db_session.commit()
+            # A save that stalled past its lock can still publish a
+            # replacement and stop before it deletes this archive. The row
+            # stays until a record no longer names the archive.
+            _postpone(file_id, session_id, delete_after)
             return
         _delete_stored_archive(file_id)
         forget_archive(file_id)
@@ -256,8 +255,9 @@ def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose rows are due, until `deadline` (monotonic).
     A failed delete keeps the row, which waits `_RETRY_SECONDS`. A session's
     row is due after its save has ended, so when the session's save record
-    names the archive, the archive is in use: the row goes and the archive
-    stays. A later save or a delete of the session writes a new row."""
+    names the archive, the archive is in use: the archive stays and the row
+    waits `_RETRY_SECONDS`. The row goes when a later save or a delete of
+    the session removes the record."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())
