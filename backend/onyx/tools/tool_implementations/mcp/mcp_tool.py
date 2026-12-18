@@ -466,8 +466,11 @@ class MCPTool(Tool):
                     ),
                     user_id=self._acting_user_id,
                     chat_session_id=self._chat_session_id,
-                    # The form's call runs in the chat's latest response.
-                    response_id=None,
+                    # A chat run's ID is its response's, whose agent may
+                    # differ from the chat's latest answer.
+                    response_id=int(invocation.run_id)
+                    if invocation.run_id is not None and invocation.run_id.isdecimal()
+                    else None,
                 )
             if blocked:
                 return disabled_result(self._display_name)
