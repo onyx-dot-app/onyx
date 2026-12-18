@@ -300,14 +300,14 @@ Group or user restriction needs EE.
   marketplace's own page (`&marketplace=<id>`); an unknown id shows a
   not-found page. One pure function,
   `lib/customize/placement.ts:placeItem`, places a skill, plugin,
-  integration or agent ([[agents-personas]]: a pin adds an agent) from the
+  integration or agent ([[agents-personas#install-setting-not-access]]) from the
   API's fields (section, active, source, states, the one
   action and whether the user can disable it), and the catalog writes each
   row line under the heading the row shows under
   (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
   page's `linePrefix` such as a plugin's contents first, and nothing that
   repeats the heading, such as the organization's source under its own
-  section or Off and Not pinned under Not active).
+  section or Off under Not active).
   `sections/customize/PlacementRow.tsx:RowControl` draws the row: a "+" that shows on
   hover or focus in the From sections and at rest, in place of "…", in Your … (`Hoverable`; the card fills its grid
   row, `SelectCard` `height="full"`), Reconnect or Finish

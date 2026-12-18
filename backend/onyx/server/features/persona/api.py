@@ -61,6 +61,7 @@ from onyx.db.persona import (
     is_persona_editable_by_user,
     mark_persona_as_deleted,
     mark_persona_as_not_deleted,
+    mark_persona_user_files_for_sync,
     remove_user_from_persona_shares,
     update_persona_label,
     update_persona_public_status,
@@ -321,14 +322,15 @@ def patch_agent_installation_policy(
     if request.installation_policy is not None:
         check_agent_installation_policy(request.installation_policy)
         persona.installation_policy = request.installation_policy
-    set_persona_group_settings__no_commit(
+    if set_persona_group_settings__no_commit(
         persona_id,
         {
             setting.group_id: setting.installation_policy
             for setting in request.group_settings
         },
         db_session,
-    )
+    ):
+        mark_persona_user_files_for_sync(persona_id, db_session)
     db_session.commit()
     _emit_persona_event(
         AuditAction.PERSONA_UPDATE,

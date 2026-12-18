@@ -1396,7 +1396,7 @@
         "title": "Langue par défaut"
       },
       "disableDefaultChat": {
-        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Définissez des [agents mis en avant](/admin/agents) pour aider les nouveaux utilisateurs à démarrer.",
+        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Réglez des [agents](/admin/agents) sur Activé par défaut pour aider les nouveaux utilisateurs à démarrer.",
         "title": "Toujours commencer avec un agent"
       },
       "fileLimits": {

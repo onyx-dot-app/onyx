@@ -1396,7 +1396,7 @@
         "title": "Idioma padrão"
       },
       "disableDefaultChat": {
-        "description": "Isso remove o chat padrão. Os usuários sempre começarão em um agente, e novos chats serão criados no último agente ativo. Defina [agentes em destaque](/admin/agents) para ajudar novos usuários a começar.",
+        "description": "Isso remove o chat padrão. Os usuários sempre começarão em um agente, e novos chats serão criados no último agente ativo. Defina [agentes](/admin/agents) como Ativado por padrão para ajudar novos usuários a começar.",
         "title": "Sempre começar com um agente"
       },
       "fileLimits": {

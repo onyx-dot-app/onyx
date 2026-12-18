@@ -325,12 +325,14 @@ def set_persona_group_settings__no_commit(
     persona_id: int,
     settings: Mapping[int, PluginInstallationPolicy | None],
     db_session: Session,
-) -> None:
+) -> bool:
     """Set the install setting of each group in ``settings``. None removes
     the group's setting, so the group gets the organization setting, and
     keeps its share. A setting for a group with no share shares the agent
     with the group as a viewer, as a group setting does for a plugin that the
-    group can see. The caller checked that the user can manage the agent."""
+    group can see. Returns whether it added a share, which changes who can
+    read the agent's files. The caller checked that the user can manage the
+    agent."""
     for policy in settings.values():
         if policy is not None:
             check_agent_installation_policy(policy)
@@ -349,11 +351,13 @@ def set_persona_group_settings__no_commit(
             )
         )
     }
+    shared = False
     for group_id, policy in sorted(settings.items()):
         row = rows.get(group_id)
         if row is not None:
             row.installation_policy = policy
         elif policy is not None:
+            shared = True
             db_session.add(
                 Persona__UserGroup(
                     persona_id=persona_id,
@@ -363,3 +367,4 @@ def set_persona_group_settings__no_commit(
                 )
             )
     db_session.flush()
+    return shared
