@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Route } from "next";
 import { isAppRoute } from "@opal/navigation";
 import { usePanel } from "@/lib/customize/hooks";
 import {
@@ -9,10 +8,11 @@ import {
   type CustomizePanel,
   type CustomizeTab,
 } from "@/lib/customize/paths";
-import type { SettingsTrailItem } from "@opal/layouts";
+import type { SettingsHeaderBack, SettingsTrailItem } from "@opal/layouts";
 
-/** The URL params that keep a list's filter, opened sections and search. */
-export const CUSTOMIZE_LIST_PARAMS = ["filter", "expanded", "q"];
+/** The URL params that keep a list's open section page, its marketplace,
+ * and search. */
+export const CUSTOMIZE_LIST_PARAMS = ["section", "marketplace", "q"];
 
 /** The query of each list view as the user last left it, by the list's path,
  * which the list sets and a subpage's list crumb returns to. Empty after a
@@ -42,13 +42,8 @@ export function useListCrumb(tab: CustomizeTab): SettingsTrailItem {
   return { label, href };
 }
 
-export interface ListBack {
-  to: Route;
-  label: string;
-}
-
-/** The props of a subpage's `BackLink` to its list, as the user left it. */
-export function useListBack(tab: CustomizeTab): ListBack {
+/** A subpage's back link to its list, as the user left it. */
+export function useListBack(tab: CustomizeTab): SettingsHeaderBack {
   const { label, path, href } = useLeftList(tab);
-  return { to: isAppRoute(href) ? href : path, label };
+  return { href: isAppRoute(href) ? href : path, title: label };
 }

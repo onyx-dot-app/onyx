@@ -104,7 +104,7 @@ function versionResponse(
       ...skill.plugin,
       manifest: skill.plugin.manifest && {
         ...skill.plugin.manifest,
-        version: prior.manifest_version,
+        version: prior.manifest_version ?? null,
       },
       skills: skill.plugin.skills.slice(0, 1),
       hooks: [],

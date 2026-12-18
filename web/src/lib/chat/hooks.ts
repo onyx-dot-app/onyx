@@ -82,6 +82,7 @@ import {
   getLatestMessageChain,
   type MessageTreeState,
 } from "@/app/app/services/messageTree";
+import { terminalAgentWait } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { getUnresolvedMultiModelTurn } from "@/lib/timeline/chat/message/multiModel";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
@@ -765,6 +766,7 @@ function statusPollInterval(
 ): number {
   return streaming ||
     awaitingContinuation ||
+    current?.is_processing ||
     current?.has_startable_input ||
     current?.has_active_subagents
     ? SERVER_WORK_POLL_MS
@@ -1294,6 +1296,45 @@ export function useSendChatMessageFromURL({
       currentMessageFiles: [],
     });
   }, [pendingMessage, onSubmit]);
+}
+
+/** Only the latest root's explicit wait holds its footer. A named wait
+ * can finish while other agents on the same branch keep working. */
+export function useAgentWaitProgress(
+  sessionId: string | null,
+  response: Message | undefined,
+  status: ChatSessionStatus | undefined
+) {
+  const packets = response?.packets;
+  const wait = useMemo(
+    () =>
+      sessionId &&
+      packets &&
+      response?.type === "assistant" &&
+      (!response.responseStatus || response.responseStatus === "complete")
+        ? terminalAgentWait(packets)
+        : null,
+    [
+      sessionId,
+      packets,
+      response?.packetCount,
+      response?.type,
+      response?.responseStatus,
+    ]
+  );
+  const { agents, loaded } = useChatSubagents(wait ? sessionId : null);
+  if (!wait) return null;
+  const waiting = agents.some(
+    (agent) =>
+      isLiveSubagent(agent) &&
+      (wait.targets.size > 0
+        ? wait.targets.has(agent.id) || wait.targets.has(agent.path)
+        : /^\/root\/[^/]+$/.test(agent.path))
+  );
+  // The agent list can settle one poll before the root starts its follow-up.
+  const settling =
+    status?.has_active_subagents && (!loaded || !agents.some(isLiveSubagent));
+  return waiting || settling ? wait.start : null;
 }
 
 export interface PublishedFilesSource {

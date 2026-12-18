@@ -1,13 +1,10 @@
 import type {
   PluginActivityEvent,
+  SkillVersionResponse,
   WorkspaceSeedState,
 } from "@onyx-ai/shared/api";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import type {
-  Skill,
-  SkillEditableDetail,
-  SkillVersion,
-} from "@/lib/skills/types";
+import type { Skill, SkillEditableDetail } from "@/lib/skills/types";
 
 interface Catalog {
   skills: Skill[];
@@ -155,26 +152,29 @@ export function catalogHistory(skill: Skill) {
   } = skill;
   if (!version || !number || !at) return { versions: [], events: [] };
   const previousId = previousVersionId(version);
-  const versions: SkillVersion[] = [version, previousId].map((id, index) => ({
-    id,
-    version_number: number - index,
-    created_at: index ? (skill.created_at ?? at) : at,
-    created_by_email: by_email,
-    is_current: !index,
-    review_status:
-      skill.published_version_number === number - index
-        ? "published"
-        : skill.denied_review?.version_number === number - index
-          ? "denied"
-          : skill.pending_version_number === number - index
-            ? "pending"
-            : "draft",
-    manifest_version: skill.plugin?.manifest
-      ? index
-        ? "1.0.0"
-        : skill.plugin.manifest.version
-      : null,
-  }));
+  const versions: SkillVersionResponse[] = [version, previousId].map(
+    (id, index) => ({
+      id,
+      version_number: number - index,
+      created_at: index ? (skill.created_at ?? at) : at,
+      created_by_email: by_email,
+      is_current: !index,
+      user_runs: !index && skill.enabled,
+      review_status:
+        skill.published_version_number === number - index
+          ? "published"
+          : skill.denied_review?.version_number === number - index
+            ? "denied"
+            : skill.pending_version_number === number - index
+              ? "pending"
+              : "draft",
+      manifest_version: skill.plugin?.manifest
+        ? index
+          ? "1.0.0"
+          : skill.plugin.manifest.version
+        : null,
+    })
+  );
   const saved = { at, version_number: number, by_email };
   const events: PluginActivityEvent[] = [
     { ...saved, id: version, kind: "version_saved" },

@@ -41,6 +41,8 @@ export interface MultiModelResponseViewProps {
   selectionDisabled?: boolean;
   /** Show each answer's footer at all times (the latest turn). */
   alwaysShowFooter?: boolean;
+  /** Hide each answer's footer and timestamp while the turn is in progress. */
+  hideFooter?: boolean;
 }
 
 /** Fades the last 6rem of a panel that has more content below the fold. */
@@ -88,6 +90,7 @@ export default function MultiModelResponseView({
   onHiddenPanelsChange,
   selectionDisabled = false,
   alwaysShowFooter = false,
+  hideFooter = false,
 }: MultiModelResponseViewProps) {
   // A shared chat is read-only: every response stays equal-width and fully
   // visible (no selection carousel), select/hide interactions are disabled,
@@ -583,7 +586,7 @@ export default function MultiModelResponseView({
     agentMessageProps: {
       rawPackets: response.packets,
       packetCount: response.packetCount,
-      timeSent: response.timeSent,
+      timeSent: hideFooter ? undefined : response.timeSent,
       chatState:
         replay?.nodeId === response.nodeId
           ? { ...chatState, isReplay: true }
@@ -595,6 +598,7 @@ export default function MultiModelResponseView({
       otherMessagesCanSwitchTo,
       onMessageSelection,
       parentMessage,
+      hideFooter,
       alwaysShowFooter,
     },
     errorMessage: response.errorMessage,

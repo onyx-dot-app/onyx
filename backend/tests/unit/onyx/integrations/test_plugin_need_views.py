@@ -411,6 +411,24 @@ def test_a_member_who_adds_their_own_sets_up_only_a_catalog_entry_that_works_per
     }
 
 
+def test_a_manager_who_adds_their_own_connects_personally_only_an_entry_that_works_personally() -> (
+    None
+):
+    linear = CATALOG["linear"]
+    google = CATALOG["google_workspace"]
+    needs = [
+        PluginNeed(name="linear", url=linear.products[0].url, transport="http"),
+        PluginNeed(name="gmail", url=google.products[0].url, transport="http"),
+    ]
+
+    views = member_need_views(needs, [], can_set_up=True, can_add_own=True)
+
+    assert {
+        view.catalog_key: (view.can_set_up, view.can_set_up_personally)
+        for view in views
+    } == {"linear": (True, True), "google_workspace": (True, False)}
+
+
 @pytest.mark.parametrize(
     ("products", "can_set_up"),
     [(["docs", "sheets"], True), (["docs", "gmail"], False), (["gmail"], False)],
@@ -425,7 +443,11 @@ def test_with_onyx_s_client_a_member_sets_up_only_the_products_it_serves(
 
     [view] = member_need_views(needs, [], can_set_up=False, can_add_own=True)
 
-    assert (view.catalog_key, view.can_set_up) == ("google_workspace", can_set_up)
+    assert (view.catalog_key, view.can_set_up, view.can_set_up_personally) == (
+        "google_workspace",
+        can_set_up,
+        can_set_up,
+    )
 
 
 def test_a_local_server_is_not_available_and_no_one_sets_it_up() -> None:

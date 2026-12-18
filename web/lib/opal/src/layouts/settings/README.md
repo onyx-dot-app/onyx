@@ -3,7 +3,7 @@
 **Import:** `import { SettingsLayouts } from "@opal/layouts";`
 
 Namespaced layout primitives for admin/settings pages. Provides a standardized
-structure with a sticky scroll-aware header, centered content container, and body region.
+structure with a header, centered content container, and body region.
 
 ## Components
 
@@ -12,8 +12,8 @@ structure with a sticky scroll-aware header, centered content container, and bod
 Scrollable wrapper that centers content at a configurable max-width. It also
 holds the page's state, which `Body` renders. The scroll area is a
 [`ShadowDiv`](../../components/shadow-div/README.md): a shadow shows at the
-top when the page has scrolled, under a sticky header, and at the bottom
-while more content is below.
+top when the page has scrolled. At the bottom, the
+content fades out (a mask) while more content is below.
 
 | Prop            | Type                                     | Default | Description                                                                                                                                                                                              |
 | --------------- | ---------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -29,10 +29,8 @@ Width presets map to CSS variables defined by the app (`--app-container-*`):
 
 ### Header
 
-Sticky page header with icon, title, optional description, and action slots.
-Headers are only sticky when `actions` is non-empty or `cancel` is set. A
-sticky header reports its height to `Root`, so the page's top scroll shadow
-falls under it.
+Page header with icon, title, optional description, and action slots. It
+scrolls with the page: no header is sticky.
 
 | Prop                   | Type                      | Default   | Description                                                                                                                                               |
 | ---------------------- | ------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -43,16 +41,15 @@ falls under it.
 | `description`          | `string`                  | —         | Subtitle below the title                                                                                                                                  |
 | `badge`                | `BadgeProps`              | —         | A status beside the title, such as Required or Needs setup                                                                                                |
 | `editable`             | `boolean`                 | `false`   | The title can be edited in place (see `Content`)                                                                                                          |
-| `editButton`           | `"hover" \| "rest"`       | `"hover"` | When the editable title shows its pencil: on hover, or at rest too (see `Content`)                                                                        |
 | `onTitleChange`        | `(title: string) => void` | —         | Called when the user commits a title edit                                                                                                                 |
 | `onTitleSave`          | `(title: string) => Promise<string \| null>` | — | Saves a title edit with Save and Cancel beside the field: Enter saves, Esc and a click outside cancel, and an error message keeps the field open (see `Content`) |
-| `actions`              | `ReactNode[]`             | —         | Controls right of the title, left to right, each with a `key`; top-aligned row with a 0.5rem gap, 1rem from the title block. Also enables sticky behavior |
+| `actions`              | `ReactNode[]`             | —         | Controls right of the title, left to right, each with a `key`; top-aligned row with a 0.5rem gap, 1rem from the title block. |
 | `children`             | `ReactNode`               | —         | Content below the title row (e.g. search bar, filters)                                                                                                    |
 | `cancel`               | `boolean \| string \| () => void` | `false` | Render a secondary Cancel as the first action. `true` goes back within the app, or to `/` from a page not reached within it; a path does the same with that path as the fallback; a function replaces the action |
 | `divider`              | `boolean`                 | `false`   | Show a horizontal divider at the bottom of the header                                                                                                     |
 | `topSpace` | `boolean` | `true` | The 3.25rem above the title. `false` leaves it out, for a header that a page places itself |
 | `stackActionsOnMobile` | `boolean`                 | `false`   | Place actions below the title on a full-width row on narrow screens                                                                                       |
-| `back`                 | `ReactNode`               | —         | A link back to the parent page, above the title, for example a tertiary `Button` with `SvgArrowLeft`                                                       |
+| `back`                 | `{ title, href?, onClick? }` | —      | A link back to the parent page, above the title: a tertiary button with a left arrow, which the header draws. A page sets only the title and where it goes: `href` opens the page through the app's navigation, and `onClick` runs first (`event.preventDefault()` keeps a link from opening). The button sits at the middle of the space above the title, with equal gaps above and below, so the title keeps its place. It starts 0.75rem from the edge, so its text lines up with the title |
 | `trail`                | `SettingsTrailItem[]`     | —         | The pages above this one, outermost first, each `{ label, href?, onClick? }`. An `href` opens through the app's navigation at the same scroll; `onClick` runs first, and `event.preventDefault()` keeps the link from opening. The title row becomes `Plugins › GitHub › title`, every part in the `heading-headline` font of the title without a trail: each page is a muted link with a hover state, and the `h1` holds the title alone. The row wraps, and every part breaks a long name to fit. A header with `trail` takes no `icon`, `moreIcon1` or `moreIcon2`; with `editable`, its title is edited in place as `Content` does it |
 | `width`                | `"sm" \| "md" \| "lg" \| "xl" \| "full"` | — | Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks |
 

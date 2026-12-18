@@ -116,7 +116,7 @@ covers new files that match it.
 | `backend/onyx/connectors/capability_checks/`, `backend/ee/onyx/connectors/`, `backend/onyx/background/celery/tasks/capability_checks/`, `backend/onyx/server/documents/capability_check_runs.py`, `backend/onyx/server/documents/credential_capabilities.py` | connector-capability-checks |
 | `backend/onyx/connectors/*/capability_checks.py`, `backend/ee/onyx/external_permissions/*/capability_checks.py` | connector-capability-checks |
 | `backend/onyx/connectors/pairing_access.py` | access-control, cc-pairs-and-creds |
-| `backend/onyx/server/documents/connector_edit.py`, `backend/onyx/server/documents/connector_edit_models.py`, `backend/onyx/db/connector_edit_requests.py`, `backend/onyx/db/backfill_models.py` | connectors |
+| `backend/onyx/server/documents/connector_edit.py`, `backend/onyx/server/documents/connector_edit_models.py`, `backend/onyx/db/connector_edit_requests.py`, `backend/onyx/db/backfill_models.py`, `backend/onyx/db/new_parent_backfill.py` | connectors |
 | `backend/onyx/connectors/confluence/` | confluence |
 | `backend/onyx/connectors/slack/` | slack |
 | `backend/onyx/connectors/google_drive/`, `backend/onyx/connectors/google_utils/` | google-drive |

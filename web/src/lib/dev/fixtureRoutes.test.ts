@@ -147,12 +147,14 @@ it("omits comparison text when the requested version is already published", asyn
 it.each(["Engineering toolkit", "release-notes"])(
   "compares current and previous files for %s",
   async (name) => {
-    const { id } = skills.find((skill) => skill.name === name)!;
+    const { id, enabled } = skills.find((skill) => skill.name === name)!;
     const [current, previous] = await fixtureResponse(
       SWR_KEYS.pluginVersions(id),
       "GET"
     ).json();
     expect(current.id).not.toEqual(previous.id);
+    expect(current.user_runs).toBe(enabled);
+    expect(previous.user_runs).toBe(false);
     const diff = async (version: string, base: string) =>
       fixtureResponse(
         SWR_KEYS.pluginVersionChanges(id, version, base),

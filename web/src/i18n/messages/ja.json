@@ -4239,7 +4239,8 @@
         "authenticationMethod": "認証方法",
         "primaryAdminEmail": "プライマリ管理者のメールアドレス",
         "serviceAccountKey": "サービスアカウントキー",
-        "personalAccessToken": "個人用アクセストークン"
+        "personalAccessToken": "個人用アクセストークン",
+        "orgAdminToken": "{source} 組織管理者トークン"
       },
       "hints": {
         "boxUserEmail": "任意。なりすます Box ユーザーを指定します。",
@@ -4260,7 +4261,8 @@
         "pfxFile": "アプリ登録の秘密キーを含む `.pfx` ファイルをアップロードしてください。10 KB 未満である必要があります。",
         "testrailBaseUrl": "例: https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "ドメイン全体の委任を設定した Google サービスアカウントの `.json` キーをアップロードまたは貼り付けてください。",
-        "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。"
+        "confluencePersonalAccessToken": "Confluence 管理者アカウントの[個人用アクセストークン](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)を貼り付けてください。",
+        "slackOrgAdminToken": "同じアプリの User OAuth Token (`xoxp-`)。プライベートチャンネルを管理できる組織管理者またはオーナーが Enterprise Grid 組織全体にインストールしたものです。ユーザースコープ `admin.conversations:read` と `admin.conversations:write` を追加してください。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4280,7 +4282,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth クライアント",
-          "apiToken": "API トークン"
+          "apiToken": "API トークン",
+          "botToken": "ボットトークン",
+          "botAndOrgAdminTokens": "ボットと組織管理者のトークン"
         },
         "descriptions": {
           "sharepointClientSecret": "このモードでは、SharePoint コネクタはクライアントシークレットで認証します。クライアント ID とクライアントシークレットを入力してください。",
@@ -4294,7 +4298,9 @@
           "azureDatalakeAccountKey": "コネクターはストレージアカウントのキーで各リクエストに署名します。アカウント名とアクセスキーの 1 つを入力してください。",
           "s3AssumeRole": "このモードでは、Amazon EC2 インスタンスが既存のロールを引き受けて S3 にアクセスします。追加の認証情報は不要です。",
           "zendeskOAuthClient": "コネクタは Zendesk 管理センターの OAuth クライアントでサインインします。クライアントの種類を「機密」に設定し、クライアント ID とシークレットを入力してください。",
-          "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。"
+          "zendeskApiToken": "コネクタはエージェントのメールアドレスと API トークンでサインインします。Zendesk は 2027 年 4 月 30 日に API トークンの受け付けを終了します。新しいコネクタには OAuth クライアントを使用してください。",
+          "slackBotToken": "コネクタは Slack アプリのボットトークンでサインインします。ボットはパブリックチャンネルに自動で参加します。プライベートチャンネルをインデックスするには、そのチャンネルにボットを招待してください。",
+          "slackOrgAdmin": "Slack Enterprise Grid 専用です。コネクタはボットトークンでチャンネルを読み取ります。組織管理者トークンで対象範囲内のすべてのプライベートチャンネルを見つけてボットを追加するため、ボットを招待する必要はありません。チャンネルメンバーにはボットの参加が表示されます。プライベートメッセージをチャンネルメンバーだけが検索できるように、ドキュメントへのアクセスを「Slackと同期」に設定してください。メンバーの変更は、次回の権限の同期で反映されます。"
         }
       },
       "oauth": {
@@ -9831,13 +9837,14 @@
       },
       "pendingBackfills": {
         "title": "保留中のバックフィル",
-        "description": "編集によってこれらの実行が要求されました。実行が成功するまでここに表示されます。",
+        "description": "編集、または Onyx が後からソースで見つけた項目によって、これらの実行が要求されました。実行が成功するまでここに表示されます。",
         "window": "{start} ～ {end}",
         "windowFromStart": "{end} まですべて",
         "waiting": "実行を待機しています。",
         "runningNow": "インデックス試行が現在実行しています。",
         "retry": "{count, plural, other {# 回失敗しました。次の再試行: {time}。}}",
         "scoped": "追加または変更された項目のみ",
+        "newParents": "{count, plural, other {後から見つかった項目 # 件}}",
         "failures": "{count, plural, other {失敗 # 回}}"
       }
     },
@@ -10036,7 +10043,6 @@
     },
     "integrations": {
       "title": "連携",
-      "description": "MCP サーバーと API を接続して、チャットとエージェントがそのアクションを使えるようにします。",
       "search": "連携を検索",
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
@@ -10303,7 +10309,6 @@
       },
       "detail": {
         "title": "連携",
-        "notFound": "この連携は存在しないか、表示する権限がありません。",
         "loadFailed": "この連携を読み込めませんでした。",
         "tabs": {
           "overview": "概要",
@@ -10549,7 +10554,6 @@
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。",
       "usersLoadFailed": "各プラグインのユーザー数を読み込めませんでした。"
     },
     "serviceStatus": {
@@ -11216,7 +11220,7 @@
         "title": "エージェント"
       },
       "newAgent": {
-        "label": "新しいエージェント",
+        "label": "新規",
         "noPermission": {
           "tooltip": "エージェントを作成する権限がありません。アクセスをリクエストするには管理者に連絡してください。"
         }
@@ -16780,7 +16784,9 @@
         },
         "header": {
           "transferTitle": "*{name}* を譲渡",
-          "title": "{name} を共有"
+          "title": "{name} を共有",
+          "moveTitle": "{name} を組織に移動",
+          "requestTitle": "{name} の組織への追加をリクエスト"
         },
         "loading": {
           "message": "共有設定を読み込み中..."
@@ -16789,6 +16795,12 @@
         "ownerLabel": "所有者",
         "permissionMenu": {
           "ariaLabel": "{name} のアクセス権を更新"
+        },
+        "moveButton": {
+          "label": "組織に移動"
+        },
+        "requestButton": {
+          "label": "組織への追加をリクエスト"
         },
         "saveButton": {
           "label": "保存"
@@ -16893,6 +16905,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "現在",
+        "yoursBadge": "あなたの版",
         "unknownAuthor": "不明",
         "restore": {
           "label": "復元",
@@ -16983,9 +16996,8 @@
         "enableFailed": "{name}を有効にできませんでした",
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
         "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
-        "pluginInstalled": "{name} プラグインをインストールしました"
-      },
-      "description": "アシスタントにタスクを教えるスキルを作成・アップロードし、使用できるユーザーを選びます。"
+        "pluginEnabled": "{name} プラグインを有効にしました"
+      }
     },
     "sections": {
       "bundlePicker": {
@@ -17127,11 +17139,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "必須",
-        "description": "インストール済みで常にオンです。メンバーはオフにできません。"
+        "description": "すべてのメンバーでオンです。メンバーはオフにできません。"
       },
       "DEFAULT": {
-        "label": "インストール済み",
-        "description": "すべてのメンバーにインストールされます。メンバーはオフにできます。"
+        "label": "デフォルトでオン",
+        "description": "すべてのメンバーでオンです。メンバーはオフにできます。"
       },
       "AVAILABLE": {
         "label": "利用可能",
@@ -17176,11 +17188,11 @@
         "updated": "更新日",
         "users": "ユーザー (30日)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} 公開中}}",
+      "version": "v{number}",
       "private": "所有者のみ",
       "shared": "ユーザーまたはグループと共有",
       "open": "{name} を開く",
-      "menu": "{name} のその他の操作",
+      "menu": "{name} のその他のアクション",
       "share": "共有",
       "delete": "削除",
       "select": "{name} を選択",
@@ -17251,13 +17263,13 @@
         "skills": {
           "readAriaLabel": "スキル {name} を読む",
           "readFailed": "このスキルを読み込めませんでした。",
-          "editUploaded": "{plugin} の一部です。変更するには、{plugin} の新しいバージョンをアップロードしてください。",
+          "editUploaded": "変更するには、{plugin} の新しいバージョンをアップロードしてください。",
           "editSynced": "GitHub の {repository} から同期されています。変更は GitHub で行ってください。",
-          "installNotice": "このスキルは {plugin} プラグイン全体と一緒にインストールおよびアンインストールされます。",
-          "editBuiltIn": "Onyx に組み込まれている {plugin} の一部です。変更できません。",
-          "chatColumn": "チャットで使う",
+          "installNotice": "このスキルは {plugin} プラグイン全体と一緒に有効・無効になります。",
+          "editBuiltIn": "{plugin} は Onyx に組み込まれています。変更できません。",
           "inChat": "チャットでは: {name}",
-          "partOf": "{plugin} の一部"
+          "partOf": "{plugin} の一部",
+          "downloadPlugin": "{plugin} をダウンロード"
         },
         "actions": {
           "share": "共有",
@@ -17289,18 +17301,20 @@
           "label": "接続を解除",
           "ariaLabel": "{name} の接続を解除"
         },
-        "menuLabel": "{name} のその他の操作",
+        "menuLabel": "{name} のその他のアクション",
         "redirectRefused": "ブラウザーが {name} のサインインタブをブロックしました。このサイトのポップアップを許可してから、もう一度お試しください。",
-        "usedBy": "{plugins} が使用中",
-        "usedByTooltip": "この連携を切断するには、{plugins} をアンインストールしてください。"
+        "disconnectConfirm": {
+          "title": "{name} を切断しますか？",
+          "description": "{count, plural, other {{plugins} は {name} を使用しています。再接続するまで期待どおりに動作しない可能性があります。}}"
+        }
       },
       "credentials": {
-        "title": "{name} を接続",
+        "title": "{verb, select, reconnect {{name} を再接続} finishSetup {{name} のセットアップを完了} other {{name} を接続}}",
         "description": "{fields, select, api_key {API キーを入力してください。使うのはあなただけです。} other {認証情報を入力してください。使うのはあなただけです。}}",
         "required": "この値を入力してください。",
         "failed": "認証情報を保存できませんでした。もう一度お試しください。",
         "submit": {
-          "label": "接続",
+          "label": "{verb, select, reconnect {再接続} finishSetup {セットアップを完了} other {接続}}",
           "pendingLabel": "接続中…"
         },
         "cancel": {
@@ -17321,8 +17335,7 @@
         "columns": {
           "admin": "管理者の設定",
           "yours": "あなたの設定"
-        },
-        "adminChoice": "{name} の管理者の設定"
+        }
       },
       "oauthCallback": {
         "processing": "アカウントを接続中…",
@@ -17632,6 +17645,11 @@
       "viewPlugins": {
         "label": "プラグインで表示",
         "row": "{name} のプラグインを表示"
+      },
+      "empty": {
+        "title": "マーケットプレイスはまだありません",
+        "description": "プラグインを公開する GitHub リポジトリを追加してください。",
+        "readOnly": "まだマーケットプレイスは追加されていません。"
       }
     },
     "bulk": {
@@ -17762,27 +17780,21 @@
       "tag": {
         "pending": "レビュー待ち"
       },
-      "menu": {
-        "label": "{name} のその他の操作",
-        "install": "インストール",
-        "uninstall": "アンインストール",
-        "share": "共有",
-        "installPlugin": "プラグインをインストール",
-        "uninstallPlugin": "プラグインをアンインストール"
-      },
       "empty": {
         "title": "スキルはまだありません",
         "description": "スキルを作成またはアップロードして、アシスタントにタスクを教えます。"
       },
       "noMatches": {
         "title": "一致するスキルはありません",
-        "description": "別の検索語またはフィルターを試してください。",
+        "description": "別の検索語を試してください。",
         "clear": "検索をクリア"
       },
       "adminSettings": "組織のスキルを管理",
       "description": "アシスタントに特定のタスクのやり方を教える指示です。",
       "search": "スキルを検索",
-      "partlySupported": "一部対応"
+      "partlySupported": "一部対応",
+      "partlySupportedTooltip": "Onyx では使用しない部分: {parts}。スキルは使えます。",
+      "item": "スキル"
     },
     "integrations": {
       "title": "インテグレーション",
@@ -17799,8 +17811,6 @@
         "clear": "検索をクリア"
       },
       "adminSettings": "組織の連携を管理",
-      "showAll": "すべて表示 ({count})",
-      "showLess": "表示を減らす",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17808,7 +17818,7 @@
       },
       "description": "MCP サーバーや API への接続で、アシスタントがほかのツールを使えるようにします。",
       "search": "連携を検索",
-      "kindAt": "{kind} · {host}"
+      "item": "インテグレーション"
     },
     "plugins": {
       "loadFailed": "プラグインを読み込めませんでした。",
@@ -17825,9 +17835,16 @@
       },
       "integrations": "{needed} 件中 {available} 件の連携が利用可能",
       "manageMarketplaces": "マーケットプレイスを管理",
+      "viewMarketplaces": "マーケットプレイスを表示",
+      "contents": {
+        "skills": "{count, plural, other {# 個のスキル}}",
+        "integrations": "{count, plural, other {# 件の連携}}",
+        "hooks": "{count, plural, other {# 個のフック}}"
+      },
       "adminSettings": "組織のプラグインを管理",
-      "description": "一緒にインストールされるスキルと連携のセットです。",
-      "search": "プラグインを検索"
+      "description": "一緒に追加するスキルと連携のセットです。",
+      "search": "プラグインを検索",
+      "item": "プラグイン"
     },
     "detail": {
       "description": "説明",
@@ -17841,7 +17858,9 @@
       "header": {
         "edit": "{kind, select, skill {スキル} integration {連携} automation {オートメーション} other {項目}}を編集",
         "delete": "{kind, select, skill {スキル} plugin {プラグイン} integration {連携} marketplace {マーケットプレイス} automation {オートメーション} other {項目}}を削除",
-        "manageInAdmin": "管理画面で管理"
+        "manageInAdmin": "管理画面で管理",
+        "tryInChat": "チャットで試す",
+        "moreActions": "その他の操作"
       },
       "status": {
         "invalid": "エラーあり",
@@ -17888,6 +17907,7 @@
         "reloadFailed": "最新バージョンを読み込めませんでした。変更は保持されています。もう一度再読み込みしてください。",
         "versionPicker": "バージョン",
         "currentVersion": "v{number} · 現在",
+        "yoursVersion": "v{number} · あなたの版",
         "download": "ZIP をダウンロード",
         "olderVersion": "バージョン {number} を表示中",
         "backToCurrent": "現在のバージョンに戻る",
@@ -17908,51 +17928,74 @@
         "configuration": "設定"
       },
       "configurationLoadFailed": "設定を読み込めませんでした。",
-      "lockedNote": "{reason, select, permission {現在あなたはインテグレーションを追加できないため、このインテグレーションを変更できるのは管理者だけです。} manager {このインテグレーションは他のユーザーに提供されています。管理パネルで変更してください。} other {管理者がこのインテグレーションを共有したため、変更できるのは管理者だけです。}}"
+      "lockedNote": "{reason, select, permission {現在あなたはインテグレーションを追加できないため、このインテグレーションを変更できるのは管理者だけです。} other {管理者がこのインテグレーションを共有したため、変更できるのは管理者だけです。}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "スキル · {count}",
         "integrations": "連携 · {count}",
         "hooks": "フック · {count}"
-      }
+      },
+      "enablePlugin": "プラグインを有効にする",
+      "disablePlugin": "プラグインを無効にする"
     },
     "search": "検索",
-    "installed": {
-      "title": "インストール済み",
-      "search": "インストール済みを検索",
-      "skillCount": "{count, plural, other {# 件のスキル}}",
-      "connectedTitle": "接続済み",
-      "connectedSearch": "接続済みを検索"
-    },
+    "manage": "管理",
     "catalog": {
       "marketplace": "{scope, select, personal {{name}（個人）} other {{name}}}",
-      "sections": {
-        "mine": "自分が作成",
-        "organization": "組織から",
-        "plugins": "自分のプラグインから",
-        "builtin": "Onyx から"
-      },
-      "filters": {
-        "discover": "見つける",
-        "mine": "自分が作成"
-      },
-      "showAll": "すべて表示（{count}）",
-      "showLess": "表示を減らす",
       "viewPlugins": "プラグインを表示",
       "pluginMatches": "{count, plural, other {一致するスキルを含むプラグインが # 件あります。}}",
-      "mineEmpty": "まだ{tab, select, skills {スキル} plugins {プラグイン} other {連携}}を作成していません。",
       "state": {
-        "installLabel": "{name} をインストール",
         "required": "必須",
-        "menuLabel": "{name} のその他の操作",
-        "tryInChat": "チャットで試す",
-        "uninstall": "アンインストール",
+        "menuLabel": "{name} のその他のアクション",
         "alwaysOn": "常にオン"
       },
-      "discoverEmpty": "組織からの項目はまだありません。",
-      "marketplaceFrom": "マーケットプレイス · {repository}",
-      "marketplaceHint": "マーケットプレイス"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {自分のスキル} integrations {自分の連携} other {自分のプラグイン}}",
+          "organization": "組織から",
+          "marketplaces": "自分のマーケットプレイスから",
+          "onyx": "Onyx から"
+        },
+        "active": "有効",
+        "notActive": "無効",
+        "showAll": "すべて表示",
+        "sectionEmpty": "まだ何もありません。",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "自分が作成",
+          "organization": "組織から",
+          "marketplace": "{name} から",
+          "sharedBy": "{name} が共有",
+          "onyx": "Onyx から"
+        },
+        "notes": {
+          "off": "オフ",
+          "shared": "共有中",
+          "waitingForReview": "レビュー待ち",
+          "signInExpired": "サインインの期限切れ",
+          "notSignedIn": "未サインイン",
+          "adminMustFinishSetup": "管理者がセットアップを完了する必要があります",
+          "needs": "{count, plural, =1 {{name} が必要} other {# 件の連携が必要}}",
+          "personal": "個人用"
+        },
+        "actions": {
+          "enableName": "{name} を有効にする",
+          "enable": "有効にする",
+          "connect": "{name} を接続",
+          "reconnect": "再接続",
+          "finishSetup": "セットアップを完了",
+          "share": "共有",
+          "disable": "無効にする",
+          "delete": "完全に削除"
+        },
+        "links": {
+          "manageMarketplace": "マーケットプレイスを管理",
+          "viewMarketplace": "マーケットプレイスを表示",
+          "managePlugin": "プラグインを管理",
+          "viewPlugin": "プラグインを表示"
+        },
+        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} other {この連携は組織で必須です。}}"
+      }
     },
     "adminSource": {
       "all": "すべてのマーケットプレイス",
@@ -17982,7 +18025,8 @@
       "weekly": "毎週{days} {time}"
     },
     "list": {
-      "new": "新しいオートメーション"
+      "new": "新しいオートメーション",
+      "newShort": "新規"
     },
     "actions": {
       "runNow": "1回実行",
@@ -18002,8 +18046,8 @@
         "deleteFailed": "オートメーションを削除できませんでした。"
       },
       "confirmDelete": {
-        "title": "「{name}」を削除しますか？",
-        "description": "オートメーションの実行は停止します。過去の実行のチャットは保持されます。",
+        "title": "*{name}* を削除",
+        "description": "このオートメーションは実行されなくなります。過去の実行のチャットは保持されます。",
         "submit": "削除"
       }
     },
@@ -18108,16 +18152,18 @@
     },
     "home": {
       "title": "オートメーション",
+      "description": "エージェントがスケジュールに従って実行するタスクです。",
       "explore": "オートメーションを探す",
       "search": "オートメーションを検索",
       "empty": "オートメーション",
       "sections": {
         "mine": "あなたのオートメーション",
-        "suggested": "おすすめ"
+        "suggested": "おすすめのオートメーション",
+        "suggestedDescription": "テンプレートから始めて、スケジュールとプロンプトを変更します。"
       },
       "row": {
         "nextRun": "{schedule} · 次回実行 {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "追加"
       },
       "sidebarTitle": "オートメーション",
       "noTasks": "オートメーションはありません",

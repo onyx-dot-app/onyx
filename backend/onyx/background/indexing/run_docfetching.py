@@ -3,7 +3,7 @@ import time
 import traceback
 from collections.abc import Callable, Generator, Iterable
 from datetime import datetime, timedelta, timezone
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import sentry_sdk
 from celery import Celery
@@ -49,11 +49,16 @@ from onyx.connectors.exceptions import (
     ConnectorValidationError,
     UnexpectedValidationError,
 )
-from onyx.connectors.factory import instantiate_connector
+from onyx.connectors.factory import (
+    instantiate_connector,
+    source_new_parent_backfill,
+)
 from onyx.connectors.interfaces import (
+    CT,
     BaseConnector,
     CheckpointedConnector,
     CheckpointedSlimConnector,
+    NewParentBackfillConnector,
     Resolver,
 )
 from onyx.connectors.models import (
@@ -65,6 +70,7 @@ from onyx.connectors.models import (
     SlimDocumentStub,
     TextSection,
 )
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import mark_ccpair_with_indexing_trigger
 from onyx.db.connector_alerts import notify_admins_of_connector_alert
 from onyx.db.connector_credential_pair import (
@@ -103,6 +109,7 @@ from onyx.db.index_attempt_metrics import (
 )
 from onyx.db.indexing_coordination import IndexingCoordination
 from onyx.db.models import Connector, Credential, IndexAttempt, SearchSettings
+from onyx.db.new_parent_backfill import mark_hierarchy_nodes_linked__no_commit
 from onyx.db.port_attempt import reindex_finalizing
 from onyx.db.search_settings import get_search_settings_by_id
 from onyx.file_store.document_batch_storage import (
@@ -199,6 +206,81 @@ def _get_incremental_window_start(
         ) - timedelta(minutes=POLL_CONNECTOR_OFFSET)
     # don't go into "negative" time if we've never indexed before
     return datetime.fromtimestamp(0, tz=timezone.utc)
+
+
+def _new_parent_backfill(
+    source: DocumentSource,
+    attempt: IndexAttempt,
+    window_start: datetime,
+    window_end: datetime,
+    update_window_start: datetime,
+    earliest_index_time: float,
+) -> NewParentBackfill | None:
+    """The backfill to queue for a parent that this attempt links to the pair
+    for the first time. ``update_window_start`` is the time from which the
+    pair's update runs read that parent: the window start of an update run,
+    or the start of the next one for an edit's backfill.
+
+    None when the attempt reads only parents that are linked (a backfill of
+    new parents), when its window goes from the indexing start to that time,
+    or when the source asks for none. An edit's backfill over a part of the
+    history (an earlier indexing start) reads a new parent only over that
+    part, and the update runs after it find the link and ask for nothing."""
+    if attempt.backfill_parent_raw_node_ids is not None:
+        return None
+    if (
+        window_start.timestamp() <= earliest_index_time
+        and window_end >= update_window_start
+    ):
+        return None
+    return source_new_parent_backfill(source, covered_from=update_window_start)
+
+
+def new_parent_backfill_for_attempt(
+    db_session: Session, attempt: IndexAttempt
+) -> NewParentBackfill | None:
+    """``_new_parent_backfill`` for an attempt that has its window."""
+    connector = attempt.connector_credential_pair.connector
+    if source_new_parent_backfill(connector.source, covered_from=None) is None:
+        return None
+    if attempt.poll_range_start is None or attempt.poll_range_end is None:
+        raise RuntimeError(f"Bug: index attempt {attempt.id} has no window.")
+    earliest_index_time = (
+        connector.indexing_start.timestamp() if connector.indexing_start else 0
+    )
+    update_window_start = attempt.poll_range_start
+    if attempt.is_backfill:
+        if attempt.search_settings is None:
+            raise RuntimeError(f"Bug: index attempt {attempt.id} has no settings.")
+        update_window_start = _get_incremental_window_start(
+            db_session, attempt, attempt.search_settings, earliest_index_time
+        )
+    return _new_parent_backfill(
+        connector.source,
+        attempt,
+        attempt.poll_range_start,
+        attempt.poll_range_end,
+        update_window_start,
+        earliest_index_time,
+    )
+
+
+def _build_start_checkpoint(
+    connector: BaseConnector[CT], backfill_parent_raw_node_ids: list[str] | None
+) -> CT:
+    """The checkpoint of a run that resumes nothing. A backfill of new
+    parents starts from a checkpoint that is limited to them."""
+    if backfill_parent_raw_node_ids is None:
+        return connector.build_dummy_checkpoint()
+    if not isinstance(connector, NewParentBackfillConnector):
+        raise RuntimeError(
+            f"Bug: {type(connector).__name__} cannot run a backfill of new parents."
+        )
+    # isinstance narrows the class and loses the checkpoint type.
+    backfill_connector = cast(NewParentBackfillConnector[CT], connector)
+    return backfill_connector.build_parent_backfill_checkpoint(
+        backfill_parent_raw_node_ids
+    )
 
 
 def _get_connector_runner(
@@ -875,6 +957,9 @@ def connector_document_extraction(
         index_attempt.connector_config_hash = connector_config_hash
         db_session.commit()
 
+        new_parent_backfill = new_parent_backfill_for_attempt(db_session, index_attempt)
+        backfill_parent_raw_node_ids = index_attempt.backfill_parent_raw_node_ids
+
         try:
             connector_runner = _get_connector_runner(
                 db_session=db_session,
@@ -942,7 +1027,9 @@ def connector_document_extraction(
                 index_attempt_id,
             )
             batch_storage.cleanup_all_batches()
-            checkpoint = connector_runner.connector.build_dummy_checkpoint()
+            checkpoint = _build_start_checkpoint(
+                connector_runner.connector, backfill_parent_raw_node_ids
+            )
         else:
             logger.info(
                 "Getting latest valid checkpoint for index attempt %s",
@@ -1151,6 +1238,7 @@ def connector_document_extraction(
                             db_credential,
                             is_connector_public,
                             hierarchy_node_batch,
+                            new_parent_backfill,
                         )
 
                     logger.debug(
@@ -1312,6 +1400,13 @@ def connector_document_extraction(
             total_doc_batches_queued,
             format(elapsed_time, ".2f"),
         )
+
+        if not is_backfill:
+            # A backfill reads only a part of the source. Any other run that
+            # gets here read all of it and linked each parent that it yielded.
+            with get_session_with_current_tenant() as db_session:
+                mark_hierarchy_nodes_linked__no_commit(db_session, cc_pair_id)
+                db_session.commit()
 
         # Set total batches in database to signal extraction completion.
         # Used by check_for_indexing to determine if the index attempt is complete.
@@ -1610,6 +1705,7 @@ def cache_and_upsert_hierarchy_nodes(
     db_credential: Credential,
     is_connector_public: bool,
     hierarchy_node_batch: list[HierarchyNode],
+    new_parent_backfill: NewParentBackfill | None,
 ) -> int:
     hierarchy_node_batch_cleaned = sanitize_hierarchy_nodes_for_postgres(
         hierarchy_node_batch
@@ -1625,6 +1721,7 @@ def cache_and_upsert_hierarchy_nodes(
             connector_id=db_connector.id,
             credential_id=db_credential.id,
             is_connector_public=is_connector_public,
+            new_parent_backfill=new_parent_backfill,
         )
 
         # Cache in Redis for fast ancestor resolution during doc processing

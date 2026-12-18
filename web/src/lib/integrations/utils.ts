@@ -59,6 +59,34 @@ export function parseIntegrationTab(
   return value === "configuration" || value === "actions" ? value : "overview";
 }
 
+/** The URL param of the Configuration section that the detail page opens
+ * and focuses, such as the Access section that Move to organization
+ * opens. */
+export const CONFIGURATION_SECTION_PARAM = "section";
+
+/** The admin page of an integration, opened at one Configuration section. */
+export function integrationSectionHref(
+  id: number,
+  section: IntegrationConfigurationSection
+): `/admin/integrations/${number}?${string}` {
+  return `${integrationDetailHref(id)}?${new URLSearchParams([
+    ["tab", "configuration"],
+    [CONFIGURATION_SECTION_PARAM, section],
+  ])}`;
+}
+
+/** A Configuration section from the URL; null for anything else. */
+export function parseConfigurationSection(
+  value: string | null
+): IntegrationConfigurationSection | null {
+  return value === "apps" ||
+    value === "signIn" ||
+    value === "access" ||
+    value === "advanced"
+    ? value
+    : null;
+}
+
 /** The URL param that runs a connection test when the detail page opens,
  * as it does right after Add. */
 export const CONNECTION_TEST_PARAM = "test";

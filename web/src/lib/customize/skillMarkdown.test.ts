@@ -18,12 +18,14 @@ test("the composed text reads back to the same fields", () => {
   });
 });
 
-test("plain and single-quoted values read as text", () => {
-  expect(
-    parseSkillMarkdown(
-      "---\nname: hi\ndescription: 'it''s a test'\n---\n\nbody"
-    )
-  ).toEqual({
+test.each([
+  ["plain fences", "---\nname: hi\ndescription: 'it''s a test'\n---\n\nbody"],
+  [
+    "spaces after the fences, as the server reads them",
+    "--- \nname: hi\ndescription: 'it''s a test'\n---\t\n\nbody",
+  ],
+])("plain and single-quoted values read as text, with %s", (_, text) => {
+  expect(parseSkillMarkdown(text)).toEqual({
     ok: true,
     name: "hi",
     description: "it's a test",

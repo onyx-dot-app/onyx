@@ -1420,6 +1420,13 @@ class ConnectorCredentialPair(Base):
         default=list,
         server_default=text("'[]'::jsonb"),
     )
+    # True after a complete index run linked the pair's hierarchy nodes. Before
+    # that, the first link of a parent does not show that the parent is new
+    # (a pair from a version that stored no links has none), so it queues no
+    # backfill.
+    hierarchy_nodes_linked: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
     # Determines how documents are processed after fetching:
     # REGULAR: Full pipeline (chunk → embed → document index)
@@ -3017,6 +3024,12 @@ class IndexAttempt(Base):
     # The config a backfill runs with in place of the connector's saved config
     # (e.g. a config limited to newly included items). NULL runs the saved config.
     connector_config_override: Mapped[dict[str, Any] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
+    # The hierarchy parents a backfill is limited to (e.g. Slack channels new
+    # on the pair), copied from its request at creation. NULL runs the whole
+    # scope.
+    backfill_parent_raw_node_ids: Mapped[list[str] | None] = mapped_column(
         postgresql.JSONB(), nullable=True
     )
     # The pair's prune_after_reindex_requested_at this full re-index serves,
@@ -6330,8 +6343,9 @@ class PluginVersion(Base):
 
 class PluginReviewRequest(Base):
     """One request to publish a plugin version to the organization, and the
-    admin's decision. A plugin has at most one pending request. The newest
-    request of a plugin is its review state."""
+    admin's decision, or a publish without review (PUBLISHED). A plugin has
+    at most one pending request. The newest row of a plugin is its review
+    state."""
 
     __tablename__ = "plugin_review_request"
 

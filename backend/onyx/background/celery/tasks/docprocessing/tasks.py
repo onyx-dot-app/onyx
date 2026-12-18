@@ -112,6 +112,7 @@ from onyx.db.index_attempt import (
     get_active_index_attempts_without_task,
     get_in_progress_index_attempts_with_task,
     get_index_attempt,
+    get_recent_attempts_for_cc_pair,
     get_stale_not_started_index_attempts,
     get_waiting_index_attempt,
     has_active_index_attempt,
@@ -948,6 +949,31 @@ def _next_ready_backfill(
     )
 
 
+def _update_run_goes_first(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    search_settings: SearchSettings,
+    secondary_index_building: bool,
+) -> bool:
+    """For a backfill of new parents: True when the pair's newest attempt is a
+    backfill and an update run is due. Many new parents are backfilled as a
+    series of attempts, which can take days. A due update run goes between
+    two of them, so the series does not hold back the pair's new documents."""
+    newest = get_recent_attempts_for_cc_pair(
+        cc_pair_id=cc_pair.id,
+        search_settings_id=search_settings.id,
+        limit=1,
+        db_session=db_session,
+        ignore_backfill=False,
+    )
+    return bool(newest and newest[0].is_backfill) and should_index(
+        cc_pair=cc_pair,
+        search_settings_instance=search_settings,
+        secondary_index_building=secondary_index_building,
+        db_session=db_session,
+    )
+
+
 def _try_creating_pending_backfill(
     celery_app: Celery,
     db_session: Session,
@@ -960,7 +986,9 @@ def _try_creating_pending_backfill(
 ) -> bool:
     """Settles the pair's ended backfill attempts, then creates the attempt of
     its oldest ready backfill on the current index. The caller checked that no
-    attempt is active there. The backfill waits while the pair is not ACTIVE,
+    attempt is active there. A backfill of new parents waits for a due update
+    run when the newest attempt is a backfill too (see
+    _update_run_goes_first). A backfill also waits while the pair is not ACTIVE,
     while an indexing trigger, a prune-after-reindex or a full re-index
     request is pending (that run goes first, and a full re-index covers the
     backfill), and while a port-flow reindex builds FUTURE (see
@@ -1003,6 +1031,10 @@ def _try_creating_pending_backfill(
 
     pending = _next_ready_backfill(cc_pair.pending_backfills, now)
     if pending is None:
+        return False
+    if pending.backfill.parent_raw_node_ids is not None and _update_run_goes_first(
+        db_session, cc_pair, search_settings, secondary_index_building
+    ):
         return False
     attempt_id = try_creating_pending_backfill_attempt(
         celery_app,

@@ -89,6 +89,7 @@ export interface TaskIntegrationProblem {
 export interface ScheduledTaskListItem {
   id: string;
   name: string;
+  prompt: string;
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */

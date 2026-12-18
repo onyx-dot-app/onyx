@@ -128,7 +128,9 @@ test("shows the audience, marketplace and version of each skill, with no groups 
   expect(within(row).queryByText(/Sales/)).toBeNull();
   expect(within(row).getByText("Made by members")).toBeVisible();
   expect(within(row).queryByRole("switch")).toBeNull();
-  expect(within(row).getByText("v3 · v2 live")).toBeVisible();
+  // Only the live version: the Versions tab has the newer ones.
+  expect(within(row).getByText("v2")).toBeVisible();
+  expect(within(row).queryByText(/v3/)).not.toBeInTheDocument();
 
   const other = screen.getByRole("row", { name: "Open sql-helper" });
   // An owner-only skill names its owner.
@@ -171,13 +173,13 @@ test("Share calls back and Delete asks first, naming the skill, for an editor, a
   const { onShare, onOpen } = renderTable([published, viewed]);
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   await user.click(screen.getByRole("menuitem", { name: "Share" }));
   expect(onShare).toHaveBeenCalledWith(published);
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   await user.click(screen.getByRole("menuitem", { name: "Delete" }));
   const dialog = screen.getByRole("dialog");
@@ -185,7 +187,9 @@ test("Share calls back and Delete asks first, naming the skill, for an editor, a
   await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
   expect(onOpen).not.toHaveBeenCalled();
 
-  await user.click(screen.getByRole("button", { name: "More for sql-helper" }));
+  await user.click(
+    screen.getByRole("button", { name: "More actions for sql-helper" })
+  );
   expect(
     screen.queryByRole("menuitem", { name: "Share" })
   ).not.toBeInTheDocument();
@@ -208,7 +212,9 @@ test("an owner gets no Share for a plugin of a personal marketplace", async () =
   });
   renderTable([personal]);
 
-  await user.click(screen.getByRole("button", { name: "More for my-kit" }));
+  await user.click(
+    screen.getByRole("button", { name: "More actions for my-kit" })
+  );
   expect(
     screen.queryByRole("menuitem", { name: "Share" })
   ).not.toBeInTheDocument();
@@ -222,7 +228,7 @@ test("at phone width a row shows the name, its audience in place of the descript
   expect(within(row).getByText("Required", { exact: true })).toBeVisible();
   expect(within(row).queryByText(published.description)).toBeNull();
   expect(
-    within(row).getByRole("button", { name: "More for weekly-report" })
+    within(row).getByRole("button", { name: "More actions for weekly-report" })
   ).toBeInTheDocument();
   expect(within(row).queryByText("Groups: Sales: Available")).toBeNull();
   expect(within(row).queryByText("Made by members")).toBeNull();
@@ -542,7 +548,7 @@ test("a built-in plugin's row has no Share and cannot be selected or deleted", a
     screen.getByRole("checkbox", { name: "Select deep-research" })
   ).toHaveAttribute("aria-disabled", "true");
   await user.click(
-    screen.getByRole("button", { name: "More for deep-research" })
+    screen.getByRole("button", { name: "More actions for deep-research" })
   );
   expect(
     screen.queryByRole("menuitem", { name: "Share" })
@@ -574,7 +580,9 @@ test("a row's menu opens the upload of a new version and the versions, and copie
     />
   );
   const openMenu = () =>
-    user.click(screen.getByRole("button", { name: "More for weekly-report" }));
+    user.click(
+      screen.getByRole("button", { name: "More actions for weekly-report" })
+    );
 
   await openMenu();
   await user.click(
@@ -611,7 +619,9 @@ test("a row the user only views offers no upload, versions or installation", asy
     />
   );
 
-  await user.click(screen.getByRole("button", { name: "More for sql-helper" }));
+  await user.click(
+    screen.getByRole("button", { name: "More actions for sql-helper" })
+  );
   expect(
     screen.getByRole("menuitem", { name: "View details" })
   ).toBeInTheDocument();
@@ -629,7 +639,7 @@ test("a plugin manager sets a row's installation from its menu", async () => {
   renderTable([published]);
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));
   await user.click(screen.getByRole("menuitem", { name: /^Available/ }));
@@ -644,7 +654,7 @@ test("a member who is no plugin manager gets no installation in the menu", async
   renderTable([published]);
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   expect(
     screen.queryByRole("menuitem", { name: /^Installation/ })
@@ -681,7 +691,7 @@ test("the level a row already has saves nothing", async () => {
   renderTable([published]);
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));
   await user.click(screen.getByRole("menuitem", { name: /^Required/ }));
@@ -714,7 +724,9 @@ test("a plugin of a personal marketplace offers no installation, and a synced pl
     />
   );
 
-  await user.click(screen.getByRole("button", { name: "More for synced-kit" }));
+  await user.click(
+    screen.getByRole("button", { name: "More actions for synced-kit" })
+  );
   expect(
     screen.getByRole("menuitem", { name: "Version history" })
   ).toBeInTheDocument();
@@ -743,7 +755,7 @@ test("a row that is one skill of a plugin only opens", async () => {
   );
 
   await user.click(
-    screen.getByRole("button", { name: "More for weekly-report" })
+    screen.getByRole("button", { name: "More actions for weekly-report" })
   );
   expect(
     screen.getAllByRole("menuitem").map((item) => item.textContent)
@@ -818,7 +830,9 @@ test("a row takes no second installation choice while the first one saves", asyn
   );
   renderTable([published]);
   const openMenu = () =>
-    user.click(screen.getByRole("button", { name: "More for weekly-report" }));
+    user.click(
+      screen.getByRole("button", { name: "More actions for weekly-report" })
+    );
 
   await openMenu();
   await user.click(screen.getByRole("menuitem", { name: /^Installation/ }));

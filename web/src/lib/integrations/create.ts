@@ -14,9 +14,11 @@ import {
   startOrganizationOAuth,
 } from "@/lib/integrations/svc";
 import type {
+  CatalogIntegrationView,
   IntegrationAccessDraft,
   IntegrationCreate,
 } from "@/lib/integrations/types";
+import { ownClientRequired } from "@/lib/integrations/utils";
 import {
   integrationDetailHref,
   withConnectionTest,
@@ -25,9 +27,60 @@ import {
   oauthFailureMessage,
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
-import type { SignInDraft } from "@/sections/integrations/signIn";
+import {
+  DEFAULT_SIGN_IN,
+  signInPayload,
+  type SignInDraft,
+} from "@/sections/integrations/signIn";
 import { availabilityAfterAdd } from "@/sections/integrations/IntegrationAccessFields";
 import { accessChanges } from "@/sections/integrations/IntegrationAccessSection";
+
+/** The sign-in that a catalog setup starts with. The OAuth client is the
+ * organization's own when the entry needs a client and Onyx has none, else
+ * Onyx's; an entry that needs no client registers one. */
+export function catalogSignIn(
+  entry: Pick<
+    CatalogIntegrationView,
+    "needs_oauth_client" | "onyx_client_available"
+  >
+): SignInDraft {
+  return {
+    ...DEFAULT_SIGN_IN,
+    authMode: "individual",
+    authMethod: "oauth2",
+    client: ownClientRequired(entry)
+      ? "own"
+      : entry.needs_oauth_client
+        ? "onyx"
+        : "discovery",
+  };
+}
+
+/** The create request of a catalog setup, with each chosen product on. */
+export function catalogCreateRequest(
+  entry: CatalogIntegrationView,
+  setup: {
+    name: string;
+    description: string;
+    signIn: SignInDraft;
+    chosen: ReadonlySet<string>;
+  }
+): FinishCreate["request"] {
+  return {
+    name: setup.name.trim(),
+    description: setup.description.trim() || null,
+    ...signInPayload(setup.signIn),
+    config: {
+      shape: "mcp_server",
+      catalog_key: entry.key,
+      transport: "STREAMABLE_HTTP",
+      products: entry.products.map((product) => ({
+        key: product.key,
+        enabled: setup.chosen.has(product.key),
+      })),
+    },
+  };
+}
 
 interface FinishCreate {
   /** The user's own private integration, through the member routes. */

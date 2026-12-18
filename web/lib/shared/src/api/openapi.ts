@@ -8753,7 +8753,8 @@ export interface paths {
         };
         /**
          * List Custom Skill Versions
-         * @description Every version, newest first.
+         * @description The versions the user may read, newest first: every version for an
+         *     editor; for anyone else, the version they run and the earlier ones.
          */
         get: operations["list_custom_skill_versions"];
         put?: never;
@@ -8853,8 +8854,7 @@ export interface paths {
         };
         /**
          * Download Custom Skill Version
-         * @description The stored ZIP of one version, for the owners and editors who see its
-         *     versions.
+         * @description The stored ZIP of one version, for anyone who can view the skill.
          */
         get: operations["download_custom_skill_version"];
         put?: never;
@@ -13195,7 +13195,8 @@ export interface components {
         /**
          * BackfillSpec
          * @description A one-off run over a fixed window that leaves the pair's incremental
-         *     cursor alone, optionally with a config other than the saved one.
+         *     cursor alone, optionally with a config other than the saved one, or
+         *     limited to some hierarchy parents.
          */
         BackfillSpec: {
             /**
@@ -13212,6 +13213,8 @@ export interface components {
             connector_config_override?: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Raw Node Ids */
+            parent_raw_node_ids?: string[] | null;
         };
         /** BaseFilters */
         "BaseFilters-Input": {
@@ -21565,10 +21568,16 @@ export interface components {
         };
         /**
          * PendingBackfillSnapshot
-         * @description A backfill an applied edit requested, until an attempt of it succeeds.
-         *     The beat retries a failed one after ``retry_after``.
+         * @description A backfill that an applied edit or a new parent at the source
+         *     requested, until an attempt of it succeeds. The beat retries a failed one
+         *     after ``retry_after``.
          */
         PendingBackfillSnapshot: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
             /**
              * Window Start
              * Format: date-time
@@ -21586,6 +21595,8 @@ export interface components {
             requested_at: string;
             /** Scoped */
             scoped: boolean;
+            /** New Parent Count */
+            new_parent_count: number | null;
             /** Attempt Id */
             attempt_id: number | null;
             /** Failure Count */
@@ -22198,6 +22209,11 @@ export interface components {
              * @default false
              */
             can_set_up: boolean;
+            /**
+             * Can Set Up Personally
+             * @default false
+             */
+            can_set_up_personally: boolean;
             /** Supported */
             readonly supported: boolean;
         };
@@ -25280,6 +25296,8 @@ export interface components {
             created_by_email: string | null;
             /** Is Current */
             is_current: boolean;
+            /** User Runs */
+            user_runs: boolean;
             /**
              * Review Status
              * @enum {string}

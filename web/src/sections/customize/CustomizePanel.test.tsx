@@ -1,10 +1,13 @@
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
-import { BackLink } from "@/sections/customize/CustomizeDetailLayout";
 import CustomizePanel, {
   CreatePage,
   type DetailHeader,
 } from "@/sections/customize/CustomizePanel";
 import { headerActionNames, headerActions } from "@tests/setup/detailHeader";
+import {
+  getWindowPlaces,
+  rememberWindowPlace,
+} from "@/lib/sidebar/windowPlaces";
 
 const mockReplace = jest.fn();
 jest.mock("next/navigation", () => {
@@ -17,6 +20,7 @@ jest.mock("next/navigation", () => {
       ...nextNavigationMock.useRouter(),
       replace: mockReplace,
     }),
+    usePathname: () => window.location.pathname,
   };
 });
 
@@ -124,7 +128,7 @@ test("a back link in place of a trail sits above the title and asks canLeave fir
   let leave = false;
   render(
     <CustomizePanel
-      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      back={{ href: "/app/customize/plugins", title: "Plugins" }}
       title="Add Marketplace"
       canLeave={() => leave}
       loading={false}
@@ -152,7 +156,7 @@ test("a back link in place of a trail sits above the title and asks canLeave fir
 test("a create page shows its back link in place of a trail", () => {
   render(
     <CreatePage
-      back={<BackLink to="/app/customize/plugins" label="Plugins" />}
+      back={{ href: "/app/customize/plugins", title: "Plugins" }}
       parts={{
         title: "Upload Plugin",
         body: <p>Fields</p>,
@@ -220,7 +224,7 @@ test("the header slots keep one order, and the More menu is last when it has ite
     "Edit skill",
     "Delete skill",
     "Share",
-    "Install",
+    "Enable",
     "More actions",
   ]);
   const [edit, remove, , toggle, more] = headerActions();
@@ -236,20 +240,10 @@ test("an empty slot takes no place, and an empty More menu does not show", () =>
     overflow: { label: "More actions", items: [] },
   });
 
-  expect(headerActionNames()).toEqual(["Delete skill", "Uninstall"]);
+  expect(headerActionNames()).toEqual(["Delete skill", "Disable"]);
   const toggle = headerActions()[1];
   expect(toggle).toHaveAttribute("data-interactive-prominence", "secondary");
   expect(toggle).toHaveAttribute("data-interactive-variant", "default");
-});
-
-test("a toggle that cannot change now shows its reason in its place", () => {
-  renderHeader({
-    edit: FULL_HEADER.edit,
-    primary: { reason: "Used by Review kit" },
-  });
-
-  expect(headerActionNames()).toEqual(["Edit skill"]);
-  expect(screen.getByText("Used by Review kit")).toBeVisible();
 });
 
 test("the badge sits beside the title, not among the actions", () => {
@@ -276,7 +270,7 @@ test("a pending primary action shows its loader, keeps its look and ignores a se
   const onClick = jest.fn();
   renderHeader({ primary: { on: false, onClick, pending: true } });
 
-  const button = screen.getByRole("button", { name: "Install" });
+  const button = screen.getByRole("button", { name: "Enable" });
   expect(within(button).getByRole("status")).toBeInTheDocument();
   expect(button).toBeEnabled();
   expect(button).not.toHaveAttribute("aria-disabled");
@@ -304,17 +298,59 @@ test("labeled header buttons have no icon; only the icon buttons do", () => {
     expect(icon!.querySelector("svg")).not.toBeNull();
 });
 
-test("the reason text is as tall as the header buttons", () => {
+test("Try in chat alone in the header is a labeled button with no icon", async () => {
+  const onClick = jest.fn();
+  renderHeader({ tryInChat: { onClick } });
+
+  expect(headerActionNames()).toEqual(["Try in chat"]);
+  const [button] = headerActions();
+  expect(button).toHaveTextContent("Try in chat");
+  expect(button?.querySelector("svg")).toBeNull();
+  await setupUser().click(screen.getByRole("button", { name: "Try in chat" }));
+  expect(onClick).toHaveBeenCalled();
+});
+
+test("beside another button, Try in chat is the last item of More", async () => {
+  const onClick = jest.fn();
+  const user = setupUser();
   renderHeader({
-    edit: FULL_HEADER.edit,
-    primary: { reason: "Used by Review kit" },
+    primary: { on: true, onClick: jest.fn() },
+    tryInChat: { onClick },
   });
 
-  const row = screen.getByLabelText("admin-page-title").nextElementSibling!;
-  const reason = row.lastElementChild!;
-  expect(reason).toHaveTextContent("Used by Review kit");
-  // The `lg` button's line height, 36px.
-  expect(headerActions()[0]).toHaveClass("h-(--height-line-h1-headline)");
-  expect(reason).toHaveStyle({ minHeight: "2.25rem" });
-  expect(reason).toHaveClass("justify-center");
+  expect(headerActionNames()).toEqual(["Disable", "More actions"]);
+  await user.click(screen.getByRole("button", { name: "More actions" }));
+  const items = screen.getAllByRole("menuitem");
+  expect(items.at(-1)).toHaveTextContent("Try in chat");
+  await user.click(screen.getByRole("menuitem", { name: "Try in chat" }));
+  expect(onClick).toHaveBeenCalled();
+});
+
+test("a page that is gone is forgotten as its window's place, so the rail opens the tab", () => {
+  window.history.replaceState(null, "", "/app/customize/skills/gone");
+  rememberWindowPlace("customize", "/app/customize/skills/gone?tab=contents");
+  render(
+    <CustomizePanel
+      trail={[{ label: "Skills", href: "/app/customize/skills" }]}
+      title=""
+      loading={false}
+      error={false}
+      notFound="This skill is not available to you, or it was removed."
+    />
+  );
+  expect(getWindowPlaces().customize).toBeUndefined();
+});
+
+test("a page that loads keeps its window's place", () => {
+  window.history.replaceState(null, "", "/app/customize/skills/here");
+  rememberWindowPlace("customize", "/app/customize/skills/here");
+  render(
+    <CustomizePanel
+      trail={[{ label: "Skills", href: "/app/customize/skills" }]}
+      title="here"
+      loading={false}
+      error={false}
+    />
+  );
+  expect(getWindowPlaces().customize).toBe("/app/customize/skills/here");
 });

@@ -160,13 +160,28 @@ export interface ProjectDragPreviewProps {
 
 /**
  * The copy of a project that follows the pointer while the project is
- * dragged: its tab, in the hover state, as the copy of a dragged chat is.
+ * dragged: its tab, in the hover state, as the copy of a dragged chat is. An
+ * open project brings its chats: the copy has the size of the row it left.
  */
 export function ProjectDragPreview({ project }: ProjectDragPreviewProps) {
+  const activeProject = useActiveProject();
+  const open =
+    expandedProjects.get(project.id) ?? activeProject?.id === project.id;
   return (
-    <SidebarTab icon={SvgFolder} interaction="hover">
-      {project.name}
-    </SidebarTab>
+    <>
+      <SidebarTab icon={open ? SvgFolderOpen : SvgFolder} interaction="hover">
+        {project.name}
+      </SidebarTab>
+      {open &&
+        project.chat_sessions.map((chatSession) => (
+          <ChatButton
+            key={chatSession.id}
+            chatSession={chatSession}
+            project={project}
+            dragPreview
+          />
+        ))}
+    </>
   );
 }
 

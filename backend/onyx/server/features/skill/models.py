@@ -348,6 +348,9 @@ class SkillVersionResponse(BaseModel):
     created_at: datetime.datetime
     created_by_email: str | None
     is_current: bool
+    # The version the caller runs: the current one for the author and a
+    # direct share, else the published one.
+    user_runs: bool
     review_status: VersionReviewStatus
     # The version in plugin.json, for a plugin version that has one.
     manifest_version: str | None = None

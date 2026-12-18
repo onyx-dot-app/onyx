@@ -162,7 +162,7 @@ export function RunStep({
         }
         title={shownTitle ?? ""}
         titleKey={titleKey}
-        shimmer={status === "streaming"}
+        shimmer={status === "streaming" || (status === "waiting" && !note)}
         // A failed step says so in one red word. The row is not tinted. A
         // step without an accessory or a note keeps the whole width for its
         // title.

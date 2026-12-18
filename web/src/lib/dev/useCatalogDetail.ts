@@ -1,8 +1,10 @@
 import useSWR from "swr";
 import { useMemo } from "react";
-import type { PluginActivityEvent } from "@onyx-ai/shared/api";
+import type {
+  PluginActivityEvent,
+  SkillVersionResponse,
+} from "@onyx-ai/shared/api";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import type { SkillVersion } from "@/lib/skills/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { catalogHistory } from "./catalogSimulation";
 import { useSeeds } from "./hooks";
@@ -22,7 +24,7 @@ function useHistory(id: string | null) {
 
 export function useSkillVersions(id: string | null) {
   const history = useHistory(id);
-  return useSWR<SkillVersion[], Error>(
+  return useSWR<SkillVersionResponse[], Error>(
     id && !history ? SWR_KEYS.pluginVersions(id) : null,
     errorHandlingFetcher,
     { fallbackData: history?.versions }

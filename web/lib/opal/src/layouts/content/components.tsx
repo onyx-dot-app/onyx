@@ -141,9 +141,6 @@ interface ContentBaseProps {
    */
   editTooltip?: string;
 
-  /** When the pencil shows: on hover of the content, or at rest too. */
-  editButton?: "hover" | "rest";
-
   /** Width preset. Default: `"full"`. */
   width?: ExtremaSizeVariants;
 
@@ -408,7 +405,6 @@ function Content({
   onTitleChange,
   onTitleSave,
   editTooltip,
-  editButton = "hover",
   width = "full",
   color = "default",
   titleColor,
@@ -650,7 +646,7 @@ function Content({
             )}
 
             {editable && !editing && editHandle == null && (
-              <div className="opal-content-edit-button" data-show={editButton}>
+              <div className="opal-content-edit-button">
                 <Button
                   icon={SvgEdit}
                   prominence="internal"

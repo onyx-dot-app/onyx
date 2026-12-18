@@ -14,13 +14,14 @@ import {
 import {
   Section,
   SettingsLayouts,
+  type SettingsHeaderBack,
   type SettingsTrailItem,
 } from "@opal/layouts";
-import { SvgSettings, SvgTrash } from "@opal/icons";
+import { SvgBubbleText, SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
-import { CanLeaveContext } from "@/sections/customize/CustomizeDetailLayout";
 import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { useForgetGonePlace } from "@/lib/sidebar/hooks";
 
 export interface DetailTab<T extends string> {
   value: T;
@@ -59,13 +60,13 @@ interface HeaderPendingAction {
   focusRef?: RefObject<HTMLSpanElement | null>;
 }
 
-/** Install, Connect or "Connect my account" when `on` is false; Uninstall,
+/** Enable, Connect or "Connect my account" when `on` is false; Disable,
  * Disconnect or "Disconnect my account" when it is true. */
 export interface HeaderToggleAction extends HeaderPendingAction {
   on: boolean;
-  /** The label while on. @default "Uninstall" */
+  /** The label while on. @default "Disable" */
   onLabel?: string | RichStr;
-  /** The label while off. @default "Install" */
+  /** The label while off. @default "Enable" */
   offLabel?: string | RichStr;
   onAriaLabel?: string;
   offAriaLabel?: string;
@@ -77,16 +78,15 @@ export interface HeaderPlainAction extends HeaderPendingAction {
   ariaLabel?: string;
 }
 
+/** The primary action. A block has no primary action: the title badge
+ * says why. */
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
-
-/** The primary action, or the text of why the toggle cannot change now,
- * such as "Used by Plugin X". A block that lasts has no primary action: the
- * title badge says why. */
-export type HeaderPrimary = HeaderPrimaryAction | { reason: ReactNode };
 
 /** The actions of a detail page. Each slot has one place, left to right:
  * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
- * no space, and the others keep their order. */
+ * no space, and the others keep their order. Try in chat places itself: a
+ * labeled button when it is the header's only button, else the last item of
+ * More. */
 export interface DetailHeader {
   /** The gear: opens where the object is edited. */
   edit?: HeaderEditAction;
@@ -110,7 +110,10 @@ export interface DetailHeader {
   };
   /** The rightmost button: the toggle of a detail page, or the action of a
    * list page. */
-  primary?: HeaderPrimary;
+  primary?: HeaderPrimaryAction;
+  /** Try in chat: opens a chat with the item picked. Alone it is a labeled
+   * button; beside any other button it goes in More. */
+  tryInChat?: { onClick: () => void };
 }
 
 type CustomizePanelProps<T extends string> = (
@@ -122,9 +125,9 @@ type CustomizePanelProps<T extends string> = (
     }
   | { trail?: undefined; icon?: IconFunctionComponent }
 ) & {
-  /** In place of a trail, a link back to the parent page. A `BackLink` asks
+  /** In place of a trail, a link back to the parent page. It asks
    * `canLeave` before it opens. */
-  back?: ReactNode;
+  back?: SettingsHeaderBack;
   title: string | RichStr;
   /** Makes the title editable in place: a pencil on hover, then a field
    * with Save and Cancel. Resolves to the error the field shows, or to null
@@ -177,6 +180,8 @@ export default function CustomizePanel<T extends string = string>({
   children,
 }: CustomizePanelProps<T>) {
   const t = useTranslations("customize.detail");
+  const headerCopy = useTranslations("customize.detail.header");
+  useForgetGonePlace(!!notFound);
   if (loading)
     return (
       <SettingsLayouts.Root width="lg" loading>
@@ -204,6 +209,29 @@ export default function CustomizePanel<T extends string = string>({
     ? tab
     : tabs?.[0]?.value;
   const primary = header?.primary;
+  const tryInChat = header?.tryInChat;
+  const overflowItems = header?.overflow?.items ?? [];
+  // Try in chat is a button of its own only when nothing else is one.
+  const tryInChatAlone =
+    !!tryInChat &&
+    !header?.edit &&
+    !header?.remove &&
+    !header?.secondary &&
+    !primary &&
+    overflowItems.length === 0;
+  const moreItems: DropdownMenuItem[] =
+    tryInChat && !tryInChatAlone
+      ? [
+          ...overflowItems,
+          {
+            kind: "action",
+            id: "try-in-chat",
+            icon: SvgBubbleText,
+            title: headerCopy("tryInChat"),
+            onSelect: tryInChat.onClick,
+          },
+        ]
+      : overflowItems;
   const actions = [
     header?.edit && (
       <Button
@@ -240,29 +268,23 @@ export default function CustomizePanel<T extends string = string>({
         {header.secondary.label}
       </Button>
     ),
-    primary &&
-      ("reason" in primary ? (
-        // As tall as the buttons, so the text sits on their center line.
-        // 2.25rem: the height of a header button (`lg`).
-        <Section
-          key="primary"
-          justifyContent="center"
-          width="auto"
-          height="auto"
-          minHeight={2.25}
-        >
-          {primary.reason}
-        </Section>
-      ) : (
-        <HeaderPrimaryButton key="primary" action={primary} />
-      )),
-    header?.overflow && header.overflow.items.length > 0 && (
+    primary && <HeaderPrimaryButton key="primary" action={primary} />,
+    tryInChatAlone && (
+      <Button
+        key="tryInChat"
+        prominence="secondary"
+        onClick={tryInChat.onClick}
+      >
+        {headerCopy("tryInChat")}
+      </Button>
+    ),
+    moreItems.length > 0 && (
       <MoreMenu
         key="overflow"
         header
-        label={header.overflow.label}
-        items={header.overflow.items}
-        width={header.overflow.width}
+        label={header?.overflow?.label ?? headerCopy("moreActions")}
+        items={moreItems}
+        width={header?.overflow?.width}
       />
     ),
   ].filter(Boolean);
@@ -274,14 +296,16 @@ export default function CustomizePanel<T extends string = string>({
         editable={onTitleSave !== undefined}
         onTitleSave={onTitleSave}
         description={description}
+        // The back link and a trail page ask `canLeave` before they open.
         back={
-          back && (
-            <CanLeaveContext.Provider value={canLeave}>
-              {back}
-            </CanLeaveContext.Provider>
-          )
+          back && {
+            ...back,
+            onClick: (event) => {
+              if (canLeave?.() === false) event.preventDefault();
+              else back.onClick?.(event);
+            },
+          }
         }
-        // A trail page asks `canLeave` before it opens.
         {...(trail
           ? {
               trail: trail.map((item) => ({
@@ -372,7 +396,7 @@ export function PanelSection({ title, action, children }: PanelSectionProps) {
  * link back to its parent page. */
 export type CreatePageChrome = (
   | { trail: SettingsTrailItem[]; back?: undefined }
-  | { trail?: undefined; back: ReactNode }
+  | { trail?: undefined; back: SettingsHeaderBack }
 ) & { canLeave?: () => boolean };
 
 type CreatePageProps = CreatePageChrome & {

@@ -21,6 +21,7 @@ function task(
   return {
     id: name,
     name,
+    prompt: `Prompt of ${name}`,
     human_readable_schedule: "Every day at 9:00 AM",
     rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY",
     timezone: "UTC",
@@ -52,9 +53,9 @@ it("lists the user's tasks, then the suggestions", () => {
   expect(mine).toHaveTextContent("Digest");
   expect(mine).toHaveTextContent("Recap");
   expect(mine).toHaveTextContent("Paused");
-  expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(
-    "Industry news"
-  );
+  expect(
+    screen.getByRole("region", { name: "Suggested Automations" })
+  ).toHaveTextContent("Industry News");
   expect(screen.getByRole("link", { name: "New Automation" })).toHaveAttribute(
     "href",
     "/app/automations/new"
@@ -70,7 +71,9 @@ it("filters the tasks and the suggestions by the search", async () => {
   expect(
     screen.queryByRole("region", { name: "Your Automations" })
   ).not.toBeInTheDocument();
-  const suggested = screen.getByRole("region", { name: "Suggested" });
-  expect(suggested).toHaveTextContent("Industry news");
-  expect(suggested).not.toHaveTextContent("Morning briefing");
+  const suggested = screen.getByRole("region", {
+    name: "Suggested Automations",
+  });
+  expect(suggested).toHaveTextContent("Industry News");
+  expect(suggested).not.toHaveTextContent("Morning Briefing");
 });

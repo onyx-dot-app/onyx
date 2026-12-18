@@ -109,12 +109,17 @@ type ShareSkillModalProps = {
       /** The title until the skill loads. */
       fallbackTitle: string | RichStr;
       onSaved: () => void;
+      /** Opens as Move to organization, or Request for organization where
+       * publishing needs a review: General access starts at the
+       * organization, so a save publishes the skill. */
+      toOrganization?: boolean;
     }
 );
 
 export default function ShareSkillModal(props: ShareSkillModalProps) {
   const { open, onClose } = props;
   const skillId = props.mode === "edit" ? props.skillId : null;
+  const toOrganization = props.mode === "edit" && !!props.toOrganization;
   const { mutate } = useSWRConfig();
   const {
     data: loadedSkill,
@@ -246,7 +251,9 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       }));
     setGroupSettings(nextGroupSettings);
     setInitialGroupSettings(nextGroupSettings);
-    setDraftState(nextState);
+    setDraftState(
+      toOrganization ? { ...nextState, isPublic: true } : nextState
+    );
     setInitialState(nextState);
     setBaseline(skill);
     setStagedUsers([]);
@@ -255,7 +262,15 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     setTransferTarget(null);
     setView("share");
     setHydrated(true);
-  }, [open, skill, loadedSkill, hydrated, skillId, isValidating]);
+  }, [
+    open,
+    skill,
+    loadedSkill,
+    hydrated,
+    skillId,
+    isValidating,
+    toOrganization,
+  ]);
 
   const effectiveState = useMemo(() => {
     if (!draftState) return null;
@@ -966,7 +981,14 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 ? markdown(
                     t("share.header.transferTitle", { name: skill.name })
                   )
-                : t("share.header.title", { name: skill.name })
+                : toOrganization
+                  ? t(
+                      publishAction === "review"
+                        ? "share.header.requestTitle"
+                        : "share.header.moveTitle",
+                      { name: skill.name }
+                    )
+                  : t("share.header.title", { name: skill.name })
           }
           description={
             view === "share" && props.mode === "create"
@@ -1058,7 +1080,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 }
                 onClick={handleSave}
               >
-                {t("share.saveButton.label")}
+                {toOrganization
+                  ? t(
+                      publishAction === "review"
+                        ? "share.requestButton.label"
+                        : "share.moveButton.label"
+                    )
+                  : t("share.saveButton.label")}
               </Button>
             ) : null}
           </Section>

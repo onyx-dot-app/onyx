@@ -34,6 +34,7 @@ interface CatalogBrowsePageProps {
  * filtered by category and search. An app can be set up more than once. */
 export default function CatalogBrowsePage({ from }: CatalogBrowsePageProps) {
   const t = useTranslations("admin.integrations");
+  const connectionCopy = useTranslations("plugins.member.connection");
   const listCrumb = useListCrumb("integrations");
   const { data, error, isLoading } = useIntegrationCatalog();
   // The Added badges need the list of the panel, so the page waits for it:
@@ -116,10 +117,14 @@ export default function CatalogBrowsePage({ from }: CatalogBrowsePageProps) {
           control: (
             <Button
               prominence="secondary"
-              aria-label={t("catalog.setUpLabel", { name: entry.name })}
+              aria-label={
+                own
+                  ? connectionCopy("connect.ariaLabel", { name: entry.name })
+                  : t("catalog.setUpLabel", { name: entry.name })
+              }
               href={setUpCatalogEntryHref(entry.key, from)}
             >
-              {t("catalog.setUp")}
+              {own ? connectionCopy("connect.label") : t("catalog.setUp")}
             </Button>
           ),
         }))}

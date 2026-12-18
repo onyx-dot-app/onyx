@@ -4239,7 +4239,8 @@
         "authenticationMethod": "Méthode d'authentification",
         "primaryAdminEmail": "E-mail de l’administrateur principal",
         "serviceAccountKey": "Clé du compte de service",
-        "personalAccessToken": "Jeton d'accès personnel"
+        "personalAccessToken": "Jeton d'accès personnel",
+        "orgAdminToken": "Jeton d'administrateur d'organisation {source}"
       },
       "hints": {
         "boxUserEmail": "Facultatif. L'utilisateur Box à usurper.",
@@ -4260,7 +4261,8 @@
         "pfxFile": "Importez le fichier `.pfx` contenant la clé privée de l’inscription d’application. Doit faire moins de 10 Ko.",
         "testrailBaseUrl": "Par exemple https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Importez ou collez la clé `.json` d’un compte de service Google avec délégation au niveau du domaine.",
-        "confluencePersonalAccessToken": "Collez le [jeton d'accès personnel](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de votre compte administrateur Confluence."
+        "confluencePersonalAccessToken": "Collez le [jeton d'accès personnel](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) de votre compte administrateur Confluence.",
+        "slackOrgAdminToken": "Le User OAuth Token (`xoxp-`) de la même app, installée sur toute l'organisation Enterprise Grid par un administrateur ou propriétaire de l'organisation autorisé à gérer les canaux privés. Ajoutez les scopes utilisateur `admin.conversations:read` et `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4280,7 +4282,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "Client OAuth",
-          "apiToken": "Jeton d'API"
+          "apiToken": "Jeton d'API",
+          "botToken": "Jeton du bot",
+          "botAndOrgAdminTokens": "Jetons du bot et d'administrateur"
         },
         "descriptions": {
           "sharepointClientSecret": "Dans ce mode, le connecteur SharePoint s'authentifie avec un secret client. Vous devez fournir l'ID client et le secret client.",
@@ -4294,7 +4298,9 @@
           "azureDatalakeAccountKey": "Le connecteur signe chaque requête avec une clé du compte de stockage. Indiquez le nom du compte et l'une de ses clés d'accès.",
           "s3AssumeRole": "Dans ce mode, l'instance Amazon EC2 endosse son rôle existant pour accéder à S3. Aucun autre identifiant n'est nécessaire.",
           "zendeskOAuthClient": "Le connecteur se connecte avec un client OAuth du Centre d'administration Zendesk. Définissez le type de client sur Confidentiel. Indiquez l'ID et le secret du client.",
-          "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs."
+          "zendeskApiToken": "Le connecteur se connecte avec l'e-mail et le jeton d'API d'un agent. Zendesk n'accepte plus les jetons d'API à partir du 30 avril 2027. Utilisez un client OAuth pour les nouveaux connecteurs.",
+          "slackBotToken": "Le connecteur se connecte avec le jeton du bot d'une app Slack. Le bot rejoint seul les canaux publics. Pour indexer un canal privé, invitez le bot dans ce canal.",
+          "slackOrgAdmin": "Uniquement pour Slack Enterprise Grid. Le connecteur lit les canaux avec le jeton du bot. Avec le jeton d'administrateur d'organisation, il trouve chaque canal privé de son périmètre et y ajoute le bot : personne n'a besoin d'inviter le bot. Les membres du canal voient le bot rejoindre le canal. Réglez Accès aux documents sur Synchroniser avec Slack pour que seuls les membres du canal puissent rechercher les messages privés. Les changements de membres s'appliquent à la prochaine synchronisation des autorisations."
         }
       },
       "oauth": {
@@ -9831,13 +9837,14 @@
       },
       "pendingBackfills": {
         "title": "Rattrapages en attente",
-        "description": "Une modification a demandé ces exécutions. Chacune reste ici jusqu'à ce qu'une exécution réussisse.",
+        "description": "Une modification, ou un élément qu'Onyx a trouvé plus tard dans la source, a demandé ces exécutions. Chacune reste ici jusqu'à ce qu'une exécution réussisse.",
         "window": "Du {start} au {end}",
         "windowFromStart": "Tout jusqu'au {end}",
         "waiting": "En attente de son exécution.",
         "runningNow": "Une tentative d'indexation l'exécute maintenant.",
         "retry": "{count, plural, one {Échec une fois. Prochaine tentative : {time}.} other {Échec # fois. Prochaine tentative : {time}.}}",
         "scoped": "Éléments ajoutés ou modifiés uniquement",
+        "newParents": "{count, plural, one {# élément trouvé plus tard} other {# éléments trouvés plus tard}}",
         "failures": "{count, plural, one {# échec} other {# échecs}}"
       }
     },
@@ -10036,7 +10043,6 @@
     },
     "integrations": {
       "title": "Intégrations",
-      "description": "Connectez des serveurs MCP et des API pour que le chat et les agents puissent utiliser leurs actions.",
       "search": "Rechercher des intégrations",
       "open": "Ouvrir {name}",
       "loadFailed": "Impossible de charger les intégrations.",
@@ -10303,7 +10309,6 @@
       },
       "detail": {
         "title": "Intégration",
-        "notFound": "Cette intégration n’existe pas, ou vous ne pouvez pas la voir.",
         "loadFailed": "Impossible de charger cette intégration.",
         "tabs": {
           "overview": "Vue d’ensemble",
@@ -10549,7 +10554,6 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Importez des plugins ou synchronisez-les depuis des marketplaces GitHub. Un plugin ajoute des compétences et peut nécessiter des intégrations.",
       "usersLoadFailed": "Impossible de charger le nombre d'utilisateurs de chaque plugin."
     },
     "serviceStatus": {
@@ -11216,7 +11220,7 @@
         "title": "Agents"
       },
       "newAgent": {
-        "label": "Nouvel agent",
+        "label": "Nouveau",
         "noPermission": {
           "tooltip": "Vous n'avez pas l'autorisation de créer des agents. Contactez votre administrateur pour demander l'accès."
         }
@@ -16780,7 +16784,9 @@
         },
         "header": {
           "transferTitle": "Transférer *{name}*",
-          "title": "Partager {name}"
+          "title": "Partager {name}",
+          "moveTitle": "Déplacer {name} vers votre organisation",
+          "requestTitle": "Demander {name} pour votre organisation"
         },
         "loading": {
           "message": "Chargement des détails de partage..."
@@ -16789,6 +16795,12 @@
         "ownerLabel": "Propriétaire",
         "permissionMenu": {
           "ariaLabel": "Mettre à jour l'accès de {name}"
+        },
+        "moveButton": {
+          "label": "Déplacer vers l’organisation"
+        },
+        "requestButton": {
+          "label": "Demander pour l’organisation"
         },
         "saveButton": {
           "label": "Enregistrer"
@@ -16893,6 +16905,7 @@
       "versions": {
         "versionLabel": "v{number}",
         "currentBadge": "Actuelle",
+        "yoursBadge": "La vôtre",
         "unknownAuthor": "Inconnu",
         "restore": {
           "label": "Restaurer",
@@ -16983,9 +16996,8 @@
         "enableFailed": "Échec de l'activation de {name}",
         "refreshFailed": "{name} a été mise à jour, mais la liste des compétences n'a pas pu être actualisée.",
         "listRefreshFailed": "La liste des compétences n'a pas pu être actualisée. Rechargez la page pour voir la modification.",
-        "pluginInstalled": "Plugin {name} installé"
-      },
-      "description": "Créez et importez des compétences qui apprennent une tâche à l’assistant, et choisissez qui peut les utiliser."
+        "pluginEnabled": "Plugin {name} activé"
+      }
     },
     "sections": {
       "bundlePicker": {
@@ -17127,11 +17139,11 @@
     "installationPolicy": {
       "REQUIRED": {
         "label": "Obligatoire",
-        "description": "Installé et toujours actif. Les membres ne peuvent pas le désactiver."
+        "description": "Activé pour tous les membres. Les membres ne peuvent pas le désactiver."
       },
       "DEFAULT": {
-        "label": "Installé",
-        "description": "Installé pour chaque membre. Les membres peuvent le désactiver."
+        "label": "Activé par défaut",
+        "description": "Activé pour tous les membres. Les membres peuvent le désactiver."
       },
       "AVAILABLE": {
         "label": "Disponible",
@@ -17176,11 +17188,11 @@
         "updated": "Mis à jour",
         "users": "Utilisateurs (30 j)"
       },
-      "version": "v{current}{published, select, none {} other { · v{published} en ligne}}",
+      "version": "v{number}",
       "private": "Le propriétaire seul",
       "shared": "Partagée avec des personnes ou des groupes",
       "open": "Ouvrir {name}",
-      "menu": "Plus d’options pour {name}",
+      "menu": "Plus d'actions pour {name}",
       "share": "Partager",
       "delete": "Supprimer",
       "select": "Sélectionner {name}",
@@ -17251,13 +17263,13 @@
         "skills": {
           "readAriaLabel": "Lire la compétence {name}",
           "readFailed": "Impossible de lire cette compétence.",
-          "editUploaded": "Fait partie de {plugin}. Pour le modifier, importez une nouvelle version de {plugin}.",
+          "editUploaded": "Pour le modifier, importez une nouvelle version de {plugin}.",
           "editSynced": "Synchronisé depuis {repository} sur GitHub. Modifiez-le là-bas.",
-          "installNotice": "Cette compétence s'installe et se désinstalle avec tout le plugin {plugin}.",
-          "editBuiltIn": "Fait partie de {plugin}, qui est intégré à Onyx. Vous ne pouvez pas le modifier.",
-          "chatColumn": "Utiliser dans le chat",
+          "installNotice": "Ce skill est activé et désactivé avec tout le plugin {plugin}.",
+          "editBuiltIn": "{plugin} est intégré à Onyx. Vous ne pouvez pas le modifier.",
           "inChat": "Dans le chat : {name}",
-          "partOf": "Fait partie de {plugin}"
+          "partOf": "Fait partie de {plugin}",
+          "downloadPlugin": "Télécharger {plugin}"
         },
         "actions": {
           "share": "Partager",
@@ -17289,18 +17301,20 @@
           "label": "Déconnecter",
           "ariaLabel": "Déconnecter {name}"
         },
-        "menuLabel": "Plus pour {name}",
+        "menuLabel": "Plus d'actions pour {name}",
         "redirectRefused": "Votre navigateur a bloqué l’onglet de connexion à {name}. Autorisez les fenêtres pop-up pour ce site, puis réessayez.",
-        "usedBy": "Utilisée par {plugins}",
-        "usedByTooltip": "Désinstallez {plugins} pour déconnecter cette intégration."
+        "disconnectConfirm": {
+          "title": "Déconnecter {name} ?",
+          "description": "{count, plural, =1 {{plugins} utilise {name}. Il risque de ne pas fonctionner comme prévu tant que vous ne le reconnectez pas.} other {{plugins} utilisent {name}. Ils risquent de ne pas fonctionner comme prévu tant que vous ne le reconnectez pas.}}"
+        }
       },
       "credentials": {
-        "title": "Connecter {name}",
+        "title": "{verb, select, reconnect {Reconnecter {name}} finishSetup {Terminer la configuration de {name}} other {Connecter {name}}}",
         "description": "{fields, select, api_key {Saisissez votre clé d’API. Vous seul l’utilisez.} other {Saisissez vos identifiants. Vous seul les utilisez.}}",
         "required": "Ajoutez cette valeur.",
         "failed": "Impossible d’enregistrer vos identifiants. Réessayez.",
         "submit": {
-          "label": "Connecter",
+          "label": "{verb, select, reconnect {Reconnecter} finishSetup {Terminer la configuration} other {Connecter}}",
           "pendingLabel": "Connexion…"
         },
         "cancel": {
@@ -17321,8 +17335,7 @@
         "columns": {
           "admin": "Paramètre de l'administrateur",
           "yours": "Votre paramètre"
-        },
-        "adminChoice": "Paramètre de l'administrateur pour {name}"
+        }
       },
       "oauthCallback": {
         "processing": "Connexion de votre compte…",
@@ -17632,6 +17645,11 @@
       "viewPlugins": {
         "label": "Voir dans Plugins",
         "row": "Voir les plugins de {name}"
+      },
+      "empty": {
+        "title": "Aucun marketplace pour le moment",
+        "description": "Ajoutez un dépôt GitHub qui publie des plugins.",
+        "readOnly": "Personne n'a encore ajouté de marketplace."
       }
     },
     "bulk": {
@@ -17762,27 +17780,21 @@
       "tag": {
         "pending": "En attente de révision"
       },
-      "menu": {
-        "label": "Plus d’options pour {name}",
-        "install": "Installer",
-        "uninstall": "Désinstaller",
-        "share": "Partager",
-        "installPlugin": "Installer le plugin",
-        "uninstallPlugin": "Désinstaller le plugin"
-      },
       "empty": {
         "title": "Aucune compétence pour le moment",
         "description": "Créez ou importez une compétence pour apprendre une tâche à l’assistant."
       },
       "noMatches": {
         "title": "Aucune compétence correspondante",
-        "description": "Essayez une autre recherche ou un autre filtre.",
+        "description": "Essayez une autre recherche.",
         "clear": "Effacer la recherche"
       },
       "adminSettings": "Gérer les compétences de votre organisation",
       "description": "Des instructions qui apprennent à l’assistant à faire une tâche précise.",
       "search": "Rechercher des compétences",
-      "partlySupported": "Pris en charge en partie"
+      "partlySupported": "Pris en charge en partie",
+      "partlySupportedTooltip": "Non utilisé dans Onyx : {parts}. Ses compétences fonctionnent.",
+      "item": "compétences"
     },
     "integrations": {
       "title": "Intégrations",
@@ -17799,8 +17811,6 @@
         "clear": "Effacer la recherche"
       },
       "adminSettings": "Gérer les intégrations de votre organisation",
-      "showAll": "Tout afficher ({count})",
-      "showLess": "Afficher moins",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17808,7 +17818,7 @@
       },
       "description": "Connexions à des serveurs MCP et à des API qui permettent à l’assistant d’utiliser vos autres outils.",
       "search": "Rechercher des intégrations",
-      "kindAt": "{kind} · {host}"
+      "item": "intégrations"
     },
     "plugins": {
       "loadFailed": "Impossible de charger vos plugins.",
@@ -17825,9 +17835,16 @@
       },
       "integrations": "{available} intégrations disponibles sur {needed}",
       "manageMarketplaces": "Gérer les marketplaces",
+      "viewMarketplaces": "Voir les marketplaces",
+      "contents": {
+        "skills": "{count, plural, one {# compétence} other {# compétences}}",
+        "integrations": "{count, plural, one {# intégration} other {# intégrations}}",
+        "hooks": "{count, plural, one {# hook} other {# hooks}}"
+      },
       "adminSettings": "Gérer les plugins de votre organisation",
-      "description": "Ensembles de compétences et d’intégrations installés ensemble.",
-      "search": "Rechercher des plugins"
+      "description": "Ensembles de compétences et d’intégrations ajoutés ensemble.",
+      "search": "Rechercher des plugins",
+      "item": "plugins"
     },
     "detail": {
       "description": "Description",
@@ -17841,7 +17858,9 @@
       "header": {
         "edit": "Modifier {kind, select, skill {la compétence} integration {l'intégration} automation {l'automatisation} other {l'élément}}",
         "delete": "Supprimer {kind, select, skill {la compétence} plugin {le plugin} integration {l'intégration} marketplace {le marketplace} automation {l'automatisation} other {l'élément}}",
-        "manageInAdmin": "Gérer dans l'administration"
+        "manageInAdmin": "Gérer dans l'administration",
+        "tryInChat": "Essayer dans le chat",
+        "moreActions": "Plus d’actions"
       },
       "status": {
         "invalid": "Contient des erreurs",
@@ -17888,6 +17907,7 @@
         "reloadFailed": "Impossible de charger la version la plus récente. Vos modifications sont conservées. Réessayez Recharger.",
         "versionPicker": "Version",
         "currentVersion": "v{number} · actuelle",
+        "yoursVersion": "v{number} · la vôtre",
         "download": "Télécharger le ZIP",
         "olderVersion": "Affichage de la version {number}",
         "backToCurrent": "Revenir à la version actuelle",
@@ -17908,51 +17928,74 @@
         "configuration": "Configuration"
       },
       "configurationLoadFailed": "Impossible de charger la configuration.",
-      "lockedNote": "{reason, select, permission {Vous ne pouvez plus ajouter d'intégrations. Seul un administrateur peut donc modifier cette intégration.} manager {Cette intégration est donnée à d'autres utilisateurs. Modifiez-la dans le panneau d'administration.} other {Un administrateur a partagé cette intégration. Seul un administrateur peut donc la modifier.}}"
+      "lockedNote": "{reason, select, permission {Vous ne pouvez plus ajouter d'intégrations. Seul un administrateur peut donc modifier cette intégration.} other {Un administrateur a partagé cette intégration. Seul un administrateur peut donc la modifier.}}"
     },
     "pluginPage": {
       "tabs": {
-        "skills": "Compétences · {count}",
         "integrations": "Intégrations · {count}",
         "hooks": "Hooks · {count}"
-      }
+      },
+      "enablePlugin": "Activer le plugin",
+      "disablePlugin": "Désactiver le plugin"
     },
     "search": "Rechercher",
-    "installed": {
-      "title": "Installés",
-      "search": "Rechercher parmi les installés",
-      "skillCount": "{count, plural, one {# compétence} other {# compétences}}",
-      "connectedTitle": "Connectées",
-      "connectedSearch": "Rechercher dans les connectées"
-    },
+    "manage": "Gérer",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personnel)} other {{name}}}",
-      "sections": {
-        "mine": "Créé par vous",
-        "organization": "De votre organisation",
-        "plugins": "De vos plugins",
-        "builtin": "D’Onyx"
-      },
-      "filters": {
-        "discover": "Découvrir",
-        "mine": "Créé par vous"
-      },
-      "showAll": "Tout afficher ({count})",
-      "showLess": "Afficher moins",
       "viewPlugins": "Voir les plugins",
       "pluginMatches": "{count, plural, one {# plugin contient} other {# plugins contiennent}} des compétences correspondantes.",
-      "mineEmpty": "Vous n’avez encore créé aucun{tab, select, skills {e compétence} plugins { plugin} other {e intégration}}.",
       "state": {
-        "installLabel": "Installer {name}",
         "required": "Obligatoire",
-        "menuLabel": "Plus pour {name}",
-        "tryInChat": "Essayer dans le chat",
-        "uninstall": "Désinstaller",
+        "menuLabel": "Plus d'actions pour {name}",
         "alwaysOn": "Toujours activé"
       },
-      "discoverEmpty": "Rien de votre organisation pour le moment.",
-      "marketplaceFrom": "Marketplace · {repository}",
-      "marketplaceHint": "Marketplace"
+      "placement": {
+        "sections": {
+          "yours": "{tab, select, skills {Vos skills} integrations {Vos intégrations} other {Vos plugins}}",
+          "organization": "De votre organisation",
+          "marketplaces": "De vos marketplaces",
+          "onyx": "D’Onyx"
+        },
+        "active": "Actifs",
+        "notActive": "Inactifs",
+        "showAll": "Tout afficher",
+        "sectionEmpty": "Rien ici pour le moment.",
+        "join": "{start} · {end}",
+        "source": {
+          "you": "Par vous",
+          "organization": "De votre organisation",
+          "marketplace": "De {name}",
+          "sharedBy": "Partagé par {name}",
+          "onyx": "D’Onyx"
+        },
+        "notes": {
+          "off": "Désactivé",
+          "shared": "Partagé",
+          "waitingForReview": "En attente de vérification",
+          "signInExpired": "Connexion expirée",
+          "notSignedIn": "Non connecté",
+          "adminMustFinishSetup": "Votre administrateur doit terminer la configuration",
+          "needs": "{count, plural, =1 {Nécessite {name}} other {Nécessite # intégrations}}",
+          "personal": "Personnel"
+        },
+        "actions": {
+          "enableName": "Activer {name}",
+          "enable": "Activer",
+          "connect": "Connecter {name}",
+          "reconnect": "Reconnecter",
+          "finishSetup": "Terminer la configuration",
+          "share": "Partager",
+          "disable": "Désactiver",
+          "delete": "Supprimer"
+        },
+        "links": {
+          "manageMarketplace": "Gérer le marketplace",
+          "viewMarketplace": "Voir le marketplace",
+          "managePlugin": "Gérer le plugin",
+          "viewPlugin": "Voir le plugin"
+        },
+        "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} other {Votre organisation exige cette intégration.}}"
+      }
     },
     "adminSource": {
       "all": "Toutes les marketplaces",
@@ -17982,7 +18025,8 @@
       "weekly": "{days} à {time}"
     },
     "list": {
-      "new": "Nouvelle automatisation"
+      "new": "Nouvelle automatisation",
+      "newShort": "Nouvelle"
     },
     "actions": {
       "runNow": "Exécuter une fois",
@@ -18002,8 +18046,8 @@
         "deleteFailed": "Impossible de supprimer l'automatisation."
       },
       "confirmDelete": {
-        "title": "Supprimer « {name} » ?",
-        "description": "L’automatisation ne s’exécute plus. Les chats de ses exécutions passées sont conservés.",
+        "title": "Supprimer *{name}*",
+        "description": "Cette automatisation ne s’exécutera plus. Les chats de ses exécutions passées sont conservés.",
         "submit": "Supprimer"
       }
     },
@@ -18108,16 +18152,18 @@
     },
     "home": {
       "title": "Automatisations",
+      "description": "Des tâches que l'agent exécute pour vous selon un calendrier.",
       "explore": "Explorer les automatisations",
       "search": "Rechercher des automatisations",
       "empty": "automatisations",
       "sections": {
         "mine": "Vos automatisations",
-        "suggested": "Suggestions"
+        "suggested": "Automatisations suggérées",
+        "suggestedDescription": "Partez d'un modèle, puis modifiez son calendrier et son prompt."
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
-        "suggestion": "{schedule} · {description}"
+        "add": "Ajouter"
       },
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",

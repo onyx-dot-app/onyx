@@ -106,7 +106,7 @@ export function useAdminRouteFrame(): (
   route: AdminRouteEntry
 ) => AdminRouteFrame {
   const t = useTranslations("admin");
-  const tSkills = useTranslations("skills");
+  const tCustomize = useTranslations("customize");
   const { appName } = useSettings();
   return useCallback(
     (route: AdminRouteEntry): AdminRouteFrame => {
@@ -159,19 +159,19 @@ export function useAdminRouteFrame(): (
           };
         case ADMIN_ROUTES.SKILLS.path:
           return {
-            description: tSkills("page.description"),
+            description: tCustomize("skills.description"),
             divider: false,
             width: "lg",
           };
         case ADMIN_ROUTES.INTEGRATIONS.path:
           return {
-            description: t("integrations.description"),
+            description: tCustomize("integrations.description"),
             divider: false,
             width: "lg",
           };
         case ADMIN_ROUTES.PLUGINS.path:
           return {
-            description: t("plugins.description"),
+            description: tCustomize("plugins.description"),
             divider: false,
             width: "lg",
           };
@@ -218,6 +218,6 @@ export function useAdminRouteFrame(): (
           return { divider: true };
       }
     },
-    [t, tSkills, appName]
+    [t, tCustomize, appName]
   );
 }

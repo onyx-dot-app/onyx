@@ -1,21 +1,23 @@
-import type { InstallState } from "@/lib/customize/catalog";
+import type { Placement } from "@/lib/customize/placement";
 import type { PluginEnablement } from "@/lib/skills/hooks";
 import type { Skill } from "@/lib/skills/types";
-import type { HeaderPrimary } from "@/sections/customize/CustomizePanel";
+import type { HeaderPrimaryAction } from "@/sections/customize/CustomizePanel";
 
-/** The header toggle of a skill or plugin: Install when the user can turn it
- * on, Uninstall when it is on and the user can turn it off. Uninstall only
- * turns it off for the user. Any other state has no primary action: the title badge
- * or the facts say why. `labels` names the plugin on a plugin's skill, where
- * the toggle acts on the whole plugin. */
+/** The header toggle of a skill or plugin, as its row's place gives it:
+ * Enable when the user can turn it on, Disable when it is on and the user
+ * can turn it off. Disable only turns it off for the user. Any other place
+ * has no primary action: the title badge or the facts say why. `labels`
+ * names the plugin on a plugin's skill, where the toggle acts on the whole
+ * plugin. */
 export function skillToggle(
   skill: Skill,
-  state: InstallState,
+  placement: Placement | null,
   enablement: PluginEnablement,
-  labels?: { onLabel: string; offLabel: string; tooltip: string }
-): HeaderPrimary | undefined {
-  if (state !== "installed" && state !== "install") return undefined;
-  const on = state === "installed";
+  labels?: { onLabel: string; offLabel: string; tooltip?: string }
+): HeaderPrimaryAction | undefined {
+  if (!placement) return undefined;
+  const on = placement.removable;
+  if (!on && placement.primary !== "enable") return undefined;
   return {
     on,
     ...labels,

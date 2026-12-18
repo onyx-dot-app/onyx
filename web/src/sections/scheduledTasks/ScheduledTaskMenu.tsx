@@ -5,8 +5,9 @@ import { useSeeds } from "@/lib/dev/hooks";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
-import { Button, Dropdown, useCreateModal } from "@opal/components";
-import { ConfirmationModalLayout, toast } from "@opal/layouts";
+import { Button, Dropdown, Text, useCreateModal } from "@opal/components";
+import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import {
   SvgEdit,
   SvgMoreHorizontal,
@@ -112,8 +113,9 @@ export function useScheduledTaskActions(
       {task && (
         <ConfirmationModalLayout
           icon={SvgTrash}
-          title={t("confirmDelete.title", { name: task.name })}
-          description={t("confirmDelete.description")}
+          title={markdown(
+            t("confirmDelete.title", { name: escapeMarkdown(task.name) })
+          )}
           onClose={() => deleteModal.toggle(false)}
           submit={
             <Button
@@ -125,7 +127,13 @@ export function useScheduledTaskActions(
               {t("confirmDelete.submit")}
             </Button>
           }
-        />
+        >
+          <Section alignItems="start" gap={2}>
+            <Text font="main-ui-body" color="text-03">
+              {t("confirmDelete.description")}
+            </Text>
+          </Section>
+        </ConfirmationModalLayout>
       )}
     </deleteModal.Provider>
   );
@@ -146,12 +154,16 @@ interface ScheduledTaskMenuProps {
   task: ScheduledTaskListItem;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Where the button is. In a card it is the card's action button: it has
+   * the size that aligns with the card's title. @default "row" */
+  placement?: "row" | "card";
 }
 
 export default function ScheduledTaskMenu({
   task,
   open,
   onOpenChange,
+  placement = "row",
 }: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
@@ -163,8 +175,9 @@ export default function ScheduledTaskMenu({
         <Dropdown.Trigger asChild>
           <Button
             icon={SvgMoreHorizontal}
-            prominence="internal"
-            size="sm"
+            {...(placement === "card"
+              ? { prominence: "tertiary" }
+              : { prominence: "internal", size: "sm" })}
             interaction={open ? "hover" : "rest"}
             aria-label={label}
           />

@@ -1,5 +1,7 @@
 "use client";
 
+import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -94,6 +96,8 @@ function setUpHref(row: Row) {
  * subpages in its place, from the URL. */
 export default function IntegrationsPage() {
   const t = useTranslations("admin.integrations");
+  const detailCopy = useTranslations("customize.detail");
+  const listCrumb = useListCrumb("integrations");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ integrationId?: string }>();
@@ -302,12 +306,22 @@ export default function IntegrationsPage() {
 
   if (openId !== null)
     return <IntegrationDetailPage key={openId} integrationId={openId} />;
+  // A malformed id matches no integration.
+  if (params.integrationId !== undefined)
+    return (
+      <CustomizePanel
+        trail={[listCrumb]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={detailCopy("notFoundMessage", { kind: "integration" })}
+      />
+    );
   if (openAdd) return <AddIntegrationPage />;
 
   return (
     <CustomizeLayout
       tab="integrations"
-      description={t("description")}
       controls={
         <>
           {(hasRequested || showRequested) && (

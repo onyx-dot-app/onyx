@@ -1,3 +1,4 @@
+import { useSWRConfig, type ScopedMutator } from "swr";
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
 import { DevChatTools } from "@/sections/dev/DevChatTools";
 import { ChatToolsSlot } from "@/sections/dev/DevMode";
@@ -11,7 +12,8 @@ import { processRawChatHistory } from "@/app/app/services/lib";
 import { preserveFailedMessages } from "@/lib/chat/settleChatSession";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import type { BackendMessage, Message } from "@/app/app/types";
-import type { Packet } from "@/app/app/services/streamingModels";
+import type { ChatSessionStatus } from "@/lib/chat/types";
+import { PacketType, type Packet } from "@/app/app/services/streamingModels";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 
@@ -156,6 +158,16 @@ const saved: BackendMessage = {
     is_retryable: false,
     stack_trace: "",
   },
+};
+
+const IDLE_STATUS: ChatSessionStatus = {
+  is_processing: false,
+  current_stream: null,
+  has_active_subagents: false,
+  has_startable_input: false,
+  latest_response_id: null,
+  latest_response_status: null,
+  approvals_version: "",
 };
 
 let fetchMock: jest.SpyInstance;
@@ -860,6 +872,446 @@ test("a sent message offers Edit only while the chat is idle", () => {
   ).not.toBeInTheDocument();
 });
 
+test.each([
+  {
+    label: "queued follow-up input",
+    status: { has_startable_input: true },
+    showFooter: false,
+  },
+  {
+    label: "server processing",
+    status: { is_processing: true },
+    showFooter: false,
+  },
+  {
+    label: "background agents",
+    status: { has_active_subagents: true },
+    showFooter: true,
+  },
+])(
+  "the latest answer handles session status with $label",
+  async ({ status, showFooter }) => {
+    let currentStatus: ChatSessionStatus = { ...IDLE_STATUS, ...status };
+    fetchMock.mockRestore();
+    fetchMock = mockFetch({
+      [SWR_KEYS.llmProviders]: {
+        providers: [],
+        default_text: null,
+        default_vision: null,
+        default_search_selection: null,
+        default_chat_naming: null,
+      },
+      [SWR_KEYS.voiceStatus]: { stt_enabled: false, tts_enabled: false },
+      [SWR_KEYS.chatSessionStatus("session")]: () => currentStatus,
+    });
+
+    const tree = new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...savedAnswer(2, "Earlier answer", "Test model", false),
+          timeSent: "2026-10-27T00:00:00Z",
+          childrenNodeIds: [3],
+          latestChildNodeId: 3,
+        },
+      ],
+      [
+        3,
+        {
+          ...question,
+          nodeId: 3,
+          messageId: 3,
+          parentNodeId: 2,
+          childrenNodeIds: [4],
+          latestChildNodeId: 4,
+        },
+      ],
+      [
+        4,
+        {
+          ...savedAnswer(4, "Latest answer", "Test model", false),
+          parentNodeId: 3,
+          timeSent: "2026-10-27T00:01:00Z",
+        },
+      ],
+    ]);
+    useChatSessionStore
+      .getState()
+      .updateSessionData("session", { messageTree: tree });
+
+    let mutate: ScopedMutator | undefined;
+    function Harness() {
+      mutate = useSWRConfig().mutate;
+      return <ChatUI {...props} />;
+    }
+    render(<Harness />);
+
+    const answerOf = (text: string) =>
+      screen
+        .getByText(text)
+        .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
+
+    await act(async () => {
+      await mutate?.(SWR_KEYS.chatSessionStatus("session"));
+    });
+    const latest = within(answerOf("Latest answer"));
+    await waitFor(() => {
+      if (showFooter) {
+        expect(latest.getByTestId("AgentMessage/toolbar")).toBeVisible();
+        expect(latest.getByTestId("message-time")).toBeVisible();
+      } else {
+        expect(latest.queryByTestId("AgentMessage/footer")).toBeNull();
+      }
+    });
+    // Completed earlier turns keep their footer.
+    expect(
+      within(answerOf("Earlier answer")).getByTestId("AgentMessage/toolbar")
+    ).toBeInTheDocument();
+
+    currentStatus = { ...IDLE_STATUS };
+    await act(async () => {
+      await mutate?.(SWR_KEYS.chatSessionStatus("session"));
+    });
+
+    await waitFor(() => {
+      expect(
+        within(answerOf("Latest answer")).getByTestId("AgentMessage/toolbar")
+      ).toBeVisible();
+    });
+    expect(
+      within(answerOf("Latest answer")).getByTestId("message-time")
+    ).toBeVisible();
+  }
+);
+
+test.each([
+  { label: "root", agentName: null, showFooter: false },
+  { label: "background agent", agentName: "researcher", showFooter: true },
+])(
+  "the latest answer handles a tool request from the $label",
+  async ({ agentName, showFooter }) => {
+    const approvalPacket: Packet = {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.TOOL_APPROVAL_REQUEST,
+        approval_id: "req-1",
+        tool_call_id: "call-1",
+        tool_name: "web_search",
+        display_name: "Web Search",
+        arguments: {},
+        agent_name: agentName,
+      },
+    };
+    const answer = savedAnswer(2, "Waiting on subagent", "Test model", false);
+    const tree = new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...answer,
+          timeSent: "2026-10-27T00:00:00Z",
+          packets: [approvalPacket, ...answer.packets],
+        },
+      ],
+    ]);
+    useChatSessionStore
+      .getState()
+      .updateSessionData("session", { messageTree: tree });
+
+    fetchMock.mockRestore();
+    fetchMock = mockFetch({
+      [SWR_KEYS.chatSessionStatus("session")]: {
+        ...IDLE_STATUS,
+        has_active_subagents: agentName !== null,
+      },
+    });
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+
+    if (showFooter) {
+      expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
+      expect(screen.getByTestId("message-time")).toBeVisible();
+    } else {
+      expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+    }
+  }
+);
+
+test.each(["wait_agent", "wait_agents"])(
+  "%s shows the waiting step only for agents the root awaits, then restores actions",
+  async (toolName) => {
+    const placement = { turn_index: 1, tab_index: 0 };
+    const answer = savedAnswer(2, "Checking sources", "Test model", false);
+    answer.packets.splice(
+      -1,
+      0,
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name: toolName,
+          display_name: "Wait for agents",
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_ARGS,
+          tool_name: toolName,
+          tool_args: { targets: ["/root/alpha", "/root/beta"] },
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } }
+    );
+    useChatSessionStore.getState().updateSessionMessageTree(
+      "session",
+      new Map([
+        [1, question],
+        [2, answer],
+      ])
+    );
+    let working = true;
+    fetchMock.mockRestore();
+    fetchMock = mockFetch({
+      [SWR_KEYS.chatSessionStatus("session")]: {
+        ...IDLE_STATUS,
+        latest_response_id: 2,
+        has_active_subagents: true,
+      },
+      [SWR_KEYS.chatSessionAgents("session")]: () => [
+        { id: "1", path: "/root/alpha", status: "complete" },
+        {
+          id: "2",
+          path: "/root/beta",
+          status: working ? "running" : "complete",
+        },
+        { id: "3", path: "/root/independent", status: "running" },
+      ],
+    });
+    let mutate: ScopedMutator | undefined;
+    function Harness() {
+      mutate = useSWRConfig().mutate;
+      return <ChatUI {...props} />;
+    }
+    render(<Harness />);
+    expect(await screen.findByText("Waiting for subagents")).toBeVisible();
+    expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+    working = false;
+    await act(async () => {
+      await mutate?.([SWR_KEYS.chatSessionAgents("session"), true, 2]);
+    });
+    expect(await screen.findByTestId("AgentMessage/toolbar")).toBeVisible();
+    expect(screen.getByText("Waited for subagents")).toBeVisible();
+
+    const followUp = savedAnswer(
+      4,
+      "Synthesizing results",
+      "Test model",
+      false
+    );
+    followUp.parentNodeId = 3;
+    followUp.packets = followUp.packets.slice(0, 1);
+    act(() => {
+      useChatSessionStore.getState().updateSessionData("session", {
+        chatState: "streaming",
+        messageTree: new Map<number, Message>([
+          [1, question],
+          [2, { ...answer, childrenNodeIds: [3], latestChildNodeId: 3 }],
+          [
+            3,
+            {
+              ...question,
+              nodeId: 3,
+              messageId: 3,
+              parentNodeId: 2,
+              type: "agent_results",
+              childrenNodeIds: [4],
+              latestChildNodeId: 4,
+            },
+          ],
+          [4, followUp],
+        ]),
+      });
+    });
+    expect(await screen.findByText("Synthesizing results")).toBeVisible();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByTestId("AgentMessage/toolbar")).toBeNull();
+  }
+);
+
+test("a folded run with more than five steps shows its active subagent wait", async () => {
+  const toolCall = (
+    turn_index: number,
+    tool_name: string,
+    args: Record<string, unknown>
+  ): Packet[] => {
+    const placement = { turn_index, tab_index: 0 };
+    return [
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_START,
+          tool_name,
+          display_name: tool_name,
+        },
+      },
+      {
+        placement,
+        obj: {
+          type: PacketType.CUSTOM_TOOL_ARGS,
+          tool_name,
+          tool_args: args,
+        },
+      },
+      { placement, obj: { type: PacketType.SECTION_END } },
+    ];
+  };
+  const answer = savedAnswer(2, "Checking sources", "Test model", false);
+  answer.packets.splice(
+    -1,
+    0,
+    ...[1, 2, 3, 4, 5].flatMap((turn) =>
+      toolCall(turn, "lookup", { query: `q${turn}` })
+    ),
+    ...toolCall(6, "wait_agent", { targets: ["/root/alpha"] })
+  );
+  useChatSessionStore.getState().updateSessionMessageTree(
+    "session",
+    new Map([
+      [1, question],
+      [2, answer],
+    ])
+  );
+  fetchMock.mockRestore();
+  fetchMock = mockFetch({
+    [SWR_KEYS.chatSessionStatus("session")]: {
+      ...IDLE_STATUS,
+      latest_response_id: 2,
+      has_active_subagents: true,
+    },
+    [SWR_KEYS.chatSessionAgents("session")]: () => [
+      { id: "1", path: "/root/alpha", status: "running" },
+    ],
+  });
+  render(<ChatUI {...props} />);
+
+  const [runHeader] = await screen.findAllByText("Waiting for subagents");
+  expect(runHeader).toBeVisible();
+  expect(screen.getByText("6 steps")).toBeVisible();
+  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+});
+
+test("the latest answer hides its footer while chatState is not input", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+    [
+      2,
+      {
+        ...savedAnswer(2, "Streaming finish", "Test model", false),
+        timeSent: "2026-10-27T00:00:00Z",
+      },
+    ],
+  ]);
+  useChatSessionStore.getState().updateSessionData("session", {
+    chatState: "streaming",
+    messageTree: tree,
+  });
+
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+
+  act(() => useChatSessionStore.getState().updateChatState("session", "input"));
+  await waitFor(() => {
+    expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
+  });
+});
+
+test("multi-model panels hide their footers while the latest turn is in progress", async () => {
+  const tree = new Map<number, Message>([
+    [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
+    [
+      2,
+      {
+        ...savedAnswer(2, "Earlier A", "Model A", true),
+        timeSent: "2026-10-27T00:00:00Z",
+      },
+    ],
+    [
+      3,
+      {
+        ...savedAnswer(3, "Earlier B", "Model B", true),
+        timeSent: "2026-10-27T00:00:00Z",
+        childrenNodeIds: [4],
+        latestChildNodeId: 4,
+      },
+    ],
+    [
+      4,
+      {
+        ...question,
+        nodeId: 4,
+        messageId: 4,
+        parentNodeId: 3,
+        childrenNodeIds: [5, 6],
+        latestChildNodeId: 6,
+      },
+    ],
+    [
+      5,
+      {
+        ...savedAnswer(5, "Latest A", "Model A", true),
+        parentNodeId: 4,
+        timeSent: "2026-10-27T00:01:00Z",
+      },
+    ],
+    [
+      6,
+      {
+        ...savedAnswer(6, "Latest B", "Model B", true),
+        parentNodeId: 4,
+        timeSent: "2026-10-27T00:01:00Z",
+      },
+    ],
+  ]);
+  useChatSessionStore.getState().updateSessionData("session", {
+    chatState: "streaming",
+    messageTree: tree,
+  });
+
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+
+  const answerOf = (text: string) =>
+    screen
+      .getByText(text)
+      .closest<HTMLElement>('[data-testid="onyx-ai-message"]')!;
+
+  for (const text of ["Latest A", "Latest B"]) {
+    expect(
+      within(answerOf(text)).queryByTestId("AgentMessage/footer")
+    ).toBeNull();
+  }
+  // Earlier multi-model turn keeps its footers.
+  for (const text of ["Earlier A", "Earlier B"]) {
+    expect(
+      within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+    ).toBeInTheDocument();
+  }
+
+  act(() => useChatSessionStore.getState().updateChatState("session", "input"));
+  await waitFor(() => {
+    for (const text of ["Latest A", "Latest B"]) {
+      expect(
+        within(answerOf(text)).getByTestId("AgentMessage/toolbar")
+      ).toBeVisible();
+      expect(within(answerOf(text)).getByTestId("message-time")).toBeVisible();
+    }
+  });
+});
+
 test("a shared chat shows its own chat without the owner's controls", async () => {
   const tree = new Map<number, Message>([
     [1, { ...question, childrenNodeIds: [2, 3], latestChildNodeId: 3 }],
@@ -936,4 +1388,63 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
   } finally {
     mockSpeech = {};
   }
+});
+
+test("live DevChatTools still hides the latest footer while queued follow-up work is pending", async () => {
+  let currentStatus: ChatSessionStatus = {
+    ...IDLE_STATUS,
+    has_startable_input: true,
+  };
+  fetchMock.mockRestore();
+  fetchMock = mockFetch({
+    [SWR_KEYS.llmProviders]: {
+      providers: [],
+      default_text: null,
+      default_vision: null,
+      default_search_selection: null,
+      default_chat_naming: null,
+    },
+    [SWR_KEYS.voiceStatus]: { stt_enabled: false, tts_enabled: false },
+    [SWR_KEYS.chatSessionStatus("session")]: () => currentStatus,
+  });
+
+  useChatSessionStore.getState().updateSessionData("session", {
+    messageTree: new Map<number, Message>([
+      [1, { ...question, childrenNodeIds: [2], latestChildNodeId: 2 }],
+      [
+        2,
+        {
+          ...savedAnswer(2, "Latest answer", "Test model", false),
+          timeSent: "2026-10-27T00:01:00Z",
+        },
+      ],
+    ]),
+  });
+
+  let mutate: ScopedMutator | undefined;
+  function Harness() {
+    mutate = useSWRConfig().mutate;
+    return (
+      <DevChatTools
+        {...props}
+        example={false}
+        previewDocument={jest.fn()}
+        scrollToTurn={jest.fn()}
+      />
+    );
+  }
+  render(<Harness />);
+
+  await waitFor(() => {
+    expect(screen.queryByTestId("AgentMessage/footer")).toBeNull();
+  });
+
+  currentStatus = { ...IDLE_STATUS };
+  await act(async () => {
+    await mutate?.(SWR_KEYS.chatSessionStatus("session"));
+  });
+
+  await waitFor(() => {
+    expect(screen.getByTestId("AgentMessage/toolbar")).toBeVisible();
+  });
 });

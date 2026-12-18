@@ -1,5 +1,6 @@
 "use client";
 
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState, type ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Button, MessageCard, Text, type BadgeProps } from "@opal/components";
@@ -12,25 +13,21 @@ import {
 } from "@/lib/skills/api";
 import { hasUnpublishedChanges } from "@/lib/skills/sharing";
 import { useSkillLimitCopy } from "@/lib/skills/hooks";
-import type {
-  CustomSkill,
-  SkillVersion,
-  SkillVersionReviewStatus,
-} from "@/lib/skills/types";
+import type { CustomSkill } from "@/lib/skills/types";
 
 const REVIEW_BADGE_COLORS = {
   pending: "pending",
   denied: "error",
   published: "success",
 } as const satisfies Record<
-  Exclude<SkillVersionReviewStatus, "draft">,
+  Exclude<SkillVersionResponse["review_status"], "draft">,
   BadgeProps["color"]
 >;
 
 interface SkillVersionActionsOptions {
   /** Unset while it loads, or for a user who cannot edit it: no actions. */
   skill: CustomSkill | undefined;
-  versions: readonly SkillVersion[];
+  versions: readonly SkillVersionResponse[];
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
   /** The size of Publish update, to match the controls beside it. */
@@ -38,7 +35,7 @@ interface SkillVersionActionsOptions {
   /** Reloads the skill after a restore or a publish changes it; false when
    * the changed skill did not load, and a restore then resolves to false. */
   onChanged: () => Promise<boolean | void>;
-  refreshVersions: () => Promise<SkillVersion[] | undefined>;
+  refreshVersions: () => Promise<SkillVersionResponse[] | undefined>;
   /** Loads the newest version after the stale notice's Reload, and resolves
    * to whether it loaded; the notice stays until it does. By default
    * `onChanged`. */
@@ -53,13 +50,13 @@ export interface SkillVersionActions {
   markStale: () => void;
   /** Resolves to whether the restore finished, changed or not, and the
    * changed skill loaded. */
-  restore: (version: SkillVersion) => Promise<boolean>;
+  restore: (version: SkillVersionResponse) => Promise<boolean>;
   /** Whether this is the current version the caller shows. */
-  isCurrent: (version: SkillVersion) => boolean;
+  isCurrent: (version: SkillVersionResponse) => boolean;
   /** The author, date and plugin.json version of a version. */
-  details: (version: SkillVersion) => string;
+  details: (version: SkillVersionResponse) => string;
   /** Current, then Published, Pending review or Not approved. */
-  badges: (version: SkillVersion) => BadgeProps[];
+  badges: (version: SkillVersionResponse) => BadgeProps[];
   /** Publish update, or why this user cannot publish the current version;
    * null when it has nothing to publish. */
   publishControl: ReactNode;
@@ -93,7 +90,7 @@ export default function useSkillVersionActions({
     (version) => version.id === skill?.current_version_id
   );
 
-  async function restore(version: SkillVersion): Promise<boolean> {
+  async function restore(version: SkillVersionResponse): Promise<boolean> {
     if (!skill || !currentVersion || busy) return false;
     setBusy(true);
     try {
@@ -203,7 +200,7 @@ export default function useSkillVersionActions({
     isCurrent: (version) => version.id === currentVersion?.id,
     details: (version) =>
       [
-        version.manifest_version,
+        version.manifest_version ?? null,
         version.created_by_email ?? t("unknownAuthor"),
         format.dateTime(new Date(version.created_at), {
           dateStyle: "medium",
