@@ -159,15 +159,20 @@ until then does not trip a budget that clears later.
 **Spending limit admin API.** `/admin/spending-limits`
 (`backend/ee/onyx/server/spending_limits/api.py`) is shaped like the admin
 page's cards: the workspace pool, the workspace per-user default, and each
-group's pool and per-member allowance. Writes accept a
-`model_configuration_ids` list or the legacy singular field. Responses include
-the selected IDs and their labels. Duplicate budgets match on the exact model
-selection, period, action and threshold. A `PUT` replaces every row on one card
-in one transaction, so the page sends the rows it can't edit (ALERT_ONLY) back
-unchanged. If the card holds a shared model budget, rows in a replacement
-must all include `model_configuration_ids`. This prevents legacy clients from
-saving a shared limit as an all-models limit. The replace locks the card first: the `user_group` row (`NOT_FOUND`
+group's pool and per-member allowance. Each limit is its own resource:
+`POST /{card}/limits` adds one, `PATCH /limits/{limit_id}` changes one, and
+`DELETE /limits/{limit_id}` removes one. `PATCH /{card}` with `{enabled}`
+turns every limit on a card on or off and keeps the limits; a new limit takes
+the card's state. Responses include the selected model IDs and their labels.
+Duplicate budgets match on the exact model selection, period, action and
+threshold. Each write locks the card first: the `user_group` row (`NOT_FOUND`
 when the group does not exist), or an advisory lock for a workspace card. A
+cost budget on chosen models needs a price for each model, from an admin
+cost override or the catalog
+(`backend/onyx/llm/cost.py:has_effective_price`); otherwise the write fails
+with `INVALID_INPUT`, because usage could never reach it. The GET responses
+list `unpriced_model_configuration_ids` so the page can explain this before
+the admin saves. A
 card with any enabled row reads as enabled and lists only its enabled rows. A scoped `MANAGE_USER_GROUPS` holder can read their group's cards
 and edit its pool. Everything else needs full admin, including a group's
 per-member card: a group allowance beats the workspace default upward, so a
@@ -195,13 +200,12 @@ the reset day's bucket minus the baseline, clamped at 0. Earlier buckets drop ou
 the reset and baseline into enforcement, pool usage on the cards and the Usage
 tab budget. A per-user check without the user's baselines counts the whole
 reset day, so a missed lookup blocks too early, never too late. A reset in an
-earlier period changes nothing. Group managers reset their group's pool limits
-through `POST /groups/{group_id}/pool/limits/{limit_id}/reset-usage`; every
-other limit resets through the admin-only
-`POST /limits/{limit_id}/reset-usage`. The reset takes the card lock, and a
-card replace keeps a current reset and its baselines on the new row for the
-same bucket, which includes the full model selection
-(`backend/ee/onyx/db/token_limit.py:replace_card_token_rate_limits`).
+earlier period changes nothing. Every limit resets through
+`POST /limits/{limit_id}/reset-usage`, with the same permission as an edit of
+that limit. The reset takes the card lock. A changed amount keeps a current
+reset and its baselines; a new period or model selection is a new budget, so
+it drops them
+(`backend/ee/onyx/db/token_limit.py:update_token_rate_limit`).
 
 **Tenant usage limits.** These are synchronous counters on `tenant_usage_counter`,
 one row per usage type per period (`backend/onyx/db/usage.py`). An add is one
@@ -714,12 +718,15 @@ rejected signup attempt still counts.
   `DERIVED` allowance with `scope=LimitScope.USER`, its count under
   `backend/onyx/db/`, and its check passes `user_id`.
 - `trip-budget-by-hand` **Trip a budget by hand.** Do this only on a
-  disposable test workspace: the PUT replaces every limit on the workspace
-  pool. On an EE build, `PUT
-  /admin/spending-limits/workspace/pool` with one DAILY limit of
-  `cost_budget_cents: 0.001`; one chat message spends more. Send a message, wait
-  2 s for the usage flush, and send another. The second gets the 429 and the
-  banner. A token budget is at least 1,000 tokens, more than one short message.
+  disposable test workspace, and delete the limit afterwards. On an EE build,
+  `POST /admin/spending-limits/workspace/pool/limits` with one DAILY limit of
+  `cost_budget_cents: 0.001`; one chat message spends more. The POST adds a row
+  and fails with `DUPLICATE_RESOURCE` if the card already has a DAILY
+  all-models `BLOCK` limit with no threshold, so delete that row first. The
+  card must be on: if it holds only disabled rows, the new row is disabled too,
+  so turn the card on (`PATCH /admin/spending-limits/workspace/pool`). Send a
+  message, wait 2 s for the usage flush, and send another. The second gets the
+  429 and the banner. A token budget is at least 1,000 tokens, more than one short message.
 - `investigate-limit-not-applied` **Investigate "my limit did not apply".** Check, in order: the entry point
   calls the check ([[#every-entry-point-checks]]); the call ran inside a root
   trace ([[#untraced-call-not-counted]]); the principal is not shared

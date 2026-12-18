@@ -25,7 +25,8 @@ export type DraftLimitError =
   | "budgetRequired"
   | "costOutOfRange"
   | "tokensOutOfRange"
-  | "duplicate";
+  | "duplicate"
+  | "unpriced";
 
 export function toDraft(limit: SpendingLimit): DraftLimit {
   return {
@@ -66,26 +67,16 @@ function bucket(ids: readonly number[], period: string): string {
 const savedBucket = (limit: SpendingLimit) =>
   bucket(spendingLimitModelIds(limit), limit.period);
 
-/** The card's current copy of a saved limit. Every save replaces the card's
- *  rows with new ids, so a limit is found by id, then by its models and
- *  period. */
-export function findSaved(
-  limits: SpendingLimit[],
-  saved: SpendingLimit
-): SpendingLimit | undefined {
+/** Whether the draft has the limit's models and period, so the limit's usage
+ *  and reset apply to it. Pass the limit as it is now: another admin can
+ *  change it after the draft opens. */
+export function sharesBucket(
+  draft: DraftLimit,
+  limit: SpendingLimit | undefined
+): boolean {
   return (
-    limits.find((l) => l.id === saved.id) ??
-    limits.find((l) => isBlock(l) && savedBucket(l) === savedBucket(saved))
-  );
-}
-
-/** Whether the draft keeps its saved models and period, so the saved usage
- *  and reset still apply. */
-export function keepsSavedBucket(draft: DraftLimit): boolean {
-  return (
-    draft.saved !== null &&
-    bucket(draft.modelConfigurationIds, draft.period) ===
-      savedBucket(draft.saved)
+    limit !== undefined &&
+    bucket(draft.modelConfigurationIds, draft.period) === savedBucket(limit)
   );
 }
 
@@ -100,10 +91,34 @@ function costCents(draft: DraftLimit): number | null {
   return Math.round(draft.costDollars * CENTS_PER_DOLLAR);
 }
 
+/** The draft's models that Onyx has no price for. A cost budget on them can
+ *  never be reached. */
+export function unpricedModels(
+  draft: DraftLimit,
+  unpricedModelIds: readonly number[]
+): number[] {
+  if (draft.costDollars === null) return [];
+  // A change that keeps the saved cost budget and its models needs no price:
+  // the server takes it, so an admin can still adjust the token budget.
+  const saved = draft.saved;
+  if (
+    saved !== null &&
+    costCents(draft) === saved.cost_budget_cents &&
+    bucket(draft.modelConfigurationIds, "") ===
+      bucket(spendingLimitModelIds(saved), "")
+  ) {
+    return [];
+  }
+  return draft.modelConfigurationIds.filter((id) =>
+    unpricedModelIds.includes(id)
+  );
+}
+
 /** Why the API would reject the draft beside the card's other limits. */
 export function draftError(
   draft: DraftLimit,
-  others: SpendingLimit[]
+  others: SpendingLimit[],
+  unpricedModelIds: readonly number[] = []
 ): DraftLimitError | undefined {
   const own = bucket(draft.modelConfigurationIds, draft.period);
   if (others.some((l) => isBlock(l) && savedBucket(l) === own)) {
@@ -116,32 +131,16 @@ export function draftError(
   if (tokens !== null && (tokens < 1 || tokens > MAX_TOKEN_BUDGET_THOUSANDS)) {
     return "tokensOutOfRange";
   }
+  if (unpricedModels(draft, unpricedModelIds).length > 0) return "unpriced";
   return undefined;
-}
-
-function modelSelection(ids: readonly number[]) {
-  return {
-    model_configuration_ids: [...ids].sort((a, b) => a - b),
-    model_configuration_id: ids.length === 1 ? ids[0] : undefined,
-  };
-}
-
-/** A stored limit, sent back unchanged. */
-export function toRequest(limit: SpendingLimit): SpendingLimitRequest {
-  return {
-    period: limit.period,
-    ...modelSelection(spendingLimitModelIds(limit)),
-    token_budget: limit.token_budget,
-    cost_budget_cents: limit.cost_budget_cents,
-    action: limit.action,
-    threshold_percent: limit.threshold_percent,
-  };
 }
 
 export function draftRequest(draft: DraftLimit): SpendingLimitRequest {
   return {
     period: draft.period,
-    ...modelSelection(draft.modelConfigurationIds),
+    model_configuration_ids: [...draft.modelConfigurationIds].sort(
+      (a, b) => a - b
+    ),
     token_budget: draft.tokenThousands,
     cost_budget_cents: costCents(draft),
     action: LimitAction.BLOCK,

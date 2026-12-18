@@ -10019,7 +10019,8 @@
           "budgetRequired": "Establece un límite de coste, de tokens o ambos.",
           "duplicate": "Ya existe un límite para estos modelos y este periodo de reinicio.",
           "costOutOfRange": "Establece un costo de al menos 0,01 $.",
-          "tokensOutOfRange": "Establece un límite de tokens de 1K a 1 billón de tokens."
+          "tokensOutOfRange": "Establece un límite de tokens de 1K a 1 billón de tokens.",
+          "unpriced": "Onyx no tiene precio para {models}, así que el uso nunca alcanza un límite de coste. Define un precio personalizado en [Modelos predeterminados](/admin/default-models) o usa un límite de tokens."
         }
       },
       "addMenu": {

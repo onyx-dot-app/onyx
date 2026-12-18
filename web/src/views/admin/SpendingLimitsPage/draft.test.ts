@@ -7,19 +7,17 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
-  findSaved,
-  keepsSavedBucket,
+  sharesBucket,
   newDraft,
   toDraft,
-  toRequest,
 } from "@/views/admin/SpendingLimitsPage/draft";
 
 function limit(overrides: Partial<SpendingLimit>): SpendingLimit {
   return {
     id: 1,
     period: Period.DAILY,
-    model_configuration_id: null,
-    model_name: null,
+    model_configuration_ids: [],
+    model_names: [],
     token_budget: null,
     cost_budget_cents: 500,
     action: LimitAction.BLOCK,
@@ -35,8 +33,8 @@ const allModelsDaily = limit({ id: 1 });
 const opusMonthly = limit({
   id: 2,
   period: Period.MONTHLY,
-  model_configuration_id: 7,
-  model_name: "Opus",
+  model_configuration_ids: [7],
+  model_names: ["Opus"],
   cost_budget_cents: null,
   token_budget: 100,
 });
@@ -48,16 +46,15 @@ const alert = limit({
 });
 const card = [allModelsDaily, opusMonthly, alert];
 
-test("a stored limit round-trips through its draft, and alerts go back unchanged", () => {
+test("a stored limit round-trips through its draft", () => {
   expect(toDraft(allModelsDaily).costDollars).toBe(5);
-  expect(draftRequest(toDraft(opusMonthly))).toEqual(toRequest(opusMonthly));
-  expect(toRequest(alert)).toEqual({
-    period: Period.DAILY,
-    model_configuration_ids: [],
-    token_budget: null,
+  expect(draftRequest(toDraft(opusMonthly))).toEqual({
+    period: Period.MONTHLY,
+    model_configuration_ids: [7],
+    token_budget: 100,
     cost_budget_cents: null,
-    action: LimitAction.ALERT_ONLY,
-    threshold_percent: 80,
+    action: LimitAction.BLOCK,
+    threshold_percent: null,
   });
 });
 
@@ -123,15 +120,42 @@ test("an unedited cost goes back as stored; an edited one rounds to cents", () =
 test("usage applies only while the models and period stay the same", () => {
   const draft = toDraft(opusMonthly);
 
-  expect(keepsSavedBucket(draft)).toBe(true);
-  expect(keepsSavedBucket({ ...draft, period: Period.DAILY })).toBe(false);
-  expect(keepsSavedBucket(newDraft(card))).toBe(false);
+  expect(sharesBucket(draft, opusMonthly)).toBe(true);
+  expect(sharesBucket({ ...draft, period: Period.DAILY }, opusMonthly)).toBe(
+    false
+  );
+  expect(sharesBucket(newDraft(card), undefined)).toBe(false);
+  // Another admin changed the limit to daily after the draft opened.
+  expect(sharesBucket(draft, { ...opusMonthly, period: Period.DAILY })).toBe(
+    false
+  );
 });
 
-test("a saved limit is found by id, then by its models and period after a replace", () => {
-  const replaced = card.map((l) => ({ ...l, id: l.id + 100 }));
+test("a cost budget needs a price for every chosen model; a token budget does not", () => {
+  const draft = toDraft(opusMonthly);
+  const unpriced = [7];
 
-  expect(findSaved(card, opusMonthly)).toBe(opusMonthly);
-  expect(findSaved(replaced, opusMonthly)?.id).toBe(102);
-  expect(findSaved([allModelsDaily, alert], opusMonthly)).toBeUndefined();
+  expect(draftError(draft, [], unpriced)).toBeUndefined();
+  expect(draftError({ ...draft, costDollars: 1 }, [], unpriced)).toBe(
+    "unpriced"
+  );
+  expect(
+    draftError(
+      { ...draft, costDollars: 1, modelConfigurationIds: [] },
+      [],
+      unpriced
+    )
+  ).toBeUndefined();
+});
+
+test("a token change keeps a saved cost budget on a model that lost its price", () => {
+  const both = toDraft({ ...opusMonthly, cost_budget_cents: 500 });
+  const unpriced = [7];
+
+  expect(draftError({ ...both, tokenThousands: 50 }, [], unpriced)).toBe(
+    undefined
+  );
+  expect(draftError({ ...both, costDollars: 4 }, [], unpriced)).toBe(
+    "unpriced"
+  );
 });

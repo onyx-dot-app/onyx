@@ -10019,7 +10019,8 @@
           "budgetRequired": "Définissez une limite de coût, de jetons, ou les deux.",
           "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation.",
           "costOutOfRange": "Définissez un coût d'au moins 0,01 $.",
-          "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons."
+          "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons.",
+          "unpriced": "Onyx n’a pas de prix pour {models}, donc l’utilisation n’atteint jamais une limite de coût. Définissez un prix personnalisé dans [Modèles par défaut](/admin/default-models) ou utilisez une limite de jetons."
         }
       },
       "addMenu": {

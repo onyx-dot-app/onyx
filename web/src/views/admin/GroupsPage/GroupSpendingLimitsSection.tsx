@@ -73,6 +73,7 @@ export default function GroupSpendingLimitsSection({
       return <Text color="status-error-05">{t("page.loadFailed")}</Text>;
     }
     if (!data) return <PageLoader />;
+    const unpriced = data.unpriced_model_configuration_ids ?? [];
     const hasLimits =
       data.pool.limits.length > 0 || data.per_member.limits.length > 0;
     return (
@@ -86,6 +87,7 @@ export default function GroupSpendingLimitsSection({
           }
           canEditPerMember={isAdmin}
           modelOptions={modelOptions}
+          unpricedModelIds={unpriced}
           onSaved={() => void mutate()}
           onAdd={() => setAdding(true)}
         />
@@ -101,6 +103,7 @@ export default function GroupSpendingLimitsSection({
                 : [GroupCardKind.POOL],
             }}
             modelOptions={modelOptions}
+            unpricedModelIds={unpriced}
             onClose={() => setAdding(false)}
             onSaved={() => void mutate()}
           />

@@ -6,7 +6,7 @@ usage. The group route resets only a pool of a group the caller manages; the
 route permissions themselves are pinned in route_contract_manifest.json."""
 
 from collections.abc import Callable, Generator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -14,14 +14,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 import ee.onyx.server.query_and_chat.token_limit as ee_token_limit
-from ee.onyx.db.token_limit import replace_card_token_rate_limits
+from ee.onyx.db.token_limit import update_token_rate_limit
 from ee.onyx.server.spending_limits.api import (
     _card,
-    reset_group_pool_limit_usage,
     reset_spending_limit_usage,
 )
 from ee.onyx.server.spending_limits.models import SpendingLimitRequest
+from onyx.auth.permissions import _TOKEN_ALLOWED
 from onyx.configs.constants import TokenRateLimitPeriod, TokenRateLimitScope
+from onyx.db.enums import Permission
 from onyx.db.llm_usage import LLMUsageRecord
 from onyx.db.models import (
     TokenRateLimit,
@@ -193,8 +194,8 @@ def test_pool_counts_only_usage_after_reset(
     _spend(db_session, manager, 150)
     assert _blocked(by_group, manager.id)
 
-    card = reset_group_pool_limit_usage(
-        group_id=group_id, limit_id=limit_id, user=manager, db_session=db_session
+    card = reset_spending_limit_usage(
+        limit_id=limit_id, user=manager, db_session=db_session
     )
     assert card.limits[0].used_cost_cents == 0
     assert not _blocked(by_group, manager.id)
@@ -224,9 +225,7 @@ def test_pool_still_counts_after_a_member_leaves(
     limit_id = _limit(db_session, created, _POOL, group_id)
     by_group = ee_token_limit._user_is_rate_limited_by_group
     _spend(db_session, leaver, 100)
-    reset_group_pool_limit_usage(
-        group_id=group_id, limit_id=limit_id, user=manager, db_session=db_session
-    )
+    reset_spending_limit_usage(limit_id=limit_id, user=manager, db_session=db_session)
 
     db_session.execute(
         delete(User__UserGroup).where(
@@ -250,7 +249,7 @@ def test_deleting_usage_drops_the_users_baselines(
     limit_id = _limit(db_session, created, _MEMBER, group_id)
     per_user = ee_token_limit._user_is_rate_limited
     _spend(db_session, member, 150)
-    reset_spending_limit_usage(limit_id=limit_id, _=admin, db_session=db_session)
+    reset_spending_limit_usage(limit_id=limit_id, user=admin, db_session=db_session)
 
     reset_user_usage(
         db_session,
@@ -277,7 +276,7 @@ def test_per_member_reset_keeps_a_baseline_per_user(
     _spend(db_session, light, 20)
     assert _blocked(per_user, heavy.id)
 
-    reset_spending_limit_usage(limit_id=limit_id, _=admin, db_session=db_session)
+    reset_spending_limit_usage(limit_id=limit_id, user=admin, db_session=db_session)
     assert _baselines(db_session, limit_id) == {heavy.id: 150, light.id: 20}
     assert not _blocked(per_user, heavy.id)
 
@@ -289,7 +288,7 @@ def test_per_member_reset_keeps_a_baseline_per_user(
     assert not _blocked(per_user, heavy.id)
 
 
-def test_replace_keeps_current_reset_and_baselines(
+def test_a_new_amount_keeps_the_reset_and_a_new_period_drops_it(
     db_session: Session, created: _Created
 ) -> None:
     admin = _user(db_session, created, is_admin=True)
@@ -298,93 +297,83 @@ def test_replace_keeps_current_reset_and_baselines(
     pool_id = _limit(db_session, created, _POOL, group_id)
     member_id = _limit(db_session, created, _MEMBER, group_id)
     _spend(db_session, member, 30)
-    reset_spending_limit_usage(limit_id=pool_id, _=admin, db_session=db_session)
-    reset_spending_limit_usage(limit_id=member_id, _=admin, db_session=db_session)
+    reset_spending_limit_usage(limit_id=pool_id, user=admin, db_session=db_session)
+    reset_spending_limit_usage(limit_id=member_id, user=admin, db_session=db_session)
     reset_at = _card_limit(db_session, _POOL, group_id)[DAILY].usage_reset_at
     assert reset_at is not None
 
-    for scope in (_POOL, _MEMBER):
-        replace_card_token_rate_limits(
+    for limit_id in (pool_id, member_id):
+        update_token_rate_limit(
             db_session,
-            scope,
-            group_id,
-            True,
-            [
-                SpendingLimitRequest(period=DAILY, cost_budget_cents=500),
-                SpendingLimitRequest(period=WEEKLY, cost_budget_cents=900),
-            ],
+            limit_id,
+            SpendingLimitRequest(period=DAILY, cost_budget_cents=500),
         )
+    assert _card_limit(db_session, _POOL, group_id)[DAILY].usage_reset_at == reset_at
+    assert _baselines(db_session, pool_id) == {member.id: 30}
+    assert _baselines(db_session, member_id) == {member.id: 30}
 
-    pool = _card_limit(db_session, _POOL, group_id)
-    assert pool[DAILY].usage_reset_at == reset_at
-    assert pool[DAILY].id != pool_id
-    assert _baselines(db_session, pool[DAILY].id) == {member.id: 30}
-    assert pool[WEEKLY].usage_reset_at is None
-    members = _card_limit(db_session, _MEMBER, group_id)
-    assert members[DAILY].id != member_id
-    assert _baselines(db_session, members[DAILY].id) == {member.id: 30}
-    assert _baselines(db_session, members[WEEKLY].id) == {}
-
-
-def test_replace_drops_reset_from_earlier_period(
-    db_session: Session, created: _Created
-) -> None:
-    manager = _user(db_session, created)
-    group_id = _group(db_session, created, manager)
-    today = get_usage_bucket_start(datetime.now(timezone.utc))
-    _limit(db_session, created, _POOL, group_id, today - timedelta(hours=1))
-
-    replace_card_token_rate_limits(
-        db_session,
-        _POOL,
-        group_id,
-        True,
-        [SpendingLimitRequest(period=DAILY, cost_budget_cents=500)],
-    )
-
-    assert _card_limit(db_session, _POOL, group_id)[DAILY].usage_reset_at is None
+    for limit_id in (pool_id, member_id):
+        update_token_rate_limit(
+            db_session,
+            limit_id,
+            SpendingLimitRequest(period=WEEKLY, cost_budget_cents=500),
+        )
+    assert _card_limit(db_session, _POOL, group_id)[WEEKLY].usage_reset_at is None
+    assert _baselines(db_session, pool_id) == {}
+    assert _baselines(db_session, member_id) == {}
 
 
-def test_group_route_resets_only_the_managed_pool(
+def test_a_manager_resets_only_their_own_pool(
     db_session: Session, created: _Created
 ) -> None:
     manager = _user(db_session, created)
     other_manager = _user(db_session, created)
     group_id = _group(db_session, created, manager)
     other_group_id = _group(db_session, created, other_manager)
+    pool_id = _limit(db_session, created, _POOL, group_id)
     member_limit_id = _limit(db_session, created, _MEMBER, group_id)
     other_pool_id = _limit(db_session, created, _POOL, other_group_id)
 
-    with pytest.raises(OnyxError) as exc_info:
-        reset_group_pool_limit_usage(
-            group_id=group_id,
-            limit_id=member_limit_id,
-            user=manager,
-            db_session=db_session,
-        )
-    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
-    db_session.rollback()
-
-    for path_group_id, error_code in (
-        (other_group_id, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
-        (group_id, OnyxErrorCode.NOT_FOUND),
+    # Another group's limit is not even visible: the same 404 as a missing one.
+    for limit_id, error_code in (
+        (member_limit_id, OnyxErrorCode.INSUFFICIENT_PERMISSIONS),
+        (other_pool_id, OnyxErrorCode.NOT_FOUND),
     ):
         with pytest.raises(OnyxError) as exc_info:
-            reset_group_pool_limit_usage(
-                group_id=path_group_id,
-                limit_id=other_pool_id,
-                user=manager,
-                db_session=db_session,
+            reset_spending_limit_usage(
+                limit_id=limit_id, user=manager, db_session=db_session
             )
         assert exc_info.value.error_code is error_code
         db_session.rollback()
     assert _card_limit(db_session, _POOL, other_group_id)[DAILY].usage_reset_at is None
+    assert _card_limit(db_session, _MEMBER, group_id)[DAILY].usage_reset_at is None
+
+    reset_spending_limit_usage(limit_id=pool_id, user=manager, db_session=db_session)
+    assert _card_limit(db_session, _POOL, group_id)[DAILY].usage_reset_at is not None
+
+
+def test_a_group_scoped_token_cannot_reset_a_workspace_limit(
+    db_session: Session, created: _Created
+) -> None:
+    """An admin's token scoped to group management reaches the route, but a
+    workspace limit needs a token that allows full admin access."""
+    admin = _user(db_session, created, is_admin=True)
+    limit_id = _limit(db_session, created, TokenRateLimitScope.GLOBAL, None)
+    token = _TOKEN_ALLOWED.set(frozenset({Permission.MANAGE_USER_GROUPS.value}))
+    try:
+        with pytest.raises(OnyxError) as exc_info:
+            reset_spending_limit_usage(
+                limit_id=limit_id, user=admin, db_session=db_session
+            )
+    finally:
+        _TOKEN_ALLOWED.reset(token)
+    assert exc_info.value.error_code is OnyxErrorCode.INSUFFICIENT_PERMISSIONS
 
 
 def test_unknown_limit_is_not_found(db_session: Session, created: _Created) -> None:
     admin = _user(db_session, created, is_admin=True)
     with pytest.raises(OnyxError) as exc_info:
         reset_spending_limit_usage(
-            limit_id=2_000_000_000, _=admin, db_session=db_session
+            limit_id=2_000_000_000, user=admin, db_session=db_session
         )
     assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND

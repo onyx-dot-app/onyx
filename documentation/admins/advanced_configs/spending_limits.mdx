@@ -58,6 +58,8 @@ All periods use UTC.
   </Step>
   <Step title="Set the budget">
     Select the **Reset Period**. Enter a **Cost Limit** in USD, a **Token Limit** in thousands of tokens, or both.
+
+    A cost limit on selected models needs a price for each model. Onyx uses the price from its model catalog, or a cost override that you set on the [Default Models](/admins/ai_models/overview#default-models) page. If a model has no price, its usage never reaches a cost limit, so Onyx does not save the limit. Set a cost override for the model, or use a token limit.
   </Step>
   <Step title="Check which models share the budget">
     The selected models share one budget. For example, two models with a \$100 daily budget can spend \$100 combined each day. When they reach the budget, Onyx blocks new requests for those models.
@@ -127,17 +129,30 @@ The `/admin/spending-limits` API manages the same cards. It replaces the `/admin
 | --- | --- |
 | `GET /admin/spending-limits` | Lists the workspace cards and every group's cards |
 | `GET /admin/spending-limits/groups/{group_id}` | Gets one group's cards |
-| `PUT /admin/spending-limits/workspace/pool` | Replaces the workspace shared budget |
-| `PUT /admin/spending-limits/workspace/per-user` | Replaces the workspace per-user limit |
-| `PUT /admin/spending-limits/groups/{group_id}/pool` | Replaces a group's shared budget |
-| `PUT /admin/spending-limits/groups/{group_id}/per-member` | Replaces a group's per-member limit |
+| `POST /admin/spending-limits/workspace/pool/limits` | Adds a limit to the workspace shared budget |
+| `POST /admin/spending-limits/workspace/per-user/limits` | Adds a limit to the workspace per-user limits |
+| `POST /admin/spending-limits/groups/{group_id}/pool/limits` | Adds a limit to a group's shared budget |
+| `POST /admin/spending-limits/groups/{group_id}/per-member/limits` | Adds a limit to a group's per-member limits |
+| `PATCH /admin/spending-limits/limits/{limit_id}` | Changes one limit |
+| `DELETE /admin/spending-limits/limits/{limit_id}` | Removes one limit |
+| `POST /admin/spending-limits/limits/{limit_id}/reset-usage` | Counts one limit's usage from now |
+| `PATCH /admin/spending-limits/workspace/pool` | Turns the workspace shared budget on or off |
+| `PATCH /admin/spending-limits/workspace/per-user` | Turns the workspace per-user limits on or off |
+| `PATCH /admin/spending-limits/groups/{group_id}/pool` | Turns a group's shared budget on or off |
+| `PATCH /admin/spending-limits/groups/{group_id}/per-member` | Turns a group's per-member limits on or off |
 | `DELETE /admin/spending-limits/groups/{group_id}` | Removes all of a group's limits |
-| `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` | Counts one group shared budget limit's usage from now and returns its card |
-| `POST /admin/spending-limits/limits/{limit_id}/reset-usage` | Counts any limit's usage from now and returns its card (admins only) |
 | `GET /admin/spending-limits/users/{user_id}/effective` | Shows the limits that apply to one user |
 
-A `PUT` replaces every limit on the card. Send `enabled` and the full list of `limits`. In each limit, `token_budget` is in thousands of tokens and `cost_budget_cents` is in cents.
+Each write returns the card that holds the limit, except `DELETE /admin/spending-limits/groups/{group_id}`, which returns no card. A group manager can call the routes for their group's shared budget and its limits. All other writes need an admin.
 
-To limit specific models, set `model_configuration_ids` to a list of up to 500 configuration IDs. Each ID identifies a model on one configured provider. For all models, send an empty list or omit both model fields. For a single model, you can also send `model_configuration_id`. If you send both fields, they must identify the same model. Use the plural field when you update a card that already has a shared model budget.
+`PATCH /admin/spending-limits/limits/{limit_id}` and `POST /admin/spending-limits/limits/{limit_id}/reset-usage` can also take `expected_period` and `expected_model_configuration_ids`, the period and models you last read. If another change moved the limit to a different period or different models since, Onyx refuses the change with status 409. Read the limit again and retry.
 
-The API returns the selected IDs and corresponding labels in `model_configuration_ids` and `model_names`. Both lists are empty for an all-models limit. The response includes a non-null `model_configuration_id` only for a single-model limit.
+<Warning>
+  Onyx removed the `PUT` routes that replaced every limit on a card, and the `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` route. Update scripts and Terraform to add, change, and remove one limit at a time, and to reset usage through `POST /admin/spending-limits/limits/{limit_id}/reset-usage`.
+</Warning>
+
+To add or change a limit, send its `period` and a `cost_budget_cents` (in cents), a `token_budget` (in thousands of tokens), or both. A new limit is on or off as its card is. To turn a card on or off, send `{"enabled": true}` or `{"enabled": false}`. The card keeps its limits.
+
+To limit specific models, set `model_configuration_ids` to a list of up to 500 configuration IDs. Each ID identifies a model on one configured provider. For all models, send an empty list or omit the field. A cost budget on models with no price fails with a `400` error. The `GET` responses list those models in `unpriced_model_configuration_ids`.
+
+The API returns the selected IDs and corresponding labels in `model_configuration_ids` and `model_names`. Both lists are empty for an all-models limit.

@@ -15,27 +15,31 @@ import {
   type SelectOption,
 } from "@opal/components";
 import { InputErrorText, InputVertical, Section, toast } from "@opal/layouts";
+import { markdown } from "@opal/utils";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgTrash } from "@opal/icons";
 import {
+  createSpendingLimit,
+  deleteSpendingLimit,
   resetSpendingLimitUsage,
-  saveSpendingLimitCard,
+  updateSpendingLimit,
 } from "@/lib/spendingLimits/svc";
 import {
   PERIODS,
   type CardPath,
   type GroupSpendingLimitCards,
+  type SpendingLimit,
   type SpendingLimitCard,
+  spendingLimitModelIds,
 } from "@/lib/spendingLimits/types";
 import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
-  findSaved,
-  keepsSavedBucket,
+  sharesBucket,
   newDraft,
   toDraft,
-  toRequest,
+  unpricedModels,
   type DraftLimit,
 } from "@/views/admin/SpendingLimitsPage/draft";
 import {
@@ -76,6 +80,8 @@ export type LimitModalTarget =
 interface LimitModalProps {
   target: LimitModalTarget;
   modelOptions: SelectOption[];
+  /** Models Onyx has no price for, so a cost limit on them is refused. */
+  unpricedModelIds: readonly number[];
   onClose: () => void;
   onSaved: () => void;
 }
@@ -85,6 +91,7 @@ interface LimitModalProps {
 export default function LimitModal({
   target,
   modelOptions,
+  unpricedModelIds,
   onClose,
   onSaved,
 }: LimitModalProps) {
@@ -120,10 +127,12 @@ export default function LimitModal({
       (groupKind === GroupCardKind.POOL ? cards?.pool : cards?.per_member) ??
       EMPTY_CARD;
   }
-  // The edited limit as the card holds it now, after any refetch.
-  const current = row.saved ? findSaved(card.limits, row.saved) : undefined;
-  const others = card.limits.filter((limit) => limit !== current);
-  const error = draftError(row, others);
+  const saved = row.saved;
+  // The card refetches while the modal is open; show its usage, not the
+  // usage from when the modal opened.
+  const current = saved && card.limits.find((limit) => limit.id === saved.id);
+  const others = card.limits.filter((limit) => limit.id !== saved?.id);
+  const error = draftError(row, others, unpricedModelIds);
   const shownError = edited ? error : undefined;
   const ids = row.modelConfigurationIds;
   const update = (change: Partial<DraftLimit>) => {
@@ -136,6 +145,12 @@ export default function LimitModal({
       (m) => m.id === undefined || !ids.includes(m.id)
     ),
   }));
+
+  // A request in flight closes the modal when it ends, so the modal stays
+  // open until then: an earlier request must never close a later editor.
+  const dismiss = () => {
+    if (!inFlight.current) onClose();
+  };
 
   async function run(
     action: (cardPath: CardPath) => Promise<SpendingLimitCard>,
@@ -163,50 +178,46 @@ export default function LimitModal({
   const save = () =>
     run(
       (p) =>
-        saveSpendingLimitCard(p, card.enabled, [
-          ...card.limits.map((l) =>
-            l === current ? draftRequest(row) : toRequest(l)
-          ),
-          // A new limit, or one another admin deleted since the modal
-          // opened, goes in as a new limit; the other rows stay as fetched.
-          ...(current ? [] : [draftRequest(row)]),
-        ]),
+        saved
+          ? updateSpendingLimit(saved.id, {
+              ...draftRequest(row),
+              expected_period: saved.period,
+              expected_model_configuration_ids: [
+                ...spendingLimitModelIds(saved),
+              ],
+            })
+          : createSpendingLimit(p, draftRequest(row)),
       t("card.saved"),
       "card.saveFailed"
     );
-  const remove = () =>
+  const remove = (id: number) =>
+    run(() => deleteSpendingLimit(id), t("modal.deleted"), "card.saveFailed");
+  const resetUsage = (limit: SpendingLimit) =>
     run(
-      (p) => saveSpendingLimitCard(p, card.enabled, others.map(toRequest)),
-      t("modal.deleted"),
-      "card.saveFailed"
-    );
-  const resetUsage = () =>
-    run(
-      (p) => resetSpendingLimitUsage(p, (current ?? row.saved)!.id),
+      () => resetSpendingLimitUsage(limit),
       t("row.resetUsage.done"),
       "row.resetUsage.failed"
     );
 
-  const saved = row.saved;
   const usageLines =
-    !isGroup && saved && keepsSavedBucket(row)
+    !isGroup && current && sharesBucket(row, current)
       ? [
           target.showUsage &&
-            saved.cost_budget_cents !== null && [
+            current.cost_budget_cents !== null && [
               t("modal.spent"),
-              format.number((saved.used_cost_cents ?? 0) / 100, {
+              format.number((current.used_cost_cents ?? 0) / 100, {
                 style: "currency",
                 currency: "USD",
               }),
             ],
           target.showUsage &&
-            saved.token_budget !== null && [
+            current.token_budget !== null && [
               t("modal.tokensUsed"),
-              format.number(saved.used_tokens ?? 0, { notation: "compact" }),
+              format.number(current.used_tokens ?? 0, { notation: "compact" }),
             ],
           [
             t("row.nextReset"),
-            `${format.dateTime(new Date(saved.reset_at), {
+            `${format.dateTime(new Date(current.reset_at), {
               dateStyle: "medium",
               timeStyle: "short",
               timeZone: "UTC",
@@ -216,7 +227,7 @@ export default function LimitModal({
       : null;
 
   return (
-    <Modal open onOpenChange={(open) => !open && onClose()}>
+    <Modal open onOpenChange={(open) => !open && dismiss()}>
       <Modal.Content width="md">
         <Modal.Header
           icon={isGroup ? KIND_ICON[groupKind] : target.icon}
@@ -228,7 +239,7 @@ export default function LimitModal({
               ? t(`groups.new.${groupKind}.description`)
               : target.description
           }
-          onClose={onClose}
+          onClose={dismiss}
         />
         <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
           {isGroup && (
@@ -394,7 +405,21 @@ export default function LimitModal({
                 </InputVertical>
               </Section>
             </Section>
-            {shownError && shownError !== "duplicate" ? (
+            {shownError === "unpriced" ? (
+              <InputErrorText>
+                {markdown(
+                  t("row.errors.unpriced", {
+                    models: format.list(
+                      limitModels(
+                        unpricedModels(row, unpricedModelIds),
+                        saved,
+                        modelOptions
+                      ).map((model) => model.title)
+                    ),
+                  })
+                )}
+              </InputErrorText>
+            ) : shownError && shownError !== "duplicate" ? (
               <InputErrorText>{t(`row.errors.${shownError}`)}</InputErrorText>
             ) : (
               <Text font="secondary-body" color="text-03">
@@ -430,7 +455,7 @@ export default function LimitModal({
                     prominence="secondary"
                     size="md"
                     disabled={busy}
-                    onClick={() => void resetUsage()}
+                    onClick={() => current && void resetUsage(current)}
                   >
                     {t("row.resetUsage.label")}
                   </Button>
@@ -442,20 +467,20 @@ export default function LimitModal({
         <Modal.Footer>
           <BasicModalFooter
             left={
-              limitId !== undefined && (
+              saved && (
                 <Button
                   icon={SvgTrash}
                   prominence="tertiary"
                   variant="danger"
                   disabled={busy}
-                  onClick={() => void remove()}
+                  onClick={() => void remove(saved.id)}
                 >
                   {t("modal.delete")}
                 </Button>
               )
             }
             cancel={
-              <Button prominence="secondary" onClick={onClose}>
+              <Button prominence="secondary" disabled={busy} onClick={dismiss}>
                 {t("card.cancel")}
               </Button>
             }

@@ -10019,7 +10019,8 @@
           "budgetRequired": "请设置成本上限、令牌上限或两者。",
           "duplicate": "这些模型和此重置周期已有上限。",
           "costOutOfRange": "请将费用设置为至少 0.01 美元。",
-          "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。"
+          "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。",
+          "unpriced": "Onyx 没有 {models} 的价格，因此用量永远不会达到费用上限。请在[默认模型](/admin/default-models)中设置价格覆盖，或改用令牌上限。"
         }
       },
       "addMenu": {
