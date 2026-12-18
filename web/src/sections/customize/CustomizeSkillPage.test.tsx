@@ -399,6 +399,25 @@ test("a Required skill's Overview leaves out an audience that repeats its Requir
   expect(screen.queryByText("Audience")).not.toBeInTheDocument();
 });
 
+test("a Required skill with errors keeps its audience: Has errors takes the badge's place", async () => {
+  open(
+    detail({
+      public_permission: "VIEWER",
+      installation_policy: "REQUIRED",
+      required_for_user: true,
+      is_valid: false,
+    })
+  );
+
+  expect(
+    await screen.findByText("Draft a structured report from notes.")
+  ).toBeVisible();
+  expect(
+    screen.getByText(messages.customize.detail.status.invalid)
+  ).toBeVisible();
+  expect(screen.getByText("Audience")).toBeVisible();
+});
+
 test("a built-in skill opens read-only, with its SKILL.md on Contents", async () => {
   // A built-in's id differs per deployment; its name is its built-in id.
   const id = "999586e6-4424-4466-ae16-872be3c8b42b";

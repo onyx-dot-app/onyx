@@ -96,8 +96,10 @@ export function useSkillAudience() {
           ? t("adminTable.private")
           : label(skill),
     };
+    // Has errors takes the Required badge's place, so the audience stays.
     if (skill.group_summaries.length === 0)
-      return skill.required_for_user &&
+      return skill.is_valid !== false &&
+        skill.required_for_user &&
         skill.public_permission !== null &&
         skill.installation_policy === "REQUIRED"
         ? [sourceFact]
