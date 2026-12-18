@@ -1,13 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Button } from "@opal/components";
+import { Button, Dropdown } from "@opal/components";
 import type { UseSearchableGridReturn } from "@opal/hooks";
-import { SvgClock, SvgPlus } from "@opal/icons";
-import { SettingsLayouts } from "@opal/layouts";
+import { SvgClock, SvgEdit, SvgPlus } from "@opal/icons";
+import { SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
 import { GridSearchInput } from "@/lib/common/components";
-import { NEW_SCHEDULED_TASK_PATH } from "@/lib/scheduledTasks/paths";
+import { Logo } from "@/lib/app/components/Logo";
+import {
+  handOffScheduledTaskToChat,
+  NEW_SCHEDULED_TASK_PATH,
+} from "@/lib/scheduledTasks/paths";
+import { useSettings } from "@/lib/settings/hooks";
 
 interface ScheduledTasksHeaderProps {
   /** From `useSearchableGrid`, which also gives the list its `gridRef`. */
@@ -25,6 +30,7 @@ export default function ScheduledTasksHeader({
 }: ScheduledTasksHeaderProps) {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
+  const { appName } = useSettings();
   return (
     <SettingsLayouts.Header
       icon={SvgClock}
@@ -32,16 +38,45 @@ export default function ScheduledTasksHeader({
       description={t("home.description")}
       stackActionsOnMobile
       actions={[
-        <Button
-          key="primary"
-          icon={SvgPlus}
-          {...navigation.linkTo(NEW_SCHEDULED_TASK_PATH)}
-          // The full name, for a reader that does not see the page's title.
-          aria-label={t("list.new")}
-          data-testid="new-scheduled-task"
-        >
-          {t("list.newShort")}
-        </Button>,
+        <Dropdown key="primary" align="end" width={60}>
+          <Dropdown.Trigger asChild>
+            <Button
+              icon={SvgPlus}
+              // The full name, for a reader that does not see the page's title.
+              aria-label={t("list.new")}
+              data-testid="new-scheduled-task"
+            >
+              {t("list.newShort")}
+            </Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label={t("list.new")}
+            items={[
+              {
+                kind: "action",
+                id: "scratch",
+                icon: SvgEdit,
+                title: t("list.fromScratch.title"),
+                description: t("list.fromScratch.description"),
+                onSelect: () => navigation.go(NEW_SCHEDULED_TASK_PATH),
+              },
+              {
+                kind: "action",
+                id: "build",
+                icon: Logo,
+                title: t("buildWithChat.button", { appName }),
+                description: t("buildWithChat.description", { appName }),
+                onSelect: () => {
+                  const href = handOffScheduledTaskToChat(
+                    t("buildWithChat.prompt")
+                  );
+                  if (href) navigation.go(href);
+                  else toast.error(t("buildWithChat.handoffFailed"));
+                },
+              },
+            ]}
+          />
+        </Dropdown>,
       ]}
     >
       <GridSearchInput

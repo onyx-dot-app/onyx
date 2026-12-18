@@ -3,7 +3,8 @@
 import { useId, useRef, useState } from "react";
 import useSWR, { mutate as swrMutate } from "swr";
 import { useTranslations } from "next-intl";
-import { Text, TextButton, useCreateModal, Button } from "@opal/components";
+import { Button, LinkButton, Text, useCreateModal } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
 import { SvgPlug } from "@opal/icons";
@@ -225,36 +226,31 @@ export default function TaskActionPolicies({
                 problem.kind === "no_access" || problem.kind === "removed"
             )}
           />
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            height="auto"
-            gap={1}
-            wrap
-          >
-            <Text font="secondary-body" color="text-03">
-              {t("moreIntegrations.prompt")}
-            </Text>
-            <TextButton
-              font="secondary-action"
-              onClick={() => {
-                const seen = new Map(toggles.current);
-                // A turn-on that ends after the user turned the integration on
-                // or off for the task must not undo that choice.
-                setConnectReady(() => (integrationId: number) => {
-                  if (
-                    (toggles.current.get(integrationId) ?? 0) ===
-                    (seen.get(integrationId) ?? 0)
-                  )
-                    readied.current.add(integrationId);
-                  void mutate();
-                });
-              }}
-            >
-              {t("moreIntegrations.link")}
-            </TextButton>
-          </Section>
+          <Text as="p" font="secondary-body" color="text-03">
+            {richNodes(
+              <>
+                {t("moreIntegrations.prompt")}{" "}
+                <LinkButton
+                  external={false}
+                  onClick={() => {
+                    const seen = new Map(toggles.current);
+                    // A turn-on that ends after the user turned the integration on
+                    // or off for the task must not undo that choice.
+                    setConnectReady(() => (integrationId: number) => {
+                      if (
+                        (toggles.current.get(integrationId) ?? 0) ===
+                        (seen.get(integrationId) ?? 0)
+                      )
+                        readied.current.add(integrationId);
+                      void mutate();
+                    });
+                  }}
+                >
+                  {t("moreIntegrations.link")}
+                </LinkButton>
+              </>
+            )}
+          </Text>
         </>
       )}
       {connectReady && (

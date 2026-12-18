@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
 import { useFormatter, useTranslations } from "next-intl";
-import { Button, InputTextArea, InputTypeIn, Text } from "@opal/components";
+import {
+  Button,
+  InputTextArea,
+  InputTypeIn,
+  LinkButton,
+  Text,
+} from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
@@ -24,7 +31,10 @@ import {
   useScheduledTaskFormat,
   useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
-import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
+import {
+  handOffScheduledTaskToChat,
+  scheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
 import {
   createScheduledTask,
   updateScheduledTask,
@@ -39,6 +49,7 @@ import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 
 // The limits of the scheduled-task API.
 const NAME_MAX_CHARS = 200;
@@ -138,6 +149,8 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
   const tActions = useTranslations("scheduledTasks.actions");
+  const tBuild = useTranslations("scheduledTasks.buildWithChat");
+  const { appName } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
   const format = useFormatter();
@@ -211,13 +224,28 @@ function TaskForm({ task, draft }: TaskFormProps) {
       JSON.stringify(payload) !== JSON.stringify(initial.payload));
   // A draft restored after a sign-in holds edits that no save has kept,
   // whatever they changed.
-  const dirty =
+  // The edits that the chat entry loses: the chat gets only the prompt.
+  const editsBesidesPrompt =
     restored !== null ||
     name !== baseName ||
-    prompt !== basePrompt ||
     scheduleChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
+  const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
+
+  function buildInChat() {
+    const text = prompt.trim();
+    const open = () => {
+      const href = handOffScheduledTaskToChat(
+        text ? tBuild("promptWithDraft", { prompt: text }) : tBuild("prompt")
+      );
+      // The form stays as it is, so the user can try again or copy the text.
+      if (href) navigation.go(href);
+      else toast.error(tBuild("handoffFailed"));
+    };
+    if (editsBesidesPrompt) unsaved.requestLeave(open);
+    else open();
+  }
 
   // A blocked sign-in tab moves the sign-in to this page, so the form waits
   // in session storage for the sign-in to return here. Without a saved draft
@@ -394,6 +422,18 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 {touched.prompt && promptError && (
                   <Text as="p" font="secondary-body" color="status-error-05">
                     {promptError}
+                  </Text>
+                )}
+                {!task && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {richNodes(
+                      <>
+                        {tBuild("footer")}{" "}
+                        <LinkButton external={false} onClick={buildInChat}>
+                          {tBuild("button", { appName })}
+                        </LinkButton>
+                      </>
+                    )}
                   </Text>
                 )}
               </InputVertical>

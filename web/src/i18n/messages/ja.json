@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {待機中} RUNNING {実行中} AWAITING_APPROVAL {承認待ち} SUCCEEDED {成功} FAILED {失敗} CANCELLED {キャンセル済み} SKIPPED {スキップ} other {不明}}",
     "taskStatus": "{status, select, ACTIVE {有効} COMPLETED {完了} other {一時停止中}}",
     "schedule": {
-      "cron": "cron: {cron}",
       "everyMinutes": "{count, plural, other {# 分ごと}}",
       "everyHours": "{count, plural, other {# 時間ごと}}",
       "everyDays": "{count, plural, other {# 日ごとの {time}}}",
@@ -18026,7 +18025,19 @@
     },
     "list": {
       "new": "新しいオートメーション",
-      "newShort": "新規"
+      "newShort": "新規",
+      "fromScratch": {
+        "title": "最初から作成",
+        "description": "プロンプトを書いてスケジュールを選びます。"
+      }
+    },
+    "buildWithChat": {
+      "button": "{appName}で作成",
+      "prompt": "次の内容の自動化を作成してください: ",
+      "promptWithDraft": "次のプロンプトを実行する自動化を作成してください:\n\n{prompt}",
+      "description": "やりたいことを説明してください。{appName}が必要な情報を質問します。",
+      "footer": "何を書けばよいかわからない場合",
+      "handoffFailed": "チャットを開けませんでした。もう一度お試しください。"
     },
     "actions": {
       "runNow": "1回実行",

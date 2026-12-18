@@ -1,5 +1,6 @@
 "use client";
 
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { chatMode, chatModels } from "@/lib/dev/chatPolicy";
 import {
   redirect,
@@ -687,7 +688,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`,
+  // or `?prompt-handoff=` from session storage),
   // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
@@ -696,7 +698,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         message: `${MENTION_TRIGGER}${skill} `,
         mentions: [{ type: "skill", name: skill, index: 0 }],
       };
-    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    const prompt =
+      searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT) ??
+      handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
     return prompt ? { message: prompt, mentions: [] } : null;
   }, [searchParams]);
 

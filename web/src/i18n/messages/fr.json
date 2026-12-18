@@ -18017,7 +18017,6 @@
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
     "schedule": {
-      "cron": "Cron : {cron}",
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
       "everyHours": "{count, plural, one {Toutes les heures} other {Toutes les # heures}}",
       "everyDays": "{count, plural, one {Tous les jours à {time}} other {Tous les # jours à {time}}}",
@@ -18026,7 +18025,19 @@
     },
     "list": {
       "new": "Nouvelle automatisation",
-      "newShort": "Nouvelle"
+      "newShort": "Nouvelle",
+      "fromScratch": {
+        "title": "Partir de zéro",
+        "description": "Rédigez le prompt et choisissez un planning."
+      }
+    },
+    "buildWithChat": {
+      "button": "Créer avec {appName}",
+      "prompt": "Crée une automatisation qui ",
+      "promptWithDraft": "Crée une automatisation qui exécute ce prompt :\n\n{prompt}",
+      "description": "Décrivez ce que vous voulez. {appName} demande ce qui lui manque.",
+      "footer": "Vous ne savez pas quoi écrire ?",
+      "handoffFailed": "Impossible d'ouvrir le chat. Réessayez."
     },
     "actions": {
       "runNow": "Exécuter une fois",
