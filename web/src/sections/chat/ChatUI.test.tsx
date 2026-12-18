@@ -1418,7 +1418,7 @@ test("a shared chat shows its own chat without the owner's controls", async () =
   expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
 });
 
-test("replay waits for speech but accepts a stopped read-aloud with a retained node", () => {
+test("replay waits for speech but accepts a stopped read-aloud with a retained node", async () => {
   const slot = document.createElement("div");
   function chat() {
     return (
@@ -1435,6 +1435,8 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
   mockSpeech.activeMessageNodeId = 2;
   try {
     const view = render(chat());
+    // The failed response keeps its toolbar, which loads the voice status.
+    await act(async () => {});
     const replay = () =>
       within(slot).getByRole("button", { name: "Replay last answer" });
     for (const flag of [
