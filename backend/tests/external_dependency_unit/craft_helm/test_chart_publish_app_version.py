@@ -3,6 +3,7 @@ stable Onyx tag, or the release tag of a release chart. A default install of
 that chart (empty global.version) runs the Onyx and Firecracker images of that
 release, with no global.version pin."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,7 +30,12 @@ _REGISTRATION = [
 ]
 
 
-def _app_version(tmp_path: Path, tags: list[str]) -> str:
+def _run_app_version(
+    tmp_path: Path,
+    tags: list[str],
+    args: list[str] | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     repo = tmp_path / "repo"
     repo.mkdir()
 
@@ -49,10 +55,36 @@ def _app_version(tmp_path: Path, tags: list[str]) -> str:
     )
     for tag in tags:
         git("tag", tag)
-    result = subprocess.run(
-        ["bash", str(_SCRIPT)], cwd=repo, capture_output=True, text=True, check=True
+    return subprocess.run(
+        ["bash", str(_SCRIPT), *(args or [])],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env=env,
     )
+
+
+def _app_version(tmp_path: Path, tags: list[str]) -> str:
+    result = _run_app_version(tmp_path, tags)
+    assert result.returncode == 0, result.stderr
     return result.stdout.strip()
+
+
+def _env_with_images(tmp_path: Path, published: list[str]) -> dict[str, str]:
+    """PATH with a fake docker whose registry has images only for `published`."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    allowed = " ".join(published)
+    docker.write_text(
+        "#!/usr/bin/env bash\n"
+        "# usage: docker manifest inspect <repo>:<tag>\n"
+        'tag="${3##*:}"\n'
+        f'for t in {allowed}; do [ "$t" = "$tag" ] && exit 0; done\n'
+        "exit 1\n"
+    )
+    docker.chmod(0o755)
+    return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
 
 
 def _render_published(
@@ -138,6 +170,31 @@ def test_app_version_is_the_newest_stable_tag(tmp_path: Path) -> None:
 
 def test_app_version_is_latest_without_a_stable_tag(tmp_path: Path) -> None:
     assert _app_version(tmp_path, ["v6.0.0-beta.1"]) == "latest"
+
+
+def test_require_images_skips_a_tag_without_images(tmp_path: Path) -> None:
+    """A tag exists before its image build ends: main's publish must not stamp
+    an appVersion whose images a default install cannot pull."""
+    result = _run_app_version(
+        tmp_path,
+        ["v5.2.9", "v6.0.0"],
+        ["--require-images"],
+        _env_with_images(tmp_path, ["v5.2.9"]),
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "v5.2.9"
+    assert "skipping v6.0.0" in result.stderr
+
+
+def test_require_images_fails_when_no_tag_has_images(tmp_path: Path) -> None:
+    result = _run_app_version(
+        tmp_path,
+        ["v5.2.9", "v6.0.0"],
+        ["--require-images"],
+        _env_with_images(tmp_path, []),
+    )
+    assert result.returncode != 0
+    assert result.stdout == ""
 
 
 def test_published_v6_chart_takes_the_release_images(tmp_path: Path) -> None:

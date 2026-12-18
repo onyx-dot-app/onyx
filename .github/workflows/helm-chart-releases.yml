@@ -40,10 +40,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: helm-chart-releases
-  cancel-in-progress: false
-
 env:
   # `onyx-cnpg-crds` is intentionally not published. The parent chart consumes
   # it as `file://../onyx-cnpg-crds` and `helm package` vendors it into the onyx
@@ -116,6 +112,12 @@ jobs:
   release:
     needs: source
     if: needs.source.outputs.publish == 'true'
+    # Job-level, so tag builds that publish no chart never wait here. Without
+    # queue, a newer pending run replaces an older one and its chart is lost.
+    concurrency:
+      group: helm-chart-releases
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: write # create the release/tag and push index.yaml to gh-pages
       packages: write # push the chart to ghcr.io
@@ -188,7 +190,7 @@ jobs:
             helm package "${CHART_DIR}" --app-version "${app_version}" \
               --version "${RELEASE_VERSION}" --destination "${PACKAGE_DIR}"
           else
-            app_version="$(.github/scripts/chart-app-version.sh)"
+            app_version="$(.github/scripts/chart-app-version.sh --require-images)"
             echo "appVersion ${app_version}"
             helm package "${CHART_DIR}" --app-version "${app_version}" \
               --destination "${PACKAGE_DIR}"
