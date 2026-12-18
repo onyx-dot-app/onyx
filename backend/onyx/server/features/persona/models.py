@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from onyx.configs.constants import DocumentSource
 from onyx.db.enums import (
@@ -538,20 +538,3 @@ class AgentUserState(BaseModel):
     installation_policy: PluginInstallationPolicy
     active: bool
     can_toggle: bool
-
-
-class UserPersonaState(BaseModel):
-    """One agent that one user can use, as that user gets it."""
-
-    model_config = ConfigDict(frozen=True)
-
-    user_id: UUID
-    persona_id: int
-    installation_policy: PluginInstallationPolicy
-    # The user's saved choice: True added, False disabled, None never chose.
-    choice: bool | None
-    active: bool
-
-    @property
-    def can_toggle(self) -> bool:
-        return self.installation_policy != PluginInstallationPolicy.REQUIRED

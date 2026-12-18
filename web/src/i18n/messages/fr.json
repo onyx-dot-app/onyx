@@ -10609,9 +10609,6 @@
       },
       "viewStats": {
         "tooltip": "Voir les statistiques de l'agent"
-      },
-      "enableFailed": {
-        "message": "Impossible de mettre à jour l'agent. Réessayez."
       }
     },
     "editor": {
@@ -11023,8 +11020,7 @@
           "title": "Disponibilité",
           "description": "Choisissez comment les membres obtiennent cet agent.",
           "groupSection": "Disponibilité pour {name}",
-          "sameAsEveryone": "Comme pour tout le monde",
-          "saveFailed": "Impossible d'enregistrer la disponibilité. Réessayez."
+          "sameAsEveryone": "Comme pour tout le monde"
         }
       },
       "viewer": {

@@ -272,8 +272,7 @@ export async function removeSelfFromAgentShares(
   }
 }
 
-/** Sets the organization setting of an agent and the settings of groups.
- * Agent managers only. Throws on failure. */
+/** Sets an agent's organization and group settings. Throws on failure. */
 export async function setAgentInstallationPolicy(
   agentId: number,
   request: AgentInstallationPolicyRequest
@@ -291,8 +290,7 @@ export async function setAgentInstallationPolicy(
   }
 }
 
-/** Adds the agent for the user, or disables it. Disable also unpins it.
- * Throws on failure. */
+/** Adds or disables the agent for the user. Throws on failure. */
 export async function setAgentEnabled(
   agentId: number,
   enabled: boolean

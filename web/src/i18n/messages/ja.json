@@ -10609,9 +10609,6 @@
       },
       "viewStats": {
         "tooltip": "エージェントの統計を表示"
-      },
-      "enableFailed": {
-        "message": "エージェントを更新できませんでした。もう一度お試しください。"
       }
     },
     "editor": {
@@ -11023,8 +11020,7 @@
           "title": "利用可否",
           "description": "メンバーがこのエージェントを利用する方法を選択します。",
           "groupSection": "{name} の利用可否",
-          "sameAsEveryone": "全員と同じ",
-          "saveFailed": "利用可否を保存できませんでした。もう一度お試しください。"
+          "sameAsEveryone": "全員と同じ"
         }
       },
       "viewer": {

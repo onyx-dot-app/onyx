@@ -100,31 +100,32 @@ def test_group_setting_wins_for_members_only(
     assert _states(member)[agent.id]["installation_policy"] == "AVAILABLE"
 
 
-def test_required_agent_cannot_be_disabled(
+def test_user_choice_under_each_setting(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:
     user = user_factory()
     agent = PersonaManager.create(user_performing_action=admin_user, is_public=True)
-    _set_policy(admin_user, agent.id, REQUIRED)
 
+    # Available: not added, and `@` still lists it.
+    assert _states(user)[agent.id]["active"] is False
+    assert agent.id in _listed_ids(user)
+
+    _set_policy(admin_user, agent.id, DEFAULT)
+    assert _states(user)[agent.id]["active"] is True
+    assert _set_preference(user, agent.id, False) == 200
+    assert _states(user)[agent.id]["active"] is False
+    assert agent.id in _listed_ids(user)
+
+    _set_policy(admin_user, agent.id, REQUIRED)
     assert _set_preference(user, agent.id, False) == 400
     assert _states(user)[agent.id]["active"] is True
 
-
-def test_user_turns_off_an_agent_that_is_on_by_default(
-    admin_user: DATestUser, user_factory: Callable[[], DATestUser]
-) -> None:
-    user = user_factory()
-    agent = PersonaManager.create(user_performing_action=admin_user, is_public=True)
-    _set_policy(admin_user, agent.id, DEFAULT)
-    assert _states(user)[agent.id]["active"] is True
-
-    assert _set_preference(user, agent.id, False) == 200
-
-    assert _states(user)[agent.id]["active"] is False
-    # `@` still lists it.
-    assert agent.id in _listed_ids(user)
-    assert _states(user)[agent.id]["active"] is False
+    response = client.patch(
+        f"{API_SERVER_URL}/admin/persona/{agent.id}/installation-policy",
+        json={"installation_policy": "NOT_AVAILABLE"},
+        headers=admin_user.headers,
+    )
+    assert response.status_code == 400
 
 
 def test_pin_adds_and_disable_unpins(
@@ -147,16 +148,6 @@ def test_pin_adds_and_disable_unpins(
     assert _states(user)[first.id]["active"] is False
 
 
-def test_at_list_holds_agents_that_are_not_added(
-    admin_user: DATestUser, user_factory: Callable[[], DATestUser]
-) -> None:
-    user = user_factory()
-    agent = PersonaManager.create(user_performing_action=admin_user, is_public=True)
-
-    assert _states(user)[agent.id]["active"] is False
-    assert agent.id in _listed_ids(user)
-
-
 def test_private_agent_is_on_for_its_creator_only(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:
@@ -169,13 +160,3 @@ def test_private_agent_is_on_for_its_creator_only(
     assert _set_preference(other, agent.id, True) == 404
     assert _set_preference(admin_user, agent.id, False) == 200
     assert _states(admin_user)[agent.id]["active"] is False
-
-
-def test_agent_cannot_be_not_available(admin_user: DATestUser) -> None:
-    agent = PersonaManager.create(user_performing_action=admin_user, is_public=True)
-    response = client.patch(
-        f"{API_SERVER_URL}/admin/persona/{agent.id}/installation-policy",
-        json={"installation_policy": "NOT_AVAILABLE"},
-        headers=admin_user.headers,
-    )
-    assert response.status_code == 400

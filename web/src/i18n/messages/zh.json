@@ -10609,9 +10609,6 @@
       },
       "viewStats": {
         "tooltip": "查看智能体统计"
-      },
-      "enableFailed": {
-        "message": "无法更新智能体。请重试。"
       }
     },
     "editor": {
@@ -11023,8 +11020,7 @@
           "title": "可用性",
           "description": "选择成员获取此智能体的方式。",
           "groupSection": "{name} 的可用性",
-          "sameAsEveryone": "与所有人相同",
-          "saveFailed": "无法保存可用性。请重试。"
+          "sameAsEveryone": "与所有人相同"
         }
       },
       "viewer": {

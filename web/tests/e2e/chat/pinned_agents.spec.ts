@@ -8,31 +8,26 @@ test.use({ storageState: "admin_auth.json" });
 test("Chat sidebar lists pinned agents and keeps a dragged order", async ({
   page,
 }) => {
-  const stamp = Date.now();
-  const first = `Pinned agent A ${stamp}`;
-  const second = `Pinned agent B ${stamp}`;
-  const adminClient = new OnyxApiClient(page.request);
-  const firstId = await adminClient.createAgent(first);
-  const secondId = await adminClient.createAgent(second);
+  const first = `Pinned A ${Date.now()}`;
+  const second = `Pinned B ${Date.now()}`;
+  const admin = new OnyxApiClient(page.request);
+  const ids = [await admin.createAgent(first), await admin.createAgent(second)];
   try {
-    // A new user, so the pins and their order belong to this test alone.
+    // A new user owns these pins alone.
     await page.context().clearCookies();
     await loginAsRandomUser(page);
-    await new OnyxApiClient(page.request).setPinnedAgents([firstId, secondId]);
+    await new OnyxApiClient(page.request).setPinnedAgents(ids);
 
     const shell = new AppShellPage(page);
     await shell.goto("/app");
     await shell.expectPinnedAgents([first, second]);
-
     await shell.dragPinnedAgentAbove(second, first);
     await shell.expectPinnedAgents([second, first]);
-
     await page.reload();
     await shell.expectPinnedAgents([second, first]);
   } finally {
     await page.context().clearCookies();
     await loginAs(page, "admin");
-    await adminClient.deleteAgent(firstId);
-    await adminClient.deleteAgent(secondId);
+    for (const id of ids) await admin.deleteAgent(id);
   }
 });

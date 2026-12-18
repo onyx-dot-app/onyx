@@ -76,8 +76,7 @@ type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
   | { kind: "integration"; integration: MemberIntegration }
-  /** `mine`: the user owns it. `state`: how the user gets it; none when the
-   * user cannot add it, as an admin who sees another user's private agent. */
+  /** `mine`: the user owns it. `state`: none when the user cannot add it. */
   | {
       kind: "agent";
       agent: MinimalAgent;
@@ -300,18 +299,15 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
   };
 }
 
-/** An agent, placed as a plugin is: Your agents holds the agents that are
- * on for the user and the user's own, an own one that is off Not active;
- * From your organization holds the others that the user can add with an
- * owner, From Onyx those with none. */
+/** An agent, placed as a plugin is. Your agents also holds the user's own
+ * agents that are off. */
 function placeAgent(
   agent: MinimalAgent,
   mine: boolean,
   state: AgentUserState | undefined
 ): Placement | null {
   if (!state && !mine) return null;
-  // The API blanks the owner's email for other viewers, so an agent whose
-  // owner it hides reads as the organization's.
+  // The API blanks the email of an owner it hides from the user.
   const source: PlacementSource = mine
     ? { kind: "you" }
     : agent.owner?.email
@@ -320,7 +316,6 @@ function placeAgent(
         ? { kind: "organization" }
         : { kind: "onyx" };
   const active = state?.active ?? false;
-  const canToggle = state?.can_toggle ?? false;
   const required = state?.installation_policy === "REQUIRED";
   const notes: PlacementNote[] = [
     ...(required ? [{ kind: "required" as const }] : []),
@@ -335,8 +330,8 @@ function placeAgent(
     needsYou: false,
     source,
     notes,
-    primary: !active && canToggle ? "enable" : null,
-    removable: active && canToggle,
+    primary: !active && state?.can_toggle ? "enable" : null,
+    removable: active && !!state?.can_toggle,
   };
 }
 

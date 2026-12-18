@@ -10609,9 +10609,6 @@
       },
       "viewStats": {
         "tooltip": "عرض إحصاءات الوكيل"
-      },
-      "enableFailed": {
-        "message": "تعذّر تحديث الوكيل. حاول مرة أخرى."
       }
     },
     "editor": {
@@ -11023,8 +11020,7 @@
           "title": "الإتاحة",
           "description": "اختر كيف يحصل الأعضاء على هذا الوكيل.",
           "groupSection": "الإتاحة لـ {name}",
-          "sameAsEveryone": "مثل الجميع",
-          "saveFailed": "تعذّر حفظ الإتاحة. حاول مرة أخرى."
+          "sameAsEveryone": "مثل الجميع"
         }
       },
       "viewer": {

@@ -53,13 +53,8 @@ export default function CustomizeAgentsPage() {
   const { user, isAdmin, permissions } = useUser();
   const canCreate = hasPermission(permissions, Permission.ADD_AGENTS);
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
-  const {
-    states,
-    isLoading: statesLoading,
-    error: statesError,
-  } = useAgentStates();
+  const agentStates = useAgentStates();
   const [query, setQuery] = useCatalogQuery("agents");
-  // Newer agents come first.
   const items = useMemo(
     () =>
       agents
@@ -80,7 +75,7 @@ export default function CustomizeAgentsPage() {
       kind: "agent",
       agent,
       mine: checkUserOwnsAgent(user, agent),
-      state: states.get(agent.id),
+      state: agentStates.states.get(agent.id),
     });
     if (!placement) return [];
     return [
@@ -143,12 +138,12 @@ export default function CustomizeAgentsPage() {
       }
       adminLink={isAdmin}
       controls={create}
-      loading={isLoading || statesLoading}
+      loading={isLoading || agentStates.isLoading}
       // A failed refresh keeps the agents already shown.
-      // Without the states, placement would hide every agent that is not
-      // the user's.
+      // Without the states, placement hides each agent not the user's.
       error={
-        (error && agents.length === 0) || (statesError && states.size === 0)
+        (error && agents.length === 0) ||
+        (agentStates.error && agentStates.states.size === 0)
           ? t("loadFailed")
           : false
       }

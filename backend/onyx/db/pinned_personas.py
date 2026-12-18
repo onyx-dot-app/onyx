@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User, User__PinnedPersona
 from onyx.db.persona import user_can_access_persona
-from onyx.db.persona_access import add_personas_for_user__no_commit
+from onyx.db.persona_access import write_persona_preferences__no_commit
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -74,9 +74,10 @@ def set_pinned_personas(
         accepted.append(persona_id)
 
     already_pinned = set(get_pinned_persona_ids(db_session, user.id))
-    add_personas_for_user__no_commit(
+    write_persona_preferences__no_commit(
         user.id,
         [persona_id for persona_id in accepted if persona_id not in already_pinned],
+        True,
         db_session,
     )
     db_session.execute(

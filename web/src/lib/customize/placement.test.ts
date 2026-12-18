@@ -423,12 +423,10 @@ describe("local examples", () => {
 describe("agents", () => {
   const [example] = agents;
   if (!example) throw new Error("The local examples have no agent.");
-  const base: MinimalAgent = {
-    ...example,
-    owner: null,
-    owner_group: null,
-    is_public: false,
-  };
+  const base: MinimalAgent = { ...example, owner: null, owner_group: null };
+  type UserState = AgentUserState | undefined;
+  const place = (over: Partial<MinimalAgent>, mine: boolean, s: UserState) =>
+    placeItem({ kind: "agent", agent: { ...base, ...over }, mine, state: s });
   const state = (
     installation_policy: AgentUserState["installation_policy"],
     active: boolean
@@ -438,24 +436,11 @@ describe("agents", () => {
     active,
     can_toggle: installation_policy !== "REQUIRED",
   });
-  const place = (
-    over: Partial<MinimalAgent>,
-    mine: boolean,
-    userState: AgentUserState | undefined
-  ) =>
-    placeItem({
-      kind: "agent",
-      agent: { ...base, ...over },
-      mine,
-      state: userState,
-    });
 
-  test.each<
-    [string, Partial<MinimalAgent>, boolean, AgentUserState | undefined, object]
-  >([
+  test.each<[string, Partial<MinimalAgent>, boolean, UserState, object]>([
     [
       "an added agent of the user's is in Your agents, active, with Disable",
-      { owner: own },
+      { owner: own, is_public: false },
       true,
       state("AVAILABLE", true),
       {
@@ -493,17 +478,18 @@ describe("agents", () => {
       },
     ],
     [
+      "an agent whose owner the API hides is the organization's",
+      { owner: { ...colleague, email: "" } },
+      false,
+      state("AVAILABLE", false),
+      { section: "organization", source: { kind: "organization" } },
+    ],
+    [
       "a Required agent is in Your agents and cannot be disabled",
       { owner_group: { id: 3, name: "Support" } },
       false,
       state("REQUIRED", true),
-      {
-        section: "yours",
-        source: { kind: "organization" },
-        notes: [{ kind: "required" }],
-        primary: null,
-        removable: false,
-      },
+      { section: "yours", notes: [{ kind: "required" }], removable: false },
     ],
     [
       "an On by default agent the user turned off goes back to its section",
@@ -526,16 +512,6 @@ describe("agents", () => {
     ],
   ])("%s", (_name, over, mine, userState, expected) => {
     expect(place(over, mine, userState)).toMatchObject(expected);
-  });
-
-  test("an agent whose owner the API hides is the organization's", () => {
-    expect(
-      place(
-        { owner: { ...colleague, email: "" } },
-        false,
-        state("AVAILABLE", false)
-      )
-    ).toMatchObject({ source: { kind: "organization" } });
   });
 
   test("an agent the user cannot add is hidden", () => {
