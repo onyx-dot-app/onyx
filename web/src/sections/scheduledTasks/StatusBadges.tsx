@@ -35,7 +35,7 @@ interface RunStatusBadgeProps {
   errorClass: string | null;
 }
 
-// No worker ran these runs, so the task did not fail.
+// A worker problem stopped these runs, so the task did not fail.
 const DROPPED_ERROR_CLASSES = new Set(["no_worker", "worker_stopped", "stuck"]);
 
 export function isDroppedRun(
