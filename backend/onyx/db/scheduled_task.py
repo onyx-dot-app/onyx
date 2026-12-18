@@ -69,9 +69,11 @@ from onyx.scheduled_tasks.schedule import (
     compute_next_dispatch_at,
     validate_rrule,
 )
+from onyx.server.metrics.scheduled_task_metrics import record_run_end_after_commit
 from onyx.tools.models import IntegrationLinkConfiguration
 from onyx.tools.tool_implementations.question.models import ConnectTarget
 from onyx.utils.logger import setup_logger
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -508,6 +510,8 @@ def insert_run(
     )
     db_session.add(run)
     db_session.flush()
+    if status.is_terminal():
+        record_run_end_after_commit(db_session, run, None, get_current_tenant_id())
     return run
 
 
@@ -541,6 +545,7 @@ def mark_run_status(
     ).scalar_one_or_none()
     if run is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Automation run not found")
+    prior_status = run.status
     newly_failed = (
         status == ScheduledTaskRunStatus.FAILED
         and run.status != ScheduledTaskRunStatus.FAILED
@@ -578,6 +583,10 @@ def mark_run_status(
     if status.is_terminal():
         run.finished_at = datetime.now(tz=UTC)
     db_session.flush()
+    if status.is_terminal() and not prior_status.is_terminal():
+        record_run_end_after_commit(
+            db_session, run, prior_status, get_current_tenant_id()
+        )
     if newly_failed:
         _pause_after_failures__no_commit(db_session, run)
     return run
@@ -805,6 +814,14 @@ def find_stuck_runs(
                 ScheduledTaskRun.started_at < cutoff,
             )
             .with_for_update(skip_locked=True)
+        )
+    )
+
+
+def oldest_queued_run_started_at(db_session: Session) -> datetime | None:
+    return db_session.scalar(
+        select(func.min(ScheduledTaskRun.started_at)).where(
+            ScheduledTaskRun.status == ScheduledTaskRunStatus.QUEUED
         )
     )
 
