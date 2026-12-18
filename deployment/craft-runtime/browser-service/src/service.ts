@@ -81,8 +81,8 @@ const MAX_TAB_URL_CHARS = 2048;
 const MAX_DIALOG_MESSAGE_CHARS = 4000;
 const MAX_INSERT_TEXT_CHARS = 10_000;
 const MAX_ECHO_CHARS = 40;
-// A popup that a guarded write opens keeps the write's sites until its first document commits, at most this long.
-const POPUP_GUARD_MS = 30_000;
+// A blank page answers at once; a busy opener can hold its inherited blank popup.
+const ORIGIN_READ_MS = 2_000;
 const documentRequests = () => ({ patterns: [{ resourceType: "Document" as const, requestStage: "Request" as const }] });
 
 export type Log = (event: string, fields?: Record<string, unknown>) => void;
@@ -317,7 +317,7 @@ type SiteGate = {
   readonly checked: () => void;
 };
 
-/** `origin` must be one of the gate's origins when the call passes them. An opaque page passes. */
+/** `origin` must be one of the gate's origins when the call passes them. null is a page of no site. */
 const checkOrigin = (gate: SiteGate, origin: string | null) => {
   gate.checked();
   if (gate.origins === undefined || origin === null || gate.origins.includes(origin)) return;
@@ -328,11 +328,11 @@ const checkOrigin = (gate: SiteGate, origin: string | null) => {
   );
 };
 
-/** The tab's main frame must be on one of the gate's origins. */
-const checkSite = (gate: SiteGate, tab: Tab) => checkOrigin(gate, originOf(tab.page.url()));
-
 /** An agent write with origins that runs on `tab`; `blocked` is the first site that it stopped. */
 type SiteGuard = { readonly tab: Tab; readonly origins: ReadonlyArray<string>; blocked: string | null };
+
+/** A popup that a guarded write opened. `loaded` is set when its first document commits. */
+type PopupGuard = { readonly guard: SiteGuard; loaded: boolean };
 
 export class BrowserService {
   private readonly context: BrowserContext;
@@ -347,7 +347,7 @@ export class BrowserService {
   private browserSession: CDPSession | null = null;
   private readonly siteGuards = new Set<SiteGuard>();
   // Popups that a guarded write opened, by target ID: the browser-wide Fetch guard checks their documents.
-  private readonly popupGuards = new Map<string, SiteGuard>();
+  private readonly popupGuards = new Map<string, PopupGuard>();
   private browserFetchOn = false;
   private browserFetchSync: Promise<void> = Promise.resolve();
   private readonly downloadDir: string;
@@ -400,6 +400,8 @@ export class BrowserService {
     const run = viewer.selecting.then(() => {
       if (viewer.closed || tab.closing || viewer.selected !== tab) return null;
       const taking = tab.control.take(viewer.id);
+      // The user navigates freely, also in a popup that a guarded write opened.
+      this.unguardPopup(tab.targetId);
       this.broadcastControl(tab);
       return { taking };
     });
@@ -431,7 +433,11 @@ export class BrowserService {
       }
     });
     session.on("Target.targetInfoChanged", ({ targetInfo }) => {
-      if (targetInfo.url !== "" && targetInfo.url !== "about:blank") this.unguardPopup(targetInfo.targetId);
+      if (targetInfo.url === "" || targetInfo.url === "about:blank") return;
+      const popup = this.popupGuards.get(targetInfo.targetId);
+      if (!popup) return;
+      popup.loaded = true;
+      if (!this.siteGuards.has(popup.guard)) this.unguardPopup(targetInfo.targetId);
     });
     session.on("Target.targetDestroyed", ({ targetId }) => {
       this.frameChats.delete(targetId);
@@ -574,9 +580,53 @@ export class BrowserService {
     await this.refreshTitle(tab);
     if (tab.dialog) await Promise.race([tab.dialogOpened.promise, sleepUntil(Date.now() + STATUS_READ_MS)]);
     const json = this.tabJson(tab);
-    const origin = originOf(tab.page.url());
-    if (origins === undefined || origin === null || origins.includes(origin)) return json;
+    if (origins === undefined) return json;
+    // A page whose site the browser cannot read shows no content.
+    const origin = await this.siteOf(tab).catch(() => "about:blank");
+    if (origin === null || origins.includes(origin)) return json;
     return { ...json, url: origin, title: "", dialog: json.dialog && { ...json.dialog, message: "" } };
+  }
+
+  /**
+   * The site that the tab's main frame acts as. A URL with an origin gives it, also for a sandboxed
+   * page (opaque origin, but the content of its site). A URL with no origin (about:blank, data:) gives
+   * the document's own origin, which an about:blank popup inherits from its opener; CDP's
+   * securityOrigin comes from the URL too. null is a page of no site, such as a new blank tab.
+   */
+  private async siteOf(tab: Tab): Promise<string | null> {
+    return originOf(tab.page.url()) ?? (await this.documentOrigin(tab));
+  }
+
+  /** `self.origin` in a world of its own, so the page cannot change what it reads. */
+  private async documentOrigin(tab: Tab): Promise<string | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      // A main frame's ID is its target's ID.
+      const { executionContextId } = await tab.cdp.send("Page.createIsolatedWorld", {
+        frameId: tab.targetId,
+        worldName: "onyx-site-check",
+      });
+      const { result } = await tab.cdp.send("Runtime.evaluate", {
+        contextId: executionContextId,
+        expression: "self.origin",
+        returnByValue: true,
+      });
+      return typeof result.value === "string" ? result.value : undefined;
+    };
+    const value = await Promise.race([
+      read().catch(() => undefined),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), ORIGIN_READ_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (value === undefined)
+      throw new OperationError("failed", "The browser could not read the site of the page. Call again.");
+    return originOf(value);
+  }
+
+  /** The tab's main frame must be on one of the gate's origins. */
+  private async checkSite(gate: SiteGate, tab: Tab) {
+    checkOrigin(gate, gate.origins === undefined ? null : await this.siteOf(tab));
   }
 
   private async refreshTitle(tab: Tab) {
@@ -872,7 +922,7 @@ export class BrowserService {
       if (url !== undefined) origin = originOf(normalizeUrl(url));
       else if (tab && (history === "back" || history === "forward"))
         origin = await this.destinationOrigin(tab, { history });
-      else if (tab) origin = originOf(tab.page.url());
+      else if (tab) origin = await this.siteOf(tab);
     } catch {
       // The call that follows reports the bad URL or the closed tab.
     }
@@ -922,7 +972,7 @@ export class BrowserService {
           // Before the tab moves; the check after it catches a redirect.
           checkOrigin(gate, await this.destinationOrigin(tab, target));
           await this.navigate(tab, target, "load", remainingMs(deadlineMs));
-          checkSite(gate, tab);
+          await this.checkSite(gate, tab);
         });
         return { tab: await this.freshTabJson(tab, origins) };
       }
@@ -930,12 +980,16 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const wantScreenshot = optBoolean(params, "screenshot") === true;
         const { text, screenshot } = await this.agentRead(tab, deadlineMs, async () => {
-          checkSite(gate, tab);
+          const document = tab.document;
+          await this.checkSite(gate, tab);
           const snapshot = await BrowserPage.snapshot(tab.page, tab.cdp);
           const png = wantScreenshot
             ? await this.withScreencastsPaused(tab, () => BrowserPage.captureViewport(tab.cdp, { format: "png" }))
             : undefined;
-          checkSite(gate, tab);
+          await this.checkSite(gate, tab);
+          // The check covers one document: a page that leaves and comes back to the site can show another site meanwhile.
+          if (origins !== undefined && tab.document !== document)
+            throw new OperationError("failed", "The page loaded another document while the browser read it. Call again.");
           return {
             text: `Title: ${snapshot.title}\nURL: ${snapshot.url}\n\n${snapshot.tree}`.slice(
               0,
@@ -948,8 +1002,8 @@ export class BrowserService {
       }
       case "act": {
         const tab = this.resolveTab(chat, params);
-        const message = await this.agentWrite(tab, gate, deadlineMs, () => {
-          checkSite(gate, tab);
+        const message = await this.agentWrite(tab, gate, deadlineMs, async () => {
+          await this.checkSite(gate, tab);
           return this.act(tab, params, deadlineMs);
         });
         return {
@@ -961,8 +1015,8 @@ export class BrowserService {
         const tab = this.resolveTab(chat, params);
         const expression = optString(params, "expression");
         if (expression === undefined || expression.trim() === "") throw invalid("expression is required.");
-        const value = await this.agentWrite(tab, gate, deadlineMs, () => {
-          checkSite(gate, tab);
+        const value = await this.agentWrite(tab, gate, deadlineMs, async () => {
+          await this.checkSite(gate, tab);
           return BrowserPage.evaluate(tab.cdp, expression, remainingMs(deadlineMs));
         });
         return { value };
@@ -976,8 +1030,8 @@ export class BrowserService {
         };
         if (!hasTarget(input) && input.text === undefined && input.urlIncludes === undefined)
           throw invalid("Pass ref, selector, text or urlIncludes.");
-        await this.agentRead(tab, deadlineMs, () => {
-          checkSite(gate, tab);
+        await this.agentRead(tab, deadlineMs, async () => {
+          await this.checkSite(gate, tab);
           return BrowserPage.waitFor(tab.page, { ...input, timeoutMs: remainingMs(deadlineMs) });
         });
         return { tab: await this.freshTabJson(tab, origins) };
@@ -989,7 +1043,7 @@ export class BrowserService {
         // Resolved outside the queue so it can unblock an action waiting on the dialog.
         if (tab.control.controller !== null)
           throw new OperationError("human_control", HUMAN_CONTROL_MESSAGE);
-        checkSite(gate, tab);
+        await this.checkSite(gate, tab);
         this.setCurrent(chat, tab);
         await this.resolveDialog(tab, accept, optString(params, "promptText"));
         return { tab: await this.freshTabJson(tab, origins) };
@@ -1015,7 +1069,7 @@ export class BrowserService {
         if (url === undefined) return;
         checkOrigin(gate, originOf(url));
         await this.navigate(existing, { url }, "domcontentloaded", remainingMs(deadlineMs));
-        checkSite(gate, existing);
+        await this.checkSite(gate, existing);
       });
       return { tab: await this.freshTabJson(existing, origins) };
     }
@@ -1027,7 +1081,7 @@ export class BrowserService {
           // A takeover can come while the tab opens: check again before the request leaves.
           checkOrigin(gate, originOf(url));
           await this.navigate(tab, { url }, "domcontentloaded", remainingMs(deadlineMs));
-          checkSite(gate, tab);
+          await this.checkSite(gate, tab);
         });
       } catch (cause) {
         // A failed open returns no tab; the download case keeps it so the file saves.
@@ -1049,15 +1103,18 @@ export class BrowserService {
         tab.agentUsed = true;
         this.broadcastControl(tab);
       }
+      // This call's sites replace those of the write that opened the tab.
+      this.unguardPopup(tab.targetId);
       return this.withSiteGuard(tab, gate, run);
     }, deadlineMs);
   }
 
   /**
    * With `origins`, the main frame requests no document from another site while `run` runs, so a
-   * redirect stops before it reaches that site. A popup that the write opens gets the same check until
-   * its first document commits. Only agent calls pass origins: the live view moves freely between
-   * them. Playwright routes do not see redirects, so this uses the Fetch domain.
+   * redirect stops before it reaches that site. A popup that the write opens gets the same check while
+   * the write runs, and after it until the popup's first document commits. Only agent calls pass
+   * origins: the live view moves freely between them. Playwright routes do not see redirects, so this
+   * uses the Fetch domain.
    */
   private async withSiteGuard<A>(tab: Tab, gate: SiteGate, run: () => Promise<A>): Promise<A> {
     const { origins } = gate;
@@ -1086,6 +1143,8 @@ export class BrowserService {
       throw cause;
     } finally {
       this.siteGuards.delete(guard);
+      for (const [targetId, popup] of this.popupGuards)
+        if (popup.guard === guard && popup.loaded) this.popupGuards.delete(targetId);
       tab.cdp.off("Fetch.requestPaused", onPaused);
       await tab.cdp.send("Fetch.disable").catch(noop);
       void this.syncBrowserFetch();
@@ -1099,11 +1158,10 @@ export class BrowserService {
     for (const opener of openers) {
       if (opener === undefined) continue;
       const guard =
-        this.popupGuards.get(opener) ??
+        this.popupGuards.get(opener)?.guard ??
         [...this.siteGuards].find(({ tab }) => tab.targetId === opener || tab.frames.has(opener));
       if (!guard) continue;
-      this.popupGuards.set(targetId, guard);
-      setTimeout(() => this.unguardPopup(targetId), POPUP_GUARD_MS).unref();
+      this.popupGuards.set(targetId, { guard, loaded: false });
       void this.syncBrowserFetch();
       return;
     }
@@ -1130,7 +1188,7 @@ export class BrowserService {
   private checkPopupRequest(event: { requestId: string; frameId: string; request: { url: string } }) {
     const session = this.browserSession;
     if (!session) return;
-    const guard = this.popupGuards.get(event.frameId);
+    const guard = this.popupGuards.get(event.frameId)?.guard;
     const origin = originOf(event.request.url);
     if (!guard || origin === null || guard.origins.includes(origin)) {
       void session.send("Fetch.continueRequest", { requestId: event.requestId }).catch(noop);

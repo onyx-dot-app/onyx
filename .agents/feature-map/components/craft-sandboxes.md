@@ -109,10 +109,16 @@ This component owns:
   Playwright routes do not see redirects), so a redirect stops before its
   request, the call is refused and the tab shows Chrome's error page. A
   popup that the write opens gets the same check (browser-wide `Fetch` on
-  the browser session) until its first document commits, so a popup to an
-  unapproved site sends no request and saves no download. A new main-frame
-  document clears the tab's title, so a tab on an approved site never shows
-  the title of the site before it. Subresources, frames and the live view
+  the browser session) while the write runs and after it until the popup's
+  first document commits, so a popup to an unapproved site sends no request
+  and saves no download. A takeover of the popup, or the next agent write to
+  it, drops that check. The site of a main frame is its URL's origin; a URL
+  with no origin (about:blank, data:) uses the document's own origin, read as
+  `self.origin` in an isolated world, so a blank popup counts as its opener's
+  site and a new blank tab as no site. A snapshot with `origins` is refused
+  when the main frame loads another document while it reads. A
+  new main-frame document clears the tab's title, so a tab on an approved
+  site never shows the title of the site before it. Subresources, frames and the live view
   between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
   before the user gets control and fails if the write fails; "clear browser
   data" deletes it with the profile. After the service closes Chrome
