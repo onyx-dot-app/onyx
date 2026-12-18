@@ -343,6 +343,39 @@ test("Connect on a From Onyx entry with one app sets it up and signs in from the
   );
 });
 
+test("while one From Onyx entry connects, every catalog Connect waits", async () => {
+  mockCreateOnly = true;
+  mockSignInTab([]);
+  let finish: (body: unknown) => void = () => undefined;
+  mockFetch({
+    "/api/integrations": integrations,
+    "/api/integrations/catalog": [
+      NOTION_ENTRY,
+      { ...NOTION_ENTRY, key: "linear", name: "Linear" },
+    ],
+    "POST /api/integrations": () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  render(<CustomizeIntegrationsPage />);
+
+  await user().click(
+    await screen.findByRole("button", { name: "Connect Notion" })
+  );
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Connect Linear" })
+    ).toBeDisabled()
+  );
+  expect(screen.getByRole("button", { name: "Connect Notion" })).toBeDisabled();
+  finish(new Response("{}", { status: 500 }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Connect Linear" })).toBeEnabled()
+  );
+});
+
 test("Connect on a From Onyx entry with apps to choose, and a click on any row, open the personal setup", async () => {
   mockCreateOnly = true;
   const workspace = {

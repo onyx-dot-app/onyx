@@ -139,7 +139,7 @@ export default function MarketplacesPages({
       error={false}
     >
       {/* With no row that no one adds, an empty list has nothing to show. */}
-      {!pluginCounts && list.marketplaces?.length === 0 ? (
+      {!pluginCounts && !list.error && list.marketplaces?.length === 0 ? (
         <CustomizeEmpty
           illustration={SvgEmpty}
           title={t("empty.title")}

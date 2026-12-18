@@ -225,7 +225,7 @@ export default function CustomizeSkillsPage() {
       onQueryChange={setQuery}
       rows={rows}
       searchRows={partOf}
-      empty={items.length === 0}
+      empty={rows.length === 0}
       emptyState={
         <CustomizeEmpty
           illustration={SvgNoResult}

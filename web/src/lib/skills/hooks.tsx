@@ -755,8 +755,8 @@ export interface PluginDelete {
   modal: ReactNode;
 }
 
-/** Deletes one skill or plugin after the user confirms, refreshes the
- * skill lists and toasts the result. */
+/** Deletes one skill or plugin after the user confirms, drops it from the
+ * user's skill list, refreshes the skill lists and toasts the result. */
 export function usePluginDelete({
   noun,
   onDeleted,
@@ -764,6 +764,7 @@ export function usePluginDelete({
   const skillCopy = useTranslations("skills.editor");
   const pluginCopy = useTranslations("plugins.member.detail.remove");
   const refreshLists = useRefreshPluginLists();
+  const { mutate } = useSWRConfig();
   const [deleting, setDeleting] = useState(false);
   const [asked, setAsked] = useState<Pick<Skill, "id" | "name"> | null>(null);
 
@@ -772,6 +773,16 @@ export function usePluginDelete({
     setDeleting(true);
     try {
       await deletePlugin(skill.id);
+      // Drop the row now, so a slow or failed refresh does not show it.
+      await mutate<SkillsList>(
+        SWR_KEYS.userSkills,
+        (current) =>
+          current && {
+            ...current,
+            customs: current.customs.filter((item) => item.id !== skill.id),
+          },
+        { revalidate: false }
+      );
       setAsked(null);
       await onDeleted?.(skill);
       refreshLists();

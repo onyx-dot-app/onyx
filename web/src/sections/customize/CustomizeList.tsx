@@ -597,7 +597,7 @@ export function CustomizeCatalog({
 
   // A marketplace id that matches none, malformed or unknown, is not
   // available, as every item page says.
-  if (marketplaceId !== null && !openMarketplace && !loading)
+  if (marketplaceId !== null && !openMarketplace && !loading && !error)
     return (
       <CustomizePanel
         trail={[

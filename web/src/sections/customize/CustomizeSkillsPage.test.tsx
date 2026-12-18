@@ -4,6 +4,7 @@ import {
   render,
   screen,
   setupUser,
+  waitFor,
   within,
 } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
@@ -382,6 +383,19 @@ describe("the pages of From your marketplaces", () => {
     }
   );
 
+  test("a marketplace page whose skills fail to load says so, not that the marketplace is gone", async () => {
+    open([], {
+      path: "/app/customize/skills?section=marketplaces&marketplace=m-acme",
+      extra: { "/api/plugins": new Response(null, { status: 500 }) },
+    });
+    expect(await screen.findByText(copy.loadFailed)).toBeVisible();
+    expect(
+      screen.queryByText(
+        "This item is not available to you, or it was removed."
+      )
+    ).not.toBeInTheDocument();
+  });
+
   test("an empty marketplace id opens From your marketplaces", async () => {
     open(skills, {
       path: "/app/customize/skills?section=marketplaces&marketplace=",
@@ -452,6 +466,25 @@ test("an installed plugin's skills are not rows; a search finds them as Part of 
   expect(window.location.pathname + window.location.search).toBe(
     "/app/customize/plugins/kit?skill=skills%2Fplan"
   );
+});
+
+test("with only a plugin's skills, the overview is empty and a search still finds them", async () => {
+  open([
+    shared("kit", "review-kit", {
+      kind: "plugin",
+      enabled: true,
+      plugin: {
+        manifest: null,
+        needs: [],
+        hooks: [],
+        skills: [{ path: "skills/plan", name: "plan", description: "Plan." }],
+      },
+    }),
+  ]);
+  expect(await screen.findByText(copy.empty.title)).toBeVisible();
+
+  await user().type(screen.getByRole("searchbox"), "plan");
+  expect(await screen.findByText("Part of review-kit")).toBeVisible();
 });
 
 test("+ adds a skill in one click", async () => {
@@ -866,6 +899,16 @@ test("no matches says to try another search, and Clear empties it", async () => 
   open([own("mine", "my-notes")], { path: "/app/customize/skills?q=zzz" });
   expect(await screen.findByText(copy.noMatches.description)).toBeVisible();
   expect(copy.noMatches.description).toBe("Try another search.");
+
+  await user().click(
+    screen.getByRole("button", { name: copy.noMatches.clear })
+  );
+  expect(screen.getByRole("searchbox")).toHaveValue("");
+  expect(await screen.findByRole("region", { name: yours })).toBeVisible();
+  expect(screen.getByText("my-notes")).toBeVisible();
+  expect(
+    screen.queryByText(copy.noMatches.description)
+  ).not.toBeInTheDocument();
 });
 
 describe("the M1 sections", () => {
@@ -1018,6 +1061,61 @@ describe("the M1 sections", () => {
     open([shared("edit", "team-notes", { user_permission: "EDITOR" })]);
     await screen.findByText("team-notes");
     expect(await menuItems("team-notes")).toContain(placement.actions.share);
+  });
+
+  test.each([
+    ["succeeds, the row goes before the lists refresh", 204, false],
+    ["fails, the row and the confirmation stay", 500, true],
+  ])("when Delete %s", async (_, status, stays) => {
+    const mine = own("mine", "my-notes", {
+      is_personal: true,
+      current_version_id: "v1",
+    });
+    let listed = false;
+    open([], {
+      extra: {
+        // The first load lists the skill; a refresh does not answer.
+        "/api/plugins": () => {
+          if (listed) return new Promise(() => undefined);
+          listed = true;
+          return { builtins: [], customs: [mine] };
+        },
+        "DELETE /api/plugins/mine": new Response(null, { status }),
+      },
+    });
+    await screen.findByText("my-notes");
+    await menuItems("my-notes");
+    await user().click(
+      screen.getByRole("menuitem", { name: placement.actions.delete })
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user().click(
+      within(dialog).getByRole("button", {
+        name: messages.skills.editor.deleteModal.label,
+      })
+    );
+
+    if (stays) {
+      await waitFor(() =>
+        expect(
+          within(dialog).getByRole("button", {
+            name: messages.skills.editor.deleteModal.label,
+          })
+        ).toBeEnabled()
+      );
+      expect(screen.getByRole("dialog")).toBeVisible();
+      // The modal hides the page from the accessibility tree.
+      expect(
+        screen.getByRole("button", {
+          name: catalogCopy.state.menuLabel.replace("{name}", "my-notes"),
+          hidden: true,
+        })
+      ).toBeInTheDocument();
+    } else {
+      await waitFor(() =>
+        expect(screen.queryByText("my-notes")).not.toBeInTheDocument()
+      );
+    }
   });
 
   test("the user's own skill that the server will not delete has no Delete", async () => {

@@ -102,7 +102,7 @@ export default function CustomizeIntegrationsPage() {
   const [query, setQuery] = useCatalogQuery("integrations");
   const catalogCopy = useTranslations("admin.integrations.catalog");
   const finishCreate = useFinishIntegrationCreate();
-  const [connecting, setConnecting] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
     customizeTabHref("integrations"),
@@ -199,7 +199,7 @@ export default function CustomizeIntegrationsPage() {
       entry.products.length <= 1 &&
       chosen.size === entry.products.length;
     const connect = () => {
-      setConnecting(entry.key);
+      setConnecting(true);
       finishCreate({
         own: true,
         signIn,
@@ -217,7 +217,7 @@ export default function CustomizeIntegrationsPage() {
               catalogCopy("createFailed", { name: entry.name })
           )
         )
-        .finally(() => setConnecting(null));
+        .finally(() => setConnecting(false));
     };
     return {
       placement: FROM_ONYX_PLACEMENT,
@@ -235,7 +235,7 @@ export default function CustomizeIntegrationsPage() {
             verb="connect"
             placement={FROM_ONYX_PLACEMENT}
             onPrimary={oneStep ? connect : () => navigation.go(href)}
-            disabled={connecting === entry.key}
+            disabled={connecting}
           />
         ),
       },
