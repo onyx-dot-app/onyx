@@ -146,8 +146,13 @@ test.each([false, true])(
 
     const code = `const a = 1;\n${"// filler\n".repeat(MAX_HIGHLIGHTED_CHARACTERS / 9)}`;
     expect(code.length).toBeGreaterThan(MAX_HIGHLIGHTED_CHARACTERS);
-    const { container } = render(<CodeBlockBody code={code} language="ts" />);
-    await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    const { container } = render(
+      <CodeBlockBody code={code} language="ts" streaming={streaming} />
+    );
+    // Only finished code folds.
+    if (!streaming) {
+      await userEvent.click(screen.getByRole("button", { name: "Show all" }));
+    }
     await act(async () => {});
     expect(shikiTokens(container)).toHaveLength(0);
   }
