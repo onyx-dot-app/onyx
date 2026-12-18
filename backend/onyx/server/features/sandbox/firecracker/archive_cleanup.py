@@ -13,8 +13,11 @@ delete, a lost background purge or a cache outage cannot leave a deleted
 user's archives behind.
 
 The task acts on a session's rows only while it holds the session's save
-lock, and a save publishes only while it still holds that lock. So no save
-can upload or publish an archive after the task has decided about its row.
+lock, and a save publishes only while it still holds that lock and the save
+record is still the one it read. Before the task removes the row of an
+archive that the save record names, it changes the record's fence. So no
+save can upload or publish an archive after the task has decided about its
+row, even a save that stalled after its lock check.
 """
 
 import datetime
@@ -45,6 +48,7 @@ from onyx.microvm.configs import HARNESS_SANDBOX_CONFIGURED
 from onyx.server.features.sandbox.firecracker.harness_state import (
     SAVED_SESSIONS_PREFIX,
     SESSION_INSTANCES_PREFIX,
+    fence_session_save,
     get_ids,
     get_session_save,
     mark_purged,
@@ -242,10 +246,17 @@ def _delete_due_archive(
             return
         save = get_session_save(cache, session_id)
         if save is not None and save.file_id == file_id:
-            # A save that stalled past its lock can still publish a
-            # replacement and stop before it deletes this archive. The row
-            # stays until a record no longer names the archive.
-            _postpone(file_id, session_id, delete_after)
+            # The archive is in use. A save that stalled past its lock could
+            # still publish a replacement and stop before it deletes this
+            # archive; after the fence, that save cannot publish.
+            if not fence_session_save(cache, session_id, save):
+                _postpone(file_id, session_id, delete_after)
+                return
+            with get_session_with_current_tenant() as db_session:
+                remove_archive_cleanup__no_commit(
+                    db_session, file_id, session_id, delete_after
+                )
+                db_session.commit()
             return
         _delete_stored_archive(file_id)
         forget_archive(file_id)
@@ -255,9 +266,10 @@ def delete_due_archives(deadline: float) -> None:
     """Delete the archives whose rows are due, until `deadline` (monotonic).
     A failed delete keeps the row, which waits `_RETRY_SECONDS`. A session's
     row is due after its save has ended, so when the session's save record
-    names the archive, the archive is in use: the archive stays and the row
-    waits `_RETRY_SECONDS`. The row goes when a later save or a delete of
-    the session removes the record."""
+    names the archive, the archive is in use: the task changes the record's
+    fence, so no save that read the record earlier can publish, and then
+    removes the row. The archive stays. A later save or a delete of the
+    session writes a new row."""
     with get_session_with_current_tenant() as db_session:
         due = get_due_archive_cleanups(db_session, _now(), _DUE_BATCH_SIZE)
     cache = get_cache_backend(tenant_id=get_current_tenant_id())

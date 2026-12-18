@@ -211,25 +211,27 @@ def test_an_orphaned_upload_is_deleted_after_its_time(
     assert _cleanup_row(db_session, file_id) is None
 
 
-def test_an_archive_that_its_session_save_names_stays_and_its_row_waits(
+def test_an_archive_that_its_session_save_names_stays_and_its_row_goes(
     db_session: Session, store: PresignableFileStore, save_keys: list[str]
 ) -> None:
     """An upload whose save committed but did not drop its row. The archive
-    stays and the row waits, because a save that stalled past its lock can
-    still replace the archive."""
+    stays. The row goes, so the drain before a downgrade ends, and the task
+    changes the record's fence, so a save that stalled past its lock cannot
+    publish a replacement."""
+    tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     session_id = uuid4()
     kept, orphaned = _save_archive(store), _save_archive(store)
     schedule_archive_deletes([kept, orphaned], delay_seconds=-1, session_id=session_id)
     _put_save(save_keys, session_id, kept)
+    read_before = get_session_save(tenant_cache, session_id)
 
     _run_cleanup_task()
 
     assert _has_file(store, kept)
-    row = _cleanup_row(db_session, kept)
-    assert row is not None
-    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
-    db_session.delete(row)
-    db_session.commit()
+    assert _cleanup_row(db_session, kept) is None
+    save = get_session_save(tenant_cache, session_id)
+    assert save is not None and save.file_id == kept
+    assert read_before is not None and save != read_before
     assert not _has_file(store, orphaned)
     assert _cleanup_row(db_session, orphaned) is None
 
@@ -283,7 +285,7 @@ def test_a_superseded_archive_whose_save_did_not_commit_stays(
 ) -> None:
     """The row for the replaced archive is due only after the save has
     ended. The save did not commit, so its record still names the archive:
-    the archive stays and the row waits."""
+    the archive stays and the row goes."""
     tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     sandbox_id, session_id = uuid4(), uuid4()
     previous, new = _save_archive(store), _save_archive(store)
@@ -293,7 +295,7 @@ def test_a_superseded_archive_whose_save_did_not_commit_stays(
         raise ConnectionError("cache down")
 
     with monkeypatch.context() as down, pytest.raises(ConnectionError):
-        down.setattr(session_saves, "set_session_save", fail)
+        down.setattr(session_saves, "replace_session_save_if", fail)
         _save_new_archive_during(store, sandbox_id, session_id, new, lambda: None)
 
     row = _cleanup_row(db_session, previous)
@@ -309,11 +311,7 @@ def test_a_superseded_archive_whose_save_did_not_commit_stays(
     _run_cleanup_task()
 
     assert _has_file(store, previous)
-    row = _cleanup_row(db_session, previous)
-    assert row is not None
-    assert row.delete_after > datetime.datetime.now(datetime.timezone.utc)
-    db_session.delete(row)
-    db_session.commit()
+    assert _cleanup_row(db_session, previous) is None
 
 
 def test_two_rows_of_a_session_keep_the_later_time(
@@ -662,42 +660,51 @@ def test_a_save_that_stalls_after_its_lock_check_keeps_the_superseded_row(
 ) -> None:
     """The save passes its lock check, then stalls until its lock expires
     and the row of the replaced archive is due. The task runs while the
-    record still names that archive. The save then publishes and stops
-    before it deletes the replaced archive. The row must still be there, so
-    the task deletes the archive later."""
+    record still names that archive, so it removes the row. The save then
+    tries to publish and stops before it deletes its own archive. No
+    archive may stay without a record that names it or a row."""
     tenant_cache = get_cache_backend(tenant_id=get_current_tenant_id())
     sandbox_id, session_id = uuid4(), uuid4()
     old, new = _save_archive(store), _save_archive(store)
     _put_save(save_keys, session_id, old)
-    real_set_session_save = session_saves.set_session_save
+    # The upload's row, as `presign_upload` writes it.
+    schedule_archive_deletes(
+        [new], delay_seconds=SAVE_CLEANUP_DELAY_SECONDS, session_id=session_id
+    )
+    real_replace = session_saves.replace_session_save_if
     held_locks: list[CacheLock] = []
 
     def stall_then_publish(
-        cache: CacheBackend, save_session_id: UUID, save: SessionSave
-    ) -> None:
+        cache: CacheBackend,
+        save_session_id: UUID,
+        expected: SessionSave | None,
+        save: SessionSave,
+    ) -> bool:
         held_locks[0].release()
         _make_due(db_session, file_ids=[old])
         _run_cleanup_task()
-        real_set_session_save(cache, save_session_id, save)
+        assert _cleanup_row(db_session, old) is None
+        return real_replace(cache, save_session_id, expected, save)
 
     def stop(*_args: object, **_kwargs: object) -> None:
         raise _SaveStopped()
 
-    monkeypatch.setattr(session_saves, "set_session_save", stall_then_publish)
+    monkeypatch.setattr(session_saves, "replace_session_save_if", stall_then_publish)
     monkeypatch.setattr(session_saves, "_delete_archive", stop)
     with pytest.raises(_SaveStopped):
         _save_new_archive_during(
             store, sandbox_id, session_id, new, lambda: None, held_locks
         )
     save = get_session_save(tenant_cache, session_id)
-    assert save is not None and save.file_id == new
+    assert save is not None and save.file_id == old
 
-    _make_due(db_session, file_ids=[old])
+    _make_due(db_session, file_ids=[new])
     _run_cleanup_task()
 
-    assert not _has_file(store, old)
+    assert _has_file(store, old)
     assert _cleanup_row(db_session, old) is None
-    assert _has_file(store, new)
+    assert not _has_file(store, new)
+    assert _cleanup_row(db_session, new) is None
 
 
 def test_a_failed_delete_after_a_lost_lock_is_retried_by_the_task(

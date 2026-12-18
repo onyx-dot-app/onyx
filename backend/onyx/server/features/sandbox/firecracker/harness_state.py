@@ -228,6 +228,37 @@ def set_session_save(cache: CacheBackend, session_id: UUID, save: SessionSave) -
     cache.set(SESSION_SAVE_PREFIX + str(session_id), save.model_dump_json())
 
 
+def replace_session_save_if(
+    cache: CacheBackend,
+    session_id: UUID,
+    expected: SessionSave | None,
+    save: SessionSave,
+) -> bool:
+    """Write `save` only while the record is still `expected` (None: no
+    record). Compares the parsed record, so a record that an earlier release
+    wrote still matches."""
+    key = SESSION_SAVE_PREFIX + str(session_id)
+    payload = save.model_dump_json()
+    raw = cache.get(key)
+    if raw is None:
+        return expected is None and cache.set_if_absent(key, payload)
+    return (
+        expected is not None
+        and SessionSave.model_validate_json(raw) == expected
+        and cache.replace_if_value(key, raw, payload)
+    )
+
+
+def fence_session_save(
+    cache: CacheBackend, session_id: UUID, save: SessionSave
+) -> bool:
+    """Change the fence of the record while it is still `save`. A save that
+    read the record before this cannot publish (`replace_session_save_if`)."""
+    return replace_session_save_if(
+        cache, session_id, save, save.model_copy(update={"fence": save.fence + 1})
+    )
+
+
 def pop_session_save(cache: CacheBackend, session_id: UUID) -> SessionSave | None:
     """Delete the save record and return it (None: there was none)."""
     key = SESSION_SAVE_PREFIX + str(session_id)

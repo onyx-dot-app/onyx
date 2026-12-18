@@ -81,7 +81,7 @@ Before you downgrade the database to a release earlier than the archive cleanup,
      (SELECT count(*) FROM sandbox_purge_request) AS purges,
      (SELECT count(*) FROM sandbox_session_cleanup) AS chats;
    ```
-   The task runs every 15 minutes. A save that is in progress keeps a row for up to 70 minutes. After that time, if the session's last save still uses the archive, the task removes the row and keeps the archive. A row that fails waits one hour.
+   The task runs every 15 minutes. A save that is in progress keeps a row for up to 70 minutes. After that time, if the session's last save still uses the archive, the task removes the row and keeps the archive. Then a save that stopped and continues late cannot replace that archive: it deletes its own archive. A row that fails waits one hour. If no row fails, the tables are empty at most 85 minutes after the last save started.
 3. Stop all components of the current release that use these tables: the API server, the Celery workers and Celery beat.
 4. Run the query again. If it returns 0 for each table, run the database downgrade. The downgrade locks the three tables, examines them, and then removes them.
 5. Start the earlier release.

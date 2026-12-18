@@ -534,15 +534,17 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   due archives
   (`delete_unrecorded_object`, legacy MinIO copy included, for an upload
   without a file record). A failed row or a cache that fails moves one hour
-  forward. A due row whose session's save still names its archive also
-  moves one hour forward, and the archive stays: a save that stalled past
-  its lock can still publish a replacement and stop before its own delete.
-  The row goes when no record names the archive. The task acts on a session
-  row and on a session's archive row only while it holds
+  forward. For a due row whose session's save still names its archive, the
+  task increases the record's `SessionSave.fence`
+  (`harness_state.fence_session_save`), then removes the row (only with the
+  time it read) and keeps the archive, so the downgrade drain ends. The task
+  acts on a session row and on a session's archive row only while it holds
   `session_save_lock` of that session (otherwise the row waits for the next
   run), and `save_session(lock=...)` publishes only while it still owns
-  that lock (otherwise it deletes its new archive and raises), so no save
-  uploads or publishes after the task decided about its rows. A failed
+  that lock and the record is still the one it read
+  (`replace_session_save_if`, compare-and-set; otherwise it deletes its new
+  archive and raises), so no save uploads or publishes after the task
+  decided about its rows, even one that stalled after its lock check. A failed
   delete postpones only the row the task read. The migration's downgrade locks
   the three tables (`with_bounded_lock_wait`) and refuses while any of
   them has rows.

@@ -75,6 +75,7 @@ from onyx.server.features.sandbox.firecracker.harness_state import (
     is_purged,
     pop_session_save,
     remove_id,
+    replace_session_save_if,
     sessions_on_instance,
     set_session_save,
     wanted_since,
@@ -458,13 +459,19 @@ def save_session(
             delay_seconds=SAVE_CLEANUP_DELAY_SECONDS,
             session_id=session_id,
         )
-    if lock is not None and not lock.owned():
-        # The lock expired, so the cleanup task can have acted on this
-        # session's archive rows: they no longer protect this save.
+    # A lost lock lets the cleanup task act on this session's archive rows,
+    # and a changed record means that it did (its fence) or that a delete
+    # or another save wrote the record: the rows no longer protect this save.
+    if (lock is not None and not lock.owned()) or not replace_session_save_if(
+        cache, session_id, previous, save
+    ):
         if save.file_id is not None:
             _delete_archive(store, save.file_id, session_id)
-        raise SessionSaveError(f"session {session_id} lost its save lock")
-    set_session_save(cache, session_id, save)
+        if is_purged(cache, sandbox_id, session_id):
+            raise SessionPurgedError(f"session {session_id} was deleted during a save")
+        raise SessionSaveError(
+            f"session {session_id} lost its save lock or its save record changed"
+        )
     try:
         if save.file_id is not None:
             add_id(cache, SAVED_SESSIONS_PREFIX, sandbox_id, str(session_id))

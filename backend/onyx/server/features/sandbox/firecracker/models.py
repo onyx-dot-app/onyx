@@ -43,6 +43,9 @@ class SessionSave(BaseModel):
     sha256: str
     roots: list[str]
     saved_at: float
+    # The archive cleanup increases it, so a save that read the record
+    # before then cannot publish over it.
+    fence: int = 0
 
 
 class CapturedArchive(BaseModel):
