@@ -14,7 +14,7 @@ Use a custom Agent for repeatable work that needs a fixed set of instructions, a
 
 | Use case | Example |
 | --- | --- |
-| **Onboarding Assistant** | Answer new-hire questions using your HR handbook, IT guides, and onboarding folders. |
+| **Onboarding Agent** | Answer new-hire questions using your HR handbook, IT guides, and onboarding folders. |
 | **AI Helpdesk** | Triage support requests from internal runbooks and create or update tickets in Linear or Jira. |
 | **Engineering Copilot** | Review design docs against architecture standards using selected repositories and RFCs. |
 | **Legal Reviewer** | Check contracts against your standard clauses and flag terms that deviate from policy. |
@@ -51,7 +51,7 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
 ## Create a custom Agent
 
 <Note>
-  In Community Edition, every user can create Agents. In Enterprise, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
+  In Community Edition, every user can create Agents. On **Business**, **Enterprise**, or Onyx Cloud, admins can limit Agent creation to specific users or groups. Admins manage all Agents at **Admin Panel → Agents** and configure the default Agent at **Admin Panel → Chat Preferences**.
 </Note>
 
 <Steps>
@@ -117,13 +117,13 @@ Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent 
 
 - **Users**: Share with specific teammates as viewers or editors.
 - **Organization**: Make the Agent available to everyone in your workspace.
-- **User Groups (Enterprise)**: Admins and group managers can share an Agent with specific [User Groups](/admins/user_management/users_and_groups).
+- **User Groups (Business, Enterprise, or Onyx Cloud)**: Admins and group managers can share an Agent with specific [User Groups](/admins/user_management/users_and_groups).
 
 <Warning>
   Sharing an Agent never shares access to its underlying documents. Internal Search always enforces each viewer's own document permissions.
 </Warning>
 
-Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. Under **Advanced Options**, admins can **Unlist This Agent** to hide it from the catalog while keeping direct links working.
+Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. When editing an existing Agent, admins can select **Unlist Agent** in the **Unlist This Agent** card at the bottom of the editor (alongside **Delete This Agent**) to hide it from the catalog while keeping direct links working.
 
 ## Tool Argument Overrides
 
