@@ -245,20 +245,22 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         attempt = last_attempt(tenant_cache, sandbox_id) + 1
         record_attempt(tenant_cache, sandbox_id, attempt)
         credentials = new_daemon_credentials()
-        set_sandbox_daemon_key(
-            tenant_cache, sandbox_id, attempt=attempt, key=credentials.key
-        )
         name = container_name(sandbox_id, attempt)
+        # The runtime cleans up failed creates. On a name conflict, keep the
+        # existing container and its daemon key.
+        address = self.runtime.create(
+            ContainerSpec(
+                tenant_id=sandbox.tenant_id,
+                sandbox_id=sandbox_id,
+                attempt=attempt,
+                name=name,
+            ),
+            credentials,
+            deadline,
+        )
         try:
-            address = self.runtime.create(
-                ContainerSpec(
-                    tenant_id=sandbox.tenant_id,
-                    sandbox_id=sandbox_id,
-                    attempt=attempt,
-                    name=name,
-                ),
-                credentials,
-                deadline,
+            set_sandbox_daemon_key(
+                tenant_cache, sandbox_id, attempt=attempt, key=credentials.key
             )
             record = ContainerRecord(
                 runtime=self.runtime.kind,
