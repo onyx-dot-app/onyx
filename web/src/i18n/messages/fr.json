@@ -9871,9 +9871,9 @@
             "WEEKLY": "semaine",
             "MONTHLY": "mois"
           },
-          "separator": " • ",
           "used": "{percent} % utilisé"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Désactivée • } other {}}<summary></summary>",
         "allModels": "Tous les modèles",
         "someModels": "{models} et {count, plural, one {# autre modèle} other {# autres modèles}}",
         "menu": "Plus d'actions",
@@ -9885,8 +9885,7 @@
           "title": "Activer {name}"
         },
         "inactive": "Désactivées. Ces limites ne bloquent pas l'utilisation.",
-        "editLimit": "Modifier la limite : {models}",
-        "off": "Désactivée",
+        "editLimit": "Modifier la limite : {models}{part, select, none {} other {, {part}}}, {period}",
         "allLimits": "Limites"
       },
       "alerts": {

@@ -9871,9 +9871,9 @@
             "WEEKLY": "周",
             "MONTHLY": "月"
           },
-          "separator": " • ",
           "used": "已使用 {percent}%"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {已关闭 • } other {}}<summary></summary>",
         "allModels": "所有模型",
         "someModels": "{models} 等另外 {count, plural, other {# 个模型}}",
         "menu": "更多操作",
@@ -9885,8 +9885,7 @@
           "title": "开启{name}"
         },
         "inactive": "已关闭。这些限额不会阻止使用。",
-        "editLimit": "编辑限额：{models}",
-        "off": "已关闭",
+        "editLimit": "编辑限额：{models}{part, select, none {} other {，{part}}}，{period}",
         "allLimits": "限额"
       },
       "alerts": {

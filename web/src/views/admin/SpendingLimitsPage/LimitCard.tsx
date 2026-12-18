@@ -144,10 +144,8 @@ export default function LimitCard({
 
   function rows(part: LimitCardPart) {
     const off = !part.card.enabled;
-    const lead = [part.label, off && !allOff ? t("card.off") : undefined]
-      .filter(Boolean)
-      .map((piece) => `${piece}${t("card.summary.separator")}`)
-      .join("");
+    // ICU select arguments: "none" leaves the part out of the message.
+    const partName = part.label || "none";
     return [...part.card.limits].sort(rowOrder).map((limit) => {
       const label = modelsLabel(limit);
       const alert = limit.action !== LimitAction.BLOCK;
@@ -166,17 +164,19 @@ export default function LimitCard({
           }
           tooltip={alert ? t("alerts.description") : label.full}
           description={richNodes(
-            <>
-              {lead}
-              {limit.threshold_percent === null
-                ? summarize(limit)
-                : t("alerts.rowDescription", {
-                    target: t("alerts.percent", {
-                      percent: limit.threshold_percent,
+            t.rich("card.rowDescription", {
+              part: partName,
+              off: String(off && !allOff),
+              summary: () =>
+                limit.threshold_percent === null
+                  ? summarize(limit)
+                  : t("alerts.rowDescription", {
+                      target: t("alerts.percent", {
+                        percent: limit.threshold_percent,
+                      }),
+                      period: t(`card.summary.period.${limit.period}`),
                     }),
-                    period: t(`card.summary.period.${limit.period}`),
-                  })}
-            </>
+            })
           )}
           disabled={!editable}
           onClick={
@@ -185,13 +185,9 @@ export default function LimitCard({
           aria-label={
             editable
               ? t("card.editLimit", {
-                  models: [
-                    label.title,
-                    part.label,
-                    t(`row.period.options.${limit.period}.title`),
-                  ]
-                    .filter(Boolean)
-                    .join(", "),
+                  models: label.title,
+                  part: partName,
+                  period: t(`row.period.options.${limit.period}.title`),
                 })
               : undefined
           }

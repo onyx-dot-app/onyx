@@ -9871,9 +9871,9 @@
             "WEEKLY": "주",
             "MONTHLY": "월"
           },
-          "separator": " • ",
           "used": "{percent}% 사용"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {꺼짐 • } other {}}<summary></summary>",
         "allModels": "모든 모델",
         "someModels": "{models} 외 {count, plural, other {#개 모델}}",
         "menu": "추가 작업",
@@ -9885,8 +9885,7 @@
           "title": "{name} 켜기"
         },
         "inactive": "꺼짐. 이 한도는 사용을 차단하지 않습니다.",
-        "editLimit": "한도 편집: {models}",
-        "off": "꺼짐",
+        "editLimit": "한도 편집: {models}{part, select, none {} other {, {part}}}, {period}",
         "allLimits": "한도"
       },
       "alerts": {

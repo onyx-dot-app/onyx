@@ -9871,9 +9871,9 @@
             "WEEKLY": "Woche",
             "MONTHLY": "Monat"
           },
-          "separator": " • ",
           "used": "{percent} % verbraucht"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Aus • } other {}}<summary></summary>",
         "allModels": "Alle Modelle",
         "someModels": "{models} und {count, plural, one {# weiteres Modell} other {# weitere Modelle}}",
         "menu": "Weitere Aktionen",
@@ -9885,8 +9885,7 @@
           "title": "{name} einschalten"
         },
         "inactive": "Aus. Diese Limits blockieren keine Nutzung.",
-        "editLimit": "Limit bearbeiten: {models}",
-        "off": "Aus",
+        "editLimit": "Limit bearbeiten: {models}{part, select, none {} other {, {part}}}, {period}",
         "allLimits": "Limits"
       },
       "alerts": {

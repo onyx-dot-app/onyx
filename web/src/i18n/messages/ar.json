@@ -9871,9 +9871,9 @@
             "WEEKLY": "أسبوع",
             "MONTHLY": "شهر"
           },
-          "separator": " • ",
           "used": "تم استخدام {percent}%"
         },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {متوقف • } other {}}<summary></summary>",
         "allModels": "كل النماذج",
         "someModels": "{models} و{count, plural, zero {# نموذج آخر} one {نموذج آخر} two {نموذجان آخران} few {# نماذج أخرى} many {# نموذجًا آخر} other {# نموذج آخر}}",
         "menu": "إجراءات أخرى",
@@ -9885,8 +9885,7 @@
           "title": "تشغيل {name}"
         },
         "inactive": "متوقفة. لا تمنع هذه الحدود الاستخدام.",
-        "editLimit": "تعديل الحد: {models}",
-        "off": "متوقف",
+        "editLimit": "تعديل الحد: {models}{part, select, none {} other {، {part}}}، {period}",
         "allLimits": "الحدود"
       },
       "alerts": {
