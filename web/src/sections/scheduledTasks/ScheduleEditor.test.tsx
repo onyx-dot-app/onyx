@@ -206,3 +206,14 @@ it("shows the saved next runs, not a preview, while the schedule is unchanged", 
   ).toBeVisible();
   expect(previewSchedule).not.toHaveBeenCalled();
 });
+
+it("says that the runs of a new interval hold for a save now", async () => {
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValue(["2026-12-18T17:00:00Z", "2026-12-18T19:00:00Z"]);
+  render(<Editor mode="interval" payload={{ every: 2, unit: "hours" }} />);
+
+  expect(
+    await screen.findByText(/^Next runs if you save now: Dec 18, 2026/)
+  ).toBeVisible();
+});

@@ -18260,6 +18260,7 @@
         }
       },
       "nextRuns": "Next runs: {runs}",
+      "nextRunsIfSavedNow": "Next runs if you save now: {runs}",
       "timeZoneNote": "Times are in {timeZone}."
     },
     "approval": {

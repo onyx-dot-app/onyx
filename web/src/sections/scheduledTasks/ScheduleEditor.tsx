@@ -182,11 +182,15 @@ export default function ScheduleEditor({
   const status =
     error ||
     (nextRuns && nextRuns.length > 0
-      ? t("nextRuns", {
-          runs: nextRuns
-            .map((run) => timeFormat.absolute(run, timeZone))
-            .join(" · "),
-        })
+      ? // An interval counts from the save, so its times hold for a save now.
+        t(
+          mode === "interval" && !savedRuns ? "nextRunsIfSavedNow" : "nextRuns",
+          {
+            runs: nextRuns
+              .map((run) => timeFormat.absolute(run, timeZone))
+              .join(" · "),
+          }
+        )
       : timeFormat.schedule({
           editor_state: { mode, payload },
           human_readable_schedule: "",

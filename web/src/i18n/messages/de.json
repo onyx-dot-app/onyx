@@ -18260,6 +18260,7 @@
         }
       },
       "nextRuns": "Nächste Läufe: {runs}",
+      "nextRunsIfSavedNow": "Nächste Läufe, wenn Sie jetzt speichern: {runs}",
       "timeZoneNote": "Zeiten in {timeZone}."
     },
     "approval": {

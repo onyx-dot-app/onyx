@@ -18260,6 +18260,7 @@
         }
       },
       "nextRuns": "下次运行：{runs}",
+      "nextRunsIfSavedNow": "如果现在保存，下次运行：{runs}",
       "timeZoneNote": "时间为 {timeZone}。"
     },
     "approval": {

@@ -18260,6 +18260,7 @@
         }
       },
       "nextRuns": "Próximas ejecuciones: {runs}",
+      "nextRunsIfSavedNow": "Próximas ejecuciones si guarda ahora: {runs}",
       "timeZoneNote": "Horas en {timeZone}."
     },
     "approval": {

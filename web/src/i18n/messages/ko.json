@@ -18260,6 +18260,7 @@
         }
       },
       "nextRuns": "다음 실행: {runs}",
+      "nextRunsIfSavedNow": "지금 저장할 경우 다음 실행: {runs}",
       "timeZoneNote": "시간대: {timeZone}"
     },
     "approval": {
