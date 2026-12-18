@@ -32,6 +32,8 @@ type TabJson = {
   title: string;
   controller: string;
   dialog?: { type: string; message: string; origin: string | null } | null;
+  redacted?: true;
+  redactedReason?: string;
 };
 
 const newChat = () => NodeCrypto.randomUUID();
@@ -366,6 +368,9 @@ describe("browser service", () => {
     const [hidden] = status.tabs as Array<TabJson>;
     assert.equal(hidden?.url, site.crossUrl);
     assert.equal(hidden?.title, "");
+    // Marked, so the model does not take the empty title for a page that still loads.
+    assert.equal(hidden?.redacted, true);
+    assert.match(hidden?.redactedReason ?? "", new RegExp(`may not read ${new URL(site.crossUrl).host} yet`));
 
     // An approved site runs; a redirect to another site is refused after it opens.
     assert.equal(await refusedCode("navigate", { url: `${site.url}/form`, origins: approved }), "ok");
@@ -464,6 +469,7 @@ describe("browser service", () => {
         return tab?.url === `${site.url}/hang`;
       });
       assert.equal(tab?.title, "");
+      assert.equal(tab?.redacted, undefined);
     } finally {
       viewer.close();
     }
@@ -530,6 +536,7 @@ describe("browser service", () => {
     const hidden = (status.tabs as Array<TabJson>).find((tab) => tab.id === popup.id);
     assert.equal(hidden?.url, site.crossUrl);
     assert.equal(hidden?.title, "");
+    assert.equal(hidden?.redacted, true);
 
     // A new blank tab has an opaque origin of its own, so a call with origins can use it.
     const blank = await ok(service.socketPath, chat, "open", { newTab: true, origins: approved });
@@ -743,6 +750,34 @@ describe("browser service", () => {
         const { tabs } = await ok(own.socketPath, chat, "status");
         return (tabs as Array<TabJson>).some((tab) => tab.url === `${site.crossUrl}/second`);
       });
+    } finally {
+      viewer.close();
+    }
+  });
+
+  test("a takeover while an agent write runs tells the viewer that its input waits until the write ends", async () => {
+    const own = await startService();
+    cleanups.unshift(() => own.stop());
+    const chat = newChat();
+    const approved = [site.url];
+    await ok(own.socketPath, chat, "open", { url: `${site.url}/second`, origins: approved });
+    const viewer = await ViewerClient.connect(own.socketPath, chat);
+    viewer.autoAck = true;
+    try {
+      await viewer.message("control", (m) => m.controller === "agent");
+      const write = call(own.socketPath, chat, "evaluate", {
+        origins: approved,
+        expression: "new Promise((resolve) => setTimeout(() => resolve(1), 1500))",
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      viewer.send({ type: "takeControl" });
+      await viewer.message("control", (m) => m.controller === "you");
+      const waitingAt = performance.now();
+      assert.equal(viewer.messages.find((m) => m.type === "control" && m.controller === "you")?.waiting, true);
+      await viewer.message("control", (m) => m.controller === "you" && m.waiting === undefined);
+      // The write had about 1200 ms left when the viewer took control.
+      assert.ok(performance.now() - waitingAt > 800);
+      assert.equal((await write).ok, true);
     } finally {
       viewer.close();
     }
@@ -1028,6 +1063,8 @@ describe("browser service", () => {
     const { tabs } = await ok(own.socketPath, chat, "status", { origins: [site.url] });
     const shown = (tabs as Array<TabJson>).find((tab) => tab.id === popup.id);
     assert.notEqual(shown?.title, "Secret");
+    assert.equal(shown?.redacted, true);
+    assert.match(shown?.redactedReason ?? "", /another document/);
   });
 
   test("a call that waits in the tab's queue is checked again after a takeover", async () => {

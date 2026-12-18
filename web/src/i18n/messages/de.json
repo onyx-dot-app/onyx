@@ -14141,6 +14141,7 @@
       },
       "control": {
         "you": "Sie steuern diesen Tab",
+        "waiting": "Sie übernehmen die Steuerung, sobald die aktuelle Aktion von Onyx endet…",
         "agent": "Der Agent steuert diesen Tab",
         "anotherViewer": "Ein anderes Fenster steuert diesen Tab",
         "none": "Niemand steuert diesen Tab",

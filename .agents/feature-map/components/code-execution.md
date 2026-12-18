@@ -390,7 +390,8 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         blocks the main frame's document requests to
                                         another site during agent writes (a redirect
                                         stops before its request; withSiteGuard),
-                                        and shows only the origin of such a tab. After a
+                                        and shows only the origin of such a tab, marked
+                                        `redacted: true` with a `redactedReason`. After a
                                         takeover, it also refuses a call with no `origins`
                                         unless the call sends `anySite`, which only a turn
                                         that does not ask sends: a check from before the

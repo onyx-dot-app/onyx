@@ -14141,6 +14141,7 @@
       },
       "control": {
         "you": "Você controla esta aba",
+        "waiting": "Você assume o controle quando a ação atual do Onyx terminar…",
         "agent": "O agente controla esta aba",
         "anotherViewer": "Outra janela controla esta aba",
         "none": "Ninguém controla esta aba",

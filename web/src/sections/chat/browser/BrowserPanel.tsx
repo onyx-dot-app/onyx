@@ -198,6 +198,7 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
       {live && selectedTab !== null && (
         <ControlBar
           control={control}
+          waiting={state.controlWaiting}
           onTake={() => send({ type: "takeControl" })}
           onRelease={() => send({ type: "releaseControl" })}
         />
@@ -292,16 +293,19 @@ export function BrowserPanel({ sessionId, stream }: BrowserPanelProps) {
 
 interface ControlBarProps {
   control: BrowserViewerControl | null;
+  waiting: boolean;
   onTake: () => void;
   onRelease: () => void;
 }
 
 /** Who drives the selected tab, and the switch to take or release it. */
-function ControlBar({ control, onTake, onRelease }: ControlBarProps) {
+function ControlBar({ control, waiting, onTake, onRelease }: ControlBarProps) {
   const t = useTranslations("chat.browser");
   const label =
     control === "you"
-      ? t("control.you")
+      ? waiting
+        ? t("control.waiting")
+        : t("control.you")
       : control === "agent"
         ? t("control.agent")
         : control === "another-viewer"

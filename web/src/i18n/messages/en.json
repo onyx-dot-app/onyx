@@ -14141,6 +14141,7 @@
       },
       "control": {
         "you": "You control this tab",
+        "waiting": "Taking control after Onyx's current action ends…",
         "agent": "The agent controls this tab",
         "anotherViewer": "Another window controls this tab",
         "none": "No one controls this tab",

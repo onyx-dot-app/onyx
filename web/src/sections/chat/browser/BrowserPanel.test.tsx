@@ -175,6 +175,15 @@ test("shows the chat's tabs and hands control over", async () => {
   act(() => screen.getByRole("button", { name: "Take control" }).click());
   expect(socket().sent.at(-1)).toEqual({ type: "takeControl" });
 
+  // The agent's current action still runs, so the viewer's input waits
+  act(() =>
+    socket().receive({ type: "control", controller: "you", waiting: true })
+  );
+  expect(
+    screen.getByText("Taking control after Onyx's current action ends…")
+  ).toBeInTheDocument();
+  expect(screen.queryByText("You control this tab")).not.toBeInTheDocument();
+
   act(() => socket().receive({ type: "control", controller: "you" }));
   expect(screen.getByText("You control this tab")).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Address" })).toHaveValue(

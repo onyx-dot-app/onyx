@@ -116,7 +116,9 @@ This component owns:
   of other chats are not checked. A tab that a viewer controls goes to any
   site, but a takeover frees the tab only after the guarded writes of its
   chat that ran at that time end, and the viewer's input waits behind
-  them. Only a change of owner resets this: a takeover that another
+  them. Until the agent work that runs at the takeover ends, the `control`
+  message to the new owner has `waiting: true`, and the panel says
+  "Taking control after Onyx's current action ends…". Only a change of owner resets this: a takeover that another
   viewer's control refuses leaves the owner free. With no guarded write,
   nothing is blocked: the next agent call checks the site of its own page.
   One case needs more: a popup's first
@@ -135,7 +137,10 @@ This component owns:
   when the main frame loads another document while it reads, a wait holds
   only when its condition holds on one document of an approved site, and
   status reads the tab's URL, title and dialog after the site lookup and
-  shows no content when the document changed meanwhile. A
+  shows no content when the document changed meanwhile. Each tab result
+  that hides content (`freshTabJson`) has `redacted: true` and a
+  `redactedReason`, so the model does not take the empty title for a page
+  that still loads. A
   new main-frame document clears the tab's title, so a tab on an approved
   site never shows the title of the site before it. Subresources, frames and the live view
   between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`

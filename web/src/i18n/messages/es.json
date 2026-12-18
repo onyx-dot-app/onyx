@@ -14141,6 +14141,7 @@
       },
       "control": {
         "you": "Controlas esta pestaña",
+        "waiting": "Tomarás el control cuando termine la acción actual de Onyx…",
         "agent": "El agente controla esta pestaña",
         "anotherViewer": "Otra ventana controla esta pestaña",
         "none": "Nadie controla esta pestaña",

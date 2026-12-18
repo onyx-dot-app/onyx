@@ -159,6 +159,8 @@ type Tab = {
   closing: boolean;
   /** Set when a viewer's control starts to count: a guarded write no longer checks this tab's documents. */
   viewerFree: boolean;
+  /** Set from a takeover until the viewer's input can run: it waits for the agent work that runs then. */
+  takeover: object | null;
   captureLock: Promise<void>;
   capturing: number;
   readonly frames: Set<string>;
@@ -189,7 +191,8 @@ type ViewerControl = "none" | "you" | "another-viewer" | "agent";
 type ViewerEvent =
   | { readonly type: "tabs"; readonly tabs: Array<TabJson>; readonly selected: string | null }
   | { readonly type: "viewport"; readonly width: number; readonly height: number }
-  | { readonly type: "control"; readonly controller: ViewerControl }
+  // `waiting`: the viewer controls the tab, but its input waits for the agent work that runs.
+  | { readonly type: "control"; readonly controller: ViewerControl; readonly waiting?: true }
   | {
       readonly type: "pointer";
       readonly phase: "move" | "click";
@@ -210,6 +213,9 @@ export type TabJson = {
   readonly loading: boolean;
   readonly controller: "agent" | "human" | "none";
   readonly dialog: { readonly type: string; readonly message: string; readonly origin: string | null } | null;
+  /** Agent results only: the URL, title and dialog text are hidden, so the model does not take the tab for one that loads. */
+  readonly redacted?: true;
+  readonly redactedReason?: string;
 };
 
 /** The frame's origin, or null for an opaque origin such as about:blank or data:. */
@@ -425,7 +431,6 @@ export class BrowserService {
       // Only a change of owner resets the flag: a takeover that fails, or the owner's own repeat, keeps it.
       if (tab.control.controller === null) tab.viewerFree = false;
       const taking = tab.control.take(viewer.id);
-      this.broadcastControl(tab);
       // A guarded write that runs now can still move this tab (also a popup, from its opener), so the
       // tab keeps the site check until those writes end, and the user's input waits behind them.
       const running = [...this.siteGuards].filter((guard) => guard.tab.chat === tab.chat).map((guard) => guard.ended.promise);
@@ -433,7 +438,18 @@ export class BrowserService {
         await Promise.all(running);
         tab.viewerFree = true;
       });
-      return { taking: Promise.all([taking, free]) };
+      const handoff = Promise.all([taking, free]);
+      const takeover = {};
+      tab.takeover = takeover;
+      this.broadcastControl(tab);
+      void handoff
+        .finally(() => {
+          if (tab.takeover !== takeover) return;
+          tab.takeover = null;
+          if (!tab.closing) this.broadcastControl(tab);
+        })
+        .catch(noop);
+      return { taking: handoff };
     });
     viewer.selecting = run.then(noop, noop);
     const taken = await run;
@@ -617,22 +633,31 @@ export class BrowserService {
     };
   }
 
-  /** With `origins`, a tab on another site shows its origin only: no URL, title or dialog text. */
+  /** With `origins`, a tab on another site shows its origin only, marked as redacted: no URL, title or dialog text. */
   private async freshTabJson(tab: Tab, origins?: ReadonlyArray<string>): Promise<TabJson> {
     await this.refreshTitle(tab);
     if (tab.dialog) await Promise.race([tab.dialogOpened.promise, sleepUntil(Date.now() + STATUS_READ_MS)]);
     if (origins === undefined) return this.tabJson(tab);
     const document = tab.document;
     // A page whose site the browser cannot read shows no content.
-    const origin = await this.siteOf(tab).catch(() => "about:blank");
+    const origin = await this.siteOf(tab).catch(() => undefined);
     // Read after the site, so a document that commits during the lookup shows no content.
     const json = this.tabJson(tab);
-    if (tab.document === document && (origin === null || origins.includes(origin))) return json;
+    let redactedReason: string;
+    if (origin === undefined) redactedReason = "The browser could not read the site of this page. Call again.";
+    else if (origin !== null && !origins.includes(origin))
+      redactedReason =
+        `This chat may not read ${new URL(origin).host} yet. A call that acts on this site asks the user first.`;
+    else if (tab.document !== document)
+      redactedReason = "The page loaded another document while the browser read it. Call again.";
+    else return json;
     return {
       ...json,
       url: origin ?? "about:blank",
       title: "",
       dialog: json.dialog && { ...json.dialog, message: "" },
+      redacted: true,
+      redactedReason,
     };
   }
 
@@ -810,6 +835,7 @@ export class BrowserService {
       agentUsed,
       closing: false,
       viewerFree: false,
+      takeover: null,
       captureLock: Promise.resolve(),
       capturing: 0,
       frames: new Set(),
@@ -1698,7 +1724,9 @@ export class BrowserService {
   }
 
   private sendControl(viewer: Viewer) {
-    this.send(viewer, { type: "control", controller: this.controllerFor(viewer) });
+    const controller = this.controllerFor(viewer);
+    const waiting = controller === "you" && viewer.selected?.takeover != null;
+    this.send(viewer, { type: "control", controller, ...(waiting ? { waiting: true as const } : {}) });
   }
 
   private broadcastControl(tab: Tab) {
