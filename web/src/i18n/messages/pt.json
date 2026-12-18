@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Guias de borda",
+      "contentRails": "Guias de conteúdo",
+      "textLinesAndPadding": "Linhas e preenchimento do texto",
+      "title": "Guias visuais",
+      "configure": "Configurar guias visuais",
+      "radius": "Raio",
+      "spacing": "Espaçamento",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Guia do cartão",
+      "flow": "Guia do balão de chat",
+      "content": "Guia de conteúdo",
+      "indent": "Níveis de recuo",
+      "action": "Guia de ações",
+      "header": "Linha do cabeçalho",
+      "textLines": "Linhas de texto",
+      "textPadding": "Preenchimento do texto",
+      "iconBoxes": "Caixas de ícones",
+      "allOn": "Ativar tudo",
+      "allOff": "Desativar tudo",
+      "indentLevel": "Recuo {level}"
+    },
     "viewAs": "Ver como",
     "demoData": "Dados de demonstração",
     "workspaceFailed": "Não foi possível carregar o espaço de demonstração.",
@@ -14132,6 +14155,7 @@
       },
       "control": {
         "you": "Você controla esta aba",
+        "waiting": "Você assume o controle quando a ação atual do Onyx terminar…",
         "agent": "O agente controla esta aba",
         "anotherViewer": "Outra janela controla esta aba",
         "none": "Ninguém controla esta aba",

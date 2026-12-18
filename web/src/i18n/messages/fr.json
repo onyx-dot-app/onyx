@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Repères de bordure",
+      "contentRails": "Repères de contenu",
+      "textLinesAndPadding": "Lignes et marge intérieure du texte",
+      "title": "Guides visuels",
+      "configure": "Configurer les guides visuels",
+      "radius": "Rayon",
+      "spacing": "Espacement",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Repère de carte",
+      "flow": "Repère de bulle de chat",
+      "content": "Repère de contenu",
+      "indent": "Niveaux de retrait",
+      "action": "Repère des actions",
+      "header": "Ligne d’en-tête",
+      "textLines": "Lignes du texte",
+      "textPadding": "Marge intérieure du texte",
+      "iconBoxes": "Cadres des icônes",
+      "allOn": "Tout activer",
+      "allOff": "Tout désactiver",
+      "indentLevel": "Retrait {level}"
+    },
     "viewAs": "Afficher en tant que",
     "demoData": "Données de démo",
     "workspaceFailed": "Impossible de charger l’espace de démonstration.",
@@ -14132,6 +14155,7 @@
       },
       "control": {
         "you": "Vous contrôlez cet onglet",
+        "waiting": "Vous prendrez le contrôle à la fin de l'action en cours d'Onyx…",
         "agent": "L'agent contrôle cet onglet",
         "anotherViewer": "Une autre fenêtre contrôle cet onglet",
         "none": "Personne ne contrôle cet onglet",

@@ -497,6 +497,18 @@ class TestPipeline:
         members = raw_redis.smembers(f"{tenant_id}:{key}")
         assert members == {b"a", b"b", b"c"}
 
+    def test_pipeline_srem_targets_the_prefixed_key(
+        self,
+        tenant_redis: TenantRedisClient,
+        tenant_id: str,
+        raw_redis: Redis,
+    ) -> None:
+        key = _unique_key("pipe_srem")
+        tenant_redis.sadd(key, "a", "b")
+        with tenant_redis.pipeline() as pipe:
+            assert pipe.srem(key, "a").execute() == [1]
+        assert raw_redis.smembers(f"{tenant_id}:{key}") == {b"b"}
+
     def test_pipeline_pexpire_and_pttl_target_the_prefixed_key(
         self,
         tenant_redis: TenantRedisClient,

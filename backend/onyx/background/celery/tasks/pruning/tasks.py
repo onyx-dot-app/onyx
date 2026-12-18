@@ -78,6 +78,7 @@ from onyx.db.models import ConnectorCredentialPair
 from onyx.db.models import HierarchyNode as DBHierarchyNode
 from onyx.db.permission_sync_attempt import get_open_doc_permission_sync_attempt
 from onyx.db.sync_record import (
+    delete_in_progress_sync_records__no_commit,
     delete_sync_record,
     fail_in_progress_sync_records,
     insert_sync_record,
@@ -128,6 +129,9 @@ PRUNE_LOST_STALE_FENCE_MSG = (
 PRUNE_LOST_ON_RESTART_MSG = (
     "Prune stopped without finishing: the primary worker restarted and reset its fence"
 )
+# Hosts' clocks differ a little; a generator this far past its expiry is one
+# Celery will not run.
+PRUNE_GENERATOR_EXPIRY_GRACE = timedelta(minutes=2)
 # Serializes prune dispatch (beat or API) with the startup reset of every
 # fence, so a prune never starts half inside that reset
 PRUNE_DISPATCH_LOCK_NAME = (
@@ -137,6 +141,24 @@ PRUNE_DISPATCH_LOCK_TIMEOUT = 30  # seconds
 # The startup reset updates every running record and scans every prune key,
 # which can outlast a dispatch's hold, so it holds the lock longer and renews it
 PRUNE_STARTUP_RESET_LOCK_TIMEOUT = 10 * 60  # seconds
+
+
+class PruneListingIncompleteError(RuntimeError):
+    """The source listing cannot show which indexed documents are gone."""
+
+
+def _incomplete_listing_reason(
+    extraction_result: SlimConnectorExtractionResult,
+) -> str | None:
+    """Why the listing cannot drive deletions, or None when it can. Only a
+    reported failure counts: a short or empty listing can be a real deletion."""
+    failed_entity_ids = extraction_result.failed_entity_ids
+    if failed_entity_ids:
+        return (
+            f"the connector could not list {len(failed_entity_ids)} "
+            f"entities (first: {failed_entity_ids[0]})"
+        )
+    return None
 
 
 def _get_pruning_block_expiration() -> int:
@@ -543,7 +565,14 @@ def try_creating_prune_generator_task(
                 },
                 queue=OnyxCeleryQueues.CONNECTOR_PRUNING,
                 task_id=custom_task_id,
-                priority=OnyxCeleryPriority.LOW,
+                # A heavy worker takes every message of a higher priority, from
+                # all of its queues, before a lower one. At LOW, the generator
+                # waited behind doc permission and external group syncs
+                # (MEDIUM) for hours, and its fence held off every other prune.
+                # At MEDIUM it takes turns with them (round_robin queue order).
+                # Above MEDIUM, the prunes of many tenants could hold off the
+                # syncs.
+                priority=OnyxCeleryPriority.MEDIUM,
                 headers={"enqueued_at": time.time()},
             )
         except Exception:
@@ -751,6 +780,16 @@ def connector_pruning_generator_task(
             start=indexing_start,
         )
         all_connector_doc_ids = extraction_result.raw_id_to_parent
+
+        incomplete_reason = _incomplete_listing_reason(extraction_result)
+        if incomplete_reason:
+            task_logger.error(
+                f"Pruning skipped, nothing deleted: cc_pair={cc_pair_id} "
+                f"connector_source={connector_source} reason={incomplete_reason}"
+            )
+            raise PruneListingIncompleteError(
+                f"Pruning skipped, nothing deleted: {incomplete_reason}"
+            )
 
         # Session 2: post-enumeration — hierarchy upserts, diff computation, task dispatch.
         with get_session_with_current_tenant() as db_session:
@@ -1045,6 +1084,43 @@ def fail_orphaned_prune_records(reason: str, cc_pair_id: int | None = None) -> N
         )
 
 
+def drop_expired_prune(
+    redis_connector: RedisConnector, r: TenantRedisClient, payload_id: str
+) -> None:
+    """Drops a prune whose generator expired before a worker took it. Its sync
+    record is deleted, not failed: the prune never ran, so it is not one of the
+    three attempts on the pair's prune request, and the beat dispatches again.
+    Under the dispatch lock, a prune an API call starts meanwhile keeps its
+    fence and record. Under the pair's row lock, which the generator holds
+    while it marks the start, a generator that a worker took just before the
+    expiry either has marked the start, and is kept, or finds the fence gone
+    and stops. The row lock holds until the fence is reset. The delete runs
+    first, so a failed write keeps the fence up."""
+    lock: RedisLock = r.lock(
+        PRUNE_DISPATCH_LOCK_NAME, timeout=PRUNE_DISPATCH_LOCK_TIMEOUT
+    )
+    if not lock.acquire(blocking_timeout=PRUNE_DISPATCH_LOCK_TIMEOUT / 2):
+        return
+    try:
+        with get_session_with_current_tenant() as db_session:
+            lock_connector_credential_pair_row(db_session, redis_connector.cc_pair_id)
+            payload = redis_connector.prune.payload
+            if not payload or payload.id != payload_id or payload.started:
+                return
+            deleted_ids = delete_in_progress_sync_records__no_commit(
+                db_session, SyncType.PRUNING, redis_connector.cc_pair_id
+            )
+            redis_connector.prune.reset()
+            db_session.commit()
+    finally:
+        if lock.owned():
+            lock.release()
+    task_logger.warning(
+        f"Dropped a prune whose generator expired in the queue: "
+        f"cc_pair={redis_connector.cc_pair_id} sync_records={deleted_ids}"
+    )
+
+
 def reset_prune_fences_on_startup(r: TenantRedisClient) -> None:
     """Fails every running prune record, then clears every prune fence. Holds
     the dispatch lock throughout, so a prune an API call starts meanwhile is
@@ -1157,6 +1233,17 @@ def validate_pruning_fence(
         return
 
     if not payload.celery_task_id:
+        return
+
+    # Celery drops an expired message only when a worker takes it. Until then
+    # the generator stays in the queue, and its fence holds off every other
+    # prune.
+    if payload.started is None and datetime.now(timezone.utc) > (
+        payload.submitted
+        + timedelta(seconds=PRUNING_GENERATOR_TASK_EXPIRES)
+        + PRUNE_GENERATOR_EXPIRY_GRACE
+    ):
+        drop_expired_prune(redis_connector, r, payload.id)
         return
 
     # OK, there's actually something for us to validate

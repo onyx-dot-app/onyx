@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Kantenlinien",
+      "contentRails": "Inhaltslinien",
+      "textLinesAndPadding": "Textlinien und Innenabstand",
+      "title": "Visuelle Hilfslinien",
+      "configure": "Visuelle Hilfslinien konfigurieren",
+      "radius": "Radius",
+      "spacing": "Abstände",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Kartenlinie",
+      "flow": "Chatblasenlinie",
+      "content": "Inhaltslinie",
+      "indent": "Einzugsebenen",
+      "action": "Aktionslinie",
+      "header": "Kopfzeilenlinie",
+      "textLines": "Textlinien",
+      "textPadding": "Textinnenabstand",
+      "iconBoxes": "Symbolrahmen",
+      "allOn": "Alle einschalten",
+      "allOff": "Alle ausschalten",
+      "indentLevel": "Einzug {level}"
+    },
     "viewAs": "Anzeigen als",
     "demoData": "Demodaten",
     "workspaceFailed": "Der Demo-Arbeitsbereich konnte nicht geladen werden.",
@@ -14132,6 +14155,7 @@
       },
       "control": {
         "you": "Sie steuern diesen Tab",
+        "waiting": "Sie übernehmen die Steuerung, sobald die aktuelle Aktion von Onyx endet…",
         "agent": "Der Agent steuert diesen Tab",
         "anotherViewer": "Ein anderes Fenster steuert diesen Tab",
         "none": "Niemand steuert diesen Tab",

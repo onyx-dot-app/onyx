@@ -98,6 +98,7 @@ from onyx.file_store.file_store import (
 from onyx.file_store.gcs_file_store import GCSBackedFileStore
 from onyx.integrations.models import (
     OTHER_REQUEST_ACTION_KEY,
+    ApprovalMode,
     CallCredentials,
     EffectivePolicy,
 )
@@ -397,7 +398,11 @@ def owned_runs() -> Generator[list[OwnedRun], None, None]:
             assert owned.coordinator.close(timeout=10)
 
 
-def _store(chat: ApprovalChat, gated: Sequence[ChatTool]) -> ChatRunStore:
+def _store(
+    chat: ApprovalChat,
+    gated: Sequence[ChatTool],
+    approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
+) -> ChatRunStore:
     """The response's store, as each API pod builds it."""
     return ChatRunStore(
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
@@ -409,6 +414,7 @@ def _store(chat: ApprovalChat, gated: Sequence[ChatTool]) -> ChatRunStore:
         user=chat.user,
         persona_id=0,
         tools=gated,
+        approval_mode=approval_mode,
     )
 
 
@@ -435,8 +441,9 @@ def _start(
     tools: Sequence[AgentTool],
     gated: Sequence[ChatTool],
     on_event: Callable[[AgentEvent], None] = lambda _event: None,
+    approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
 ) -> OwnedRun:
-    owner = _store(chat, gated)
+    owner = _store(chat, gated, approval_mode)
     agent = _agent(chat, reply, tools)
     coordinator = AgentCoordinator()
     view = owner.bind(coordinator, build_agent=lambda _checkpoint, _depth: agent)
@@ -1923,7 +1930,11 @@ class _LibraryTool(FakeTool):
     """A built-in tool whose `delete` operation asks the user."""
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         name = arguments.get("name")
         if arguments.get("operation") != "delete" or not isinstance(name, str):
@@ -2060,6 +2071,65 @@ def test_a_builtin_call_that_asks_waits_with_its_tools_card(
         assert resumed.first_result("report") == (
             'The user rejected "Delete report.pdf", so it did not run.'
         )
+
+
+def test_a_builtin_call_that_asks_in_a_run_with_no_approver_does_not_wait(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """An MCP client or a Discord bot cannot answer a card: the call gets
+    the cannot-ask result and opens no request."""
+    ran: list[str] = []
+    tool = _library(ran)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(AssistantMessage(content=[_library_call("report", "delete")])),
+        tools=[tool.bind(ToolContext)],
+        gated=[tool],
+        approval_mode=ApprovalMode.NO_APPROVER,
+    )
+    assert owned.run.result(timeout=10).output.text == "done"
+    until(lambda: not owned.owner.has_owned_work)
+
+    assert ran == []
+    assert chat.rows(db_session) == []
+    assert "this run cannot ask for it" in owned.first_result("report")
+
+
+def test_a_chat_grant_runs_the_builtin_call_in_a_run_with_no_approver(
+    db_session: Session, chat: ApprovalChat, owned_runs: list[OwnedRun]
+) -> None:
+    """A run with no approver cannot ask, but "Approve for this chat" given
+    earlier in the chat still approves the action."""
+    pending = open_tool_approval(
+        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        chat_session_id=chat.chat_session_id,
+        response_id=chat.response_id,
+        user_id=chat.user.id,
+        tool_call_id="earlier",
+        tool_name="library",
+        details=ToolApprovalDetails(display_name="Delete earlier.pdf"),
+        arguments={},
+        scope=ToolApprovalScope(builtin_action=BUILTIN_ACTION),
+        can_wait=True,
+    )
+    assert isinstance(pending, PendingToolInput)
+    chat.decide(db_session, pending.request_id, ApprovalChoice.APPROVE_SESSION)
+    ran: list[str] = []
+    tool = _library(ran)
+    owned = _start(
+        chat,
+        owned_runs,
+        reply=_replies(AssistantMessage(content=[_library_call("report", "delete")])),
+        tools=[tool.bind(ToolContext)],
+        gated=[tool],
+        approval_mode=ApprovalMode.NO_APPROVER,
+    )
+    assert owned.run.result(timeout=10).output.text == "done"
+    until(lambda: not owned.owner.has_owned_work)
+
+    assert ran == ["delete report.pdf"]
+    assert len(chat.rows(db_session)) == 1
 
 
 def test_a_chat_grant_of_a_builtin_action_runs_later_calls_of_that_chat_only(
@@ -2497,6 +2567,7 @@ def _ask_for_request_tool(
         details=ToolApprovalDetails(display_name="Any other request"),
         arguments={},
         scope=scope,
+        can_wait=True,
     )
 
 

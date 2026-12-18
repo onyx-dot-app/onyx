@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "边缘参考线",
+      "contentRails": "内容参考线",
+      "textLinesAndPadding": "文本基准线和内边距",
+      "title": "视觉参考线",
+      "configure": "配置视觉参考线",
+      "radius": "圆角半径",
+      "spacing": "间距",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "卡片参考线",
+      "flow": "聊天气泡参考线",
+      "content": "内容参考线",
+      "indent": "缩进级别",
+      "action": "操作参考线",
+      "header": "标题栏分隔线",
+      "textLines": "文本基准线",
+      "textPadding": "文本内边距",
+      "iconBoxes": "图标边框",
+      "allOn": "全部开启",
+      "allOff": "全部关闭",
+      "indentLevel": "缩进 {level}"
+    },
     "viewAs": "切换视角",
     "demoData": "演示数据",
     "workspaceFailed": "无法加载演示工作区。",
@@ -14132,6 +14155,7 @@
       },
       "control": {
         "you": "你正在控制此标签页",
+        "waiting": "Onyx 当前的操作结束后，你将获得控制权…",
         "agent": "智能体正在控制此标签页",
         "anotherViewer": "另一个窗口正在控制此标签页",
         "none": "没有人在控制此标签页",

@@ -8,10 +8,12 @@ import concurrent.futures
 import contextlib
 import io
 import json
+import posixpath
 import queue
 import threading
 from collections.abc import AsyncGenerator, Generator, Iterator
 from types import SimpleNamespace
+from typing import IO
 from uuid import UUID, uuid4
 
 import pytest
@@ -34,12 +36,14 @@ from onyx.db.models import User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.microvm.browser_protocol import (
+    BROWSER_UPLOAD_MAX_BYTES,
     BrowserFrame,
     FrameKind,
     json_frame,
     parse_json_frame,
 )
 from onyx.server.features.sandbox.harness_base import (
+    BROWSER_UPLOADS_DIR,
     BrowserStream,
     HarnessSandboxError,
     SandboxFileNotFoundError,
@@ -88,7 +92,10 @@ class FakeSandbox:
         self.renewed = threading.Event()
         self.opened: list[HarnessSandboxRef] = []
         self.files: dict[str, bytes] = {}
+        self.folders: set[str] = set()
         self.reads: list[tuple[str, int]] = []
+        self.staged: list[list[str]] = []
+        self.stage_error: Exception | None = None
         self.running = True
 
     def browser_running(self, ref: HarnessSandboxRef) -> bool:  # noqa: ARG002
@@ -102,6 +109,50 @@ class FakeSandbox:
 
     def renew_browser_view(self, ref: HarnessSandboxRef) -> None:  # noqa: ARG002
         self.renewed.set()
+
+    def write_file(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        path: str,
+        data: IO[bytes],
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> None:
+        # The daemon makes the parent folders of a file that it writes.
+        parent = posixpath.dirname(path)
+        while parent:
+            self.folders.add(parent)
+            parent = posixpath.dirname(parent)
+        self.files[path] = data.read()
+
+    def browser_stage_upload(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        paths: list[str],
+        *,
+        timeout_seconds: float,  # noqa: ARG002
+    ) -> list[str]:
+        self.staged.append(paths)
+        if self.stage_error is not None:
+            raise self.stage_error
+        return [f"/run/onyx-browser/uploads/s/{i}/x" for i in range(len(paths))]
+
+    def delete_file(
+        self,
+        ref: HarnessSandboxRef,  # noqa: ARG002
+        path: str,
+        *,
+        recursive: bool = False,
+    ) -> bool:
+        inside = [name for name in self.files if name.startswith(f"{path}/")]
+        if inside or path in self.folders:
+            if not recursive:
+                raise HarnessSandboxError(f"{path} is a directory")
+            for name in inside:
+                del self.files[name]
+            self.folders.discard(path)
+            return True
+        return self.files.pop(path, None) is not None
 
     def stream_file(
         self,
@@ -540,6 +591,67 @@ def test_an_upload_to_another_users_chat_is_refused_before_its_size_checks(
             uuid4(), files, User(id=uuid4(), email="viewer@example.com")
         )
     assert refused.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def test_an_upload_over_the_browser_cap_in_all_is_refused_before_a_write(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    """The browser takes at most BROWSER_UPLOAD_MAX_BYTES in all, so the
+    route refuses a larger set before it writes, and the viewer can pick
+    other files."""
+    half = BROWSER_UPLOAD_MAX_BYTES // 2 + 1
+    files = [
+        UploadFile(io.BytesIO(b""), size=half, filename=f"f{i}.bin") for i in range(2)
+    ]
+    with pytest.raises(OnyxError) as refused:
+        chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    assert refused.value.error_code is OnyxErrorCode.PAYLOAD_TOO_LARGE
+    assert sandbox.files == {}
+    assert sandbox.staged == []
+
+
+def test_an_upload_returns_the_copies_that_the_daemon_staged_for_the_browser(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    files = [UploadFile(io.BytesIO(b"pdf"), size=3, filename="a.pdf")]
+    response = chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    [written] = sandbox.files
+    assert sandbox.files[written] == b"pdf"
+    assert sandbox.staged == [[written]]
+    assert response.paths == ["/run/onyx-browser/uploads/s/0/x"]
+
+
+def test_an_upload_that_the_daemon_does_not_stage_deletes_only_its_own_files(
+    client: TestClient,  # noqa: ARG001 - patches _browser_ref
+    sandbox: FakeSandbox,
+    ref: HarnessSandboxRef,
+    viewer: User,
+) -> None:
+    """The daemon can refuse a stage, for example when the uploads that wait
+    for the browser are full. The caller gets no paths to the files that the
+    request wrote, so the request deletes them and the folders that it made;
+    files and folders that were there before stay."""
+    earlier = f"{BROWSER_UPLOADS_DIR}/0badc0de/earlier.pdf"
+    sandbox.files = {earlier: b"old", "notes.txt": b"n"}
+    sandbox.folders = {BROWSER_UPLOADS_DIR, f"{BROWSER_UPLOADS_DIR}/0badc0de"}
+    sandbox.stage_error = HarnessSandboxError("the uploads that wait are full")
+    files = [
+        UploadFile(io.BytesIO(b"a"), size=1, filename="a.pdf"),
+        UploadFile(io.BytesIO(b"b"), size=1, filename="b.pdf"),
+    ]
+    with pytest.raises(OnyxError) as refused:
+        chat_browser.upload_chat_browser_files(ref.session_id, files, viewer)
+    assert refused.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
+    [written] = sandbox.staged
+    assert len(written) == 2
+    assert sandbox.files == {earlier: b"old", "notes.txt": b"n"}
+    assert sandbox.folders == {BROWSER_UPLOADS_DIR, f"{BROWSER_UPLOADS_DIR}/0badc0de"}
 
 
 def test_an_unknown_chat_closes_with_4404(

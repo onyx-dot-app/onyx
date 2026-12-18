@@ -62,7 +62,11 @@ describe("parseBrowserServerMessage", () => {
       ],
       [
         { type: "control", controller: "another-viewer" },
-        { type: "control", controller: "another-viewer" },
+        { type: "control", controller: "another-viewer", waiting: false },
+      ],
+      [
+        { type: "control", controller: "you", waiting: true },
+        { type: "control", controller: "you", waiting: true },
       ],
       [
         { type: "pointer", phase: "click", x: 3, y: 4, sequence: 9 },
@@ -89,6 +93,10 @@ describe("parseBrowserServerMessage", () => {
       [
         { type: "fileChooserClosed", id: "f1" },
         { type: "fileChooserClosed", id: "f1" },
+      ],
+      [
+        { type: "fileChooserFailed", id: "f1", message: "Too large." },
+        { type: "fileChooserFailed", id: "f1", message: "Too large." },
       ],
       [
         {

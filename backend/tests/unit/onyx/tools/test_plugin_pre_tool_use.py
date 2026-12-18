@@ -286,6 +286,9 @@ class _GatedTool(Tool):
     def approval_details(
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         return None
 

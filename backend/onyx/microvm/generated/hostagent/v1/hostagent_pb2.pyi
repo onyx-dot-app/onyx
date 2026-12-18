@@ -1,5 +1,5 @@
-# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob e81c22a12adeff7aec3396ebe4ea9e3797cf7063)
-# at commit 1862f78312 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/hostagent/v1/hostagent.proto (blob ef47deae4ee2fe249649590fd3d3b4d335ce7edf)
+# at commit 7b732326f4 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import timestamp_pb2 as _timestamp_pb2
@@ -357,7 +357,7 @@ class DiscardCaptureResponse(_message.Message):
     def __init__(self, discarded: bool = ...) -> None: ...
 
 class RestoreSessionRequest(_message.Message):
-    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "request", "size_bytes", "sha256", "roots", "limits")
+    __slots__ = ("sandbox_id", "attempt", "generation", "sandboxd_key", "session_id", "request", "size_bytes", "sha256", "roots", "limits", "browser_profile")
     SANDBOX_ID_FIELD_NUMBER: _ClassVar[int]
     ATTEMPT_FIELD_NUMBER: _ClassVar[int]
     GENERATION_FIELD_NUMBER: _ClassVar[int]
@@ -368,6 +368,7 @@ class RestoreSessionRequest(_message.Message):
     SHA256_FIELD_NUMBER: _ClassVar[int]
     ROOTS_FIELD_NUMBER: _ClassVar[int]
     LIMITS_FIELD_NUMBER: _ClassVar[int]
+    BROWSER_PROFILE_FIELD_NUMBER: _ClassVar[int]
     sandbox_id: str
     attempt: int
     generation: int
@@ -378,7 +379,8 @@ class RestoreSessionRequest(_message.Message):
     sha256: str
     roots: _containers.RepeatedScalarFieldContainer[str]
     limits: ArchiveLimits
-    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., request: _Optional[_Union[PresignedRequest, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ...) -> None: ...
+    browser_profile: bool
+    def __init__(self, sandbox_id: _Optional[str] = ..., attempt: _Optional[int] = ..., generation: _Optional[int] = ..., sandboxd_key: _Optional[str] = ..., session_id: _Optional[str] = ..., request: _Optional[_Union[PresignedRequest, _Mapping]] = ..., size_bytes: _Optional[int] = ..., sha256: _Optional[str] = ..., roots: _Optional[_Iterable[str]] = ..., limits: _Optional[_Union[ArchiveLimits, _Mapping]] = ..., browser_profile: bool = ...) -> None: ...
 
 class RestoreSessionResponse(_message.Message):
     __slots__ = ("files", "directories", "expanded_bytes", "roots", "restore_ms")

@@ -419,10 +419,14 @@ class Tool(abc.ABC):
     def approval_details(
         self,
         arguments: dict[str, JsonValue],  # noqa: ARG002
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         """What the approval card of a call of this gated tool shows, or None
         when the call needs no approval. `arguments` are the ones the call
-        runs with. Called before the call runs, with no database session open,
+        runs with, and `run_id` and `call_id` are the `ToolInvocation.run_id`
+        and `ToolInvocation.call_id` that it runs with. Called before the call runs, with no database session open,
         so it must not raise: arguments that it cannot read return None, and
         the call reports its own error. The default shows the call's
         arguments."""
@@ -435,7 +439,7 @@ class Tool(abc.ABC):
         """`approval_details`, and a card with the hook's reason when a
         PreToolUse plugin hook asked to confirm the call ``call_id`` of the
         run ``run_id``."""
-        details = self.approval_details(arguments)
+        details = self.approval_details(arguments, run_id=run_id, call_id=call_id)
         ask = (
             self.pre_tool_use.ask_reason(run_id, call_id)
             if self.pre_tool_use is not None

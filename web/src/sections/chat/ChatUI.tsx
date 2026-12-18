@@ -365,7 +365,10 @@ const ChatUI = React.memo(function ChatUI({
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
         >
-          <div className={cn("w-full self-center", msgWidth)}>
+          <div
+            className={cn("w-full self-center", msgWidth)}
+            data-chat-transcript-column
+          >
             <HumanMessage
               disableSwitchingForStreaming={
                 (nextMessage && nextMessage.is_generating) || false

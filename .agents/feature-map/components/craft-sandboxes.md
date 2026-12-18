@@ -57,13 +57,114 @@ This component owns:
   agent forwards each `Sandboxd` call, routed by the `x-sandbox-id` metadata,
   over mTLS and then vsock, without decoding it. The guest daemon runs as
   root, but it runs each command as the sandbox user (uid 1000,
-  `--command-user`). `BrowserStart` and `BrowserStop` run one headless
-  Chrome per VM, owned by the daemon outside the command cgroups, so it
-  outlives each command; clients attach to its DevTools (CDP) port. With
-  Chrome it starts the browser service, which owns the tabs of each chat,
-  and relays vsock port 3011 to it. The API server reaches the service
+  `--command-user`). `BrowserStart` and `BrowserStop` run the browser
+  service, which owns the tabs of each chat, and the one headless Chrome per
+  VM that the service launches over a pipe (no DevTools port). The daemon
+  owns both outside the command cgroups, so they outlive each command. They
+  run as the `onyx-browser` user (uid 900), and the profile session
+  directory belongs to that user (mode 0700), so no command of the sandbox
+  user can drive Chrome or read the cookies (root commands, with
+  `--command-user=`, are trusted). Chrome runs with its sandbox in a VM. The browser
+  writes nothing in a chat's directory except `downloads/`, which
+  `BrowserStart(chat_session_id)` makes with the browser user's group: a
+  snapshot returns its screenshot as data and the API server writes it
+  (`SandboxBrowser.call`). The browser never opens a chat file: for an
+  upload the API server calls `BrowserStageUpload`, and the daemon (root)
+  copies the chat files that the command user can read into a folder of
+  that chat that only the browser user can open (at most 50 MiB and 20
+  files in all, the same caps in the daemon, the service and the file
+  chooser route; the waiting copies share 200 MiB and 1024 files and
+  folders). The file chooser route writes the viewer's files to
+  `browser-uploads/<8 hex>/` of the chat first, one new folder per file;
+  when a write or the stage fails, it deletes those folders with their
+  files (a recursive `delete_file`). An agent upload stages its files in the
+  same `browser_call` (`upload_paths`), on the VM instance that it dials,
+  in the call's time budget, and a stop of the turn ends the staging. The
+  service takes a staged file only for the chat of its folder. The profile session is private to the browser user
+  from the time it appears, also on a restore (`browser_profile`, or the
+  session named by the `Init` sandbox ID when a node agent drops the flag). A profile
+  that an older daemon left open to commands is replaced by a private copy at
+  the next launch; when a process can still write one of its files, the launch
+  fails and the profile stays as it was. Before
+  the profile restore and `BrowserStart`, the API server checks the daemon's
+  `Health.browser_service_protocol` and restores the profile on that same
+  VM instance, so an older image does not get the saved sign-ins from this
+  API server. Exception: the check runs once per instance, and a
+  browser-started marker that an older API server wrote for a running VM
+  skips it, so that VM keeps the profile that it already has until
+  `BrowserStart` refuses its protocol. When the protocol changes, stop or
+  drain the VMs of the older image during the rollout. The daemon
+  relays vsock port 3011 to the service. The daemon accepts vsock
+  connections (its API port and 3011) only from the host (CID 2), so no
+  process in the guest reaches the service through vsock loopback. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
-  one exchange per agent browser call (`HarnessSandbox.browser_call`), and
+  one exchange per agent browser call (`HarnessSandbox.browser_call`; a
+  call with `origins` acts only on a tab whose main frame is on one of
+  those sites, see code-execution.md. This is a site approval, not a network
+  allowlist: `navigate` and `open` in the current tab check the URL or
+  history destination before the tab moves; `open` with a new tab checks
+  it after the tab exists and before its request, since a takeover can come
+  while the tab opens. One rule covers redirects, popups and scripts that
+  move other windows (`withSiteGuard` and `checkDocumentRequest`): while
+  a chat has agent writes with `origins` (guarded
+  writes) running, no page of that chat (tab or popup) requests a
+  main-frame document of a site that none of those writes allows. The
+  check is a browser-wide CDP `Fetch` on the browser session, since
+  Playwright routes do not see redirects. A blocked request fails the
+  chat's running guarded writes with `site_not_allowed`, and the page shows
+  Chrome's error page. Iframes and subresources are not checked, and pages
+  of other chats are not checked. A tab that a viewer controls goes to any
+  site, but a takeover frees the tab only after the guarded writes of its
+  chat that ran at that time end, and the viewer's input waits behind
+  them. Until the agent work that runs at the takeover ends, the `control`
+  message to the new owner has `waiting: true`, and the panel says
+  "Taking control after Onyx's current action ends…". Only a change of owner resets this: a takeover that another
+  viewer's control refuses leaves the owner free. With no guarded write,
+  nothing is blocked: the next agent call checks the site of its own page.
+  One case needs more: a popup's first
+  request can leave after the write that opened it ends, so a page that a
+  guarded write opens keeps that write's sites until it commits a document
+  with a URL other than about:blank (`openingPopups`), or until an agent
+  write uses it. An empty `origins` list allows no site, also in this
+  record. A dialog answer (`dialog` with `origins`) is a guarded write too,
+  but it does not wait in the tab's queue: the action that opened the
+  dialog can still hold it. The answer resumes page script, so each page of
+  the chat that a viewer does not hold (also a popup that is not a tab yet)
+  keeps the answer's sites until its next document commits or an agent
+  write uses it (`answeredPages`). A page that a page with either record
+  opens gets that record in `openingPopups`, also after the write or answer
+  ends, so nested popups keep it too. When
+  the script asks the dialog's page at once to go to another site, the call
+  waits for the refusal and fails with `site_not_allowed`.
+  The site of a main frame is its URL's origin; a URL with no origin
+  (about:blank, data:) uses the origin that Chrome gives the main frame's
+  page context (`Runtime.executionContextCreated`), so a blank popup counts
+  as its opener's site and a new blank tab as no site, and a dialog in a
+  blank popup can be answered (no page script runs while a dialog is
+  open). Without that event the service reads `self.origin` in an isolated
+  world, within the call's time. A snapshot with `origins` is refused
+  when the main frame loads another document while it reads, a wait holds
+  only when its condition holds on one document of an approved site, and
+  status reads the tab's URL, title and dialog after the site lookup and
+  shows no content when the document changed meanwhile. Each tab result
+  that hides content (`freshTabJson`) has `redacted: true` and a
+  `redactedReason`, so the model does not take the empty title for a page
+  that still loads. A
+  new main-frame document clears the tab's title, so a tab on an approved
+  site never shows the title of the site before it. Subresources, frames and the live view
+  between agent calls are not blocked. A takeover (Take control or New tab) writes `<profile>/onyx-signed-in`
+  before the user gets control and fails if the write fails; "clear browser
+  data" deletes it with the profile. After the service closes Chrome
+  cleanly, it writes `onyx-profile-version`: a hash of `Local State`,
+  `Preferences` and the cookies. Before Chrome starts, a profile with data
+  gets the marker unless the stamp matches, so a profile that an older
+  service used (a release before the marker, or a rollback) asks from the
+  first call; the stamp is then removed, so a kill leaves none. The daemon
+  reads `service_protocol` from the running service (a `protocol` hello;
+  a service without it gives 0), so a root drive with a new daemon and an
+  older service does not report 3, and `BrowserStart` refuses an older
+  protocol. Without session saves no idle stop restarts the sandbox, so the
+  refusal tells the user to ask an admin (`DaemonHarnessSandbox._older_image`)), and
   one long stream per live view (`open_browser_stream`), which the chat's
   browser websocket route pumps to the owner's browser. The view re-reads the
   session cookie and the user at each lease renewal and closes on a logout,

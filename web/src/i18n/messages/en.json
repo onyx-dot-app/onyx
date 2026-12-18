@@ -1,5 +1,28 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Edge rails",
+      "contentRails": "Content rails",
+      "textLinesAndPadding": "Text lines & padding",
+      "title": "Visual guides",
+      "configure": "Configure visual guides",
+      "radius": "Radius",
+      "spacing": "Spacing",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Card rail",
+      "flow": "Chat bubble rail",
+      "content": "Content rail",
+      "indent": "Indent levels",
+      "action": "Action rail",
+      "header": "Header rule",
+      "textLines": "Text lines",
+      "textPadding": "Text padding",
+      "iconBoxes": "Icon boxes",
+      "allOn": "Turn all on",
+      "allOff": "Turn all off",
+      "indentLevel": "Indent {level}"
+    },
     "viewAs": "View as",
     "demoData": "Demo data",
     "workspaceFailed": "Could not load the demo workspace.",
@@ -14132,6 +14155,7 @@
       },
       "control": {
         "you": "You control this tab",
+        "waiting": "Taking control after Onyx's current action ends…",
         "agent": "The agent controls this tab",
         "anotherViewer": "Another window controls this tab",
         "none": "No one controls this tab",
