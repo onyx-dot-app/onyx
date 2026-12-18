@@ -21,8 +21,16 @@ export const CHAT_COLUMN_WIDTH = cn(
 /** A conversation row: full width, centred, capped at the column width. */
 export const CHAT_COLUMN_ROW = cn("w-full self-center", CHAT_COLUMN_WIDTH);
 
-/** The side gutter around a conversation; it matches the input bar's. */
-export const CHAT_GUTTER = "px-2";
+/** The scrollbar gutter a chat's scroll view has at its left and its right,
+ * which `ChatScrollContainer` measures. Zero with overlay scrollbars. */
+export const CHAT_SCROLLBAR_LEFT_VAR = "--chat-scrollbar-left";
+export const CHAT_SCROLLBAR_RIGHT_VAR = "--chat-scrollbar-right";
+
+/** The side gutter around a conversation. With the scroll view's own
+ * scrollbar gutter it equals the input bar's, so a column narrower than its
+ * cap ends on the input card's edges. */
+export const CHAT_GUTTER =
+  "px-2 sm:pl-[max(0px,calc(1rem-var(--chat-scrollbar-left,0px)))] sm:pr-[max(0px,calc(1rem-var(--chat-scrollbar-right,0px)))]";
 
 interface ChatTurn {
   first: Message;

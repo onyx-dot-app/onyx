@@ -9,7 +9,11 @@ import React, {
 } from "react";
 import { ScrollContainerProvider } from "@/lib/chatScroll/components/ScrollContainerContext";
 import { cn } from "@opal/utils";
-import { CHAT_GUTTER } from "@/lib/chat/layout";
+import {
+  CHAT_GUTTER,
+  CHAT_SCROLLBAR_LEFT_VAR,
+  CHAT_SCROLLBAR_RIGHT_VAR,
+} from "@/lib/chat/layout";
 import { createScrollController } from "@/lib/chatScroll/scrollController";
 
 const TOP_FADE_HEIGHT = "1rem";
@@ -151,6 +155,23 @@ const ChatScrollContainer = React.memo(
         instance.dispose();
       };
     }, [sessionId]);
+
+    // The gutter the view reserves for its scrollbar differs by platform,
+    // and CSS cannot read it; the content's side padding subtracts it.
+    useLayoutEffect(() => {
+      const view = scrollContainerRef.current;
+      if (!view) return;
+      const measure = () => {
+        const left = view.clientLeft;
+        const right = Math.max(0, view.offsetWidth - view.clientWidth - left);
+        view.style.setProperty(CHAT_SCROLLBAR_LEFT_VAR, `${left}px`);
+        view.style.setProperty(CHAT_SCROLLBAR_RIGHT_VAR, `${right}px`);
+      };
+      measure();
+      const observer = new ResizeObserver(measure);
+      observer.observe(view);
+      return () => observer.disconnect();
+    }, []);
 
     useLayoutEffect(() => {
       controller.current?.update({
