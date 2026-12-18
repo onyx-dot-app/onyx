@@ -1,5 +1,5 @@
 import { renderHook } from "@tests/setup/test-utils";
-import { useSkillManageLinks } from "@/lib/customize/hooks";
+import { useSkillActions } from "@/lib/customize/hooks";
 import { placeItem } from "@/lib/customize/placement";
 import {
   ORGANIZATION_LIBRARY,
@@ -18,14 +18,24 @@ jest.mock("@/lib/marketplaces/hooks", () => ({
   useMarketplaces: () => ({ marketplaces: [] }),
 }));
 
-function adminLink(skill: Skill) {
-  const { result } = renderHook(() => useSkillManageLinks());
+function actionsOf(skill: Skill) {
+  const { result } = renderHook(() =>
+    useSkillActions({
+      enablement: { isPending: () => false, setEnabled: jest.fn() },
+      onShare: jest.fn(),
+      onDelete: jest.fn(),
+    })
+  );
   const placement = placeItem({ kind: skill.kind, skill });
   if (!placement) throw new Error("The item has no placement.");
-  return result.current(skill, placement).admin;
+  return result.current(skill, placement);
 }
 
-describe("useSkillManageLinks", () => {
+function adminLink(skill: Skill) {
+  return actionsOf(skill).admin;
+}
+
+describe("useSkillActions", () => {
   it("gives an admin no Manage in Admin on a built-in, whose admin page is read-only", () => {
     for (const kind of ["skill", "plugin"] as const) {
       expect(
@@ -38,8 +48,16 @@ describe("useSkillManageLinks", () => {
     for (const kind of ["skill", "plugin"] as const) {
       expect(
         adminLink(customFixture({ kind, marketplace: ORGANIZATION_LIBRARY }))
-          ?.label
+          ?.title
       ).toBe("Manage in Admin");
     }
+  });
+
+  it("gives Delete only for the user's own item that the server lets them delete", () => {
+    const own = { user_permission: "OWNER" as const, is_personal: true };
+    expect(actionsOf(customFixture(own)).delete).not.toBeNull();
+    expect(
+      actionsOf(customFixture({ ...own, can_delete: false })).delete
+    ).toBeNull();
   });
 });

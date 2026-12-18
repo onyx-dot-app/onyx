@@ -17,12 +17,13 @@ import {
 import { usePanel } from "@/lib/customize/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  canSetUpCatalogEntry,
+  integrationDetailHref,
+} from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
-import IntegrationConnectButton, {
-  useConnectsEntryPersonally,
-} from "@/sections/plugins/IntegrationConnectButton";
+import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
@@ -72,6 +73,7 @@ function NeedControl({
               key: need.catalog_key ?? "",
               name: need.name,
               can_set_up: need.can_set_up,
+              can_set_up_personally: need.can_set_up_personally,
             },
           })}
       returnPath={returnPath}
@@ -145,7 +147,6 @@ export default function PluginNeedList({
   });
   const panel = usePanel();
   const navigation = useNavigation();
-  const connectsPersonally = useConnectsEntryPersonally();
   const rows = useMemo((): Row[] => {
     const byId = new Map(
       (integrations.data ?? []).map((integration) => [
@@ -174,7 +175,7 @@ export default function PluginNeedList({
         !integration &&
         need.integration_id === null &&
         !!need.catalog_key &&
-        connectsPersonally(need);
+        canSetUpCatalogEntry(need, "customize");
       return {
         need,
         integration,
@@ -184,7 +185,7 @@ export default function PluginNeedList({
         href,
       };
     });
-  }, [needs, integrations.data, panel, connectsPersonally]);
+  }, [needs, integrations.data, panel]);
 
   // The table remounts its cells when the columns change, so they are kept
   // between renders.

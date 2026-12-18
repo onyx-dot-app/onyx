@@ -74,7 +74,7 @@
   may edit (Architecture: Chat authoring). Each change shows as a file card
   (`web/src/lib/timeline/chat/renderers/sandbox/ApplyPatchToolRenderer.tsx`)
   that names the skill and links to its page. The message refreshes the
-  skill lists (`lib/skills/hooks.ts:useRefreshSavedSkills`, fed by the packet
+  skill lists (`lib/skills/hooks.tsx:useRefreshSavedSkills`, fed by the packet
   processor's `savedSkillIds`), also while the run card folds the step
   away. A skill list or read, and a
   `skill_files` call, streams its result text, and its step
@@ -127,7 +127,7 @@
   column shows a company marketplace's default and the Organization library's,
   which an organization-wide plugin manager sets from that row's menu
   (`PUT /plugins/organization-library/default-access`, no Required; read
-  through `lib/skills/hooks.ts:useAnnouncedOrganizationLibraryDefault`, which
+  through `lib/skills/hooks.tsx:useAnnouncedOrganizationLibraryDefault`, which
   shows a failed load with a retry). In the
   admin panel the add form starts at Company for such a manager. The page holds the one `useMarketplaces`
   subscription and passes it down, because each subscription refreshes the
@@ -215,7 +215,7 @@
   Installed by default or Not available; never Required) and **Sharing** (off:
   only organization-wide managers add user or group shares).
 - **Bulk management.** **Admin Panel → Skills** and **Admin Panel → Plugins**
-  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.ts:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
+  ([[plugins]]) support selection of custom skills (`lib/skills/hooks.tsx:usePluginBulkSelection`, UI in `sections/skills/usePluginBulkActions.tsx`), bulk access and installation changes,
   personal enable/disable, and confirmed deletion. Admins see all manageable
   custom skills. Bulk sharing adds or updates supplied individual grants;
   omitted visibility and installation settings remain unchanged. Failed items
@@ -235,7 +235,7 @@
   arrays do not mean a skill is personal.
 - **Skill limit notices.** A refused write of the user's own (413
   `SKILL_LIMIT_EXCEEDED`) shows the limit where the user made the change
-  (`web/src/lib/skills/hooks.ts:useSkillLimitCopy`). Bulk and import rows
+  (`web/src/lib/skills/hooks.tsx:useSkillLimitCopy`). Bulk and import rows
   show the server's text. The admin Skills page shows
   `SkillLimitUsersBanner` (`web/src/sections/skills/`) when
   `GET /plugins/users-over-limit` lists users: the first 10, then a count.
@@ -332,7 +332,7 @@
   Marketplace, Version, Capabilities on Admin Plugins (counts of skills,
   needs and hooks), a hidden Updated column, Audience (the install setting
   or who has access; on a phone the column hides and the audience takes
-  the name's description line), row menu (`lib/skills/hooks.ts:useAdminRowMenu`:
+  the name's description line), row menu (`lib/skills/hooks.tsx:useAdminRowMenu`:
   Upload new version and Version history on Admin Plugins, Installation
   for a global `MANAGE_PLUGINS` holder through
   `PATCH /api/plugins/{id}/share`, Copy link) with Share and
@@ -464,7 +464,7 @@
   folder. Built-ins have no rows; their `ChatSkill.version_id` is the
   built-in's id (`BuiltInSkillDefinition.id`), with `built_in_skill_id` set.
   In the chat input, `/` at the start of a word opens a picker of these
-  skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.ts:useChatSkills`, from `GET /api/plugins/chat-skills`),
+  skills, with a **Manage skills** row that opens Customize → Skills (`lib/skills/hooks.tsx:useChatSkills`, from `GET /api/plugins/chat-skills`),
   filtered without case by a prefix of the name read from the start of any `:`
   segment, so `/deep` finds `onyx:deep-research:run`. A row with a source prefix also shows the source. In an incognito or multi-model
   chat the picker leaves built-ins out (`useChatSkills({ builtIns: false })`).
@@ -486,7 +486,7 @@
   dismissed. A paste, a drop and any other caret move, such as a click or an arrow key, close it,
   and a word that matches no skill closes it. Esc hides it until the user deletes the
   `/`. A pick replaces the whole word with a mention tile that reads `/name`
-  (`lib/skills/hooks.ts:useEntryPicker`). The tiles are the mentions: only a pick
+  (`lib/skills/hooks.tsx:useEntryPicker`). The tiles are the mentions: only a pick
   mentions a skill, so typed or pasted `/name` text does not. Removing a tile
   by delete or cut removes its mention, and undo brings it back. A draft,
   a failed send's restore and voice input keep each tile where it was, also
@@ -1219,7 +1219,7 @@ publishes.
     skill page's Contents tab (`Tabs.Trigger` `marker`), and
     `useSkillReviewRequestCount` (global `MANAGE_PLUGINS`, same SWR key as the
     banner) for **Skills** in the admin sidebar. The Requests button of Admin
-    Panel → Plugins shows the same count (`lib/skills/hooks.ts:useReviewRequests`).
+    Panel → Plugins shows the same count (`lib/skills/hooks.tsx:useReviewRequests`).
     The requests show in two places from one table, with a search over the
     name and the author, and one review dialog
     (`web/src/sections/skills/SkillReviewRequests.tsx:useReviewRequestsTable`):

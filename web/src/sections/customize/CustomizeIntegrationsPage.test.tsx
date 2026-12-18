@@ -239,7 +239,7 @@ test("a row's line names its source only where the heading does not, and the sta
   ).toBeVisible();
   expect(
     within(await findCard("Warehouse")).getByText(
-      `${org} · ${placementCopy.notes.required}`
+      `${org} · ${messages.customize.catalog.state.required}`
     )
   ).toBeVisible();
   expect(
@@ -497,7 +497,9 @@ test("Disconnect in the row menu sends one request that deletes the user's sign-
   // A member who does not manage it gets no admin link, and the
   // organization's integration has no Delete.
   expect(
-    screen.queryByRole("menuitem", { name: placementCopy.links.manageInAdmin })
+    screen.queryByRole("menuitem", {
+      name: messages.customize.detail.header.manageInAdmin,
+    })
   ).not.toBeInTheDocument();
   expect(
     screen.queryByRole("menuitem", { name: "Delete" })
@@ -555,11 +557,13 @@ test("a manager gets Manage in Admin for the organization's integration and Move
   );
   expect(
     screen.queryByRole("menuitem", {
-      name: placementCopy.links.moveToOrganization,
+      name: messages.skills.modals.share.moveButton.label,
     })
   ).not.toBeInTheDocument();
   await u.click(
-    screen.getByRole("menuitem", { name: placementCopy.links.manageInAdmin })
+    screen.getByRole("menuitem", {
+      name: messages.customize.detail.header.manageInAdmin,
+    })
   );
   await waitFor(() =>
     expect(window.location.pathname).toBe("/admin/integrations/50")
@@ -572,11 +576,13 @@ test("a manager gets Manage in Admin for the organization's integration and Move
     })
   );
   expect(
-    screen.queryByRole("menuitem", { name: placementCopy.links.manageInAdmin })
+    screen.queryByRole("menuitem", {
+      name: messages.customize.detail.header.manageInAdmin,
+    })
   ).not.toBeInTheDocument();
   await u.click(
     screen.getByRole("menuitem", {
-      name: placementCopy.links.moveToOrganization,
+      name: messages.skills.modals.share.moveButton.label,
     })
   );
   await waitFor(() =>
@@ -602,7 +608,9 @@ test("a Required integration the user has not connected is in From your organiza
   const card = await findCard("Ledger");
   expect(organization).toContainElement(card);
   const row = within(card);
-  expect(row.getByText(placementCopy.notes.required)).toBeVisible();
+  expect(
+    row.getByText(messages.customize.catalog.state.required)
+  ).toBeVisible();
   expect(
     row.getByRole("button", { name: "Connect Ledger" })
   ).toBeInTheDocument();

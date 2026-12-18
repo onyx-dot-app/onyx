@@ -84,7 +84,7 @@ describe("skills and plugins", () => {
     ).toMatchObject({
       section: "organization",
       active: false,
-      primary: "add",
+      primary: "enable",
       removable: false,
     });
   });
@@ -111,7 +111,7 @@ describe("skills and plugins", () => {
       active: false,
       source: { kind: "you" },
       notes: [{ kind: "off" }],
-      primary: "add",
+      primary: "enable",
     });
   });
 
@@ -137,14 +137,20 @@ describe("skills and plugins", () => {
     ).toMatchObject({
       section: "organization",
       source: { kind: "sharedBy", name: "maya@example.com" },
-      primary: "add",
+      primary: "enable",
     });
   });
 
   test("a marketplace item names its marketplace and repository and waits in From your marketplaces, company and personal alike", () => {
     expect(skill({ marketplace: MARKETPLACE, enabled: false })).toMatchObject({
       section: "marketplaces",
-      source: { kind: "marketplace", id: "acme", name: "acme/plugins" },
+      source: {
+        kind: "marketplace",
+        id: "acme",
+        name: "Acme plugins",
+        repository: "acme/plugins",
+        personal: false,
+      },
     });
     expect(
       skill({
@@ -255,6 +261,21 @@ describe("integrations", () => {
       needsYou: true,
       notes: [{ kind: "signInExpired" }],
       primary: "reconnect",
+    });
+  });
+
+  test("an expired sign-in of a Required integration stays Required, with no Disconnect", () => {
+    expect(
+      integration({ reason: "sign_in_expired", required: true })
+    ).toMatchObject({
+      section: "yours",
+      notes: [{ kind: "required" }, { kind: "signInExpired" }],
+      primary: "reconnect",
+      removable: false,
+    });
+    expect(integration({ reason: "sign_in_expired" })).toMatchObject({
+      notes: [{ kind: "signInExpired" }],
+      removable: true,
     });
   });
 
@@ -375,7 +396,7 @@ test("needsYouFirst puts rows that need the user first, then active ones", () =>
     needsYouFirst(placements, (placement) => placement).map(
       (placement) => placement.primary
     )
-  ).toEqual(["reconnect", null, "add"]);
+  ).toEqual(["reconnect", null, "enable"]);
 });
 
 describe("local examples", () => {

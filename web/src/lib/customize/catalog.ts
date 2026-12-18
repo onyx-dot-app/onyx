@@ -9,10 +9,10 @@ export const LIST_PAGE_SIZE = 10;
  * the one- or two-column grid ends on a full row. */
 export const CATALOG_PAGE_SIZE = 12;
 
-/** What the user has of a skill or plugin, as its card and page show it.
- * Integrations use their member state instead (`access.state`).
- * - "install": the one action.
- * - "installed": on, and the user can uninstall it.
+/** What the user has of a skill or plugin, as the skill and plugin lists
+ * read it. Integrations use their member state instead (`access.state`).
+ * - "install": off, and the user can enable it.
+ * - "installed": on, and the user can disable it.
  * - "installedLocked": on, and the user cannot turn it off.
  * - "required": on, as the install setting requires.
  * - "alwaysOn": built into Onyx.
@@ -58,7 +58,7 @@ export function searchItems<T>(
       });
 }
 
-/** Catalog cards and the sidebar sort by name, whatever their state. */
+/** Catalog cards sort by name, whatever their state. */
 export function sortByName<T>(
   items: readonly T[],
   name: (item: T) => string,

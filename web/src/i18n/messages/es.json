@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "Pendiente de revisión"
       },
-      "menu": {
-        "label": "Más acciones para {name}",
-        "enable": "Activar",
-        "disable": "Desactivar",
-        "share": "Compartir"
-      },
       "empty": {
         "title": "Aún no hay habilidades",
         "description": "Crea o sube una habilidad para enseñarle una tarea al asistente."
@@ -17764,20 +17758,7 @@
       "description": "Instrucciones que enseñan al asistente a hacer una tarea específica.",
       "search": "Buscar habilidades",
       "partlySupported": "Compatible en parte",
-      "partlySupportedTooltip": "Onyx no ejecuta lo siguiente de este plugin: {parts}. Sus habilidades funcionan.",
-      "unsupported": {
-        "commands": "comandos",
-        "agents": "agentes",
-        "hooks": "hooks",
-        "lsp_servers": "servidores LSP",
-        "output_styles": "estilos de salida",
-        "bin": "ejecutables",
-        "themes": "temas",
-        "monitors": "monitores",
-        "localServers": "{count, plural, one {# servidor MCP local} other {# servidores MCP locales}}",
-        "remoteServers": "{count, plural, one {# servidor MCP remoto} other {# servidores MCP remotos}}",
-        "skippedHooks": "{count, plural, one {# hook} other {# hooks}}"
-      }
+      "partlySupportedTooltip": "No se usa en Onyx: {parts}. Sus habilidades funcionan."
     },
     "integrations": {
       "title": "Integraciones",
@@ -17794,8 +17775,6 @@
         "clear": "Borrar búsqueda"
       },
       "adminSettings": "Administrar las integraciones de tu organización",
-      "showAll": "Mostrar todas ({count})",
-      "showLess": "Mostrar menos",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "No activos",
         "showAll": "Ver todo",
         "sectionEmpty": "Todavía no hay nada aquí.",
-        "partOf": "Parte de {plugin}",
         "join": "{start} · {end}",
         "source": {
           "you": "Creado por ti",
@@ -17952,12 +17930,9 @@
           "onyx": "De Onyx"
         },
         "notes": {
-          "required": "Obligatorio",
-          "alwaysOn": "Siempre activo",
           "off": "Desactivado",
           "shared": "Compartido",
           "waitingForReview": "Pendiente de revisión",
-          "hasErrors": "Tiene errores",
           "signInExpired": "Inicio de sesión caducado",
           "notSignedIn": "Sin iniciar sesión",
           "adminMustFinishSetup": "Tu administrador debe terminar la configuración",
@@ -17965,7 +17940,7 @@
           "personal": "Personal"
         },
         "actions": {
-          "add": "Activar {name}",
+          "enableName": "Activar {name}",
           "enable": "Activar",
           "connect": "Conectar {name}",
           "reconnect": "Volver a conectar",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "Gestionar marketplace",
           "viewMarketplace": "Ver marketplace",
           "managePlugin": "Gestionar plugin",
-          "viewPlugin": "Ver plugin",
-          "manageInAdmin": "Gestionar en Admin",
-          "moveToOrganization": "Mover a la organización",
-          "requestForOrganization": "Solicitar para la organización"
+          "viewPlugin": "Ver plugin"
         },
         "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} other {Tu organización requiere esta integración.}}"
       }

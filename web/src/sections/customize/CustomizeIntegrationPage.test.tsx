@@ -1027,7 +1027,7 @@ test("a manager who owns a private integration gets Move to organization in More
   );
   await u.click(
     screen.getByRole("menuitem", {
-      name: messages.customize.catalog.placement.links.moveToOrganization,
+      name: messages.skills.modals.share.moveButton.label,
     })
   );
   await waitFor(() =>
@@ -1907,10 +1907,24 @@ test("a member without the admin permission edits their own private integration 
   open(
     makeMemberIntegration({
       status: connected,
+      access: makeAccess({ state: "connected", reason: null }),
+    })
+  );
+  await screen.findByRole("button", { name: "Disconnect Linear" });
+  expect(
+    screen.queryByRole("link", { name: "Manage in Admin" })
+  ).not.toBeInTheDocument();
+});
+
+test("a manager whose admin page of an organization integration is read-only gets no Manage in Admin, as on its row", async () => {
+  mockAdminCapabilities = ["manage:actions"];
+  open(
+    makeMemberIntegration({
+      status: connected,
       access: makeAccess({
         state: "connected",
         reason: null,
-        can_manage: true,
+        can_manage: false,
       }),
     })
   );
@@ -1918,6 +1932,21 @@ test("a member without the admin permission edits their own private integration 
   expect(
     screen.queryByRole("link", { name: "Manage in Admin" })
   ).not.toBeInTheDocument();
+  cleanup();
+
+  open(
+    makeMemberIntegration({
+      status: connected,
+      access: makeAccess({
+        state: "connected",
+        reason: null,
+        can_manage: true,
+      }),
+    })
+  );
+  expect(
+    await screen.findByRole("link", { name: "Manage in Admin" })
+  ).toHaveAttribute("href", "/admin/integrations/1");
 });
 
 test("Used by is a card of the Overview, in the column of the description", async () => {

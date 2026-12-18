@@ -1,36 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  MessageCard,
-  useCreateModal,
-  type DropdownMenuItem,
-} from "@opal/components";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
 import { Section } from "@opal/layouts";
 import {
   SvgCheckSquare,
-  SvgOrganization,
   SvgPackage,
-  SvgSettings,
-  SvgShare,
   SvgSliders,
-  SvgTrash,
   SvgUploadCloud,
-  SvgXCircle,
 } from "@opal/icons";
 import { PageLoader } from "@opal/loaders";
 import { SvgGitHub } from "@opal/logos";
 import { useNavigation, useParams, useSearchParams } from "@opal/navigation";
-import { searchItems } from "@/lib/customize/catalog";
 import { pluginSearchText } from "@/lib/customize/plugins";
 import { originCounts } from "@/lib/customize/sources";
 import {
   usePanel,
   usePluginEntries,
-  useSkillManageLinks,
+  useSkillActions,
 } from "@/lib/customize/hooks";
 import { placeItem } from "@/lib/customize/placement";
 import {
@@ -43,7 +32,6 @@ import {
   CUSTOMIZE_SUBVIEW_PARAMS,
 } from "@/lib/customize/paths";
 import MemberPluginDetailPage from "@/sections/plugins/MemberPluginDetailPage";
-import { isCustomSkill } from "@/lib/plugins/directory";
 import {
   usePluginDelete,
   usePluginEnablement,
@@ -55,7 +43,7 @@ import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { useMarketplaceAdded, useMarketplaces } from "@/lib/marketplaces/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
-import { isPartlySupported, pluginUnsupported } from "@/lib/plugins/support";
+import { isPartlySupported } from "@/lib/plugins/support";
 import type { CustomSkill, Skill } from "@/lib/skills/types";
 import { useUser } from "@/providers/UserProvider";
 import { useListCrumb } from "@/sections/customize/useListCrumb";
@@ -63,18 +51,18 @@ import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeEmpty,
   CustomizeCatalog,
-  InstallControl,
   useCatalogQuery,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
+import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import { skillIcon } from "@/sections/customize/skillIcon";
 import MarketplacesPages, {
   marketplacesViewParam,
   parseMarketplacesView,
   type MarketplacesView,
 } from "@/sections/marketplaces/MarketplacesPages";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import PluginTurnOnModal from "@/sections/modals/plugins/PluginTurnOnModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import {
@@ -86,7 +74,7 @@ import AdminSkillsTable, {
   NO_ADMIN_SKILLS_FILTERS,
   type AdminSkillsFilters,
 } from "@/sections/skills/AdminSkillsTable";
-import { useCanCreatePlugins } from "@/lib/plugins/hooks";
+import { useCanCreatePlugins, useUnsupportedParts } from "@/lib/plugins/hooks";
 
 /** The Plugins tab: Your plugins, From your organization and From Onyx, and
  * the section pages (`?section=`). The admin panel lists every plugin the
@@ -115,12 +103,10 @@ export default function CustomizePluginsPage() {
     toOrganization: boolean;
   } | null>(null);
   const [turnedOn, setTurnedOn] = useState<Skill | null>(null);
-  const [deleting, setDeleting] = useState<Skill | null>(null);
-  const deleteModal = useCreateModal();
   const deletion = usePluginDelete({ noun: "plugin" });
-  const removeCopy = useTranslations("plugins.member.detail.remove");
   const placementCopy = useTranslations("customize.catalog.placement");
-  const manageLinks = useSkillManageLinks();
+  const unsupportedParts = useUnsupportedParts();
+  const format = useFormatter();
   const [adminFilters, setAdminFilters] = useState<AdminSkillsFilters>(
     NO_ADMIN_SKILLS_FILTERS
   );
@@ -154,6 +140,11 @@ export default function CustomizePluginsPage() {
 
   const enablement = usePluginEnablement(skills.refresh, (skill) => {
     if (needsAttention(skill.plugin?.needs ?? [])) setTurnedOn(skill);
+  });
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (skill, toOrganization) => setSharing({ skill, toOrganization }),
+    onDelete: deletion.ask,
   });
   // Manage for a user who may change the organization's marketplaces, even
   // before one exists, or who owns one.
@@ -407,108 +398,22 @@ export default function CustomizePluginsPage() {
   }
 
   function placedPlugin(skill: Skill): PlacedCard | null {
-    // An in-flight add or remove moves the row at once.
+    // An in-flight enable or disable moves the row at once.
     const shown = { ...skill, enabled: enablement.enabledOf(skill) };
     const placement = placeItem({ kind: "plugin", skill: shown });
     if (!placement) return null;
-    const links = manageLinks(skill, placement);
-    const own = placement.source.kind === "you";
-    const menu: DropdownMenuItem[] = [
-      ...(own && !skill.marketplace?.personal && isCustomSkill(skill)
-        ? [
-            {
-              kind: "action" as const,
-              id: "share",
-              icon: SvgShare,
-              title: placementCopy("actions.share"),
-              onSelect: () => setSharing({ skill, toOrganization: false }),
-            },
-          ]
-        : []),
-      ...(links.moveLabel && isCustomSkill(skill)
-        ? [
-            {
-              kind: "action" as const,
-              id: "move",
-              icon: SvgOrganization,
-              title: links.moveLabel,
-              // The share dialog holds the organization's access.
-              onSelect: () => setSharing({ skill, toOrganization: true }),
-            },
-          ]
-        : []),
-      ...(links.admin
-        ? [
-            {
-              kind: "action" as const,
-              id: "admin",
-              icon: SvgSettings,
-              title: links.admin.label,
-              onSelect: () => links.admin && navigation.go(links.admin.href),
-            },
-          ]
-        : []),
-      ...(links.marketplace
-        ? [
-            {
-              kind: "action" as const,
-              id: "marketplace",
-              icon: SvgPackage,
-              title: links.marketplace.label,
-              onSelect: () =>
-                links.marketplace && navigation.go(links.marketplace.href),
-            },
-          ]
-        : []),
-      ...(placement.removable
-        ? [
-            {
-              kind: "action" as const,
-              id: "remove",
-              icon: SvgXCircle,
-              title: placementCopy("actions.disable"),
-              disabled: enablement.isPending(skill.id),
-              onSelect: () => void enablement.setEnabled(skill, false),
-            },
-          ]
-        : []),
-      // A Required item cannot be turned off: the item says why.
-      ...(placement.notes.some((note) => note.kind === "required")
-        ? [
-            {
-              kind: "action" as const,
-              id: "required",
-              icon: SvgXCircle,
-              title: placementCopy("actions.disable"),
-              disabled: true,
-              tooltip: placementCopy("requiredByOrganization", {
-                kind: "plugin",
-              }),
-              onSelect: () => undefined,
-            },
-          ]
-        : []),
-      // Only a Personal plugin can be deleted here; Admin deletes the
-      // organization's.
-      ...(own
-        ? [
-            {
-              kind: "action" as const,
-              id: "delete",
-              icon: SvgTrash,
-              title: placementCopy("actions.delete"),
-              danger: true,
-              onSelect: () => {
-                setDeleting(skill);
-                deleteModal.toggle(true);
-              },
-            },
-          ]
-        : []),
-    ];
+    const actions = skillActions(skill, placement);
+    const menu = [
+      actions.share,
+      actions.move,
+      actions.admin,
+      actions.marketplace,
+      actions.disable,
+      actions.delete,
+    ].filter((item) => item !== null);
     const unsupported =
       skill.plugin && isPartlySupported(skill.plugin)
-        ? pluginUnsupported(skill.plugin)
+        ? unsupportedParts(skill.plugin)
         : null;
     // The line starts with what the plugin holds.
     const contents = (
@@ -522,6 +427,7 @@ export default function CustomizePluginsPage() {
       .map(([part, count]) => t(`plugins.contents.${part}`, { count }));
     return {
       placement,
+      searchText: pluginSearchText({ skill }),
       linePrefix:
         contents.length > 0
           ? contents.reduce((start, end) =>
@@ -536,49 +442,30 @@ export default function CustomizePluginsPage() {
         badge: unsupported ? t("skills.partlySupported") : undefined,
         badgeTooltip: unsupported
           ? t("skills.partlySupportedTooltip", {
-              parts: new Intl.ListFormat(locale, {
-                type: "disjunction",
-              }).format([
-                ...unsupported.parts.map((part) =>
-                  t(`skills.unsupported.${part}`)
-                ),
-                ...(unsupported.localServers > 0
-                  ? [
-                      t("skills.unsupported.localServers", {
-                        count: unsupported.localServers,
-                      }),
-                    ]
-                  : []),
-                ...(unsupported.remoteServers > 0
-                  ? [
-                      t("skills.unsupported.remoteServers", {
-                        count: unsupported.remoteServers,
-                      }),
-                    ]
-                  : []),
-                ...(unsupported.skippedHooks > 0
-                  ? [
-                      t("skills.unsupported.skippedHooks", {
-                        count: unsupported.skippedHooks,
-                      }),
-                    ]
-                  : []),
-              ]),
+              parts: format.list(unsupported),
             })
           : undefined,
         href: pluginHref(skill.id),
         control: (
-          <InstallControl
+          <RowControl
             id={skill.id}
             name={skill.name}
-            verb="add"
+            verb="enable"
             placement={placement}
             onPrimary={
-              placement.primary === "add"
+              placement.primary === "enable"
                 ? () => void enablement.setEnabled(skill, true)
                 : undefined
             }
-            menu={menu}
+            menu={
+              menu.length > 0 && (
+                <MoreMenu
+                  label={t("catalog.state.menuLabel", { name: skill.name })}
+                  items={menu}
+                  disabled={enablement.isPending(skill.id)}
+                />
+              )
+            }
             disabled={enablement.isPending(skill.id)}
           />
         ),
@@ -586,21 +473,16 @@ export default function CustomizePluginsPage() {
     };
   }
 
-  const rows = searchItems(entries, query, locale, pluginSearchText).flatMap(
-    ({ skill }) => {
-      const placed = placedPlugin(skill);
-      return placed ? [placed] : [];
-    }
-  );
+  const rows = entries.flatMap(({ skill }) => {
+    const placed = placedPlugin(skill);
+    return placed ? [placed] : [];
+  });
   return (
     <CustomizeCatalog
       tab="plugins"
       query={query}
       onQueryChange={setQuery}
       rows={rows}
-      marketplaces={entries.flatMap(({ skill }) =>
-        skill.marketplace ? [skill.marketplace] : []
-      )}
       empty={entries.length === 0}
       emptyState={emptyState}
       loading={skills.isLoading}
@@ -620,27 +502,7 @@ export default function CustomizePluginsPage() {
       }
     >
       {modals}
-      <deleteModal.Provider>
-        {deleting && (
-          <ConfirmEntityModal
-            danger
-            entityType={removeCopy("entityType")}
-            entityName={deleting.name}
-            additionalDetails={removeCopy("description")}
-            actionButtonText={removeCopy(
-              deletion.deleting ? "pending" : "submit"
-            )}
-            onClose={() => {
-              if (!deletion.deleting) deleteModal.toggle(false);
-            }}
-            onSubmit={() =>
-              void deletion.remove(deleting).then((deleted) => {
-                if (deleted) deleteModal.toggle(false);
-              })
-            }
-          />
-        )}
-      </deleteModal.Provider>
+      {deletion.modal}
     </CustomizeCatalog>
   );
 }

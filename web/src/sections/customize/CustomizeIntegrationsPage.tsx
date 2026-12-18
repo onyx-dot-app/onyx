@@ -12,15 +12,14 @@ import {
   useSearchParams,
 } from "@opal/navigation";
 import { locationKey } from "@/lib/routes";
-import { searchItems, sortByName } from "@/lib/customize/catalog";
+import { sortByName } from "@/lib/customize/catalog";
 import {
   integrationHref,
   customizeTabHref,
   setUpCatalogEntryHref,
 } from "@/lib/customize/paths";
-import { placeItem } from "@/lib/customize/placement";
+import { FROM_ONYX_PLACEMENT, placeItem } from "@/lib/customize/placement";
 import {
-  FROM_ONYX_PLACEMENT,
   fromOnyxEntries,
   integrationSearchText,
 } from "@/lib/customize/integrations";
@@ -30,7 +29,10 @@ import {
   catalogSignIn,
   useFinishIntegrationCreate,
 } from "@/lib/integrations/create";
-import { canSetUpCatalogEntry } from "@/lib/integrations/utils";
+import {
+  canSetUpCatalogEntry,
+  parsePositiveId,
+} from "@/lib/integrations/utils";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { chosenProducts } from "@/sections/integrations/CatalogProductPicker";
 import { EMPTY_ACCESS_DRAFT } from "@/sections/integrations/IntegrationAccessSection";
@@ -50,14 +52,16 @@ import {
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import { useIntegrationDescription } from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
+import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { IntegrationRowControl } from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeEmpty,
   CustomizeCatalog,
-  InstallControl,
   useCatalogQuery,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
+import { RowControl } from "@/sections/customize/PlacementRow";
 
 /** The Integrations tab: Your integrations, From your organization and From
  * Onyx, the section pages (`?section=`), and in place of the list an
@@ -69,7 +73,9 @@ export default function CustomizeIntegrationsPage() {
   const params = useParams<{ integrationId?: string }>();
   const pathname = usePathname();
   const openAdd = pathname.endsWith("/new");
-  const selected = Number(params.integrationId);
+  const selected = parsePositiveId(params.integrationId);
+  const listCrumb = useListCrumb("integrations");
+  const detailCopy = useTranslations("customize.detail");
   const { data, error, isLoading } = useMemberIntegrations(true, {
     includeExamples: true,
   });
@@ -102,7 +108,6 @@ export default function CustomizeIntegrationsPage() {
     customizeTabHref("integrations"),
     useSearchParams()
   );
-  const searching = query.trim() !== "";
   const logos = useMemo(
     () =>
       new Map((catalog.data ?? []).map((entry) => [entry.key, entry] as const)),
@@ -130,53 +135,55 @@ export default function CustomizeIntegrationsPage() {
   );
 
   // An integration and the add pages are subpages in place of the list.
-  // Any id opens the integration's page, which says when none matches.
-  if (params.integrationId !== undefined)
+  if (selected !== null)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
+  // A malformed id matches no integration.
+  if (params.integrationId !== undefined)
+    return (
+      <CustomizePanel
+        trail={[listCrumb]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={detailCopy("notFoundMessage", { kind: "integration" })}
+      />
+    );
   if (openAdd) return canAdd ? <AddIntegrationPage /> : null;
 
-  const integrationRows = searchItems(
-    placed,
-    query,
-    locale,
-    ({ integration }) =>
-      integrationSearchText(integration, describe(integration))
-  ).map(({ integration, placement }): PlacedCard => {
-    const entry =
-      integration.catalog_key === null
-        ? undefined
-        : logos.get(integration.catalog_key);
-    const id = String(integration.id);
-    return {
-      placement,
-      card: {
-        id,
-        icon: entry ? catalogLogo(entry) : integrationLogo(integration),
-        title: integration.name,
-        // Where Connect cannot help, the row says why in place of what
-        // the integration does.
-        description:
-          integration.access.state !== "connected" && !canConnect(integration)
-            ? richNodes(<MemberReasonText access={integration.access} />)
-            : describe(integration),
-        href: integrationHref(integration.id),
-        control: (
-          <IntegrationRowControl
-            id={id}
-            integration={integration}
-            placement={placement}
-            returnPath={returnPath}
-          />
-        ),
-      },
-    };
-  });
-  const entryRows = searchItems(
-    entries,
-    query,
-    locale,
-    (entry) => `${entry.name}\n${entry.description}`
-  ).map((entry): PlacedCard => {
+  const integrationRows = placed.map(
+    ({ integration, placement }): PlacedCard => {
+      const entry =
+        integration.catalog_key === null
+          ? undefined
+          : logos.get(integration.catalog_key);
+      const id = String(integration.id);
+      return {
+        placement,
+        searchText: integrationSearchText(integration, describe(integration)),
+        card: {
+          id,
+          icon: entry ? catalogLogo(entry) : integrationLogo(integration),
+          title: integration.name,
+          // Where Connect cannot help, the row says why in place of what
+          // the integration does.
+          description:
+            integration.access.state !== "connected" && !canConnect(integration)
+              ? richNodes(<MemberReasonText access={integration.access} />)
+              : describe(integration),
+          href: integrationHref(integration.id),
+          control: (
+            <IntegrationRowControl
+              id={id}
+              integration={integration}
+              placement={placement}
+              returnPath={returnPath}
+            />
+          ),
+        },
+      };
+    }
+  );
+  const entryRows = entries.map((entry): PlacedCard => {
     const id = `catalog:${entry.key}`;
     const href = setUpCatalogEntryHref(entry.key, "customize");
     // With no apps to choose, Connect sets up the user's own integration
@@ -214,6 +221,7 @@ export default function CustomizeIntegrationsPage() {
     };
     return {
       placement: FROM_ONYX_PLACEMENT,
+      searchText: `${entry.name}\n${entry.description}`,
       card: {
         id,
         icon: catalogLogo(entry),
@@ -221,13 +229,12 @@ export default function CustomizeIntegrationsPage() {
         description: entry.description,
         href,
         control: (
-          <InstallControl
+          <RowControl
             id={id}
             name={entry.name}
             verb="connect"
             placement={FROM_ONYX_PLACEMENT}
             onPrimary={oneStep ? connect : () => navigation.go(href)}
-            menu={[]}
             disabled={connecting === entry.key}
           />
         ),

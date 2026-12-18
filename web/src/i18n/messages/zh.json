@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "待审核"
       },
-      "menu": {
-        "label": "{name} 的更多操作",
-        "enable": "启用",
-        "disable": "停用",
-        "share": "共享"
-      },
       "empty": {
         "title": "还没有技能",
         "description": "创建或上传技能，教助手完成一项任务。"
@@ -17764,20 +17758,7 @@
       "description": "教助手如何完成特定任务的指令。",
       "search": "搜索技能",
       "partlySupported": "部分支持",
-      "partlySupportedTooltip": "Onyx 不运行此插件的{parts}。其技能可以正常使用。",
-      "unsupported": {
-        "commands": "命令",
-        "agents": "代理",
-        "hooks": "钩子",
-        "lsp_servers": "LSP 服务器",
-        "output_styles": "输出样式",
-        "bin": "可执行文件",
-        "themes": "主题",
-        "monitors": "监视器",
-        "localServers": "{count, plural, other {# 个本地 MCP 服务器}}",
-        "remoteServers": "{count, plural, other {# 个远程 MCP 服务器}}",
-        "skippedHooks": "{count, plural, other {# 个钩子}}"
-      }
+      "partlySupportedTooltip": "Onyx 不使用的部分：{parts}。其技能可以正常使用。"
     },
     "integrations": {
       "title": "集成",
@@ -17794,8 +17775,6 @@
         "clear": "清除搜索"
       },
       "adminSettings": "管理你所在组织的集成",
-      "showAll": "全部显示 ({count})",
-      "showLess": "收起",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "未启用",
         "showAll": "显示全部",
         "sectionEmpty": "这里还没有内容。",
-        "partOf": "属于 {plugin}",
         "join": "{start} · {end}",
         "source": {
           "you": "由你创建",
@@ -17952,12 +17930,9 @@
           "onyx": "来自 Onyx"
         },
         "notes": {
-          "required": "必需",
-          "alwaysOn": "始终开启",
           "off": "已关闭",
           "shared": "已共享",
           "waitingForReview": "等待审核",
-          "hasErrors": "有错误",
           "signInExpired": "登录已过期",
           "notSignedIn": "未登录",
           "adminMustFinishSetup": "需要管理员完成设置",
@@ -17965,7 +17940,7 @@
           "personal": "个人"
         },
         "actions": {
-          "add": "启用 {name}",
+          "enableName": "启用 {name}",
           "enable": "启用",
           "connect": "连接 {name}",
           "reconnect": "重新连接",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "管理市场",
           "viewMarketplace": "查看市场",
           "managePlugin": "管理插件",
-          "viewPlugin": "查看插件",
-          "manageInAdmin": "在管理后台中管理",
-          "moveToOrganization": "移至组织",
-          "requestForOrganization": "申请加入组织"
+          "viewPlugin": "查看插件"
         },
         "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} other {你的组织要求使用此集成。}}"
       }

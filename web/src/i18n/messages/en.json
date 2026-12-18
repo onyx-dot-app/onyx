@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "Pending review"
       },
-      "menu": {
-        "label": "More actions for {name}",
-        "enable": "Enable",
-        "disable": "Disable",
-        "share": "Share"
-      },
       "empty": {
         "title": "No skills yet",
         "description": "Create or upload a skill to teach the assistant a task."
@@ -17764,20 +17758,7 @@
       "description": "Instructions that teach the assistant how to do a specific task.",
       "search": "Search skills",
       "partlySupported": "Partly supported",
-      "partlySupportedTooltip": "Onyx doesn't run this plugin's {parts}. Its skills work.",
-      "unsupported": {
-        "commands": "commands",
-        "agents": "agents",
-        "hooks": "hooks",
-        "lsp_servers": "LSP servers",
-        "output_styles": "output styles",
-        "bin": "executables",
-        "themes": "themes",
-        "monitors": "monitors",
-        "localServers": "{count, plural, one {its local MCP server} other {its # local MCP servers}}",
-        "remoteServers": "{count, plural, one {its remote MCP server} other {its # remote MCP servers}}",
-        "skippedHooks": "{count, plural, one {its hook} other {its # hooks}}"
-      }
+      "partlySupportedTooltip": "Not used in Onyx: {parts}. Its skills work."
     },
     "integrations": {
       "title": "Integrations",
@@ -17794,8 +17775,6 @@
         "clear": "Clear search"
       },
       "adminSettings": "Manage integrations for your organization",
-      "showAll": "Show all ({count})",
-      "showLess": "Show less",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "Not active",
         "showAll": "Show all",
         "sectionEmpty": "Nothing here yet.",
-        "partOf": "Part of {plugin}",
         "join": "{start} · {end}",
         "source": {
           "you": "By you",
@@ -17952,12 +17930,9 @@
           "onyx": "From Onyx"
         },
         "notes": {
-          "required": "Required",
-          "alwaysOn": "Always on",
           "off": "Off",
           "shared": "Shared",
           "waitingForReview": "Waiting for review",
-          "hasErrors": "Has errors",
           "signInExpired": "Sign-in expired",
           "notSignedIn": "Not signed in",
           "adminMustFinishSetup": "Your admin must finish setup",
@@ -17965,7 +17940,7 @@
           "personal": "Personal"
         },
         "actions": {
-          "add": "Enable {name}",
+          "enableName": "Enable {name}",
           "enable": "Enable",
           "connect": "Connect {name}",
           "reconnect": "Reconnect",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "Manage marketplace",
           "viewMarketplace": "View marketplace",
           "managePlugin": "Manage plugin",
-          "viewPlugin": "View plugin",
-          "manageInAdmin": "Manage in Admin",
-          "moveToOrganization": "Move to organization",
-          "requestForOrganization": "Request for organization"
+          "viewPlugin": "View plugin"
         },
         "requiredByOrganization": "{kind, select, skill {This skill is required by your organization.} plugin {This plugin is required by your organization.} other {This integration is required by your organization.}}"
       }

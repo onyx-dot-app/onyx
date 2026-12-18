@@ -66,6 +66,7 @@ function need(
     integration_id: null,
     catalog_key: null,
     can_set_up: false,
+    can_set_up_personally: false,
     ...overrides,
   };
 }
@@ -383,7 +384,13 @@ test("a member connects a catalog entry as their own: Not connected and Connect,
     <PluginNeedList
       interactive
       openRows
-      needs={[need("Linear", { catalog_key: "linear", can_set_up: true })]}
+      needs={[
+        need("Linear", {
+          catalog_key: "linear",
+          can_set_up: true,
+          can_set_up_personally: true,
+        }),
+      ]}
     />
   );
   const row = await screen.findByRole("row", { name: /^Linear / });
@@ -473,7 +480,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   window.history.replaceState(
     null,
     "",
-    "/app/customize/skills?filter=mine&q=notes"
+    "/app/customize/skills?section=yours&q=notes"
   );
   mockFetch({
     "/api/integrations": [
@@ -500,7 +507,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   await waitFor(() =>
     expect(mockConnectWithOAuth).toHaveBeenCalledWith(
       expect.any(Function),
-      "/app/customize/skills?filter=mine&q=notes"
+      "/app/customize/skills?section=yours&q=notes"
     )
   );
 });
@@ -542,6 +549,32 @@ test("on Customize, a row of the member's integration opens its member page", as
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/customize/integrations/7")
   );
+});
+
+test("a manager who may set a catalog entry up as their own connects it, as From Onyx offers", async () => {
+  authority.isGlobalHolder = true;
+  mockFetch({ "/api/integrations": [] });
+  render(
+    <PluginNeedList
+      interactive
+      openRows
+      needs={[
+        need("Linear", {
+          catalog_key: "linear",
+          can_set_up: true,
+          can_set_up_personally: true,
+        }),
+      ]}
+    />
+  );
+  const row = await screen.findByRole("row", { name: /^Linear / });
+  expect(within(row).getByText("Not connected")).toBeInTheDocument();
+  expect(
+    within(row).getByRole("button", { name: /Connect/ })
+  ).toBeInTheDocument();
+  expect(
+    within(row).queryByRole("button", { name: "Set up Linear" })
+  ).not.toBeInTheDocument();
 });
 
 test("a row with no integration to open is not clickable", async () => {

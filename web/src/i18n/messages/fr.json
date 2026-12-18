@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "En attente de révision"
       },
-      "menu": {
-        "label": "Plus d'actions pour {name}",
-        "enable": "Activer",
-        "disable": "Désactiver",
-        "share": "Partager"
-      },
       "empty": {
         "title": "Aucune compétence pour le moment",
         "description": "Créez ou importez une compétence pour apprendre une tâche à l’assistant."
@@ -17764,20 +17758,7 @@
       "description": "Des instructions qui apprennent à l’assistant à faire une tâche précise.",
       "search": "Rechercher des compétences",
       "partlySupported": "Pris en charge en partie",
-      "partlySupportedTooltip": "Onyx n’exécute pas ces éléments de ce plugin : {parts}. Ses compétences fonctionnent.",
-      "unsupported": {
-        "commands": "commandes",
-        "agents": "agents",
-        "hooks": "hooks",
-        "lsp_servers": "serveurs LSP",
-        "output_styles": "styles de sortie",
-        "bin": "exécutables",
-        "themes": "thèmes",
-        "monitors": "moniteurs",
-        "localServers": "{count, plural, one {# serveur MCP local} other {# serveurs MCP locaux}}",
-        "remoteServers": "{count, plural, one {# serveur MCP distant} other {# serveurs MCP distants}}",
-        "skippedHooks": "{count, plural, one {# hook} other {# hooks}}"
-      }
+      "partlySupportedTooltip": "Non utilisé dans Onyx : {parts}. Ses compétences fonctionnent."
     },
     "integrations": {
       "title": "Intégrations",
@@ -17794,8 +17775,6 @@
         "clear": "Effacer la recherche"
       },
       "adminSettings": "Gérer les intégrations de votre organisation",
-      "showAll": "Tout afficher ({count})",
-      "showLess": "Afficher moins",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "Inactifs",
         "showAll": "Tout afficher",
         "sectionEmpty": "Rien ici pour le moment.",
-        "partOf": "Fait partie de {plugin}",
         "join": "{start} · {end}",
         "source": {
           "you": "Par vous",
@@ -17952,12 +17930,9 @@
           "onyx": "D’Onyx"
         },
         "notes": {
-          "required": "Obligatoire",
-          "alwaysOn": "Toujours actif",
           "off": "Désactivé",
           "shared": "Partagé",
           "waitingForReview": "En attente de vérification",
-          "hasErrors": "Contient des erreurs",
           "signInExpired": "Connexion expirée",
           "notSignedIn": "Non connecté",
           "adminMustFinishSetup": "Votre administrateur doit terminer la configuration",
@@ -17965,7 +17940,7 @@
           "personal": "Personnel"
         },
         "actions": {
-          "add": "Activer {name}",
+          "enableName": "Activer {name}",
           "enable": "Activer",
           "connect": "Connecter {name}",
           "reconnect": "Reconnecter",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "Gérer le marketplace",
           "viewMarketplace": "Voir le marketplace",
           "managePlugin": "Gérer le plugin",
-          "viewPlugin": "Voir le plugin",
-          "manageInAdmin": "Gérer dans Admin",
-          "moveToOrganization": "Déplacer vers l’organisation",
-          "requestForOrganization": "Demander pour l’organisation"
+          "viewPlugin": "Voir le plugin"
         },
         "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} other {Votre organisation exige cette intégration.}}"
       }

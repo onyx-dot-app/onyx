@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "검토 대기 중"
       },
-      "menu": {
-        "label": "{name} 추가 작업",
-        "enable": "사용 설정",
-        "disable": "사용 중지",
-        "share": "공유"
-      },
       "empty": {
         "title": "아직 스킬이 없습니다",
         "description": "스킬을 만들거나 업로드하여 어시스턴트에게 작업을 가르치세요."
@@ -17764,20 +17758,7 @@
       "description": "어시스턴트에게 특정 작업을 수행하는 방법을 알려 주는 지침입니다.",
       "search": "스킬 검색",
       "partlySupported": "일부 지원",
-      "partlySupportedTooltip": "Onyx는 이 플러그인의 {parts}을(를) 실행하지 않습니다. 스킬은 작동합니다.",
-      "unsupported": {
-        "commands": "명령",
-        "agents": "에이전트",
-        "hooks": "훅",
-        "lsp_servers": "LSP 서버",
-        "output_styles": "출력 스타일",
-        "bin": "실행 파일",
-        "themes": "테마",
-        "monitors": "모니터",
-        "localServers": "{count, plural, other {로컬 MCP 서버 #개}}",
-        "remoteServers": "{count, plural, other {원격 MCP 서버 #개}}",
-        "skippedHooks": "{count, plural, other {훅 #개}}"
-      }
+      "partlySupportedTooltip": "Onyx에서 사용하지 않음: {parts}. 스킬은 작동합니다."
     },
     "integrations": {
       "title": "통합",
@@ -17794,8 +17775,6 @@
         "clear": "검색 지우기"
       },
       "adminSettings": "조직의 통합 관리",
-      "showAll": "모두 보기 ({count})",
-      "showLess": "간단히 보기",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "비활성",
         "showAll": "모두 보기",
         "sectionEmpty": "아직 아무것도 없습니다.",
-        "partOf": "{plugin}의 일부",
         "join": "{start} · {end}",
         "source": {
           "you": "내가 만듦",
@@ -17952,12 +17930,9 @@
           "onyx": "Onyx에서"
         },
         "notes": {
-          "required": "필수",
-          "alwaysOn": "항상 켜짐",
           "off": "꺼짐",
           "shared": "공유됨",
           "waitingForReview": "검토 대기 중",
-          "hasErrors": "오류 있음",
           "signInExpired": "로그인 만료됨",
           "notSignedIn": "로그인하지 않음",
           "adminMustFinishSetup": "관리자가 설정을 완료해야 합니다",
@@ -17965,7 +17940,7 @@
           "personal": "개인용"
         },
         "actions": {
-          "add": "{name} 사용 설정",
+          "enableName": "{name} 사용 설정",
           "enable": "사용 설정",
           "connect": "{name} 연결",
           "reconnect": "다시 연결",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "마켓플레이스 관리",
           "viewMarketplace": "마켓플레이스 보기",
           "managePlugin": "플러그인 관리",
-          "viewPlugin": "플러그인 보기",
-          "manageInAdmin": "관리자에서 관리",
-          "moveToOrganization": "조직으로 이동",
-          "requestForOrganization": "조직에 요청"
+          "viewPlugin": "플러그인 보기"
         },
         "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
       }

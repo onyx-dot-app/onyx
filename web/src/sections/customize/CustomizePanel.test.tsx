@@ -246,16 +246,6 @@ test("an empty slot takes no place, and an empty More menu does not show", () =>
   expect(toggle).toHaveAttribute("data-interactive-variant", "default");
 });
 
-test("a toggle that cannot change now shows its reason in its place", () => {
-  renderHeader({
-    edit: FULL_HEADER.edit,
-    primary: { reason: "Used by Review kit" },
-  });
-
-  expect(headerActionNames()).toEqual(["Edit skill"]);
-  expect(screen.getByText("Used by Review kit")).toBeVisible();
-});
-
 test("the badge sits beside the title, not among the actions", () => {
   renderHeader(FULL_HEADER);
 
@@ -306,21 +296,6 @@ test("labeled header buttons have no icon; only the icon buttons do", () => {
     expect(labeled!.querySelector("svg")).toBeNull();
   for (const icon of [edit, remove, more])
     expect(icon!.querySelector("svg")).not.toBeNull();
-});
-
-test("the reason text is as tall as the header buttons", () => {
-  renderHeader({
-    edit: FULL_HEADER.edit,
-    primary: { reason: "Used by Review kit" },
-  });
-
-  const row = screen.getByLabelText("admin-page-title").nextElementSibling!;
-  const reason = row.lastElementChild!;
-  expect(reason).toHaveTextContent("Used by Review kit");
-  // The `lg` button's line height, 36px.
-  expect(headerActions()[0]).toHaveClass("h-(--height-line-h1-headline)");
-  expect(reason).toHaveStyle({ minHeight: "2.25rem" });
-  expect(reason).toHaveClass("justify-center");
 });
 
 test("Try in chat alone in the header is a labeled button with no icon", async () => {

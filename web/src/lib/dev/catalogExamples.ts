@@ -639,6 +639,7 @@ function pluginNeed(
     integration_id: match?.id ?? null,
     reason: supported ? match?.access.reason : "not_supported",
     can_set_up: false,
+    can_set_up_personally: false,
     supported,
   };
 }

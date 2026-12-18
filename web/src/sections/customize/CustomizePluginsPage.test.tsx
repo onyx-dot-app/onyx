@@ -207,7 +207,7 @@ test("the Partly supported tag says on hover what Onyx does not run and that the
   ).closest(".opal-tag")!;
   await setupUser().hover(tag);
   expect(await screen.findByRole("tooltip")).toHaveTextContent(
-    "Onyx doesn't run this plugin's commands or its 2 hooks. Its skills work."
+    "Not used in Onyx: Commands and Hooks Onyx skips (2). Its skills work."
   );
 });
 
@@ -256,7 +256,7 @@ test("a plugin whose version has errors shows to an editor with Has errors and n
   expect(await screen.findByText("broken-kit")).toBeVisible();
   expect(
     screen.getByText(
-      `${placementCopy.source.sharedBy.replace("{name}", "other@example.com")} · ${placementCopy.notes.hasErrors}`
+      `${placementCopy.source.sharedBy.replace("{name}", "other@example.com")} · ${messages.customize.detail.status.invalid}`
     )
   ).toBeVisible();
   expect(
@@ -670,7 +670,7 @@ test("From your marketplaces opens to a section per marketplace, and each to the
     screen
       .getAllByRole("region")
       .map((region) => region.getAttribute("aria-label"))
-  ).toEqual(["acme-tools", "aardvark-tools"]);
+  ).toEqual(["acme-tools", "aardvark-tools (personal)"]);
   expect(screen.queryByText("From acme/tools")).not.toBeInTheDocument();
   // A marketplace with eight rows or fewer shows all of them, with no Show all.
   expect(
@@ -686,7 +686,10 @@ test("From your marketplaces opens to a section per marketplace, and each to the
   mockFetch({ "/api/plugins": { builtins: [], customs } });
   render(<CustomizePluginsPage />);
   expect(
-    await screen.findByRole("heading", { name: "aardvark-tools", level: 1 })
+    await screen.findByRole("heading", {
+      name: "aardvark-tools (personal)",
+      level: 1,
+    })
   ).toBeVisible();
   expect(
     screen.getByRole("link", { name: placementCopy.sections.marketplaces })
@@ -756,6 +759,7 @@ test("+ adds a plugin and opens the turn-on dialog for a need not met, where a m
           integration_id: null,
           catalog_key: "linear",
           can_set_up: true,
+          can_set_up_personally: true,
           supported: true,
         },
       ],
@@ -894,7 +898,7 @@ test("an organization plugin's menu opens its admin entry for an admin", async (
   );
   await user.click(
     await screen.findByRole("menuitem", {
-      name: placementCopy.links.manageInAdmin,
+      name: messages.customize.detail.header.manageInAdmin,
     })
   );
   expect(window.location.pathname).toBe("/admin/plugins/lib");
@@ -1639,7 +1643,7 @@ test("Move to organization in a row's menu opens the share dialog ready to publi
   );
   await user.click(
     await screen.findByRole("menuitem", {
-      name: placementCopy.links.moveToOrganization,
+      name: messages.skills.modals.share.moveButton.label,
     })
   );
   const dialog = await screen.findByRole("dialog", {

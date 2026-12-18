@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 import type { OwnConnection } from "@/lib/integrations/hooks";
-import type { HeaderPrimary } from "@/sections/customize/CustomizePanel";
+import type { HeaderPrimaryAction } from "@/sections/customize/CustomizePanel";
 
 interface IntegrationToggleLabels {
   connect: string;
@@ -19,7 +19,7 @@ export function integrationToggle(
   connection: OwnConnection,
   focusRef: RefObject<HTMLSpanElement | null>,
   labels: IntegrationToggleLabels
-): HeaderPrimary | undefined {
+): HeaderPrimaryAction | undefined {
   if (connection.kind === "none") return undefined;
   // Both labels: while a request is in flight, the button keeps the label of
   // the action that was clicked, though the refresh can change the kind.

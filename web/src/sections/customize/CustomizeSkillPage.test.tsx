@@ -1721,7 +1721,7 @@ test("the owner's header is the Edit gear, the trash, Share, the toggle, then Mo
   await user.click(screen.getByRole("button", { name: more }));
   await user.click(
     screen.getByRole("menuitem", {
-      name: messages.customize.catalog.placement.links.moveToOrganization,
+      name: messages.skills.modals.share.moveButton.label,
     })
   );
   const dialog = await screen.findByRole("dialog", {
@@ -1751,7 +1751,7 @@ test("Request for organization opens the share dialog with the review note", asy
   await user.click(await screen.findByRole("button", { name: more }));
   await user.click(
     screen.getByRole("menuitem", {
-      name: messages.customize.catalog.placement.links.requestForOrganization,
+      name: messages.skills.modals.share.requestButton.label,
     })
   );
   const dialog = await screen.findByRole("dialog", {

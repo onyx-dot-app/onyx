@@ -300,7 +300,7 @@ describe("the pages of From your marketplaces", () => {
     expect(regionNames()).toEqual([
       "acme-skills",
       "zebra-skills",
-      "aardvark-skills",
+      "aardvark-skills (personal)",
     ]);
     const acme = screen.getByRole("region", { name: "acme-skills" });
     expect(
@@ -489,7 +489,7 @@ test("a skill a manager sees but was not given is left out, and one whose versio
   expect(screen.getByText("broken-skill")).toBeInTheDocument();
   expect(
     screen.getByText(
-      `Shared by other@example.com · ${placement.notes.hasErrors}`
+      `Shared by other@example.com · ${messages.customize.detail.status.invalid}`
     )
   ).toBeVisible();
   expect(
@@ -542,7 +542,7 @@ test("a built-in that chat offers is in Your skills under its display name, Onyx
   expect(within(mine).getByText(name)).toBeInTheDocument();
   expect(
     within(mine).getByText(
-      `${placement.source.onyx} · ${placement.notes.alwaysOn}`
+      `${placement.source.onyx} · ${messages.customize.catalog.state.alwaysOn}`
     )
   ).toBeVisible();
   // Always on: no Remove, so no control.
@@ -896,7 +896,7 @@ describe("the M1 sections", () => {
     expect(within(mine).getByText(placement.source.you)).toBeVisible();
     expect(
       within(mine).getByText(
-        `${placement.source.organization} · ${placement.notes.required}`
+        `${placement.source.organization} · ${messages.customize.catalog.state.required}`
       )
     ).toBeVisible();
     const org = screen.getByRole("region", {
@@ -1008,10 +1008,28 @@ describe("the M1 sections", () => {
     await screen.findByText("my-notes");
     expect(await menuItems("my-notes")).toEqual([
       placement.actions.share,
-      placement.links.moveToOrganization,
+      messages.skills.modals.share.moveButton.label,
       placement.actions.disable,
       placement.actions.delete,
     ]);
+  });
+
+  test("a Can edit user gets Share on the row, as on the skill's page", async () => {
+    open([shared("edit", "team-notes", { user_permission: "EDITOR" })]);
+    await screen.findByText("team-notes");
+    expect(await menuItems("team-notes")).toContain(placement.actions.share);
+  });
+
+  test("the user's own skill that the server will not delete has no Delete", async () => {
+    open([
+      own("mine", "my-notes", {
+        is_personal: false,
+        required_for_user: false,
+        can_delete: false,
+      }),
+    ]);
+    await screen.findByText("my-notes");
+    expect(await menuItems("my-notes")).not.toContain(placement.actions.delete);
   });
 
   test("where publishing needs a review, the own skill's menu says Request for organization", async () => {
@@ -1024,7 +1042,7 @@ describe("the M1 sections", () => {
     ]);
     await screen.findByText("my-notes");
     expect(await menuItems("my-notes")).toContain(
-      placement.links.requestForOrganization
+      messages.skills.modals.share.requestButton.label
     );
   });
 
@@ -1048,7 +1066,9 @@ describe("the M1 sections", () => {
       })
     );
     await user().click(
-      screen.getByRole("menuitem", { name: placement.links.manageInAdmin })
+      screen.getByRole("menuitem", {
+        name: messages.customize.detail.header.manageInAdmin,
+      })
     );
     expect(window.location.pathname).toBe("/admin/skills/lib");
   });

@@ -75,6 +75,7 @@ function integrationNeed(
     integration_id: integrationId,
     catalog_key: null,
     can_set_up: false,
+    can_set_up_personally: false,
   };
 }
 
@@ -145,6 +146,7 @@ test("an uploaded plugin lists its needs and Add opens the turn-on dialog with t
       integration_id: null,
       catalog_key: null,
       can_set_up: false,
+      can_set_up_personally: false,
     },
     {
       kind: "mcp",
@@ -158,6 +160,7 @@ test("an uploaded plugin lists its needs and Add opens the turn-on dialog with t
       integration_id: null,
       catalog_key: null,
       can_set_up: false,
+      can_set_up_personally: false,
     },
   ];
   const plugin = customFixture({
@@ -233,6 +236,7 @@ test("turning on a plugin refreshes the states of its integration rows", async (
     integration_id: 3,
     catalog_key: null,
     can_set_up: false,
+    can_set_up_personally: false,
   });
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -377,6 +381,7 @@ test("the turn-on dialog lists only the integrations that are not connected", as
     integration_id: null,
     catalog_key: null,
     can_set_up: false,
+    can_set_up_personally: false,
   });
   const plugin = customFixture({
     id: PLUGIN_ID,
@@ -1016,6 +1021,7 @@ test("the Overview lists the first three needed integrations and links to the re
       integration_id: null,
       catalog_key: null,
       can_set_up: false,
+      can_set_up_personally: false,
     })
   );
   const plugin = customFixture({
@@ -1421,9 +1427,9 @@ test("a synced plugin names its marketplace as its Source, not in the trail", as
   expect(
     await screen.findByText(messages.customize.detail.source.label)
   ).toBeVisible();
-  expect(screen.getByText("From acme/plugins")).toBeVisible();
+  expect(screen.getByText("acme-tools (personal)")).toBeVisible();
   expect(
-    screen.queryByRole("link", { name: "From acme/plugins" })
+    screen.queryByRole("link", { name: "acme-tools (personal)" })
   ).not.toBeInTheDocument();
   expect(screen.queryByText("Location")).toBeNull();
   expect(screen.queryByText("My uploads")).not.toBeInTheDocument();
@@ -1453,7 +1459,7 @@ test("a personal synced plugin offers neither Share nor Upload New Version", asy
   });
   render(<MemberPluginDetailPage pluginId={PLUGIN_ID} />);
 
-  expect(await screen.findByText("From acme/plugins")).toBeVisible();
+  expect(await screen.findByText("acme-tools (personal)")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Share" })).toBeNull();
   expect(screen.queryByRole("button", { name: /More/ })).toBeNull();
   expect(
@@ -1919,10 +1925,12 @@ describe("the header's More menu", () => {
         .map((item) => item.textContent)
     ).toEqual([
       messages.plugins.member.detail.actions.uploadVersion,
-      links.moveToOrganization,
+      messages.skills.modals.share.moveButton.label,
     ]);
     await user.click(
-      screen.getByRole("menuitem", { name: links.moveToOrganization })
+      screen.getByRole("menuitem", {
+        name: messages.skills.modals.share.moveButton.label,
+      })
     );
     // Main's share dialog, ready to publish: General access starts at the
     // organization.
@@ -2047,6 +2055,16 @@ describe("the Contents of a plugin's skill", () => {
     );
     expect(await screen.findByText("The first plan.")).toBeVisible();
     expect(screen.getByText("notes.md")).toBeVisible();
+    expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
+  });
+
+  test("a version the list does not hold shows an error, never the current contents under its URL", async () => {
+    openContents(
+      `/app/customize/plugins/${PLUGIN_ID}?skill=skills%2Fplan&tab=contents&version=gone`
+    );
+    expect(
+      await screen.findByText(messages.plugins.member.detail.skills.readFailed)
+    ).toBeVisible();
     expect(screen.queryByText("Write the plan first.")).not.toBeInTheDocument();
   });
 });

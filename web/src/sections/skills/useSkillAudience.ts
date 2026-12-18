@@ -2,7 +2,8 @@ import { useFormatter, useTranslations } from "next-intl";
 import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
 import { skillSource } from "@/lib/customize/placement";
-import { useSourceText } from "@/sections/customize/CustomizeList";
+import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
+import { useSourceText } from "@/sections/customize/PlacementRow";
 import { hiddenFromOrganization } from "@/lib/skills/sharing";
 import type { Skill } from "@/lib/skills/types";
 
@@ -41,6 +42,7 @@ export function useSkillAudience() {
   const sourceCopy = useTranslations("customize.detail.source");
   const stateCopy = useTranslations("customize.catalog.state");
   const sourceText = useSourceText();
+  const marketplaceTitle = useMarketplaceTitle();
 
   /** Who gets the skill or plugin: its owner, its sharing or its policy.
    * Every user gets an available built-in, and no one turns it off. */
@@ -59,9 +61,14 @@ export function useSkillAudience() {
     });
   }
 
-  /** Where the skill or plugin comes from, in the words of its row. */
+  /** Where the skill or plugin comes from, in the words of its row; a
+   * marketplace by its title, which tells a personal one from the
+   * company's. */
   function source(skill: Skill): string {
-    return sourceText(skillSource(skill));
+    const placed = skillSource(skill);
+    return placed.kind === "marketplace"
+      ? marketplaceTitle(placed)
+      : sourceText(placed);
   }
 
   /** The Source and Audience facts, and a Groups fact when a group has

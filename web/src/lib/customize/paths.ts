@@ -2,7 +2,7 @@ export const CUSTOMIZE_TABS = ["skills", "integrations", "plugins"] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
-export const CUSTOMIZE_PATH = "/app/customize";
+const CUSTOMIZE_PATH = "/app/customize";
 
 export function customizeTabHref(
   tab: CustomizeTab

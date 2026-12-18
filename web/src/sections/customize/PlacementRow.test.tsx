@@ -1,5 +1,6 @@
 import { render, screen } from "@tests/setup/test-utils";
-import { InstallControl } from "@/sections/customize/CustomizeList";
+import { RowControl } from "@/sections/customize/PlacementRow";
+import MoreMenu from "@/sections/customize/MoreMenu";
 import type { Placement } from "@/lib/customize/placement";
 
 const base: Placement = {
@@ -11,19 +12,24 @@ const base: Placement = {
   primary: null,
   removable: true,
 };
-const menu = [
-  {
-    kind: "action" as const,
-    id: "remove",
-    title: "Remove",
-    onSelect: jest.fn(),
-  },
-];
 const more = "More actions for Salesforce";
+const menu = (
+  <MoreMenu
+    label={more}
+    items={[
+      {
+        kind: "action" as const,
+        id: "disable",
+        title: "Disable",
+        onSelect: jest.fn(),
+      },
+    ]}
+  />
+);
 
 test("in Your …, Reconnect takes the place of the menu", () => {
   render(
-    <InstallControl
+    <RowControl
       id="1"
       name="Salesforce"
       verb="connect"
@@ -38,7 +44,7 @@ test("in Your …, Reconnect takes the place of the menu", () => {
 
 test("in Your …, a row with no action that needs the user shows its menu", () => {
   render(
-    <InstallControl
+    <RowControl
       id="1"
       name="Salesforce"
       verb="connect"
@@ -51,7 +57,7 @@ test("in Your …, a row with no action that needs the user shows its menu", () 
 
 test("in From your organization, the + shows on hover beside the menu", () => {
   render(
-    <InstallControl
+    <RowControl
       id="1"
       name="Salesforce"
       verb="connect"
@@ -70,7 +76,7 @@ test("in From your organization, the + shows on hover beside the menu", () => {
 
 test("a local example cannot be connected or reconnected", () => {
   render(
-    <InstallControl
+    <RowControl
       id="9860000303"
       name="Salesforce"
       verb="connect"

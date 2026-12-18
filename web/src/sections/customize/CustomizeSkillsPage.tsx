@@ -2,28 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import {
-  Button,
-  MessageCard,
-  useCreateModal,
-  type DropdownMenuItem,
-} from "@opal/components";
+import { Button, MessageCard } from "@opal/components";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgOrganization,
-  SvgPackage,
-  SvgPlug,
-  SvgPlus,
-  SvgSettings,
-  SvgShare,
-  SvgTrash,
-  SvgXCircle,
-} from "@opal/icons";
+import { SvgPlug, SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import {
   usePluginEntries,
-  useSkillManageLinks,
+  useSkillActions,
   useSkillName,
 } from "@/lib/customize/hooks";
 import { searchItems } from "@/lib/customize/catalog";
@@ -56,14 +42,13 @@ import AddSkillMenu from "@/sections/customize/AddSkillMenu";
 import {
   CustomizeEmpty,
   CustomizeCatalog,
-  InstallControl,
   useCatalogQuery,
   type CatalogCard,
   type PlacedCard,
 } from "@/sections/customize/CustomizeList";
 import MoreMenu from "@/sections/customize/MoreMenu";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import { skillIcon } from "@/sections/customize/skillIcon";
-import { ConfirmEntityModal } from "@/sections/modals/ConfirmEntityModal";
 import ShareSkillModal from "@/sections/modals/skills/ShareSkillModal";
 import SkillReviewRequests from "@/sections/skills/SkillReviewRequests";
 import { useCanCreatePlugins } from "@/lib/plugins/hooks";
@@ -75,7 +60,7 @@ export default function CustomizeSkillsPage() {
   const t = useTranslations("customize.skills");
   const catalogCopy = useTranslations("customize.catalog");
   const placementCopy = useTranslations("customize.catalog.placement");
-  const skillCopy = useTranslations("skills");
+  const partOfCopy = useTranslations("plugins.member.detail.skills");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ id?: string }>();
@@ -95,15 +80,17 @@ export default function CustomizeSkillsPage() {
   const { entries: pluginEntries } = usePluginEntries("customize");
   const enablement = usePluginEnablement(refresh);
   const deletion = usePluginDelete({ noun: "skill" });
-  const manageLinks = useSkillManageLinks();
   // The share dialog of a row, as Share or as Move or Request for
   // organization.
   const [sharing, setSharing] = useState<{
     skill: Skill;
     toOrganization: boolean;
   } | null>(null);
-  const [deleting, setDeleting] = useState<Skill | null>(null);
-  const deleteModal = useCreateModal();
+  const skillActions = useSkillActions({
+    enablement,
+    onShare: (skill, toOrganization) => setSharing({ skill, toOrganization }),
+    onDelete: deletion.ask,
+  });
   // Listed only when the skills change; the search filters them.
   const items = useMemo(
     () => (data ? listSkills(data, chatBuiltInIds, skillName, locale) : []),
@@ -135,107 +122,26 @@ export default function CustomizeSkillsPage() {
   if (creating) return <SkillCreatePages onImported={revalidate} />;
   if (openId) return <CustomizeSkillPage key={openId} skillId={openId} />;
 
-  function placedSkill(skill: Skill, name: string): PlacedCard | null {
-    // An in-flight add or remove moves the row at once.
+  function placedSkill(
+    item: SkillListItem & { type: "skill" }
+  ): PlacedCard | null {
+    const { skill, name } = item;
+    // An in-flight enable or disable moves the row at once.
     const shown = { ...skill, enabled: enablement.enabledOf(skill) };
     const placement = placeItem({ kind: "skill", skill: shown });
     if (!placement) return null;
-    const links = manageLinks(skill, placement);
-    const own = placement.source.kind === "you";
-    const menu: DropdownMenuItem[] = [
-      ...(own && !skill.marketplace?.personal
-        ? [
-            {
-              kind: "action" as const,
-              id: "share",
-              icon: SvgShare,
-              title: placementCopy("actions.share"),
-              onSelect: () => setSharing({ skill, toOrganization: false }),
-            },
-          ]
-        : []),
-      ...(links.moveLabel
-        ? [
-            {
-              kind: "action" as const,
-              id: "move",
-              icon: SvgOrganization,
-              title: links.moveLabel,
-              onSelect: () => setSharing({ skill, toOrganization: true }),
-            },
-          ]
-        : []),
-      ...(links.admin
-        ? [
-            {
-              kind: "action" as const,
-              id: "admin",
-              icon: SvgSettings,
-              title: links.admin.label,
-              onSelect: () => links.admin && navigation.go(links.admin.href),
-            },
-          ]
-        : []),
-      ...(links.marketplace
-        ? [
-            {
-              kind: "action" as const,
-              id: "marketplace",
-              icon: SvgPackage,
-              title: links.marketplace.label,
-              onSelect: () =>
-                links.marketplace && navigation.go(links.marketplace.href),
-            },
-          ]
-        : []),
-      ...(placement.removable
-        ? [
-            {
-              kind: "action" as const,
-              id: "remove",
-              icon: SvgXCircle,
-              title: placementCopy("actions.disable"),
-              disabled: enablement.isPending(skill.id),
-              onSelect: () => void enablement.setEnabled(skill, false),
-            },
-          ]
-        : []),
-      // A Required item cannot be turned off: the item says why.
-      ...(placement.notes.some((note) => note.kind === "required")
-        ? [
-            {
-              kind: "action" as const,
-              id: "required",
-              icon: SvgXCircle,
-              title: placementCopy("actions.disable"),
-              disabled: true,
-              tooltip: placementCopy("requiredByOrganization", {
-                kind: "skill",
-              }),
-              onSelect: () => undefined,
-            },
-          ]
-        : []),
-      // Only a Personal skill can be deleted here; Admin deletes the
-      // organization's.
-      ...(own
-        ? [
-            {
-              kind: "action" as const,
-              id: "delete",
-              icon: SvgTrash,
-              title: placementCopy("actions.delete"),
-              danger: true,
-              onSelect: () => {
-                setDeleting(skill);
-                deleteModal.toggle(true);
-              },
-            },
-          ]
-        : []),
-    ];
+    const actions = skillActions(skill, placement);
+    const menu = [
+      actions.share,
+      actions.move,
+      actions.admin,
+      actions.marketplace,
+      actions.disable,
+      actions.delete,
+    ].filter((item) => item !== null);
     return {
       placement,
+      searchText: skillSearchText(item),
       card: {
         id: skill.id,
         icon: skillIcon(skill),
@@ -243,17 +149,25 @@ export default function CustomizeSkillsPage() {
         description: skill.description,
         href: skillHref(skill.id),
         control: (
-          <InstallControl
+          <RowControl
             id={skill.id}
             name={name}
-            verb="add"
+            verb="enable"
             placement={placement}
             onPrimary={
-              placement.primary === "add"
+              placement.primary === "enable"
                 ? () => void enablement.setEnabled(skill, true)
                 : undefined
             }
-            menu={menu}
+            menu={
+              menu.length > 0 && (
+                <MoreMenu
+                  label={catalogCopy("state.menuLabel", { name })}
+                  items={menu}
+                  disabled={enablement.isPending(skill.id)}
+                />
+              )
+            }
             disabled={enablement.isPending(skill.id)}
           />
         ),
@@ -261,17 +175,16 @@ export default function CustomizeSkillsPage() {
     };
   }
 
-  const matches = search(items);
   // The rows are the standalone skills. A skill inside a plugin, also one
   // of Onyx's, shows on its plugin's page.
-  const rows = matches.flatMap((item): PlacedCard[] => {
+  const rows = items.flatMap((item): PlacedCard[] => {
     if (item.type !== "skill") return [];
-    const placed = placedSkill(item.skill, item.name);
+    const placed = placedSkill(item);
     return placed ? [placed] : [];
   });
   // A search also finds the skills inside the user's plugins, which open on
   // their plugin's page.
-  const partOf = matches.flatMap((item): CatalogCard[] => {
+  const partOf = search(items).flatMap((item): CatalogCard[] => {
     if (item.type !== "pluginSkill") return [];
     const plugin = item.plugin;
     const href = pluginHref(plugin.id);
@@ -281,7 +194,7 @@ export default function CustomizeSkillsPage() {
         icon: skillIcon({ id: item.entry.path, ...item.entry }),
         title: item.name,
         description: item.entry.description,
-        note: placementCopy("partOf", { plugin: plugin.name }),
+        note: partOfCopy("partOf", { plugin: plugin.name }),
         href: pluginSkillHref(href, item.entry.path),
         control: (
           <MoreMenu
@@ -291,7 +204,7 @@ export default function CustomizeSkillsPage() {
                 kind: "action",
                 id: "plugin",
                 icon: SvgPlug,
-                // A plugin the user cannot add or remove is theirs to view
+                // A plugin the user cannot enable or disable is theirs to view
                 // only.
                 title: placementCopy(
                   plugin.can_toggle ? "links.managePlugin" : "links.viewPlugin"
@@ -311,11 +224,6 @@ export default function CustomizeSkillsPage() {
       query={query}
       onQueryChange={setQuery}
       rows={rows}
-      marketplaces={items.flatMap((item) =>
-        item.type === "skill" && item.skill.marketplace
-          ? [item.skill.marketplace]
-          : []
-      )}
       searchRows={partOf}
       empty={items.length === 0}
       emptyState={
@@ -373,29 +281,7 @@ export default function CustomizeSkillsPage() {
           onSaved={() => void revalidate()}
         />
       )}
-      <deleteModal.Provider>
-        {deleting && (
-          <ConfirmEntityModal
-            danger
-            entityType={skillCopy("editor.deleteModal.entityType")}
-            entityName={deleting.name}
-            additionalDetails={skillCopy("editor.delete.description")}
-            actionButtonText={skillCopy(
-              deletion.deleting
-                ? "editor.deleteModal.pendingLabel"
-                : "editor.deleteModal.label"
-            )}
-            onClose={() => {
-              if (!deletion.deleting) deleteModal.toggle(false);
-            }}
-            onSubmit={() =>
-              void deletion.remove(deleting).then((deleted) => {
-                if (deleted) deleteModal.toggle(false);
-              })
-            }
-          />
-        )}
-      </deleteModal.Provider>
+      {deletion.modal}
     </CustomizeCatalog>
   );
 }

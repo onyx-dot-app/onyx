@@ -12,14 +12,14 @@ interface HeaderPrimaryButtonProps {
 }
 
 /** The rightmost button of every page header. A list page's action and a
- * toggle that is off (Install, Connect) are primary; a toggle that is on
- * (Uninstall, Disconnect) is a plain secondary. In flight, the button keeps
+ * toggle that is off (Enable, Connect) are primary; a toggle that is on
+ * (Disable, Disconnect) is a plain secondary. In flight, the button keeps
  * the label and look of the action that was clicked, shows its loader and
  * ignores clicks, so it does not flash. */
 export default function HeaderPrimaryButton({
   action: { focusRef, pending, tooltip, onClick, ...kind },
 }: HeaderPrimaryButtonProps) {
-  const t = useTranslations("customize.skills.menu");
+  const t = useTranslations("customize.catalog.placement.actions");
   const toggledOn = "on" in kind && kind.on;
   // An optimistic update turns the toggle as the request starts. The button
   // shows the state from before it until the request ends.

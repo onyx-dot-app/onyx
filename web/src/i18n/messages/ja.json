@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "レビュー待ち"
       },
-      "menu": {
-        "label": "{name} のその他の操作",
-        "enable": "有効にする",
-        "disable": "無効にする",
-        "share": "共有"
-      },
       "empty": {
         "title": "スキルはまだありません",
         "description": "スキルを作成またはアップロードして、アシスタントにタスクを教えます。"
@@ -17764,20 +17758,7 @@
       "description": "アシスタントに特定のタスクのやり方を教える指示です。",
       "search": "スキルを検索",
       "partlySupported": "一部対応",
-      "partlySupportedTooltip": "Onyx はこのプラグインの{parts}を実行しません。スキルは使えます。",
-      "unsupported": {
-        "commands": "コマンド",
-        "agents": "エージェント",
-        "hooks": "フック",
-        "lsp_servers": "LSP サーバー",
-        "output_styles": "出力スタイル",
-        "bin": "実行ファイル",
-        "themes": "テーマ",
-        "monitors": "モニター",
-        "localServers": "{count, plural, other {# 個のローカル MCP サーバー}}",
-        "remoteServers": "{count, plural, other {# 個のリモート MCP サーバー}}",
-        "skippedHooks": "{count, plural, other {# 個のフック}}"
-      }
+      "partlySupportedTooltip": "Onyx では使用しない部分: {parts}。スキルは使えます。"
     },
     "integrations": {
       "title": "インテグレーション",
@@ -17794,8 +17775,6 @@
         "clear": "検索をクリア"
       },
       "adminSettings": "組織の連携を管理",
-      "showAll": "すべて表示 ({count})",
-      "showLess": "表示を減らす",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "無効",
         "showAll": "すべて表示",
         "sectionEmpty": "まだ何もありません。",
-        "partOf": "{plugin} の一部",
         "join": "{start} · {end}",
         "source": {
           "you": "自分が作成",
@@ -17952,12 +17930,9 @@
           "onyx": "Onyx から"
         },
         "notes": {
-          "required": "必須",
-          "alwaysOn": "常にオン",
           "off": "オフ",
           "shared": "共有中",
           "waitingForReview": "レビュー待ち",
-          "hasErrors": "エラーあり",
           "signInExpired": "サインインの期限切れ",
           "notSignedIn": "未サインイン",
           "adminMustFinishSetup": "管理者がセットアップを完了する必要があります",
@@ -17965,7 +17940,7 @@
           "personal": "個人用"
         },
         "actions": {
-          "add": "{name} を有効にする",
+          "enableName": "{name} を有効にする",
           "enable": "有効にする",
           "connect": "{name} を接続",
           "reconnect": "再接続",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "マーケットプレイスを管理",
           "viewMarketplace": "マーケットプレイスを表示",
           "managePlugin": "プラグインを管理",
-          "viewPlugin": "プラグインを表示",
-          "manageInAdmin": "管理画面で管理",
-          "moveToOrganization": "組織に移動",
-          "requestForOrganization": "組織への追加をリクエスト"
+          "viewPlugin": "プラグインを表示"
         },
         "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} other {この連携は組織で必須です。}}"
       }

@@ -1,6 +1,15 @@
 import { useCallback, useMemo } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { usePathname } from "@opal/navigation";
+import type { DropdownAction } from "@opal/components";
+import {
+  SvgOrganization,
+  SvgPackage,
+  SvgSettings,
+  SvgShare,
+  SvgTrash,
+  SvgXCircle,
+} from "@opal/icons";
+import { useNavigation, usePathname } from "@opal/navigation";
 import useUserSkills from "@/hooks/useUserSkills";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -10,16 +19,22 @@ import {
   type CustomizePanel,
   type PluginPagePath,
 } from "@/lib/customize/paths";
-import type { Placement } from "@/lib/customize/placement";
+import {
+  isOrganizationSource,
+  type Placement,
+} from "@/lib/customize/placement";
 import { useMarketplaces } from "@/lib/marketplaces/hooks";
 import { hasPermission } from "@/lib/permissions/utils";
 import { useUser } from "@/providers/UserProvider";
 import {
+  isCustomSkill,
   memberPluginEntries,
   panelPluginSkills,
 } from "@/lib/plugins/directory";
+import type { PluginEnablement } from "@/lib/skills/hooks";
+import { canShareSkill } from "@/lib/skills/sharing";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import type { Skill } from "@/lib/skills/types";
+import type { CustomSkill, Skill } from "@/lib/skills/types";
 
 /** The panel that the current page sits in. */
 export function usePanel(): CustomizePanel {
@@ -67,34 +82,52 @@ export function useIntegrationDescription(): (
     integration.description || t(`kind.${integration.shape}`);
 }
 
-/** Where a skill's page and row link out, labeled by what the user can do
- * there. Each is null where the user cannot open the page. */
-export interface SkillManageLinks {
-  /** The skill's marketplace: Manage marketplace for a user who manages it,
-   * else View marketplace. */
-  marketplace: {
-    label: string;
-    href: ReturnType<typeof marketplacesHref>;
-  } | null;
-  /** The admin entry of an organization item, for a user who opens the
-   * admin skills or, for a plugin, the admin plugins. A built-in has none:
-   * its admin page is read-only. */
-  admin: {
-    label: string;
-    href: ReturnType<typeof adminSkillHref> | PluginPagePath;
-  } | null;
+/** The actions of a skill or plugin that its row's "…" and its page's
+ * header share, each null where it does not apply. Labels follow what the
+ * user can do on the page an action opens. */
+export interface SkillActions {
+  /** Share, for the owner or a Can edit user. */
+  share: DropdownAction | null;
   /** Move to organization, or Request for organization where publishing
    * needs a review, on the user's private skill. */
-  moveLabel: string | null;
+  move: DropdownAction | null;
+  /** Manage in Admin: the admin entry of an organization skill, or of a
+   * custom plugin, the user's own too. A built-in has none: its admin page
+   * is read-only. */
+  admin: DropdownAction | null;
+  /** Where Manage in Admin goes, for the gear of the item's page. */
+  adminHref: ReturnType<typeof adminSkillHref> | PluginPagePath | null;
+  /** Manage marketplace for a user who manages the item's marketplace,
+   * else View marketplace. */
+  marketplace: DropdownAction | null;
+  /** Disable, or a disabled Disable that says why on a Required item. */
+  disable: DropdownAction | null;
+  /** Delete, only for the user's Personal item that the server lets them
+   * delete; Admin deletes the organization's. */
+  delete: DropdownAction | null;
 }
 
-/** The link-outs of a skill, as its placement and the user's rights give
- * them. */
-export function useSkillManageLinks(): (
+interface SkillActionsOptions {
+  enablement: Pick<PluginEnablement, "isPending" | "setEnabled">;
+  /** Opens the share dialog, preset to the organization for Move. */
+  onShare: (skill: CustomSkill, toOrganization: boolean) => void;
+  onDelete: (skill: Skill) => void;
+}
+
+/** The shared actions of a skill or plugin, from its place. A null place
+ * (an item outside Customize) gets Share only. */
+export function useSkillActions({
+  enablement,
+  onShare,
+  onDelete,
+}: SkillActionsOptions): (
   skill: Skill,
-  placement: Placement
-) => SkillManageLinks {
-  const t = useTranslations("customize.catalog.placement.links");
+  placement: Placement | null
+) => SkillActions {
+  const t = useTranslations("customize.catalog.placement");
+  const headerCopy = useTranslations("customize.detail.header");
+  const shareCopy = useTranslations("skills.modals.share");
+  const navigation = useNavigation();
   const { adminCapabilities } = useUser();
   const marketplaces = useMarketplaces();
   const canOpenAdmin = hasPermission(
@@ -106,50 +139,121 @@ export function useSkillManageLinks(): (
     ADMIN_ROUTES.PLUGINS.requiredPermission
   );
   return (skill, placement) => {
-    const { source } = placement;
-    const marketplace =
-      source.kind === "marketplace"
-        ? marketplaces.marketplaces?.find(
-            (row) => row.id === skill.marketplace?.id
-          )
-        : undefined;
-    const orgItem =
-      source.kind === "organization" ||
-      (source.kind === "marketplace" && skill.marketplace?.personal === false);
-    return {
-      marketplace: marketplace
+    const custom = isCustomSkill(skill) ? skill : null;
+    const share: DropdownAction | null =
+      custom && canShareSkill(custom)
         ? {
-            label: t(
-              marketplace.can_manage ? "manageMarketplace" : "viewMarketplace"
-            ),
-            href: marketplacesHref("customize", marketplace.id),
+            kind: "action",
+            id: "share",
+            icon: SvgShare,
+            title: t("actions.share"),
+            onSelect: () => onShare(custom, false),
           }
-        : null,
-      admin:
-        // A plugin is managed in Admin by anyone who can open it, the
-        // user's own too: the member page has no editor for it. A built-in's
-        // admin page is read-only.
-        skill.kind === "plugin"
-          ? skill.source === "custom" && canOpenPluginsAdmin
-            ? {
-                label: t("manageInAdmin"),
-                href: pluginHref(skill.id, undefined, "admin"),
-              }
+        : null;
+    if (!placement)
+      return {
+        share,
+        move: null,
+        admin: null,
+        adminHref: null,
+        marketplace: null,
+        disable: null,
+        delete: null,
+      };
+    const { source } = placement;
+    const listedMarketplace =
+      source.kind === "marketplace"
+        ? marketplaces.marketplaces?.find((row) => row.id === source.id)
+        : undefined;
+    const adminHref =
+      skill.source !== "custom"
+        ? null
+        : skill.kind === "plugin"
+          ? canOpenPluginsAdmin
+            ? pluginHref(skill.id, undefined, "admin")
             : null
-          : orgItem && canOpenAdmin && skill.source === "custom"
-            ? { label: t("manageInAdmin"), href: adminSkillHref(skill.id) }
-            : null,
-      moveLabel:
+          : isOrganizationSource(source) && canOpenAdmin
+            ? adminSkillHref(skill.id)
+            : null;
+    const marketplaceHref =
+      listedMarketplace && marketplacesHref("customize", listedMarketplace.id);
+    const required = placement.notes.some((note) => note.kind === "required");
+    return {
+      share,
+      move:
+        custom &&
         source.kind === "you" &&
-        skill.pending_version_number === null &&
-        skill.current_version_id !== null &&
-        (skill.publish_action === "publish" ||
-          skill.publish_action === "review")
-          ? t(
-              skill.publish_action === "publish"
-                ? "moveToOrganization"
-                : "requestForOrganization"
-            )
+        custom.pending_version_number === null &&
+        custom.current_version_id !== null &&
+        (custom.publish_action === "publish" ||
+          custom.publish_action === "review")
+          ? {
+              kind: "action",
+              id: "move",
+              icon: SvgOrganization,
+              title: shareCopy(
+                custom.publish_action === "publish"
+                  ? "moveButton.label"
+                  : "requestButton.label"
+              ),
+              // The share dialog holds the organization's access.
+              onSelect: () => onShare(custom, true),
+            }
+          : null,
+      admin: adminHref && {
+        kind: "action",
+        id: "admin",
+        icon: SvgSettings,
+        title: headerCopy("manageInAdmin"),
+        onSelect: () => navigation.go(adminHref),
+      },
+      adminHref,
+      marketplace:
+        listedMarketplace && marketplaceHref
+          ? {
+              kind: "action",
+              id: "marketplace",
+              icon: SvgPackage,
+              title: t(
+                listedMarketplace.can_manage
+                  ? "links.manageMarketplace"
+                  : "links.viewMarketplace"
+              ),
+              onSelect: () => navigation.go(marketplaceHref),
+            }
+          : null,
+      disable: required
+        ? {
+            kind: "action",
+            id: "required",
+            icon: SvgXCircle,
+            title: t("actions.disable"),
+            disabled: true,
+            tooltip: t("requiredByOrganization", {
+              kind: skill.kind === "plugin" ? "plugin" : "skill",
+            }),
+            onSelect: () => undefined,
+          }
+        : placement.removable
+          ? {
+              kind: "action",
+              id: "disable",
+              icon: SvgXCircle,
+              title: t("actions.disable"),
+              disabled: enablement.isPending(skill.id),
+              onSelect: () => void enablement.setEnabled(skill, false),
+            }
+          : null,
+      delete:
+        source.kind === "you" && skill.can_delete
+          ? {
+              kind: "action",
+              id: "delete",
+              icon: SvgTrash,
+              title: t("actions.delete"),
+              danger: true,
+              onSelect: () => onDelete(skill),
+            }
           : null,
     };
   };

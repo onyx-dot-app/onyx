@@ -60,13 +60,13 @@ interface HeaderPendingAction {
   focusRef?: RefObject<HTMLSpanElement | null>;
 }
 
-/** Install, Connect or "Connect my account" when `on` is false; Uninstall,
+/** Enable, Connect or "Connect my account" when `on` is false; Disable,
  * Disconnect or "Disconnect my account" when it is true. */
 export interface HeaderToggleAction extends HeaderPendingAction {
   on: boolean;
-  /** The label while on. @default "Uninstall" */
+  /** The label while on. @default "Disable" */
   onLabel?: string | RichStr;
-  /** The label while off. @default "Install" */
+  /** The label while off. @default "Enable" */
   offLabel?: string | RichStr;
   onAriaLabel?: string;
   offAriaLabel?: string;
@@ -78,12 +78,9 @@ export interface HeaderPlainAction extends HeaderPendingAction {
   ariaLabel?: string;
 }
 
+/** The primary action. A block has no primary action: the title badge
+ * says why. */
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
-
-/** The primary action, or the text of why the toggle cannot change now,
- * such as "Used by Plugin X". A block that lasts has no primary action: the
- * title badge says why. */
-export type HeaderPrimary = HeaderPrimaryAction | { reason: ReactNode };
 
 /** The actions of a detail page. Each slot has one place, left to right:
  * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
@@ -113,7 +110,7 @@ export interface DetailHeader {
   };
   /** The rightmost button: the toggle of a detail page, or the action of a
    * list page. */
-  primary?: HeaderPrimary;
+  primary?: HeaderPrimaryAction;
   /** Try in chat: opens a chat with the item picked. Alone it is a labeled
    * button; beside any other button it goes in More. */
   tryInChat?: { onClick: () => void };
@@ -220,7 +217,7 @@ export default function CustomizePanel<T extends string = string>({
     !header?.edit &&
     !header?.remove &&
     !header?.secondary &&
-    !(primary && !("reason" in primary)) &&
+    !primary &&
     overflowItems.length === 0;
   const moreItems: DropdownMenuItem[] =
     tryInChat && !tryInChatAlone
@@ -271,22 +268,7 @@ export default function CustomizePanel<T extends string = string>({
         {header.secondary.label}
       </Button>
     ),
-    primary &&
-      ("reason" in primary ? (
-        // As tall as the buttons, so the text sits on their center line.
-        // 2.25rem: the height of a header button (`lg`).
-        <Section
-          key="primary"
-          justifyContent="center"
-          width="auto"
-          height="auto"
-          minHeight={2.25}
-        >
-          {primary.reason}
-        </Section>
-      ) : (
-        <HeaderPrimaryButton key="primary" action={primary} />
-      )),
+    primary && <HeaderPrimaryButton key="primary" action={primary} />,
     tryInChatAlone && (
       <Button
         key="tryInChat"

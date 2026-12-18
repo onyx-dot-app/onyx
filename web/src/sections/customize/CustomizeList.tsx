@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Route } from "next";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
   Button,
   type BadgeProps,
   Card,
-  type DropdownMenuItem,
   SelectButton,
   SelectCard,
   Tag,
@@ -21,7 +20,6 @@ import {
   SvgArrowRight,
   SvgChevronDown,
   SvgChevronUp,
-  SvgPlus,
   SvgSettings,
 } from "@opal/icons";
 import {
@@ -41,21 +39,27 @@ import {
   customizeListQueries,
 } from "@/sections/customize/useListCrumb";
 import { usePanel } from "@/lib/customize/hooks";
-import { CATALOG_PAGE_SIZE, SECTION_PREVIEW } from "@/lib/customize/catalog";
+import {
+  CATALOG_PAGE_SIZE,
+  SECTION_PREVIEW,
+  searchItems,
+} from "@/lib/customize/catalog";
 import {
   needsYouFirst,
   PLACEMENT_SECTIONS,
   type Placement,
   type PlacementSection,
-  type PlacementSource,
 } from "@/lib/customize/placement";
-import type { SkillMarketplace } from "@/lib/marketplaces/types";
+import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
 import CustomizePanel from "@/sections/customize/CustomizePanel";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
-import MoreMenu from "@/sections/customize/MoreMenu";
 import PagedList from "@/sections/customize/PagedList";
-import { isFixtureId } from "@/lib/dev/fixtureIds";
+import {
+  catalogHoverGroup,
+  usePlacementLine,
+  type RowHeading,
+} from "@/sections/customize/PlacementRow";
 
 /** The search of a tab's list, kept in `?q=` so a link opens it and the
  * list crumb returns to it. It also records the list's query for the crumb
@@ -136,7 +140,7 @@ export interface CatalogCard {
   href?:
     | `/app/customize/${CustomizeTab}/${string}`
     | `/admin/${"integrations" | "plugins"}/${string}`;
-  /** The control at the card's end, such as `InstallControl`. */
+  /** The control at the card's end, such as `RowControl`. */
   control?: ReactNode;
 }
 
@@ -270,11 +274,6 @@ function CatalogItem({
   );
 }
 
-/** The hover group of a catalog card, which reveals its control's "+". */
-export function catalogHoverGroup(id: string): string {
-  return `catalog-${id}`;
-}
-
 interface CatalogCardsProps {
   items: readonly CatalogCard[];
 }
@@ -314,178 +313,14 @@ export function CustomizeEmpty({
   );
 }
 
-/** The words of a source, as a row line, a page and its facts say it. */
-export function useSourceText(): (source: PlacementSource) => string {
-  const t = useTranslations("customize.catalog.placement.source");
-  return (source) =>
-    source.kind === "marketplace" || source.kind === "sharedBy"
-      ? t(source.kind, { name: source.name })
-      : t(source.kind);
-}
-
-/** The heading a row sits under: its section on the main page, Active or
- * Not active on the Your page, its marketplace on the pages of From your
- * marketplaces, or none in a search's flat list. */
-type RowHeading =
-  | PlacementSection
-  | "active"
-  | "notActive"
-  | "marketplace"
-  | null;
-
-/** The row line of a placed item: `prefix` (such as a plugin's contents),
- * its source, then the states that matter, such as "From your
- * organization · Required". Nothing repeats the heading the row sits under:
- * the organization's or Onyx's source under its own section, a marketplace
- * under its name, Off under Not active. Undefined when nothing is left. */
-function usePlacementLine(): (
-  placement: Placement,
-  heading: RowHeading,
-  prefix?: string
-) => string | undefined {
-  const t = useTranslations("customize.catalog.placement");
-  const words = useSourceText();
-  return (placement, heading, prefix) => {
-    const { source } = placement;
-    const repeatsHeading =
-      (heading === "organization" && source.kind === "organization") ||
-      (heading === "onyx" && source.kind === "onyx") ||
-      (heading === "marketplace" && source.kind === "marketplace");
-    const parts = [
-      ...(prefix ? [prefix] : []),
-      ...(repeatsHeading ? [] : [words(source)]),
-      ...placement.notes
-        .filter((note) => !(heading === "notActive" && note.kind === "off"))
-        .map((note) =>
-          note.kind === "needs"
-            ? t("notes.needs", {
-                count: note.names.length,
-                name: note.names[0] ?? "",
-              })
-            : t(`notes.${note.kind}`)
-        ),
-    ];
-    return parts.length === 0
-      ? undefined
-      : parts.reduce((start, end) => t("join", { start, end }));
-  };
-}
-
-interface InstallControlProps {
-  /** The row's id, as on its card: the hover group of its "+". */
-  id: string;
-  /** The item's name, for the controls' accessible names. */
-  name: string;
-  /** Integrations connect; skills and plugins add. */
-  verb: "add" | "connect";
-  placement: Placement;
-  onPrimary?: () => void;
-  /** Every other action, in "…", even a single one. */
-  menu: DropdownMenuItem[];
-  disabled?: boolean;
-}
-
-/** In Your …, a row shows one control: the action that needs the user
- * ("+", Reconnect or Finish setup) in place of "…", whose actions stay on
- * the item's page. True when the row's action takes the menu's place. */
-export function takesPlaceOfMenu(
-  placement: Placement,
-  hasAction: boolean
-): boolean {
-  return (
-    hasAction && placement.section === "yours" && placement.primary !== null
-  );
-}
-
-/** A row's controls: the one action the user must take, then "…". In the
- * From sections Add and Connect are a "+" that shows on hover or focus. In
- * Your … a row has one control: the "+" at rest, Reconnect or Finish setup
- * in place of "…", else "…". Reconnect and Finish setup are labeled. A row with
- * no actions has none. Local examples are read-only, so their actions are
- * off. */
-export function InstallControl({
-  id,
-  name,
-  verb,
-  placement,
-  onPrimary,
-  menu,
-  disabled,
-}: InstallControlProps) {
-  const t = useTranslations("customize.catalog.placement.actions");
-  const stateCopy = useTranslations("customize.catalog.state");
-  const { primary } = placement;
-  const actionOff = disabled || isFixtureId(id);
-  const plus = primary === "add" || primary === "connect";
-  const plusButton = plus && onPrimary && (
-    <Button
-      size="sm"
-      prominence="tertiary"
-      icon={SvgPlus}
-      aria-label={t(verb, { name })}
-      tooltip={t(verb, { name })}
-      disabled={actionOff}
-      onClick={onPrimary}
-    />
-  );
-  const labeled =
-    !!onPrimary && (primary === "reconnect" || primary === "finishSetup");
-  const yoursAction = takesPlaceOfMenu(placement, !!onPrimary);
-  const yoursPlus = !!plusButton && placement.section === "yours";
-  if (!onPrimary && menu.length === 0) return null;
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={0.5}
-    >
-      {plusButton &&
-        (yoursPlus ? (
-          plusButton
-        ) : (
-          <Hoverable.Item
-            group={catalogHoverGroup(id)}
-            variant="appear-on-hover"
-          >
-            {plusButton}
-          </Hoverable.Item>
-        ))}
-      {labeled && (
-        <Button
-          size="sm"
-          prominence="secondary"
-          disabled={actionOff}
-          onClick={onPrimary}
-        >
-          {t(primary)}
-        </Button>
-      )}
-      {menu.length > 0 && !yoursAction && (
-        <MoreMenu
-          label={stateCopy("menuLabel", { name })}
-          items={menu}
-          disabled={disabled}
-        />
-      )}
-    </Section>
-  );
-}
-
 /** A row of a tab with its place. The catalog writes its line under the
- * heading the row shows under; `linePrefix` starts it. */
+ * heading the row shows under; `linePrefix` starts it. A search matches
+ * `searchText`. */
 export interface PlacedCard {
   card: Omit<CatalogCard, "note">;
   placement: Placement;
   linePrefix?: string;
-}
-
-/** The `?section=` of a tab's list: the section whose own page is open. */
-function useOpenSection(): PlacementSection | null {
-  const value = useSearchParams().get("section");
-  return PLACEMENT_SECTIONS.find((section) => section === value) ?? null;
+  searchText: string;
 }
 
 interface CatalogSectionBlockProps {
@@ -541,12 +376,9 @@ interface CustomizeCatalogProps {
   tab: CustomizeTab;
   query: string;
   onQueryChange: (query: string) => void;
-  /** Every placed row of the tab that matches the search, in the order of
-   * its section. */
+  /** Every placed row of the tab, in the order of its section; the search
+   * filters them. */
   rows: readonly PlacedCard[];
-  /** The marketplaces of the tab's items, whatever the search, repeats
-   * allowed: they head the pages of From your marketplaces. */
-  marketplaces?: readonly SkillMarketplace[];
   /** Matches that only a search shows, after the rows, such as the skills
    * inside a plugin. */
   searchRows?: readonly CatalogCard[];
@@ -576,7 +408,6 @@ export function CustomizeCatalog({
   query,
   onQueryChange,
   rows,
-  marketplaces = [],
   searchRows = [],
   empty,
   emptyState,
@@ -588,18 +419,26 @@ export function CustomizeCatalog({
   children,
 }: CustomizeCatalogProps) {
   const t = useTranslations("customize");
+  const locale = useLocale();
   const navigation = useNavigation();
-  const open = useOpenSection();
+  const searchParams = useSearchParams();
+  // The `?section=` of the list: the section whose own page is open.
+  const sectionParam = searchParams.get("section");
+  const open =
+    PLACEMENT_SECTIONS.find((section) => section === sectionParam) ?? null;
   // A marketplace's own page; an id that no marketplace has is not
   // available.
-  const marketplaceParam = useSearchParams().get("marketplace");
+  const marketplaceParam = searchParams.get("marketplace");
   const marketplaceId =
     open === "marketplaces" && marketplaceParam ? marketplaceParam : null;
+  const marketplaceTitle = useMarketplaceTitle();
+  // The marketplaces of the rows, whatever the search, the company's first:
+  // they head the pages of From your marketplaces.
   const marketplaceList = [
     ...new Map(
-      marketplaces
-        .filter((marketplace) => marketplace.kind === "github")
-        .map((marketplace) => [marketplace.id, marketplace])
+      rows.flatMap(({ placement: { source } }) =>
+        source.kind === "marketplace" ? [[source.id, source] as const] : []
+      )
     ).values(),
   ].sort(
     (a, b) =>
@@ -615,6 +454,7 @@ export function CustomizeCatalog({
     `${customizeTabHref(tab)}?section=marketplaces` as const;
   const line = usePlacementLine();
   const searching = query.trim() !== "";
+  const matches = searchItems(rows, query, locale, (row) => row.searchText);
   const card = (row: PlacedCard, heading: RowHeading): CatalogCard => ({
     ...row.card,
     note: line(row.placement, heading, row.linePrefix),
@@ -622,7 +462,9 @@ export function CustomizeCatalog({
   const title = (section: PlacementSection) =>
     t(`catalog.placement.sections.${section}`, { tab });
   const ordered = (section: PlacementSection) => {
-    const inSection = rows.filter((row) => row.placement.section === section);
+    const inSection = matches.filter(
+      (row) => row.placement.section === section
+    );
     return section === "yours"
       ? needsYouFirst(inSection, (row) => row.placement)
       : inSection;
@@ -690,7 +532,7 @@ export function CustomizeCatalog({
         return (
           <CatalogSectionBlock
             key={marketplace.id}
-            title={marketplace.name}
+            title={marketplaceTitle(marketplace)}
             showAll={
               own.length > SECTION_PREVIEW
                 ? `${marketplacesHref}&marketplace=${encodeURIComponent(marketplace.id)}`
@@ -773,7 +615,11 @@ export function CustomizeCatalog({
     <CustomizeLayout
       tab={tab}
       sectionTitle={
-        openMarketplace ? openMarketplace.name : open ? title(open) : undefined
+        openMarketplace
+          ? marketplaceTitle(openMarketplace)
+          : open
+            ? title(open)
+            : undefined
       }
       sectionTrail={
         openMarketplace

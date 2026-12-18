@@ -19,6 +19,7 @@ import type {
   PluginNeedState,
 } from "@onyx-ai/shared/api";
 import { useMemberReason } from "@/lib/integrations/hooks";
+import { waitsForSetup } from "@/lib/integrations/connect";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
   IntegrationShape,
@@ -28,15 +29,6 @@ export const INTEGRATION_SHAPE_ICONS: Record<
   openapi: SvgCodeFile,
   graphql: SvgCodeFile,
 };
-
-// The reasons that only someone who can set the integration up fixes. A
-// member reads "Ask your admin…"; that user gets Set up.
-const SETUP_REASONS: readonly IntegrationStateReason[] = [
-  "not_set_up",
-  "missing_client",
-  "missing_header_template",
-  "organization_not_connected",
-];
 
 // The reasons whose copy is generic, so the service's own words help.
 const SERVICE_WORD_REASONS: readonly IntegrationStateReason[] = [
@@ -92,7 +84,7 @@ export function useIntegrationStateCopy() {
         reason?: IntegrationStateReason | null;
       }) =>
         access.state === "not_available" &&
-        (!access.reason || SETUP_REASONS.includes(access.reason)),
+        (!access.reason || waitsForSetup(access)),
       memberReason,
       /** The one text color of a member reason on every surface. Only a new
        * Onyx sign-in fixes an Onyx login that does not work, so it shows as

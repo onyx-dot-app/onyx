@@ -82,11 +82,6 @@ jest.mock("@/sections/skills/SkillLimitUsersBanner", () => ({
   default: () => null,
 }));
 
-jest.mock("@/sections/skills/SkillPublishingCard", () => ({
-  __esModule: true,
-  default: () => <div>Skill publishing settings</div>,
-}));
-
 function customSkill(id: string, name: string): CustomSkill {
   return {
     source: "custom",

@@ -1,8 +1,5 @@
 "use client";
 
-import { useUser } from "@/providers/UserProvider";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
-import { hasPermission } from "@/lib/permissions/utils";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PageLoader } from "@opal/loaders";
@@ -87,13 +84,6 @@ export default function CustomizeIntegrationPage({
   // Customize is personal setup: it changes and deletes only the user's own
   // private integration, on the member routes, for a manager too.
   const ownsPrivate = useOwnsPrivateIntegration(integration);
-  // A user who opens the admin integrations edits every integration there,
-  // their own too; the Configuration tab is for a member's own one.
-  const { adminCapabilities } = useUser();
-  const canOpenAdmin = hasPermission(
-    adminCapabilities,
-    ADMIN_ROUTES.INTEGRATIONS.requiredPermission
-  );
   const rename = useRenameIntegration(integrationId, true);
   const { data: ownDetail } = useOwnIntegrationConfiguration(
     ownsPrivate ? integrationId : null
@@ -101,13 +91,6 @@ export default function CustomizeIntegrationPage({
   // Configuration shows once its settings are known to hold a section, such
   // as for a catalog app with one product and Connect as its sign-in.
   const sections = ownDetail ? configurationSections(ownDetail, true) : null;
-  const showConfiguration =
-    ownsPrivate &&
-    !canOpenAdmin &&
-    (sections === null ||
-      sections.apps ||
-      sections.signIn ||
-      sections.advanced);
 
   const requestedTab = searchParams.get("tab");
   const tab =
@@ -147,6 +130,15 @@ export default function CustomizeIntegrationPage({
     placement,
     disconnection
   );
+  // A user whose admin page edits the integration edits it there, their
+  // own too; the Configuration tab is for a member's own one.
+  const showConfiguration =
+    ownsPrivate &&
+    !menuItems.opensInAdmin &&
+    (sections === null ||
+      sections.apps ||
+      sections.signIn ||
+      sections.advanced);
   // The header's "…": Move to organization, and Disconnect of a sign-in
   // that broke, which has Reconnect in place of the toggle.
   const overflow = [
@@ -176,9 +168,9 @@ export default function CustomizeIntegrationPage({
       header={
         integration &&
         access && {
-          // A user who opens the admin integrations edits every one there;
-          // a member edits their own private one on Configuration.
-          edit: canOpenAdmin
+          // Manage in Admin where the admin page edits it; a member edits
+          // their own private one on Configuration.
+          edit: menuItems.opensInAdmin
             ? {
                 label: headerCopy("manageInAdmin"),
                 href: integrationDetailHref(integration.id),
@@ -337,7 +329,6 @@ interface IntegrationPanelProps {
    * integration. */
   onEditSignIn?: () => void;
   ownsPrivate: boolean;
-  /** The header names the plugins that use it, in place of Disconnect. */
 }
 
 /** The description beside the facts, as on the admin page, then the
@@ -349,6 +340,10 @@ function IntegrationOverview({
   ownsPrivate,
 }: IntegrationPanelProps) {
   const overviewCopy = useTranslations("admin.integrations.detail.overview");
+  const pageCopy = useTranslations("customize.integrationPage");
+  const { isGlobalHolder: canCreate } = usePermissionAuthority(
+    Permission.CREATE_INTEGRATIONS
+  );
   const labels = useIntegrationLabels();
   const facts = [
     { label: overviewCopy("type"), value: labels.shape(integration) },
@@ -396,26 +391,19 @@ function IntegrationOverview({
           <UsedByPlugins integrationId={integration.id} panel="customize" />
         </DetailOverview>
       )}
-      {/* The header's Manage in Admin already says where it changes. */}
+      {/* Why the user's own integration has no Configuration tab and no
+          Delete here, for a user with no Manage in Admin, which already
+          says where it changes: it is shared, or the user cannot add
+          integrations now. */}
       {integration.created_by_you &&
         !ownsPrivate &&
-        !integration.access.can_manage && <LockedNote />}
+        !integration.access.can_manage && (
+          <Text as="p" font="secondary-body" color="text-03">
+            {pageCopy("lockedNote", {
+              reason: canCreate ? "shared" : "permission",
+            })}
+          </Text>
+        )}
     </>
-  );
-}
-
-/** Why the user's own integration has no Configuration tab and no Delete
- * here, for a user with no Manage in Admin: it is shared, or the user cannot
- * add integrations now. */
-function LockedNote() {
-  const t = useTranslations("customize.integrationPage");
-  const { isGlobalHolder: canCreate } = usePermissionAuthority(
-    Permission.CREATE_INTEGRATIONS
-  );
-  const reason = canCreate ? "shared" : "permission";
-  return (
-    <Text as="p" font="secondary-body" color="text-03">
-      {t("lockedNote", { reason })}
-    </Text>
   );
 }

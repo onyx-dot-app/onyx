@@ -5,7 +5,10 @@ import { IconTooltip, Text, type DropdownMenuItem } from "@opal/components";
 import { SvgOrganization, SvgSettings, SvgUnplug } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import type { Placement } from "@/lib/customize/placement";
+import { hasPermission } from "@/lib/permissions/utils";
+import { useUser } from "@/providers/UserProvider";
 import { canConnect } from "@/lib/integrations/connect";
 import {
   useIntegrationConnect,
@@ -16,10 +19,7 @@ import {
   integrationDetailHref,
   integrationSectionHref,
 } from "@/lib/integrations/utils";
-import {
-  InstallControl,
-  takesPlaceOfMenu,
-} from "@/sections/customize/CustomizeList";
+import { RowControl } from "@/sections/customize/PlacementRow";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
@@ -40,7 +40,11 @@ export function connectVerb(placement: Placement | null): CredentialsVerb {
 /** The "…" items of an integration that its row and its page share, each
  * null where it does not apply: Move to organization (the user's own
  * private integration) or Manage in Admin (the organization's), for a user
- * who manages it, and Disconnect where the user can disconnect it. */
+ * who manages it, and Disconnect where the user can disconnect it.
+ * `opensInAdmin`: the integration's admin page lets the user change it, so
+ * its page's gear is Manage in Admin. That is the organization's
+ * integration the user manages, or the user's own private one for a user
+ * who opens the admin integrations. */
 export function useIntegrationMenuItems(
   integration: MemberIntegration | undefined,
   placement: Placement | null,
@@ -49,11 +53,15 @@ export function useIntegrationMenuItems(
   move: DropdownMenuItem | null;
   admin: DropdownMenuItem | null;
   disconnect: DropdownMenuItem | null;
+  opensInAdmin: boolean;
 } {
   const t = useTranslations("customize.catalog.placement");
+  const headerCopy = useTranslations("customize.detail.header");
+  const shareCopy = useTranslations("skills.modals.share");
   const connectionCopy = useTranslations("plugins.member.connection");
   const navigation = useNavigation();
   const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const { adminCapabilities } = useUser();
   const manages = integration?.access.can_manage ?? false;
   const id = integration?.id ?? 0;
   const { disconnecting, disconnect } = disconnection;
@@ -65,7 +73,7 @@ export function useIntegrationMenuItems(
             kind: "action",
             id: "move",
             icon: SvgOrganization,
-            title: t("links.moveToOrganization"),
+            title: shareCopy("moveButton.label"),
             onSelect: () => navigation.go(integrationSectionHref(id, "access")),
           }
         : null,
@@ -75,7 +83,7 @@ export function useIntegrationMenuItems(
             kind: "action",
             id: "admin",
             icon: SvgSettings,
-            title: t("links.manageInAdmin"),
+            title: headerCopy("manageInAdmin"),
             onSelect: () => navigation.go(integrationDetailHref(id)),
           }
         : null,
@@ -100,6 +108,12 @@ export function useIntegrationMenuItems(
             onSelect: disconnect,
           }
         : null,
+    opensInAdmin: ownsPrivate
+      ? hasPermission(
+          adminCapabilities,
+          ADMIN_ROUTES.INTEGRATIONS.requiredPermission
+        )
+      : manages,
   };
 }
 
@@ -139,32 +153,24 @@ export function IntegrationRowControl({
   );
   const canAct = placement.primary !== null && canConnect(integration);
   return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={0.5}
-    >
+    <>
       <span ref={focusRef} className="contents">
-        <InstallControl
+        <RowControl
           id={id}
           name={integration.name}
           verb="connect"
           placement={placement}
           onPrimary={canAct ? connect : undefined}
-          menu={[]}
+          menu={
+            <IntegrationAdminMenu
+              integration={{ ...integration, can_delete: ownsPrivate }}
+              own
+              extraItems={extraItems}
+            />
+          }
           disabled={busy || disconnection.disconnecting}
         />
       </span>
-      {!takesPlaceOfMenu(placement, canAct) && (
-        <IntegrationAdminMenu
-          integration={{ ...integration, can_delete: ownsPrivate }}
-          own
-          extraItems={extraItems}
-        />
-      )}
       {disconnection.modal}
       {credentials && (
         <IntegrationCredentialsModal
@@ -172,7 +178,7 @@ export function IntegrationRowControl({
           verb={connectVerb(placement)}
         />
       )}
-    </Section>
+    </>
   );
 }
 

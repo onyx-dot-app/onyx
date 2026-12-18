@@ -17745,12 +17745,6 @@
       "tag": {
         "pending": "بانتظار المراجعة"
       },
-      "menu": {
-        "label": "مزيد من الإجراءات لـ {name}",
-        "enable": "تفعيل",
-        "disable": "تعطيل",
-        "share": "مشاركة"
-      },
       "empty": {
         "title": "لا توجد مهارات بعد",
         "description": "أنشئ مهارة أو ارفعها لتعليم المساعد مهمة."
@@ -17764,20 +17758,7 @@
       "description": "تعليمات تعلّم المساعد كيفية أداء مهمة محددة.",
       "search": "البحث في المهارات",
       "partlySupported": "مدعوم جزئيًا",
-      "partlySupportedTooltip": "لا يشغّل Onyx هذه الأجزاء من هذه الإضافة: {parts}. مهاراتها تعمل.",
-      "unsupported": {
-        "commands": "الأوامر",
-        "agents": "الوكلاء",
-        "hooks": "الخطافات",
-        "lsp_servers": "خوادم LSP",
-        "output_styles": "أنماط الإخراج",
-        "bin": "الملفات التنفيذية",
-        "themes": "السمات",
-        "monitors": "أدوات المراقبة",
-        "localServers": "{count, plural, one {خادم MCP محلي واحد} other {خوادم MCP المحلية (#)}}",
-        "remoteServers": "{count, plural, one {خادم MCP بعيد واحد} other {خوادم MCP البعيدة (#)}}",
-        "skippedHooks": "{count, plural, one {خطاف واحد} other {الخطافات (#)}}"
-      }
+      "partlySupportedTooltip": "غير مستخدم في Onyx: {parts}. مهاراتها تعمل."
     },
     "integrations": {
       "title": "عمليات التكامل",
@@ -17794,8 +17775,6 @@
         "clear": "مسح البحث"
       },
       "adminSettings": "إدارة تكاملات مؤسستك",
-      "showAll": "عرض الكل ({count})",
-      "showLess": "عرض أقل",
       "kind": {
         "mcp_server": "MCP",
         "openapi": "API",
@@ -17942,7 +17921,6 @@
         "notActive": "غير نشطة",
         "showAll": "عرض الكل",
         "sectionEmpty": "لا يوجد شيء هنا بعد.",
-        "partOf": "جزء من {plugin}",
         "join": "{start} · {end}",
         "source": {
           "you": "من إنشائك",
@@ -17952,12 +17930,9 @@
           "onyx": "من Onyx"
         },
         "notes": {
-          "required": "مطلوبة",
-          "alwaysOn": "مفعّلة دائمًا",
           "off": "متوقفة",
           "shared": "مشتركة",
           "waitingForReview": "بانتظار المراجعة",
-          "hasErrors": "بها أخطاء",
           "signInExpired": "انتهت صلاحية تسجيل الدخول",
           "notSignedIn": "لم يتم تسجيل الدخول",
           "adminMustFinishSetup": "يجب أن يُكمل المسؤول الإعداد",
@@ -17965,7 +17940,7 @@
           "personal": "شخصي"
         },
         "actions": {
-          "add": "تفعيل {name}",
+          "enableName": "تفعيل {name}",
           "enable": "تفعيل",
           "connect": "ربط {name}",
           "reconnect": "إعادة الربط",
@@ -17978,10 +17953,7 @@
           "manageMarketplace": "إدارة المتجر",
           "viewMarketplace": "عرض المتجر",
           "managePlugin": "إدارة الإضافة",
-          "viewPlugin": "عرض الإضافة",
-          "manageInAdmin": "الإدارة في لوحة المسؤول",
-          "moveToOrganization": "نقل إلى المؤسسة",
-          "requestForOrganization": "طلب إضافتها إلى المؤسسة"
+          "viewPlugin": "عرض الإضافة"
         },
         "requiredByOrganization": "{kind, select, skill {تشترط مؤسستك هذه المهارة.} plugin {تشترط مؤسستك هذه الإضافة.} other {تشترط مؤسستك هذا التكامل.}}"
       }

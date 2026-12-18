@@ -301,17 +301,17 @@ Group or user restriction needs EE.
   integration from the API's fields (section, active, source, states, the one
   action and whether the user can remove it), and the catalog writes each
   row line under the heading the row shows under
-  (`sections/customize/CustomizeList.tsx:usePlacementLine`: no kind word, a
+  (`sections/customize/PlacementRow.tsx:usePlacementLine`: no kind word, a
   page's `linePrefix` such as a plugin's contents first, and nothing that
   repeats the heading, such as the organization's source under its own
   section or Off under Not active).
-  `sections/customize/CustomizeList.tsx:InstallControl` draws the row: a "+" that shows on
+  `sections/customize/PlacementRow.tsx:RowControl` draws the row: a "+" that shows on
   hover or focus in the From sections and at rest, in place of "…", in Your … (`Hoverable`; the card fills its grid
   row, `SelectCard` `height="full"`), Reconnect or Finish
   setup as labeled buttons, everything else in "…" (Share, Move to or
   Request for organization, Manage in Admin, Manage or View marketplace by
-  the marketplace's `can_manage`, Remove, Delete;
-  `lib/customize/hooks.ts:useSkillManageLinks`). A search lists the matches
+  the marketplace's `can_manage`, Disable, Delete;
+  `lib/customize/hooks.ts:useSkillActions`, which the item's page shares). A search lists the matches
   of every section, then the skills inside the user's plugins as "Part of
   {plugin}" with Manage plugin, or View plugin when the user cannot turn the
   plugin off. The search is `?q=` (`sections/customize/CustomizeList.tsx:useCatalogQuery`).
@@ -325,11 +325,11 @@ Group or user restriction needs EE.
   `sections/customize/PagedList.tsx` (`lib/customize/catalog.ts:LIST_PAGE_SIZE`). A card has the icon,
   name (a link to the item's page, which is the card's keyboard and
   screen-reader path; the card answers mouse clicks only), description and
-  its control (`InstallControl`); an
+  its control (`sections/customize/PlacementRow.tsx:RowControl`); an
   integration card has its member state (below). The skill and plugin
   pages take their status badge from
-  `lib/skills/hooks.ts:useSkillStatusBadge`, and their Add or Remove from the
-  install state (`lib/customize/catalog.ts:InstallState`); the
+  `lib/skills/hooks.tsx:useSkillStatusBadge`, and their Enable or Disable from
+  the row's place (`sections/customize/skillToggle.ts`); the
   integration cards and page take their Required badge from
   `sections/customize/CustomizeList.tsx:useRequiredBadge`. The admin Skills, Plugins and Integrations
   pages use the same header (`sections/customize/CustomizeLayout.tsx`) and
@@ -380,8 +380,8 @@ Group or user restriction needs EE.
   fact, `sections/skills/useSkillAudience.ts`). Its detail header has the
   gear ("Manage in Admin", on the Customize panel only, for an organization
   or built-in plugin and whoever can open the admin plugin page:
-  `lib/customize/hooks.ts:useSkillManageLinks`), the
-  trash (Delete plugin), Share, Add or Remove, and "…" with Upload New
+  `lib/customize/hooks.ts:useSkillActions`), the
+  trash (Delete plugin), Share, Enable or Disable, and "…" with Upload New
   Version (through `sections/plugins/UploadPluginFlow.tsx`, for an uploaded
   plugin that the user can edit), Move to or Request for organization and
   Manage or View marketplace. An owner or editor also gets a
@@ -408,7 +408,7 @@ Group or user restriction needs EE.
   skill's SKILL.md and files from that version. A detail header
   holds only the title, the badge, one short subtitle line and the actions;
   facts go on the Overview. The title badge
-  (`lib/skills/hooks.ts:useSkillStatusBadge`, shared with the skill page)
+  (`lib/skills/hooks.tsx:useSkillStatusBadge`, shared with the skill page)
   is Has errors while the version that the user runs has errors
   (`is_valid` false), also for a required plugin, with no toggle; else
   Required. On Customize, a plugin that the user
@@ -424,7 +424,7 @@ Group or user restriction needs EE.
   (`sections/customize/CustomizeLayout.tsx`) with Add and Manage marketplaces,
   the shared admin table with the search, the marketplace, group and audience filters, a
   Users (30d) column for an organization-wide plugin manager
-  (`lib/skills/hooks.ts:usePluginUserCounts`, `GET /plugins/usage`) and the
+  (`lib/skills/hooks.tsx:usePluginUserCounts`, `GET /plugins/usage`) and the
   bulk "…" menu in its bar, every plugin, also the ones that are
   not `member_visible`, except the plugins of another user's personal GitHub
   marketplace (`db/plugin_access.py:not_others_personal_marketplace`), and the
@@ -496,7 +496,7 @@ Group or user restriction needs EE.
   on every member surface (rows, pages, the chat connect card and prompt,
   the composer menu and plugin needs). A row's controls
   (`sections/customize/IntegrationAccessControls.tsx:IntegrationRowControl`
-  over `InstallControl`): Connect is a "+" that shows on hover or focus,
+  over `RowControl`): Connect is a "+" that shows on hover or focus,
   Reconnect and Finish setup are labeled, and main's "…" menu
   (`sections/integrations/IntegrationAdminMenu.tsx`, with the items of
   `sections/customize/IntegrationAccessControls.tsx:useIntegrationMenuItems`, which the page
@@ -618,7 +618,7 @@ Group or user restriction needs EE.
   integration's editable cards as its `main`). A sign-in change confirms the
   disconnect of the user's own connection (a change to No sign-in says Onyx deletes the
   saved key or sign-in), and a save to a personal key or OAuth says to connect now. The user's own integration that is not private
-  (shared, or create:integrations removed) shows a note why (`LockedNote`). The add page
+  (shared, or create:integrations removed) shows a note why. The add page
   (`/app/customize/integrations/new`) sends a user without create:integrations to the
   list with an error toast. The admin sets the
   policy only on `/admin/integrations/[id]`. A plugin that holds one skill
@@ -936,15 +936,15 @@ integrations), which the integration page reads for "Used by N plugins";
 the admin Overview tab lists the linked URLs
 (`sections/integrations/LinkedServerUrls.tsx`, from `AdminIntegrationDetail.extra_server_urls`;
 `MemberIntegration.extra_server_urls` is `exclude=True`, for server-side matching only), with remove. `lib/plugins/directory.ts:memberPluginEntries` gives each plugin its install state
-(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.ts:usePluginEnablement`); Add is never blocked by an app that is
+(`PUT /plugins/{id}/enabled` through `lib/skills/hooks.tsx:usePluginEnablement`); Add is never blocked by an app that is
 not connected: when the response leaves a supported need not connected,
 `sections/modals/plugins/PluginTurnOnModal.tsx` lists the needs that were
 not met at the add, each with the control of `sections/plugins/PluginNeedList.tsx`
 (Connect; or Set up, or the reason, for a need that the member cannot
-connect). A catalog entry that a member (not a manager) may set up reads Not
-connected with Connect, which opens its setup in Customize and creates the
-member's own integration
-(`sections/plugins/IntegrationConnectButton.tsx:useConnectsEntryPersonally`).
+connect). A catalog entry that the user may set up as their own
+(`can_set_up_personally`, as From Onyx reads it) reads Not connected with
+Connect, which opens its setup in Customize and creates the user's own
+integration (`lib/integrations/utils.ts:canSetUpCatalogEntry`).
 The plugin page lists all the needs of the plugin in the same list. Each integration row carries `access`; its
 `installation_policy` is the user's own setting (group settings and user
 grants included).

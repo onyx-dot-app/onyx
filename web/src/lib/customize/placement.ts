@@ -1,3 +1,4 @@
+import { signsInAgain, waitsForSetup } from "@/lib/integrations/connect";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import { skillOrigin } from "@/lib/customize/sources";
@@ -19,13 +20,20 @@ export type PlacementSection = (typeof PLACEMENT_SECTIONS)[number];
 export type PlacementSource =
   | { kind: "you" }
   | { kind: "organization" }
-  /** A GitHub marketplace, by its repository; `id` groups its rows. */
-  | { kind: "marketplace"; id: string; name: string }
+  /** A GitHub marketplace: `id` groups its rows, `name` and `personal`
+   * title its group, and the row line names its repository. */
+  | {
+      kind: "marketplace";
+      id: string;
+      name: string;
+      repository: string | null;
+      personal: boolean;
+    }
   | { kind: "sharedBy"; name: string }
   | { kind: "onyx" };
 
 /** A state that the row line shows after the source, where it matters. */
-export type PlacementNote =
+type PlacementNote =
   | {
       kind:
         | "required"
@@ -43,9 +51,9 @@ export type PlacementNote =
   /** A plugin that is on but needs integrations the user has not connected. */
   | { kind: "needs"; names: string[] };
 
-/** The one action a row offers the user. Add and Connect show as a "+" in
- * the From sections; Reconnect and Finish setup are labeled buttons. */
-export type PlacementAction = "add" | "connect" | "reconnect" | "finishSetup";
+/** The one action a row offers the user. Enable and Connect show as a "+"
+ * in the From sections; Reconnect and Finish setup are labeled buttons. */
+type PlacementAction = "enable" | "connect" | "reconnect" | "finishSetup";
 
 export interface Placement {
   section: PlacementSection;
@@ -56,30 +64,25 @@ export interface Placement {
   source: PlacementSource;
   notes: PlacementNote[];
   primary: PlacementAction | null;
-  /** The user can turn it off for themself: Remove for a skill or plugin,
+  /** The user can turn it off for themself: Disable for a skill or plugin,
    * Disconnect for an integration. */
   removable: boolean;
 }
 
 /** An item of a Customize tab, as the API returns it. */
-export type PlacementItem =
+type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
   | { kind: "integration"; integration: MemberIntegration };
 
-const SIGN_IN_BROKEN = new Set([
-  "sign_in_expired",
-  "sign_in_revoked",
-  "sign_in_settings_changed",
-  "needs_more_access",
-]);
-
-const ORG_SETUP_MISSING = new Set([
-  "not_set_up",
-  "missing_client",
-  "missing_header_template",
-  "organization_not_connected",
-]);
+/** The organization's item, also for its owner: its library's, or a
+ * company marketplace's. */
+export function isOrganizationSource(source: PlacementSource): boolean {
+  return (
+    source.kind === "organization" ||
+    (source.kind === "marketplace" && !source.personal)
+  );
+}
 
 /** Who a skill or plugin comes from, as its row, page and facts name it. An
  * item in the organization's library is the organization's, also for its
@@ -92,7 +95,9 @@ export function skillSource(skill: Skill): PlacementSource {
     return {
       kind: "marketplace",
       id: origin.marketplace.id,
-      name: origin.marketplace.repository ?? origin.marketplace.name,
+      name: origin.marketplace.name,
+      repository: origin.marketplace.repository ?? null,
+      personal: origin.marketplace.personal,
     };
   if (skill.user_permission === "OWNER") return { kind: "you" };
   return skill.owner
@@ -148,7 +153,7 @@ function placeSkill(skill: Skill, isPlugin: boolean): Placement | null {
       notes,
       primary:
         !skill.required_for_user && !skill.enabled && skill.can_toggle
-          ? "add"
+          ? "enable"
           : null,
       removable: skill.enabled && skill.can_toggle,
     };
@@ -163,14 +168,13 @@ function placeSkill(skill: Skill, isPlugin: boolean): Placement | null {
     needsYou: false,
     source,
     notes,
-    primary: skill.can_toggle ? "add" : null,
+    primary: skill.can_toggle ? "enable" : null,
     removable: false,
   };
 }
 
 function placeIntegration(integration: MemberIntegration): Placement | null {
   const { access } = integration;
-  const reason = access.reason ?? null;
   if (integration.private_to_you) {
     // One the user connected from Onyx's catalog is Onyx's, set up just for
     // them; one they added is by them.
@@ -211,7 +215,7 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
             primary: "connect",
             removable: false,
           };
-    const broken = reason !== null && SIGN_IN_BROKEN.has(reason);
+    const broken = signsInAgain(access);
     return {
       section: "yours",
       active: false,
@@ -238,8 +242,7 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
     // requires the integration or the user had it before; else it is hidden,
     // as is one the user has no access to. Integrations have no On by
     // default level.
-    return reason !== null &&
-      ORG_SETUP_MISSING.has(reason) &&
+    return waitsForSetup(access) &&
       (access.required || access.user_choice === true)
       ? {
           section: "yours",
@@ -252,15 +255,18 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
         }
       : null;
   }
-  if (reason !== null && SIGN_IN_BROKEN.has(reason))
+  if (signsInAgain(access))
     return {
       section: "yours",
       active: false,
       needsYou: true,
       source,
-      notes: [{ kind: "signInExpired" }],
+      notes: [
+        ...(access.required ? [{ kind: "required" as const }] : []),
+        { kind: "signInExpired" },
+      ],
       primary: "reconnect",
-      removable: true,
+      removable: !access.required,
     };
   // Not connected, at any level: the user connects it from the
   // organization's section. Required still shows there.
@@ -306,3 +312,15 @@ export function needsYouFirst<T>(
   };
   return [...rows].sort((a, b) => rank(a) - rank(b));
 }
+
+/** The place of a From Onyx catalog entry: Connect sets up the user's own
+ * integration and signs in. */
+export const FROM_ONYX_PLACEMENT: Placement = {
+  section: "onyx",
+  active: false,
+  needsYou: false,
+  source: { kind: "onyx" },
+  notes: [],
+  primary: "connect",
+  removable: false,
+};

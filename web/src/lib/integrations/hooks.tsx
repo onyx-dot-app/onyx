@@ -87,7 +87,7 @@ export function useRequestedIntegrations(enabled: boolean) {
   );
 }
 
-/** Refreshes every list that adding or uninstalling an integration changes,
+/** Refreshes every list that adding or removing an integration changes,
  * including the servers that plugins request and the playground's caps. With
  * `withSkills`, also the skill lists, whose needs a linked server URL can
  * meet. */
@@ -803,8 +803,8 @@ export function useIntegrationConnect(
 
 /** Disconnect: the server turns the integration off for the user and
  * deletes the user's own sign-in. `onDisconnected` runs after a success.
- * `usedBy` lists the installed plugins that need the integration and so
- * keep it connected. Nothing happens while one needs it. */
+ * While enabled plugins use the integration, `modal` asks the user to
+ * confirm first and names those plugins. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined,
   onDisconnected?: () => void | Promise<void>

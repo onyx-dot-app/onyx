@@ -61,9 +61,10 @@ function Harness({
       versionNumber={1}
       instructions={instructions}
       files={files}
-      edit={
+      mode={
         canEdit
           ? {
+              kind: "edit",
               detail,
               locked: false,
               editing,
@@ -527,7 +528,8 @@ function VersionsHarness() {
         versionNumber={2}
         instructions={detail.instructions_markdown}
         files={detail.files}
-        edit={{
+        mode={{
+          kind: "edit",
           detail,
           locked: false,
           editing,
@@ -597,7 +599,8 @@ test.each([
         versionNumber={1}
         instructions={detail.instructions_markdown}
         files={detail.files}
-        edit={{
+        mode={{
+          kind: "edit",
           detail,
           locked: false,
           editing: false,

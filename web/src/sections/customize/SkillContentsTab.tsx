@@ -29,9 +29,21 @@ import SkillBundleEditor, {
   uploadPaths,
 } from "@/sections/customize/SkillBundleEditor";
 
+/** The versions of the tab's picker, for an editor and a reader alike. */
+interface SkillContentsVersions {
+  /** Every version the user may read, for the picker. */
+  versions?: readonly SkillVersion[];
+  /** The version on show: another one is read-only; null shows the base
+   * one, the current one for an editor and the one a reader runs. */
+  shownVersionId: string | null;
+  /** Shows a version; null shows the base one. */
+  onVersionChange: (versionId: string | null) => void;
+}
+
 /** What an editor of the skill gets: Edit and Save version, the version
  * picker, Restore, Publish update and Download. */
-interface SkillContentsEdit {
+interface SkillContentsEdit extends SkillContentsVersions {
+  kind: "edit";
   detail: SkillEditableDetail;
   /** The content cannot change, so Edit is hidden. */
   locked: boolean;
@@ -43,32 +55,23 @@ interface SkillContentsEdit {
   confirmLeave: (leave: () => void) => void;
   /** Reloads the skill; resolves to whether the newest version loaded. */
   onSaved: () => Promise<boolean>;
-  /** Every version, for the picker. */
-  versions?: readonly SkillVersion[];
   /** The versions failed to load: the tab offers Retry. */
   versionsFailed: boolean;
   refreshVersions: () => Promise<SkillVersion[] | undefined>;
   /** The author or an organization-wide manager: may publish an update. */
   canPublish: boolean;
-  /** The version on show: an older one is read-only. */
-  shownVersionId: string | null;
-  /** Shows a version; null shows the current one. */
-  onVersionChange: (versionId: string | null) => void;
 }
 
 /** What a user who can see the skill but not edit it gets: Download and the
  * versions, read-only. Picking a version only shows it; the version the user
  * runs does not change. */
-export interface SkillContentsView {
+interface SkillContentsView extends SkillContentsVersions {
+  kind: "view";
   /** The plugin whose versions these are: the skill's own, or the plugin
    * that holds it. */
   pluginId: string;
-  versions?: readonly SkillVersion[];
   /** The version the user runs. */
   runsVersionId: string | null;
-  /** The version on show; null shows the one the user runs. */
-  shownVersionId: string | null;
-  onVersionChange: (versionId: string | null) => void;
   /** The URL of a file's text in a version. */
   fileUrlAt: (versionId: string, path: string) => string;
   /** A plugin's skill: Download saves the whole plugin version, so the
@@ -87,10 +90,9 @@ interface SkillContentsTabProps {
   /** The URL of a file's text in the version the user runs. An editor reads
    * the files of the version on show instead. */
   fileUrl: (path: string) => string;
-  /** Absent for a user who cannot edit the skill: the tab is read-only. */
-  edit?: SkillContentsEdit;
-  /** A reader's versions and Download. */
-  view?: SkillContentsView;
+  /** An editor's tools, or a reader's versions and Download. Absent: the
+   * tab is read-only with no versions, as for a built-in. */
+  mode?: SkillContentsEdit | SkillContentsView;
 }
 
 /** What the user started from: each save step is based on `versionId`, so a
@@ -124,9 +126,10 @@ export default function SkillContentsTab({
   instructions,
   files,
   fileUrl,
-  edit,
-  view,
+  mode,
 }: SkillContentsTabProps) {
+  const edit = mode?.kind === "edit" ? mode : undefined;
+  const view = mode?.kind === "view" ? mode : undefined;
   const editing = edit?.editing ?? false;
   const shownVersionId = edit?.shownVersionId ?? null;
   const t = useTranslations("customize.skillPage.contents");
@@ -135,7 +138,7 @@ export default function SkillContentsTab({
   const { describeError } = useSkillLimitCopy();
   // Unset: the source while editing, the rendered text otherwise.
   const [chosenMode, setMode] = useState<InstructionsDisplayMode | null>(null);
-  const mode = chosenMode ?? (editing ? "raw" : "rendered");
+  const displayMode = chosenMode ?? (editing ? "raw" : "rendered");
   const [base, setBase] = useState<EditBase | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [added, setAdded] = useState<PreparedSkillFilesUpload[]>([]);
@@ -389,7 +392,7 @@ export default function SkillContentsTab({
       text={editing ? text : original}
       onTextChange={setDraft}
       preview={preview}
-      mode={mode}
+      mode={displayMode}
       onModeChange={setMode}
       busy={saving}
       onAdd={add}
