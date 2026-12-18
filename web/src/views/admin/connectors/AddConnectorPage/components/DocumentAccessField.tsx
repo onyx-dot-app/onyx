@@ -81,13 +81,9 @@ export default function DocumentAccessField({
     return method?.disablePermSync === true;
   }, [connector, selectedAuthMethod]);
 
-  // Prefer Auto Sync when available, else Private (User Groups), else
-  // Public. Mirrors the option-availability rules below.
-  const defaultAccess: AccessType = showAutoSync
-    ? "sync"
-    : businessTier || isScopedManager
-      ? "private"
-      : "public";
+  // Prefer Auto Sync when available, else Private (User Groups). Only read
+  // at Business and above, where Private is always offered.
+  const defaultAccess: AccessType = showAutoSync ? "sync" : "private";
 
   // Auto Sync, Specific Groups and Only Me need Business; Everyone is on every
   // tier.
@@ -165,7 +161,7 @@ export default function DocumentAccessField({
   }, [userChose, syncAvailable, accessType.value, accessTypeHelpers]);
 
   useEffect(() => {
-    if (!businessTier || !options.length) return;
+    if (!businessTier) return;
     if (
       options.some(
         (option) => option.value === accessType.value && !option.disabled
