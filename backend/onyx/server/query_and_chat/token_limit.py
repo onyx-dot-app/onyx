@@ -36,6 +36,7 @@ from onyx.db.token_limit import (
     usage_baseline,
 )
 from onyx.db.user_usage import (
+    USAGE_COST_DECIMALS,
     ModelUsageBucket,
     get_limit_usage_start,
     get_model_usage_buckets_since,
@@ -122,8 +123,6 @@ class BudgetWindow(BaseModel):
             buckets[bucket.window_start] += (
                 bucket.tokens if self.unit == BudgetUnit.TOKENS else bucket.cost_cents
             )
-        # Usage is stored to 6 decimals; adding per-model subtotals as floats
-        # can land a hair under a budget it reached exactly.
         return round(
             sum_limit_usage(
                 list(buckets.items()),
@@ -132,7 +131,7 @@ class BudgetWindow(BaseModel):
                 self.usage_reset_at,
                 self.usage_baseline,
             ),
-            6,
+            USAGE_COST_DECIMALS,
         )
 
 

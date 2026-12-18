@@ -135,7 +135,12 @@ def _limit(
     return limit.id
 
 
-def _spend(db_session: Session, user: User, cost_cents: float) -> None:
+def _spend(
+    db_session: Session,
+    user: User,
+    cost_cents: float,
+    model_configuration_id: int | None = None,
+) -> None:
     record_user_usage(
         db_session=db_session,
         user_id=str(user.id),
@@ -143,7 +148,7 @@ def _spend(db_session: Session, user: User, cost_cents: float) -> None:
             model=_MODEL_NAME,
             flow=LLMFlow.CHAT_RESPONSE.value,
             provider="spend-limit-usage-reset-provider",
-            model_configuration_id=None,
+            model_configuration_id=model_configuration_id,
             input_tokens=1,
             output_tokens=1,
             cache_read_tokens=0,
@@ -223,6 +228,20 @@ def test_pool_counts_only_usage_after_reset(
         )
         == 250
     )
+
+
+def test_pool_usage_on_the_card_has_the_stored_precision(
+    db_session: Session, created: _Created
+) -> None:
+    """Per-model subtotals add as floats. The card rounds them as enforcement
+    does, so a pool that blocks shows as reached."""
+    manager = _user(db_session, created)
+    group_id = _group(db_session, created, manager)
+    _limit(db_session, created, _POOL, group_id)
+    # Not foreign keys: usage keeps the id of a model that is gone.
+    _spend(db_session, manager, 0.3, model_configuration_id=990_001)
+    _spend(db_session, manager, 0.6, model_configuration_id=990_002)
+    assert _pool_used(db_session, group_id) == 0.9
 
 
 def test_pool_still_counts_after_a_member_leaves(

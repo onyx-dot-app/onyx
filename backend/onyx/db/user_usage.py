@@ -29,6 +29,9 @@ from onyx.db.models import (
 from onyx.utils.datetime import datetime_to_utc, get_window_start
 
 USER_USAGE_BUCKET_SECONDS = 24 * 60 * 60
+# cost_cents is Numeric(18, 6). Usage summed from per-model subtotals rounds
+# to it, or a sum can land a hair under a budget it reached exactly.
+USAGE_COST_DECIMALS = 6
 # Not email-shaped on purpose: it can never collide with a real address.
 DELETED_USER_EXPORT_EMAIL = "(deleted user)"
 _CONFLICT_COLS = [
