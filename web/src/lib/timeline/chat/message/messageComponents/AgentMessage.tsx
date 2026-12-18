@@ -723,6 +723,7 @@ const AgentMessage = React.memo(function AgentMessage({
             alignItems="stretch"
             gap={0}
             height="auto"
+            data-chat-answer
             data-testid={isComplete ? "onyx-ai-message" : undefined}
           >
             <Response

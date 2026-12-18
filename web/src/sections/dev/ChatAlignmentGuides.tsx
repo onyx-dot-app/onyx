@@ -525,7 +525,6 @@ function textEnd(element: Element | null | undefined): number | undefined {
   return element?.getBoundingClientRect().right;
 }
 
-/** The answer's elements outside any step. */
 /** Whether an element lies in the chat column, not in an off-screen or
  * peeking multi-model panel. */
 function inColumn(element: Element, column: DOMRect | null): boolean {
@@ -543,9 +542,10 @@ function firstInColumn(
   );
 }
 
+/** The answer's elements outside any step. */
 function answerElements(selector: string, column: DOMRect | null): Element[] {
   return Array.from(
-    document.querySelectorAll(`[data-testid="onyx-ai-message"] ${selector}`)
+    document.querySelectorAll(`[data-chat-answer] ${selector}`)
   ).filter(
     (element) =>
       !element.closest("[data-run-step-id]") && inColumn(element, column)

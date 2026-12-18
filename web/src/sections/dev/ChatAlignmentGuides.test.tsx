@@ -121,7 +121,7 @@ it("uses the transcript width for Edge rails and restores old header selections"
   }
 });
 
-it("keeps quoted and list text off the content rail", () => {
+it("measures a streamed answer before completion and keeps quoted and list text off the content rail", () => {
   localStorage.setItem(storageKey, '["content","indent"]');
   const createRange = document.createRange.bind(document);
   const ranges = jest.spyOn(document, "createRange").mockImplementation(() => {
@@ -136,7 +136,7 @@ it("keeps quoted and list text off the content rail", () => {
   try {
     render(
       <>
-        <div data-testid="onyx-ai-message">
+        <div data-chat-answer>
           <div className="response-text">
             <blockquote>
               <p data-x="204">Quote</p>
