@@ -201,10 +201,14 @@ Browser (`internal/guestd/browser`):
   or the one named by the `sandbox_id` of `Init` (the API server names the profile by the sandbox ID), so
   a node agent that drops the flag does not make the profile a command file. A profile session directory that other users could open (an older
   daemon made it) can hold a file that a command keeps open, and an owner change does not close that
-  handle. So the daemon first gives that tree to root and takes the group and other bits off it (parents
-  first), so no command can make, remove or rename a file in it. Then it copies its directories and its
-  regular files with one link into a new private directory. If a copied file changed meanwhile (a
-  command wrote through a kept handle), it copies again, at most 3 times, else the launch fails. The
+  handle. A write through such a handle after the copy would be lost with the old files. So the daemon
+  first reads `/proc/*/fd`, `/proc/*/fdinfo` and `/proc/*/maps`: if a process can write a file of the
+  tree (a handle open for writing or a shared writable mapping), the launch fails and the tree stays as
+  it was. Stop that process and start the browser again. Then the daemon gives that tree to root and
+  takes the group and other bits off it (parents first), so no command can make, remove or rename a file
+  in it, or open a file of it again. Then it copies its directories and its regular files with one link
+  into a new private directory. If a copied file changed meanwhile, it copies again, at most 3 times,
+  else the launch fails. Just before the swap it reads `/proc` again and fails the same way. The
   copy and the old tree change names in one step (`renameat2` with `RENAME_EXCHANGE`), and the daemon
   deletes the old files. A daemon that stops at any time leaves the old tree or the copy at the session
   name, and the next launch removes the other (`.craft-adopt-<id>-<16 hex digits>` in the sessions root;

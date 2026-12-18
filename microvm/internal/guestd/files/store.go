@@ -35,6 +35,7 @@ var (
 	ErrExists   = errors.New("already exists")
 	ErrLimit    = errors.New("limit exceeded")
 	ErrArchive  = errors.New("invalid archive")
+	ErrInUse    = errors.New("in use")
 )
 
 const (
@@ -552,17 +553,23 @@ func removeAdoptLeftovers(sessions *os.Root, id string) {
 
 // adoptSession puts a private copy of session id, given to o, in the place
 // of the session directory, and deletes the old files: a handle that
-// another process kept names no file of the copy. First the old tree is
-// closed to its users, so no file appears, goes or moves in it. A command
-// can still write through a handle that it kept; the copy is made again
-// when a copied file changed. The copy and the old tree change names in one
-// step, so a daemon that stops at any time leaves one of them in place.
+// another process kept names no file of the copy. A write through a kept
+// handle after the copy would be lost with the old files, so a session that
+// a process can still write is not adopted (ErrInUse), before the old tree
+// changes and again just before the swap. Before the copy the old tree is
+// closed to its users, so no file appears, goes or moves in it, and no
+// process opens a file of it again. The copy is made again when a copied
+// file changed. The copy and the old tree change names in one step, so a
+// daemon that stops at any time leaves one of them in place.
 func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 	src, err := s.openChildDir(sessions, id, false)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = src.Close() }()
+	if err := noWriter(src); err != nil {
+		return err
+	}
 	if err := closeTree(src); err != nil {
 		return fmt.Errorf("close the old session to its users: %w", fsErr(err))
 	}
@@ -572,6 +579,9 @@ func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 		adoptAt("copied")
 		if err == nil {
 			err = sameFiles(src, copied)
+		}
+		if err == nil {
+			err = noWriter(src)
 		}
 		if err == nil {
 			if err = exchange(sessions, tmp, id); err == nil {
@@ -585,6 +595,19 @@ func (s *Store) adoptSession(sessions *os.Root, id string, o Owner) error {
 			return fsErr(err)
 		}
 	}
+}
+
+// noWriter returns ErrInUse when a process can write a file of src through
+// a handle that it holds.
+func noWriter(src *os.Root) error {
+	p, err := openWriter(src)
+	if err != nil {
+		return fmt.Errorf("find the processes that write the old session: %w", err)
+	}
+	if p != "" {
+		return fmt.Errorf("%w: a process can write %s of the old session through an open file; stop it and try again", ErrInUse, p)
+	}
+	return nil
 }
 
 // closeTree gives every directory in r to the daemon user with mode 0700,

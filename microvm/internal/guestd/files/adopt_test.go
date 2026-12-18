@@ -5,10 +5,13 @@ package files
 import (
 	"archive/tar"
 	"errors"
+	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
@@ -127,18 +130,25 @@ func TestAdoptionSurvivesAStop(t *testing.T) {
 	}
 }
 
-// Before the copy, the old tree is closed to its old owner, so no file
-// appears or moves in it. A write through a handle that a command kept
-// makes the copy go again, so Chrome never gets files from different
-// times.
-func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
-	t.Cleanup(func() { adoptStep = nil })
-	sessions, cookies := legacySession(t)
-	kept, err := os.OpenFile(cookies, os.O_WRONLY, 0)
+// writeFile writes b at the start of the file p through a new handle.
+func writeFile(t *testing.T, p string, b string) {
+	t.Helper()
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err == nil {
+		_, err = f.WriteAt([]byte(b), 0)
+		err = errors.Join(err, f.Close())
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = kept.Close() }()
+}
+
+// Before the copy, the old tree is closed to its old owner, so no file
+// appears or moves in it. A write during the copy makes the copy go again,
+// so Chrome never gets files from different times.
+func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
+	t.Cleanup(func() { adoptStep = nil })
+	sessions, cookies := legacySession(t)
 	old := filepath.Join(sessions, sid)
 	copies := 0
 	adoptStep = func(step string) {
@@ -156,9 +166,7 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 			}
 		}
 		if copies == 1 {
-			if _, err := kept.WriteAt([]byte("v2"), 0); err != nil {
-				t.Fatal(err)
-			}
+			writeFile(t, cookies, "v2")
 		}
 	}
 	s, err := New(Config{SessionsRoot: sessions})
@@ -178,14 +186,9 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 
 	// A profile that changes during each copy is not taken.
 	sessions, cookies = legacySession(t)
-	kept2, err := os.OpenFile(cookies, os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = kept2.Close() }()
 	adoptStep = func(step string) {
 		if step == "copied" {
-			_, _ = kept2.WriteAt([]byte("v3"), 0)
+			writeFile(t, cookies, "v3")
 		}
 	}
 	s, err = New(Config{SessionsRoot: sessions})
@@ -198,6 +201,157 @@ func TestAdoptionClosesTheOldTreeAndCopiesAgainAfterAWrite(t *testing.T) {
 	if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
 		t.Fatalf("sessions root holds %v", ents)
 	}
+}
+
+// treeState is what an adoption that is refused must leave as it was: the
+// inode, contents and mode of the old cookies, and the names in the
+// sessions root.
+func treeState(t *testing.T, sessions, cookies string) string {
+	t.Helper()
+	ino, uid := inode(t, cookies)
+	b, err := os.ReadFile(cookies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents, err := os.ReadDir(sessions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, len(ents))
+	for i, e := range ents {
+		names[i] = e.Name()
+	}
+	return fmt.Sprintf("%d %d %v %q %v", ino, uid, perm(t, cookies), b, names)
+}
+
+// A write through a handle that a process kept after the copy would be lost
+// with the old files. So a profile that a process can still write is not
+// adopted, and it stays as it was; once the writer is gone, the next launch
+// adopts it.
+func TestAdoptionRefusesAProfileThatAProcessCanWrite(t *testing.T) {
+	t.Cleanup(func() { adoptStep = nil })
+	o := selfOwner()
+	refused := func(t *testing.T, sessions, cookies string) {
+		t.Helper()
+		before := treeState(t, sessions, cookies)
+		dirMode := perm(t, filepath.Dir(cookies))
+		s, err := New(Config{SessionsRoot: sessions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.OwnSession(sid, o.UID, o.GID); !errors.Is(err, ErrInUse) {
+			t.Fatalf("adoption with a writer: %v", err)
+		}
+		if after := treeState(t, sessions, cookies); after != before {
+			t.Fatalf("the refused adoption changed the profile: %s, was %s", after, before)
+		}
+		if got := perm(t, filepath.Dir(cookies)); got != dirMode {
+			t.Fatalf("the refused adoption closed the profile: %v, was %v", got, dirMode)
+		}
+	}
+	adopts := func(t *testing.T, sessions, cookies string) {
+		t.Helper()
+		oldIno, _ := inode(t, cookies)
+		s, err := New(Config{SessionsRoot: sessions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+			t.Fatal(err)
+		}
+		if ino, _ := inode(t, cookies); ino == oldIno {
+			t.Fatal("the profile was not adopted")
+		}
+	}
+
+	t.Run("handle", func(t *testing.T) {
+		sessions, cookies := legacySession(t)
+		kept, err := os.OpenFile(cookies, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refused(t, sessions, cookies)
+		if err := kept.Close(); err != nil {
+			t.Fatal(err)
+		}
+		adopts(t, sessions, cookies)
+	})
+
+	t.Run("another process", func(t *testing.T) {
+		sessions, cookies := legacySession(t)
+		f, err := os.OpenFile(cookies, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("sleep", "60")
+		cmd.ExtraFiles = []*os.File{f}
+		if err := errors.Join(cmd.Start(), f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+		refused(t, sessions, cookies)
+		if err := errors.Join(cmd.Process.Kill(), cmd.Wait()); err != nil && !strings.Contains(err.Error(), "killed") {
+			t.Fatal(err)
+		}
+		adopts(t, sessions, cookies)
+	})
+
+	t.Run("shared mapping", func(t *testing.T) {
+		sessions, cookies := legacySession(t)
+		f, err := os.OpenFile(cookies, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err := syscall.Mmap(int(f.Fd()), 0, 2, syscall.PROT_READ|syscall.PROT_WRITE, syscall.MAP_SHARED)
+		if err := errors.Join(err, f.Close()); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, sessions, cookies)
+		if err := syscall.Munmap(m); err != nil {
+			t.Fatal(err)
+		}
+		adopts(t, sessions, cookies)
+	})
+
+	// A writer that appears after the first check is found before the swap.
+	// The old tree stays at the session name, closed, with its files.
+	t.Run("before the swap", func(t *testing.T) {
+		sessions, cookies := legacySession(t)
+		var kept *os.File
+		adoptStep = func(step string) {
+			if step == "copied" && kept == nil {
+				var err error
+				if kept, err = os.OpenFile(cookies, os.O_WRONLY, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		oldIno, _ := inode(t, cookies)
+		s, err := New(Config{SessionsRoot: sessions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.OwnSession(sid, o.UID, o.GID); !errors.Is(err, ErrInUse) {
+			t.Fatalf("adoption with a writer before the swap: %v", err)
+		}
+		adoptStep = nil
+		if ino, _ := inode(t, cookies); ino != oldIno {
+			t.Fatal("the copy was swapped in while a process could write the old profile")
+		}
+		if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
+			t.Fatalf("sessions root holds %v", ents)
+		}
+		if err := kept.Close(); err != nil {
+			t.Fatal(err)
+		}
+		// Without root the daemon is the browser user, and the closed old
+		// tree is already private to it, so only root adopts it again.
+		if os.Geteuid() == 0 {
+			adopts(t, sessions, cookies)
+		} else if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // The upload broker reads as the command user: it never copies a chat file
@@ -328,7 +482,7 @@ func TestOwnSession(t *testing.T) {
 
 // A profile session that commands could open (an older daemon made it) is
 // copied into a private tree: a handle that a command kept on a profile file
-// no longer reaches what Chrome reads. Links, special files and files with
+// no longer reaches what Chrome writes. Links, special files and files with
 // a second link do not go to the copy.
 func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
 	s, root := newStore(t, Config{})
@@ -346,7 +500,7 @@ func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, err := os.OpenFile(filepath.Join(chrome, "Cookies"), os.O_WRONLY, 0)
+	kept, err := os.Open(filepath.Join(chrome, "Cookies"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,11 +509,9 @@ func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
 	if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := kept.WriteAt([]byte("bad"), 0); err != nil {
-		t.Fatal(err)
-	}
-	if b, err := os.ReadFile(filepath.Join(chrome, "Cookies")); err != nil || string(b) != "old" {
-		t.Fatalf("cookies %q %v: a kept handle reaches the profile", b, err)
+	writeFile(t, filepath.Join(chrome, "Cookies"), "new")
+	if b, err := io.ReadAll(kept); err != nil || string(b) != "old" {
+		t.Fatalf("a kept handle reads %q %v: it reaches the profile", b, err)
 	}
 	for p, want := range map[string]fs.FileMode{sd: 0o700, chrome: 0o700, filepath.Join(chrome, "Cookies"): 0o600, filepath.Join(chrome, "run.sh"): 0o700} {
 		if got := perm(t, p); got != want {
