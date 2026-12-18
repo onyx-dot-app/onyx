@@ -189,3 +189,20 @@ it("drops the time of day when a day interval changes to hours", async () => {
 
   expect(schedule().payload).toEqual({ unit: "hours", every: 2 });
 });
+
+it("shows the saved next runs, not a preview, while the schedule is unchanged", async () => {
+  render(
+    <ScheduleEditor
+      mode="interval"
+      payload={{ every: 2, unit: "hours" }}
+      onChange={() => {}}
+      timeZone="UTC"
+      savedRuns={["2026-12-18T11:15:00Z", "2026-12-18T13:15:00Z"]}
+    />
+  );
+
+  expect(
+    await screen.findByText(/^Next runs: Dec 18, 2026, 11:15\sAM · Dec 18/)
+  ).toBeVisible();
+  expect(previewSchedule).not.toHaveBeenCalled();
+});

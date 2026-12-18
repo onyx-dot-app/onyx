@@ -471,6 +471,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 }
                 allowAdvanced
                 timeZone={task && !scheduleChanged ? task.timezone : timeZone}
+                savedRuns={
+                  task && !scheduleChanged ? task.next_runs : undefined
+                }
               />
             )}
             {(scheduleReadOnly ||

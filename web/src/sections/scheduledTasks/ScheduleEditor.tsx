@@ -93,6 +93,9 @@ interface ScheduleEditorProps {
   allowAdvanced?: boolean;
   /** The IANA time zone of the times in the editor. */
   timeZone: string;
+  /** The next runs of the saved schedule, while the user has not changed it.
+   * A preview counts an interval from now, not from the saved start. */
+  savedRuns?: string[];
 }
 
 export default function ScheduleEditor({
@@ -102,6 +105,7 @@ export default function ScheduleEditor({
   error,
   allowAdvanced = false,
   timeZone,
+  savedRuns,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -167,11 +171,12 @@ export default function ScheduleEditor({
     }
   }
 
-  const nextRuns = useSchedulePreview(
-    error
+  const preview = useSchedulePreview(
+    error || savedRuns
       ? null
       : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
   );
+  const nextRuns = savedRuns ?? preview;
   // The error takes the place of the summary, so the card keeps its height
   // while the user types. The next runs show once the server gives them.
   const status =
@@ -265,6 +270,7 @@ export default function ScheduleEditor({
           />
           <Section height="auto" alignItems="start" gap={0}>
             <Text
+              as="p"
               font="secondary-body"
               color={error ? "status-error-05" : "text-03"}
               data-testid="schedule-summary"
@@ -272,7 +278,7 @@ export default function ScheduleEditor({
               {status}
             </Text>
             {!error && (
-              <Text font="secondary-body" color="text-03">
+              <Text as="p" font="secondary-body" color="text-03">
                 {t("timeZoneNote", { timeZone })}
               </Text>
             )}

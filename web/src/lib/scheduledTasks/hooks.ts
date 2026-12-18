@@ -118,6 +118,7 @@ export function useBrowserTimeZone(): string {
 
 // The editor sends a schedule for its next runs once the user stops typing.
 const SCHEDULE_PREVIEW_DELAY_MS = 300;
+const SCHEDULE_PREVIEW_REFRESH_MS = 60_000;
 
 /** The next run times of the schedule in the editor, from the server, which
  * compiles it as a save does. Null while the first answer loads, when the
@@ -137,11 +138,18 @@ export function useSchedulePreview(
   const { data, error } = useSWR<
     string[],
     Error,
-    readonly ["schedule-preview", SchedulePreviewRequest] | null
+    readonly [string, SchedulePreviewRequest] | null
   >(
-    settled ? ["schedule-preview", settled] : null,
+    settled ? [SWR_KEYS.chatScheduledTaskSchedulePreview, settled] : null,
     ([, body]) => previewSchedule(body),
-    { keepPreviousData: true, revalidateOnFocus: false }
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      // The server refuses the same schedule each time; the user must edit it.
+      shouldRetryOnError: false,
+      // The server counts from now, so a run that passes drops off.
+      refreshInterval: SCHEDULE_PREVIEW_REFRESH_MS,
+    }
   );
   return key && !error ? (data ?? null) : null;
 }
