@@ -24,9 +24,10 @@ Usage from background tasks::
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import Select, SQLColumnExpression, func, or_, select
+from sqlalchemy import Select, SQLColumnExpression, func, or_, select, text
 from sqlalchemy import delete as sa_delete
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
@@ -46,6 +47,7 @@ from onyx.db.models import (
     User__UserGroup,
     UserGroup,
 )
+from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.users import (
     reconcile_user_email__no_commit,
     release_personas_owned_by_user__no_commit,
@@ -243,6 +245,51 @@ class ScimDAL(DAL):
         """Fetch a user by email (case-insensitive)."""
         return self._session.scalar(
             select(User).where(func.lower(User.email) == func.lower(email))
+        )
+
+    def _active_provisioned_emails(self) -> Select[tuple[str]]:
+        # User.email is mistyped by ty, breaking the select() overload match.
+        return (
+            select(User.email)  # ty: ignore[no-matching-overload]
+            .join(ScimUserMapping, ScimUserMapping.user_id == User.id)
+            .where(
+                User.is_active.is_(True),  # ty: ignore[unresolved-attribute]
+                User.account_type.notin_([AccountType.BOT, AccountType.EXT_PERM_USER]),
+            )
+        )
+
+    def list_active_provisioned_emails(self) -> list[str]:
+        """The addresses of the active users that SCIM manages."""
+        return list(self._session.scalars(self._active_provisioned_emails()))
+
+    def lock_active_provisioned_emails(self, emails: Collection[str]) -> list[str]:
+        """The addresses among ``emails`` that still belong to an active
+        SCIM-managed user, with those user rows locked until the caller's
+        transaction ends. That holds back a rename, deactivation or delete of
+        them. The wait for the locks is bounded."""
+        if not emails:
+            return []
+        self._session.execute(text("SET LOCAL lock_timeout = '10s'"))
+        locked = list(
+            self._session.scalars(
+                self._active_provisioned_emails()
+                .where(func.lower(User.email).in_([e.lower() for e in emails]))
+                .order_by(User.id)  # ty: ignore[invalid-argument-type]
+                .with_for_update(of=User)
+            )
+        )
+        self._session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
+        return locked
+
+    def list_provisioned_users_with_prior_emails(self) -> list[User]:
+        """The SCIM-managed users that were renamed at least once."""
+        return list(
+            self._session.scalars(
+                select(User)
+                .options(*SKIP_USER_PERMISSIONS)
+                .join(ScimUserMapping, ScimUserMapping.user_id == User.id)
+                .where(func.cardinality(User.prior_emails) > 0)
+            ).unique()
         )
 
     def add_user(self, user: User) -> None:

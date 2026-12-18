@@ -121,8 +121,10 @@ class TenantMembership:
 
 
 @contextmanager
-def tenant_membership() -> Generator[TenantMembership, None, None]:
-    tenant_id = get_current_tenant_id()
+def tenant_membership(
+    tenant_id: str | None = None,
+) -> Generator[TenantMembership, None, None]:
+    tenant_id = tenant_id or get_current_tenant_id()
     if not MULTI_TENANT:
         yield TenantMembership(None, tenant_id)
         return
