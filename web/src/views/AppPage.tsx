@@ -1288,6 +1288,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             handleFileUpload={handleMessageSpecificFileUpload}
                             setPresentingDocument={setPresentingDocument}
                             disabled={composerDisabled}
+                            onboarding={onboardingVisible}
                           />
                         </>
                       )}
