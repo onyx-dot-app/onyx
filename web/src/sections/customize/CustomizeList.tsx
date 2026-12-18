@@ -602,7 +602,6 @@ export function CustomizeCatalog({
           ? [{ label: title("marketplaces"), href: marketplacesHref }]
           : undefined
       }
-      description={t(`${tab}.description`)}
       query={query}
       onQueryChange={onQueryChange}
       loading={loading}

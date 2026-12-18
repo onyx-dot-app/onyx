@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "連携",
-      "description": "MCP サーバーと API を接続して、チャットとエージェントがそのアクションを使えるようにします。",
       "search": "連携を検索",
       "open": "{name} を開く",
       "loadFailed": "連携を読み込めませんでした。",
@@ -10517,7 +10516,6 @@
     },
     "plugins": {
       "title": "プラグイン",
-      "description": "プラグインをアップロードするか、GitHub マーケットプレイスから同期します。プラグインはスキルを追加し、連携が必要な場合があります。",
       "usersLoadFailed": "各プラグインのユーザー数を読み込めませんでした。"
     },
     "serviceStatus": {
@@ -16961,8 +16959,7 @@
         "refreshFailed": "{name}は更新されましたが、スキル一覧を更新できませんでした。",
         "listRefreshFailed": "スキル一覧を更新できませんでした。ページを再読み込みして変更を確認してください。",
         "pluginEnabled": "{name} プラグインを有効にしました"
-      },
-      "description": "アシスタントにタスクを教えるスキルを作成・アップロードし、使用できるユーザーを選びます。"
+      }
     },
     "sections": {
       "bundlePicker": {

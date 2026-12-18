@@ -322,7 +322,6 @@ export default function IntegrationsPage() {
   return (
     <CustomizeLayout
       tab="integrations"
-      description={t("description")}
       controls={
         <>
           {(hasRequested || showRequested) && (

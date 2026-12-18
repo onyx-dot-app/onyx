@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "Integrations",
-      "description": "Connect MCP servers and APIs so that chat and agents can use their actions.",
       "search": "Search integrations",
       "open": "Open {name}",
       "loadFailed": "Could not load the integrations.",
@@ -10517,7 +10516,6 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Upload plugins, or sync them from GitHub marketplaces. A plugin adds skills, and it can need integrations.",
       "usersLoadFailed": "Could not load the number of users of each plugin."
     },
     "serviceStatus": {
@@ -16961,8 +16959,7 @@
         "refreshFailed": "{name} was updated, but the skill list could not be refreshed.",
         "listRefreshFailed": "The skill list could not be refreshed. Reload the page to see the change.",
         "pluginEnabled": "Enabled the {name} plugin"
-      },
-      "description": "Create and upload skills that teach the assistant a task, and choose who can use them."
+      }
     },
     "sections": {
       "bundlePicker": {

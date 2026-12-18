@@ -98,7 +98,6 @@ export default function AdminSkillsPage() {
     <CustomizeLayout
       tab="skills"
       testId="SkillsPage/container"
-      description={t("page.description")}
       controls={[
         // The organization's skill and plugin settings are one Policy page,
         // the one admin Plugins opens.

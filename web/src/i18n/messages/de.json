@@ -10005,7 +10005,6 @@
     },
     "integrations": {
       "title": "Integrationen",
-      "description": "Verbinden Sie MCP-Server und APIs, damit Chat und Agenten ihre Aktionen nutzen können.",
       "search": "Integrationen suchen",
       "open": "{name} öffnen",
       "loadFailed": "Die Integrationen konnten nicht geladen werden.",
@@ -10517,7 +10516,6 @@
     },
     "plugins": {
       "title": "Plugins",
-      "description": "Laden Sie Plugins hoch oder synchronisieren Sie sie aus GitHub-Marktplätzen. Ein Plugin fügt Skills hinzu und kann Integrationen benötigen.",
       "usersLoadFailed": "Die Anzahl der Nutzer je Plugin konnte nicht geladen werden."
     },
     "serviceStatus": {
@@ -16961,8 +16959,7 @@
         "refreshFailed": "{name} wurde aktualisiert, aber die Skill-Liste konnte nicht aktualisiert werden.",
         "listRefreshFailed": "Die Skill-Liste konnte nicht aktualisiert werden. Laden Sie die Seite neu, um die Änderung zu sehen.",
         "pluginEnabled": "Das Plugin {name} wurde aktiviert"
-      },
-      "description": "Erstellen und laden Sie Skills hoch, die dem Assistenten eine Aufgabe beibringen, und wählen Sie, wer sie nutzen darf."
+      }
     },
     "sections": {
       "bundlePicker": {
