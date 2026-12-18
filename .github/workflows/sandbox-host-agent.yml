@@ -307,13 +307,13 @@ jobs:
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=sandbox-host-agent
 
-      - name: Verify the published binaries and package inventory
+      - name: Check the host agent and disk tools by digest
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
           docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-          bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}" --integrity-only
+          bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}"
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:

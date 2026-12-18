@@ -164,6 +164,8 @@ the deployment CA.
 
 `.github/workflows/sandbox-rootfs.yml` converts the source image without
 `--ca`, audits the drive and publishes `onyxdotapp/craft-fc-artifacts:rootfs-<version>`.
+Before tagging, the publisher pulls the pushed digest and runs the installer.
+It checks the installed drive against the manifest and verifies that a second install skips the copy.
 The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.
 Pull requests and pushes to main that change the root drive run `check-image.sh`
 with a small test drive. Sandbox Runtime Tests tests conversion and boot in Firecracker.

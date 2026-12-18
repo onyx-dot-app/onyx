@@ -2081,6 +2081,11 @@ jobs:
           mv image-audit-sandbox.sarif.tmp image-audit-sandbox.sarif
           exit "${status}"
 
+      - name: Flag sandbox findings for review
+        if: failure() && steps.sandbox-audit.outcome == 'failure'
+        run: |
+          echo "Check both image scans in the Audit sandbox images step. CVE Alerts scans only the sandbox OS target and can miss findings in the final images." >> "${GITHUB_STEP_SUMMARY}"
+
       - name: Upload the sandbox image audit to the GitHub Security tab
         id: upload-sandbox
         continue-on-error: true # reporting never blocks a release; the gate's verdict is the step above
@@ -2238,10 +2243,9 @@ jobs:
     # Environment secrets reach a reusable workflow only when the caller passes them.
     secrets: inherit # zizmor: ignore[secrets-inherit] docs-publish.yml reads only its release-environment secrets
 
-  # A failed audit usually means a new advisory, so the CVE Alerts run opens
-  # its tracking issue, fix PR, and Slack post. Every release tag also gets a
-  # run once its images are published, since a release branch has no schedule
-  # and that run is what closes the branch's issues after a fix ships.
+  # CVE Alerts rescans the branch. The source run supplies a link only.
+  # Release branches have no schedule, so each release also requests a scan
+  # to close issues after a fix ships.
   dispatch-cve-alerts:
     needs: [determine-builds, audit-gate, merge-web, merge-backend, merge-model-server, publish-sandbox-runtime]
     if: >-

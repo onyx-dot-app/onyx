@@ -238,7 +238,15 @@ jobs:
             app.onyx.craft-fc-rootfs.source=${{ env.SOURCE_IMAGE }}
           outputs: type=image,name=${{ env.REGISTRY_IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-      - name: Tag the audited image
+      - name: Verify root drive installation by digest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
+          bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
+
+      - name: Tag the checked image
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
         run: docker buildx imagetools create -t "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${REGISTRY_IMAGE}@${DIGEST}"
