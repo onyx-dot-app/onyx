@@ -451,13 +451,15 @@ function CodePanelFold({
             <span className="opal-code-panel-fold-icon">
               {iconWrapper(folded ? SvgChevronDown : SvgChevronUp, "md", true)}
             </span>
-            <ButtonLabel
-              font="secondary-action"
-              disabled={false}
-              responsiveHide={false}
-            >
-              {label}
-            </ButtonLabel>
+            <span className="opal-code-panel-fold-label">
+              <ButtonLabel
+                font="secondary-action"
+                disabled={false}
+                responsiveHide={false}
+              >
+                {label}
+              </ButtonLabel>
+            </span>
           </Section>
         </Interactive.Container>
       </Interactive.Stateless>
