@@ -71,6 +71,8 @@ class SpendingLimitExpectation(BaseModel):
     a change or reset is refused if another change gave the limit another
     period or other models since, so it cannot act on a different budget."""
 
+    model_config = ConfigDict(extra="forbid")
+
     expected_period: TokenRateLimitPeriod | None = None
     expected_model_configuration_ids: list[int] | None = None
 
@@ -100,6 +102,8 @@ class SpendingLimitUpdate(SpendingLimitRequest, SpendingLimitExpectation):
 
 class SpendingLimitCardUpdate(BaseModel):
     """Turns every limit on one card on or off."""
+
+    model_config = ConfigDict(extra="forbid")
 
     enabled: bool
 

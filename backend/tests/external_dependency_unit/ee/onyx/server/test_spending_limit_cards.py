@@ -20,10 +20,12 @@ from ee.onyx.db.token_limit import (
     set_card_enabled,
     update_token_rate_limit,
 )
-from ee.onyx.server.spending_limits.api import _card
+from ee.onyx.server.spending_limits.api import _card, get_group_spending_limits
 from ee.onyx.server.spending_limits.models import (
     MAX_COST_BUDGET_CENTS,
     MIN_COST_BUDGET_CENTS,
+    SpendingLimitCardUpdate,
+    SpendingLimitExpectation,
     SpendingLimitRequest,
 )
 from onyx.configs.constants import (
@@ -39,12 +41,14 @@ from onyx.db.models import (
     ModelCostOverride,
     TokenRateLimit,
     TokenRateLimit__ModelConfiguration,
+    User__UserGroup,
     UserGroup,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm import cost
 from onyx.llm.cost_overrides import invalidate_override_cache
+from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
 
 pytestmark = pytest.mark.usefixtures("tenant_context")
 
@@ -431,27 +435,126 @@ def test_a_stale_reset_of_a_changed_limit_is_a_conflict(
     reset_token_rate_limit_usage(db_session, limit.id, now, (WEEKLY, ()))
 
 
-def test_turning_on_a_card_needs_a_price_for_its_model_cost_budgets(
+def test_turning_on_a_card_keeps_its_token_limits_when_a_model_lost_its_price(
     db_session: Session, group_id: int, unpriced_models: list[int]
 ) -> None:
+    """A cost budget whose model lost its price while the card was off must
+    not keep the card's token limits off."""
+    db_session.add_all(
+        [
+            TokenRateLimit(
+                enabled=False,
+                scope=_MEMBER,
+                user_group_id=group_id,
+                period=DAILY,
+                cost_budget_cents=100,
+                all_models=False,
+                model_links=[
+                    TokenRateLimit__ModelConfiguration(
+                        model_configuration_id=unpriced_models[0]
+                    )
+                ],
+            ),
+            TokenRateLimit(
+                enabled=False,
+                scope=_MEMBER,
+                user_group_id=group_id,
+                period=WEEKLY,
+                token_budget=5,
+            ),
+        ]
+    )
+    db_session.commit()
+    set_card_enabled(db_session, _MEMBER, group_id, True)
+    rows = fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
+    assert all(row.enabled for row in rows)
+
+
+def test_an_image_only_model_is_priced_only_by_its_image_calls(
+    db_session: Session,
+    unpriced_models: list[int],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Image calls never read token rates, so a token override does not
+    price a model that serves no chat."""
+    model = unpriced_models[0]
     db_session.add(
-        TokenRateLimit(
-            enabled=False,
-            scope=_MEMBER,
-            user_group_id=group_id,
-            period=DAILY,
-            cost_budget_cents=100,
-            all_models=False,
-            model_links=[
-                TokenRateLimit__ModelConfiguration(
-                    model_configuration_id=unpriced_models[0]
-                )
-            ],
+        LLMModelFlow(
+            model_configuration_id=model,
+            llm_model_flow_type=LLMModelFlowType.IMAGE_GENERATION,
+        )
+    )
+    db_session.add(
+        ModelCostOverride(
+            model_configuration_id=model,
+            input_cost_per_mtok=1.0,
+            output_cost_per_mtok=1.0,
         )
     )
     db_session.commit()
-    code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
-    assert code is OnyxErrorCode.INVALID_INPUT
+    invalidate_override_cache()
+    monkeypatch.setattr(cost, "DEFAULT_IMAGE_COST_CENTS", 0.0)
+    assert model in fetch_unpriced_model_ids(db_session)
+
+
+def test_turning_on_a_card_again_drops_the_disabled_rows_it_hid(
+    db_session: Session, group_id: int
+) -> None:
+    for period, enabled in ((DAILY, False), (MONTHLY, True)):
+        db_session.add(
+            TokenRateLimit(
+                enabled=enabled,
+                cost_budget_cents=100,
+                period=period,
+                scope=_MEMBER,
+                user_group_id=group_id,
+            )
+        )
+    db_session.commit()
+    set_card_enabled(db_session, _MEMBER, group_id, True)
+    rows = fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
+    assert [(row.period, row.enabled) for row in rows] == [(MONTHLY, True)]
+
+
+def test_a_group_manager_sees_only_unpriced_models_they_can_use(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    model = db_session.get(ModelConfiguration, unpriced_models[0])
+    assert model is not None
+    db_session.query(LLMProvider).filter(
+        LLMProvider.id == model.llm_provider_id
+    ).update({LLMProvider.is_public: False})
+    manager = create_test_user(db_session, f"spending-limit-card-{uuid4().hex[:8]}")
+    admin = create_test_user(
+        db_session, f"spending-limit-card-{uuid4().hex[:8]}", is_admin=True
+    )
+    db_session.add(
+        User__UserGroup(user_id=manager.id, user_group_id=group_id, is_manager=True)
+    )
+    db_session.commit()
+    try:
+        seen = get_group_spending_limits(
+            group_id=group_id, user=manager, db_session=db_session
+        ).unpriced_model_configuration_ids
+        assert unpriced_models[0] not in seen
+        seen = get_group_spending_limits(
+            group_id=group_id, user=admin, db_session=db_session
+        ).unpriced_model_configuration_ids
+        assert unpriced_models[0] in seen
+    finally:
+        db_session.rollback()
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == group_id)
+        )
+        delete_test_user(db_session, manager, admin)
+        db_session.commit()
+
+
+def test_card_switch_and_reset_bodies_refuse_unknown_fields() -> None:
+    with pytest.raises(ValidationError):
+        SpendingLimitExpectation.model_validate({"expected_periods": "DAILY"})
+    with pytest.raises(ValidationError):
+        SpendingLimitCardUpdate.model_validate({"enabled": True, "extra": 1})
 
 
 def test_a_router_priced_at_zero_by_its_own_override_is_unpriced(

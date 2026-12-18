@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from math import ceil
 from threading import RLock
-from typing import TypeVar
+from typing import Protocol, TypeVar
 from uuid import UUID
 
 from cachetools import TTLCache
@@ -349,17 +349,17 @@ def fetch_member_allowance(
         model_configuration_id,
         any_model=any_model,
     )
+    rows = [*defaults, *(row for rows in members.values() for row in rows)]
     # Only a reset row has baselines; most checks skip the query.
-    limit_ids = [
-        limit.id
-        for limit in [*defaults, *(row for rows in members.values() for row in rows)]
-        if limit.usage_reset_at is not None
-    ]
-    return resolve_member_allowance(
-        defaults,
-        members,
-        fetch_user_usage_baselines(db_session, user_id, limit_ids),
-    )
+    limit_ids = [limit.id for limit in rows if limit.usage_reset_at is not None]
+    try:
+        baselines = fetch_user_usage_baselines(db_session, user_id, limit_ids)
+    except Exception:
+        if not alert_only(rows):
+            raise
+        logger.exception("Failed to read spending limit alert baselines")
+        return []
+    return resolve_member_allowance(defaults, members, baselines)
 
 
 class UsageScope(BaseModel):
@@ -420,17 +420,27 @@ def check_budget_windows(
 _Usage = TypeVar("_Usage")
 
 
+class _HasAction(Protocol):
+    action: TokenRateLimitAction
+
+
+def alert_only(items: Sequence[_HasAction]) -> bool:
+    """An alert never fails a request: a check with no BLOCK limit or window
+    to enforce logs a failed read and skips its alerts. One with a BLOCK
+    re-raises, so a block is never skipped."""
+    return not any(item.action == TokenRateLimitAction.BLOCK for item in items)
+
+
 def read_usage_for_windows(
     windows: Sequence[BudgetWindow], read: Callable[[], _Usage], empty: _Usage
 ) -> _Usage:
-    """An alert never fails a request. With no BLOCK window to enforce, a
-    failed usage read is logged and counts as no usage; with one, it raises,
-    so a block is never skipped."""
-    if any(window.action == TokenRateLimitAction.BLOCK for window in windows):
-        return read()
+    """A usage read for these windows: an alert-only check that fails to read
+    counts no usage, so it reaches no alert."""
     try:
         return read()
     except Exception:
+        if not alert_only(windows):
+            raise
         logger.exception("Failed to read usage for spending limit alerts")
         return empty
 
@@ -456,11 +466,15 @@ def _user_is_rate_limited_by_global(model_configuration_id: int | None) -> None:
                 any_model=model_configuration_id is None,
             )
         )
+        try:
+            baselines = fetch_pool_usage_baselines(db_session, limits)
+        except Exception:
+            if not alert_only(limits):
+                raise
+            logger.exception("Failed to read spending limit alert baselines")
+            return
         windows = checked_windows(
-            budget_windows(
-                limits, None, fetch_pool_usage_baselines(db_session, limits)
-            ),
-            model_configuration_id,
+            budget_windows(limits, None, baselines), model_configuration_id
         )
         now = datetime.now(timezone.utc)
         exhausted = check_budget_windows(db_session, windows, now)
@@ -499,7 +513,8 @@ _ADMIN_LINK = "/admin/spending-limits"
 # an admin or manager added during the period get the alert within minutes.
 # The period is in the key: a daily and a weekly period can start at the same
 # time.
-_AlertKey = tuple[str, int, tuple[int, ...], str, str]
+# (tenant, limit id, models, user for a per-user limit, period, period start)
+_AlertKey = tuple[str, int, tuple[int, ...], str, str, str]
 _notified_alerts: TTLCache[_AlertKey, bool] = TTLCache(maxsize=10_000, ttl=5 * 60)
 _notified_alerts_lock = RLock()
 
@@ -529,7 +544,7 @@ def _alert_description(
         else "all models"
     )
     budget = (
-        f"${window.budget / 100:,.2f}"
+        _format_cents(window.budget)
         if window.unit == BudgetUnit.COST
         else f"{int(window.budget):,} tokens"
     )
@@ -539,8 +554,17 @@ def _alert_description(
     )
     email = fetch_user_email(db_session, user_id) if user_id else None
     if email:
-        description += f" First reached by {email}."
+        description += f" Reached by {email}."
     return description
+
+
+def _format_cents(cents: float) -> str:
+    """Dollars to the cent, or to the micro-cent below one cent, so a
+    positive amount never reads as $0.00."""
+    if cents >= 1:
+        return f"${cents / 100:,.2f}"
+    dollars = f"{cents / 100:.8f}".rstrip("0").rstrip(".")
+    return f"${dollars}"
 
 
 def notify_reached_alerts(
@@ -549,9 +573,9 @@ def notify_reached_alerts(
     user_id: UUID | None = None,
 ) -> None:
     """Notify admins, and a group limit's managers, of each reached ALERT_ONLY
-    limit, once per recipient, limit and period. `user_id` is set for per-user
-    limits. A failure is logged: an alert never fails the request it was
-    checked for."""
+    limit, once per recipient, limit and period, and for a per-user limit once
+    per user who reaches it. `user_id` is set for per-user limits. A failure is
+    logged: an alert never fails the request it was checked for."""
     tenant_id = get_current_tenant_id()
     pending: dict[_AlertKey, BudgetWindow] = {}
     for window, _ in exhausted:
@@ -562,6 +586,7 @@ def notify_reached_alerts(
             tenant_id,
             window.limit_id,
             window.model_ids,
+            str(user_id or ""),
             window.period.value,
             period_start,
         )
@@ -591,7 +616,8 @@ def notify_reached_alerts(
                         "limit_id": window.limit_id,
                         "model_ids": list(window.model_ids),
                         "period": window.period.value,
-                        "period_start": key[4],
+                        "period_start": key[5],
+                        **({"user_id": str(user_id)} if user_id else {}),
                         "link": (
                             _ADMIN_LINK
                             if window.user_group_id is None
