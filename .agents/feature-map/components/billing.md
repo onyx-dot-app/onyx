@@ -127,8 +127,9 @@ cache entry a TTL that ends at the next status boundary.
 still send the `customer_tier` value `BUSINESS`, and it maps to `ENTERPRISE`.
 - self-hosted: `ENTERPRISE` with a license. No license, or `GATED_ACCESS`, is
   `COMMUNITY`.
-- cloud: `ENTERPRISE` on every path. The lookup still caches the control
-  plane's `customer_tier` in Redis, with a lazy fetch on a miss.
+- cloud: `ENTERPRISE`, with no lookup. The control plane's tier push
+  (`/tenants/tier-update`) still writes the Redis entry for API pods of an
+  older version, and it drops the billing snapshot.
 
 **Seats.** `backend/ee/onyx/db/license.py:get_used_seats` counts live.
 Self-hosted counts active users except external-permission users, service
@@ -192,16 +193,14 @@ deletes the custom analytics script and both logo files.
    `backend/ee/onyx/server/settings/api.py:apply_license_status_to_settings`
    fails closed, so the UI hides paid features.
    `backend/ee/onyx/utils/tier.py:get_tier` returns `COMMUNITY` on a self-hosted
-   DB error and `ENTERPRISE`, the cloud tier, on a cloud Redis or control-plane
-   error. Cloud gating
+   DB error. Cloud gating
    (`backend/ee/onyx/server/tenants/product_gating.py:is_tenant_gated`) also
    fails open. Do not
    make a request blocker fail closed on a transient error.
 2. `no-tier-license-is-enterprise` **A license with no `customer_tier` resolves to
    `ENTERPRISE`.** `backend/ee/onyx/utils/tier.py:tier_from_license_metadata`
    does this for licenses issued
-   before the field existed. An unknown cloud tier also resolves to
-   `ENTERPRISE` (`_cloud_tier`).
+   before the field existed.
 3. `recovery-paths-reachable` **Keep every recovery path reachable while
    gated.** The self-hosted
    `backend/ee/onyx/configs/license_enforcement_config.py:LICENSE_ENFORCEMENT_ALLOWED_PREFIXES`

@@ -1,34 +1,15 @@
-"""Per-tenant tier resolution.
+"""Tier resolution.
 
 Every paid deployment is ENTERPRISE, whichever `customer_tier` the control
-plane or the license carries.
-Cloud: Redis HGET → CP lazy-refresh on miss → ENTERPRISE fallback.
-Self-hosted: license_payload.customer_tier (legacy licenses lacking the
-field default to ENTERPRISE).
-
-Trial state never changes the resolved tier: a trialing tenant gets exactly
-the feature set it will hold when the trial expires. Both writers of the
-cache entry (the CP tier push and the lazy refresh) carry `trial_end` so the
-cached shape stays uniform. Resolution never reads it.
+plane or the license carries. Every cloud tenant is ENTERPRISE, in a trial
+or not. Self-hosted is ENTERPRISE while it holds a license that is not gated.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
-
-import requests
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
 from ee.onyx.db.license import get_cached_license_metadata, refresh_license_cache
-from ee.onyx.server.license.models import CustomerTier
-from ee.onyx.server.tenants.billing import fetch_billing_information
-from ee.onyx.server.tenants.models import BillingInformation, SubscriptionStatusResponse
-from ee.onyx.server.tenants.tier_management import (
-    get_cached_tier,
-    has_recent_tenant_tier_miss,
-    mark_tenant_tier_miss,
-    update_tenant_tier,
-)
 from onyx.cache.interface import CACHE_TRANSIENT_ERRORS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType
@@ -37,20 +18,9 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.server.settings.models import ApplicationStatus, Tier
 from onyx.server.settings.tier_order import tier_at_least
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT, POSTGRES_DEFAULT_SCHEMA
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
-
-
-_CUSTOMER_TIER_TO_TIER: dict[CustomerTier, Tier] = {
-    CustomerTier.BUSINESS: Tier.ENTERPRISE,
-    CustomerTier.ENTERPRISE: Tier.ENTERPRISE,
-}
-
-
-def _cloud_tier(customer_tier: CustomerTier) -> Tier:
-    return _CUSTOMER_TIER_TO_TIER.get(customer_tier, Tier.ENTERPRISE)
 
 
 def tier_from_license_metadata(metadata: object | None) -> Tier:
@@ -65,11 +35,7 @@ def tier_from_license_metadata(metadata: object | None) -> Tier:
     status = getattr(metadata, "status", None)  # ods: ignore[getattr]
     if status == ApplicationStatus.GATED_ACCESS:
         return Tier.COMMUNITY
-    customer_tier = getattr(metadata, "customer_tier", None)  # ods: ignore[getattr]
-    if not isinstance(customer_tier, CustomerTier):
-        # None (legacy license) or unrecognized -> ENTERPRISE for back-compat.
-        return Tier.ENTERPRISE
-    return _CUSTOMER_TIER_TO_TIER[customer_tier]
+    return Tier.ENTERPRISE
 
 
 def _self_hosted_tier() -> Tier:
@@ -96,82 +62,11 @@ def _self_hosted_tier() -> Tier:
     return tier_from_license_metadata(metadata)
 
 
-def _extract_billing_state(
-    billing: BillingInformation | SubscriptionStatusResponse,
-) -> tuple[CustomerTier, datetime | None] | None:
-    customer_tier = getattr(billing, "customer_tier", None)  # ods: ignore[getattr]
-    if customer_tier is None:
-        return None
-    trial_end = getattr(billing, "trial_end", None)  # ods: ignore[getattr]
-    if not isinstance(trial_end, datetime):
-        trial_end = None
-    elif trial_end.tzinfo is None or trial_end.tzinfo.utcoffset(trial_end) is None:
-        logger.warning("CP returned naive trial_end; dropping: %r", trial_end)
-        trial_end = None
-    return customer_tier, trial_end
-
-
-def _lazy_refresh_from_cp(
-    tenant_id: str,
-) -> tuple[CustomerTier, datetime | None] | None:
-    billing = fetch_billing_information(tenant_id)
-    state = _extract_billing_state(billing)
-    if state is None and not (
-        isinstance(billing, SubscriptionStatusResponse) and not billing.subscribed
-    ):
-        raise ValueError("Control-plane response has no customer tier")
-    return state
-
-
-def get_tier(tenant_id: str | None = None) -> Tier:
-    if not MULTI_TENANT:
-        return _self_hosted_tier()
-
-    tid = tenant_id or get_current_tenant_id()
-
-    if tid == POSTGRES_DEFAULT_SCHEMA:
+def get_tier() -> Tier:
+    # Every cloud tenant is ENTERPRISE, trial or paid, so cloud needs no lookup.
+    if MULTI_TENANT:
         return Tier.ENTERPRISE
-
-    try:
-        cached = get_cached_tier(tid)
-        recent_miss = cached is None and has_recent_tenant_tier_miss(tid)
-    except CACHE_TRANSIENT_ERRORS as e:
-        # Don't try CP either — likely a wider outage; keep failures cheap.
-        logger.warning(
-            "Tier Redis read failed for tenant %s; falling back to ENTERPRISE: %s",
-            tid,
-            e,
-        )
-        return Tier.ENTERPRISE
-
-    if cached is not None:
-        return _cloud_tier(cached.customer_tier)
-
-    if recent_miss:
-        return Tier.ENTERPRISE
-
-    try:
-        fresh = _lazy_refresh_from_cp(tid)
-    except (requests.RequestException, ValueError, TypeError) as e:
-        logger.warning("Tier lazy-refresh failed for tenant %s: %s", tid, e)
-        return Tier.ENTERPRISE
-    if fresh is not None:
-        fresh_tier, fresh_trial_end = fresh
-        try:
-            update_tenant_tier(tid, fresh_tier, fresh_trial_end)
-        except CACHE_TRANSIENT_ERRORS as e:
-            logger.warning(
-                "Tier Redis write failed for tenant %s after CP refresh: %s",
-                tid,
-                e,
-            )
-        return _cloud_tier(fresh_tier)
-
-    try:
-        mark_tenant_tier_miss(tid)
-    except CACHE_TRANSIENT_ERRORS as e:
-        logger.warning("Tier miss marker write failed for tenant %s: %s", tid, e)
-    return Tier.ENTERPRISE
+    return _self_hosted_tier()
 
 
 def require_business_tier_for_sync_access(access_type: AccessType) -> None:

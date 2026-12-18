@@ -64,8 +64,7 @@ def tenant_trial_start(tenant_id: str) -> datetime | None:
 def tenant_trial_dates(tenant_id: str) -> TrialDates:
     """When the playground tenant's trial ends and when its data is deleted,
     from the control plane's shared entry, read each time: a sales extension
-    moves both. The tier cache's trial end (tier_management.py) is the billing
-    view of cloud trials. Unknown dates are None."""
+    moves both. Unknown dates are None."""
     if not MULTI_TENANT:
         return TrialDates()
     try:
