@@ -44,6 +44,7 @@ from onyx.db.user_usage import (
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.server.features.usage.api import _user_cost_budget
 from onyx.server.query_and_chat.token_limit import (
     budget_windows,
     check_budget_windows,
@@ -242,6 +243,38 @@ def test_pool_usage_on_the_card_has_the_stored_precision(
     _spend(db_session, manager, 0.3, model_configuration_id=990_001)
     _spend(db_session, manager, 0.6, model_configuration_id=990_002)
     assert _pool_used(db_session, group_id) == 0.9
+
+
+def test_the_usage_tab_counts_pool_cost_as_enforcement_does(
+    db_session: Session, created: _Created
+) -> None:
+    """0.3 cents on the reset day with a 0.2-cent baseline is 0.1 cents used.
+    In float cents that is a hair under 0.1, which left room on a 0.1-cent
+    budget that enforcement counts as reached."""
+    user = _user(db_session, created)
+    limit = TokenRateLimit(
+        enabled=True,
+        cost_budget_cents=0.1,
+        period=DAILY,
+        scope=TokenRateLimitScope.GLOBAL,
+        usage_reset_at=datetime.now(timezone.utc),
+    )
+    db_session.add(limit)
+    db_session.flush()
+    created.limit_ids.append(limit.id)
+    db_session.add(
+        TokenRateLimitUsageBaseline(
+            token_rate_limit_id=limit.id,
+            user_id=user.id,
+            cost_cents=0.2,
+            tokens=0,
+        )
+    )
+    db_session.commit()
+    _spend(db_session, user, 0.3)
+    budget = _user_cost_budget(db_session, str(user.id))
+    assert budget is not None
+    assert budget.remaining_cents == 0
 
 
 def test_pool_still_counts_after_a_member_leaves(

@@ -126,6 +126,27 @@ def sum_limit_usage(
     return used + max(0.0, reset_day - baseline)
 
 
+def sum_limit_cost_micros(
+    buckets: Iterable[tuple[datetime, float]],
+    now: datetime,
+    period: TokenRateLimitPeriod,
+    usage_reset_at: datetime | None,
+    baseline_cents: float,
+) -> int:
+    """`sum_limit_usage` of cost buckets, in whole micro-cents: exact up to the
+    budget cap, where float cents are not. Each bucket is one cost, summed in
+    SQL, not a float sum of several."""
+    return int(
+        sum_limit_usage(
+            [(start, cost_micros(cents)) for start, cents in buckets],
+            now,
+            period,
+            usage_reset_at,
+            cost_micros(baseline_cents),
+        )
+    )
+
+
 def get_period_window_reset(now: datetime, period: TokenRateLimitPeriod) -> datetime:
     window_start = get_period_window_start(now, period)
     if period == TokenRateLimitPeriod.DAILY:
