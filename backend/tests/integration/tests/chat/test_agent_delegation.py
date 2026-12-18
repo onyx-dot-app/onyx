@@ -15,7 +15,9 @@ from httpx2 import HTTPStatusError
 from onyx.chat.mention_models import AgentMention
 from onyx.configs.constants import DocumentSource, MessageType
 from onyx.context.search.models import BaseFilters
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import AccessType
+from onyx.db.models import ChatSession
 from onyx.tools.constants import SEARCH_TOOL_ID
 from onyx.tools.models import ToolOptions
 from tests.integration.common_utils.managers.api_key import APIKeyManager
@@ -321,6 +323,12 @@ def test_a_delegated_agents_helper_continues_on_the_agents_model(
     assert [r.body["model"] for r in mock_llm.requests_in(chore)] == [
         AGENT_MODEL_NAME
     ] * 2
+    # The helper's approvals read the agent's settings, as its tools do.
+    with get_session_with_current_tenant() as db_session:
+        assert {
+            child.path: db_session.get_one(ChatSession, child.id).persona_id
+            for child in _agents(chat.id, basic_user)
+        } == {"/root/helper": agent.id, "/root/helper/sub": agent.id}
 
 
 @pytest.mark.parametrize(
