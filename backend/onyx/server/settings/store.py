@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 
 from onyx.cache.factory import get_cache_backend
@@ -60,6 +60,13 @@ def load_settings(raise_on_error: bool = False) -> Settings:
     kv_store = get_kv_store()
     try:
         stored_settings = kv_store.load(KV_SETTINGS_KEY)
+        if isinstance(stored_settings, Mapping):
+            # A derived field that an older version stored is never read.
+            stored_settings = {
+                field: value
+                for field, value in stored_settings.items()
+                if field not in DERIVED_SETTINGS_FIELDS
+            }
         settings = (
             Settings.model_validate(stored_settings) if stored_settings else Settings()
         )

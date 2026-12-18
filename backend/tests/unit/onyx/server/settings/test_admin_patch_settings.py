@@ -77,6 +77,32 @@ def test_sent_tier_is_not_stored(
     assert result.company_name == "x"
 
 
+def test_response_carries_the_resolved_tier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The stored settings hold no tier, so the response takes the resolved one."""
+    import ee.onyx.utils.tier as tier_module
+
+    monkeypatch.setattr(
+        settings_api,
+        "load_settings",
+        lambda raise_on_error=False: Settings(),  # noqa: ARG005
+    )
+    monkeypatch.setattr(settings_api, "store_settings", lambda _settings: None)
+    monkeypatch.setattr(settings_api, "emit_audit_event", lambda *_a, **_k: None)
+    monkeypatch.setattr(settings_api, "settings_write_lock", _noop_lock)
+    monkeypatch.setattr(settings_api.global_version, "is_ee_version", lambda: True)
+    monkeypatch.setattr(tier_module, "get_tier", lambda: Tier.ENTERPRISE)
+
+    response = settings_api.admin_patch_settings(
+        Settings.model_validate({"company_name": "x"}),
+        current_user=MagicMock(),
+        db_session=MagicMock(),
+    )
+
+    assert response.tier is Tier.ENTERPRISE
+
+
 def test_omitted_llm_gateway_enabled_is_preserved(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -200,7 +200,9 @@ def admin_patch_settings(
         # Read back rather than returning `merged`, so the response matches what
         # the next GET reports: the store clamps some values and env vars
         # override others. Saves every caller a second round trip.
-        return load_settings(raise_on_error=True)
+        return load_settings(raise_on_error=True).model_copy(
+            update={"tier": current_tier}
+        )
 
 
 def apply_license_status_to_settings(settings: Settings) -> Settings:
@@ -238,6 +240,7 @@ def fetch_settings(
     resolved_tier = (
         general_settings.tier if global_version.is_ee_version() else Tier.COMMUNITY
     )
+    general_settings = general_settings.model_copy(update={"tier": resolved_tier})
 
     build_info = get_build_info()
     return UserSettings(
