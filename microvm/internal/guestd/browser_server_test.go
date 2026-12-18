@@ -124,6 +124,26 @@ func TestBrowserStartProfileSession(t *testing.T) {
 	}
 }
 
+// A profile session that cannot be a profile (a file) fails before the
+// browser of another profile stops.
+func TestBrowserStartKeepsTheBrowserForAnInvalidProfile(t *testing.T) {
+	h, sessions := browserHarness(t, browsertest.ModeServe, true)
+	c := h.initialized()
+	ctx := keyed(context.Background())
+	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessions, "sbx-2"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.BrowserStart(ctx, &pb.BrowserStartRequest{ProfileSessionId: "sbx-2"}); reason(err) != "BROWSER_START_FAILED" {
+		t.Fatalf("a file as the profile session: %v", err)
+	}
+	if sr, err := c.BrowserStop(ctx, &pb.BrowserStopRequest{}); err != nil || !sr.GetStopped() {
+		t.Fatalf("the browser of sbx-1 stopped: %v %v", sr, err)
+	}
+}
+
 // A chat that uses only the browser has no directory yet: the start makes it
 // and a downloads folder that the browser user may write.
 func TestBrowserStartChatSession(t *testing.T) {
@@ -157,6 +177,11 @@ func TestBrowserStartServiceProtocol(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, _ := browserHarness(t, browsertest.ModeServe, tc.relay)
 			c := h.initialized()
+			// Health gives the protocol before a start, so a caller can
+			// refuse an older daemon before it restores a profile.
+			if hr, err := c.Health(context.Background(), &pb.HealthRequest{}); err != nil || hr.GetBrowserServiceProtocol() != tc.want {
+				t.Fatalf("health browser protocol %d, want %d (err %v)", hr.GetBrowserServiceProtocol(), tc.want, err)
+			}
 			resp, err := c.BrowserStart(keyed(context.Background()), &pb.BrowserStartRequest{ProfileSessionId: "sbx-1"})
 			if err != nil || resp.GetServiceProtocol() != tc.want {
 				t.Fatalf("service protocol %d, want %d (err %v)", resp.GetServiceProtocol(), tc.want, err)
@@ -221,6 +246,17 @@ func TestBrowserStageUpload(t *testing.T) {
 	}
 	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"big.bin"}}); reason(err) != "LIMIT_EXCEEDED" {
 		t.Fatalf("over the cap: %v", err)
+	}
+	// Waiting stages that fill their space refuse a new stage of any size.
+	waiting, err := os.Create(filepath.Join(stage, "waiting.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(waiting.Truncate(browser.UploadsMaxBytes), waiting.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.BrowserStageUpload(ctx, &pb.BrowserStageUploadRequest{ChatSessionId: "chat-1", Paths: []string{"private.pdf"}}); reason(err) != "LIMIT_EXCEEDED" {
+		t.Fatalf("full stages: %v", err)
 	}
 }
 

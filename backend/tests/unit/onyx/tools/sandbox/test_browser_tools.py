@@ -92,14 +92,10 @@ def test_every_browser_tool_has_a_strict_definition_and_browser_open_guides_use(
 
 def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
     """The browser user cannot read the chat's files, so an upload sends the
-    service the copies that the daemon made for it."""
+    service the copies that the daemon made for it. The call stages them on
+    the instance that serves it: a copy is only on the VM that made it."""
     turn, sandbox = _turn({"tab": {"id": "t1"}})
     ref = turn.start_call.return_value
-    staged = [
-        "/run/onyx-browser/uploads/s/0/a.pdf",
-        "/run/onyx-browser/uploads/s/1/c.png",
-    ]
-    sandbox.browser_stage_upload.return_value = staged
     result = BrowserActTool(SandboxBrowser(turn))._run(
         _invocation(
             {
@@ -113,21 +109,12 @@ def test_act_uploads_copies_that_the_daemon_staged_from_session_paths() -> None:
         MagicMock(),
     )
 
-    sandbox.browser_stage_upload.assert_called_once()
-    stage_args, _ = sandbox.browser_stage_upload.call_args
-    assert stage_args == (ref, ["a.pdf", "b/c.png"])
+    sandbox.browser_stage_upload.assert_not_called()
     sandbox.browser_call.assert_called_once()
     args, kwargs = sandbox.browser_call.call_args
-    assert args == (
-        ref,
-        "act",
-        {
-            "action": "upload",
-            "ref": "e2_5",
-            "paths": staged,
-            "timeoutMs": 30_000,
-        },
-    )
+    assert args[:2] == (ref, "act")
+    assert args[2]["action"] == "upload"
+    assert kwargs["upload_paths"] == ["a.pdf", "b/c.png"]
     assert kwargs["timeout_seconds"] > 30
     assert result.content == '{"tab":{"id":"t1"}}'
 
@@ -148,8 +135,9 @@ def test_an_upload_of_no_files_clears_the_input_without_staging() -> None:
     )
 
     sandbox.browser_stage_upload.assert_not_called()
-    args, _ = sandbox.browser_call.call_args
+    args, kwargs = sandbox.browser_call.call_args
     assert args[2]["paths"] == []
+    assert kwargs["upload_paths"] is None
 
 
 @pytest.mark.parametrize("timeout_ms", [0, 60_001])

@@ -3,6 +3,7 @@
 package files
 
 import (
+	"archive/tar"
 	"errors"
 	"io/fs"
 	"os"
@@ -48,8 +49,28 @@ func TestAdoptionStopHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := selfOwner()
+	o := adoptOwner()
 	t.Fatalf("not stopped: %v", s.OwnSession(sid, o.UID, o.GID))
+}
+
+// adoptOwner is the browser user of the adoption tests: as root, a user
+// that is neither the daemon nor the old owner, so only a finished adoption
+// gives it the profile.
+func adoptOwner() Owner {
+	if os.Geteuid() == 0 {
+		return Owner{UID: 900, GID: 900}
+	}
+	return selfOwner()
+}
+
+func inode(t *testing.T, p string) (uint64, uint32) {
+	t.Helper()
+	fi, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := fi.Sys().(*syscall.Stat_t)
+	return st.Ino, st.Uid
 }
 
 // A daemon that stops at any step of an adoption leaves the old profile or
@@ -59,6 +80,7 @@ func TestAdoptionSurvivesAStop(t *testing.T) {
 	for _, step := range []string{"copied", "exchanged"} {
 		t.Run(step, func(t *testing.T) {
 			sessions, cookies := legacySession(t)
+			oldIno, _ := inode(t, cookies)
 			cmd := exec.Command(os.Args[0], "-test.run=^TestAdoptionStopHelper$")
 			cmd.Env = append(os.Environ(), "ONYX_TEST_ADOPT_SESSIONS="+sessions, "ONYX_TEST_ADOPT_STOP="+step)
 			var ee *exec.ExitError
@@ -68,13 +90,29 @@ func TestAdoptionSurvivesAStop(t *testing.T) {
 			if b, err := os.ReadFile(cookies); err != nil || string(b) != "v1" {
 				t.Fatalf("after the stop the profile has cookies %q, %v", b, err)
 			}
+			// Before the swap the old file is in place; after it, the copy.
+			stopIno, _ := inode(t, cookies)
+			if swapped := stopIno != oldIno; swapped != (step == "exchanged") {
+				t.Fatalf("after a stop at %s the copy is in place: %v", step, swapped)
+			}
 			s, err := New(Config{SessionsRoot: sessions})
 			if err != nil {
 				t.Fatal(err)
 			}
-			o := selfOwner()
+			o := adoptOwner()
 			if err := s.OwnSession(sid, o.UID, o.GID); err != nil {
 				t.Fatal(err)
+			}
+			// The next launch finishes the adoption: a new file that the
+			// browser user owns. A copy that was swapped in already stays.
+			// Without root the daemon is the browser user, and the closed old
+			// tree is already private to it, so only root checks this.
+			ino, uid := inode(t, cookies)
+			if os.Geteuid() == 0 && (ino == oldIno || int(uid) != o.UID) {
+				t.Fatalf("after the next launch the cookies are inode %d (old %d) of %d", ino, oldIno, uid)
+			}
+			if step == "exchanged" && ino != stopIno {
+				t.Fatal("the next launch copied a private profile again")
 			}
 			if b, err := os.ReadFile(cookies); err != nil || string(b) != "v1" {
 				t.Fatalf("cookies %q, %v", b, err)
@@ -347,5 +385,61 @@ func TestOwnSessionReplacesASessionThatWasOpen(t *testing.T) {
 	}
 	if after, _ := os.Stat(filepath.Join(chrome, "Cookies")); !os.SameFile(before, after) {
 		t.Fatal("a private session was copied again")
+	}
+}
+
+// A profile restore that the checks refuse leaves a session that an older
+// daemon left open as it was: the adoption comes only after the checks.
+func TestARejectedRestoreLeavesALegacySessionAsItWas(t *testing.T) {
+	sessions, cookies := legacySession(t)
+	s, err := New(Config{SessionsRoot: sessions, CaptureRoots: []string{"chrome"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sd := filepath.Join(sessions, sid)
+	before, err := os.Stat(cookies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeMode := perm(t, sd)
+	o := selfOwner()
+	bad := makeArchive(t, []member{
+		{h: tar.Header{Typeflag: tar.TypeReg, Name: "chrome/Cookies", Mode: 0o600}, data: "new"},
+		{h: tar.Header{Typeflag: tar.TypeSymlink, Name: "chrome/link", Linkname: "/etc/passwd"}},
+	})
+	if _, err := restore(s, sid, bad, RestoreSpec{Owner: &o}); !errors.Is(err, ErrArchive) {
+		t.Fatalf("a link in the archive: %v", err)
+	}
+	after, err := os.Stat(cookies)
+	if err != nil || !os.SameFile(before, after) {
+		t.Fatalf("the rejected restore replaced the profile: %v", err)
+	}
+	if got := perm(t, sd); got != beforeMode {
+		t.Fatalf("session dir %v, was %v", got, beforeMode)
+	}
+	if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
+		t.Fatalf("sessions root holds %v", ents)
+	}
+
+	good := makeArchive(t, []member{
+		{h: tar.Header{Typeflag: tar.TypeDir, Name: "chrome/", Mode: 0o755}},
+		{h: tar.Header{Typeflag: tar.TypeReg, Name: "chrome/Cookies", Mode: 0o644}, data: "new"},
+	})
+	if _, err := restore(s, sid, good, RestoreSpec{Owner: &o}); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(cookies); err != nil || string(b) != "new" {
+		t.Fatalf("cookies %q, %v", b, err)
+	}
+	for p, want := range map[string]fs.FileMode{sd: 0o700, cookies: 0o600} {
+		if got := perm(t, p); got != want {
+			t.Fatalf("%s: %v, want %v", p, got, want)
+		}
+	}
+	if ents, _ := os.ReadDir(sessions); len(ents) != 1 || ents[0].Name() != sid {
+		t.Fatalf("sessions root holds %v", ents)
+	}
+	if ents, _ := os.ReadDir(sd); len(ents) != 1 || ents[0].Name() != "chrome" {
+		t.Fatalf("session holds %v", ents)
 	}
 }

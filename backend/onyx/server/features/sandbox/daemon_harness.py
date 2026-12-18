@@ -462,7 +462,18 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
         per instance, like a chat session's, and the stop's saves keep it.
         The chat's own session is set up too, on the same instance: its
         downloads go there."""
-        chat_instance, _ = self._session_vm(ref)
+        chat_instance, chat_daemon = self._session_vm(ref)
+        tenant_cache = get_cache_backend(tenant_id=ref.tenant_id)
+        # An older image would restore the profile and start Chrome before
+        # BrowserStart reports its protocol, so the daemon's protocol is
+        # checked first, once per instance.
+        if not browser_started_on(tenant_cache, ref.sandbox_id, chat_instance.identity):
+            try:
+                protocol = chat_daemon.health().browser_service_protocol
+            except (HostAgentError, SandboxDaemonError) as e:
+                raise HarnessSandboxError(f"The browser did not start: {e}") from e
+            if protocol != BROWSER_SERVICE_PROTOCOL:
+                raise HarnessSandboxError(_OLDER_BROWSER_IMAGE)
         profile = ref.model_copy(update={"session_id": ref.sandbox_id})
         instance, daemon = self._session_vm(profile)
         if instance.identity != chat_instance.identity:
@@ -497,7 +508,18 @@ class DaemonHarnessSandbox[InstanceT: RunningInstance](HarnessSandbox):
     def browser_stage_upload(
         self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
     ) -> list[str]:
-        instance = self._browser_instance(ref)
+        return self._stage_upload_on(
+            self._browser_instance(ref), ref, paths, timeout_seconds=timeout_seconds
+        )
+
+    def _stage_upload_on(
+        self,
+        instance: InstanceT,
+        ref: HarnessSandboxRef,
+        paths: list[str],
+        *,
+        timeout_seconds: float,
+    ) -> list[str]:
         try:
             return instance.daemon.browser_stage_upload(
                 chat_session_id=str(ref.session_id),

@@ -364,6 +364,7 @@ class SandboxDaemonClient:
             generation=r.generation,
             sandbox_id=r.sandbox_id,
             running_executions=r.running_executions,
+            browser_service_protocol=r.browser_service_protocol,
         )
 
     def init(

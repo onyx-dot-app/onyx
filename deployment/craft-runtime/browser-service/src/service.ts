@@ -1021,7 +1021,11 @@ export class BrowserService {
         if (paths === undefined) throw invalid("upload needs paths.");
         const { files, remove } = await readStagedFiles(this.uploadsRoot, tab.chat.id, paths);
         try {
-          await this.uploadFiles(tab, { ...target, files, timeoutMs });
+          // The read can use up the call's time. The reply of a timed-out call does not stop it, so
+          // it must not start the upload then.
+          if (performance.now() >= deadlineMs)
+            throw new OperationError("timeout", `Reading the staged files took the ${timeoutMs}ms of the call.`);
+          await this.uploadFiles(tab, { ...target, files, timeoutMs: remainingMs(deadlineMs) });
         } finally {
           // The API server stages the files again for each upload call.
           await remove();
@@ -1088,10 +1092,8 @@ export class BrowserService {
     try {
       names = NodeFS.readdirSync(dir);
     } catch {}
-    // A failed save stays as an empty file, so empty files do not count.
-    const sizes = names
-      .map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0)
-      .filter((size) => size > 0);
+    // A failed save removes its file, so each file is a saved download, also an empty one.
+    const sizes = names.map((name) => NodeFS.lstatSync(NodePath.join(dir, name), { throwIfNoEntry: false })?.size ?? 0);
     return { downloads: sizes.length, downloadBytes: sizes.reduce((total, size) => total + size, 0) };
   }
 

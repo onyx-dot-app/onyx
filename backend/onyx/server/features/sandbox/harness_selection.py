@@ -306,9 +306,14 @@ class SelectingHarnessSandbox(HarnessSandbox):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         return self.backend_for(ref).browser_call(
-            ref, method, params, timeout_seconds=timeout_seconds
+            ref,
+            method,
+            params,
+            timeout_seconds=timeout_seconds,
+            upload_paths=upload_paths,
         )
 
     def browser_stage_upload(

@@ -136,19 +136,21 @@ class SandboxBrowser(BrowserBackend):
             paths = params.get("paths")
             # An empty list clears the input's files: there is nothing to
             # stage. The browser user may not read the chat's files: the
-            # daemon copies them to a folder that only the browser can open.
-            if isinstance(paths, list) and paths:
-                params["paths"] = list[JsonValue](
-                    self._turn.sandbox.browser_stage_upload(
-                        ref,
-                        [str(path) for path in paths],
-                        timeout_seconds=timeout_seconds,
-                    )
-                )
+            # daemon of the instance that serves the call copies them to a
+            # folder that only the browser can open.
+            upload_paths = (
+                [str(path) for path in paths]
+                if isinstance(paths, list) and paths
+                else None
+            )
             screenshot_path = params.pop("screenshotPath", None)
             if not isinstance(screenshot_path, str):
                 return self._turn.sandbox.browser_call(
-                    ref, method, params, timeout_seconds=timeout_seconds
+                    ref,
+                    method,
+                    params,
+                    timeout_seconds=timeout_seconds,
+                    upload_paths=upload_paths,
                 )
             # The browser user may not write in the chat's folder.
             result = self._turn.sandbox.browser_call(
@@ -156,6 +158,7 @@ class SandboxBrowser(BrowserBackend):
                 method,
                 {**params, "screenshot": True},
                 timeout_seconds=timeout_seconds,
+                upload_paths=upload_paths,
             )
             png = result.pop("screenshot", None)
             if not isinstance(png, str):

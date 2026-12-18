@@ -1746,7 +1746,7 @@ type RestoreSessionRequest struct {
 	Limits    *ArchiveLimits `protobuf:"bytes,10,opt,name=limits,proto3" json:"limits,omitempty"`
 	// Passed to the guest daemon's RestoreSessionHeader.browser_profile: the
 	// session holds the browser profile, which the daemon keeps private to
-	// the browser user from the time it appears.
+	// the browser user from the time it appears (root commands are trusted).
 	BrowserProfile bool `protobuf:"varint,11,opt,name=browser_profile,json=browserProfile,proto3" json:"browser_profile,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache

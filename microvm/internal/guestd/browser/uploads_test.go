@@ -102,6 +102,7 @@ func TestSweepRemovesOldStagesWithoutAnUpload(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { b.SweepUploadStages(ctx, 10*time.Millisecond); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		if _, err := os.Stat(filepath.Dir(dir)); os.IsNotExist(err) {
@@ -112,9 +113,52 @@ func TestSweepRemovesOldStagesWithoutAnUpload(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	cancel()
-	<-done
 	if _, err := os.Stat(freshDir); err != nil {
 		t.Fatalf("new stage removed: %v", err)
 	}
+}
+
+// The waiting stages share the runtime tmpfs: a new stage gets only the room
+// that they leave, and none when they fill it. Old stages give their room
+// back.
+func TestUploadRoomCountsTheWaitingStages(t *testing.T) {
+	b := New(Config{SocketDir: filepath.Join(shortDir(t), "sock")})
+	room, release := b.UploadRoom()
+	release()
+	if room != UploadMaxBytes {
+		t.Fatalf("room %d with no stage, want %d", room, UploadMaxBytes)
+	}
+	stage, dir, _, err := b.NewUploadStage("chat-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = stage.Close()
+	fill := func(size int64) {
+		t.Helper()
+		f, err := os.Create(filepath.Join(dir, "f"))
+		if err == nil {
+			err = errors.Join(f.Truncate(size), f.Close())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	fill(UploadsMaxBytes - 10)
+	if room, release = b.UploadRoom(); room != 10 {
+		t.Fatalf("room %d, want 10", room)
+	}
+	release()
+	fill(UploadsMaxBytes + 10)
+	if room, release = b.UploadRoom(); room != 0 {
+		t.Fatalf("room %d with full stages, want 0", room)
+	}
+	release()
+	old := time.Now().Add(-2 * stageMaxAge)
+	if err := os.Chtimes(dir, old, old); err != nil {
+		t.Fatal(err)
+	}
+	if room, release = b.UploadRoom(); room != UploadMaxBytes {
+		t.Fatalf("room %d after the old stage went, want %d", room, UploadMaxBytes)
+	}
+	release()
 }

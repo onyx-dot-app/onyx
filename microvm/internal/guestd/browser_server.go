@@ -32,21 +32,23 @@ func (s *Server) BrowserStart(ctx context.Context, req *pb.BrowserStartRequest) 
 	if err != nil {
 		return nil, fileError(err)
 	}
-	prepare := func() error { _, err := s.files.SessionDir(id); return err }
-	gid := -1
-	if c := b.Credential(); c != nil {
-		prepare = func() error { return s.files.OwnSession(id, int(c.Uid), int(c.Gid)) }
-		gid = int(c.Gid)
+	prep := &browser.Prep{Run: func() error { _, err := s.files.SessionDir(id); return err }}
+	c := b.Credential()
+	if c != nil {
+		prep = &browser.Prep{
+			Check: func() error { return s.files.CheckSession(id) },
+			Run:   func() error { return s.files.OwnSession(id, int(c.Uid), int(c.Gid)) },
+		}
 	}
 	if chat := req.GetChatSessionId(); chat != "" {
 		if chat == id {
 			return nil, apiError(pb.ErrorReason_INVALID_ARGUMENT, "chat_session_id is the profile session")
 		}
-		if err := s.files.BrowserDownloads(chat, gid); err != nil {
+		if err := s.files.BrowserDownloads(chat, c); err != nil {
 			return nil, fileError(err)
 		}
 	}
-	if _, err := b.Start(ctx, filepath.Join(dir, "chrome"), s.commandEnv(nil), prepare); err != nil {
+	if _, err := b.Start(ctx, filepath.Join(dir, "chrome"), s.commandEnv(nil), prep); err != nil {
 		return nil, apiError(pb.ErrorReason_BROWSER_START_FAILED, "%v", err)
 	}
 	resp := &pb.BrowserStartResponse{}
@@ -91,6 +93,12 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 			}
 		}
 	}
+	room, release := b.UploadRoom()
+	defer release()
+	if room == 0 {
+		return nil, apiError(pb.ErrorReason_LIMIT_EXCEEDED,
+			"the uploads that wait for the browser hold %d MiB; use them or wait up to 10 minutes", browser.UploadsMaxBytes>>20)
+	}
 	stage, stageDir, remove, err := b.NewUploadStage(chat)
 	if err != nil {
 		return nil, apiError(pb.ErrorReason_INTERNAL, "make the upload folder: %v", err)
@@ -98,7 +106,7 @@ func (s *Server) BrowserStageUpload(_ context.Context, req *pb.BrowserStageUploa
 	defer func() { _ = stage.Close() }()
 	// The daemon reads as the command user: the agent may upload only what
 	// its commands can read.
-	names, err := s.files.CopyOut(chat, req.GetPaths(), browser.UploadMaxBytes, stage, owner, s.cfg.CommandCredential)
+	names, err := s.files.CopyOut(chat, req.GetPaths(), room, stage, owner, s.cfg.CommandCredential)
 	if err != nil {
 		remove()
 		return nil, fileError(err)

@@ -40,7 +40,10 @@ const DefaultServiceScript = "/opt/onyx/browser-service/main.ts"
 const RelayPort = 3011
 
 // ServiceProtocol is the version of the service protocol that RelayPort
-// relays: BrowserStartResponse.service_protocol.
+// relays: BrowserStartResponse.service_protocol and
+// HealthResponse.browser_service_protocol. The API server refuses a VM with
+// another protocol until it restarts, so a change needs the VMs of the older
+// image stopped or drained (guest daemon README, Browser).
 const ServiceProtocol = 2
 
 const socketName = "service.sock"
@@ -91,6 +94,8 @@ type Browser struct {
 	run      *running // nil: no browser
 	// stages serializes NewUploadStage and the sweep, which remove old stages.
 	stages sync.Mutex
+	// filling is held from UploadRoom until its stage is full.
+	filling sync.Mutex
 }
 
 // proc is a started browser service.
@@ -145,11 +150,22 @@ func (b *Browser) SocketPath() string {
 	return filepath.Join(b.cfg.SocketDir, socketName)
 }
 
+// Prep prepares a profile for a launch.
+type Prep struct {
+	// Check runs before a running service stops, so a profile that cannot
+	// launch keeps the running browser. It must not change the profile.
+	Check func() error
+	// Run runs after the running service stopped, just before the launch, so
+	// it never changes a profile that Chrome uses.
+	Run func() error
+}
+
 // Start makes sure that the service runs Chrome with profileDir and accepts
-// connections. A service with another profile dir is stopped first. prepare
-// (if not nil) runs before a launch. started is true when this call launched
-// the service. env is the environment of the service and Chrome.
-func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prepare func() error) (started bool, err error) {
+// connections. A service with another profile dir is stopped first. prep
+// (if not nil) prepares the profile for a launch. started is true when this
+// call launched the service. env is the environment of the service and
+// Chrome.
+func (b *Browser) Start(ctx context.Context, profileDir string, env []string, prep *Prep) (started bool, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	r := b.run
@@ -160,6 +176,11 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string, pr
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
+	if prep != nil && prep.Check != nil {
+		if err := prep.Check(); err != nil {
+			return false, fmt.Errorf("check the profile: %w", err)
+		}
+	}
 	if r != nil {
 		if r.exited() {
 			b.cfg.Log.Warn("browser service exited", "pid", r.pid, "stderr", strings.TrimSpace(r.stderr.String()))
@@ -168,10 +189,14 @@ func (b *Browser) Start(ctx context.Context, profileDir string, env []string, pr
 			b.cfg.Log.Warn("stop the old browser", "err", err)
 		}
 	}
-	if prepare != nil {
-		if err := prepare(); err != nil {
+	if prep != nil && prep.Run != nil {
+		if err := prep.Run(); err != nil {
 			return false, fmt.Errorf("prepare the profile: %w", err)
 		}
+	}
+	// The preparation can take long. A caller that went away gets no launch.
+	if err := ctx.Err(); err != nil {
+		return false, err
 	}
 	if r, err = b.launch(profileDir, env); err != nil {
 		return false, err

@@ -381,8 +381,17 @@ class FirecrackerHarnessSandbox(
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
-        placed = self._browser_instance(ref).placed
+        instance = self._browser_instance(ref)
+        if upload_paths:
+            # The dial below goes to this instance's generation only, so the
+            # call never reaches a successor that lacks these copies.
+            staged = self._stage_upload_on(
+                instance, ref, upload_paths, timeout_seconds=timeout_seconds
+            )
+            params = {**params, "paths": list[JsonValue](staged)}
+        placed = instance.placed
         check_cancelled()
         exchange = self._client_factory.client(placed.node.address).dial(
             sandbox_id=placed.vm.sandbox_id,

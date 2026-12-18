@@ -196,7 +196,8 @@ type SandboxdClient interface {
 	// through the chat session directory, so a path or a link never leaves
 	// it, a file that only the command user can read is sent too, and a file
 	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
-	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
+	// (LIMIT_EXCEEDED), checked before the copy, and at most what the waiting
+	// folders leave of 200 MiB. The service deletes the
 	// folder when the page takes the files, and keeps it when it refuses an
 	// answer. The daemon looks each minute and deletes a folder that waits
 	// more than 10 minutes.
@@ -680,7 +681,8 @@ type SandboxdServer interface {
 	// through the chat session directory, so a path or a link never leaves
 	// it, a file that only the command user can read is sent too, and a file
 	// that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
-	// (LIMIT_EXCEEDED), checked before the copy. The service deletes the
+	// (LIMIT_EXCEEDED), checked before the copy, and at most what the waiting
+	// folders leave of 200 MiB. The service deletes the
 	// folder when the page takes the files, and keeps it when it refuses an
 	// answer. The daemon looks each minute and deletes a folder that waits
 	// more than 10 minutes.

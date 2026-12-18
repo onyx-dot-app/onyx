@@ -577,13 +577,19 @@ class HarnessSandbox(abc.ABC):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         """One agent call to the browser service; returns its result. Starts
         the sandbox and the browser if needed; that startup has its own
         limits and does not count against `timeout_seconds`. Raises
         HarnessSandboxError when the service refuses the call or does not
         answer within `timeout_seconds`. A cancel of the
-        current signal ends the call and raises AgentCancelled."""
+        current signal ends the call and raises AgentCancelled.
+
+        `upload_paths` are chat files (relative to the chat session
+        directory) for an upload. The VM instance that serves the call stages
+        them (as browser_stage_upload) and their copies replace
+        `params["paths"]`: a copy is only on the instance that made it."""
 
     @abc.abstractmethod
     def browser_stage_upload(

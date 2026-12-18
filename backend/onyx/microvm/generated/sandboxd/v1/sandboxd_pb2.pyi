@@ -1,5 +1,5 @@
-# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob d75ba6de71602f39eb7d8323bb9a869e9704eda6)
-# at commit 644f9ff3dc by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
+# Generated from microvm/proto/sandboxd/v1/sandboxd.proto (blob 6d7cc9a9381b0c4038d73cde9c7f60b7c41b1982)
+# at commit 62e7877b91 by backend/onyx/microvm/generated/regenerate.sh. Do not edit.
 import datetime
 
 from google.protobuf import duration_pb2 as _duration_pb2
@@ -142,7 +142,7 @@ class HealthRequest(_message.Message):
     def __init__(self) -> None: ...
 
 class HealthResponse(_message.Message):
-    __slots__ = ("initialized", "version", "guest_time", "generation", "sandbox_id", "running_executions", "initialized_at", "uptime", "key_set")
+    __slots__ = ("initialized", "version", "guest_time", "generation", "sandbox_id", "running_executions", "initialized_at", "uptime", "key_set", "browser_service_protocol")
     INITIALIZED_FIELD_NUMBER: _ClassVar[int]
     VERSION_FIELD_NUMBER: _ClassVar[int]
     GUEST_TIME_FIELD_NUMBER: _ClassVar[int]
@@ -152,6 +152,7 @@ class HealthResponse(_message.Message):
     INITIALIZED_AT_FIELD_NUMBER: _ClassVar[int]
     UPTIME_FIELD_NUMBER: _ClassVar[int]
     KEY_SET_FIELD_NUMBER: _ClassVar[int]
+    BROWSER_SERVICE_PROTOCOL_FIELD_NUMBER: _ClassVar[int]
     initialized: bool
     version: str
     guest_time: _timestamp_pb2.Timestamp
@@ -161,7 +162,8 @@ class HealthResponse(_message.Message):
     initialized_at: _timestamp_pb2.Timestamp
     uptime: _duration_pb2.Duration
     key_set: bool
-    def __init__(self, initialized: bool = ..., version: _Optional[str] = ..., guest_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., generation: _Optional[int] = ..., sandbox_id: _Optional[str] = ..., running_executions: _Optional[int] = ..., initialized_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., uptime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., key_set: bool = ...) -> None: ...
+    browser_service_protocol: int
+    def __init__(self, initialized: bool = ..., version: _Optional[str] = ..., guest_time: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., generation: _Optional[int] = ..., sandbox_id: _Optional[str] = ..., running_executions: _Optional[int] = ..., initialized_at: _Optional[_Union[datetime.datetime, _timestamp_pb2.Timestamp, _Mapping]] = ..., uptime: _Optional[_Union[datetime.timedelta, _duration_pb2.Duration, _Mapping]] = ..., key_set: bool = ..., browser_service_protocol: _Optional[int] = ...) -> None: ...
 
 class SetKeyRequest(_message.Message):
     __slots__ = ("key", "egress_ca_pem")

@@ -172,6 +172,9 @@ class DaemonHealth(BaseModel):
     generation: int
     sandbox_id: str
     running_executions: int
+    # The browser service protocol that BrowserStart would report; 0 for a
+    # daemon without a browser or older than the field.
+    browser_service_protocol: int = 0
 
 
 class DaemonInitResult(BaseModel):

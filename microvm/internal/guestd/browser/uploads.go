@@ -17,6 +17,11 @@ import (
 // Chrome in one message. The API server and the service use the same cap.
 const UploadMaxBytes = 50 << 20
 
+// UploadsMaxBytes caps the files of all stages that wait in UploadsDir, which
+// is on the VM's runtime tmpfs: a stage waits until the service takes it or
+// the sweep removes it.
+const UploadsMaxBytes = 4 * UploadMaxBytes
+
 const (
 	uploadsName = "uploads"
 	// A stage that the service did not take in this time is removed.
@@ -93,6 +98,43 @@ func (b *Browser) NewUploadStage(chat string) (stage *os.Root, dir string, remov
 		return nil, "", nil, err
 	}
 	return stage, filepath.Join(b.UploadsDir(), chat, name), remove, nil
+}
+
+// UploadRoom returns how many bytes a new stage may hold: UploadMaxBytes, or
+// less when the waiting stages hold more than UploadsMaxBytes minus that.
+// The caller fills the stage and then calls release; until then, no other
+// UploadRoom call returns, so two stages never use the same room.
+func (b *Browser) UploadRoom() (room int64, release func()) {
+	b.filling.Lock()
+	b.removeOldUploadStages()
+	used := b.stagedBytes()
+	return max(0, min(UploadMaxBytes, UploadsMaxBytes-used)), b.filling.Unlock
+}
+
+// stagedBytes is the size of the files in UploadsDir.
+func (b *Browser) stagedBytes() int64 {
+	b.stages.Lock()
+	defer b.stages.Unlock()
+	sock, err := os.OpenRoot(b.cfg.SocketDir)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = sock.Close() }()
+	up, err := sock.OpenRoot(uploadsName)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = up.Close() }()
+	var total int64
+	_ = fs.WalkDir(up.FS(), ".", func(_ string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			if fi, err := d.Info(); err == nil {
+				total += fi.Size()
+			}
+		}
+		return nil
+	})
+	return total
 }
 
 // SweepUploadStages removes the stages older than stageMaxAge every

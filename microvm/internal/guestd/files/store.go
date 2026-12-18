@@ -353,6 +353,30 @@ func (s *Store) SessionPath(id string) (string, error) {
 	return filepath.Join(s.cfg.SessionsRoot, id), nil
 }
 
+// CheckSession tells whether OwnSession can take session id: it is missing
+// or a directory. It changes no session.
+func (s *Store) CheckSession(id string) error {
+	if err := ValidSessionID(id); err != nil {
+		return err
+	}
+	sessions, err := s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sessions.Close() }()
+	fi, err := sessions.Lstat(id)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fsErr(err)
+	}
+	if !fi.IsDir() {
+		return fmt.Errorf("%w: session %s is not a directory", ErrInvalid, id)
+	}
+	return nil
+}
+
 // OwnSession gives the session directory and all in it to uid:gid and
 // closes it to other users. It removes links and other special files, so
 // that the browser never writes through one. It never follows a link. A
@@ -421,6 +445,12 @@ func (s *Store) privateSession(id string, o Owner) (*os.Root, error) {
 	}
 	defer func() { _ = sessions.Close() }()
 	removeAdoptLeftovers(sessions, id)
+	return s.makePrivate(sessions, id, o)
+}
+
+// makePrivate is privateSession in the open sessions root, without the
+// removal of adoption leftovers.
+func (s *Store) makePrivate(sessions *os.Root, id string, o Owner) (*os.Root, error) {
 	if err := sessions.Mkdir(id, 0o700); err == nil {
 		if err := s.ownPrivate(sessions, id, o); err != nil {
 			_ = sessions.Remove(id)
@@ -688,7 +718,8 @@ func copyPrivate(src, dst *os.Root, p string) (fs.FileInfo, error) {
 // never leaves the session directory, and as reader (nil: the daemon user),
 // so it copies only a file that reader can open. The files hold at most
 // maxBytes in all; it checks that before it copies. A file that grows
-// meanwhile is cut at its checked size. It returns the copies' paths in
+// meanwhile is cut at its checked size, and a file that becomes shorter
+// fails the copy. It returns the copies' paths in
 // dst.
 func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root, o *Owner, reader *syscall.Credential) ([]string, error) {
 	if len(paths) == 0 {
@@ -739,6 +770,9 @@ func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root,
 			return nil, fmt.Errorf("%w: the files are over %d MiB", ErrLimit, maxBytes>>20)
 		}
 	}
+	if copyOutChecked != nil {
+		copyOutChecked()
+	}
 	out := make([]string, 0, len(srcs))
 	for i, src := range srcs {
 		dir := strconv.Itoa(i)
@@ -750,7 +784,9 @@ func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root,
 		if err != nil {
 			return nil, fsErr(err)
 		}
-		_, err = io.Copy(w, io.LimitReader(src.f, src.size))
+		// CopyN fails on a file that is shorter than its checked size now,
+		// so a copy never takes part of a file.
+		_, err = io.CopyN(w, src.f, src.size)
 		if cerr := w.Close(); err == nil {
 			err = cerr
 		}
@@ -767,6 +803,10 @@ func (s *Store) CopyOut(id string, paths []string, maxBytes int64, dst *os.Root,
 	return out, nil
 }
 
+// copyOutChecked runs in CopyOut after the size check when it is set.
+// Tests change the files there.
+var copyOutChecked func()
+
 // openAs runs open with the file system identity c. The daemon's own
 // identity (nil c, or c is the daemon user) needs no thread of its own.
 func openAs(c *syscall.Credential, open func() (*os.File, error)) (*os.File, error) {
@@ -777,9 +817,11 @@ func openAs(c *syscall.Credential, open func() (*os.File, error)) (*os.File, err
 }
 
 // BrowserDownloads makes the session directory and its downloads folder.
-// With gid >= 0, that group (the browser user's) may write in the folder,
-// so the browser can save the chat's downloads there.
-func (s *Store) BrowserDownloads(id string, gid int) error {
+// With a browser identity c, its group may write in the folder, so the
+// browser can save the chat's downloads there, and the call fails when c
+// cannot open the folder (a chat directory that is closed to it). The chat
+// directory keeps its mode.
+func (s *Store) BrowserDownloads(id string, c *syscall.Credential) error {
 	sr, err := s.openSession(id, true)
 	if err != nil {
 		return err
@@ -790,10 +832,22 @@ func (s *Store) BrowserDownloads(id string, gid int) error {
 		return err
 	}
 	defer func() { _ = dl.Close() }()
-	if gid < 0 {
+	if c == nil {
 		return nil
 	}
-	return fsErr(errors.Join(dl.Chown(".", -1, gid), dl.Chmod(".", 0o775)))
+	if err := fsErr(errors.Join(dl.Chown(".", -1, int(c.Gid)), dl.Chmod(".", 0o775))); err != nil {
+		return err
+	}
+	f, err := openAs(c, func() (*os.File, error) {
+		return os.OpenFile(filepath.Join(s.cfg.SessionsRoot, id, "downloads"), os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	})
+	if errors.Is(err, fs.ErrPermission) {
+		return fmt.Errorf("%w: the browser cannot open the downloads folder of %s: its directory is closed to other users", ErrInvalid, id)
+	}
+	if err != nil {
+		return fsErr(err)
+	}
+	return f.Close()
 }
 
 func vmPath(p string) (string, error) {

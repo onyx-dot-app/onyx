@@ -152,6 +152,9 @@ export const readStagedFiles = async (
   const remove = async () => {
     for (const stage of stages) await NodeFSP.rm(stage, { recursive: true, force: true }).catch(() => {});
   };
+  // Every file is open before the first read: the daemon can remove an old stage at any time, and
+  // an open file keeps its bytes. So an answer that started reads all its files or none.
+  const opened: Array<{ path: string; handle: NodeFSP.FileHandle; size: number }> = [];
   try {
     for (const path of paths) {
       const relative = NodePath.isAbsolute(path) ? NodePath.relative(realRoot, path) : "";
@@ -174,28 +177,30 @@ export const readStagedFiles = async (
         if ((error as NodeJS.ErrnoException).code === "ELOOP") throw stagedOutside(path);
         throw error;
       });
-      try {
-        const stat = await handle.stat();
-        if (!stat.isFile() || !isWithin(chatRoot, await realPathOf(handle))) throw stagedOutside(path);
-        total += stat.size;
-        if (total > UPLOAD_MAX_BYTES)
-          throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
-        // At most the checked size: a file that grows meanwhile is cut.
-        const buffer = Buffer.alloc(stat.size);
-        const { bytesRead } = await handle.read(buffer, 0, stat.size, 0);
-        const name = NodePath.basename(path);
-        files.push({
-          name,
-          mimeType: MIME_TYPES[NodePath.extname(name).toLowerCase()] ?? "application/octet-stream",
-          buffer: buffer.subarray(0, bytesRead),
-        });
-      } finally {
-        await handle.close();
-      }
+      opened.push({ path, handle, size: 0 });
+      const stat = await handle.stat();
+      if (!stat.isFile() || !isWithin(chatRoot, await realPathOf(handle))) throw stagedOutside(path);
+      opened[opened.length - 1]!.size = stat.size;
+      total += stat.size;
+      if (total > UPLOAD_MAX_BYTES)
+        throw new OperationError("invalid_argument", `One upload may hold at most ${UPLOAD_MAX_BYTES >> 20} MiB.`);
+    }
+    for (const { path, handle, size } of opened) {
+      // At most the checked size: a file that grows meanwhile is cut.
+      const buffer = Buffer.alloc(size);
+      const { bytesRead } = await handle.read(buffer, 0, size, 0);
+      const name = NodePath.basename(path);
+      files.push({
+        name,
+        mimeType: MIME_TYPES[NodePath.extname(name).toLowerCase()] ?? "application/octet-stream",
+        buffer: buffer.subarray(0, bytesRead),
+      });
     }
   } catch (error) {
     await remove();
     throw error;
+  } finally {
+    for (const { handle } of opened) await handle.close().catch(() => {});
   }
   return { files, remove };
 };
@@ -256,7 +261,8 @@ export const reserveUniqueFile = async (
  * the viewer then uses to find it. The bytes go only through the opened file: the chat can put a
  * link where `dir` was. The chat can also move the folder and put another in its place while the
  * bytes are written, so the name must still find this file at the end; else the file is emptied
- * and the save fails, and no viewer hears of a name that is missing or names another file.
+ * and the save fails, and no viewer hears of a name that is missing or names another file. A save
+ * that fails removes its file when the folder did not move, so the name is free again.
  */
 export const saveDownloadFile = async (
   dir: string,
@@ -281,6 +287,13 @@ export const saveDownloadFile = async (
   } catch (error) {
     // Emptied through the handle: a removal by path can follow a link that the chat put there.
     await reserved.handle.truncate(0).catch(() => {});
+    // The name is free again only if it still finds this file in the downloads folder. A moved
+    // folder keeps the empty file.
+    await realPathOf(reserved.handle)
+      .then(async (real) => {
+        if (NodePath.dirname(real) === expectedDir) await removeOwnFile(reserved.handle, real);
+      })
+      .catch(() => {});
     throw error;
   } finally {
     if (source instanceof NodeStream.Readable) source.destroy();

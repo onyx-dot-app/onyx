@@ -191,7 +191,8 @@ service Sandboxd {
   // through the chat session directory, so a path or a link never leaves
   // it, a file that only the command user can read is sent too, and a file
   // that it cannot read fails (INVALID_ARGUMENT). At most 50 MiB in all
-  // (LIMIT_EXCEEDED), checked before the copy. The service deletes the
+  // (LIMIT_EXCEEDED), checked before the copy, and at most what the waiting
+  // folders leave of 200 MiB. The service deletes the
   // folder when the page takes the files, and keeps it when it refuses an
   // answer. The daemon looks each minute and deletes a folder that waits
   // more than 10 minutes.
@@ -298,6 +299,11 @@ message HealthResponse {
   google.protobuf.Duration uptime = 8;
   // True after SetKey.
   bool key_set = 9;
+  // The browser service protocol that BrowserStart would report, known
+  // without a start: 0 when the daemon has no browser or no relay, or is
+  // older than this field. A caller checks it before it restores a browser
+  // profile or starts the browser.
+  uint32 browser_service_protocol = 10;
 }
 
 message SetKeyRequest {
@@ -833,9 +839,11 @@ message RestoreSessionHeader {
   ArchiveLimits limits = 5;
   // The session holds the browser profile. When the browser runs as its own
   // user, the daemon makes the session directory that user's (mode 0700)
-  // before it extracts, and gives that user all that the restore makes, so
-  // no command can open a profile file at any time. A session directory
-  // that other users could open is first replaced by a private copy.
+  // before it moves the checked files in, and gives that user all that the
+  // restore makes, so no command of another user (root commands are
+  // trusted) can open a profile file at any time. A session directory that
+  // other users could open is replaced by a private copy only after the
+  // archive passes its checks.
   bool browser_profile = 6;
 }
 

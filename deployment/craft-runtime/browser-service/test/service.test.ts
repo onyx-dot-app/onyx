@@ -551,6 +551,30 @@ describe("browser service", () => {
     assert.equal(again.ok ? "ok" : again.error.code, "invalid_argument");
   });
 
+  // The reply of a timed-out call does not stop it, so a read that uses up the time starts no upload.
+  test("an upload whose staged read uses up its time sets no files", async () => {
+    const chat = newChat();
+    const paths = await stage(service.uploadsRoot, chat, { "data.csv": "a,b" });
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/upload` });
+    const probe = await NodeFSP.open(paths[0]!, "r");
+    const proto = Object.getPrototypeOf(probe) as { read: (...args: Array<unknown>) => Promise<unknown> };
+    await probe.close();
+    const read = proto.read;
+    proto.read = async function (this: unknown, ...args: Array<unknown>) {
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      return read.apply(this, args);
+    };
+    try {
+      const reply = await call(service.socketPath, chat, "act", { action: "upload", selector: "#file", paths, timeoutMs: 300 });
+      assert.equal(reply.ok ? "ok" : reply.error.code, "timeout");
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    } finally {
+      proto.read = read;
+    }
+    const files = await ok(service.socketPath, chat, "evaluate", { expression: "document.getElementById('file').files.length" });
+    assert.equal(files.value, 0);
+  });
+
   // Chrome gets the checked bytes, never the path: a link in its place later reaches nothing.
   test("an upload sends the bytes that it checked, within the size limit", async () => {
     const chat = newChat();
@@ -620,6 +644,18 @@ describe("browser service", () => {
     const dir = NodePath.join(service.sessionsRoot, chat, "downloads");
     await NodeFSP.mkdir(dir, { recursive: true });
     for (let n = 0; n < 20; n += 1) await NodeFSP.writeFile(NodePath.join(dir, `saved-${n}.txt`), "x");
+    await ok(service.socketPath, chat, "open", { url: `${site.url}/download-page` });
+    await ok(service.socketPath, chat, "act", { action: "click", selector: "#dl" });
+    await waitUntil(() => service.events.some((e) => e.event === "download_refused" && e.chat === chat));
+    assert.equal((await NodeFSP.readdir(dir)).length, 20);
+  });
+
+  // A failed save removes its file, so an empty file in the folder is a saved empty download.
+  test("the download budget counts the empty downloads that the chat saved", async () => {
+    const chat = newChat();
+    const dir = NodePath.join(service.sessionsRoot, chat, "downloads");
+    await NodeFSP.mkdir(dir, { recursive: true });
+    for (let n = 0; n < 20; n += 1) await NodeFSP.writeFile(NodePath.join(dir, `saved-${n}.txt`), n % 2 ? "x" : "");
     await ok(service.socketPath, chat, "open", { url: `${site.url}/download-page` });
     await ok(service.socketPath, chat, "act", { action: "click", selector: "#dl" });
     await waitUntil(() => service.events.some((e) => e.event === "download_refused" && e.chat === chat));

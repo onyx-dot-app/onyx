@@ -596,9 +596,14 @@ type HealthResponse struct {
 	// Time since the daemon process started.
 	Uptime *durationpb.Duration `protobuf:"bytes,8,opt,name=uptime,proto3" json:"uptime,omitempty"`
 	// True after SetKey.
-	KeySet        bool `protobuf:"varint,9,opt,name=key_set,json=keySet,proto3" json:"key_set,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	KeySet bool `protobuf:"varint,9,opt,name=key_set,json=keySet,proto3" json:"key_set,omitempty"`
+	// The browser service protocol that BrowserStart would report, known
+	// without a start: 0 when the daemon has no browser or no relay, or is
+	// older than this field. A caller checks it before it restores a browser
+	// profile or starts the browser.
+	BrowserServiceProtocol uint32 `protobuf:"varint,10,opt,name=browser_service_protocol,json=browserServiceProtocol,proto3" json:"browser_service_protocol,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *HealthResponse) Reset() {
@@ -692,6 +697,13 @@ func (x *HealthResponse) GetKeySet() bool {
 		return x.KeySet
 	}
 	return false
+}
+
+func (x *HealthResponse) GetBrowserServiceProtocol() uint32 {
+	if x != nil {
+		return x.BrowserServiceProtocol
+	}
+	return 0
 }
 
 type SetKeyRequest struct {
@@ -4037,9 +4049,11 @@ type RestoreSessionHeader struct {
 	Limits *ArchiveLimits `protobuf:"bytes,5,opt,name=limits,proto3" json:"limits,omitempty"`
 	// The session holds the browser profile. When the browser runs as its own
 	// user, the daemon makes the session directory that user's (mode 0700)
-	// before it extracts, and gives that user all that the restore makes, so
-	// no command can open a profile file at any time. A session directory
-	// that other users could open is first replaced by a private copy.
+	// before it moves the checked files in, and gives that user all that the
+	// restore makes, so no command of another user (root commands are
+	// trusted) can open a profile file at any time. A session directory that
+	// other users could open is replaced by a private copy only after the
+	// archive passes its checks.
 	BrowserProfile bool `protobuf:"varint,6,opt,name=browser_profile,json=browserProfile,proto3" json:"browser_profile,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
@@ -5164,7 +5178,7 @@ var File_sandboxd_v1_sandboxd_proto protoreflect.FileDescriptor
 const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\n" +
 	"\x1asandboxd/v1/sandboxd.proto\x12\x11craft.sandboxd.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x0f\n" +
-	"\rHealthRequest\"\x84\x03\n" +
+	"\rHealthRequest\"\xbe\x03\n" +
 	"\x0eHealthResponse\x12 \n" +
 	"\vinitialized\x18\x01 \x01(\bR\vinitialized\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x129\n" +
@@ -5178,7 +5192,9 @@ const file_sandboxd_v1_sandboxd_proto_rawDesc = "" +
 	"\x12running_executions\x18\x06 \x01(\rR\x11runningExecutions\x12A\n" +
 	"\x0einitialized_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\rinitializedAt\x121\n" +
 	"\x06uptime\x18\b \x01(\v2\x19.google.protobuf.DurationR\x06uptime\x12\x17\n" +
-	"\akey_set\x18\t \x01(\bR\x06keySet\"E\n" +
+	"\akey_set\x18\t \x01(\bR\x06keySet\x128\n" +
+	"\x18browser_service_protocol\x18\n" +
+	" \x01(\rR\x16browserServiceProtocol\"E\n" +
 	"\rSetKeyRequest\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\"\n" +
 	"\regress_ca_pem\x18\x02 \x01(\fR\vegressCaPem\"1\n" +

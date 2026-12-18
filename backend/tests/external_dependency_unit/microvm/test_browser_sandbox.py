@@ -335,6 +335,29 @@ def test_an_upload_is_staged_by_the_daemon_for_the_browser(
         sandbox.browser_stage_upload(ref, ["missing.pdf"], timeout_seconds=10)
 
 
+def test_an_upload_call_stages_on_the_instance_that_serves_it(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    """A staged copy is only on the VM instance that made it, so the call
+    stages its files itself, on the instance that it dials."""
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(
+        ref,
+        "act",
+        {"action": "upload", "paths": ["report.pdf"]},
+        timeout_seconds=10,
+        upload_paths=["report.pdf"],
+    )
+    assert node.agent.staged_uploads == [(str(ref.session_id), ["report.pdf"])]
+    assert service.hellos[-1]["params"] == {
+        "action": "upload",
+        "paths": ["/run/onyx-browser/uploads/s/0/report.pdf"],
+    }
+
+
 def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     monkeypatch: pytest.MonkeyPatch,
     sandbox: FirecrackerHarnessSandbox,

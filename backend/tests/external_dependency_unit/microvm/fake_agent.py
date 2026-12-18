@@ -897,6 +897,7 @@ class FakeSandboxd(sandboxd_pb2_grpc.SandboxdServicer):
             generation = self.agent.daemon_inits.get(sandbox_id)
             return sandboxd_pb2.HealthResponse(
                 version="fake",
+                browser_service_protocol=self.agent.browser_service_protocol,
                 sandbox_id=sandbox_id,
                 key_set=sandbox_id in self.agent.daemon_keys,
                 initialized=generation is not None,

@@ -4,7 +4,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { after, before, describe, test } from "node:test";
-import { saveDownloadFile } from "../src/paths.ts";
+import { readStagedFiles, saveDownloadFile } from "../src/paths.ts";
 
 describe("saveDownloadFile", () => {
   let chat = "";
@@ -40,6 +40,18 @@ describe("saveDownloadFile", () => {
     assert.equal(await NodeFSP.readFile(NodePath.join(chat, "moved", "data.txt"), "utf8"), "");
   });
 
+  test("a failed save frees its name", async () => {
+    await NodeFSP.rm(dir, { recursive: true, force: true });
+    await NodeFSP.mkdir(dir);
+    async function* fail(): AsyncGenerator<Buffer> {
+      yield Buffer.from("part");
+      throw new Error("the source failed");
+    }
+    await assert.rejects(saveDownloadFile(dir, dir, "report.txt", fail), /source failed/);
+    assert.deepEqual(await NodeFSP.readdir(dir), []);
+    assert.equal(await saveDownloadFile(dir, dir, "report.txt", () => "content"), "report.txt");
+  });
+
   // An open stream keeps its file, also after the file is deleted.
   test("opens the source only for a reserved name, and always closes it", async () => {
     await NodeFSP.rm(dir, { recursive: true, force: true });
@@ -62,5 +74,41 @@ describe("saveDownloadFile", () => {
     assert.equal(opened.length, 1);
     assert.equal(opened[0]?.destroyed, true);
     assert.equal(await NodeFSP.readFile(NodePath.join(dir, "a.bin"), "utf8"), "bytes");
+  });
+});
+
+describe("readStagedFiles", () => {
+  // The daemon removes an old stage at any time. An answer opens all its files first, so a removal
+  // during its reads takes no file from it.
+  test("reads every file of an answer when its stage goes during the reads", async () => {
+    const root = await NodeFSP.realpath(await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-stage-")));
+    try {
+      const stage = NodePath.join(root, "chat", "s1");
+      const paths = [NodePath.join(stage, "0", "a.txt"), NodePath.join(stage, "1", "b.txt")];
+      for (const [n, path] of paths.entries()) {
+        await NodeFSP.mkdir(NodePath.dirname(path), { recursive: true });
+        await NodeFSP.writeFile(path, `file ${n}`);
+      }
+      const probe = await NodeFSP.open(paths[0]!, "r");
+      const proto = Object.getPrototypeOf(probe) as { read: (...args: Array<unknown>) => Promise<unknown> };
+      await probe.close();
+      const read = proto.read;
+      proto.read = async function (this: unknown, ...args: Array<unknown>) {
+        const result = await read.apply(this, args);
+        await NodeFSP.rm(stage, { recursive: true, force: true });
+        return result;
+      };
+      try {
+        const { files } = await readStagedFiles(root, "chat", paths);
+        assert.deepEqual(
+          files.map((file) => file.buffer.toString()),
+          ["file 0", "file 1"],
+        );
+      } finally {
+        proto.read = read;
+      }
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
   });
 });

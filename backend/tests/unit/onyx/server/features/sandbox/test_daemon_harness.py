@@ -58,6 +58,9 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
     def __init__(self, transfer: SessionTransfer | None) -> None:
         super().__init__(archive_store=None, turn_end_save_interval_seconds=0)
         self.daemon = MagicMock()
+        self.daemon.health.return_value.browser_service_protocol = (
+            daemon_harness.BROWSER_SERVICE_PROTOCOL
+        )
         self.generation = 1
         self.running = True
         self.transfer = transfer
@@ -126,6 +129,7 @@ class _Backend(DaemonHarnessSandbox[RunningInstance]):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         raise NotImplementedError
 
@@ -186,6 +190,27 @@ def test_the_browser_profile_is_restored_private_to_the_browser(
     transfer.restore.assert_called_once_with(
         session_id=ref.sandbox_id, save=save, browser_profile=True
     )
+
+
+@pytest.mark.parametrize("protocol", [0, daemon_harness.BROWSER_SERVICE_PROTOCOL - 1])
+def test_an_older_daemon_gets_no_profile_and_no_browser(
+    cache: FakeCache, ref: HarnessSandboxRef, protocol: int
+) -> None:
+    """The protocol check comes before the profile restore and the start: an
+    older image must not start Chrome with the saved sign-ins."""
+    transfer = MagicMock(spec=SessionTransfer)
+    backend = _Backend(transfer)
+    save = SessionSave(
+        file_id="file", size_bytes=3, sha256="abc", roots=["chrome"], saved_at=1.0
+    )
+    harness_state.set_session_save(cache, ref.sandbox_id, save)
+    backend.daemon.health.return_value.browser_service_protocol = protocol
+    backend.daemon.browser_start.return_value = protocol
+    with pytest.raises(HarnessSandboxError, match="older image"):
+        backend._browser_instance(ref)
+    for call in transfer.restore.call_args_list:
+        assert call.kwargs["browser_profile"] is False
+    backend.daemon.browser_start.assert_not_called()
 
 
 def test_without_a_transfer_a_session_is_set_up_without_a_restore(

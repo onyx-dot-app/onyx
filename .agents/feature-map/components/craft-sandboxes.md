@@ -62,8 +62,9 @@ This component owns:
   VM that the service launches over a pipe (no DevTools port). The daemon
   owns both outside the command cgroups, so they outlive each command. They
   run as the `onyx-browser` user (uid 900), and the profile session
-  directory belongs to that user (mode 0700), so no command can drive Chrome
-  or read the cookies. Chrome runs with its sandbox in a VM. The browser
+  directory belongs to that user (mode 0700), so no command of the sandbox
+  user can drive Chrome or read the cookies (root commands, with
+  `--command-user=`, are trusted). Chrome runs with its sandbox in a VM. The browser
   writes nothing in a chat's directory except `downloads/`, which
   `BrowserStart(chat_session_id)` makes with the browser user's group: a
   snapshot returns its screenshot as data and the API server writes it
@@ -71,9 +72,14 @@ This component owns:
   upload the API server calls `BrowserStageUpload`, and the daemon (root)
   copies the chat files that the command user can read into a folder of
   that chat that only the browser user can open (at most 50 MiB in all, the
-  same cap in the daemon, the service and the file chooser route). The
+  same cap in the daemon, the service and the file chooser route; the
+  waiting copies share 200 MiB). An agent upload stages its files in the
+  same `browser_call` (`upload_paths`), on the VM instance that it dials. The
   service takes a staged file only for the chat of its folder. The profile session is private to the browser user
-  from the time it appears, also on a restore (`browser_profile`). The daemon
+  from the time it appears, also on a restore (`browser_profile`). Before
+  the profile restore and `BrowserStart`, the API server checks the daemon's
+  `Health.browser_service_protocol`, so an older image never gets the
+  saved sign-ins. The daemon
   relays vsock port 3011 to the service. The API server reaches the service
   through the node agent's `Dial`, in the service's length-prefixed frames:
   one exchange per agent browser call (`HarnessSandbox.browser_call`), and

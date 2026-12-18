@@ -495,6 +495,7 @@ class ContainerHarnessSandbox(DaemonHarnessSandbox[ContainerInstance]):
         params: dict[str, JsonValue],  # noqa: ARG002
         *,
         timeout_seconds: float,  # noqa: ARG002
+        upload_paths: list[str] | None = None,  # noqa: ARG002
     ) -> dict[str, JsonValue]:
         raise HarnessSandboxError(_NO_BROWSER)
 

@@ -266,11 +266,12 @@ func TestBrowserDownloads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.BrowserDownloads("../x", os.Getgid()); !errors.Is(err, ErrInvalid) {
+	self := &syscall.Credential{Uid: uint32(os.Getuid()), Gid: uint32(os.Getgid())}
+	if err := s.BrowserDownloads("../x", self); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("bad id: %v", err)
 	}
 	for range 2 {
-		if err := s.BrowserDownloads("chat-1", os.Getgid()); err != nil {
+		if err := s.BrowserDownloads("chat-1", self); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -285,8 +286,47 @@ func TestBrowserDownloads(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(sd, "downloads")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.BrowserDownloads("chat-1", os.Getgid()); !errors.Is(err, ErrInvalid) {
+	if err := s.BrowserDownloads("chat-1", self); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("downloads link: %v", err)
+	}
+}
+
+// A chat directory that its owner closed to other users keeps its mode, and
+// the browser start fails: the browser could not save a download there.
+func TestBrowserDownloadsChecksThatTheBrowserCanOpenTheFolder(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to act as the browser user")
+	}
+	tmp := t.TempDir()
+	// The browser user must reach the sessions root, as in the VM.
+	for d := tmp; d != filepath.Clean(os.TempDir()); d = filepath.Dir(d) {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := New(Config{SessionsRoot: filepath.Join(tmp, "sessions")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	browser := &syscall.Credential{Uid: 900, Gid: 900}
+	if err := s.BrowserDownloads("chat-1", browser); err != nil {
+		t.Fatal(err)
+	}
+	sd, _ := s.SessionDir("chat-1")
+	if err := errors.Join(os.Chown(sd, 1000, 1000), os.Chmod(sd, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BrowserDownloads("chat-1", browser); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a chat directory closed to the browser: %v", err)
+	}
+	if got := perm(t, sd); got != 0o700 {
+		t.Fatalf("the chat directory is %v now", got)
+	}
+	if err := os.Chmod(sd, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.BrowserDownloads("chat-1", browser); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -315,7 +355,10 @@ func TestRestoreWithAnOwnerIsPrivateFromTheStart(t *testing.T) {
 	var during fs.FileMode
 	s.chown = func(f *os.File, name string, uid, gid int) error {
 		if name == "chrome/Cookies" {
-			during = perm(t, sd)
+			dirs, _ := filepath.Glob(filepath.Join(filepath.Dir(root), adoptName(profile)+"*"))
+			if len(dirs) == 1 {
+				during = perm(t, dirs[0])
+			}
 		}
 		return f.Chown(uid, gid)
 	}
@@ -323,7 +366,10 @@ func TestRestoreWithAnOwnerIsPrivateFromTheStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	if during != 0o700 {
-		t.Fatalf("session dir was %v while the restore wrote", during)
+		t.Fatalf("the directory of the restore was %v while the restore wrote", during)
+	}
+	if got := perm(t, sd); got != 0o700 {
+		t.Fatalf("session dir %v", got)
 	}
 	if got := perm(t, filepath.Join(sd, "chrome/Cookies")); got != 0o600 {
 		t.Fatalf("cookies %v", got)
@@ -410,5 +456,46 @@ func TestCopyOut(t *testing.T) {
 	}
 	if ents, _ := fs.ReadDir(empty.FS(), "."); len(ents) != 0 {
 		t.Fatalf("copied %v before the cap check", ents)
+	}
+}
+
+// A file that becomes shorter after the size check fails the copy, so no
+// stage holds part of a file. A file that grows is cut at its checked size.
+func TestCopyOutTakesOnlyWholeFiles(t *testing.T) {
+	t.Cleanup(func() { copyOutChecked = nil })
+	s, root := newStore(t, Config{})
+	f := filepath.Join(root, "a.txt")
+	for _, c := range []struct {
+		name, after, want string
+	}{{"shorter", "AB", ""}, {"longer", "ABCDEF", "ABCD"}} {
+		t.Run(c.name, func(t *testing.T) {
+			if err := os.WriteFile(f, []byte("ABCD"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			copyOutChecked = func() {
+				if err := os.WriteFile(f, []byte(c.after), 0o644); err != nil {
+					t.Error(err)
+				}
+			}
+			dst, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = dst.Close() }()
+			_, err = s.CopyOut(sid, []string{"a.txt"}, 10, dst, nil, nil)
+			if c.want == "" {
+				if err == nil {
+					b, _ := fs.ReadFile(dst.FS(), "0/a.txt")
+					t.Fatalf("a file that became shorter was copied as %q", b)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b, _ := fs.ReadFile(dst.FS(), "0/a.txt"); string(b) != c.want {
+				t.Fatalf("copy %q, want %q", b, c.want)
+			}
+		})
 	}
 }

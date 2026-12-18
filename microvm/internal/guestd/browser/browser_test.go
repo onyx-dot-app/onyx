@@ -96,7 +96,7 @@ func TestPrepareRunsBeforeEachLaunch(t *testing.T) {
 		return nil
 	}
 	for range 2 {
-		if _, err := b.Start(ctx, profile, env, prepare); err != nil {
+		if _, err := b.Start(ctx, profile, env, &Prep{Run: prepare}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,11 +104,45 @@ func TestPrepareRunsBeforeEachLaunch(t *testing.T) {
 		t.Fatalf("prepare ran %d times for one launch", calls)
 	}
 	other := filepath.Join(t.TempDir(), "chrome")
-	if _, err := b.Start(ctx, other, env, func() error { return errors.New("no owner") }); err == nil || !strings.Contains(err.Error(), "no owner") {
+	if _, err := b.Start(ctx, other, env, &Prep{Run: func() error { return errors.New("no owner") }}); err == nil || !strings.Contains(err.Error(), "no owner") {
 		t.Fatalf("start with a failed prepare: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(other, browsertest.LaunchedFile)); err == nil {
 		t.Fatal("the service started after a failed prepare")
+	}
+}
+
+// A profile that fails its check keeps the browser of another profile
+// running: the check runs before the stop.
+func TestAProfileThatFailsItsCheckKeepsTheRunningBrowser(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	ctx := context.Background()
+	if _, err := b.Start(ctx, profile, env, nil); err != nil {
+		t.Fatal(err)
+	}
+	pid := runningPID(b)
+	other := filepath.Join(t.TempDir(), "chrome")
+	ran := false
+	prep := &Prep{Check: func() error { return errors.New("not a directory") }, Run: func() error { ran = true; return nil }}
+	if _, err := b.Start(ctx, other, env, prep); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("start with a failed check: %v", err)
+	}
+	if ran || runningPID(b) != pid {
+		t.Fatal("a profile that failed its check stopped the running browser")
+	}
+}
+
+// A call that goes away during the preparation launches nothing.
+func TestAStartCanceledDuringThePreparationLaunchesNothing(t *testing.T) {
+	b, env, profile := newFake(t, browsertest.ModeServe)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	prep := &Prep{Run: func() error { cancel(); return nil }}
+	if _, err := b.Start(ctx, profile, env, prep); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled during the preparation: %v", err)
+	}
+	if b.launches != 0 || b.run != nil {
+		t.Fatal("the service started after the call went away")
 	}
 }
 
