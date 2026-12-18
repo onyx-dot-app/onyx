@@ -107,8 +107,8 @@
   its details in `MarketplacePreviewEntryModal`, in the same folder). On the
   Customize tab the marketplaces are subpages
   (`sections/marketplaces/MarketplacesPages.tsx`), opened by Manage
-  marketplaces in the Plugins Add menu (the Plugins
-  header gear opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
+  marketplaces in the Plugins Add menu (**Manage** in the Plugins
+  header opens `/admin/plugins` for an admin) and routed by the `marketplaces` search parameter
   (`lib/customize/paths.ts:marketplacesHref`): empty is the list, `new` the
   add form (`AddMarketplaceForm` in a `CreatePage`), an id one marketplace
   (Overview and Entries tabs; the Entries tab is a table,

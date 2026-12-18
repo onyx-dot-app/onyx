@@ -10,9 +10,11 @@ import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { Section, SettingsLayouts } from "@opal/layouts";
-import { SearchableListBody } from "@/lib/common/components";
+import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { useSearchableGrid } from "@opal/hooks";
+import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
 import { useNavigation } from "@opal/navigation";
-import { Button, InputTypeIn } from "@opal/components";
+import { Button } from "@opal/components";
 import { SvgOnyxOctagon, SvgPlus } from "@opal/icons";
 import { useAgentsFilters } from "@/sections/agents/AgentsFilters";
 import { AgentRow } from "@/sections/agents/AgentRow";
@@ -53,6 +55,12 @@ export default function AgentsCatalogPage() {
   );
 
   const { filtered, filterButton } = useAgentsFilters(nonBuiltinAgents);
+  const search = useSearchableGrid({
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    itemSelector: CUSTOMIZE_ITEM_SELECTOR,
+  });
+  const { gridRef } = search;
 
   const visible = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -87,18 +95,6 @@ export default function AgentsCatalogPage() {
         title={t("navigation.header.title")}
         stackActionsOnMobile
         actions={[
-          <Section key="search" height="auto" basis={16}>
-            <InputTypeIn
-              icon="search"
-              value={searchQuery}
-              placeholder={t("navigation.search.placeholder")}
-              aria-label={t("navigation.search.placeholder")}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-          </Section>,
-          <Section key="filter" width="auto" height="auto">
-            {filterButton}
-          </Section>,
           <Button
             key="primary"
             {...(canCreateAgent ? navigation.linkTo("/app/agents/create") : {})}
@@ -114,38 +110,53 @@ export default function AgentsCatalogPage() {
             {t("navigation.newAgent.label")}
           </Button>,
         ]}
-      />
+      >
+        <Section flexDirection="row" alignItems="center" height="auto" gap={2}>
+          <GridSearchInput
+            search={search}
+            value={searchQuery}
+            onChange={setSearchQuery}
+            item={t("navigation.empty.item")}
+            label={t("navigation.search.placeholder")}
+          />
+          {filterButton}
+        </Section>
+      </SettingsLayouts.Header>
 
       <SettingsLayouts.Body>
-        <SearchableListBody
-          query={searchQuery}
-          hasMatches={visible.length > 0}
-          item={t("navigation.empty.item")}
-          emptyDescription={
-            nonBuiltinAgents.length === 0
-              ? t("navigation.empty.description")
-              : t("navigation.empty.filteredDescription")
-          }
-        >
-          {AGENT_GROUPS.map((group) => (
-            <CustomizeGroup
-              key={group}
-              title={t(`navigation.sections.${group}.title`)}
-            >
-              {visible
-                .filter((agent) => groupOf(agent) === group)
-                .map((agent) => (
-                  <AgentRow
-                    key={agent.id}
-                    agent={agent}
-                    mine={checkUserOwnsAgent(user, agent)}
-                    viewing={agent.id === viewedAgentId}
-                    onView={() => openViewer(agent.id)}
-                  />
-                ))}
-            </CustomizeGroup>
-          ))}
-        </SearchableListBody>
+        {/* The arrow keys move between the rows in here. It has a box, so
+            the pointer reaches it and ends keyboard mode. */}
+        <Section ref={gridRef} gap={8} alignItems="stretch" height="auto">
+          <SearchableListBody
+            query={searchQuery}
+            hasMatches={visible.length > 0}
+            item={t("navigation.empty.item")}
+            emptyDescription={
+              nonBuiltinAgents.length === 0
+                ? t("navigation.empty.description")
+                : t("navigation.empty.filteredDescription")
+            }
+          >
+            {AGENT_GROUPS.map((group) => (
+              <CustomizeGroup
+                key={group}
+                title={t(`navigation.sections.${group}.title`)}
+              >
+                {visible
+                  .filter((agent) => groupOf(agent) === group)
+                  .map((agent) => (
+                    <AgentRow
+                      key={agent.id}
+                      agent={agent}
+                      mine={checkUserOwnsAgent(user, agent)}
+                      viewing={agent.id === viewedAgentId}
+                      onView={() => openViewer(agent.id)}
+                    />
+                  ))}
+              </CustomizeGroup>
+            ))}
+          </SearchableListBody>
+        </Section>
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

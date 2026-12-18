@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, InputTypeIn, LineItemButton } from "@opal/components";
+import { Button, LineItemButton } from "@opal/components";
+import { useSearchableGrid } from "@opal/hooks";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { SvgClock, SvgPlus } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
-import { SearchableListBody } from "@/lib/common/components";
+import { GridSearchInput, SearchableListBody } from "@/lib/common/components";
+import { CUSTOMIZE_ITEM_SELECTOR } from "@/sections/customize/CustomizeLayout";
 import {
   useScheduledTaskFormat,
   useScheduledTasks,
@@ -33,6 +35,12 @@ export default function ScheduledTasksPage() {
   const { data, error, isLoading } = useScheduledTasks();
   const [searchQuery, setSearchQuery] = useState("");
   const query = searchQuery.trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: searchQuery,
+    setQuery: setSearchQuery,
+    itemSelector: CUSTOMIZE_ITEM_SELECTOR,
+  });
+  const { gridRef } = search;
 
   const tasks = (data?.items ?? []).filter((task) =>
     task.name.toLowerCase().includes(query)
@@ -56,15 +64,6 @@ export default function ScheduledTasksPage() {
         title={t("home.title")}
         stackActionsOnMobile
         actions={[
-          <Section key="search" height="auto" basis={16}>
-            <InputTypeIn
-              icon="search"
-              value={searchQuery}
-              placeholder={t("home.search")}
-              aria-label={t("home.search")}
-              onChange={(event) => setSearchQuery(event.target.value)}
-            />
-          </Section>,
           <Button
             key="primary"
             icon={SvgPlus}
@@ -74,71 +73,85 @@ export default function ScheduledTasksPage() {
             {t("list.new")}
           </Button>,
         ]}
-      />
-      <SettingsLayouts.Body>
-        <SearchableListBody
-          query={searchQuery}
-          hasMatches={tasks.length > 0 || suggestions.length > 0}
+      >
+        <GridSearchInput
+          search={search}
+          value={searchQuery}
+          onChange={setSearchQuery}
           item={t("home.empty")}
-          emptyDescription={t("home.noTasks")}
-        >
-          <CustomizeGroup title={t("home.sections.mine")}>
-            {tasks.map((task) => (
-              <LineItemButton
-                key={task.id}
-                icon={SvgClock}
-                title={task.name}
-                titleMaxLines={1}
-                description={
-                  task.status === "ACTIVE" && task.next_run_at
-                    ? t("home.row.nextRun", {
-                        schedule: fmt.schedule(task),
-                        time: fmt.relative(task.next_run_at),
-                      })
-                    : fmt.schedule(task)
-                }
-                descriptionMaxLines={1}
-                onClick={() => navigation.go(scheduledTaskHref(task.id))}
-                rightChildren={
-                  <Section
-                    flexDirection="row"
-                    width="auto"
-                    height="auto"
-                    gap={0.5}
-                  >
-                    {task.status !== "ACTIVE" && (
-                      <TaskStatusBadge status={task.status} />
-                    )}
-                    <ScheduledTaskMenu task={task} />
-                  </Section>
-                }
-              />
-            ))}
-          </CustomizeGroup>
-          <CustomizeGroup title={t("home.sections.suggested")}>
-            {suggestions.map((id) => (
-              <LineItemButton
-                key={id}
-                icon={SCHEDULED_TASK_TEMPLATES[id].icon}
-                title={t(`templates.${id}.title`)}
-                titleMaxLines={1}
-                description={t("home.row.suggestion", {
-                  schedule: fmt.schedule({
-                    editor_state: {
-                      mode: "daily_weekly",
-                      payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
-                    },
-                    human_readable_schedule: "",
-                  }),
-                  description: t(`templates.${id}.description`),
-                })}
-                descriptionMaxLines={1}
-                {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
-                data-testid={`scheduled-task-template-${id}`}
-              />
-            ))}
-          </CustomizeGroup>
-        </SearchableListBody>
+          label={t("home.search")}
+        />
+      </SettingsLayouts.Header>
+      <SettingsLayouts.Body>
+        {/* The arrow keys move between the rows in here. It has a box, so
+            the pointer reaches it and ends keyboard mode. */}
+        <Section ref={gridRef} gap={8} alignItems="stretch" height="auto">
+          <SearchableListBody
+            query={searchQuery}
+            hasMatches={tasks.length > 0 || suggestions.length > 0}
+            item={t("home.empty")}
+            emptyDescription={t("home.noTasks")}
+          >
+            <CustomizeGroup title={t("home.sections.mine")}>
+              {tasks.map((task) => (
+                <LineItemButton
+                  key={task.id}
+                  data-customize-item=""
+                  icon={SvgClock}
+                  title={task.name}
+                  titleMaxLines={1}
+                  description={
+                    task.status === "ACTIVE" && task.next_run_at
+                      ? t("home.row.nextRun", {
+                          schedule: fmt.schedule(task),
+                          time: fmt.relative(task.next_run_at),
+                        })
+                      : fmt.schedule(task)
+                  }
+                  descriptionMaxLines={1}
+                  onClick={() => navigation.go(scheduledTaskHref(task.id))}
+                  rightChildren={
+                    <Section
+                      flexDirection="row"
+                      width="auto"
+                      height="auto"
+                      gap={0.5}
+                    >
+                      {task.status !== "ACTIVE" && (
+                        <TaskStatusBadge status={task.status} />
+                      )}
+                      <ScheduledTaskMenu task={task} />
+                    </Section>
+                  }
+                />
+              ))}
+            </CustomizeGroup>
+            <CustomizeGroup title={t("home.sections.suggested")}>
+              {suggestions.map((id) => (
+                <LineItemButton
+                  key={id}
+                  data-customize-item=""
+                  icon={SCHEDULED_TASK_TEMPLATES[id].icon}
+                  title={t(`templates.${id}.title`)}
+                  titleMaxLines={1}
+                  description={t("home.row.suggestion", {
+                    schedule: fmt.schedule({
+                      editor_state: {
+                        mode: "daily_weekly",
+                        payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
+                      },
+                      human_readable_schedule: "",
+                    }),
+                    description: t(`templates.${id}.description`),
+                  })}
+                  descriptionMaxLines={1}
+                  {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
+                  data-testid={`scheduled-task-template-${id}`}
+                />
+              ))}
+            </CustomizeGroup>
+          </SearchableListBody>
+        </Section>
       </SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );

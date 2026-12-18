@@ -17758,7 +17758,8 @@
       "description": "Instructions that teach the assistant how to do a specific task.",
       "search": "Search skills",
       "partlySupported": "Partly supported",
-      "partlySupportedTooltip": "Not used in Onyx: {parts}. Its skills work."
+      "partlySupportedTooltip": "Not used in Onyx: {parts}. Its skills work.",
+      "item": "skills"
     },
     "integrations": {
       "title": "Integrations",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "Connections to MCP servers and APIs that let the assistant use your other tools.",
-      "search": "Search integrations"
+      "search": "Search integrations",
+      "item": "integrations"
     },
     "plugins": {
       "loadFailed": "Could not load your plugins.",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "Manage plugins for your organization",
       "description": "Bundles of skills and integrations that you add together.",
-      "search": "Search plugins"
+      "search": "Search plugins",
+      "item": "plugins"
     },
     "detail": {
       "description": "Description",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "Disable plugin"
     },
     "search": "Search",
+    "manage": "Manage",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (personal)} other {{name}}}",
       "viewPlugins": "View plugins",

@@ -17758,7 +17758,8 @@
       "description": "Instruções que ensinam o assistente a fazer uma tarefa específica.",
       "search": "Pesquisar habilidades",
       "partlySupported": "Compatível em parte",
-      "partlySupportedTooltip": "Não usado no Onyx: {parts}. As habilidades dele funcionam."
+      "partlySupportedTooltip": "Não usado no Onyx: {parts}. As habilidades dele funcionam.",
+      "item": "habilidades"
     },
     "integrations": {
       "title": "Integrações",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "Conexões com servidores MCP e APIs que permitem ao assistente usar suas outras ferramentas.",
-      "search": "Pesquisar integrações"
+      "search": "Pesquisar integrações",
+      "item": "integrações"
     },
     "plugins": {
       "loadFailed": "Não foi possível carregar seus plugins.",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "Gerenciar plugins da sua organização",
       "description": "Pacotes de habilidades e integrações adicionados juntos.",
-      "search": "Pesquisar plugins"
+      "search": "Pesquisar plugins",
+      "item": "plugins"
     },
     "detail": {
       "description": "Descrição",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "Desativar plugin"
     },
     "search": "Pesquisar",
+    "manage": "Gerenciar",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (pessoal)} other {{name}}}",
       "viewPlugins": "Ver plugins",

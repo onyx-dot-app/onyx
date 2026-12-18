@@ -17758,7 +17758,8 @@
       "description": "어시스턴트에게 특정 작업을 수행하는 방법을 알려 주는 지침입니다.",
       "search": "스킬 검색",
       "partlySupported": "일부 지원",
-      "partlySupportedTooltip": "Onyx에서 사용하지 않음: {parts}. 스킬은 작동합니다."
+      "partlySupportedTooltip": "Onyx에서 사용하지 않음: {parts}. 스킬은 작동합니다.",
+      "item": "스킬"
     },
     "integrations": {
       "title": "통합",
@@ -17781,7 +17782,8 @@
         "graphql": "GraphQL"
       },
       "description": "어시스턴트가 다른 도구를 사용할 수 있게 하는 MCP 서버 및 API 연결입니다.",
-      "search": "통합 검색"
+      "search": "통합 검색",
+      "item": "통합"
     },
     "plugins": {
       "loadFailed": "플러그인을 불러오지 못했습니다.",
@@ -17806,7 +17808,8 @@
       },
       "adminSettings": "조직의 플러그인 관리",
       "description": "함께 추가하는 스킬과 통합의 묶음입니다.",
-      "search": "플러그인 검색"
+      "search": "플러그인 검색",
+      "item": "플러그인"
     },
     "detail": {
       "description": "설명",
@@ -17901,6 +17904,7 @@
       "disablePlugin": "플러그인 사용 중지"
     },
     "search": "검색",
+    "manage": "관리",
     "catalog": {
       "marketplace": "{scope, select, personal {{name} (개인)} other {{name}}}",
       "viewPlugins": "플러그인 보기",

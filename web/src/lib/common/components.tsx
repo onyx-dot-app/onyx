@@ -134,6 +134,8 @@ export interface GridSearchInputProps {
    * a markdown item contributes its text without the markup.
    */
   item?: string | RichStr;
+  /** The field's accessible name. @default the placeholder */
+  label?: string;
 }
 
 /**
@@ -146,6 +148,7 @@ export function GridSearchInput({
   value,
   onChange,
   item,
+  label,
 }: GridSearchInputProps) {
   const t = useTranslations("common.gridSearch");
   const { inputRef, onSearchKeyDown } = search;
@@ -161,6 +164,7 @@ export function GridSearchInput({
       icon="search"
       clearButton
       placeholder={placeholder}
+      aria-label={label}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={onSearchKeyDown}
