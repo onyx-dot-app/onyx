@@ -80,10 +80,16 @@
     [data-opal-code-panel-inset="title"]
   )
   .opal-code-panel[data-variant="muted"] {
-  /* `--opal-code-panel-inset-end` is how far the card runs past the box's
-     content: a box with less end padding than a step's body sets it. */
-  width: calc(100% + 0.5rem - var(--opal-code-panel-inset-end, -3rem));
-  margin-inline: -0.5rem var(--opal-code-panel-inset-end, -3rem);
+  /* `--opal-code-panel-inset-start` and `--opal-code-panel-inset-end` are
+     how far the card runs past the box's content: a box with less end
+     padding than a step's body sets the end, and a box that clips its
+     content sets both to 0px. */
+  width: calc(
+    100% - var(--opal-code-panel-inset-start, -0.5rem) -
+      var(--opal-code-panel-inset-end, -3rem)
+  );
+  margin-inline: var(--opal-code-panel-inset-start, -0.5rem)
+    var(--opal-code-panel-inset-end, -3rem);
   margin-block-start: -0.25rem;
   /* The fill around the card shows through. */
   @apply bg-transparent;
