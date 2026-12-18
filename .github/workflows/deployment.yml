@@ -22,6 +22,16 @@ permissions:
   # Required for OIDC authentication with AWS
   id-token: write # zizmor: ignore[excessive-permissions]
 
+# Hold the same lock as manual promotions from classification through the
+# last application and runtime write, including rollback. Cloud, nightly
+# and development builds publish their own tags.
+concurrency:
+  group: >-
+    ${{ ((startsWith(github.ref_name, 'v') && !contains(github.ref_name, 'cloud')) ||
+         startsWith(github.ref_name, 'latest') || startsWith(github.ref_name, 'beta'))
+        && 'promote-release-images' || format('publish-images-{0}', github.ref_name) }}
+  queue: max
+
 jobs:
   # Determine which components to build based on the tag
   determine-builds:

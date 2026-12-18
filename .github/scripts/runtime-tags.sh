@@ -36,7 +36,7 @@ checked_pair() {
 write_variant() {
   local tag="$1" suffix="$2" digest="$3"
   if [[ -n "$digest" ]]; then
-    docker buildx imagetools create --prefer-index=false -t "$tag$suffix" "$runtime_repo@$digest"
+    docker buildx imagetools create --prefer-index=false -t "$tag$suffix" "${tag%:*}@$digest"
   else
     docker tag "$runtime_repo:release-check$suffix" "$tag$suffix" && docker push "$tag$suffix"
   fi

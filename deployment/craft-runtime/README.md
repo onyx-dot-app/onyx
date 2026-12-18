@@ -273,6 +273,10 @@ Both variants carry the same `app.onyx.sandbox-build` label with the workflow ru
 Edge, beta and latest promotions check the pair by digest.
 For releases that predate this label, use the workflow from the matching release branch.
 
+Automatic standalone releases and manual promotions use the same GitHub Actions concurrency group.
+To recover only the web, backend and model server tags, select `applications_only` in Tag Latest Version or Tag Beta Version.
+This leaves both runtime tags unchanged. Run the default promotion once the checked pair is available.
+
 Docker Hub updates one tag at a time. The publisher writes the container first and restores existing tags on failure.
 After an interrupted first publication, rerun the publisher for that version to complete the pair.
 For Firecracker recovery, select a previously published root drive or rebuild from a pinned runtime tag.

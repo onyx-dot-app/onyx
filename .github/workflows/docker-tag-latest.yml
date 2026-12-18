@@ -7,9 +7,18 @@ on:
       version:
         description: "The version (ie v0.0.1) to tag as latest"
         required: true
+      applications_only:
+        description: "Recover web, backend and model server tags without changing the sandbox runtime"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+
+# Shared with deployment.yml and the other manual promotion.
+concurrency:
+  group: promote-release-images
+  queue: max
 
 jobs:
   tag:
@@ -17,7 +26,6 @@ jobs:
     # use a lower powered instance since this just does i/o to docker hub
     runs-on: [runs-on, runner=2cpu-linux-x64, "run-id=${{ github.run_id }}-tag"]
     timeout-minutes: 45
-    concurrency: promote-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
@@ -34,5 +42,6 @@ jobs:
 
       - name: Promote checked release images
         env:
+          APPLICATIONS_ONLY: ${{ inputs.applications_only }}
           VERSION: ${{ github.event.inputs.version }}
         run: bash .github/scripts/promote-release.sh latest "$VERSION"
