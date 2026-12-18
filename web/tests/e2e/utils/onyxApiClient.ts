@@ -1561,6 +1561,20 @@ export class OnyxApiClient {
     this.log(`Pinned agents: ${agentIds.join(", ")}`);
   }
 
+  /** Sets an agent's organization setting: REQUIRED, DEFAULT or AVAILABLE.
+   * Agent managers only. */
+  async setAgentInstallationPolicy(
+    agentId: number,
+    installationPolicy: "REQUIRED" | "DEFAULT" | "AVAILABLE"
+  ): Promise<void> {
+    const response = await this.request.patch(
+      `${this.baseUrl}/admin/persona/${agentId}/installation-policy`,
+      { data: { installation_policy: installationPolicy } }
+    );
+    await this.handleResponse(response, "Failed to set the agent policy");
+    this.log(`Agent ${agentId} is ${installationPolicy}`);
+  }
+
   async findAgentByName(
     name: string,
     options?: { includeDeleted?: boolean; getEditable?: boolean }
