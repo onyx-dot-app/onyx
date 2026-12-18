@@ -1,6 +1,6 @@
 "use client";
 
-import { useCatalogExample } from "@/lib/dev/useCatalogDetail";
+import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { useTranslations } from "next-intl";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -20,13 +20,19 @@ export function useCanCreatePlugins(): boolean {
 }
 
 export function usePluginDetail(pluginId: string | null, fallback?: Skill) {
-  const example = useCatalogExample(pluginId);
   const { data, error, isLoading, mutate } = useSWR<Skill, Error>(
-    pluginId && !example ? SWR_KEYS.userSkill(pluginId) : null,
+    pluginId ? SWR_KEYS.userSkill(pluginId) : null,
     errorHandlingFetcher,
     { fallbackData: fallback }
   );
-  return { data: example ?? data, error, isLoading, refresh: mutate };
+  return { data, error, isLoading, refresh: mutate };
+}
+
+export function useSkillVersions(id: string | null) {
+  return useSWR<SkillVersionResponse[], Error>(
+    id ? SWR_KEYS.pluginVersions(id) : null,
+    errorHandlingFetcher
+  );
 }
 
 /** The parts of a plugin that Onyx does not use, as the plugin's Overview

@@ -12,7 +12,6 @@ import {
 } from "@/lib/skills/sharing";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
 import useSWR from "swr";
 import {
   Button,
@@ -51,7 +50,11 @@ import {
   uploadPluginVersionHref,
   type PluginPageTab,
 } from "@/lib/customize/paths";
-import { usePluginDetail, useUnsupportedParts } from "@/lib/plugins/hooks";
+import {
+  usePluginDetail,
+  useSkillVersions,
+  useUnsupportedParts,
+} from "@/lib/plugins/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";

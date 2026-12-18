@@ -45,21 +45,25 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
   const searchParams = useSearchParams();
   const timeFormat = useScheduledTaskFormat();
   const tasksCrumb = useTasksCrumb();
+  const { automations, workspaceLoading = false } = useSeeds();
+  const demo = isFixtureId(taskId);
   const {
     data: loadedTask,
     error,
     isLoading,
   } = useSWR<ScheduledTaskDetail>(
-    SWR_KEYS.chatScheduledTask(taskId),
+    demo ? null : SWR_KEYS.chatScheduledTask(taskId),
     errorHandlingFetcher,
-    { refreshInterval: isFixtureId(taskId) ? 0 : TASK_REFRESH_INTERVAL_MS }
+    { refreshInterval: TASK_REFRESH_INTERVAL_MS }
   );
-  const task =
-    useSeeds().automations?.find((row) => row.id === taskId) ?? loadedTask;
+  const task = demo
+    ? automations?.find((row) => row.id === taskId)
+    : loadedTask;
   // A task deleted elsewhere is gone even while its old data is cached.
-  const notFound =
-    error instanceof FetchError &&
-    (error.status === 404 || error.status === 422);
+  const notFound = demo
+    ? !workspaceLoading && !task
+    : error instanceof FetchError &&
+      (error.status === 404 || error.status === 422);
   const actions = useScheduledTaskActions(task, () =>
     navigation.go(SCHEDULED_TASKS_PATH, { replace: true })
   );
@@ -125,7 +129,7 @@ export default function ScheduledTaskPage({ taskId }: ScheduledTaskPageProps) {
           : undefined
       }
       description={schedule}
-      loading={isLoading}
+      loading={demo ? workspaceLoading : isLoading}
       notFound={notFound ? t("notFound") : false}
       error={!notFound && error && !task ? t("loadFailed") : false}
       tabs={tabs}

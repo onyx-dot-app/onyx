@@ -18,7 +18,18 @@ export function useWorkspace(userId: string | undefined) {
   const { data, mutate, isLoading } = useSWR<WorkspaceSeedState>(
     userId ? [SWR_KEYS.devWorkspace, userId] : null,
     () => errorHandlingFetcher(SWR_KEYS.devWorkspace),
-    { shouldRetryOnError: false, revalidateOnFocus: false }
+    {
+      shouldRetryOnError: false,
+      revalidateOnFocus: false,
+      refreshInterval: (state) => {
+        const next = Math.min(
+          ...(state?.automations ?? []).flatMap((task) =>
+            task.next_run_at ? [Date.parse(task.next_run_at)] : []
+          )
+        );
+        return Number.isFinite(next) ? Math.max(30_000, next - Date.now()) : 0;
+      },
+    }
   );
   const revision = data?.revision ?? null;
   const pending = useRef(false);

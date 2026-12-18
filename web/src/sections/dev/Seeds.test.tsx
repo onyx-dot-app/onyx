@@ -2,12 +2,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { chatExamples } from "@/lib/dev/chatExamples";
 import { fixtureResponse } from "@/lib/dev/fixtureRoutes";
-import {
-  agents,
-  integrations,
-  skills,
-  automations,
-} from "@/lib/dev/catalogExamples";
+import { agents, integrations, skills } from "@/lib/dev/catalogExamples";
 import { listAfterClear, pageCollections } from "./Seeds";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
@@ -41,9 +36,6 @@ it("selects page-specific seeds with list and detail content", () => {
   expect(pageCollections("/app/automations", false)).toEqual(["automations"]);
   expect(pageCollections("/app", true)).toEqual(["agents"]);
   expect(agents.every((a) => a.starter_messages?.length)).toBe(true);
-  expect(
-    automations(Date.now()).some((t) => t.last_run?.status === "FAILED")
-  ).toBe(true);
   expect(skills.some((s) => s.plugin?.skills.length)).toBe(true);
   expect(integrations.some((i) => i.status.state === "connected")).toBe(true);
 });
@@ -74,12 +66,6 @@ it("serves valid detail routes for all seeded collections and leaves ordinary ID
     expect(
       await fixtureResponse(SWR_KEYS.integration(item.id), "GET").json()
     ).toMatchObject({ name: item.name });
-  }
-  for (const task of automations(Date.now())) {
-    expect(isFixtureId(task.id)).toBe(true);
-    expect(
-      await fixtureResponse(SWR_KEYS.chatScheduledTask(task.id), "GET").json()
-    ).toMatchObject({ name: task.name });
   }
 });
 

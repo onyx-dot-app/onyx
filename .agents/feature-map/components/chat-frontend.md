@@ -1678,14 +1678,24 @@ store projects, private agents, skills, plugins and disabled integrations.
 steps when the owner opens a gallery chat. The chat-only endpoint at
 `/api/chat/dev/chats` manages the same gallery.
 
-**Local model.** New mock chats and demo automation runs use
-`backend/onyx/db/seeding/mock_turn.py`. It runs one tool-free agent step with
-`DemoLLM`, presents the response and saves it in chat history. The chat API
-recognizes these sessions by their UUID and blocks live provider selection.
-The composer accepts text only and blocks uploads before any file transfer.
-The panel can also replay the last saved answer without running the agent.
-Demo connector sync parses built-in documents in memory. No demo action
-queues a worker or schedules a task. The browser renders marketplace,
+**Local model.** The panel and composer use `web/src/lib/dev/chatPolicy.ts`
+to distinguish configured models, local text chats and read-only examples.
+The panel warns when a send can use provider credits. Replay reads the last
+saved answer without running the agent.
+
+`backend/onyx/db/seeding/mock_turn.py` creates the initial answer in the
+workspace transaction. Follow-ups use the regular chat stream, history,
+run store and response writer. `backend/onyx/chat/session_model.py` binds
+the session to a local text model before provider selection. The model
+does not support tools. Memory and model history searches exclude local
+reports. The owner's sidebar search still finds them.
+
+**Demo automations.** `backend/onyx/db/seeding/automations.py` builds task
+details and run history with the scheduler's recurrence and editor helpers.
+The workspace stores status changes and saved reports. It never registers
+a schedule. Demo connector sync parses built-in documents in memory.
+Seeded plugins use normal installation and skill preferences. Their sample
+integrations require explicit sign-in. The browser renders marketplace,
 file and catalog examples. Marketplace edits last for the browser session.
 
 **Local integration providers.** On Customize → Integrations, the panel

@@ -149,12 +149,16 @@ it("preserves personal and company plugin links across removal, repair and reset
   for (const row of [company, personal]) {
     const id = row.plugins[0]!.id;
     expect(row.entries[0]?.plugin_id).toBe(id);
-    expect(
-      result.current.plugins.find((plugin) => plugin.id === id)?.marketplace?.id
-    ).toBe(row.id);
-    expect(
-      await fixtureResponse(SWR_KEYS.userSkill(id), "GET").json()
-    ).toMatchObject({ id, marketplace: { id: row.id } });
+    const plugin = result.current.plugins.find((item) => item.id === id)!;
+    expect(plugin.marketplace?.id).toBe(row.id);
+    const detail = await fixtureResponse(SWR_KEYS.userSkill(id), "GET").json();
+    expect(detail).toMatchObject({
+      id,
+      marketplace: { id: row.id },
+      enabled: plugin.enabled,
+      required_for_user: plugin.required_for_user,
+      default_installation_policy: plugin.default_installation_policy,
+    });
   }
   act(() => {
     demo().remove(personal.id);

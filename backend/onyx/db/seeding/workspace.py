@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
-from onyx.db.enums import AccountType, Permission
+from onyx.db.enums import AccountType, Permission, ScheduledTaskStatus
 from onyx.db.models import (
     ChatMessage,
     ChatSession,
@@ -20,6 +20,8 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.seeding import chat_history_seeding as gallery
+from onyx.db.seeding.admin_examples import admin_examples
+from onyx.db.seeding.automations import AUTOMATIONS, automation_views
 from onyx.db.seeding.catalog import (
     apply_catalog,
     catalog_ids,
@@ -41,7 +43,6 @@ from onyx.db.seeding.scenarios import (
     scenario_chat_ids,
     scenario_ids,
 )
-from onyx.db.seeding.simulation import automation_answer, examples
 from onyx.db.users import get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -59,6 +60,8 @@ class _Preview(BaseModel):
     revision: UUID | None = None
     profiles: dict[str, SeedPreset] = {}
     records: list[DemoRecord] = []
+    automation_seeded_at: datetime | None = None
+    statuses: dict[str, ScheduledTaskStatus] = {}
     runs: list[MockRun] = []
     run_chats: dict[str, UUID] = {}
     snapshots: dict[UUID, str] = {}
@@ -139,6 +142,8 @@ def _clear_mock_chats(
                 retained.append(str(chat_id))
         del preview.snapshots[chat_id]
     if "automations" in scopes:
+        preview.automation_seeded_at = None
+        preview.statuses.clear()
         preview.runs.clear()
         preview.run_chats.clear()
     return retained
@@ -147,53 +152,63 @@ def _clear_mock_chats(
 def _seed_reports(db: Session, user: User, preview: _Preview) -> None:
     from onyx.db.seeding.mock_turn import run_mock_turn
 
-    for task in preview.records:
-        if task.scope != "automations" or task.id in preview.run_chats:
+    if preview.automation_seeded_at is None:
+        preview.automation_seeded_at = datetime.now(timezone.utc)
+    for key, task in AUTOMATIONS.items():
+        if key in preview.run_chats:
             continue
         chat_id, _ = run_mock_turn(
             db,
             user,
-            title=task.title,
-            prompt=task.detail,
-            answer=automation_answer(task.id),
+            title=task.name,
+            prompt=task.prompt,
+            answer=task.answer,
         )
         db.flush()
-        preview.run_chats[task.id] = chat_id
+        preview.run_chats[key] = chat_id
         preview.snapshots[chat_id] = chat_snapshot(db, chat_id)
 
 
 def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -> None:
     from onyx.db.seeding.mock_turn import run_mock_turn
 
-    row = next((r for r in preview.records if r.id == command.id), None)
+    if command.action == "sync":
+        from onyx.db.seeding.mock_connector import sync_example
+
+        row = next(
+            (
+                r
+                for r in preview.records
+                if r.id == command.id and r.category == "Connectors"
+            ),
+            None,
+        )
+        if row is None or preview.profiles.get("admin") in (None, "restricted"):
+            raise ValueError("This example is unavailable.")
+        row.detail = sync_example(row.title)
+        row.state = "Parsed locally"
+        return
     if command.id == "chat" and command.action == "create":
         title = "Mock LLM"
         prompt = "What can I try in this local chat?"
         answer = "Ask for a **table**, **code**, a **list** or **markdown** to test streaming and replay. This chat uses a local mock model with tools disabled."
-    elif row is None or preview.profiles.get(row.scope) in (None, "restricted"):
-        raise ValueError("This example is unavailable.")
-    elif row.scope == "plugins" and command.action in ("install", "remove"):
-        row.state = "Installed" if command.action == "install" else "Available"
-        return
-    elif (
-        row.scope == "admin"
-        and row.category == "Connectors"
-        and command.action == "sync"
-    ):
-        from onyx.db.seeding.mock_connector import sync_example
-
-        row.detail = sync_example(row.title)
-        row.state = "Parsed locally"
-        return
-    elif row.scope == "automations" and command.action in ("pause", "resume"):
-        row.state = "Paused" if command.action == "pause" else "Ready"
-        return
-    elif row.scope == "automations" and command.action == "run":
-        title = row.title
-        prompt = row.detail
-        answer = automation_answer(row.id)
     else:
-        raise ValueError("Unsupported demo command.")
+        task = AUTOMATIONS.get(command.id)
+        if task is None or preview.profiles.get("automations") in (None, "restricted"):
+            raise ValueError("This example is unavailable.")
+        if (
+            command.action in ("pause", "resume")
+            and task.status != ScheduledTaskStatus.COMPLETED
+        ):
+            preview.statuses[command.id] = (
+                ScheduledTaskStatus.PAUSED
+                if command.action == "pause"
+                else ScheduledTaskStatus.ACTIVE
+            )
+            return
+        if command.action != "run":
+            raise ValueError("Unsupported demo command.")
+        title, prompt, answer = task.name, task.prompt, task.answer
 
     if len(preview.snapshots) - len(preview.run_chats) >= 50:
         raise ValueError("Clear demo chats or automation reports before creating more.")
@@ -201,11 +216,11 @@ def _execute(db: Session, user: User, preview: _Preview, command: DemoCommand) -
     chat_id, result = run_mock_turn(db, user, title=title, prompt=prompt, answer=answer)
     db.flush()
     preview.snapshots[chat_id] = chat_snapshot(db, chat_id)
-    if row:
+    if command.action == "run":
         preview.runs.insert(
             0,
             MockRun(
-                task_id=row.id,
+                task_id=command.id,
                 chat_session_id=chat_id,
                 summary=result,
                 started_at=started,
@@ -227,8 +242,8 @@ def _status(db: Session, user: User, preview: _Preview) -> WorkspaceSeedState:
         "chats": [str(id_) for id_ in chats.ids],
         "project_chats": [str(id_) for id_ in scenario_chat_ids(db, user)],
     }
-    for scope in ("admin", "automations"):
-        ids[scope] = [r.id for r in preview.records if r.scope == scope]
+    ids["admin"] = [r.id for r in preview.records if r.scope == "admin"]
+    ids["automations"] = list(AUTOMATIONS) if "automations" in preview.profiles else []
     # Reset can reuse IDs. Repair can replace IDs without changing the preset
     # or the counts. Bind the panel to both the generation and the live IDs.
     revision = None
@@ -251,6 +266,16 @@ def _status(db: Session, user: User, preview: _Preview) -> WorkspaceSeedState:
         revision=revision,
         profiles=profiles,
         records=preview.records,
+        automations=automation_views(
+            profiles["automations"],
+            preview.automation_seeded_at,
+            datetime.now(timezone.utc),
+            preview.statuses,
+            preview.run_chats,
+            preview.runs,
+        )
+        if preview.automation_seeded_at and "automations" in profiles
+        else [],
         mock_chats=[chat_id for chat_id in preview.snapshots if chat_id not in reports],
         runs=preview.runs,
         ids=ids,
@@ -339,7 +364,8 @@ def change_workspace(
                 preview.profiles.pop(scope, None)
             elif scope in reset:
                 preview.profiles[scope] = request.preset
-                preview.records.extend(examples(scope, request.preset))
+                if scope == "admin":
+                    preview.records = admin_examples(request.preset)
         if not clear and "automations" in selected:
             _seed_reports(db, user, preview)
         if reset and not clear:

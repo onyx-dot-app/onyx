@@ -1,27 +1,26 @@
-import { agents, integrations, automations, skills } from "./catalogExamples";
+import { agents, integrations, skills } from "./catalogExamples";
 import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import type { WorkspaceCommand } from "./workspace";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { LocalServices, WorkspaceSeedState } from "@onyx-ai/shared/api";
+import type {
+  DemoAutomation,
+  LocalServices,
+  WorkspaceSeedState,
+} from "@onyx-ai/shared/api";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
 import { chatExamples } from "./chatExamples";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useMemo, useState } from "react";
 import type { Agent } from "@/lib/agents/types";
 import type { Project } from "@/lib/projects/types";
-import { recordedCatalog } from "./catalogSimulation";
-import type {
-  ScheduledTaskDetail,
-  ScheduledTaskListItem,
-} from "@/lib/scheduledTasks/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { Skill } from "@/lib/skills/types";
 
 interface SeedData {
   projects: Project[];
   agents: Agent[];
-  automations: (ScheduledTaskListItem & ScheduledTaskDetail)[];
+  automations: DemoAutomation[];
   skills: Skill[];
   integrations: MemberIntegration[];
   plugins: Skill[];
@@ -42,6 +41,7 @@ type SeedRows = Partial<SeedData> & {
     typeof useMarketplaceExamples
   >["marketplaceDemo"];
   workspace?: WorkspaceSeedState;
+  workspaceLoading?: boolean;
   executeDemo?: (change: WorkspaceCommand) => Promise<void>;
 };
 export const SeedContext = createContext<SeedRows>({});
@@ -58,34 +58,6 @@ export function useSeeds() {
   return useContext(SeedContext);
 }
 
-function useAutomationExamples(
-  enabled: boolean,
-  now: number,
-  workspace?: WorkspaceSeedState
-) {
-  // Advance the schedule clock without changing the historical run timestamps.
-  const [scheduleTime, setScheduleTime] = useState(now);
-  const rows = useMemo(
-    () => automations(now, workspace, scheduleTime),
-    [now, workspace, scheduleTime]
-  );
-  useEffect(() => {
-    if (!enabled) return;
-    const next = Math.min(
-      ...rows.map((row) =>
-        row.next_run_at ? Date.parse(row.next_run_at) : Infinity
-      )
-    );
-    if (!Number.isFinite(next)) return;
-    const timer = window.setTimeout(
-      () => setScheduleTime(Date.now()),
-      Math.max(0, next - Date.now())
-    );
-    return () => window.clearTimeout(timer);
-  }, [enabled, rows]);
-  return rows;
-}
-
 export function useLocalIntegrations(enabled = true) {
   return useSWR<LocalServices>(
     enabled ? SWR_KEYS.devIntegrations : null,
@@ -100,7 +72,8 @@ export function useExamples(
   id: string | undefined,
   canManagePlugins = false,
   workspace?: WorkspaceSeedState,
-  executeDemo?: SeedRows["executeDemo"]
+  executeDemo?: SeedRows["executeDemo"],
+  workspaceLoading = false
 ) {
   const [local, setEnabled] = useState<Collection[]>([]);
   const [now] = useState(Date.now);
@@ -118,11 +91,6 @@ export function useExamples(
           )
         : local,
     [workspace, local, registered]
-  );
-  const tasks = useAutomationExamples(
-    enabled.includes("automations"),
-    now,
-    workspace
   );
   const catalog = useMemo(() => {
     const { projects } = chatExamples(now, id ?? "");
@@ -144,20 +112,29 @@ export function useExamples(
   const data = useMemo(
     () => ({
       ...catalog,
-      ...recordedCatalog({ ...catalog, plugins }, workspace),
-      automations: tasks,
+      plugins,
+      automations: workspace?.automations ?? [],
     }),
-    [catalog, plugins, tasks, workspace]
+    [catalog, plugins, workspace?.automations]
   );
   const rows = useMemo<SeedRows>(
     () => ({
       ...Object.fromEntries(enabled.map((key) => [key, data[key]])),
       workspace,
+      workspaceLoading,
       executeDemo,
       marketplaceDemo,
       marketplaces: enabled.includes("plugins") ? marketplaces : undefined,
     }),
-    [enabled, data, marketplaces, marketplaceDemo, workspace, executeDemo]
+    [
+      enabled,
+      data,
+      marketplaces,
+      marketplaceDemo,
+      workspace,
+      workspaceLoading,
+      executeDemo,
+    ]
   );
   return { data, enabled, setEnabled, rows, marketplaces };
 }

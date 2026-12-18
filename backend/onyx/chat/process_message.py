@@ -84,6 +84,7 @@ from onyx.chat.run_store import (
     interrupt_ownerless_responses,
     resume_failure,
 )
+from onyx.chat.session_model import session_model
 from onyx.chat.stream_buffer import ChatStream
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
@@ -129,7 +130,6 @@ from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatMessage, ChatSession, User
 from onyx.db.question_request import accepted_browser_switch
 from onyx.db.scheduled_task import get_run_of_chat_session
-from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.skill import list_chat_skills
 from onyx.db.tools import capture_persona_tool_configuration, get_tools
 from onyx.db.user_file import capture_user_file_metadata, prepare_chat_file_inputs
@@ -271,11 +271,9 @@ def _select_models(
     *,
     agent_model_only: bool = False,
 ) -> list[tuple[LLM, str]]:
-    # Queued work and alternate entrypoints must never upgrade a mock chat to a paid model.
-    if is_mock_chat_id(chat_session.id):
-        raise OnyxError(
-            OnyxErrorCode.INVALID_INPUT, "Mock chats require a local mock model."
-        )
+    bound = session_model(chat_session, new_msg_req)
+    if bound is not None:
+        return [(bound, bound.config.model_name)]
     # Check managed-provider cost limits before accepting each client.
     selected_models: list[tuple[LLM, str]] = []
     selected_overrides: list[LLMOverride | None] = (
@@ -759,7 +757,8 @@ def prepare_chat_turn(
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
             owned_turn = (
-                not user.is_anonymous
+                selected_models[0][0].config.supports_tools
+                and not user.is_anonymous
                 and not search_only
                 and chat_session.user_id == user.id
                 and new_msg_req.origin

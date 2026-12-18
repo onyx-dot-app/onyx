@@ -80,24 +80,12 @@ export function useMarketplaceExamples(
     const plugins = catalog.filter((plugin) => !plugin.marketplace);
     for (const row of marketplaces) {
       for (const { id } of row.plugins) {
-        const plugin = marketplacePluginCopy(catalog, id);
-        if (!plugin?.marketplace) continue;
-        const personal = row.scope === "personal";
-        const policy = personal
-          ? null
-          : (plugin.installation_policy ?? row.default_installation_policy);
-        plugins.push({
-          ...plugin,
-          is_personal: personal,
-          default_installation_policy: row.default_installation_policy,
-          enabled: personal || policy === "REQUIRED" || policy === "DEFAULT",
-          required_for_user: policy === "REQUIRED",
-          is_available: policy !== "NOT_AVAILABLE",
-          unavailable_reason:
-            policy === "NOT_AVAILABLE"
-              ? "Disabled in the organization library."
-              : null,
-        });
+        const plugin = marketplacePluginCopy(
+          catalog,
+          id,
+          row.default_installation_policy
+        );
+        if (plugin?.marketplace) plugins.push(plugin);
       }
     }
     function save(id: string, row: MarketplaceDetail | null) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { isMockChatId } from "@/lib/dev/fixtureIds";
+import { chatModeAt } from "@/lib/dev/chatPolicy";
 import { createContext, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { ContentAction, Section, toast } from "@opal/layouts";
@@ -107,8 +107,8 @@ export function DevMode({ children }: { children: ReactNode }) {
   const workspace = useWorkspace(id);
   const { refreshChatSessions } = useChatSessions();
   const navigation = useNavigation();
-  const chatId = params.get(SEARCH_PARAM_NAMES.CHAT_ID);
-  const mock = showReplay && isMockChatId(chatId);
+  const mode = showReplay ? chatModeAt(params) : null;
+  const mock = mode === "mock";
   async function newMockChat() {
     try {
       await workspace.change({ id: "chat", action: "create" }, (next) => {
@@ -125,7 +125,8 @@ export function DevMode({ children }: { children: ReactNode }) {
     id,
     hasPermission(context.permissions, Permission.MANAGE_PLUGINS),
     workspace.data,
-    workspace.data ? workspace.change : undefined
+    workspace.data ? workspace.change : undefined,
+    workspace.isLoading
   );
   useEffect(() => {
     function toggle(event: KeyboardEvent) {
@@ -185,7 +186,13 @@ export function DevMode({ children }: { children: ReactNode }) {
             >
               <ContentAction
                 title={t("title")}
-                badge={mock ? { title: t("mock"), color: "info" } : undefined}
+                badge={
+                  mock
+                    ? { title: t("mock"), color: "info" }
+                    : mode === "live"
+                      ? { title: t("liveModel"), color: "warning" }
+                      : undefined
+                }
                 font="main-content-emphasis"
                 rightChildren={
                   <Section height="fit" width="fit" flexDirection="row" gap={1}>
@@ -243,6 +250,18 @@ export function DevMode({ children }: { children: ReactNode }) {
                     wordWrap="wrap-anywhere"
                   >
                     {t("notice", { email: actual.user?.email ?? "" })}
+                  </Text>
+                </Section>
+              )}
+              {mode === "live" && (
+                <Section height="fit" padding={2} alignItems="start">
+                  <Text
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    wordWrap="wrap-anywhere"
+                  >
+                    {t("live")}
                   </Text>
                 </Section>
               )}

@@ -1,5 +1,3 @@
-import { useSeeds } from "@/lib/dev/hooks";
-import { isFixtureId } from "@/lib/dev/fixtureIds";
 import {
   useCallback,
   useEffect,
@@ -648,7 +646,6 @@ export function usePluginEnablement(
   refresh: KeyedMutator<SkillsList>,
   onEnabled?: (skill: Skill) => void
 ): PluginEnablement {
-  const seeds = useSeeds();
   const t = useTranslations("skills");
   const { describeError } = useSkillLimitCopy();
   const { mutate, cache } = useSWRConfig();
@@ -664,17 +661,6 @@ export function usePluginEnablement(
     setPending((current) => new Set([...current, item.id]));
     setOptimistic((current) => new Map(current).set(item.id, enabled));
     try {
-      if (isFixtureId(item.id)) {
-        const demo = seeds.plugins?.find((plugin) => plugin.id === item.id);
-        if (!demo?.can_toggle || !seeds.executeDemo) return;
-        await seeds.executeDemo({
-          id: "plugin",
-          action: enabled ? "install" : "remove",
-        });
-        if (enabled)
-          toast.success(t("page.toasts.pluginEnabled", { name: item.name }));
-        return;
-      }
       const updated = await setSkillEnabled(item.id, enabled);
       // Every successful plugin install shows a toast that names the plugin.
       if (enabled && updated.kind === "plugin")

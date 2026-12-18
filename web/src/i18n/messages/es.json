@@ -6,6 +6,9 @@
     "newMockChat": "Nuevo chat simulado",
     "mock": "LLM simulado",
     "textOnly": "Los chats simulados solo admiten texto. Elimina los archivos y las menciones para enviar el mensaje.",
+    "liveModel": "LLM real",
+    "live": "Al enviar un mensaje aquí se usa el modelo configurado y se pueden generar cargos.",
+    "replayHelp": "Reproduce la respuesta guardada sin llamar a un modelo.",
     "safe": "Modelo local de prueba sin llamadas externas ni tareas programadas.",
     "simulation": "Simulación",
     "populated": "Estándar",
@@ -15,6 +18,7 @@
     "empty": "Vacío",
     "adminData": "datos de administración",
     "populate": "Crear ejemplos de {name}",
+    "connectorSync": "La sincronización lee los documentos de ejemplo en local y no inicia la indexación.",
     "actions": {
       "retry": "Reintentar",
       "cancel": "Cancelar",

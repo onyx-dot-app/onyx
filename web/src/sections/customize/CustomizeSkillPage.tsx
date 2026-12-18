@@ -2,9 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useSkillVersions } from "@/lib/dev/useCatalogDetail";
-import { hasExampleContent } from "@/lib/dev/catalogSimulation";
-import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSkillVersions } from "@/lib/plugins/hooks";
 import useSWR, { useSWRConfig } from "swr";
 import { Button, MessageCard } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -131,14 +129,9 @@ export default function CustomizeSkillPage({
       listed?.user_permission === "EDITOR");
   const locked = listed?.content_locked === true;
   const canChangeContent = canEdit && !locked;
-  const example =
-    canEdit && isFixtureId(skillId) && hasExampleContent(listed)
-      ? listed
-      : undefined;
   const detail = useSWR<SkillEditableDetail>(
-    canEdit && !example ? SWR_KEYS.editablePlugin(skillId) : null,
-    errorHandlingFetcher,
-    { fallbackData: example }
+    canEdit ? SWR_KEYS.editablePlugin(skillId) : null,
+    errorHandlingFetcher
   );
   // A viewer gets the version they run and the earlier ones, read-only.
   const versioned = canEdit || (listed?.source === "custom" && !isPlugin);

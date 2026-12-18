@@ -6,6 +6,9 @@
     "newMockChat": "새 모의 채팅",
     "mock": "모의 LLM",
     "textOnly": "모의 채팅에서는 텍스트만 보낼 수 있습니다. 파일과 멘션을 삭제하세요.",
+    "liveModel": "실제 LLM",
+    "live": "여기서 메시지를 보내면 설정된 모델이 사용되며 요금이 부과될 수 있습니다.",
+    "replayHelp": "모델을 호출하지 않고 저장된 답변을 재생합니다.",
     "safe": "로컬 모의 모델입니다. 외부 호출이나 예약된 작업이 없습니다.",
     "simulation": "시뮬레이션",
     "populated": "표준",
@@ -15,6 +18,7 @@
     "empty": "비어 있음",
     "adminData": "관리 데이터",
     "populate": "{name} 예시 추가",
+    "connectorSync": "동기화는 내장 문서를 로컬에서 읽으며 인덱싱 작업을 시작하지 않습니다.",
     "actions": {
       "retry": "다시 시도",
       "cancel": "취소",

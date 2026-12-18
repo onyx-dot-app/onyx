@@ -335,23 +335,40 @@ export function marketplaceInstance(
 
 export function marketplacePluginCopy<T extends Skill>(
   catalog: T[],
-  id: string
+  id: string,
+  defaultPolicy?: MarketplaceDetail["default_installation_policy"]
 ): T | undefined {
   const slot = Number(id.at(-3));
-  if (!slot) return catalog.find((item) => item.id === id);
-  const plugin = catalog.find((item) => copyId(item.id, slot) === id);
-  if (!plugin?.marketplace) return;
-  const personal = slot % 2 === 1;
+  const plugin = catalog.find(
+    (item) => (slot ? copyId(item.id, slot) : item.id) === id
+  );
+  if (!plugin?.marketplace) return slot ? undefined : plugin;
+  const personal = slot ? slot % 2 === 1 : plugin.marketplace.personal;
+  const inherited = personal
+    ? null
+    : (defaultPolicy ?? plugin.default_installation_policy ?? "AVAILABLE");
+  const policy = personal ? null : (plugin.installation_policy ?? inherited);
   return {
     ...plugin,
     id,
     is_personal: personal,
+    default_installation_policy: inherited,
+    installation_policy: personal ? null : plugin.installation_policy,
+    enabled: personal || policy === "REQUIRED" || policy === "DEFAULT",
+    required_for_user: policy === "REQUIRED",
+    is_available: policy !== "NOT_AVAILABLE",
+    unavailable_reason:
+      policy === "NOT_AVAILABLE"
+        ? "Disabled in the organization library."
+        : null,
     marketplace: {
       ...plugin.marketplace,
       id: copyId(plugin.marketplace.id, slot),
       personal,
     },
-    current_version_id: "dev-version-" + id.slice(-3),
+    current_version_id: slot
+      ? "dev-version-" + id.slice(-3)
+      : plugin.current_version_id,
     published_version_number: personal ? null : plugin.current_version_number,
     public_permission: personal ? null : "VIEWER",
   };

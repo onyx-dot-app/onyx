@@ -50,18 +50,27 @@ trap 'rm -rf "$tmp"' EXIT
 import json
 import sys
 from pathlib import Path
+from fastapi.encoders import jsonable_encoder
 from pydantic.json_schema import models_json_schema
 from onyx.db.seeding.models import DemoCommand, LocalServices, SeedState, WorkspaceSeedRequest, WorkspaceSeedState
+from onyx.tools.models import IntegrationLinkConfiguration
 
 schema = Path(sys.argv[1])
 api = json.loads(schema.read_bytes())
 _, dev = models_json_schema(
-    [(model, "serialization") for model in (SeedState, LocalServices, WorkspaceSeedRequest, WorkspaceSeedState, DemoCommand)],
+    # Include both modes so Pydantic uses the same Input/Output names as FastAPI.
+    [(IntegrationLinkConfiguration, "validation")]
+    + [
+        (model, "serialization")
+        for model in (SeedState, LocalServices, WorkspaceSeedRequest, WorkspaceSeedState, DemoCommand)
+    ],
     ref_template="#/components/schemas/{model}",
 )
 schemas = api["components"]["schemas"]
 for name, model in dev["$defs"].items():
     if name in schemas:
+        if schemas[name] == jsonable_encoder(model, exclude_none=True):
+            continue
         raise ValueError(f"Duplicate development schema: {name}")
     schemas[name] = model
 schema.write_text(json.dumps(api))

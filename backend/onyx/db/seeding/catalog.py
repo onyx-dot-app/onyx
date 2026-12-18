@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from onyx.db.enums import IntegrationAuthMode, PluginReviewStatus
+from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, PluginReviewStatus
 from onyx.db.integration import delete_integration__no_commit, lock_integration
 from onyx.db.integration_access import set_integration_preferences__no_commit
 from onyx.db.models import (
@@ -52,6 +52,7 @@ from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.db.skill import delete_skill
 from onyx.integrations.service import create_integration__no_commit
 from onyx.server.features.integrations.models import (
+    CredentialField,
     GraphQLConfigInput,
     IntegrationAvailability,
     IntegrationCreate,
@@ -249,7 +250,18 @@ def _integration(db: Session, user: User, index: int, preset: str) -> Integratio
             name=f"Demo · {source}"
             + (f" {index // len(_TOPICS) + 1}" if index >= len(_TOPICS) else ""),
             description=description,
-            auth_mode=IntegrationAuthMode.NONE,
+            # Installing a plugin automatically enables any no-auth integrations
+            # it needs. Leave this example disconnected until an explicit sign-in.
+            auth_mode=IntegrationAuthMode.INDIVIDUAL,
+            auth_method=IntegrationAuthMethod.API_KEY,
+            header_template={"X-Onyx-Example": "{demo_value}"},
+            credential_fields=[
+                CredentialField(
+                    key="demo_value",
+                    label="Demo value (use dummy text only)",
+                    secret=True,
+                )
+            ],
             state=IntegrationAvailability.OFF,
             config=config,
         ),

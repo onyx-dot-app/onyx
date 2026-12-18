@@ -6,6 +6,9 @@
     "newMockChat": "New mock chat",
     "mock": "Mock LLM",
     "textOnly": "Mock chats only support text. Remove files and mentions to send.",
+    "liveModel": "Live LLM",
+    "live": "Sending a message here uses the configured model and may incur charges.",
+    "replayHelp": "Plays the saved answer without calling a model.",
     "safe": "Local mock model. No external calls or scheduled jobs.",
     "simulation": "Simulation",
     "populated": "Standard",
@@ -15,6 +18,7 @@
     "empty": "Empty",
     "adminData": "admin data",
     "populate": "Seed {name}",
+    "connectorSync": "Sync reads built-in documents locally. It never starts an indexing job.",
     "actions": {
       "retry": "Retry",
       "cancel": "Cancel",

@@ -443,3 +443,13 @@ def test_signed_thinking_survives_onyx_projection_and_details_serialize() -> Non
 
     result = ToolResult(content="summary", details=Details(source="document"))
     assert result.model_dump()["details"] == {"source": "document"}
+
+
+def test_local_stream_checks_cancellation_between_events() -> None:
+    signal = CancellationSignal()
+    client = FakeModelClient(lambda *_: AssistantMessage())
+    events = client.stream(GenerationRequest(), GenerationContext(cancellation=signal))
+    assert next(events).type == "start"
+    signal.cancel()
+    with pytest.raises(AgentCancelled):
+        next(events)

@@ -357,3 +357,37 @@ def test_partial_original_catalog_with_edits_requires_reset(
     catalog.clear_catalog(db, owner, {"plugins"})
     assert db.get_one(Plugin, edited.id).name == "some-other-name"
     assert not catalog.catalog_ids(db, owner)["plugins"]
+
+
+def test_catalog_uses_normal_plugin_preferences(db: Session, owner: User) -> None:
+    from onyx.server.features.skill.api import set_skill_enabled_for_current_user
+    from onyx.server.features.skill.models import SkillEnableRequest
+
+    for scope in ("skills", "integrations", "plugins"):
+        workspace = change_workspace(
+            db,
+            owner,
+            WorkspaceSeedRequest(scope=scope, action="seed", preset="populated"),
+        )
+        assert not workspace.records
+    ids = catalog.catalog_ids(db, owner)
+    for scope in ("skills", "plugins"):
+        plugin_id = UUID(ids[scope][0])
+        for enabled in (True, False):
+            detail = set_skill_enabled_for_current_user(
+                plugin_id, SkillEnableRequest(enabled=enabled), owner, db
+            )
+            assert detail.enabled is enabled
+            assert detail.can_toggle
+            assert detail.integration_ids == (
+                [int(ids["integrations"][0])] if scope == "plugins" else []
+            )
+            assert not any(
+                db.scalars(
+                    select(UserIntegrationPreference.enabled).where(
+                        UserIntegrationPreference.integration_id.in_(
+                            [int(key) for key in ids["integrations"]]
+                        )
+                    )
+                )
+            )

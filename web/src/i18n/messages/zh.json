@@ -6,6 +6,9 @@
     "newMockChat": "新建模拟对话",
     "mock": "模拟 LLM",
     "textOnly": "模拟聊天仅支持文本。请移除文件和提及后再发送。",
+    "liveModel": "真实 LLM",
+    "live": "在此发送消息会使用已配置的模型，可能产生费用。",
+    "replayHelp": "回放已保存的回答，不调用模型。",
     "safe": "本地模拟模型，不发起外部调用或创建定时任务。",
     "simulation": "模拟",
     "populated": "标准",
@@ -15,6 +18,7 @@
     "empty": "空白",
     "adminData": "管理数据",
     "populate": "添加示例{name}",
+    "connectorSync": "同步仅在本地读取内置文档，不会启动索引任务。",
     "actions": {
       "retry": "重试",
       "cancel": "取消",

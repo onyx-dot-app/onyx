@@ -6,6 +6,9 @@
     "newMockChat": "Neuer Mock-Chat",
     "mock": "Mock-LLM",
     "textOnly": "Testchats unterstützen nur Text. Entferne Dateien und Erwähnungen vor dem Senden.",
+    "liveModel": "Live-LLM",
+    "live": "Wenn du hier eine Nachricht sendest, wird das konfigurierte Modell verwendet. Dabei können Kosten entstehen.",
+    "replayHelp": "Spielt die gespeicherte Antwort ohne Modellaufruf ab.",
     "safe": "Lokales Testmodell ohne externe Anfragen oder geplante Aufgaben.",
     "simulation": "Simulation",
     "populated": "Standard",
@@ -15,6 +18,7 @@
     "empty": "Leer",
     "adminData": "Admin-Daten",
     "populate": "{name} hinzufügen",
+    "connectorSync": "Die Synchronisierung liest Beispieldokumente lokal und startet keine Indexierung.",
     "actions": {
       "retry": "Wiederholen",
       "cancel": "Abbrechen",

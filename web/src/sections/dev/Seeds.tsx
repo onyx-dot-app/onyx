@@ -29,7 +29,6 @@ const collections: Collection[] = [
   "chats",
   "projects",
   "agents",
-  "automations",
   "skills",
   "integrations",
   "plugins",
@@ -75,7 +74,7 @@ export function SeedControls({
   const relevant = pageCollections(
     path,
     params.has(SEARCH_PARAM_NAMES.AGENT_ID)
-  );
+  ).filter((scope) => collections.includes(scope));
   const {
     data: gallery,
     mutate,

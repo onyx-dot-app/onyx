@@ -1252,6 +1252,8 @@ def construct_chat_tools(
     an agent adds (None: no hook matches a tool). Restored and child agents
     receive the same tools."""
     llm = setup.responses[response_index].llm
+    if not llm.config.supports_tools:
+        return [], None, None
     with cancellation_scope(cancellation):
         cancellation.check()
         filters = setup.new_msg_req.internal_search_filters

@@ -80,6 +80,7 @@ from onyx.chat.run_store import (
     request_response_stop,
     stop_response,
 )
+from onyx.chat.session_model import validate_session_request
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
@@ -792,10 +793,6 @@ def rename_chat_session(
             user_id=user_id,
             db_session=db_session,
         )
-        if is_mock_chat_id(chat_session_id):
-            return RenameChatSessionResponse(
-                new_name=chat_session.description or DEFAULT_CHAT_SESSION_NAME
-            )
         # Auto-naming derives a title from the conversation and writes it to the
         # session row. A non-persisting incognito mode keeps no content in
         # Postgres, so it keeps the fallback name and skips the LLM call.
@@ -1196,21 +1193,7 @@ def handle_send_chat_message(
         else ApprovalMode.INTERACTIVE
     )
 
-    if is_mock_chat_id(chat_message_req.chat_session_id):
-        from onyx.db.seeding.mock_turn import mock_followup
-
-        if (
-            not chat_message_req.stream
-            or chat_message_req.origin != MessageOrigin.WEBAPP
-        ):
-            raise OnyxError(
-                OnyxErrorCode.INVALID_INPUT,
-                "Mock chats support the local chat interface only.",
-            )
-        with get_session_with_current_tenant() as db:
-            parts = mock_followup(db, user, chat_message_req)
-            db.commit()
-        return _stream_chat_response(iter(parts), chat_message_req.protocol_version)
+    validate_session_request(chat_message_req)
 
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)
     is_multi_model = (
