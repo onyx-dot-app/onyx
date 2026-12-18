@@ -290,7 +290,6 @@ export default function ThemePage() {
           currentBanner?.show_as_popup || false,
       }}
       validationSchema={validationSchema}
-      validateOnChange={false}
       onSubmit={async (values, formikHelpers) => {
         let logoUploaded = false;
 
@@ -390,6 +389,7 @@ export default function ThemePage() {
       {({
         isSubmitting,
         dirty,
+        isValid,
         values,
         validateForm,
         setErrors,
@@ -408,7 +408,9 @@ export default function ThemePage() {
                 actions={[
                   <Button
                     key="primary"
-                    disabled={isSubmitting || (!dirty && !hasLogoChange)}
+                    disabled={
+                      isSubmitting || !isValid || (!dirty && !hasLogoChange)
+                    }
                     type="button"
                     onClick={async () => {
                       const errors = await validateForm();

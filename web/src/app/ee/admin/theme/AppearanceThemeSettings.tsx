@@ -72,10 +72,12 @@ export const AppearanceThemeSettings = forwardRef<
 ) {
   const t = useTranslations("admin.theme");
   const tAuth = useTranslations("auth");
-  const { values, errors, setFieldValue } = useFormikContext<any>();
+  const { values, errors, touched, setFieldValue, setFieldTouched } =
+    useFormikContext<any>();
   const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   function errorOf(name: string): string | undefined {
-    const error = errors[name];
+    // A message shows after the user leaves the field, as in other forms.
+    const error = touched[name] ? errors[name] : undefined;
     return typeof error === "string" ? error : undefined;
   }
   const plans = usePlans();
@@ -115,10 +117,16 @@ export const AppearanceThemeSettings = forwardRef<
     [focusedPreviewTarget, hoveredPreviewTarget]
   );
 
-  const getPreviewHandlers = (target: PreviewHighlightTarget) => ({
+  // With `name`, leaving the control also marks that Formik field as touched.
+  const getPreviewHandlers = (
+    target: PreviewHighlightTarget,
+    name?: string
+  ) => ({
     onFocus: () => setFocusedPreviewTarget(target),
-    onBlur: () =>
-      setFocusedPreviewTarget((cur) => (cur === target ? null : cur)),
+    onBlur: () => {
+      setFocusedPreviewTarget((cur) => (cur === target ? null : cur));
+      if (name) setFieldTouched(name);
+    },
     onMouseEnter: () => setHoveredPreviewTarget(target),
     onMouseLeave: () =>
       setHoveredPreviewTarget((cur) => (cur === target ? null : cur)),
@@ -289,9 +297,9 @@ export const AppearanceThemeSettings = forwardRef<
               id="application_name"
               data-label="application-name-input"
               clearButton
-              variant={errors.application_name ? "error" : undefined}
+              variant={errorOf("application_name") ? "error" : undefined}
               value={values.application_name}
-              {...getPreviewHandlers("sidebar")}
+              {...getPreviewHandlers("sidebar", "application_name")}
               onChange={(e) =>
                 setFieldValue("application_name", e.target.value)
               }
@@ -433,9 +441,9 @@ export const AppearanceThemeSettings = forwardRef<
           id="custom_greeting_message"
           data-label="greeting-message-input"
           clearButton
-          variant={errors.custom_greeting_message ? "error" : undefined}
+          variant={errorOf("custom_greeting_message") ? "error" : undefined}
           value={values.custom_greeting_message}
-          {...getPreviewHandlers("greeting")}
+          {...getPreviewHandlers("greeting", "custom_greeting_message")}
           onChange={(e) =>
             setFieldValue("custom_greeting_message", e.target.value)
           }
@@ -457,9 +465,9 @@ export const AppearanceThemeSettings = forwardRef<
           id="custom_header_content"
           data-label="chat-header-input"
           clearButton
-          variant={errors.custom_header_content ? "error" : undefined}
+          variant={errorOf("custom_header_content") ? "error" : undefined}
           value={values.custom_header_content}
-          {...getPreviewHandlers("chat_header")}
+          {...getPreviewHandlers("chat_header", "custom_header_content")}
           onChange={(e) =>
             setFieldValue("custom_header_content", e.target.value)
           }
@@ -483,9 +491,14 @@ export const AppearanceThemeSettings = forwardRef<
           data-label="chat-footer-textarea"
           rows={3}
           placeholder={t("markdownContent.placeholder")}
-          variant={errors.custom_lower_disclaimer_content ? "error" : undefined}
+          variant={
+            errorOf("custom_lower_disclaimer_content") ? "error" : undefined
+          }
           value={values.custom_lower_disclaimer_content}
-          {...getPreviewHandlers("chat_footer")}
+          {...getPreviewHandlers(
+            "chat_footer",
+            "custom_lower_disclaimer_content"
+          )}
           onChange={(e) =>
             setFieldValue("custom_lower_disclaimer_content", e.target.value)
           }
@@ -506,10 +519,11 @@ export const AppearanceThemeSettings = forwardRef<
         <InputTypeIn
           ref={loginSubtitleInputRef}
           id="custom_login_subtitle"
+          onBlur={() => setFieldTouched("custom_login_subtitle")}
           data-label="login-subtitle-input"
           clearButton
           placeholder={tAuth("login.welcomeSubtitle.text")}
-          variant={errors.custom_login_subtitle ? "error" : undefined}
+          variant={errorOf("custom_login_subtitle") ? "error" : undefined}
           value={values.custom_login_subtitle}
           onChange={(e) =>
             setFieldValue("custom_login_subtitle", e.target.value)
@@ -540,6 +554,7 @@ export const AppearanceThemeSettings = forwardRef<
             ref: customHelpLinkUrlInputRef,
             "data-label": "custom-help-link-url-input",
             "aria-label": t("helpLink.label"),
+            onBlur: () => setFieldTouched("custom_help_link_url"),
           }}
           valueProps={{
             "data-label": "custom-help-link-label-input",
@@ -586,9 +601,12 @@ export const AppearanceThemeSettings = forwardRef<
                   <InputTypeIn
                     ref={noticeHeaderInputRef}
                     id="custom_popup_header"
+                    onBlur={() => setFieldTouched("custom_popup_header")}
                     data-label="notice-header-input"
                     clearButton
-                    variant={errors.custom_popup_header ? "error" : undefined}
+                    variant={
+                      errorOf("custom_popup_header") ? "error" : undefined
+                    }
                     value={values.custom_popup_header}
                     onChange={(e) =>
                       setFieldValue("custom_popup_header", e.target.value)
@@ -609,10 +627,13 @@ export const AppearanceThemeSettings = forwardRef<
                   <InputTextArea
                     ref={noticeContentInputRef}
                     id="custom_popup_content"
+                    onBlur={() => setFieldTouched("custom_popup_content")}
                     data-label="notice-content-textarea"
                     rows={3}
                     placeholder={t("markdownContent.placeholder")}
-                    variant={errors.custom_popup_content ? "error" : undefined}
+                    variant={
+                      errorOf("custom_popup_content") ? "error" : undefined
+                    }
                     value={values.custom_popup_content}
                     onChange={(e) =>
                       setFieldValue("custom_popup_content", e.target.value)
@@ -653,11 +674,12 @@ export const AppearanceThemeSettings = forwardRef<
                     <InputTextArea
                       ref={consentPromptTextAreaRef}
                       id="consent_screen_prompt"
+                      onBlur={() => setFieldTouched("consent_screen_prompt")}
                       data-label="consent-prompt-textarea"
                       rows={3}
                       placeholder={t("markdownContent.placeholder")}
                       variant={
-                        errors.consent_screen_prompt ? "error" : undefined
+                        errorOf("consent_screen_prompt") ? "error" : undefined
                       }
                       value={values.consent_screen_prompt}
                       onChange={(e) =>
@@ -703,11 +725,12 @@ export const AppearanceThemeSettings = forwardRef<
                 <InputTypeIn
                   ref={systemAnnouncementHeaderInputRef}
                   id="system_announcement_header"
+                  onBlur={() => setFieldTouched("system_announcement_header")}
                   data-label="system-announcement-header-input"
                   clearButton
                   placeholder={t("announcement.header.placeholder")}
                   variant={
-                    errors.system_announcement_header ? "error" : undefined
+                    errorOf("system_announcement_header") ? "error" : undefined
                   }
                   value={values.system_announcement_header}
                   onChange={(e) =>
@@ -729,11 +752,12 @@ export const AppearanceThemeSettings = forwardRef<
                 <InputTextArea
                   ref={systemAnnouncementContentInputRef}
                   id="system_announcement_content"
+                  onBlur={() => setFieldTouched("system_announcement_content")}
                   data-label="system-announcement-content-textarea"
                   rows={3}
                   placeholder={t("markdownContent.placeholder")}
                   variant={
-                    errors.system_announcement_content ? "error" : undefined
+                    errorOf("system_announcement_content") ? "error" : undefined
                   }
                   value={values.system_announcement_content}
                   onChange={(e) =>
@@ -915,8 +939,9 @@ function ThemeColorField({
 }: ThemeColorFieldProps) {
   const t = useTranslations("admin.theme");
   const plans = usePlans();
-  const { values, errors, setFieldValue } = useFormikContext<ThemeValues>();
-  const error = errors[name];
+  const { values, errors, touched, setFieldValue, setFieldTouched } =
+    useFormikContext<ThemeValues>();
+  const error = touched[name] ? errors[name] : undefined;
 
   return (
     <InputVertical
@@ -930,6 +955,7 @@ function ThemeColorField({
       <InputColor
         ref={inputRef}
         id={name}
+        onBlur={() => setFieldTouched(name)}
         data-label={`${name}-input`}
         placeholder={placeholder}
         disabled={!enterpriseTier}

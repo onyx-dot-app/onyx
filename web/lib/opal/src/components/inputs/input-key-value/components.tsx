@@ -47,6 +47,7 @@ interface KeyValueFieldProps {
   "data-label"?: string;
   /** The field's name when the pair shows no titles. */
   "aria-label"?: string;
+  onBlur?: React.FocusEventHandler<HTMLInputElement>;
 }
 
 interface KeyValueFieldsProps {
