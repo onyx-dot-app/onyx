@@ -37,7 +37,8 @@ export async function refreshClusterStatus(): Promise<ClusterStatus> {
   );
 }
 
-export function useWorkerStatus() {
+/** `onSuccess` runs after each request that succeeds, not when cached data shows. */
+export function useWorkerStatus(onSuccess?: (status: CeleryStatus) => void) {
   return useSWR<CeleryStatus>(
     SWR_KEYS.serviceStatusWorkers,
     errorHandlingFetcher,
@@ -45,6 +46,7 @@ export function useWorkerStatus() {
       onErrorRetry: skipRetryOnAuthError,
       refreshInterval: REFRESH_INTERVAL_MS,
       revalidateOnFocus: false,
+      onSuccess,
     }
   );
 }

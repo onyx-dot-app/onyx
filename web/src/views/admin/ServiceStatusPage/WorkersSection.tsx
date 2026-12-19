@@ -5,7 +5,6 @@ import type {
   CeleryStatus,
   CeleryWorker,
 } from "@onyx-ai/shared/api";
-import { useEffect } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge, Card, Divider, MessageCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
@@ -327,7 +326,7 @@ export function workersDisabled(error: unknown): boolean {
 interface WorkersSectionProps {
   /** The page's last Refresh of the workers failed. */
   refreshFailed?: boolean;
-  /** Called after each successful read. */
+  /** Called after each request for the workers that succeeds. */
   onRead?: () => void;
 }
 
@@ -338,10 +337,7 @@ export default function WorkersSection({
 }: WorkersSectionProps) {
   const t = useTranslations("admin.serviceStatus.workers");
   const locale = useLocale();
-  const { data, error } = useWorkerStatus();
-  useEffect(() => {
-    if (data) onRead?.();
-  }, [data, onRead]);
+  const { data, error } = useWorkerStatus(onRead);
   if (workersDisabled(error)) return null;
   return (
     <Section gap={2} alignItems="stretch" width="full">

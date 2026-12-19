@@ -220,3 +220,20 @@ test("warns with the last read's time after a failed Refresh", async () => {
     await screen.findByText("Showing the last good read")
   ).toBeInTheDocument();
 });
+
+test("calls onRead after a request, not when cached data shows", async () => {
+  serve(status());
+  const onRead = jest.fn();
+  function Host({ show }: { show: boolean }) {
+    return show ? <WorkersSection onRead={onRead} /> : null;
+  }
+  const { rerender } = render(<Host show />);
+  expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
+  await waitFor(() => expect(onRead).toHaveBeenCalledTimes(1));
+
+  // Mounted again in the dedupe window: the cached read shows, no request runs.
+  rerender(<Host show={false} />);
+  rerender(<Host show />);
+  expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
+  expect(onRead).toHaveBeenCalledTimes(1);
+});

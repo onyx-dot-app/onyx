@@ -53,21 +53,26 @@ export default function ServiceStatusPage() {
     try {
       // The charts card and the workers fetch their own data; refresh them
       // with the cluster.
+      // The flag is set when the workers' read settles, so a later poll can
+      // clear it while the other reads still run.
+      const workers = mutateSwr(
+        SWR_KEYS.serviceStatusWorkers,
+        refreshWorkerStatus(),
+        { revalidate: false }
+      ).then(
+        () => setWorkersRefreshFailed(false),
+        (reason: unknown) => {
+          if (workersDisabled(reason)) return;
+          setWorkersRefreshFailed(true);
+          throw reason;
+        }
+      );
       const results = await Promise.allSettled([
         mutate(refreshClusterStatus(), { revalidate: false }),
         mutateSwr(SWR_KEYS.serviceStatusSearches),
-        mutateSwr(SWR_KEYS.serviceStatusWorkers, refreshWorkerStatus(), {
-          revalidate: false,
-        }),
+        workers,
       ]);
-      const [, , workers] = results;
-      const workersFailed =
-        workers?.status === "rejected" && !workersDisabled(workers.reason);
-      setWorkersRefreshFailed(workersFailed);
-      if (
-        workersFailed ||
-        results.slice(0, 2).some((result) => result.status === "rejected")
-      ) {
+      if (results.some((result) => result.status === "rejected")) {
         toast.error(t("page.refreshFailed"));
       }
     } finally {

@@ -1,6 +1,12 @@
 /** The page's Refresh: a failed read of the workers keeps their last read and says so. */
 import type { CeleryStatus } from "@onyx-ai/shared/api";
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import {
+  act,
+  render,
+  screen,
+  setupUser,
+  waitFor,
+} from "@tests/setup/test-utils";
 import { toast } from "@opal/layouts";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import ServiceStatusPage from "@/views/admin/ServiceStatusPage/ServiceStatusPage";
@@ -58,4 +64,40 @@ test("a failed Refresh of the workers keeps the last read and warns", async () =
   ).toBeInTheDocument();
   expect(screen.getByText("heavy@pod-1")).toBeInTheDocument();
   expect(toast.error).toHaveBeenCalled();
+});
+
+test("warns when the workers' Refresh fails, before the other reads finish", async () => {
+  jest.spyOn(toast, "error").mockReturnValue("toast");
+  let clicked = false;
+  let releaseCluster: (response: Response) => void = () => {};
+  jest.spyOn(global, "fetch").mockImplementation((input) => {
+    const url = String(input);
+    if (url === SWR_KEYS.serviceStatusWorkers) {
+      return Promise.resolve(respond(true, STATUS));
+    }
+    if (url.startsWith(SWR_KEYS.serviceStatusWorkers)) {
+      return Promise.resolve(respond(false, { detail: "Redis is down." }));
+    }
+    if (!clicked) {
+      return Promise.resolve(respond(false, { detail: "No cluster." }));
+    }
+    // After the click, the cluster read waits until the test releases it.
+    return new Promise<Response>((resolve) => {
+      releaseCluster = resolve;
+    });
+  });
+  render(<ServiceStatusPage />);
+  expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
+
+  clicked = true;
+  await setupUser().click(screen.getByRole("button", { name: "Refresh" }));
+
+  expect(
+    await screen.findByText("Showing the last good read")
+  ).toBeInTheDocument();
+  expect(toast.error).not.toHaveBeenCalled();
+  await act(async () => {
+    releaseCluster(respond(false, { detail: "No cluster." }));
+  });
+  await waitFor(() => expect(toast.error).toHaveBeenCalled());
 });
