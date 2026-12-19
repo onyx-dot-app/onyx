@@ -118,6 +118,8 @@ export type OpalStrings = {
   imageEdit: string;
   imageRemove: string;
   imageDropRejected: string;
+  /** InputColor's swatch button, which opens the color picker. */
+  colorPick: string;
   comboBoxOpen: string;
   comboBoxClose: string;
   comboBoxNoOptions: string;
@@ -259,6 +261,7 @@ export const defaultOpalStrings: OpalStrings = {
   imageEdit: "Edit image",
   imageRemove: "Remove image",
   imageDropRejected: "File rejected",
+  colorPick: "Pick a color",
   comboBoxOpen: "Open dropdown",
   comboBoxClose: "Close dropdown",
   comboBoxNoOptions: "No options found",

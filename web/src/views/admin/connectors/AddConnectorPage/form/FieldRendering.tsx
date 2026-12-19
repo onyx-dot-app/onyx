@@ -12,7 +12,7 @@ import type { CredentialValues } from "@/lib/credentials/types";
 import CollapsibleSection from "@/app/admin/agents/CollapsibleSection";
 import {
   Button,
-  InputKeyValue,
+  InputKeyValueList,
   InputNumber,
   MessageCard,
   Tabs,
@@ -523,7 +523,7 @@ export const RenderField: FC<RenderFieldProps> = ({
           <FormikField<Record<string, string>[] | undefined>
             name={field.name}
             render={(formikField, helper) => (
-              <InputKeyValue
+              <InputKeyValueList
                 keyTitle={field.leftLabel}
                 valueTitle={field.rightLabel}
                 keyPlaceholder={field.leftPlaceholder}

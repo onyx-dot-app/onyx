@@ -8691,14 +8691,15 @@
           "label": "Contraste"
         },
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
-        "picker": {
-          "tooltip": "Escolher uma cor"
-        },
         "previewMode": {
           "dark": "Escuro",
           "description": "Mostra esta página no modo claro ou escuro. Sua própria configuração de modo não muda.",
           "label": "Modo de visualização",
           "light": "Claro"
+        },
+        "userColors": {
+          "description": "Permite que cada usuário defina sua própria cor base, cor de destaque e contraste nas configurações. Quando desativado, todos os usuários seguem este tema.",
+          "label": "Cores de tema pessoais"
         }
       },
       "consent": {
@@ -15733,6 +15734,9 @@
       "outOfRange": "Insira um número de {min, number} a {max, number}",
       "belowMin": "Insira um número de pelo menos {min, number}",
       "aboveMax": "Insira um número de no máximo {max, number}"
+    },
+    "inputColor": {
+      "pick": "Escolher uma cor"
     }
   },
   "settings": {
@@ -15925,9 +15929,6 @@
           "title": "Contraste"
         },
         "description": "Suas próprias cores. Um campo vazio segue as cores do espaço de trabalho.",
-        "picker": {
-          "tooltip": "Escolher uma cor"
-        },
         "reset": "Redefinir",
         "title": "Cores"
       }

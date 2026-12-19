@@ -8691,14 +8691,15 @@
           "label": "Contrast"
         },
         "enterpriseTooltip": "Theme colors are an Enterprise Plan feature.",
-        "picker": {
-          "tooltip": "Pick a color"
-        },
         "previewMode": {
           "dark": "Dark",
           "description": "Shows this page in light or dark mode. Your own mode setting does not change.",
           "label": "Preview Mode",
           "light": "Light"
+        },
+        "userColors": {
+          "description": "Lets each user set their own base color, accent color and contrast in their settings. When off, every user follows this theme.",
+          "label": "Personal Theme Colors"
         }
       },
       "consent": {
@@ -15733,6 +15734,9 @@
       "outOfRange": "Enter a number from {min, number} to {max, number}",
       "belowMin": "Enter a number of at least {min, number}",
       "aboveMax": "Enter a number of at most {max, number}"
+    },
+    "inputColor": {
+      "pick": "Pick a color"
     }
   },
   "settings": {
@@ -15925,9 +15929,6 @@
           "title": "Contrast"
         },
         "description": "Your own colors. An empty field follows the workspace colors.",
-        "picker": {
-          "tooltip": "Pick a color"
-        },
         "reset": "Reset",
         "title": "Colors"
       }
