@@ -519,7 +519,9 @@ function Main({ ccPairId }: { ccPairId: number }) {
             id: "prune",
             icon: SvgScissors,
             title: t("manageMenu.prune.label"),
-            description: t("manageMenu.prune.description"),
+            description: ccPair.connector.prune_freq
+              ? t("manageMenu.prune.descriptionScheduled")
+              : t("manageMenu.prune.description"),
             tooltip: pruneOpen
               ? t("manageMenu.prune.tooltip.pruning")
               : undefined,

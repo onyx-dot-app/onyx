@@ -1742,8 +1742,9 @@
           }
         },
         "prune": {
-          "label": "Prune Docs",
-          "description": "Remove indexed docs that are gone from the source or no longer in the connector's scope.",
+          "label": "Prune Docs Now",
+          "description": "Remove indexed docs that are gone from the source or out of the connector's scope.",
+          "descriptionScheduled": "Remove indexed docs that are gone from the source or out of the connector's scope. This also runs automatically on the connector's pruning schedule.",
           "tooltip": {
             "pruning": "A prune is already running"
           }

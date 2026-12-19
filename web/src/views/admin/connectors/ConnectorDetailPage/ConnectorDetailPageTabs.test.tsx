@@ -717,10 +717,10 @@ function expectNoDisconnect(items: HTMLElement[]) {
 }
 
 describe("Manage Index menu by state", () => {
-  // The Prune Docs tests spy on toast, and the config does not restore spies.
+  // The Prune Docs Now tests spy on toast, and the config does not restore spies.
   afterEach(() => jest.restoreAllMocks());
 
-  it("an active permission-synced pair reads Update Index, Sync Permissions, Prune Docs, Full Re-index, Pause Indexing & Syncs, divider, Delete Connector", async () => {
+  it("an active permission-synced pair reads Update Index, Sync Permissions, Prune Docs Now, Full Re-index, Pause Indexing & Syncs, divider, Delete Connector", async () => {
     await renderPage();
     const items = await openMenu();
     expectItems(items, [
@@ -793,7 +793,7 @@ describe("Manage Index menu by state", () => {
     expectNoDisconnect(items);
   });
 
-  it("before the first index starts there is no Update Index, Prune Docs or Full Re-index", async () => {
+  it("before the first index starts there is no Update Index, Prune Docs Now or Full Re-index", async () => {
     await renderPage({ pair: ccPair(NEVER_RUN), runs: [] });
     const items = await openMenu();
     expectItems(items, [MENU.syncPermissions, MENU.pause, MENU.delete]);
@@ -817,7 +817,7 @@ describe("Manage Index menu by state", () => {
     expectDeleteLast(items);
   });
 
-  it("Prune Docs asks the server for a prune and says it waits for a worker", async () => {
+  it("Prune Docs Now asks the server for a prune and says it waits for a worker", async () => {
     const success = jest.spyOn(toast, "success").mockReturnValue("toast");
     await renderPage();
     const items = await openMenu();
@@ -836,7 +836,7 @@ describe("Manage Index menu by state", () => {
     );
   });
 
-  it("Prune Docs shows the server's reason when the server refuses", async () => {
+  it("Prune Docs Now shows the server's reason when the server refuses", async () => {
     const error = jest.spyOn(toast, "error").mockReturnValue("toast");
     await renderPage({
       pruneResponse: {
@@ -857,7 +857,34 @@ describe("Manage Index menu by state", () => {
     );
   });
 
-  it("Prune Docs is disabled while a prune runs", async () => {
+  it("Prune Docs Now says pruning also runs on a schedule only when the connector has one", async () => {
+    await renderPage();
+    let items = await openMenu();
+    const scheduled = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(scheduled).toHaveTextContent(
+      copy("admin.connector.manageMenu.prune.descriptionScheduled")
+    );
+    cleanup();
+
+    const pair = ccPair();
+    await renderPage({
+      pair: { ...pair, connector: { ...pair.connector, prune_freq: null } },
+    });
+    items = await openMenu();
+    const unscheduled = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(unscheduled).toHaveTextContent(
+      copy("admin.connector.manageMenu.prune.description")
+    );
+    expect(unscheduled).not.toHaveTextContent(
+      copy("admin.connector.manageMenu.prune.descriptionScheduled")
+    );
+  });
+
+  it("Prune Docs Now is disabled while a prune runs", async () => {
     const running: CCPairRun = {
       kind: "pruning",
       time_created: isoAgo(MINUTE_MS),

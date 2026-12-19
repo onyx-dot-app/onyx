@@ -1742,8 +1742,9 @@
           }
         },
         "prune": {
-          "label": "Élaguer les documents",
-          "description": "Supprime les documents indexés qui n'existent plus dans la source ou qui ne font plus partie du périmètre du connecteur.",
+          "label": "Élaguer les documents maintenant",
+          "description": "Supprime les documents indexés absents de la source ou hors du périmètre du connecteur.",
+          "descriptionScheduled": "Supprime les documents indexés absents de la source ou hors du périmètre du connecteur. Cela s'exécute aussi automatiquement selon le calendrier d'élagage du connecteur.",
           "tooltip": {
             "pruning": "Un élagage est déjà en cours"
           }

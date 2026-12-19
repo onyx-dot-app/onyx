@@ -1742,8 +1742,9 @@
           }
         },
         "prune": {
-          "label": "Dokumente bereinigen",
-          "description": "Indexierte Dokumente entfernen, die in der Quelle nicht mehr vorhanden oder nicht mehr im Umfang des Connectors sind.",
+          "label": "Dokumente jetzt bereinigen",
+          "description": "Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind.",
+          "descriptionScheduled": "Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind. Dies läuft auch automatisch nach dem Bereinigungsplan des Connectors.",
           "tooltip": {
             "pruning": "Eine Bereinigung läuft bereits"
           }
