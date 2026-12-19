@@ -319,6 +319,19 @@ const HumanMessage = React.memo(function HumanMessage({
     onMessageSelection?.(sibling);
   };
 
+  const hasText = Boolean(content.trim()) || !files?.length;
+  const canSwitch =
+    siblingIndex >= 0 &&
+    !shared &&
+    !!onMessageSelection &&
+    !!otherMessagesCanSwitchTo &&
+    otherMessagesCanSwitchTo.length > 1;
+  const canEdit = !!onEdit && !shared && messageId != null;
+  // No jump to the actions when the message has none that take focus. The
+  // version switch is disabled while the reply streams.
+  const hasActions =
+    hasText || (canSwitch && !disableSwitchingForStreaming) || canEdit;
+
   return (
     <Hoverable.Root group="message">
       <Section
@@ -329,16 +342,22 @@ const HumanMessage = React.memo(function HumanMessage({
         gap={0}
         className="relative"
       >
-        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <MessageNavigation
+          speaker="user"
+          actionsId={hasActions ? actionsId : undefined}
+        />
         <FileDisplay
           files={files || []}
           setPresentingDocument={setPresentingDocument}
         />
-        <HumanMessageBubble
-          content={content}
-          mentions={mentions}
-          findKey={chatFindTextKey("user", nodeId)}
-        />
+        {/* Files sent with no text have no bubble. */}
+        {hasText && (
+          <HumanMessageBubble
+            content={content}
+            mentions={mentions}
+            findKey={chatFindTextKey("user", nodeId)}
+          />
+        )}
         <MessageFooter
           align="end"
           timeSent={timeSent}
@@ -349,26 +368,24 @@ const HumanMessage = React.memo(function HumanMessage({
           // on the chat flow rail, where a step's fold chevron does.
           className="me-2 translate-y-1"
         >
-          {siblingIndex >= 0 &&
-            !shared &&
-            onMessageSelection &&
-            otherMessagesCanSwitchTo &&
-            otherMessagesCanSwitchTo.length > 1 && (
-              <MessageSwitcher
-                disableForStreaming={disableSwitchingForStreaming}
-                currentPage={siblingIndex + 1}
-                totalPages={otherMessagesCanSwitchTo.length}
-                handlePrevious={() => selectSibling(siblingIndex - 1)}
-                handleNext={() => selectSibling(siblingIndex + 1)}
-              />
-            )}
-          <CopyButton
-            getCopyText={() => content}
-            prominence="tertiary"
-            size="md"
-            data-testid="HumanMessage/copy-button"
-          />
-          {onEdit && !shared && messageId != null && (
+          {canSwitch && (
+            <MessageSwitcher
+              disableForStreaming={disableSwitchingForStreaming}
+              currentPage={siblingIndex + 1}
+              totalPages={otherMessagesCanSwitchTo.length}
+              handlePrevious={() => selectSibling(siblingIndex - 1)}
+              handleNext={() => selectSibling(siblingIndex + 1)}
+            />
+          )}
+          {hasText && (
+            <CopyButton
+              getCopyText={() => content}
+              prominence="tertiary"
+              size="md"
+              data-testid="HumanMessage/copy-button"
+            />
+          )}
+          {canEdit && (
             <Button
               icon={SvgEdit}
               prominence="tertiary"
