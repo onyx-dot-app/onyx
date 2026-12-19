@@ -1,5 +1,6 @@
 import pathlib
 
+import bs4
 import pytest
 
 import onyx.file_processing.html_utils as html_utils
@@ -47,3 +48,26 @@ def test_markdown_link_ends_at_anchor(
     assert parse_html_page_basic(html) == (
         "See [this link](https://example.com) now.\nNext paragraph."
     )
+
+
+def test_pre_preserves_newlines_including_nested_tags() -> None:
+    html = (
+        "<p>Intro</p>"
+        "<pre>line 1\nline 2</pre>"
+        "<pre><code>a = 1\nb = 2</code></pre>"
+        "<pre><code><span>def f():</span>\n<span>return 1</span></code></pre>"
+        "<p>After\nparagraph</p>"
+    )
+
+    assert parse_html_page_basic(html) == (
+        "Intro\nline 1\nline 2\na = 1\nb = 2\ndef f():\nreturn 1\nAfter paragraph"
+    )
+
+
+def test_pre_inside_table_strips_newlines() -> None:
+    html = "<table><tr><td><pre>cell 1\ncell 2</pre></td></tr></table>"
+    assert parse_html_page_basic(html) == "cell 1 cell 2"
+
+    cr_html = "<table><tr><td><pre>a\rb</pre></td><td>c</td></tr></table>"
+    soup = bs4.BeautifulSoup(cr_html, "html.parser")
+    assert html_utils.format_document_soup(soup) == "a b\tc"

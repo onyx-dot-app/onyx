@@ -20,6 +20,7 @@ logger = setup_logger()
 MINTLIFY_UNWANTED = ["sticky", "hidden"]
 _ANCHOR_ELEMENT = "a"
 _HREF_ATTRIBUTE = "href"
+_PRE_ELEMENT = "pre"
 _TABLE_ELEMENT = "table"
 
 
@@ -98,15 +99,14 @@ def format_document_soup(
     """
     text = ""
     list_element_start = False
-    verbatim_output = 0
     last_added_newline = False
 
     for e in document.descendants:
-        verbatim_output -= 1
         if isinstance(e, bs4.element.NavigableString):
             if isinstance(e, (bs4.element.Comment, bs4.element.Doctype)):
                 continue
             in_table = e.find_parent(_TABLE_ELEMENT) is not None
+            in_pre = e.find_parent(_PRE_ELEMENT) is not None
             element_text = e.text
             if in_table:
                 # Tables are represented in natural language with rows separated by newlines
@@ -123,7 +123,7 @@ def format_document_soup(
             if element_text:
                 content_to_add = (
                     element_text
-                    if verbatim_output > 0
+                    if in_pre and not in_table
                     else format_element_text(
                         element_text, _get_ancestor_link_href(e, in_table)
                     )
@@ -147,7 +147,7 @@ def format_document_soup(
             elif in_table:
                 # don't handle other cases while in table
                 pass
-            elif e.name in ["p", "div"]:
+            elif e.name in ["p", "div", "pre"]:
                 if not list_element_start:
                     text += "\n"
             elif e.name in ["h1", "h2", "h3", "h4"]:
@@ -161,9 +161,6 @@ def format_document_soup(
             elif e.name == "li":
                 text += "\n- "
                 list_element_start = True
-            elif e.name == "pre":
-                if verbatim_output <= 0:
-                    verbatim_output = len(list(e.childGenerator()))
     return strip_excessive_newlines_and_spaces(text)
 
 
