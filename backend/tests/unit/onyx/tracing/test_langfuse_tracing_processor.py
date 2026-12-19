@@ -165,6 +165,26 @@ def test_on_span_end_exports_cache_metadata_from_optional_mapping(
     observation.end.assert_called_once()
 
 
+def test_on_span_end_masks_generation_reasoning_and_tools() -> None:
+    client, observation = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    span = _make_span("trace-123", "span-1")
+    span.span_data = GenerationSpanData(
+        model="test-model",
+        reasoning="Authorization: Bearer SECRET " + "x" * (2 * MASKING_LENGTH),
+        tools=[{"name": "echo", "description": "y" * (2 * MASKING_LENGTH)}],
+    )
+    span.error = None
+    processor._spans[span.span_id] = observation
+
+    processor.on_span_end(span)
+
+    metadata: dict[str, Any] = observation.update.call_args.kwargs["metadata"]
+    assert "SECRET" not in metadata["reasoning"]
+    assert "[TRUNCATED" in metadata["reasoning"]
+    assert "[TRUNCATED" in metadata["tools"][0]["description"]
+
+
 def test_on_span_end_exports_function_span_metadata() -> None:
     client, observation = _make_client_with_observation()
     processor = LangfuseTracingProcessor(client=client)
