@@ -152,6 +152,7 @@ export class HTTPStreamingTTSPlayer {
         if (done) {
           this.streamComplete = true;
           this.finalizeStream();
+          if (firstChunk) this.onPlayingChange?.(false);
           break;
         }
 
@@ -164,7 +165,9 @@ export class HTTPStreamingTTSPlayer {
             firstChunk = false;
             // Small delay to buffer a bit before starting
             setTimeout(() => {
-              this.audioElement?.play().catch(() => {});
+              this.audioElement?.play().catch(() => {
+                if (this.audioElement) this.onError?.("Audio playback error");
+              });
             }, 100);
           }
         }

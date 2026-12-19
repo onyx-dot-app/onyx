@@ -3,8 +3,8 @@
 import { usePathname, useSearchParams } from "@opal/navigation";
 import { useEffect, useState } from "react";
 import { getSourceMetadata, isValidSource } from "@/lib/connectors/utils";
-import { AdminPageTitle } from "@/components/admin/Title";
-import { Button } from "@opal/components";
+import { SettingsLayouts } from "@opal/layouts";
+import { Button, Text } from "@opal/components";
 import { ConfluenceAccessibleResource } from "@/lib/types";
 import { ValidSources } from "@/lib/connectors/types/source";
 import CardSection from "@/components/admin/CardSection";
@@ -137,13 +137,16 @@ export default function OAuthFinalizePage() {
   useEffect(() => {}, [redirectUrl]);
 
   return (
-    <div className="mx-auto h-screen flex flex-col">
-      <AdminPageTitle title={pageTitle} icon={SvgKey} />
-
-      <div className="flex-1 flex flex-col items-center justify-center">
-        <CardSection className="max-w-md w-[500px] h-[250px] p-8">
-          <h1 className="text-2xl font-bold mb-4">{statusMessage}</h1>
-          <p className="text-text-500">{statusDetails}</p>
+    <SettingsLayouts.Root width="sm">
+      <SettingsLayouts.Header icon={SvgKey} title={pageTitle} divider />
+      <SettingsLayouts.Body>
+        <CardSection>
+          <Text as="p" font="heading-section" color="text-05">
+            {statusMessage}
+          </Text>
+          <Text as="p" color="text-03">
+            {statusDetails}
+          </Text>
 
           <Formik
             initialValues={{
@@ -259,7 +262,7 @@ export default function OAuthFinalizePage() {
               <p className="text-sm">
                 {t.rich("oauthFinalize.continue.message", {
                   link: (chunks) => (
-                    <a href={redirectUrl} className="text-blue-500 underline">
+                    <a href={redirectUrl} className="underline">
                       {chunks}
                     </a>
                   ),
@@ -268,7 +271,7 @@ export default function OAuthFinalizePage() {
             </div>
           )}
         </CardSection>
-      </div>
-    </div>
+      </SettingsLayouts.Body>
+    </SettingsLayouts.Root>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
@@ -16,7 +17,7 @@ import {
   updateAgentShares,
 } from "@/lib/agents/svc";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { Permission, type MinimalUserSnapshot } from "@/lib/types";
+import { Permission } from "@/lib/types";
 import { hasPermission } from "@/lib/permissions/utils";
 import { can } from "@/lib/permissions/resource-actions";
 import { useUser } from "@/providers/UserProvider";

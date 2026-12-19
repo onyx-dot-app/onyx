@@ -3,6 +3,7 @@ import { SidebarStateProvider } from "@opal/layouts";
 import AppRail from "@/sections/sidebar/AppRail";
 
 let mockAnonymous = false;
+let mockWindow = "chat";
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
@@ -24,11 +25,12 @@ jest.mock("@/lib/scheduledTasks/hooks", () => ({
 jest.mock("@/lib/sidebar/hooks", () => ({
   useRailLink: () => () => ({ href: "/app", onClick: jest.fn() }),
   useRecordWindowPlace: () => undefined,
-  useSidebarWindow: () => "chat",
+  useSidebarWindow: () => mockWindow,
 }));
 
 afterEach(() => {
   mockAnonymous = false;
+  mockWindow = "chat";
 });
 
 test.each([
@@ -47,3 +49,33 @@ test.each([
     expect(screen.queryByTestId("AppRail/customize") !== null).toBe(shown);
   }
 );
+
+test("a change of window keeps each tab mounted", () => {
+  // A new element each time: React skips a render of the same element.
+  const rail = () => (
+    <SidebarStateProvider>
+      <AppRail />
+    </SidebarStateProvider>
+  );
+  const { rerender } = render(rail());
+  const tabOf = (name: string) =>
+    screen.getByTestId(`AppRail/${name}`).querySelector("a");
+  const chat = tabOf("chat");
+  const agents = tabOf("agents");
+  expect(chat).not.toBeNull();
+  expect(agents).not.toBeNull();
+  expect(screen.getByTestId("AppRail/chat")).toHaveAttribute("data-rail-peek");
+
+  mockWindow = "agents";
+  rerender(rail());
+
+  // The window did change: the peek moved to the Agents tab.
+  expect(screen.getByTestId("AppRail/agents")).toHaveAttribute(
+    "data-rail-peek"
+  );
+  expect(screen.getByTestId("AppRail/chat")).not.toHaveAttribute(
+    "data-rail-peek"
+  );
+  expect(tabOf("chat")).toBe(chat);
+  expect(tabOf("agents")).toBe(agents);
+});

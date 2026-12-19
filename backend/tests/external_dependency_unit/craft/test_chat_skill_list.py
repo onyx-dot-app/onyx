@@ -49,6 +49,7 @@ from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
     CHAT_BUILT_IN_SKILL_IDS,
     DEEP_RESEARCH_SKILL_ID,
+    PLUGIN_MANAGEMENT_SKILL_ID,
     BuiltInSkillDefinition,
 )
 from onyx.skills.content import read_chat_skills_md, read_versions_skill_md
@@ -349,7 +350,7 @@ def test_chat_built_ins_need_the_sandbox_and_name_their_vm_folder(
         skill.built_in_skill_id
         for skill in list_chat_skills(db_session, user, with_sandbox=False)
         if skill.built_in_skill_id
-    } == {DEEP_RESEARCH_SKILL_ID}
+    } == {DEEP_RESEARCH_SKILL_ID, PLUGIN_MANAGEMENT_SKILL_ID}
 
     skills = {
         skill.name: skill

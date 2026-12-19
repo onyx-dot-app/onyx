@@ -25,9 +25,9 @@ const (
 	runDiscoveryTimeout  = 2 * time.Minute
 	runProgressInterval  = 30 * time.Second
 
-	// Build runs typically take 15-30 minutes. The ceiling is hang detection:
-	// the workflow runs staged jobs that each get up to 90 minutes.
-	buildPollTimeout = 120 * time.Minute
+	// The runtime, rootfs check and rootfs publish can take 60, 20 and
+	// 90 minutes in sequence. Allow time for runner queues as well.
+	buildPollTimeout = 3 * time.Hour
 )
 
 type runPolling struct {

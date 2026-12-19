@@ -2,6 +2,7 @@ import "@opal/components/cards/shared.css";
 import "@opal/components/cards/select-card/styles.css";
 import type { BorderVariants, Rounding, Spacing } from "@opal/types";
 import { roundingToRem, spacingToRem } from "@opal/shared";
+import { cn } from "@opal/utils";
 import { Interactive, type InteractiveStatefulProps } from "@opal/core";
 import {
   CardFold,
@@ -59,6 +60,14 @@ type SelectCardBaseProps = Omit<InteractiveStatefulProps, "variant"> & {
    * @default false
    */
   pointerOnly?: boolean;
+
+  /**
+   * `"full"` fills the parent's height, as when the card sits in a wrapper
+   * inside a grid row that stretches. `"fit"` keeps its content's height.
+   *
+   * @default "fit"
+   */
+  height?: "fit" | "full";
 
   /**
    * Ref forwarded to the root `<div>` — the card itself in plain mode, the
@@ -218,6 +227,7 @@ function SelectCardShell({
   onKeyDown,
   disabled,
   pointerOnly = false,
+  height = "fit",
   expandable,
   fold,
   foldOpen = false,
@@ -261,7 +271,7 @@ function SelectCardShell({
     >
       <div
         ref={expandable ? undefined : ref}
-        className="opal-select-card"
+        className={cn("opal-select-card", height === "full" && "h-full")}
         style={headerStyle}
         data-border={border}
         data-opal-status-border="default"

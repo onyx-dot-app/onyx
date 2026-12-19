@@ -239,7 +239,7 @@ def test_azure_lists_image_models_for_classification_but_recommends_none() -> No
     names = model_catalog.image_generation_model_names()
 
     assert {"gpt-image-1", "dall-e-3"} <= set(names)
-    assert "gpt-4o" not in names
+    assert "gpt-6-luna" not in names
     assert not model_catalog.is_recommended_image_model(
         LlmProviderNames.AZURE, "gpt-image-1"
     )

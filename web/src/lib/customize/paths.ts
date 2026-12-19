@@ -2,12 +2,12 @@ export const CUSTOMIZE_TABS = ["skills", "integrations", "plugins"] as const;
 
 export type CustomizeTab = (typeof CUSTOMIZE_TABS)[number];
 
-export const CUSTOMIZE_PATH = "/app/customize";
+const CUSTOMIZE_PATH = "/app/customize";
 
 export function customizeTabHref(
   tab: CustomizeTab
 ): `/app/customize/${CustomizeTab}` {
-  return `/app/customize/${tab}`;
+  return `${CUSTOMIZE_PATH}/${tab}`;
 }
 
 export function skillHref(skillId: string): `/app/customize/skills/${string}` {
@@ -63,10 +63,11 @@ export function uploadSkillHref(
 
 export type PluginPageTab =
   | "overview"
-  | "skills"
   | "integrations"
   | "hooks"
-  | "versions";
+  | "files"
+  | "versions"
+  | "activity";
 
 /** Which panel a shared skill or plugin page sits in. */
 export type CustomizePanel = "customize" | "admin";
@@ -95,6 +96,8 @@ export function pluginsHref(
 export const CUSTOMIZE_SUBVIEW_PARAMS = {
   create: "create",
   marketplaces: "marketplaces",
+  requests: "requests",
+  policy: "policy",
 } as const;
 
 /** The upload page of a Plugins page. */
@@ -102,6 +105,21 @@ export function createPluginHref(
   panel: CustomizePanel
 ): `${ReturnType<typeof pluginsHref>}?${typeof CUSTOMIZE_SUBVIEW_PARAMS.create}=` {
   return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.create}=`;
+}
+
+/** The upload of a new version of a plugin, on the plugin's page. */
+export function uploadPluginVersionHref(
+  pluginId: string,
+  panel: CustomizePanel
+): `${PluginPagePath}?upload=` {
+  return `${pluginHref(pluginId, undefined, panel)}?upload=`;
+}
+
+/** The publish requests page or the policy page of the admin Plugins page. */
+export function pluginAdminPageHref(
+  page: "requests" | "policy"
+): `${ReturnType<typeof pluginsHref>}?${typeof page}=` {
+  return `${pluginsHref("admin")}?${CUSTOMIZE_SUBVIEW_PARAMS[page]}=`;
 }
 
 /** The marketplaces pages of a Plugins page: the list (empty),
@@ -113,19 +131,12 @@ export function marketplacesHref(
   return `${pluginsHref(panel)}?${CUSTOMIZE_SUBVIEW_PARAMS.marketplaces}=${encodeURIComponent(view)}`;
 }
 
-const PLUGIN_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** A plugin id is a UUID. */
-export function isPluginId(value: string): boolean {
-  return PLUGIN_ID.test(value);
-}
-
 export function parsePluginPageTab(value: string | null): PluginPageTab {
-  return value === "skills" ||
-    value === "integrations" ||
+  return value === "integrations" ||
     value === "hooks" ||
-    value === "versions"
+    value === "files" ||
+    value === "versions" ||
+    value === "activity"
     ? value
     : "overview";
 }

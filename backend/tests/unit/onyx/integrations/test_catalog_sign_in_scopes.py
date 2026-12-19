@@ -158,7 +158,7 @@ def test_onyx_client_asks_only_for_the_scopes_of_the_products_it_serves() -> Non
         "gist",
         "notifications",
     ]
-    # Onyx's client is approved for none of the Gmail and Drive scopes.
+    # Onyx's client serves Docs, Sheets, Slides and Calendar only.
     assert workspace == [
         "https://www.googleapis.com/auth/documents",
         "https://www.googleapis.com/auth/spreadsheets",
@@ -166,7 +166,6 @@ def test_onyx_client_asks_only_for_the_scopes_of_the_products_it_serves() -> Non
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
         "https://www.googleapis.com/auth/calendar.freebusy",
         "https://www.googleapis.com/auth/calendar.events",
-        "https://www.googleapis.com/auth/tasks",
     ]
 
 

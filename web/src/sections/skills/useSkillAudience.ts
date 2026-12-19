@@ -1,9 +1,37 @@
 import { useFormatter, useTranslations } from "next-intl";
 import type { DetailFact } from "@/sections/customize/CustomizeDetailLayout";
 import { useInstallationPolicyCopy } from "@/lib/skills/hooks";
-import { skillOrigin } from "@/lib/customize/sources";
+import { skillSource } from "@/lib/customize/placement";
 import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
+import { useSourceText } from "@/sections/customize/PlacementRow";
+import { hiddenFromOrganization } from "@/lib/skills/sharing";
 import type { Skill } from "@/lib/skills/types";
+
+/** Who a skill or plugin reaches, as the admin tables filter by it. */
+export const AUDIENCE_KINDS = [
+  "everyone",
+  "specific",
+  "creator",
+  "none",
+] as const;
+export type AudienceKind = (typeof AUDIENCE_KINDS)[number];
+
+export function isAudienceKind(value: string): value is AudienceKind {
+  return AUDIENCE_KINDS.some((kind) => kind === value);
+}
+
+export function audienceKind(skill: Skill): AudienceKind {
+  if (skill.source === "builtin")
+    return skill.is_available === false ? "none" : "everyone";
+  if (skill.public_permission === null)
+    return skill.is_personal ? "creator" : "specific";
+  return hiddenFromOrganization(
+    skill.installation_policy,
+    skill.default_installation_policy
+  )
+    ? "none"
+    : "everyone";
+}
 
 /** The audience of a skill or plugin, as the admin table and the detail
  * pages show it. */
@@ -12,8 +40,8 @@ export function useSkillAudience() {
   const policyCopy = useInstallationPolicyCopy();
   const format = useFormatter();
   const sourceCopy = useTranslations("customize.detail.source");
-  const sectionCopy = useTranslations("customize.catalog.sections");
   const stateCopy = useTranslations("customize.catalog.state");
+  const sourceText = useSourceText();
   const marketplaceTitle = useMarketplaceTitle();
 
   /** Who gets the skill or plugin: its owner, its sharing or its policy.
@@ -33,28 +61,20 @@ export function useSkillAudience() {
     });
   }
 
-  /** Where the skill or plugin comes from, by the catalog's names. A
-   * published item names the organization or its marketplace, even for its
-   * owner; one another user shared is the organization's, and the page
-   * names its owner. */
+  /** Where the skill or plugin comes from, in the words of its row; a
+   * marketplace by its title, which tells a personal one from the
+   * company's. */
   function source(skill: Skill): string {
-    const origin = skillOrigin(skill);
-    switch (origin.kind) {
-      case "builtin":
-        return sectionCopy("builtin");
-      case "marketplace":
-        return marketplaceTitle(origin.marketplace);
-      case "library":
-        return sectionCopy("organization");
-      case "upload":
-        return sectionCopy(
-          skill.user_permission === "OWNER" ? "mine" : "organization"
-        );
-    }
+    const placed = skillSource(skill);
+    return placed.kind === "marketplace"
+      ? marketplaceTitle(placed)
+      : sourceText(placed);
   }
 
   /** The Source and Audience facts, and a Groups fact when a group has
-   * access. The page names the owner, so a private item says so in words. */
+   * access. The page names the owner, so a private item says so in words.
+   * A plain Required audience repeats the Required badge beside the title,
+   * so it is left out. */
   function facts(skill: Skill): DetailFact[] {
     const sourceFact = { label: sourceCopy("label"), value: source(skill) };
     if (skill.source === "builtin")
@@ -76,7 +96,14 @@ export function useSkillAudience() {
           ? t("adminTable.private")
           : label(skill),
     };
-    if (skill.group_summaries.length === 0) return [sourceFact, audience];
+    // Has errors takes the Required badge's place, so the audience stays.
+    if (skill.group_summaries.length === 0)
+      return skill.is_valid !== false &&
+        skill.required_for_user &&
+        skill.public_permission !== null &&
+        skill.installation_policy === "REQUIRED"
+        ? [sourceFact]
+        : [sourceFact, audience];
     return [
       sourceFact,
       audience,

@@ -69,7 +69,7 @@ export class AdminSkillsPage {
   async openSharing(name: string): Promise<void> {
     await this.search.fill(name);
     await this.page
-      .getByRole("button", { name: `More for ${name}`, exact: true })
+      .getByRole("button", { name: `More actions for ${name}`, exact: true })
       .click();
     await this.page
       .getByRole("menuitem", { name: "Share", exact: true })

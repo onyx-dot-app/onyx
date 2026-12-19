@@ -1,7 +1,7 @@
 """Streaming generation turns provider chunks into ordered shared events."""
 
 import json
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -10,7 +10,7 @@ from pydantic import BaseModel, JsonValue
 
 from onyx.configs.chat_configs import LLM_SOCKET_READ_TIMEOUT
 from onyx.llm.cancellation import AgentCancelled
-from onyx.llm.interfaces import GenerationContext, LLMConfig
+from onyx.llm.interfaces import GenerationContext
 from onyx.llm.model_request import ChatCompletionMessage
 from onyx.llm.model_response import (
     ChatCompletionDeltaToolCall,
@@ -52,43 +52,9 @@ from onyx.llm.models import (
     UserMessage,
     apply_generation_event,
 )
-from onyx.llm.multi_llm import LitellmLLM
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.create import get_current_span
-
-
-class ScriptedLLM(LitellmLLM):
-    """Streams one scripted provider delta per stream_raw call."""
-
-    def __init__(self, steps: list[Delta]) -> None:
-        self.steps = iter(steps)
-        self.requests: list[dict[str, Any]] = []
-        self._model_kwargs: dict[str, Any] = {}
-
-    @property
-    def config(self) -> LLMConfig:
-        return LLMConfig(
-            model_provider="openai",
-            model_name="test-model",
-            max_input_tokens=4096,
-            temperature=0,
-        )
-
-    def stream_raw(
-        self, prompt: list[ChatCompletionMessage], *args: Any, **kwargs: Any
-    ) -> Iterator[ModelResponseStream]:
-        assert not args
-        self.requests.append({"prompt": prompt, **kwargs})
-        yield ModelResponseStream(
-            id="test", created="1", choice=StreamingChoice(delta=next(self.steps))
-        )
-
-
-def collect_generation(events: Iterable[GenerationEvent]) -> AssistantMessage:
-    message = AssistantMessage()
-    for event in events:
-        apply_generation_event(message, event)
-    return message
+from tests.unit.onyx.agents.fakes import ScriptedLLM, collect_generation
 
 
 def test_accumulator_keeps_interleaved_calls_and_signed_thinking_separate() -> None:

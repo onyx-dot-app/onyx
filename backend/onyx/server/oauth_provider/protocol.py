@@ -49,7 +49,6 @@ from onyx.server.oauth_provider.provider import (
 )
 from onyx.utils.audit import AuditAction, AuditOutcome, emit_audit_event
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
@@ -346,15 +345,13 @@ async def revoke(request: Request) -> Response:
         if "resource" in values:
             canonical_mcp_resource(values["resource"], settings)
         parsed = parse_oauth_provider_token(values.get("token", ""))
-        known = parsed is not None and await run_in_threadpool(
+        tenant_id = None
+        if parsed is not None and await run_in_threadpool(
             oauth_provider_tenant_has_members, parsed.tenant_id
-        )
-        tenant_id = (
-            parsed.tenant_id
-            if parsed is not None and known
-            else POSTGRES_DEFAULT_SCHEMA
-        )
-        if not known:
+        ):
+            tenant_id = parsed.tenant_id
+        else:
+            # Still authenticate the client, but there is no workspace to query.
             values["token"] = ""
         values.setdefault("client_secret", "")
         context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)

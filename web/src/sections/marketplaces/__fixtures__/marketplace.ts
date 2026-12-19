@@ -113,6 +113,7 @@ export function previewFixture(
             url_problem: null,
             catalog_key: null,
             can_set_up: false,
+            can_set_up_personally: false,
           },
         ],
         warnings: [],

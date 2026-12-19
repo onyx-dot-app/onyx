@@ -118,7 +118,7 @@ func TestInstallEgressCANSS(t *testing.T) {
 	if err := os.WriteFile(tool, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	db := filepath.Join(dir, "home/sandbox/.pki/nssdb")
+	db := filepath.Join(dir, "home/onyx-browser/.pki/nssdb")
 	if err := os.MkdirAll(db, 0o700); err != nil {
 		t.Fatal(err)
 	}

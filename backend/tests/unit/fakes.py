@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import builtins
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
+from contextlib import contextmanager
+
+import pytest
 
 from onyx.cache.interface import CacheBackend, CacheLock
 from onyx.integrations.models import CallCredentials
+from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
+from onyx.server.features.lifecycle_emails import sent_record
+from onyx.utils.special_types import JSON_ro
 
 
 class FakeLock(CacheLock):
@@ -178,3 +184,38 @@ NO_CREDENTIALS = CallCredentials(
     connection_user_id=None,
     headers={},
 )
+
+
+class FakeKvStore(KeyValueStore):
+    """An in-memory key-value store; ``writes`` counts the stores."""
+
+    def __init__(self) -> None:
+        self.data: dict[str, JSON_ro] = {}
+        self.writes = 0
+
+    def store(self, key: str, val: JSON_ro) -> None:
+        self.data[key] = val
+        self.writes += 1
+
+    def load(self, key: str, refresh_cache: bool = False) -> JSON_ro:  # noqa: ARG002
+        if key not in self.data:
+            raise KvKeyNotFoundError()
+        return self.data[key]
+
+    def delete(self, key: str) -> None:
+        self.data.pop(key, None)
+
+
+@contextmanager
+def no_lock(**_kwargs: object) -> Iterator[None]:
+    """Stands in for ``cache_shared_lock``."""
+    yield
+
+
+def fake_sent_records(monkeypatch: pytest.MonkeyPatch) -> FakeKvStore:
+    """Keeps lifecycle email sent records in memory, with no lock."""
+    fake = FakeKvStore()
+    monkeypatch.setattr(sent_record, "get_kv_store", lambda: fake)
+    monkeypatch.setattr(sent_record, "cache_shared_lock", no_lock)
+    monkeypatch.setattr(sent_record, "get_current_tenant_id", lambda: "tenant")
+    return fake

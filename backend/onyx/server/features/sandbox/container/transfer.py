@@ -107,7 +107,9 @@ class FileStoreSessionTransfer(SessionTransfer):
             roots=summary.roots,
         )
 
-    def restore(self, *, session_id: UUID, save: SessionSave) -> None:
+    def restore(
+        self, *, session_id: UUID, save: SessionSave, browser_profile: bool
+    ) -> None:
         if save.file_id is None:
             raise RuntimeError("Bug: a restore of a save without an archive")
         data = self._archives.open(save.file_id)
@@ -118,6 +120,7 @@ class FileStoreSessionTransfer(SessionTransfer):
                 size_bytes=save.size_bytes,
                 sha256=save.sha256,
                 roots=save.roots,
+                browser_profile=browser_profile,
             )
         finally:
             data.close()

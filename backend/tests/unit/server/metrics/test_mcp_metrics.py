@@ -206,7 +206,7 @@ def test_server_upstream_failure_is_recorded_once() -> None:
         patch.object(search, "require_access_token", return_value=MagicMock()),
         patch.object(
             search,
-            "_post_model",
+            "post_model",
             new=AsyncMock(return_value=failed_response),
         ),
         patch.object(search, "record_mcp_server_tool_outcome") as outcome,

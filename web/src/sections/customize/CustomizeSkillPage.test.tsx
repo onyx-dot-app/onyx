@@ -16,6 +16,7 @@ import messages from "@/i18n/messages/en.json";
 import {
   builtinFixture,
   customFixture,
+  ORGANIZATION_LIBRARY,
 } from "@/lib/skills/__fixtures__/picker";
 import type { CustomSkill, SkillEditableDetail } from "@/lib/skills/types";
 
@@ -158,6 +159,22 @@ function open(
 }
 
 afterEach(() => jest.restoreAllMocks());
+
+test("keeps the skill header and shows a loader until editable content arrives", async () => {
+  const skill = detail({ user_permission: "OWNER" });
+  const answer = deferred<SkillEditableDetail>();
+  open(skill, undefined, undefined, {
+    "/api/plugins/custom-1/edit": () => answer.promise,
+  });
+  expect(
+    await screen.findByRole("heading", { name: skill.name })
+  ).toBeVisible();
+  expect(screen.getByText(/^Loading\s*…$/)).toBeVisible();
+  answer.resolve(skill);
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.overview })
+  ).toBeVisible();
+});
 
 test("an owner sees Overview and Contents, and no Versions tab", async () => {
   open(
@@ -382,6 +399,31 @@ test("Overview shows the audience and the group access", async () => {
   expect(screen.queryByText("Write the report.")).not.toBeInTheDocument();
 });
 
+test.each([
+  ["leaves out an audience that repeats its Required badge", true, "Required"],
+  [
+    "with errors keeps its audience: Has errors takes the badge's place",
+    false,
+    messages.customize.detail.status.invalid,
+  ],
+])("a Required skill's Overview %s", async (_, isValid, badge) => {
+  open(
+    detail({
+      public_permission: "VIEWER",
+      installation_policy: "REQUIRED",
+      required_for_user: true,
+      is_valid: isValid,
+    })
+  );
+
+  expect(
+    await screen.findByText("Draft a structured report from notes.")
+  ).toBeVisible();
+  expect(screen.getByText(badge)).toBeVisible();
+  if (isValid) expect(screen.queryByText("Audience")).not.toBeInTheDocument();
+  else expect(screen.getByText("Audience")).toBeVisible();
+});
+
 test("a built-in skill opens read-only, with its SKILL.md on Contents", async () => {
   // A built-in's id differs per deployment; its name is its built-in id.
   const id = "999586e6-4424-4466-ae16-872be3c8b42b";
@@ -415,7 +457,7 @@ test("a built-in skill opens read-only, with its SKILL.md on Contents", async ()
   ).toBeVisible();
   // The Source fact uses the catalog's name for Onyx's skills.
   expect(
-    screen.getByText(messages.customize.catalog.sections.builtin)
+    screen.getByText(messages.customize.catalog.placement.source.onyx)
   ).toBeVisible();
   expect(
     screen.getByText(messages.customize.catalog.state.alwaysOn)
@@ -522,7 +564,7 @@ test("the file tree and viewer take the height left in the window", async () => 
   expect(row).toHaveStyle({ minHeight: "24rem" });
 });
 
-test("a skill another user shared names the same source as its catalog section", async () => {
+test("a skill another user shared names them as its Source, as its row does", async () => {
   open(
     detail({
       user_permission: "VIEWER",
@@ -530,9 +572,7 @@ test("a skill another user shared names the same source as its catalog section",
       marketplace: null,
     })
   );
-  expect(
-    await screen.findByText(messages.customize.catalog.sections.organization)
-  ).toBeVisible();
+  expect(await screen.findByText("Shared by other@example.com")).toBeVisible();
 });
 
 test("an owner edits SKILL.md and removes a file, then saves one edit", async () => {
@@ -943,8 +983,44 @@ test("a retry still removes a file from an upload that already went up", async (
   await waitFor(() => expect(removals).toBe(2));
 });
 
-test("leaving edits by a tab asks first", async () => {
-  ownerRoutes({});
+test.each<[string, (user: ReturnType<typeof setupUser>) => Promise<void>]>([
+  [
+    "a tab",
+    (user) => user.click(screen.getByRole("tab", { name: copy.tabs.overview })),
+  ],
+  [
+    "Try in chat",
+    async (user) => {
+      await user.click(
+        screen.getByRole("button", {
+          name: messages.customize.catalog.state.menuLabel.replace(
+            "{name}",
+            "report-writer"
+          ),
+        })
+      );
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: messages.customize.detail.header.tryInChat,
+        })
+      );
+    },
+  ],
+])("leaving edits by %s asks first", async (_, leave) => {
+  ownerRoutes({
+    "/api/plugins/chat-skills": [
+      {
+        name: "report-writer",
+        source: null,
+        description: "",
+        short_description: null,
+        version_id: "version-2",
+        path: null,
+        built_in_skill_id: null,
+        plugin_id: "custom-1",
+      },
+    ],
+  });
   window.history.replaceState(
     null,
     "",
@@ -952,7 +1028,7 @@ test("leaving edits by a tab asks first", async () => {
   );
   render(<CustomizeSkillPage skillId="custom-1" />);
   const user = await editDescription("Changed.");
-  await user.click(screen.getByRole("tab", { name: copy.tabs.overview }));
+  await leave(user);
 
   expect(await screen.findByRole("dialog")).toBeVisible();
   expect(window.location.search).toBe("?edit=1");
@@ -1077,7 +1153,7 @@ test("Install turns on an organization skill the user has not installed", async 
   );
   await setupUser().click(
     await screen.findByRole("button", {
-      name: messages.customize.skills.menu.install,
+      name: messages.customize.catalog.placement.actions.enable,
     })
   );
   expect(
@@ -1146,26 +1222,32 @@ test("a restore whose new contents fail to load stays on the older version", asy
   expect(screen.getByText("Viewing version 1")).toBeVisible();
 });
 
-test("versions that fail to load show an error and Retry on Contents", async () => {
+test("a viewer whose versions fail to load keeps the contents and gets Retry", async () => {
+  let failing = true;
   open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-    }),
+    detail({ user_permission: "VIEWER", owner: { id: "o", email: "o@x.io" } }),
     "/app/customize/skills/custom-1?tab=contents",
     undefined,
     {
       "/api/plugins/custom-1/versions": () =>
-        new Response("{}", { status: 500 }),
+        failing
+          ? new Response(JSON.stringify({ detail: "down" }), { status: 503 })
+          : [],
     }
   );
-
+  expect(await screen.findByText(/Write the report/)).toBeVisible();
   expect(
-    await screen.findByText(messages.skills.modals.versions.loadError.title)
+    screen.getByText(messages.skills.modals.versions.loadError.title)
   ).toBeVisible();
-  expect(
+  failing = false;
+  await setupUser().click(
     screen.getByRole("button", { name: copy.contents.retry })
-  ).toBeVisible();
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByText(messages.skills.modals.versions.loadError.title)
+    ).not.toBeInTheDocument()
+  );
 });
 
 test("a saved ?tab=versions link opens Contents", async () => {
@@ -1562,7 +1644,7 @@ test("an installed skill whose current version has errors has the Has errors bad
   );
   expect(screen.queryByText("Problem")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
+    screen.queryByRole("button", { name: /^(Enable|Disable)$/ })
   ).not.toBeInTheDocument();
 });
 
@@ -1646,7 +1728,7 @@ test("the admin skill page manages a skill it cannot install, with no install st
   expect(screen.queryByText(/is not available to you/)).not.toBeInTheDocument();
   expect(screen.queryByText("Problem")).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: /^(Install|Uninstall)$/ })
+    screen.queryByRole("button", { name: /^(Enable|Disable)$/ })
   ).not.toBeInTheDocument();
   expect(
     within(screen.getByLabelText("admin-page-title")).queryByText(
@@ -1655,34 +1737,56 @@ test("the admin skill page manages a skill it cannot install, with no install st
   ).not.toBeInTheDocument();
 });
 
-test("the owner's header is the trash, Share, then the toggle, with no gear or menu", async () => {
-  open(
-    detail({
-      user_permission: "OWNER",
-      owner: { id: "user-me", email: "me@example.com" },
-      can_delete: true,
-      enabled: true,
-    })
-  );
+test("the owner's header is the Edit gear, the trash, Share, the toggle, then More with Move to organization", async () => {
+  const user = setupUser();
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+    can_delete: true,
+    enabled: true,
+    public_permission: null,
+    is_personal: true,
+  });
+  open(skill, undefined, undefined, { "/api/plugins/custom-1/share": skill });
 
   await screen.findByRole("button", {
-    name: messages.customize.skills.menu.uninstall,
+    name: messages.customize.catalog.placement.actions.disable,
   });
+  const more = messages.customize.catalog.state.menuLabel.replace(
+    "{name}",
+    "report-writer"
+  );
   expect(headerActionNames()).toEqual([
+    "Edit skill",
     "Delete skill",
     copy.share,
-    messages.customize.skills.menu.uninstall,
+    messages.customize.catalog.placement.actions.disable,
+    more,
   ]);
-  const [remove, share, toggle] = headerActions();
+  const [, remove, share, toggle] = headerActions();
   expect(remove).toHaveAttribute("data-interactive-prominence", "tertiary");
   expect(remove).toHaveTextContent("");
   expect(share).toHaveAttribute("data-interactive-prominence", "secondary");
   // Uninstall is a plain secondary: no red.
   expect(toggle).toHaveAttribute("data-interactive-prominence", "secondary");
   expect(toggle).toHaveAttribute("data-interactive-variant", "default");
+
+  // Move to organization opens main's share dialog ready to publish: its
+  // title says so, and General access starts at the organization.
+  await user.click(screen.getByRole("button", { name: more }));
+  await user.click(
+    screen.getByRole("menuitem", {
+      name: messages.skills.modals.share.moveButton.label,
+    })
+  );
+  const dialog = await screen.findByRole("dialog", {
+    name: "Move report-writer to your organization",
+  });
   expect(
-    screen.queryByRole("button", { name: /More/ })
-  ).not.toBeInTheDocument();
+    await within(dialog).findByText(
+      messages.skills.modals.share.publishWarning.title
+    )
+  ).toBeVisible();
 });
 
 test("a skill manager who cannot open the admin panel gets no gear", async () => {
@@ -1701,12 +1805,13 @@ test("a skill manager who cannot open the admin panel gets no gear", async () =>
   ).not.toBeInTheDocument();
 });
 
-test("an admin's gear is Manage in Admin, to the admin skill page; the admin page has none", async () => {
+test("an admin's gear is Manage in Admin on an organization skill, to the admin skill page; the admin page has none", async () => {
   mockAdminCapabilities = ["admin"];
   const owner = {
     user_permission: "OWNER" as const,
     owner: { id: "user-me", email: "me@example.com" },
     can_delete: true,
+    marketplace: ORGANIZATION_LIBRARY,
   };
   open(detail(owner));
 
@@ -1722,6 +1827,46 @@ test("an admin's gear is Manage in Admin, to the admin skill page; the admin pag
   ).not.toBeInTheDocument();
 });
 
+const ME = { id: "user-me", email: "me@example.com" };
+const OTHER = { id: "other", email: "other@example.com" };
+test.each([
+  [
+    "an admin's own Personal skill: the Edit gear and the trash",
+    { user_permission: "OWNER", owner: ME, can_delete: true },
+    { edit: true, trash: true, admin: false },
+  ],
+  [
+    "an admin's published organization skill: Manage in Admin and no trash",
+    {
+      user_permission: "OWNER",
+      owner: ME,
+      can_delete: true,
+      marketplace: ORGANIZATION_LIBRARY,
+    },
+    { edit: false, trash: false, admin: true },
+  ],
+  [
+    "a Can edit user, whom the server lets delete: the Edit gear and no trash",
+    { user_permission: "EDITOR", owner: OTHER, can_delete: true },
+    { edit: true, trash: false, admin: false },
+  ],
+  [
+    "a colleague's share: no gear",
+    { user_permission: "VIEWER", owner: OTHER },
+    { edit: false, trash: false, admin: false },
+  ],
+] as const)("the header of %s", async (_, over, shows) => {
+  mockAdminCapabilities = ["admin"];
+  open(detail(over));
+  await screen.findByRole("heading", { name: "report-writer" });
+  const present = (element: HTMLElement | null) => element !== null;
+  expect({
+    edit: present(screen.queryByRole("button", { name: "Edit skill" })),
+    trash: present(screen.queryByRole("button", { name: "Delete skill" })),
+    admin: present(screen.queryByRole("link", { name: "Manage in Admin" })),
+  }).toEqual(shows);
+});
+
 test("a viewer's header has only the toggle, Install as primary", async () => {
   open(
     detail({
@@ -1733,9 +1878,11 @@ test("a viewer's header has only the toggle, Install as primary", async () => {
   );
 
   await screen.findByRole("button", {
-    name: messages.customize.skills.menu.install,
+    name: messages.customize.catalog.placement.actions.enable,
   });
-  expect(headerActionNames()).toEqual([messages.customize.skills.menu.install]);
+  expect(headerActionNames()).toEqual([
+    messages.customize.catalog.placement.actions.enable,
+  ]);
   expect(headerActions()[0]).toHaveAttribute(
     "data-interactive-prominence",
     "primary"
@@ -1754,11 +1901,11 @@ test("a skill the owner can delete and has not installed shows Install and the t
   const user = setupUser();
 
   await screen.findByRole("button", {
-    name: messages.customize.skills.menu.install,
+    name: messages.customize.catalog.placement.actions.enable,
   });
   expect(
     screen.queryByRole("button", {
-      name: messages.customize.skills.menu.uninstall,
+      name: messages.customize.catalog.placement.actions.disable,
     })
   ).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Delete skill" }));
@@ -1786,7 +1933,7 @@ test("Uninstall on a skill the owner can delete only turns it off", async () => 
 
   await user.click(
     await screen.findByRole("button", {
-      name: messages.customize.skills.menu.uninstall,
+      name: messages.customize.catalog.placement.actions.disable,
     })
   );
 
@@ -1801,8 +1948,39 @@ test("Uninstall on a skill the owner can delete only turns it off", async () => 
   ).toBe(false);
 });
 
+test("keeps Uninstall pending until the server answers, then shows Install", async () => {
+  const answer = deferred<unknown>();
+  const skill = detail({
+    user_permission: "OWNER",
+    owner: { id: "user-me", email: "me@example.com" },
+    enabled: true,
+  });
+  open(skill, undefined, undefined, {
+    "PUT /api/plugins/custom-1/enabled": () => answer.promise,
+  });
+  const copy = {
+    install: messages.customize.catalog.placement.actions.enable,
+    uninstall: messages.customize.catalog.placement.actions.disable,
+  };
+  const user = setupUser();
+
+  await user.click(await screen.findByRole("button", { name: copy.uninstall }));
+  const uninstall = screen.getByRole("button", { name: copy.uninstall });
+  expect(within(uninstall).getByRole("status")).toBeInTheDocument();
+  expect(uninstall).toBeEnabled();
+
+  answer.resolve({ ...skill, enabled: false });
+  const install = await screen.findByRole("button", { name: copy.install });
+  await waitFor(() =>
+    expect(within(install).queryByRole("status")).not.toBeInTheDocument()
+  );
+});
+
 describe("Install", () => {
-  const installCopy = messages.customize.skills.menu;
+  const installCopy = {
+    install: messages.customize.catalog.placement.actions.enable,
+    uninstall: messages.customize.catalog.placement.actions.disable,
+  };
 
   /** Opens an organization skill the user can view and install, with the
    * PUT to turn it on answered by `enable`. */
@@ -1839,7 +2017,7 @@ describe("Install", () => {
     return new Response(JSON.stringify(body), { status });
   }
 
-  test("shows the skill installed and pending until the server answers", async () => {
+  test("keeps Install pending until the server answers, then shows Uninstall", async () => {
     const answer = deferred<unknown>();
     const { fetchMock, skill } = openInstallable(() => answer.promise);
     const user = setupUser();
@@ -1847,13 +2025,12 @@ describe("Install", () => {
     await user.click(
       await screen.findByRole("button", { name: installCopy.install })
     );
-    const uninstall = screen.getByRole("button", {
-      name: installCopy.uninstall,
-    });
-    // In flight: the loader, the usual look, and no second request.
-    expect(within(uninstall).getByRole("status")).toBeInTheDocument();
-    expect(uninstall).toBeEnabled();
-    await user.click(uninstall);
+    const install = screen.getByRole("button", { name: installCopy.install });
+    // In flight: the clicked label, the loader, the usual look, and no
+    // second request.
+    expect(within(install).getByRole("status")).toBeInTheDocument();
+    expect(install).toBeEnabled();
+    await user.click(install);
 
     answer.resolve({ ...skill, enabled: true });
     await waitFor(() =>
@@ -1939,3 +2116,63 @@ test.each([
     ).toBeVisible();
   }
 );
+
+test("a viewer's Contents has Download and a read-only picker of the versions up to the one they run", async () => {
+  const runs = {
+    created_by_email: "me@example.com",
+    review_status: "published",
+    manifest_version: null,
+  };
+  open(
+    detail({ user_permission: "VIEWER", owner: { id: "o", email: "o@x.io" } }),
+    "/app/customize/skills/custom-1?tab=contents",
+    undefined,
+    {
+      "/api/plugins/custom-1/versions": [
+        {
+          ...runs,
+          id: "version-2",
+          version_number: 2,
+          created_at: "2026-11-01T10:00:00Z",
+          is_current: true,
+          user_runs: true,
+        },
+        {
+          ...runs,
+          id: "version-1",
+          version_number: 1,
+          created_at: "2026-10-01T10:00:00Z",
+          is_current: false,
+          user_runs: false,
+        },
+      ],
+      "/api/plugins/custom-1/versions/version-2": {
+        description: "The second description",
+        instructions_markdown: "# Report writer\n\nThe second instructions.",
+        files: [{ path: "references/v2.md", size: 10 }],
+        plugin: null,
+      },
+    }
+  );
+  const user = setupUser();
+  expect(
+    await screen.findByRole("button", { name: copy.contents.download })
+  ).toBeVisible();
+  // The body and files are the version the picker and Download name, read
+  // by its ID, not the running preview.
+  expect(screen.getByText(/The second instructions/)).toBeVisible();
+  expect(screen.getByRole("treeitem", { name: "v2.md" })).toBeVisible();
+  expect(screen.queryByText(/Write the report/)).not.toBeInTheDocument();
+  await user.click(
+    screen.getByRole("button", { name: copy.contents.versionPicker })
+  );
+  await user.click(screen.getByRole("option", { name: /^v1/ }));
+  expect(window.location.search).toBe("?tab=contents&version=version-1");
+  expect(await screen.findByText(/The first instructions/)).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: "Restore version 1" })
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: copy.contents.edit })
+  ).not.toBeInTheDocument();
+});

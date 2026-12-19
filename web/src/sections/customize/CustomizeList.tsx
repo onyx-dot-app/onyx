@@ -2,27 +2,20 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Route } from "next";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import {
   Badge,
   Button,
   type BadgeProps,
   Card,
-  SelectButton,
   SelectCard,
   Tag,
   Text,
 } from "@opal/components";
 import { CardGrid, IllustrationContent, Section } from "@opal/layouts";
+import { Hoverable } from "@opal/core";
 import SvgNoResult from "@opal/illustrations/no-result";
-import {
-  SvgBubbleText,
-  SvgChevronDown,
-  SvgChevronUp,
-  SvgPlus,
-  SvgSettings,
-  SvgXCircle,
-} from "@opal/icons";
+import { SvgArrowRight } from "@opal/icons";
 import {
   NavLink,
   useNavigation,
@@ -41,15 +34,26 @@ import {
 } from "@/sections/customize/useListCrumb";
 import { usePanel } from "@/lib/customize/hooks";
 import {
+  CATALOG_PAGE_SIZE,
   SECTION_PREVIEW,
-  isInstalled,
-  type CatalogFilter,
-  type CatalogSection,
-  type InstallState,
+  searchItems,
 } from "@/lib/customize/catalog";
+import {
+  needsYouFirst,
+  PLACEMENT_SECTIONS,
+  type Placement,
+  type PlacementSection,
+} from "@/lib/customize/placement";
+import { useMarketplaceTitle } from "@/lib/marketplaces/hooks";
 import type { IconFunctionComponent, RichNodes, RichStr } from "@opal/types";
+import CustomizePanel from "@/sections/customize/CustomizePanel";
 import CustomizeLayout from "@/sections/customize/CustomizeLayout";
-import MoreMenu from "@/sections/customize/MoreMenu";
+import PagedList from "@/sections/customize/PagedList";
+import {
+  catalogHoverGroup,
+  usePlacementLine,
+  type RowHeading,
+} from "@/sections/customize/PlacementRow";
 
 /** The search of a tab's list, kept in `?q=` so a link opens it and the
  * list crumb returns to it. It also records the list's query for the crumb
@@ -112,104 +116,6 @@ export function useRequiredBadge(required: boolean): BadgeProps | undefined {
   return required ? { title: t("required"), color: "info" } : undefined;
 }
 
-interface InstallControlProps {
-  state: InstallState;
-  /** The status beside the control, from `useSkillStatusBadge`: Required,
-   * or Has errors. */
-  status?: BadgeProps;
-  /** The item's name, for the controls' accessible names. */
-  name: string;
-  onInstall?: () => void;
-  /** Uninstall, in the menu of an item the user can uninstall. */
-  onUninstall?: () => void;
-  /** A skill's chat to try it in (`skillChatHref`), once it is on. */
-  chatHref?: `/app?${string}`;
-  disabled?: boolean;
-}
-
-/** A card's control at its end, for every install state: + to install;
- * the status badge (Required, or Has errors); "Always on"; and the "…" menu
- * of an item the user has, with Try in chat and Uninstall. */
-export function InstallControl({
-  state,
-  status,
-  name,
-  onInstall,
-  onUninstall,
-  chatHref,
-  disabled,
-}: InstallControlProps) {
-  const t = useTranslations("customize.catalog.state");
-  const navigation = useNavigation();
-  if (state === "install")
-    return (
-      <Button
-        size="sm"
-        prominence="tertiary"
-        icon={SvgPlus}
-        aria-label={t("installLabel", { name })}
-        tooltip={t("installLabel", { name })}
-        disabled={disabled}
-        onClick={onInstall}
-      />
-    );
-  const uninstall = state === "installed" ? onUninstall : undefined;
-  const chat = isInstalled(state) ? chatHref : undefined;
-  const label = state === "alwaysOn" ? t(state) : null;
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={0.5}
-    >
-      {status && <Badge {...status} />}
-      {label && (
-        <Text
-          font="secondary-action"
-          color="text-03"
-          wordWrap="whitespace-nowrap"
-        >
-          {label}
-        </Text>
-      )}
-      {(chat || uninstall) && (
-        <MoreMenu
-          label={t("menuLabel", { name })}
-          items={[
-            ...(chat
-              ? [
-                  {
-                    kind: "action" as const,
-                    id: "chat",
-                    icon: SvgBubbleText,
-                    title: t("tryInChat"),
-                    onSelect: () => navigation.go(chat),
-                  },
-                ]
-              : []),
-            ...(uninstall
-              ? [
-                  {
-                    kind: "action" as const,
-                    id: "uninstall",
-                    icon: SvgXCircle,
-                    title: t("uninstall"),
-                    danger: true,
-                    disabled,
-                    onSelect: uninstall,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-    </Section>
-  );
-}
-
 export interface CatalogCard {
   id: string;
   icon: IconFunctionComponent;
@@ -220,13 +126,15 @@ export interface CatalogCard {
   /** A short status after the name: a gray tag such as "Partly supported",
    * or a coloured badge such as a green "Connected". */
   badge?: string | BadgeProps;
+  /** What the gray tag means, on hover. */
+  badgeTooltip?: string;
   /** The item's page, the setup page of a catalog entry, or the admin page
    * of an integration that waits for setup: the name links to it, and a click anywhere on the card opens
    * it. An app that the user has not added has no page. */
   href?:
     | `/app/customize/${CustomizeTab}/${string}`
     | `/admin/${"integrations" | "plugins"}/${string}`;
-  /** The control at the card's end, such as `InstallControl`. */
+  /** The control at the card's end, such as `RowControl`. */
   control?: ReactNode;
 }
 
@@ -238,6 +146,7 @@ function CatalogItem({
   description,
   note,
   badge,
+  badgeTooltip,
   href,
   control,
 }: CatalogCard) {
@@ -249,6 +158,7 @@ function CatalogItem({
     <SelectCard
       padding={4}
       state="empty"
+      height="full"
       pointerOnly
       onClick={href ? () => navigation.go(href) : undefined}
     >
@@ -282,6 +192,7 @@ function CatalogItem({
                 <NavLink
                   href={href}
                   className="min-w-0"
+                  data-customize-item=""
                   onClick={(event) => event.stopPropagation()}
                 >
                   <Text
@@ -306,13 +217,19 @@ function CatalogItem({
                 </Text>
               )}
               {typeof badge === "string" ? (
-                <Tag title={badge} />
+                <Tag title={badge} tooltip={badgeTooltip} />
               ) : (
                 badge && <Badge {...badge} />
               )}
             </Section>
             {note && (
-              <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                maxLines={1}
+                overflowTooltip
+              >
                 {note}
               </Text>
             )}
@@ -357,46 +274,46 @@ export function CatalogCards({ items }: CatalogCardsProps) {
   return (
     <CardGrid columns="one-to-two" gap={3} equalRows>
       {items.map((item) => (
-        <CatalogItem key={item.id} {...item} />
+        // The card is the hover group of its control's "+".
+        <Hoverable.Root
+          key={item.id}
+          group={catalogHoverGroup(item.id)}
+          height="full"
+        >
+          <CatalogItem {...item} />
+        </Hoverable.Root>
       ))}
     </CardGrid>
   );
 }
 
-/** The cards of one category of a catalog. */
-export interface CatalogSectionData extends CatalogSection<CatalogCard> {
-  /** A link in the heading row, such as View plugins. */
-  link?: { label: string; href: `/app/customize/${CustomizeTab}` };
+/** A row of a tab with its place. The catalog writes its line under the
+ * heading the row shows under; `linePrefix` starts it. A search matches
+ * `searchText`. */
+export interface PlacedCard {
+  card: Omit<CatalogCard, "note">;
+  placement: Placement;
+  linePrefix?: string;
+  searchText: string;
 }
 
 interface CatalogSectionBlockProps {
-  section: CatalogSectionData;
-  /** Shows every card, as during a search. */
-  full: boolean;
-  /** Show all opened the section. */
-  expanded: boolean;
-  onExpandedChange: (expanded: boolean) => void;
+  title: string;
+  /** Show all: the section's own page. */
+  showAll?: `/app/customize/${CustomizeTab}?${string}`;
+  children: ReactNode;
 }
 
-/** One section of Discover: its heading, its first cards, and Show all
- * to open the rest in place. */
+/** One section of a tab: its heading, Show all, and its rows. */
 function CatalogSectionBlock({
-  section,
-  full,
-  expanded,
-  onExpandedChange,
+  title,
+  showAll,
+  children,
 }: CatalogSectionBlockProps) {
-  const t = useTranslations("customize.catalog");
+  const t = useTranslations("customize.catalog.placement");
   const navigation = useNavigation();
-  const sectionRef = useRef<HTMLDivElement>(null);
-  const { key } = section;
-  const title =
-    "category" in key ? t(`sections.${key.category}`) : key.marketplace.name;
-  const count = section.items.length;
-  const capped = !full && !expanded && count > SECTION_PREVIEW;
   return (
     <Section
-      ref={sectionRef}
       gap={2}
       alignItems="stretch"
       height="auto"
@@ -410,58 +327,21 @@ function CatalogSectionBlock({
         height="auto"
         gap={2}
       >
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          alignItems="center"
-          width="auto"
-          height="auto"
-          gap={1}
-        >
-          <Text as="h2" font="heading-section" color="text-04">
-            {title}
-          </Text>
-          {"marketplace" in key && (
-            <Text font="secondary-body" color="text-03" maxLines={1}>
-              {key.marketplace.repository
-                ? t("marketplaceFrom", {
-                    repository: key.marketplace.repository,
-                  })
-                : t("marketplaceHint")}
-            </Text>
-          )}
-        </Section>
-        {section.link && (
+        <Text as="h2" font="heading-section" color="text-04">
+          {title}
+        </Text>
+        {showAll && (
           <Button
             size="sm"
             prominence="tertiary"
-            {...navigation.linkTo(section.link.href)}
+            rightIcon={SvgArrowRight}
+            {...navigation.linkTo(showAll)}
           >
-            {section.link.label}
+            {t("showAll")}
           </Button>
         )}
       </Section>
-      <CatalogCards
-        items={capped ? section.items.slice(0, SECTION_PREVIEW) : section.items}
-      />
-      {count > SECTION_PREVIEW && !full && (
-        <Button
-          prominence="secondary"
-          width="full"
-          rightIcon={expanded ? SvgChevronUp : SvgChevronDown}
-          aria-expanded={expanded}
-          onClick={() => {
-            // Show less removes the cards above the button, so bring the
-            // section's heading back into view if it scrolled away.
-            const top = sectionRef.current?.getBoundingClientRect().top ?? 0;
-            if (expanded && top < 0)
-              sectionRef.current?.scrollIntoView({ block: "start" });
-            onExpandedChange(!expanded);
-          }}
-        >
-          {expanded ? t("showLess") : t("showAll", { count })}
-        </Button>
-      )}
+      {children}
     </Section>
   );
 }
@@ -470,11 +350,12 @@ interface CustomizeCatalogProps {
   tab: CustomizeTab;
   query: string;
   onQueryChange: (query: string) => void;
-  /** Every section with items, in `groupBySection` order, after the search. */
-  sections: CatalogSectionData[];
-  /** The user can create items on this tab. The "Created by you" filter
-   * shows for them, and for a user who already has items of their own. */
-  canCreate: boolean;
+  /** Every placed row of the tab, in the order of its section; the search
+   * filters them. */
+  rows: readonly PlacedCard[];
+  /** Matches that only a search shows, after the rows, such as the skills
+   * inside a plugin. */
+  searchRows?: readonly CatalogCard[];
   /** The tab has no items at all, whatever the search. */
   empty: boolean;
   /** Shown when the tab has no items at all. */
@@ -490,15 +371,19 @@ interface CustomizeCatalogProps {
   children?: ReactNode;
 }
 
-/** The Skills, Plugins and Integrations tabs of Customize: Discover, in one
- * level of category sections, or what the user created (`?filter=mine`) in
- * one grid. Each item is under one filter only. */
+/** A Customize tab: Your …, From your organization, From your marketplaces
+ * and From Onyx, each up to `SECTION_PREVIEW` rows with Show all, which
+ * opens the section's own page (`?section=`) with search and paging. The
+ * Your … page splits its rows into Active and Not active. The From your
+ * marketplaces page has a section per marketplace, the company's first,
+ * each with Show all to the marketplace's own page (`&marketplace=`). A
+ * search lists the matches of every section. */
 export function CustomizeCatalog({
   tab,
   query,
   onQueryChange,
-  sections,
-  canCreate,
+  rows,
+  searchRows = [],
   empty,
   emptyState,
   searchHint,
@@ -509,141 +394,223 @@ export function CustomizeCatalog({
   children,
 }: CustomizeCatalogProps) {
   const t = useTranslations("customize");
+  const locale = useLocale();
   const navigation = useNavigation();
   const searchParams = useSearchParams();
-  const chosen: CatalogFilter =
-    searchParams.get("filter") === "mine" ? "mine" : "discover";
-  const searching = query.trim() !== "";
-  const mine = sections.find((section) => section.id === "mine");
-  // A user who lost the create permission keeps the items they created.
-  const filters = canCreate || mine !== undefined || chosen === "mine";
-  const filter = filters ? chosen : "discover";
-  // The sections that Show all opened (`?expanded=`), with the filter in the
-  // URL, so a subpage's list crumb returns to the list as the user left it.
-  const expanded = new Set(
-    searchParams.get("expanded")?.split(",").filter(Boolean) ?? []
+  const sectionParam = searchParams.get("section");
+  const open =
+    PLACEMENT_SECTIONS.find((section) => section === sectionParam) ?? null;
+  // A marketplace's own page; an id that no marketplace has is not
+  // available.
+  const marketplaceParam = searchParams.get("marketplace");
+  const marketplaceId =
+    open === "marketplaces" && marketplaceParam ? marketplaceParam : null;
+  const marketplaceTitle = useMarketplaceTitle();
+  // The marketplaces of the rows, whatever the search, the company's first:
+  // they head the pages of From your marketplaces.
+  const marketplaceList = [
+    ...new Map(
+      rows.flatMap(({ placement: { source } }) =>
+        source.kind === "marketplace" ? [[source.id, source] as const] : []
+      )
+    ).values(),
+  ].sort(
+    (a, b) =>
+      Number(a.personal) - Number(b.personal) || a.name.localeCompare(b.name)
   );
-  function setExpanded(id: string, open: boolean) {
-    const next = new Set(expanded);
-    if (open) next.add(id);
-    else next.delete(id);
-    // The live URL: the rendered one can lag behind a search just typed.
-    const params = new URLSearchParams(window.location.search);
-    if (next.size > 0) params.set("expanded", [...next].join(","));
-    else params.delete("expanded");
-    const query = params.toString();
-    navigation.go(
-      query ? `${customizeTabHref(tab)}?${query}` : customizeTabHref(tab),
-      { replace: true, scroll: false, shallow: true }
+  const openMarketplace = marketplaceList.find(
+    (marketplace) => marketplace.id === marketplaceId
+  );
+  const inMarketplace = (row: PlacedCard, id: string) =>
+    row.placement.source.kind === "marketplace" &&
+    row.placement.source.id === id;
+  const marketplacesHref =
+    `${customizeTabHref(tab)}?section=marketplaces` as const;
+  const line = usePlacementLine();
+  const searching = query.trim() !== "";
+  const matches = searchItems(rows, query, locale, (row) => row.searchText);
+  const card = (row: PlacedCard, heading: RowHeading): CatalogCard => ({
+    ...row.card,
+    note: line(row.placement, heading, row.linePrefix),
+  });
+  const title = (section: PlacementSection) =>
+    t(`catalog.placement.sections.${section}`, { tab });
+  const ordered = (section: PlacementSection) => {
+    const inSection = matches.filter(
+      (row) => row.placement.section === section
+    );
+    return section === "yours"
+      ? needsYouFirst(inSection, (row) => row.placement)
+      : inSection;
+  };
+  const paged = (cards: readonly CatalogCard[]) => (
+    <PagedList items={cards} pageSize={CATALOG_PAGE_SIZE} resetKey={query}>
+      {(shown) => <CatalogCards items={shown} />}
+    </PagedList>
+  );
+  const noMatches = (
+    <CustomizeEmpty
+      illustration={SvgNoResult}
+      title={t(`${tab}.noMatches.title`)}
+      description={t(`${tab}.noMatches.description`)}
+      action={
+        <Button prominence="secondary" onClick={() => onQueryChange("")}>
+          {t(`${tab}.noMatches.clear`)}
+        </Button>
+      }
+    />
+  );
+
+  function sectionPage(section: PlacementSection) {
+    const inSection = ordered(section).filter(
+      (row) => marketplaceId === null || inMarketplace(row, marketplaceId)
+    );
+    const groups =
+      section === "yours"
+        ? [
+            {
+              key: "active" as const,
+              rows: inSection.filter((row) => row.placement.active),
+            },
+            {
+              key: "notActive" as const,
+              rows: inSection.filter((row) => !row.placement.active),
+            },
+          ].filter((group) => group.rows.length > 0)
+        : null;
+    if (inSection.length === 0)
+      return searching ? (
+        noMatches
+      ) : (
+        <CustomizeEmpty
+          illustration={SvgNoResult}
+          title={t("catalog.placement.sectionEmpty")}
+          description={t(`${tab}.description`)}
+        />
+      );
+    if (groups)
+      return groups.map((group) => (
+        <CatalogSectionBlock
+          key={group.key}
+          title={t(`catalog.placement.${group.key}`)}
+        >
+          {paged(group.rows.map((row) => card(row, group.key)))}
+        </CatalogSectionBlock>
+      ));
+    if (section === "marketplaces" && marketplaceId === null)
+      return marketplaceList.map((marketplace) => {
+        const own = inSection.filter((row) =>
+          inMarketplace(row, marketplace.id)
+        );
+        if (own.length === 0) return null;
+        return (
+          <CatalogSectionBlock
+            key={marketplace.id}
+            title={marketplaceTitle(marketplace)}
+            showAll={
+              own.length > SECTION_PREVIEW
+                ? `${marketplacesHref}&marketplace=${encodeURIComponent(marketplace.id)}${
+                    searching ? `&q=${encodeURIComponent(query)}` : ""
+                  }`
+                : undefined
+            }
+          >
+            <CatalogCards
+              items={own
+                .slice(0, SECTION_PREVIEW)
+                .map((row) => card(row, "marketplace"))}
+            />
+          </CatalogSectionBlock>
+        );
+      });
+    return paged(
+      inSection.map((row) =>
+        card(row, marketplaceId === null ? section : "marketplace")
+      )
     );
   }
-  // The filters are exclusive: the user's own items are only under Created
-  // by you. Without the filter row, Discover holds everything.
-  const shown =
-    filter === "mine"
-      ? mine
-        ? [mine]
-        : []
-      : filters
-        ? sections.filter((section) => section.id !== "mine")
-        : sections;
+
+  function mainPage() {
+    if (searching) {
+      const matches = [
+        ...PLACEMENT_SECTIONS.flatMap((section) =>
+          ordered(section).map((row) => card(row, null))
+        ),
+        ...searchRows,
+      ];
+      return (
+        <>
+          {searchHint}
+          {matches.length === 0 ? noMatches : paged(matches)}
+        </>
+      );
+    }
+    if (empty) return emptyState;
+    return PLACEMENT_SECTIONS.map((section) => {
+      const inSection = ordered(section);
+      if (inSection.length === 0) return null;
+      return (
+        <CatalogSectionBlock
+          key={section}
+          title={title(section)}
+          // From your marketplaces opens a page that groups them by
+          // marketplace, so its Show all always shows.
+          showAll={
+            section === "marketplaces" || inSection.length > SECTION_PREVIEW
+              ? `${customizeTabHref(tab)}?section=${section}`
+              : undefined
+          }
+        >
+          <CatalogCards
+            items={inSection
+              .slice(0, SECTION_PREVIEW)
+              .map((row) => card(row, section))}
+          />
+        </CatalogSectionBlock>
+      );
+    });
+  }
+
+  // A marketplace id that matches none, malformed or unknown, is not
+  // available, as every item page says.
+  if (marketplaceId !== null && !openMarketplace && !loading && !error)
+    return (
+      <CustomizePanel
+        trail={[
+          { label: t(`tabs.${tab}`), href: customizeTabHref(tab) },
+          { label: title("marketplaces"), href: marketplacesHref },
+        ]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={t("detail.notFoundMessage", { kind: "marketplace" })}
+      />
+    );
+
   return (
     <CustomizeLayout
       tab={tab}
-      description={t(`${tab}.description`)}
+      sectionTitle={
+        openMarketplace
+          ? marketplaceTitle(openMarketplace)
+          : open
+            ? title(open)
+            : undefined
+      }
+      sectionTrail={
+        openMarketplace
+          ? [{ label: title("marketplaces"), href: marketplacesHref }]
+          : undefined
+      }
       query={query}
       onQueryChange={onQueryChange}
       loading={loading}
       error={error}
-      headerChildren={
-        filters && (
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            height="auto"
-            gap={0.5}
-          >
-            {(["discover", "mine"] as const).map((option) => {
-              // The search stays; Show all starts closed.
-              const params = new URLSearchParams();
-              if (option === "mine") params.set("filter", "mine");
-              if (query.trim()) params.set("q", query);
-              const link = navigation.linkTo(
-                params.size > 0
-                  ? `${customizeTabHref(tab)}?${params}`
-                  : customizeTabHref(tab),
-                { scroll: false, shallow: true }
-              );
-              return (
-                <SelectButton
-                  key={option}
-                  size="lg"
-                  rounding="full"
-                  variant="select-heavy"
-                  state={option === filter ? "selected" : "empty"}
-                  aria-current={option === filter ? "page" : undefined}
-                  href={link.href}
-                  onClick={link.onClick}
-                >
-                  {t(`catalog.filters.${option}`)}
-                </SelectButton>
-              );
-            })}
-          </Section>
-        )
-      }
-      controls={
-        <>
-          {adminLink && (
-            <Button
-              prominence="tertiary"
-              icon={SvgSettings}
-              aria-label={t(`${tab}.adminSettings`)}
-              tooltip={t(`${tab}.adminSettings`)}
-              {...navigation.linkTo(`/admin/${tab}` as const)}
-            />
-          )}
-          {controls}
-        </>
-      }
+      adminLink={!open && adminLink}
+      controls={!open && controls}
     >
       {children}
-      {searching && searchHint}
-      {empty && !searching ? (
-        emptyState
-      ) : shown.length === 0 ? (
-        searching ? (
-          <CustomizeEmpty
-            illustration={SvgNoResult}
-            title={t(`${tab}.noMatches.title`)}
-            description={t(`${tab}.noMatches.description`)}
-            action={
-              <Button prominence="secondary" onClick={() => onQueryChange("")}>
-                {t(`${tab}.noMatches.clear`)}
-              </Button>
-            }
-          />
-        ) : (
-          <Text as="p" font="main-ui-body" color="text-03">
-            {filter === "mine"
-              ? t("catalog.mineEmpty", { tab })
-              : t("catalog.discoverEmpty")}
-          </Text>
-        )
-      ) : filter === "mine" ? (
-        <CatalogCards items={shown[0]?.items ?? []} />
-      ) : (
-        // A filter link drops `?expanded=`, so Show all starts closed.
-        shown.map((section) => (
-          <CatalogSectionBlock
-            key={section.id}
-            section={section}
-            full={searching}
-            expanded={expanded.has(section.id)}
-            onExpandedChange={(open) => setExpanded(section.id, open)}
-          />
-        ))
-      )}
+      {open ? sectionPage(open) : mainPage()}
     </CustomizeLayout>
   );
 }

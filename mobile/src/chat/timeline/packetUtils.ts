@@ -23,6 +23,7 @@ export function isToolPacket(
     PacketType.CUSTOM_TOOL_DELTA,
     PacketType.FILE_READER_START,
     PacketType.FILE_READER_RESULT,
+    PacketType.WIDGET_GUIDE_START,
     PacketType.SHOW_WIDGET_START,
     PacketType.REASONING_START,
     PacketType.REASONING_DELTA,

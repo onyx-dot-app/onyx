@@ -37,7 +37,9 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, replace: mockReplace }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
+  useParams: () => mockParams,
 }));
+let mockParams: { integrationId?: string } = {};
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockGlobalHolder,
@@ -1478,7 +1480,7 @@ test("lists the servers that organization plugins need", async () => {
   expect(row.getByText("https://mcp.airtable.com/mcp")).toBeInTheDocument();
   expect(row.getByText("airtable-sync and 1 more")).toBeInTheDocument();
   expect(
-    row.getByRole("button", { name: "More for airtable" })
+    row.getByRole("button", { name: "More actions for airtable" })
   ).toBeInTheDocument();
 });
 
@@ -1513,19 +1515,27 @@ test("a requested server opens the setup page of its catalog entry, or else the 
       },
     ],
   });
-  render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
-  await user.click(
-    await screen.findByRole("button", {
-      name: `${copy.requested.title} (2)`,
-    })
-  );
+  const openRequested = async () => {
+    const view = render(<IntegrationsPage />);
+    await user.click(
+      await screen.findByRole("button", {
+        name: `${copy.requested.title} (2)`,
+      })
+    );
+    return view;
+  };
 
+  const first = await openRequested();
   await user.click(screen.getByRole("row", { name: "Set up Notion" }));
   expect(`${window.location.pathname}${window.location.search}`).toBe(
     "/admin/integrations/new?catalog=notion"
   );
 
+  // The click left the list, so the second row starts from the list again.
+  first.unmount();
+  window.history.replaceState(null, "", "/admin/integrations");
+  await openRequested();
   await user.click(screen.getByRole("row", { name: "Set up airtable" }));
   expect(window.location.pathname).toBe("/admin/integrations/new");
   expect(new URLSearchParams(window.location.search).get("server_url")).toBe(
@@ -1937,4 +1947,17 @@ test("a private integration from a catalog entry keeps the entry's Needs setup r
   const rows = within(table).getAllByRole("row", { name: "Open Notion" });
   expect(rows).toHaveLength(2);
   expect(within(table).getByText("Pages and databases")).toBeInTheDocument();
+});
+
+test("an admin integration URL whose id is malformed says it is not available", async () => {
+  mockParams = { integrationId: "nope" };
+  window.history.replaceState(null, "", "/admin/integrations/nope");
+  mockFetch({ "/api/admin/integrations": [] });
+  render(<IntegrationsPage />);
+  expect(
+    await screen.findByText(
+      "This integration is not available to you, or it was removed."
+    )
+  ).toBeVisible();
+  mockParams = {};
 });

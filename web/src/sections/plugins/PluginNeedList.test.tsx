@@ -1,3 +1,5 @@
+import { SeedContext } from "@/lib/dev/hooks";
+import { integrations, skills } from "@/lib/dev/catalogExamples";
 import {
   render,
   screen,
@@ -64,6 +66,7 @@ function need(
     integration_id: null,
     catalog_key: null,
     can_set_up: false,
+    can_set_up_personally: false,
     ...overrides,
   };
 }
@@ -374,6 +377,43 @@ test("a user who can set it up sets up a catalog entry that no integration serve
   );
 });
 
+test.each([
+  ["a member", false],
+  ["a manager who may set it up as their own", true],
+])(
+  "%s connects a catalog entry as their own: Not connected and Connect, which opens its setup in Customize",
+  async (_, isGlobalHolder) => {
+    authority.isGlobalHolder = isGlobalHolder;
+    mockFetch({ "/api/integrations": [] });
+    const user = setupUser();
+    render(
+      <PluginNeedList
+        interactive
+        openRows
+        needs={[
+          need("Linear", {
+            catalog_key: "linear",
+            can_set_up: true,
+            can_set_up_personally: true,
+          }),
+        ]}
+      />
+    );
+    const row = await screen.findByRole("row", { name: /^Linear / });
+    expect(within(row).getByText("Not connected")).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: "Set up Linear" })
+    ).not.toBeInTheDocument();
+    await user.click(within(row).getByRole("button", { name: /Connect/ }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/app/customize/integrations/new")
+    );
+    expect(new URLSearchParams(window.location.search).get("catalog")).toBe(
+      "linear"
+    );
+  }
+);
+
 test("Connect turns the matching integration on and the row reads Connected", async () => {
   let enabled = false;
   const fetchMock = mockFetch({
@@ -446,7 +486,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   window.history.replaceState(
     null,
     "",
-    "/app/customize/skills?filter=mine&q=notes"
+    "/app/customize/skills?section=yours&q=notes"
   );
   mockFetch({
     "/api/integrations": [
@@ -473,7 +513,7 @@ test("a sign-in returns to the page as it shows, with its query", async () => {
   await waitFor(() =>
     expect(mockConnectWithOAuth).toHaveBeenCalledWith(
       expect.any(Function),
-      "/app/customize/skills?filter=mine&q=notes"
+      "/app/customize/skills?section=yours&q=notes"
     )
   );
 });
@@ -574,4 +614,18 @@ test("Connect in a row connects without opening the integration", async () => {
     enabled: true,
   });
   expect(window.location.pathname).toBe("/app/customize/plugins/p1");
+});
+
+test("demo plugin needs open example integrations without starting a real connection", async () => {
+  mockFetch({ "/api/integrations": [] });
+  const research = skills.find((s) => s.name === "Research desk")!;
+  render(
+    <SeedContext.Provider value={{ integrations }}>
+      <PluginNeedList interactive openRows needs={research.plugin!.needs} />
+    </SeedContext.Provider>
+  );
+  const row = await screen.findByRole("row", { name: "Open Studio files" });
+  expect(
+    within(row).getByRole("button", { name: "Connect Studio files" })
+  ).toBeDisabled();
 });

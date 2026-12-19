@@ -27,6 +27,8 @@ from pydantic.alias_generators import to_camel
 
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.prompts.browser_tools import (
+    BROWSER_SWITCH_REASON_ARGUMENT,
+    BROWSER_SWITCH_TARGET_ARGUMENT,
     SCRIPT_DESCRIPTION_ARGUMENT,
     TAB_ARGUMENT,
     TIMEOUT_ARGUMENT,
@@ -1242,6 +1244,7 @@ class BrowserTarget(str, Enum):
     CHROME = "chrome"
 
 
+BROWSER_SWITCH_REASON_MAX_CHARS = 300
 BROWSER_DEFAULT_TIMEOUT_MS = 15_000
 BROWSER_MAX_TIMEOUT_MS = 60_000
 
@@ -1275,6 +1278,18 @@ class BrowserTimeoutArguments(BrowserTabArguments):
 
 class BrowserStatusArguments(BrowserArguments):
     pass
+
+
+class BrowserSwitchArguments(BrowserArguments):
+    # A literal, not the enum: a strict definition takes no referenced types.
+    browser: Literal["chrome", "sandbox"] = Field(
+        description=BROWSER_SWITCH_TARGET_ARGUMENT
+    )
+    reason: str = Field(
+        min_length=1,
+        max_length=BROWSER_SWITCH_REASON_MAX_CHARS,
+        description=BROWSER_SWITCH_REASON_ARGUMENT,
+    )
 
 
 class BrowserOpenArguments(BrowserArguments):

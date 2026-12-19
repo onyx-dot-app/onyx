@@ -140,7 +140,7 @@ export default function DecisionProviderModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = {
-    ...useInitialValues(false, providerName, existingLlmProvider, "decision"),
+    ...useInitialValues(providerName, existingLlmProvider, "decision"),
     // Decision rows never follow a catalog.
     is_auto_mode: false,
     api_base: existingLlmProvider?.api_base ?? apiBaseDefault,

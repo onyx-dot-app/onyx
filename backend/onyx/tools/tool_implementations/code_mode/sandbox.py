@@ -773,11 +773,13 @@ class _Run:
         on_print: Callable[[str], None],
         on_yield: Callable[[], None],
         on_call_started: Callable[[Future[object]], None] | None = None,
+        on_call_queued: Callable[[ExternalCall], None] | None = None,
         elapsed_seconds: float = 0.0,
         global_values: Mapping[str, object] | None = None,
     ) -> None:
         self.limits = limits
         self.on_call_started = on_call_started
+        self.on_call_queued = on_call_queued
         self.function_names = frozenset(function_names)
         self.tenant_id = metrics.current_tenant_id()
 
@@ -960,12 +962,15 @@ class _Run:
                     "tool calls per execution."
                 )
             )
-        self.calls[call.call_id] = PendingCall(
+        pending = PendingCall(
             external=ExternalCall(
                 index=self.tool_calls, function_name=name, kwargs=dict(call.kwargs)
             )
         )
+        self.calls[call.call_id] = pending
         self.tool_calls += 1
+        if self.on_call_queued is not None:
+            self.on_call_queued(pending.external)
         self.start_queued()
         return ExternalFuture(future=...)
 
@@ -1064,6 +1069,8 @@ class _Run:
             if pending.awaits_input:
                 pending.future = None
                 pending.awaits_input = False
+                if self.on_call_queued is not None:
+                    self.on_call_queued(pending.external)
         self.start_queued()
 
     def parked(self, snapshot: bytes) -> ParkedProgram | None:
@@ -1234,13 +1241,12 @@ def _watched(run: _Run, pid: int | None) -> Iterator[None]:
 def _start(
     session: MontySession, code: str, run: _Run
 ) -> SyncSnapshot | ProgramStopped:
-    """Import the allowed modules, then type-check and start the program.
+    """Type-check and start the program.
 
     Invalid syntax and type errors in calls stop it; other diagnostics become
     notes.
     """
     with metrics.PROGRAM_START_DURATION.time():
-        session.feed_run(_PRELUDE, skip_type_check=True)
         try:
             return session.feed_start(code, print_callback=run.print_callback)
         except MontyTypingError as error:
@@ -1492,6 +1498,7 @@ def execute_program(
     on_print: Callable[[str], None],
     on_yield: Callable[[], None],
     on_call_started: Callable[[Future[object]], None] | None = None,
+    on_call_queued: Callable[[ExternalCall], None] | None = None,
     park: Callable[[ParkedProgram | None], bool] | None = None,
     parked: ParkedProgram | None = None,
     pool: Callable[[], Monty] = sandbox_pool,
@@ -1506,7 +1513,10 @@ def execute_program(
     `on_print` receives the printed text and `on_yield` each yield_control() call,
     both on the driver thread. `blocking_functions` run on call threads, as
     tool calls do, and do not count as tool calls. `on_call_started` receives
-    the future of each call thread, on the driver thread, as the thread starts. Nothing carries over from earlier programs; plain
+    the future of each call thread, on the driver thread, as the thread starts.
+    `on_call_queued` receives each tool call in the order that the program
+    makes it, on the driver thread, before its thread starts; the waiting
+    calls of a parked or refused program again before they run again. Nothing carries over from earlier programs; plain
     functions such as load() give a program outside state.
     The program waits at each await on unfinished tool calls or sleeps, and at
     each synchronous sleep. It keeps its worker while it waits, until another
@@ -1537,6 +1547,7 @@ def execute_program(
         on_print=on_print,
         on_yield=on_yield,
         on_call_started=on_call_started,
+        on_call_queued=on_call_queued,
         elapsed_seconds=parked.state.elapsed_seconds if parked is not None else 0.0,
         global_values=global_values,
     )
@@ -1545,8 +1556,13 @@ def execute_program(
         run.type_check_notes = parked.state.type_check_notes
         run.calls = {
             call_id: PendingCall(external=external)
-            for call_id, external in parked.state.waiting.items()
+            for call_id, external in sorted(
+                parked.state.waiting.items(), key=lambda item: item[1].index
+            )
         }
+        if on_call_queued is not None:
+            for pending in run.calls.values():
+                on_call_queued(pending.external)
         run.start_queued()
 
     def begin(session: MontySession) -> SyncSnapshot | ProgramStopped:
@@ -1653,8 +1669,11 @@ def _drive(
                     tools=tools,
                 ) as session:
                     run.start_clock()
-                    worker = _checked_out(session)
                     loading, suspended = suspended, None
+                    if loading is None and not resumed:
+                        with _watched(run, session.worker_pid):
+                            session.feed_run(_PRELUDE, skip_type_check=True)
+                    worker = _checked_out(session)
                     step = _segment(
                         session,
                         run,

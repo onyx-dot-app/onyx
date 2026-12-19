@@ -19,7 +19,6 @@ import {
 
 import { MessageTextRenderer } from "./MessageTextRenderer";
 import { ReasoningRenderer } from "./ReasoningRenderer";
-import { ShowWidgetRenderer } from "./ShowWidgetRenderer";
 import type { DispatchRenderer } from "./timelineContract";
 
 function isChatPacket(packet: Packet): boolean {
@@ -61,7 +60,10 @@ function isFileReaderToolPacket(packet: Packet): boolean {
 }
 
 function isShowWidgetPacket(packet: Packet): boolean {
-  return packet.obj.type === PacketType.SHOW_WIDGET_START;
+  return (
+    packet.obj.type === PacketType.SHOW_WIDGET_START ||
+    packet.obj.type === PacketType.WIDGET_GUIDE_START
+  );
 }
 
 function isCustomToolPacket(packet: Packet): boolean {
@@ -108,7 +110,7 @@ export function findRenderer(packets: Packet[]): DispatchRenderer | null {
     return null; // PR 9x: file reader
   }
   if (packets.some(isShowWidgetPacket)) {
-    return ShowWidgetRenderer;
+    return null; // Visuals have their own card in the answer.
   }
   if (packets.some(isCustomToolPacket)) {
     return null; // PR 9x: custom tool

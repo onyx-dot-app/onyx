@@ -11,6 +11,7 @@ import (
 // AuditImageOptions holds options for the `ods audit image` command.
 type AuditImageOptions struct {
 	SBOMOnly        bool
+	SandboxNPM      bool
 	Format          string
 	FailOn          string
 	IgnoreURL       string
@@ -57,6 +58,7 @@ how it gates deploys.`,
 	cmd.Flags().StringSliceVar(&opts.SBOMs, "sbom", nil, "Required supplemental SBOM paths inside the image (scanned with Grype)")
 
 	cmd.Flags().StringVar(&opts.UpdatePolicyURL, "update-policy", "", "Update policy for supplemental packages; enables freshness checks")
+	cmd.Flags().BoolVar(&opts.SandboxNPM, "sandbox-npm", false, "Require and scan the sandbox installed npm inventory with OSV")
 	cmd.Flags().BoolVar(&opts.SBOMOnly, "sbom-only", false, "Scan only the required supplemental inventories")
 	return cmd
 }
@@ -69,6 +71,7 @@ func runAuditImage(ref string, opts *AuditImageOptions, stdout, stderr io.Writer
 
 	result, err := audit.RunImage(audit.ImageOptions{
 		SBOMOnly:        opts.SBOMOnly,
+		SandboxNPM:      opts.SandboxNPM,
 		Image:           ref,
 		UpdatePolicyURL: opts.UpdatePolicyURL,
 		SBOMs:           opts.SBOMs,

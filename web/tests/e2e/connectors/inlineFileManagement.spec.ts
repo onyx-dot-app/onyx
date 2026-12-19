@@ -119,7 +119,7 @@ test.describe("InlineFileManagement", () => {
       "test-document.txt",
       "This is a test document content"
     );
-    await expect(page.getByText("New")).toBeVisible();
+    await expect(page.getByText("New", { exact: true })).toBeVisible();
     const saveButton = page.getByRole("button", { name: /save changes/i });
     await expect(saveButton).toBeEnabled();
   });

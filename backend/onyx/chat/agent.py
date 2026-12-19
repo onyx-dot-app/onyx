@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable, Mapping, Sequence
+from datetime import UTC, datetime
 from functools import partial
 from uuid import UUID
 
@@ -18,19 +19,22 @@ from onyx.agents.models import (
     ToolResultContext,
 )
 from onyx.agents.runtime import Agent, AgentFeature
-from onyx.agents.tools import PendingToolInput
 from onyx.chat.citation_processor import DynamicCitationProcessor
 from onyx.chat.citation_utils import (
     build_context_file_citation_mapping,
     message_citation_sources,
     remap_received_citations,
 )
-from onyx.chat.errors import build_empty_llm_response_error
+from onyx.chat.connections import ChatConnections
+from onyx.chat.context_snapshot import step_context
+from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
     ChatTurnSetup,
     CitationMode,
+    ContextSnapshot,
+    MemorySection,
     PersonaPromptConfig,
     PromptMetadata,
     StagedChatFiles,
@@ -41,9 +45,10 @@ from onyx.chat.prompt_utils import (
     build_chat_prompt,
     build_step_context,
     callable_tools,
+    memory_read_name,
     prepare_prompt,
+    prompt_has_user_info,
 )
-from onyx.chat.tool_questions import open_connect_request
 from onyx.chat.tool_results import (
     merged_chat_files,
     tool_result_parts,
@@ -55,7 +60,6 @@ from onyx.configs.chat_configs import (
 )
 from onyx.context.models import UserMemoryContext
 from onyx.context.search.models import SearchDoc, new_or_changed
-from onyx.db.memory import MEMORY_INDEX_PATH
 from onyx.file_store.models import ExtractedContextFiles, FileToolMetadata
 from onyx.llm.interfaces import LLM, GenerationContext, LLMUserIdentity
 from onyx.llm.model_capabilities import (
@@ -80,14 +84,15 @@ from onyx.prompts.chat_prompts import (
     SUBAGENT_INSTRUCTIONS,
     SUBAGENT_ROLE,
 )
+from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
 from onyx.tools.models import (
     ChatFile,
+    ConnectorAuthFailure,
     CustomToolCallSummary,
-    MemorySeen,
     ToolContext,
     ToolPreference,
 )
@@ -96,6 +101,7 @@ from onyx.tools.plugin_hooks import STOP, TurnPluginHooks, stop_hook_reason
 from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
     CodeModeTool,
     WaitCodeTool,
+    require_deferred,
     with_code_mode,
 )
 from onyx.tools.tool_implementations.code_mode.prompt import (
@@ -109,6 +115,10 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
     CODE_MODE_SHAPES,
     RUN_TOOL_NAMES,
     WAIT_TOOL_NAMES,
+)
+from onyx.tools.tool_implementations.connectors.connector_tools import (
+    CONNECTOR_SHAPES,
+    ConnectorTool,
 )
 from onyx.tools.tool_implementations.mcp.file_references import image_file
 from onyx.tools.tool_implementations.mcp.results import MAX_MCP_IMAGE_BYTES
@@ -142,7 +152,7 @@ from onyx.tools.tool_implementations.search.search_tool import (
 )
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILLS_READ_TOOL_NAMES,
-    skills_catalog_message,
+    skills_catalog,
 )
 from onyx.tools.tool_implementations.subagents.shapes import (
     AGENT_SHAPES,
@@ -160,11 +170,14 @@ from onyx.tools.tool_implementations.subagents.subagent_tools import (
 from onyx.tools.tool_implementations.web_search.utils import extract_url_snippet_map
 from onyx.tools.tool_implementations.widgets.shapes import WIDGET_GUIDE_TOOL_NAMES
 from onyx.tracing.flows import LLMFlow
+from onyx.utils.logger import setup_logger
 
 # What the model reads when a Stop hook makes its turn go on.
 STOP_HOOK_INPUT = (
     "A plugin hook asks you to keep going before you end your turn: {reason}"
 )
+
+logger = setup_logger()
 
 
 def _offered_preference(
@@ -235,10 +248,13 @@ class ChatFeature(AgentFeature):
         shows_command_approvals: bool = False,
         renders_diagrams: bool = False,
         timezone: str = "UTC",
+        chat_skills: Sequence[ChatSkill] = (),
         attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
         agent_types: Sequence[AgentType] = (),
         definition: AgentDefinition | None = None,
         chat_session_id: UUID | None = None,
+        connections: ChatConnections | None = None,
+        has_unread_agent_result: Callable[[], bool] | None = None,
     ) -> None:
         """`messages` is the history that the agent starts with. Only a root
         agent gets a question tool and the scheduled task tools:
@@ -249,7 +265,8 @@ class ChatFeature(AgentFeature):
         task tools. `shows_command_approvals`: a client streams this agent's
         progress (`ToolContext`). `renders_diagrams`: that client renders
         Mermaid code blocks, so the prompt says so. `timezone` is the user's IANA time zone,
-        for the date in the prompt and for new tasks. `agent_types`: the
+        for the date in the prompt and for new tasks. `chat_skills`: the
+        user's skills that the turn loaded, for the skills catalog. `agent_types`: the
         typed agents the spawn tool can start. `definition`: the agent's own
         type, which bounds its tools and steps and gives its prompt. Its
         children are not bounded by it. `chat_session_id`: the chat whose
@@ -291,18 +308,30 @@ class ChatFeature(AgentFeature):
         # them, and code mode applies per agent.
         self.configured_tools = list(tools)
         self.code_mode = code_mode
+        # Only the root gets the scheduled task tools; code mode offers them
+        # as it offers the configured tools.
+        schedule = (
+            schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone)
+            if schedule_tools is not None and not is_subagent
+            else []
+        )
+        self.has_schedule_tools = bool(schedule)
+        # Before code mode builds the program stubs, which leave out the
+        # arguments that the plugins' presets set.
+        if attach_tool_hooks is not None:
+            attach_tool_hooks(schedule)
         # Each agent instance has its own cells, so a restored run has none open;
         # a later run of this instance reopens them at its first step.
         self.application_tools, self.code_cells = (
             with_code_mode(
-                self.configured_tools,
+                [*self.configured_tools, *schedule],
                 CODE_MODE_SHAPES[tool_family],
                 None
                 if chat_session_id is None
                 else partial(image_file, chat_session_id, MAX_MCP_IMAGE_BYTES),
             )
             if code_mode
-            else (list(self.configured_tools), None)
+            else ([*self.configured_tools, *schedule], None)
         )
         code_tool = next(
             (t for t in self.application_tools if isinstance(t, CodeModeTool)), None
@@ -310,23 +339,30 @@ class ChatFeature(AgentFeature):
         self.called_name: Callable[[str], str] = (
             str if code_tool is None else code_tool.called_name
         )
-        self.skills_catalog_message = skills_catalog_message(
-            self.configured_tools, llm.config.max_input_tokens, self.called_name
+        self.skills_catalog = skills_catalog(
+            self.configured_tools,
+            chat_skills,
+            llm.config.max_input_tokens,
+            self.called_name,
+        )
+        # An integration's authentication failure names the ids that the
+        # agent's connector functions take to show the user a connect card.
+        self._connector_auth_note: Callable[[ConnectorAuthFailure], str] | None = (
+            (
+                lambda failure: CONNECTOR_SHAPES[tool_family].auth_note(
+                    failure, self.called_name
+                )
+            )
+            if any(isinstance(tool, ConnectorTool) for tool in self.configured_tools)
+            else None
         )
         self.max_steps = MAX_LLM_CYCLES
         self.include_citations = include_citations
         self.reasoning_effort = reasoning_effort
         self.memory = user_memory_context
         self.inject_memories = inject_memories_in_prompt
-        # What this agent's model has seen of memory: MEMORY.md as its prompt
-        # shows it, then what it views and writes. Each agent keeps its own,
-        # and a restored agent starts again from its saved prompt.
-        self.memory_seen = MemorySeen(
-            by_path=(
-                {MEMORY_INDEX_PATH: {user_memory_context.memory_index_hash}}
-                if user_memory_context is not None and inject_memories_in_prompt
-                else {}
-            )
+        self.prompt_shows_memory = inject_memories_in_prompt and prompt_has_user_info(
+            persona, base_system_prompt
         )
         self.search_context = SearchContext()
         self.started = time.monotonic()
@@ -349,6 +385,9 @@ class ChatFeature(AgentFeature):
         self._stop_hook_active = False
         # The reason a Stop hook gave, for the next step's input.
         self._stop_hook_reason: str | None = None
+        # Whether an agent that the root's response started has a result that
+        # no step has read. While one does, a reply with no text is a wait.
+        self._has_unread_agent_result = has_unread_agent_result
         self.search_passage_cache: SearchPassageCache = {}
         self.citation_processor = DynamicCitationProcessor(
             citation_mode=CitationMode.HYPERLINK
@@ -413,7 +452,7 @@ class ChatFeature(AgentFeature):
                 # Subagents wait for their children before they finish.
                 *(
                     []
-                    if is_subagent or agent_shape.wait_name is None
+                    if is_subagent
                     else [
                         WaitAgentTool(
                             agent_shape,
@@ -434,26 +473,17 @@ class ChatFeature(AgentFeature):
                     if definition is None or definition.offers(_names(tool.name))
                 ),
             ]
-        self._ask_to_connect: (
-            Callable[[str, int, str, bool], PendingToolInput] | None
-        ) = None
         if question_tool is not None and not is_subagent:
-            asks = question_tool(QUESTION_SHAPES[tool_family])
-            self.application_tools = [*self.application_tools, asks]
-            self._ask_to_connect = partial(
-                open_connect_request,
-                tenant_id=asks.tenant_id,
-                chat_session_id=asks.chat_session_id,
-                response_id=asks.response_id,
-            )
-        if schedule_tools is not None and not is_subagent:
             self.application_tools = [
                 *self.application_tools,
-                *schedule_tools(SCHEDULE_SHAPES[tool_family], self.timezone),
+                question_tool(QUESTION_SHAPES[tool_family]),
             ]
         # The PreToolUse plugin hooks also cover the tools added here, and
         # the agents that this turn restores get them too.
         self.attach_tool_hooks = attach_tool_hooks
+        # The integrations that the user connects from the chat's connect
+        # cards; None for a turn without them.
+        self._connections = connections
         if attach_tool_hooks is not None:
             attach_tool_hooks(self.application_tools)
         # A call of a tool that the agent does not offer can say what to call
@@ -462,9 +492,6 @@ class ChatFeature(AgentFeature):
         operation_uses: dict[str, str] = {}
         if code_tool is not None:
             code_shape = code_tool.shape
-            # The program search exists only with deferred functions.
-            search = code_shape.search if code_tool.has_search else None
-            describe = code_shape.describe or search
             operation_uses |= dict.fromkeys(
                 RUN_TOOL_NAMES, RUN_USE.format(run=code_shape.run_name)
             )
@@ -477,10 +504,10 @@ class ChatFeature(AgentFeature):
                 )
                 for shape in CODE_MODE_SHAPES.values()
                 for function, use in (
-                    (shape.search, search),
-                    (shape.describe, describe),
+                    (shape.search, code_shape.search),
+                    (shape.describe, code_shape.describe or code_shape.search),
                 )
-                if function is not None and use is not None
+                if function is not None
             }
         self._code_mode_operation_messages = {
             name: OTHER_OPERATION_MESSAGE.format(name=name, use=use)
@@ -572,6 +599,104 @@ class ChatFeature(AgentFeature):
             )
         return self._code_mode_operation_messages.get(name)
 
+    def add_deferred_tools(self, tools: Sequence[Tool]) -> bool:
+        """Offer `tools` as DEFERRED code mode functions of this agent, for
+        example the tools of an integration that the user connects during
+        the turn. Each tool gets the turn's plugin hooks; programs that start
+        later can call them, and the next step's prompt tells the model of
+        the new functions. The tool definitions stay the same. Tools whose
+        names this agent already has are skipped. False when this agent has
+        no code mode run tool, so it cannot take tools during a run.
+
+        Raises ValueError, and changes nothing, for a tool that is not
+        DEFERRED or whose function name would rename one of this agent's
+        functions (CodeModeTool.add_deferred_tools)."""
+        if self._code_tool is None:
+            return False
+        require_deferred(tools)
+        if self.attach_tool_hooks is not None:
+            self.attach_tool_hooks(tools)
+        self._code_tool.add_deferred_tools(tools)
+        return True
+
+    def _connection_notices(self, state: StepInput) -> list[UserMessage]:
+        """The notices of the chat's Connect answers that this agent did not
+        tell its model of yet, one per answer, for the integrations whose
+        tools it has. The connected integrations that the chat uses and this
+        agent's type allows join its tools first, as deferred code mode
+        functions, when it lacks them. An agent without code mode gets the
+        tools, and tells its model, in the chat's next turn."""
+        if self._connections is None:
+            return []
+        recent = self._connections.recent()
+        if not recent:
+            return []
+        told = {
+            message.id
+            for message in (*state.history, *state.input_messages, *state.messages)
+            if isinstance(message.metadata, InputMessageMetadata)
+            and message.metadata.source is InputSource.CONNECTION
+        }
+        untold = [
+            connection for connection in recent if connection.notice_id not in told
+        ]
+        if not untold:
+            return []
+
+        def loaded() -> dict[int, list[Tool]]:
+            """This agent's tools by integration, each once: a code mode
+            function is also a configured tool."""
+            held: dict[int, list[Tool]] = {}
+            for tool in dict.fromkeys(
+                (
+                    *self.configured_tools,
+                    *(self._code_tool.inner_tools if self._code_tool else ()),
+                )
+            ):
+                if tool.integration_action is not None:
+                    held.setdefault(tool.integration_action.integration_id, []).append(
+                        tool
+                    )
+            return held
+
+        connected = {connection.integration_id for connection in untold}
+        held = loaded()
+        # A tool that the agent holds read the old sign-in, also one whose
+        # call did not fail.
+        for integration_id in connected & held.keys():
+            for tool in held[integration_id]:
+                tool.credentials_changed()
+        missing = connected - held.keys()
+        if missing and self._code_tool is not None:
+            by_integration: dict[int, list[Tool]] = {}
+            for tool in self._connections.tools(missing):
+                if tool.integration_action is not None and (
+                    self.definition is None or self.definition.offers(_names(tool.name))
+                ):
+                    by_integration.setdefault(
+                        tool.integration_action.integration_id, []
+                    ).append(tool)
+            # Each integration on its own: a name collision of one leaves the
+            # others usable.
+            for integration_id, tools in by_integration.items():
+                try:
+                    self.add_deferred_tools(tools)
+                except ValueError:
+                    logger.exception(
+                        "Could not add the tools of connected integration %s",
+                        integration_id,
+                    )
+        usable = loaded().keys()
+        return [
+            UserMessage(
+                id=connection.notice_id,
+                content=CONNECTED_NOTICE.format(name=connection.name),
+                metadata=InputMessageMetadata(source=InputSource.CONNECTION),
+            )
+            for connection in untold
+            if connection.integration_id in usable
+        ]
+
     @property
     def code_mode_run_name(self) -> str | None:
         """The code mode run tool's name; None without code mode."""
@@ -620,6 +745,7 @@ class ChatFeature(AgentFeature):
             reminders_enabled=self.reminders_enabled,
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
+            schedule_tools=self.has_schedule_tools,
             elapsed_seconds=max(0.0, time.monotonic() - self.started),
             citation_sources=self.citation_processor.citation_to_doc,
             citation_mapping=self.citation_mapping,
@@ -679,7 +805,6 @@ class ChatFeature(AgentFeature):
             url_snippet_map=extract_url_snippet_map(self.gathered_documents.values()),
             called_name=self.called_name,
             inject_memories_in_prompt=self.inject_memories,
-            memory_seen=self.memory_seen,
             sandbox_search_files=self.sandbox_turn.search_files.offer
             if self.sandbox_turn is not None
             else None,
@@ -687,7 +812,7 @@ class ChatFeature(AgentFeature):
             if self.sandbox_turn is not None
             else None,
             shows_command_approvals=self.shows_command_approvals,
-            ask_to_connect=self._ask_to_connect,
+            connector_auth_note=self._connector_auth_note,
         )
 
     def _prepare_step(self, state: StepInput) -> PreparedStep:
@@ -710,7 +835,8 @@ class ChatFeature(AgentFeature):
             self.has_called_search_tool = False
             self._step_contexts = {}
         received = remap_received_citations(
-            state.received_inputs, self.citation_processor.citation_to_doc
+            [*state.received_inputs, *self._connection_notices(state)],
+            self.citation_processor.citation_to_doc,
         )
         if received.new_citations:
             self.citation_processor.update_citation_mapping(received.new_citations)
@@ -743,13 +869,53 @@ class ChatFeature(AgentFeature):
             tool_choice = ToolChoiceOptions.NONE
             allowed_tool_names = frozenset()
             available_tool_names = set()
+        code_tool = self._code_tool
+        memory_reader = memory_read_name(self.application_tools, self.called_name)
+        memory_section = (
+            MemorySection(
+                index=self.memory.memory_index,
+                reader=memory_reader,
+                files=self.memory.memory_files if memory_reader is not None else (),
+            )
+            if self.prompt_shows_memory
+            and self.memory is not None
+            and self.memory.memory_index is not None
+            else None
+        )
+        context = step_context(
+            [*state.history, *state.input_messages, *state.messages],
+            ContextSnapshot(
+                namespaces=()
+                if code_tool is None
+                else code_tool.functions.stubs.deferred_namespaces,
+                memory=memory_section,
+                skills=self.skills_catalog,
+            ),
+            None if code_tool is None else code_tool.shape,
+            first_step=previous is None,
+            now=datetime.now(UTC),
+            llm_config=self.llm.config,
+            checkpoint=None
+            if state.checkpoint is None
+            else state.checkpoint.covered_through_message_id,
+        )
+        # The user information holds the MEMORY.md of the prompt's base.
+        base_memory = context.base.memory
         prompt = build_chat_prompt(
             tools=self.application_tools,
             persona=self.persona,
             custom_prompt=self.custom_agent_prompt,
             base_prompt=self.base_system_prompt,
             files=self.context_files,
-            memory=self.memory,
+            memory=None
+            if self.memory is None
+            else self.memory.model_copy(
+                update={
+                    "memory_index": None if base_memory is None else base_memory.index,
+                    "memory_files": () if base_memory is None else base_memory.files,
+                }
+            ),
+            memory_reader=None if base_memory is None else base_memory.reader,
             inject_memories=self.inject_memories,
             reminders_enabled=self.reminders_enabled,
             results=results,
@@ -788,7 +954,7 @@ class ChatFeature(AgentFeature):
         if self.replays_step_context:
             history = [*state.history, *state.input_messages, *state.messages]
             history.extend(input_messages)
-            context = build_step_context(
+            step_messages = build_step_context(
                 history,
                 reminder_message=prompt.reminder,
                 context_files=self.context_files,
@@ -797,7 +963,7 @@ class ChatFeature(AgentFeature):
                 all_injected_file_metadata=all_injected_file_metadata,
                 available_tool_names=available_tool_names,
             )
-            self._step_contexts[state.step.index] = context
+            self._step_contexts[state.step.index] = step_messages
             # The runtime names a step's message "<run id>:<step index>".
             run_steps = {
                 message.id: _step_index(message.id)
@@ -813,7 +979,7 @@ class ChatFeature(AgentFeature):
             # context that this agent does not hold, so it is not replayed.
             step_replay = StepReplay(
                 history_length=len(history),
-                context=context,
+                context=step_messages,
                 earlier_context=earlier_context,
                 thinking_ids=frozenset(run_steps)
                 if len(earlier_context) == len(run_steps)
@@ -834,6 +1000,7 @@ class ChatFeature(AgentFeature):
                 ),
                 include_citations=self.include_citations,
                 elapsed_seconds=time.monotonic() - self.started,
+                context=context.change,
             ),
             assemble_messages=partial(
                 prepare_prompt,
@@ -841,7 +1008,7 @@ class ChatFeature(AgentFeature):
                 agent_instructions=self.agent_instructions,
                 system_prompt=prompt.system_prompt,
                 user_info_prompt=prompt.user_info_prompt,
-                skills_catalog_message=self.skills_catalog_message,
+                context=context,
                 custom_agent_prompt=prompt.custom_prompt,
                 session_files_message=self.session_files_message,
                 reminder_message=prompt.reminder,
@@ -875,7 +1042,7 @@ class ChatFeature(AgentFeature):
         if tool_files and self.sandbox_turn is not None:
             self.sandbox_turn.tool_files.offer(tool_files)
         if not result.message.tool_calls and not result.message.text:
-            raise build_empty_llm_response_error(
+            error = build_empty_llm_response_error(
                 llm=self.llm,
                 message=result.message,
                 tool_choice=(
@@ -884,6 +1051,15 @@ class ChatFeature(AgentFeature):
                     else result.options.tool_choice
                 ),
             )
+            # With no reason from the provider, an empty reply waits for the
+            # response's agents: an unread result starts the next response.
+            if (
+                error.error_code != EMPTY_LLM_RESPONSE_CODE
+                or self._has_unread_agent_result is None
+                or not self._has_unread_agent_result()
+            ):
+                raise error
+            return self._stop_hooks_continue()
         if result.message.tool_calls:
             return True
         return self._stop_hooks_continue()
@@ -942,6 +1118,8 @@ def build_chat_agent(
     schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[], bool] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
     `definition`: as `ChatFeature` takes it.
@@ -950,6 +1128,11 @@ def build_chat_agent(
     responses, such as the web chat, enable them. `depth` counts levels below
     the root; an agent at `MAX_CHILD_DEPTH` cannot start agents.
     """
+    # These tools are added separately from the configured tools.
+    if setup.search_only or not llm.config.supports_tools:
+        with_subagents = False
+        question_tool = None
+        schedule_tools = None
     feature = ChatFeature(
         create_subagent=chat_subagent_factory(
             setup=setup,
@@ -958,6 +1141,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else None,
@@ -968,6 +1152,7 @@ def build_chat_agent(
             inject_memories=inject_memories,
             depth=depth + 1,
             attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
         )
         if with_subagents
         else (),
@@ -977,7 +1162,7 @@ def build_chat_agent(
         is_subagent=is_subagent,
         messages=state.messages,
         tools=tools,
-        code_mode=CODE_MODE_ENABLED,
+        code_mode=CODE_MODE_ENABLED and llm.config.supports_tools,
         custom_agent_prompt=setup.custom_agent_prompt,
         session_files_prompt=setup.session_files_prompt,
         additional_context=additional_context,
@@ -995,6 +1180,7 @@ def build_chat_agent(
         question_tool=question_tool,
         schedule_tools=schedule_tools,
         timezone=setup.new_msg_req.timezone,
+        chat_skills=setup.chat_skills,
         attach_tool_hooks=attach_tool_hooks,
         # A background agent's progress reaches no client, a non-streaming
         # caller reads only the final response, and the desktop launcher
@@ -1004,6 +1190,8 @@ def build_chat_agent(
         and setup.new_msg_req.origin is not MessageOrigin.DESKTOP,
         # A subagent's answer goes to its parent, not to a client.
         renders_diagrams=not is_subagent and setup.renders_rich_answers,
+        connections=connections,
+        has_unread_agent_result=has_unread_agent_result,
     )
     agent = feature.agent(
         state,
@@ -1024,6 +1212,7 @@ def chat_subagent_factory(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     definition: AgentDefinition | None = None,
+    connections: ChatConnections | None = None,
 ) -> Callable[[], Agent]:
     """Build children at `depth` as saved children are restored; children can
     start children. `definition`: as `ChatFeature` takes it."""
@@ -1040,6 +1229,7 @@ def chat_subagent_factory(
         depth=depth,
         attach_tool_hooks=attach_tool_hooks,
         definition=definition,
+        connections=connections,
     )[0]
 
 
@@ -1051,6 +1241,7 @@ def chat_agent_types(
     inject_memories: bool,
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
 ) -> tuple[AgentType, ...]:
     """The typed agents that an agent of the turn can start at `depth`."""
     return tuple(
@@ -1064,6 +1255,7 @@ def chat_agent_types(
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
                 definition=definition,
+                connections=connections,
             ),
         )
         for definition in setup.agent_definitions

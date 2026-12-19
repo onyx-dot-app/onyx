@@ -11,6 +11,8 @@ Covers:
 import io
 import time
 
+import pytest
+
 from onyx.db.enums import UserFileStatus
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
@@ -179,29 +181,21 @@ def _base_persona_body(**overrides: object) -> dict:
     return body
 
 
-def test_persona_rejects_document_sets_without_vector_db(
-    admin_user: DATestUser,
+@pytest.mark.parametrize(
+    ("field", "ids", "source"),
+    [
+        ("document_set_ids", [1], "document sets"),
+        ("hierarchy_node_ids", [1], "hierarchy nodes"),
+        ("document_ids", ["fake-doc-id"], "documents"),
+    ],
+)
+def test_persona_rejects_connector_knowledge_without_vector_db(
+    admin_user: DATestUser, field: str, ids: list[int] | list[str], source: str
 ) -> None:
-    """Creating a persona with document_set_ids should fail with 400."""
-    resp = client.post(
+    response = client.post(
         f"{API_SERVER_URL}/persona",
-        json=_base_persona_body(document_set_ids=[1]),
+        json=_base_persona_body(**{field: ids}),
         headers=admin_user.headers,
     )
-    assert resp.status_code == 400, (
-        f"Expected 400 for document_set_ids, got {resp.status_code}: {resp.text}"
-    )
-
-
-def test_persona_rejects_document_ids_without_vector_db(
-    admin_user: DATestUser,
-) -> None:
-    """Creating a persona with document_ids should fail with 400."""
-    resp = client.post(
-        f"{API_SERVER_URL}/persona",
-        json=_base_persona_body(document_ids=["fake-doc-id"]),
-        headers=admin_user.headers,
-    )
-    assert resp.status_code == 400, (
-        f"Expected 400 for document_ids, got {resp.status_code}: {resp.text}"
-    )
+    assert response.status_code == 400, response.text
+    assert f"Cannot attach {source}" in response.json()["detail"]

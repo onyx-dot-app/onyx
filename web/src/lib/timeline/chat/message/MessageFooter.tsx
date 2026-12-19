@@ -20,7 +20,7 @@ function MessageTime({ timeSent }: { timeSent: string }) {
   return (
     <Text
       as="p"
-      font="main-ui-body"
+      font="secondary-body"
       color="text-03"
       wordWrap="whitespace-nowrap"
       tooltip={parts.full}
@@ -40,12 +40,12 @@ function MessageTime({ timeSent }: { timeSent: string }) {
 interface MessageFooterProps {
   /** Under a reply or a notice: start. Under the user's bubble: end. */
   align?: "start" | "end";
-  /** Shown after the actions, when the message has one. */
+  /** Shown on hover: before the user's actions, and last under a reply. */
   timeSent?: string;
   /** Shown at rest, as on the latest message. Else it shows while the
    *  message is hovered or holds focus. */
   alwaysShow?: boolean;
-  /** After the time, such as the sources of a reply. */
+  /** After the actions, such as the sources of a reply. */
   trailing?: ReactNode;
   id?: string;
   className?: string;
@@ -56,8 +56,7 @@ interface MessageFooterProps {
 
 /**
  * The toolbar band under every message: the user's, a reply, or a notice such
- * as an error. The band is the same for each; only its actions differ, and
- * the time follows them. It shows while its message, a
+ * as an error. The band is the same for each; only its actions differ. It shows while its message, a
  * `Hoverable.Root group="message"`, is hovered or holds focus, at once and
  * with no delay; touch screens always show it.
  */
@@ -71,6 +70,12 @@ export default function MessageFooter({
   "data-testid": testId,
   children,
 }: MessageFooterProps) {
+  // The time shows on hover only, even where the toolbar stays.
+  const time = timeSent && (
+    <Hoverable.Item group="message" variant="appear-on-hover">
+      <MessageTime timeSent={timeSent} />
+    </Hoverable.Item>
+  );
   return (
     <Hoverable.Item
       group="message"
@@ -92,10 +97,13 @@ export default function MessageFooter({
         // start in either direction: Section's padding is physical.
         className={cn(
           MESSAGE_ACTION_SIZING,
-          align === "start" && "ms-2",
+          // Under a reply the band sits 0.625rem lower, inside the gap to
+          // the next message, which stays 4rem.
+          align === "start" && "ms-2 mt-2.5 -mb-2.5",
           className
         )}
       >
+        {align === "end" && time}
         {children && (
           <Section
             flexDirection="row"
@@ -107,8 +115,8 @@ export default function MessageFooter({
             {children}
           </Section>
         )}
-        {timeSent && <MessageTime timeSent={timeSent} />}
         {trailing}
+        {align === "start" && time}
       </Section>
     </Hoverable.Item>
   );

@@ -348,6 +348,9 @@ class SkillVersionResponse(BaseModel):
     created_at: datetime.datetime
     created_by_email: str | None
     is_current: bool
+    # The version the caller runs: the current one for the author and a
+    # direct share, else the published one.
+    user_runs: bool
     review_status: VersionReviewStatus
     # The version in plugin.json, for a plugin version that has one.
     manifest_version: str | None = None
@@ -365,6 +368,14 @@ class SkillFileResponse(BaseModel):
     """`text` is None for a binary or very large file."""
 
     text: str | None
+
+
+class ChatSkillFilesResponse(BaseModel):
+    """The version of a custom chat skill and its files as stored, base64
+    encoded, by their path in the skill."""
+
+    version_id: UUID
+    files: dict[str, str]
 
 
 class SkillVersionFileResponse(SkillFileResponse):
@@ -405,6 +416,12 @@ class SkillReviewDenyRequest(BaseModel):
         if reason is None:
             return None
         return reason.strip() or None
+
+
+class PluginUsageResponse(BaseModel):
+    plugin_id: UUID
+    # The users who used the plugin in chat in the usage period.
+    users: int
 
 
 class SkillReviewRequestResponse(BaseModel):

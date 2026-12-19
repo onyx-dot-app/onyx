@@ -1,6 +1,8 @@
-"""The root reads its agents' results: with `wait_agent` it answers them once,
-and without a wait (the Claude tool shape has none) it answers each result as
-its agent finishes. Each result says which agents the root started still run.
+"""The root reads its agents' results: with its wait tool (`wait_agent`, or
+`wait_agents` in the Claude tool shape) it answers them once, and without a
+wait it answers each result as its agent finishes. Each result says which
+agents the root started still run. The turns that answer one message record
+one trace.
 
 Each test runs real chat turns against Postgres with a scripted model. Child
 runs release through the run store, whose release event dispatches the root's
@@ -30,6 +32,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_inputs import (
     agent_waits,
+    has_unread_agent_result,
     read_chat_inbox,
     withdraw_agent_result__no_commit,
 )
@@ -53,15 +56,18 @@ from onyx.llm.models import (
     ToolCall,
 )
 from onyx.server.query_and_chat import chat_backend
-from onyx.server.query_and_chat.models import SendMessageRequest
-from onyx.tools.constants import (
-    AGENT_TOOL_NAME,
-    SPAWN_AGENT_TOOL_NAME,
-    WAIT_AGENT_TOOL_NAME,
+from onyx.server.query_and_chat.models import (
+    AUTO_PLACE_AFTER_LATEST_MESSAGE,
+    SendMessageRequest,
 )
+from onyx.tools.constants import AGENT_TOOL_NAME, SPAWN_AGENT_TOOL_NAME
+from onyx.tools.tool_implementations.subagents.shapes import AGENT_SHAPES
+from onyx.tracing.framework import set_trace_processors
+from onyx.tracing.framework.util import derive_trace_id
 from shared_configs.contextvars import get_current_tenant_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.unit.onyx.agents.fakes import TEST_MODEL_NAMES, FakeModelClient
+from tests.unit.onyx.tracing.capture import CaptureProcessor
 
 WAIT_TIMEOUT_S = 30
 WAITING = "Waiting for the workers."
@@ -76,7 +82,7 @@ class ScriptedLLM(FakeModelClient):
     def config(self) -> LLMConfig:
         return LLMConfig(
             model_provider="openai",
-            model_name="gpt-4o-mini"
+            model_name="gpt-6-luna"
             if self.family is ToolFamily.OPENAI
             else TEST_MODEL_NAMES[self.family],
             max_input_tokens=32768,
@@ -101,10 +107,12 @@ class Workers:
         before_wait: Callable[[], object] | None = None,
         wait: bool = True,
         family: ToolFamily = ToolFamily.OPENAI,
+        empty_wait: bool = False,
     ) -> None:
         self.names = names
-        # The root's tool family; the Claude shape has no wait tool, so its
-        # root ends its first turn with text.
+        # True ends the first turn with no text and no wait call.
+        self.empty_wait = empty_wait
+        # The root's tool family, which names its spawn and wait tools.
         self.family = family
         self.wait_for = wait_for
         self.failing = failing
@@ -142,7 +150,9 @@ class Workers:
                 return _text(WAITING)
             if self.before_wait is not None:
                 self.before_wait()
-            if not self.wait or self.family is ToolFamily.CLAUDE:
+            if self.empty_wait:
+                return AssistantMessage(content=[])
+            if not self.wait:
                 return _text(WAITING)
             return AssistantMessage(
                 content=[TextContent(text=WAITING), self._wait_call()]
@@ -167,11 +177,12 @@ class Workers:
         ]
 
     def _wait_call(self) -> ToolCall:
+        tool = AGENT_SHAPES[self.family].wait_name
         if self.wait_for is None:
-            return ToolCall(id="wait", name=WAIT_AGENT_TOOL_NAME, arguments={})
+            return ToolCall(id="wait", name=tool, arguments={})
         return ToolCall(
             id="wait",
-            name=WAIT_AGENT_TOOL_NAME,
+            name=tool,
             arguments={"targets": [f"/root/{name}" for name in self.wait_for]},
         )
 
@@ -231,10 +242,18 @@ def _start(
         assert workers.started[name].wait(WAIT_TIMEOUT_S)
 
 
-def _send(chat: ChatSession, owner: User, message: str) -> None:
+def _send(
+    chat: ChatSession,
+    owner: User,
+    message: str,
+    parent_message_id: int | None = AUTO_PLACE_AFTER_LATEST_MESSAGE,
+) -> None:
     for _packet in handle_stream_message_objects(
         new_msg_req=SendMessageRequest(
-            message=message, chat_session_id=chat.id, accepts_follow_ups=True
+            message=message,
+            chat_session_id=chat.id,
+            parent_message_id=parent_message_id,
+            accepts_follow_ups=True,
         ),
         user=owner,
     ):
@@ -723,11 +742,13 @@ def test_a_claude_root_answers_each_agent_as_it_finishes(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A Claude root has no wait tool: each finished agent, one with an error,
-    starts its own follow-up, and each result names the agents that still
-    run."""
+    """A Claude root that ends its response without `wait_agents`: each
+    finished agent, one with an error, starts its own follow-up, and each
+    result names the agents that still run."""
     names = ("alpha", "beta", "gamma")
-    workers = Workers(names, failing=frozenset({"beta"}), family=ToolFamily.CLAUDE)
+    workers = Workers(
+        names, failing=frozenset({"beta"}), family=ToolFamily.CLAUDE, wait=False
+    )
     _start(chat, owner, workers, monkeypatch)
     [answer] = _root_answers(db_session, chat.id)
     assert answer.message == WAITING
@@ -755,7 +776,7 @@ def test_a_user_turn_reads_a_claude_agents_result_with_the_agents_still_running(
     """Alpha's wake is lost, so the next user turn reads its result; beta's
     result then starts its own follow-up."""
     dropped = _drop_dispatches(monkeypatch)
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
     _start(chat, owner, workers, monkeypatch)
     dropped.drop_next(lambda: _finish(db_session, chat, workers, "alpha"))
     _send(chat, owner, "A question")
@@ -777,7 +798,7 @@ def test_an_interrupted_claude_agent_gives_no_result(
 ) -> None:
     """Beta's result starts a follow-up while alpha runs; an interrupted run
     leaves no result, so it starts none."""
-    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
     _start(chat, owner, workers, monkeypatch)
     beta = _finish(db_session, chat, workers, "beta")
     _settled(db_session, chat.id, 2)
@@ -787,3 +808,129 @@ def test_an_interrupted_claude_agent_gives_no_result(
     [follow_up] = _follow_ups(db_session, chat.id)
     assert _accepted_results(db_session, follow_up) == [beta.id]
     assert read_chat_inbox(db_session, chat.id).next_turn is None
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_a_claude_root_answers_its_agents_once_with_wait_agents(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE)
+    _start(chat, owner, workers, monkeypatch)
+    _finish(db_session, chat, workers, "alpha")
+    assert read_chat_inbox(db_session, chat.id).next_turn is None
+    _finish(db_session, chat, workers, "beta")
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha, beta"
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_a_claude_root_that_ends_empty_waits_for_its_agent(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A root can end its response with no text after it starts an agent.
+    That ends the response, and the agent's result starts the next."""
+    workers = Workers(("alpha",), family=ToolFamily.CLAUDE, empty_wait=True)
+    _start(chat, owner, workers, monkeypatch)
+    _wait_until(
+        lambda: (
+            _root_answers(db_session, chat.id)[0].response_status == RunStatus.COMPLETE
+        ),
+        "the empty answer completes",
+    )
+    _finish(db_session, chat, workers, "alpha")
+    _settled(db_session, chat.id, 2)
+    [follow_up] = _follow_ups(db_session, chat.id)
+    assert follow_up.message == "Answer with alpha"
+    # Providers refuse an empty assistant message in the history.
+    assert all(
+        message.content
+        for message in workers.root_requests[-1].messages
+        if isinstance(message, AssistantMessage)
+    )
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_an_agent_result_is_unread_until_a_step_reads_it_or_an_interrupt(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What lets a root end its response empty to wait: the response's agents
+    have a result that no step has read."""
+    workers = Workers(("alpha", "beta"), family=ToolFamily.CLAUDE, wait=False)
+    _start(chat, owner, workers, monkeypatch)
+    [answer] = _root_answers(db_session, chat.id)
+    assert has_unread_agent_result(db_session, chat.id, answer.id)
+    _interrupt(db_session, chat, "alpha")
+    assert has_unread_agent_result(db_session, chat.id, answer.id)
+    _finish(db_session, chat, workers, "beta")
+    _settled(db_session, chat.id, 2)
+    db_session.expire_all()
+    assert not has_unread_agent_result(db_session, chat.id, answer.id)
+
+
+def _questions(db_session: Session, chat_id: UUID) -> list[int]:
+    return list(
+        db_session.scalars(
+            select(ChatMessage.id)
+            .where(
+                ChatMessage.chat_session_id == chat_id,
+                ChatMessage.message_type == MessageType.USER,
+            )
+            .order_by(ChatMessage.id)
+        )
+    )
+
+
+@pytest.fixture
+def traces() -> Generator[CaptureProcessor, None, None]:
+    capture = CaptureProcessor()
+    set_trace_processors([capture])
+    yield capture
+    set_trace_processors([])
+
+
+@pytest.mark.usefixtures("idle_turn_work")
+def test_the_turns_of_one_message_record_one_trace(
+    chat: ChatSession,
+    owner: User,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    traces: CaptureProcessor,
+) -> None:
+    """Each message opens a trace that any pod derives from the message. The
+    follow-up for the message's agent and a regeneration of the message
+    continue that trace."""
+    workers = Workers(("alpha",), family=ToolFamily.CLAUDE)
+    _start(chat, owner, workers, monkeypatch)
+    _finish(db_session, chat, workers, "alpha")
+    _settled(db_session, chat.id, 2)
+    # The follow-up holds the chat until its turn work ends.
+    assert chat_turn_work.wait_idle(timeout=WAIT_TIMEOUT_S)
+    [first_question] = _questions(db_session, chat.id)
+    _send(chat, owner, QUESTION, parent_message_id=first_question)
+    _settled(db_session, chat.id, 3)
+    _send(chat, owner, "A question")
+    _settled(db_session, chat.id, 4)
+    _, second_question = _questions(db_session, chat.id)
+
+    first_trace = derive_trace_id(chat.id, str(first_question))
+    opened, continued = [], []
+    for trace in traces.started_traces:
+        if trace.name != "chat":
+            continue
+        if trace.root_trace_id is None:
+            opened.append(trace.trace_id)
+        else:
+            continued.append(trace.root_trace_id)
+    assert opened == [first_trace, derive_trace_id(chat.id, str(second_question))]
+    # The follow-up, then the regeneration.
+    assert continued == [first_trace, first_trace]

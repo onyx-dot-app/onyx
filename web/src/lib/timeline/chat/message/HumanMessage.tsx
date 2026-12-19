@@ -184,7 +184,12 @@ export function HumanMessageBubble({
     }
     inline.push(...runs.slice(shown));
     return (
-      <div key={index} className="whitespace-break-spaces">
+      // The 2px inset is on the block, not the text's span, so every wrapped
+      // line keeps it and a line's trailing space cannot push past the edge.
+      <div
+        key={index}
+        className="whitespace-break-spaces px-[2px] [&>span]:px-0"
+      >
         <Text
           dir="auto"
           font="main-content-body"
@@ -202,8 +207,11 @@ export function HumanMessageBubble({
       data-testid="human-message-bubble"
       // The marks show without their delimiters (`content-editable.css`).
       data-md-view=""
-      // Inline code has the bubble's own fill, so it takes a lighter one here.
-      className="min-w-0 max-w-[min(84%,37.5rem)] break-anywhere rounded-16 bg-background-tint-02 px-4 py-2.5 [&_[data-md~=code]]:bg-background-tint-00"
+      // A fixed cap, not a share of the column, so a narrow screen keeps
+      // more width; the start margin keeps it clear of the other side. The
+      // square end-end corner is the bubble's point. Inline code has the
+      // bubble's own fill, so it takes a lighter one here.
+      className="ms-12 me-1 min-w-10 max-w-150 break-anywhere rounded-ss-16 rounded-se-16 rounded-es-16 bg-background-tint-02 px-3 py-2 [&_[data-md~=code]]:bg-background-tint-00"
       onCopy={(e) => {
         const selection = window.getSelection();
         if (selection) {
@@ -311,6 +319,19 @@ const HumanMessage = React.memo(function HumanMessage({
     onMessageSelection?.(sibling);
   };
 
+  const hasText = Boolean(content.trim()) || !files?.length;
+  const canSwitch =
+    siblingIndex >= 0 &&
+    !shared &&
+    !!onMessageSelection &&
+    !!otherMessagesCanSwitchTo &&
+    otherMessagesCanSwitchTo.length > 1;
+  const canEdit = !!onEdit && !shared && messageId != null;
+  // No jump to the actions when the message has none that take focus. The
+  // version switch is disabled while the reply streams.
+  const hasActions =
+    hasText || (canSwitch && !disableSwitchingForStreaming) || canEdit;
+
   return (
     <Hoverable.Root group="message">
       <Section
@@ -321,49 +342,54 @@ const HumanMessage = React.memo(function HumanMessage({
         gap={0}
         className="relative"
       >
-        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <MessageNavigation
+          speaker="user"
+          actionsId={hasActions ? actionsId : undefined}
+        />
         <FileDisplay
           files={files || []}
           setPresentingDocument={setPresentingDocument}
         />
-        <HumanMessageBubble
-          content={content}
-          mentions={mentions}
-          findKey={chatFindTextKey("user", nodeId)}
-        />
+        {/* Files sent with no text have no bubble. */}
+        {hasText && (
+          <HumanMessageBubble
+            content={content}
+            mentions={mentions}
+            findKey={chatFindTextKey("user", nodeId)}
+          />
+        )}
         <MessageFooter
           align="end"
           timeSent={timeSent}
           id={actionsId}
           // The bubble's fill makes the space under it look smaller than under
           // a reply's bare text, so this band moves down 0.25rem. A translate
-          // leaves the layout, so messages stay 4rem apart.
-          className="translate-y-1"
+          // leaves the layout, so messages stay 4rem apart. The last icon ends
+          // on the chat flow rail, where a step's fold chevron does.
+          className="me-2 translate-y-1"
         >
-          {siblingIndex >= 0 &&
-            !shared &&
-            onMessageSelection &&
-            otherMessagesCanSwitchTo &&
-            otherMessagesCanSwitchTo.length > 1 && (
-              <MessageSwitcher
-                disableForStreaming={disableSwitchingForStreaming}
-                currentPage={siblingIndex + 1}
-                totalPages={otherMessagesCanSwitchTo.length}
-                handlePrevious={() => selectSibling(siblingIndex - 1)}
-                handleNext={() => selectSibling(siblingIndex + 1)}
-              />
-            )}
-          <CopyButton
-            getCopyText={() => content}
-            prominence="tertiary"
-            size="sm"
-            data-testid="HumanMessage/copy-button"
-          />
-          {onEdit && !shared && messageId != null && (
+          {canSwitch && (
+            <MessageSwitcher
+              disableForStreaming={disableSwitchingForStreaming}
+              currentPage={siblingIndex + 1}
+              totalPages={otherMessagesCanSwitchTo.length}
+              handlePrevious={() => selectSibling(siblingIndex - 1)}
+              handleNext={() => selectSibling(siblingIndex + 1)}
+            />
+          )}
+          {hasText && (
+            <CopyButton
+              getCopyText={() => content}
+              prominence="tertiary"
+              size="md"
+              data-testid="HumanMessage/copy-button"
+            />
+          )}
+          {canEdit && (
             <Button
               icon={SvgEdit}
               prominence="tertiary"
-              size="sm"
+              size="md"
               aria-label={t("humanMessage.editButton.tooltip")}
               tooltip={t("humanMessage.editButton.tooltip")}
               onClick={() =>

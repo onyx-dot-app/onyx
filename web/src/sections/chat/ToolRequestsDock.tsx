@@ -5,15 +5,18 @@ import { useTranslations } from "next-intl";
 import { Button, Presence } from "@opal/components";
 import { SvgChevronLeft, SvgChevronRight } from "@opal/icons";
 import ToolApprovalCard from "@/lib/timeline/chat/message/messageComponents/ToolApprovalCard";
+import ToolConnectCard, {
+  ToolBrowserSwitchCard,
+} from "@/lib/timeline/chat/message/messageComponents/ToolConnectCard";
 import ToolQuestionCard from "@/lib/timeline/chat/message/messageComponents/ToolQuestionCard";
 import { getMultiModelLabel } from "@/lib/timeline/chat/message/multiModel";
-import { useWaitingToolRequests } from "@/lib/chat/hooks";
-import { useToolRequestUi } from "@/lib/chat/toolApprovals";
-import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
-  useChatSessionStore,
-  useIsFetchingChatMessages,
-} from "@/app/app/stores/useChatSessionStore";
+  useOnToolRequestArrived,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
+import { isExampleRequest, useToolRequestUi } from "@/lib/chat/toolApprovals";
+import { browserSwitchTarget, connectTarget } from "@/lib/chat/toolQuestions";
+import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 
 /** The request the dock shows, and where it was in the list. */
 export interface DockSelection {
@@ -43,12 +46,8 @@ interface ToolRequestsDockProps {
   onEmptied?: () => void;
 }
 
-/**
- * The chat's requests that wait for the user, above the input bar: tool
- * approvals and questions, from every reply, its background subagents and
- * multi-model answers, newest first. It shows one request at a time, each in
- * its own card; a decision or an answer swaps in the next one.
- */
+/** Show one waiting request above the composer. Approvals and questions
+ * that pause a turn take priority over app and browser offers. */
 export default function ToolRequestsDock(props: ToolRequestsDockProps) {
   // Each chat has its own selection and its own known requests.
   const sessionId = useChatSessionStore((state) => state.currentSessionId);
@@ -60,8 +59,13 @@ function ChatRequestsDock({
   onEmptied,
 }: ToolRequestsDockProps) {
   const t = useTranslations("chat.requestsDock");
-  const waiting = useWaitingToolRequests();
-  const requests = useMemo(() => [...waiting].reverse(), [waiting]);
+  const waiting = useWaitingToolRequests("dock");
+  // Hide offers from the pager until all blocking requests are resolved.
+  const requests = useMemo(() => {
+    const newestFirst = [...waiting].reverse();
+    const blocking = newestFirst.filter((request) => request.kind !== "offer");
+    return blocking.length > 0 ? blocking : newestFirst;
+  }, [waiting]);
   const ids = requests.map((request) => request.id);
   const [selected, setSelected] = useState<DockSelection | null>(null);
   const index = dockIndex(ids, selected);
@@ -107,33 +111,20 @@ function ChatRequestsDock({
       setSelected({ id: nudged, index: nudgedIndex });
   }, [nudged, nudgedIndex]);
 
-  // Says that a new request arrived, without moving the shown one. The
-  // requests that the chat's load brings are not new, also when they arrive
-  // after the dock mounts.
-  const loading = useIsFetchingChatMessages();
-  const known = useRef<ReadonlySet<string>>(new Set(ids));
+  // Says that a new request arrived, without moving the shown one.
   // A new node per announcement, so the same text twice is read twice.
   const [announcement, setAnnouncement] = useState({ text: "", seq: 0 });
-  const idsKey = ids.join(" ");
-  useEffect(() => {
-    if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
-  }, [loading]);
-  useEffect(() => {
-    const arrived = loading
-      ? undefined
-      : requests.find((request) => !known.current.has(request.id));
-    known.current = new Set(idsKey ? idsKey.split(" ") : []);
-    if (arrived !== undefined)
-      setAnnouncement((previous) => ({
-        text: t("announce", {
-          name:
-            arrived.kind === "approval"
-              ? arrived.request.display_name
-              : (connectTarget(arrived.request)?.name ?? t("questionName")),
-        }),
-        seq: previous.seq + 1,
-      }));
-  }, [idsKey]);
+  useOnToolRequestArrived(requests, (arrived) =>
+    setAnnouncement((previous) => ({
+      text: t("announce", {
+        name:
+          arrived.kind === "approval"
+            ? arrived.request.display_name
+            : (connectTarget(arrived.request)?.name ?? t("questionName")),
+      }),
+      seq: previous.seq + 1,
+    }))
+  );
 
   const dockRef = useRef<HTMLDivElement>(null);
   // When the card on screen changes, the focus that it took along moves to
@@ -251,6 +242,10 @@ function ChatRequestsDock({
   const model = lastShown.multiModel
     ? getMultiModelLabel(lastShown.response, modelProviderLookup)
     : undefined;
+  const connectShown =
+    lastShown.kind === "offer" ? connectTarget(lastShown.request) : null;
+  const browserShown =
+    lastShown.kind === "offer" ? browserSwitchTarget(lastShown.request) : null;
   return (
     <div
       ref={dockRef}
@@ -283,6 +278,7 @@ function ChatRequestsDock({
           >
             <div
               data-dock-card=""
+              inert={isExampleRequest(lastShown.id)}
               key={lastShown.id}
               ref={focusCard(lastShown.id)}
               tabIndex={-1}
@@ -290,11 +286,20 @@ function ChatRequestsDock({
             >
               {lastShown.kind === "approval" ? (
                 <ToolApprovalCard request={lastShown.request} model={model} />
-              ) : (
-                <ToolQuestionCard
+              ) : connectShown ? (
+                <ToolConnectCard
                   request={lastShown.request}
-                  requester={model?.displayName}
+                  target={connectShown}
+                  requester={lastShown.agentName ?? model?.displayName}
                 />
+              ) : browserShown ? (
+                <ToolBrowserSwitchCard
+                  request={lastShown.request}
+                  target={browserShown}
+                  requester={lastShown.agentName ?? model?.displayName}
+                />
+              ) : (
+                <ToolQuestionCard request={lastShown.request} />
               )}
             </div>
           </Presence.Swap>

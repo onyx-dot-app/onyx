@@ -437,6 +437,7 @@ def test_only_the_root_agent_gets_the_widget_tools(family: ToolFamily) -> None:
 
 def test_a_restored_subagent_does_not_get_the_widget_tools() -> None:
     setup = Mock(spec=ChatTurnSetup)
+    setup.search_only = False
     setup.chat_session_id = None
     setup.new_msg_req = Mock(
         deep_research=False, include_citations=True, timezone="UTC"
@@ -450,7 +451,7 @@ def test_a_restored_subagent_does_not_get_the_widget_tools() -> None:
     setup.user_identity = LLMUserIdentity()
     setup.chat_files_for_tools = []
     setup.reasoning_effort = ReasoningEffort.AUTO
-    setup.has_chat_skills = False
+    setup.chat_skills = []
     setup.agent_definitions = ()
     setup.all_injected_file_metadata = {}
     setup.incognito_record_mode = None

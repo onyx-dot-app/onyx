@@ -13,6 +13,7 @@ from onyx.agents.models import AgentState, ExecutionCheckpoint, RunState
 from onyx.agents.runtime import Agent
 from onyx.chat.agent import ChatFeature, build_chat_agent
 from onyx.chat.checkpoint import CheckpointVersionError
+from onyx.chat.connections import ChatConnections
 from onyx.chat.models import (
     ChatFeatureState,
     ChatMessageMetadata,
@@ -28,7 +29,7 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.llm.interfaces import LLM, LLMUserIdentity
 from onyx.llm.models import AssistantMessage, Message, ToolResultFields
 from onyx.skills.built_in import built_in_agent_definition
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile
 from onyx.tools.interface import Tool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
@@ -63,6 +64,7 @@ def restore_subagent(
     tools: list[Tool],
     inject_memories: bool,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
+    connections: ChatConnections | None = None,
 ) -> Agent:
     """Rebuild a saved child conversation with this request's authorized resources."""
     configuration = history.configuration
@@ -73,7 +75,11 @@ def restore_subagent(
         if history.sources:
             for message in reversed(history.messages):
                 if isinstance(message, AssistantMessage):
-                    message.metadata = ChatMessageMetadata(sources=history.sources)
+                    message.metadata = (
+                        message.metadata.model_copy(update={"sources": history.sources})
+                        if isinstance(message.metadata, ChatMessageMetadata)
+                        else ChatMessageMetadata(sources=history.sources)
+                    )
                     break
         return build_chat_agent(
             AgentState(messages=history.messages, checkpoint=history.checkpoint),
@@ -88,6 +94,7 @@ def restore_subagent(
             depth=depth,
             attach_tool_hooks=attach_tool_hooks,
             definition=definition,
+            connections=connections,
         )[0]
     raise ValueError("This agent's external resources are no longer available")
 
@@ -104,10 +111,14 @@ def restore_chat_agent(
     on_root_drained: Callable[[], None] | None = None,
     on_root_restored: Callable[[ChatFeature], None] | None = None,
     question_tool: Callable[[int, QuestionShape], QuestionTool] | None = None,
-    schedule_tools: Callable[[int, ScheduleShape, str], list[Tool]] | None = None,
+    schedule_tools: Callable[[ScheduleShape, str], list[Tool]] | None = None,
+    chat_skills: Sequence[ChatSkill] = (),
     use_memories: bool = True,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     chat_session_id: UUID | None = None,
+    connections: ChatConnections | None = None,
+    has_unread_agent_result: Callable[[int], bool] | None = None,
+    with_subagents: bool = True,
 ) -> Agent:
     """Build feature code and resources; Agent.resume restores saved execution state.
 
@@ -120,11 +131,12 @@ def restore_chat_agent(
     Onyx was updated when the code ships none. A root chat agent gets
     `on_root_drained` as its on_drained hook, and the question tool
     (`question_tool(response_id, shape)`) when its saved step declared one,
-    and the scheduled task tools (`schedule_tools(response_id, shape,
-    zone)`) when its saved step declared any, in the saved time zone of the
-    turn.
+    and the scheduled task tools (`schedule_tools(shape, zone)`) when it
+    had them, in the saved time zone of the turn.
     `on_root_restored` receives the feature of a restored root before its
-    agent is built.
+    agent is built. `chat_skills`: the user's skills that this turn loaded,
+    for the skills catalog. Without `with_subagents`, the agent cannot start
+    agents, whatever its saved step declared.
 
     The agent gets the tool shapes of `llm`, the model that continues the
     run, as its restored children and sandbox tools do. A saved call of
@@ -170,23 +182,31 @@ def restore_chat_agent(
         reminders_enabled=state.reminders_enabled,
         renders_diagrams=state.renders_diagrams,
         create_subagent=subagent_factory(depth + 1)
-        if depth > 0
-        or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
+        if with_subagents
+        and (
+            depth > 0
+            or any(tool.name == ListAgentsTool.name for tool in snapshot.progress.tools)
+        )
         else None,
-        agent_types=agent_types(depth + 1),
+        agent_types=agent_types(depth + 1) if with_subagents else (),
         definition=definition,
         can_spawn=depth < MAX_CHILD_DEPTH,
         question_tool=partial(question_tool, int(snapshot.run_id))
         if question_tool is not None
         and any(tool.name in QUESTION_TOOL_NAMES for tool in snapshot.progress.tools)
         else None,
-        schedule_tools=partial(schedule_tools, int(snapshot.run_id))
-        if schedule_tools is not None
-        and any(tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools)
+        has_unread_agent_result=partial(has_unread_agent_result, int(snapshot.run_id))
+        if is_root and has_unread_agent_result is not None
+        else None,
+        schedule_tools=schedule_tools
+        if state.schedule_tools
+        or any(tool.name in SCHEDULE_TOOL_NAMES for tool in snapshot.progress.tools)
         else None,
         timezone=state.timezone,
+        chat_skills=chat_skills,
         attach_tool_hooks=attach_tool_hooks,
         chat_session_id=chat_session_id,
+        connections=connections,
     )
     if is_root and on_root_restored is not None:
         on_root_restored(chat)

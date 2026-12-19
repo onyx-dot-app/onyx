@@ -127,7 +127,13 @@ reasoning. `LLMConfig.model_provider` is the serving provider, so lookups of
 the saved model go by `model_configuration_id`, never by provider name. The Azure
 form lists a resource's ready deployments, each with its `base_model`, through
 `POST /admin/llm/azure/available-models`; image deployments become opt-in
-image rows. On an edit the listing also refreshes the stored `base_model` of
+image rows. A Target URI with a deployment pins the provider to one chat
+model. The Azure form keeps a sole enabled alias or selects the deployment
+by name. The save rejects multiple enabled chat models, including retained
+rows. For older providers with several enabled chat models, only a match by deployment
+name is available. The picker, agent choices and chat factory share
+`db/llm.py:fixed_azure_chat_model_ids`. The factory checks saved overrides
+and chat defaults before it builds the client. On an edit the listing also refreshes the stored `base_model` of
 existing rows (`db/llm.py:sync_model_configurations`). The Azure image
 catalog (`GET /admin/image-generation/catalog/azure`) lists image models only
 so the form can classify a typed name; none are recommended. `get_llm` calls `policy_fn` with the
@@ -227,6 +233,13 @@ an image model, the first one selected takes the role, unless
 serve chat: a first provider's typed model, whose capabilities the client does
 not know.
 
+**Local models.** `llm/local.py:LocalLLM` turns a callback's assistant message
+into generation events. The dev workspace's `DemoLLM` and runtime tests'
+`FakeModelClient` share this path. Both use the same cancellation and deadline
+scope as `LitellmLLM`. To test provider translation, use `ScriptedLLM` in
+`backend/tests/unit/onyx/agents/fakes.py` for raw deltas or the `mock_llm`
+fixture in `backend/tests/integration/conftest.py` for HTTP requests.
+
 **The wrapper.** `llm/multi_llm.py:LitellmLLM` has two layers. `invoke_raw` and
 `stream_raw` return provider chunks (`ModelResponseStream`). `invoke` and
 `stream` add the event layer (`GenerationEvent`, see `backend/onyx/llm/README.md`)
@@ -262,7 +275,18 @@ lock after connection setup. Lock waits count against the call deadline.
 `server/security/store.py:llm_custom_config_env_injection_enabled` is always
 false on multi-tenant: process-wide env vars are safe only when one admin owns
 the deployment. With injection off, the keys are dropped with a warning and no
-call takes the lock.
+call takes the lock. Only provider credential names pass
+`llm/custom_config_mapping.py:is_injectable_env_key`: names that change a
+credential chain, an endpoint, a file path, a proxy, TLS trust or the runtime
+(`AWS_*`, `AZURE_*`, `GOOGLE_*`, `*_URL`, `*_FILE`, `SSL_*`, `PYTHON*`, ...)
+or that the server process already sets are dropped at call time, refused by
+`temporary_env_and_lock`, and refused with a 400 on provider save and test
+(`unsafe_custom_config_problems`). The same check refuses Vertex credentials
+that read a local file, run a program, or send a request to a host other than
+Google or the AWS instance metadata service
+(`natural_language_processing/vertex_auth.py:validate_vertex_credentials`).
+The Vertex image provider and Vertex embeddings run the same check before they
+use the credentials.
 
 **Model catalog.** `llm/model_catalog.py` is the source for prices, limits and
 capabilities. It fetches each provider's `price_table/<provider>.json` from the

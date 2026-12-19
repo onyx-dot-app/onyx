@@ -16,7 +16,6 @@ server, so the two meet in the cache:
   late tab report cannot bring back a grant that Stop ended.
 """
 
-import hashlib
 import json
 import time
 from contextlib import nullcontext
@@ -34,11 +33,15 @@ from onyx.browser_extension.models import (
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend, CacheLock
-from onyx.db.engine.sql_engine import get_session_with_tenant
-from onyx.db.integration_policy import get_session_granted_builtin_actions
 from onyx.llm.cancellation import current_cancellation
+from onyx.prompts.browser_tools import NOT_CONNECTED_MESSAGE
 from onyx.tools.models import ToolApprovalDetails
-from onyx.tools.tool_implementations.sandbox.browser_tools import BrowserBackend
+from onyx.tools.tool_implementations.sandbox.browser_tools import (
+    CHROME_SITE_APPROVAL,
+    BrowserBackend,
+    call_digest,
+    granted_sites,
+)
 from onyx.tools.tool_implementations.sandbox.errors import tool_error
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.utils.logger import setup_logger
@@ -482,14 +485,6 @@ NO_GRANT_MESSAGE = (
     "Tell the user that Chrome access ended."
 )
 SITE_ACTION_PREFIX = "onyx:chrome.site:"
-NOT_CONNECTED_MESSAGE = (
-    "The user's Chrome is not connected to Onyx: the Onyx extension is not "
-    'installed, is turned off, or is not signed in to Onyx. "Your Chrome" is '
-    "on for this chat. Do not retry the browser in this response. Tell the user "
-    "to turn on the Onyx extension in Chrome and sign in to Onyx there, then "
-    "send the message again. To use the sandbox browser instead, the user can "
-    'turn off "Your Chrome" in the chat\'s Actions menu.'
-)
 LOST_MESSAGE = (
     "The user's Chrome did not answer, so the outcome is unknown. Check the "
     "page with browser_status or browser_snapshot before you retry."
@@ -501,6 +496,7 @@ class ChromeBrowser(BrowserBackend):
     chat's grant and the installation's presence first."""
 
     target = BrowserTarget.CHROME
+    site_scope = CHROME_SITE_APPROVAL
 
     def __init__(
         self,
@@ -524,7 +520,7 @@ class ChromeBrowser(BrowserBackend):
         return allowed
 
     def site_approval(
-        self, method: str, params: dict[str, JsonValue]
+        self, method: str, params: dict[str, JsonValue], *, call_key: str
     ) -> ToolApprovalDetails | None:
         grant = load_grant(self._tenant_id, self._chat_session_id, self._user_id)
         if grant is None:
@@ -534,18 +530,19 @@ class ChromeBrowser(BrowserBackend):
             return None
         # The call checks that it still acts on the site that the user saw.
         _cache(self._tenant_id).set(
-            self._asked_key(method, params), origin, ex=MAX_GRANT_SECONDS
+            self._asked_key(call_key, method, params), origin, ex=MAX_GRANT_SECONDS
         )
         return ToolApprovalDetails(
-            display_name=f"Use {urlsplit(origin).netloc} in your Chrome",
+            display_name=f"Chrome actions on {urlsplit(origin).netloc}",
             payload={"site": origin},
             builtin_action=f"{SITE_ACTION_PREFIX}{origin}",
         )
 
-    def _asked_key(self, method: str, params: dict[str, JsonValue]) -> str:
-        call = json.dumps([method, params], sort_keys=True)
-        digest = hashlib.sha256(call.encode()).hexdigest()
-        return _key("asked", self._chat_session_id, self._response_id, digest)
+    def _asked_key(
+        self, call_key: str, method: str, params: dict[str, JsonValue]
+    ) -> str:
+        digest = call_digest(method, params)
+        return _key("asked", self._chat_session_id, self._response_id, call_key, digest)
 
     def _record_once(self, origin: str) -> None:
         """Keep a site that this response's call used without a chat approval."""
@@ -565,7 +562,12 @@ class ChromeBrowser(BrowserBackend):
                 _store_grant(cache, grant)
 
     def call(
-        self, method: str, params: dict[str, JsonValue], *, timeout_seconds: float
+        self,
+        method: str,
+        params: dict[str, JsonValue],
+        *,
+        call_key: str,
+        timeout_seconds: float,
     ) -> dict[str, JsonValue]:
         if "screenshotPath" in params:
             raise tool_error("screenshot_path is not available in the user's Chrome.")
@@ -585,7 +587,7 @@ class ChromeBrowser(BrowserBackend):
             # The call got here, so the user approved it once, or approvals
             # are off. A tab that moved to another site during the approval
             # asks again.
-            asked = cache.get(self._asked_key(method, params))
+            asked = cache.get(self._asked_key(call_key, method, params))
             if asked is not None and asked.decode() != origin:
                 raise tool_error(
                     f"The tab moved to {urlsplit(origin).netloc} while the "
@@ -668,13 +670,7 @@ class ChromeBrowser(BrowserBackend):
 
 def session_origins(tenant_id: str, chat_session_id: UUID) -> set[str]:
     """The sites that "Approve for this chat" allowed in the chat."""
-    with get_session_with_tenant(tenant_id=tenant_id) as db_session:
-        actions = get_session_granted_builtin_actions(db_session, chat_session_id)
-    return {
-        action.removeprefix(SITE_ACTION_PREFIX)
-        for action in actions
-        if action.startswith(SITE_ACTION_PREFIX)
-    }
+    return granted_sites(tenant_id, chat_session_id, SITE_ACTION_PREFIX)
 
 
 def normalize_origin(url: str) -> str | None:

@@ -1024,13 +1024,20 @@ class IndexingConnectorsResponse(BaseModel):
 
 
 class PendingBackfillSnapshot(BaseModel):
-    """A backfill an applied edit requested, until an attempt of it succeeds.
-    The beat retries a failed one after ``retry_after``."""
+    """A backfill that an applied edit or a new parent at the source
+    requested, until an attempt of it succeeds. The beat retries a failed one
+    after ``retry_after``."""
 
+    # One run can queue more than one backfill with the same window start and
+    # request time, so the UI lists them by this id.
+    request_id: UUID
     window_start: datetime
     window_end: datetime
     requested_at: datetime
     scoped: bool
+    # How many parents (e.g. Slack channels) that are new on the pair the
+    # backfill reads. None for a backfill that an edit requested.
+    new_parent_count: int | None
     attempt_id: int | None
     failure_count: int
     retry_after: datetime | None
@@ -1038,10 +1045,16 @@ class PendingBackfillSnapshot(BaseModel):
     @classmethod
     def from_pending(cls, pending: PendingBackfill) -> "PendingBackfillSnapshot":
         return cls(
+            request_id=pending.request_id,
             window_start=pending.backfill.window_start,
             window_end=pending.backfill.window_end,
             requested_at=pending.requested_at,
             scoped=pending.backfill.connector_config_override is not None,
+            new_parent_count=(
+                len(pending.backfill.parent_raw_node_ids)
+                if pending.backfill.parent_raw_node_ids is not None
+                else None
+            ),
             attempt_id=pending.attempt_id,
             failure_count=pending.failure_count,
             retry_after=pending.retry_after,

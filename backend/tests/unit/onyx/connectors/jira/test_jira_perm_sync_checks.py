@@ -204,17 +204,39 @@ def test_permission_scheme_read_fails_for_a_scheme_without_grants() -> None:
     assert result.status == CapabilityCheckStatus.FAILED
 
 
-def test_project_access_mappable_warns_on_dynamic_grants() -> None:
+def test_project_access_mappable_warns_on_unmappable_grants() -> None:
     gateway = _gateway()
     gateway.get_project_permission_scheme.return_value = {
-        "permissions": [_browse({"type": "reporter"}), _browse({"type": "assignee"})]
+        "permissions": [
+            _browse({"type": "reporter"}),
+            _browse({"type": "projectLead"}),
+            _browse({"type": "sd.customer.portal.only"}),
+        ]
     }
 
     result = _run("jira_project_access_mappable", gateway)
 
     assert result.status == CapabilityCheckStatus.FAILED
     assert not result.required
-    assert "assignee, reporter" in result.message
+    assert "projectLead, sd.customer.portal.only" in result.message
+
+
+def test_project_access_mappable_passes_on_issue_field_grants() -> None:
+    gateway = _gateway()
+    gateway.get_project_permission_scheme.return_value = {
+        "permissions": [
+            _browse({"type": "projectRole", "value": "10002"}),
+            _browse({"type": "reporter"}),
+            _browse({"type": "assignee"}),
+            _browse({"type": "userCustomField", "parameter": "customfield_1"}),
+            _browse({"type": "groupCustomField", "parameter": "customfield_2"}),
+        ]
+    }
+
+    result = _run("jira_project_access_mappable", gateway)
+
+    assert result.status == CapabilityCheckStatus.PASSED
+    assert result.summary == "All 5 grants map to users (4 per issue)"
 
 
 def test_project_roles_read_fails_when_roles_are_hidden() -> None:

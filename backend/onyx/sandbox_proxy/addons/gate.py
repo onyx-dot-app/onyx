@@ -56,6 +56,7 @@ from onyx.sandbox_proxy.credential_injection import CredentialInjectionDispatche
 from onyx.sandbox_proxy.destination_policy import (
     clear_destination,
     is_node_only_api_path,
+    is_onyx_host,
     pin_destination,
     resolve_destination,
 )
@@ -347,6 +348,11 @@ class GateAddon:
         if server.error or not server.address:
             return
         host, port = server.address[0], server.address[1]
+        if is_onyx_host(self._destination_policy, server.sni) or is_onyx_host(
+            self._destination_policy, data.client.sni
+        ):
+            server.error = "destination_blocked: forbidden TLS server name"
+            return
         scheme = (
             "https"
             if server.tls
@@ -1746,17 +1752,12 @@ def _chat_tool_hint(matched_actions: AllMatchedActions) -> str:
     ]
     if not tools:
         return f"{target.app_name} has no tool for this request."
-    # Chat offers only the connect tool while the user has no sign-in.
-    connect = (
-        f" If {target.app_name} is not connected, call "
-        f"{model_tool_name(target.app_name, 'connect')} instead."
-    )
     if len(tools) == 1:
-        return f"For {target.app_name}, call: {tools[0]}.{connect}"
+        return f"For {target.app_name}, call: {tools[0]}."
     # Each tool sends one action, e.g. one GraphQL root field.
     return (
         f"For {target.app_name}, split the request: one call of each of "
-        f"{', '.join(tools)}.{connect}"
+        f"{', '.join(tools)}."
     )
 
 

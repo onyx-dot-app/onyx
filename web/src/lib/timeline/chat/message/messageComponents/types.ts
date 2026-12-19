@@ -23,6 +23,8 @@ export enum RenderType {
 export type TimelineLayout = "timeline" | "content";
 
 export interface FullChatState {
+  /** A local preview cannot control the session, audio or integrations. */
+  isReplay?: boolean;
   agent: MinimalAgent;
   docs?: OnyxDocument[] | null;
   userFiles?: ProjectFile[];

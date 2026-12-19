@@ -60,8 +60,27 @@ run "defaults_plan" {
   }
 
   assert {
-    condition     = local.node_group_defaults.metadata_options.http_put_response_hop_limit == 2
-    error_message = "Node groups must keep the v20 IMDS hop limit of 2, or the upgrade rolls every node."
+    condition = (
+      local.node_group_defaults.metadata_options.http_put_response_hop_limit == 1 &&
+      local.node_group_defaults.metadata_options.http_tokens == "required"
+    )
+    error_message = "Node groups must default to IMDSv2 with hop limit 1, so pods cannot reach the node role."
+  }
+
+  assert {
+    condition = alltrue([
+      for k in ["main", "vespa"] :
+      local.eks_managed_node_groups[k].metadata_options.http_put_response_hop_limit == 1
+    ])
+    error_message = "The main and document-index node groups must get the default hop limit of 1."
+  }
+
+  assert {
+    condition = (
+      { for s in local.aws_load_balancer_controller_settings.set : s.name => s.value } ==
+      { vpcId = "vpc-0123456789abcdef0", region = "us-east-2" }
+    )
+    error_message = "The load balancer controller must get vpcId and region from Terraform, not from IMDS."
   }
 
   assert {
@@ -72,6 +91,27 @@ run "defaults_plan" {
   assert {
     condition     = !local.node_group_defaults.enable_efa_only
     error_message = "Node groups must keep the v20 enable_efa_only default of false."
+  }
+}
+
+run "imds_hop_limit_applies_to_every_default_node_group" {
+  command = plan
+  variables {
+    node_imds_hop_limit = 2
+    enable_gpu_node     = true
+  }
+
+  assert {
+    condition = alltrue([
+      for k in ["main", "vespa", "gpu"] :
+      local.eks_managed_node_groups[k].metadata_options.http_put_response_hop_limit == 2
+    ])
+    error_message = "node_imds_hop_limit must set the hop limit of the node group defaults."
+  }
+
+  assert {
+    condition     = local.eks_managed_node_groups["sandbox"].metadata_options.http_put_response_hop_limit == 1
+    error_message = "Sandbox node groups must keep hop limit 1 whatever node_imds_hop_limit is."
   }
 }
 

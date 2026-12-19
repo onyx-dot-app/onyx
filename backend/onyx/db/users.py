@@ -17,10 +17,10 @@ from sqlalchemy.sql.expression import or_
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.configs.constants import (
     ANONYMOUS_USER_EMAIL,
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
     SLACK_SERVICE_ACCOUNT_EMAIL,
 )
+from onyx.db.api_key_email import api_key_email_clause
 from onyx.db.enums import (
     AccountType,
     ChatArtifactIndexStatus,
@@ -116,19 +116,33 @@ def _active_admin_user_stmt() -> Select[tuple[User]]:
     the FULL_ADMIN_PANEL_ACCESS permission now, not a role. Keep in step with
     ``_add_live_user_count_where_clause(only_admin_users=True)`` in ``db/auth.py``, which
     can't be reused here: auth -> api_key -> users is an import cycle."""
+    return select(User).where(*_active_admin_user_clauses())
+
+
+def _active_admin_user_clauses() -> list[ColumnElement[bool]]:
     email_col: KeyedColumnElement[Any] = User.__table__.c.email
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
-    return select(User).where(
+    return [
         is_active_col.is_(True),
         holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS),
-        expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+        expression.not_(api_key_email_clause(email_col)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
-    )
+    ]
 
 
 def get_active_admin_users(db_session: Session) -> list[User]:
     return list(db_session.execute(_active_admin_user_stmt()).unique().scalars().all())
+
+
+def get_active_admin_user_ids(db_session: Session) -> list[UUID]:
+    return list(
+        db_session.scalars(
+            select(User.id).where(  # ty: ignore[no-matching-overload]
+                *_active_admin_user_clauses()
+            )
+        ).all()
+    )
 
 
 def group_grants_full_admin(db_session: Session, group_id: int) -> bool:
@@ -164,7 +178,7 @@ def another_admin_survives(
             PermissionGrant.permission == Permission.FULL_ADMIN_PANEL_ACCESS,
             PermissionGrant.is_deleted.is_(False),
             is_active_col.is_(True),
-            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+            expression.not_(api_key_email_clause(email_col)),
             email_col != ANONYMOUS_USER_EMAIL,
             email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
             or_(
@@ -336,9 +350,7 @@ def _listed_user_filters(
     if not include_external:
         filters.append(User.account_type != AccountType.EXT_PERM_USER)
     if not include_api_key_users:
-        filters.append(
-            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN))
-        )
+        filters.append(expression.not_(api_key_email_clause(email_col)))
     if email_filter_string is not None:
         filters.append(email_col.ilike(f"%{email_filter_string}%"))
     return filters
@@ -429,7 +441,7 @@ def _get_accepted_user_where_clause(
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
 
     where_clause: list[ColumnElement[bool]] = [
-        expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+        expression.not_(api_key_email_clause(email_col)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -644,12 +656,17 @@ def reconcile_user_email__no_commit(
     )
     if shadow_user is not None:
         membership_insert = pg_insert(User__ExternalUserGroupId).from_select(
-            ["user_id", "external_user_group_id", "cc_pair_id", "stale"],
+            [
+                "user_id",
+                "external_user_group_id",
+                "cc_pair_id",
+                "last_seen_attempt_id",
+            ],
             select(
                 literal(user_id),
                 User__ExternalUserGroupId.external_user_group_id,
                 User__ExternalUserGroupId.cc_pair_id,
-                User__ExternalUserGroupId.stale,
+                User__ExternalUserGroupId.last_seen_attempt_id,
             ).where(User__ExternalUserGroupId.user_id == shadow_user.id),
         )
         db_session.execute(
@@ -659,9 +676,13 @@ def reconcile_user_email__no_commit(
                     User__ExternalUserGroupId.external_user_group_id,
                     User__ExternalUserGroupId.cc_pair_id,
                 ],
+                # GREATEST ignores NULL: the merged row is as recently
+                # confirmed as the newer of the two rows.
                 set_={
-                    "stale": User__ExternalUserGroupId.stale
-                    & membership_insert.excluded.stale
+                    "last_seen_attempt_id": func.greatest(
+                        User__ExternalUserGroupId.last_seen_attempt_id,
+                        membership_insert.excluded.last_seen_attempt_id,
+                    )
                 },
             )
         )
@@ -879,8 +900,9 @@ def assign_user_to_default_groups__no_commit(
     db_session: Session,
     user: User,
     is_admin: bool = False,
-) -> None:
-    """Assign a newly created user to the appropriate default group.
+) -> bool:
+    """Assign a newly created user to the appropriate default group. Returns
+    whether this call added the membership.
 
     Does NOT commit — callers must commit the session themselves so that
     group assignment can be part of the same transaction as user creation.
@@ -896,7 +918,7 @@ def assign_user_to_default_groups__no_commit(
         AccountType.EXT_PERM_USER,
         AccountType.ANONYMOUS,
     ):
-        return
+        return False
 
     target_group_name = (
         DEFAULT_ADMIN_GROUP_NAME if is_admin else DEFAULT_BASIC_GROUP_NAME
@@ -927,7 +949,7 @@ def assign_user_to_default_groups__no_commit(
         .first()
     )
     if existing is not None:
-        return
+        return False
 
     savepoint = db_session.begin_nested()
     try:
@@ -943,11 +965,75 @@ def assign_user_to_default_groups__no_commit(
         # between our SELECT and INSERT. The savepoint isolates the failure
         # so the outer transaction (user creation) stays intact.
         savepoint.rollback()
-        return
+        return False
 
     logger.info(
         "Assigned user %s to default group '%s'", user.email, default_group.name
     )
+    return True
+
+
+def verified_admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+    """Whether a verified, active web-login admin other than ``other_than``
+    exists."""
+    return bool(
+        db_session.scalar(
+            select(
+                select(User.id)  # ty: ignore[no-matching-overload]
+                .where(
+                    User.id != other_than,
+                    User.is_verified == True,  # noqa: E712
+                    User.is_active == True,  # noqa: E712
+                    User.account_type == AccountType.STANDARD,
+                    holds_granted_permission(
+                        User.id, Permission.FULL_ADMIN_PANEL_ACCESS
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
+
+
+def admin_exists(db_session: Session, *, other_than: UUID) -> bool:
+    """Whether an account other than ``other_than`` holds admin access, active
+    or not, verified or not."""
+    return bool(
+        db_session.scalar(
+            select(
+                select(User.id)  # ty: ignore[no-matching-overload]
+                .where(
+                    User.id != other_than,
+                    holds_granted_permission(
+                        User.id, Permission.FULL_ADMIN_PANEL_ACCESS
+                    ),
+                )
+                .exists()
+            )
+        )
+    )
+
+
+def grant_admin_to_verified_user__no_commit(
+    db_session: Session,
+    user: User,
+    *,
+    is_default_admin: bool,
+    first_admin_only: bool = False,
+) -> bool:
+    """Add a user with a verified email to the Admin default group when they
+    are a configured default admin, or when no verified admin exists yet.
+    With ``first_admin_only``, grant only while no account holds admin access.
+    Changes no other membership. Returns whether this call added admin access.
+    Does NOT commit; the membership lock serializes two users who race for
+    the first admin."""
+    lock_group_membership(db_session)
+    if first_admin_only:
+        if admin_exists(db_session, other_than=user.id):
+            return False
+    elif not is_default_admin and verified_admin_exists(db_session, other_than=user.id):
+        return False
+    return assign_user_to_default_groups__no_commit(db_session, user, is_admin=True)
 
 
 def promote_placeholder_to_web_login__no_commit(

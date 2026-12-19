@@ -17,13 +17,19 @@ import re
 import weakref
 from collections.abc import Callable
 from enum import Enum
+from functools import partial
+from typing import Any
 
+import requests
 from office365.runtime.client_object import ClientObject
+from office365.runtime.client_request import ClientRequest
 from office365.runtime.client_runtime_context import ClientRuntimeContext
+from office365.runtime.http.http_method import HttpMethod
 from office365.runtime.http.request_options import RequestOptions
 from office365.runtime.queries.client_query import ClientQuery
 
 from onyx import __version__
+from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.utils.retry_after import parse_retry_after_seconds
@@ -142,16 +148,48 @@ _PACER_SOURCES: weakref.WeakKeyDictionary[ClientRuntimeContext, PacerSource] = (
 )
 
 
+def _send_with_timeout(
+    sender: ClientRequest, request: RequestOptions
+) -> requests.Response:
+    """``ClientRequest.execute_request_direct`` of office365 2.6.2, with a
+    timeout. The SDK sends with no timeout, so a connection that stops
+    answering holds the calling thread until its process exits."""
+    sender.beforeExecute.notify(request)
+    common: dict[str, Any] = {
+        "url": request.url,
+        "headers": request.headers,
+        "auth": request.auth,
+        "verify": request.verify,
+        "proxies": request.proxies,
+    }
+    timeout = REQUEST_TIMEOUT_SECONDS
+    if request.method == HttpMethod.Post:
+        if request.is_bytes or request.is_file:
+            response = requests.post(**common, timeout=timeout, data=request.data)
+        else:
+            response = requests.post(**common, timeout=timeout, json=request.data)
+    elif request.method == HttpMethod.Patch:
+        response = requests.patch(**common, timeout=timeout, json=request.data)
+    elif request.method == HttpMethod.Delete:
+        response = requests.delete(**common, timeout=timeout)
+    elif request.method == HttpMethod.Put:
+        response = requests.put(**common, timeout=timeout, data=request.data)
+    else:
+        response = requests.get(**common, timeout=timeout, stream=request.stream)
+    response.raise_for_status()
+    return response
+
+
 def prepare_sdk_client[C: ClientRuntimeContext](
     client: C,
     get_pacer: PacerSource,
     call: MicrosoftCall | None = None,
 ) -> C:
-    """Makes every request of an office365 SDK client carry the User-Agent
-    and, with a pacer, take its cost first. ``get_pacer`` is read for each
-    request, because a connector gets its limiter after its credentials.
-    ``call`` is the type of every request of the client. None reads the type
-    from each request URL."""
+    """Makes every request of an office365 SDK client carry the User-Agent,
+    time out after REQUEST_TIMEOUT_SECONDS and, with a pacer, take its cost
+    first. ``get_pacer`` is read for each request, because a connector gets
+    its limiter after its credentials. ``call`` is the type of every request
+    of the client. None reads the type from each request URL."""
 
     def before_request(request: RequestOptions) -> None:
         request.headers[USER_AGENT_HEADER] = MICROSOFT_USER_AGENT
@@ -160,6 +198,8 @@ def prepare_sdk_client[C: ClientRuntimeContext](
             pacer.acquire(call or graph_call_type(request.url))
 
     client.before_execute(before_request, once=False)
+    sender = client.pending_request()
+    sender.execute_request_direct = partial(_send_with_timeout, sender)
     _PACER_SOURCES[client] = get_pacer
     return client
 

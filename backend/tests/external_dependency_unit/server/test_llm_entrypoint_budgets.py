@@ -97,7 +97,7 @@ def over_budget_user(
     monkeypatch.setattr(
         token_limit,
         "fetch_enforced_token_rate_limits",
-        lambda _db, scope, *_: (
+        lambda _db, scope, *_, **__: (
             [global_limit] if scope == TokenRateLimitScope.GLOBAL else []
         ),
     )

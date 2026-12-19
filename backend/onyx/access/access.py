@@ -1,10 +1,10 @@
-from collections.abc import Callable
-from typing import cast
+from collections.abc import Callable, Mapping
+from typing import TypeVar, cast
 
 from sqlalchemy.orm import Session
 
 from onyx.access.cc_pair_access import get_cc_pair_access_mode
-from onyx.access.models import DocumentAccess
+from onyx.access.models import DocExternalAccess, DocumentAccess, NodeExternalAccess
 from onyx.access.utils import (
     EXTERNAL_GROUP_ACL_PREFIX,
     USER_EMAIL_ACL_PREFIX,
@@ -14,6 +14,7 @@ from onyx.configs.constants import (
     PUBLIC_DOC_PAT,
     DocumentSource,
 )
+from onyx.connectors.models import Document, HierarchyNode
 from onyx.context.search.models import CCPairAccessMode, InferenceChunk
 from onyx.db.access import (
     get_chat_output_file_owner,
@@ -173,6 +174,42 @@ def get_censoring_enabled_sources() -> set[DocumentSource]:
         "get_all_censoring_enabled_sources",
         set(),
     )()
+
+
+_AliasableT = TypeVar(
+    "_AliasableT",
+    bound=Document | HierarchyNode | DocExternalAccess | NodeExternalAccess,
+)
+
+
+def with_email_aliases(element: _AliasableT, aliases: Mapping[str, str]) -> _AliasableT:
+    if not aliases or element.external_access is None:
+        return element
+    return element.model_copy(
+        update={"external_access": element.external_access.with_email_aliases(aliases)}
+    )
+
+
+def apply_email_aliases_for_indexing_write(
+    db_session: Session,
+    connector_id: int,
+    credential_id: int,
+    elements: list[_AliasableT],
+) -> list[_AliasableT]:
+    """Store permissions that name a SCIM email alias under the user it belongs
+    to. A no-op without EE, or for a pair whose permissions are not synced."""
+    if not any(element.external_access for element in elements):
+        return elements
+    fetch_aliases = cast(
+        Callable[[Session, int, int], dict[str, str]],
+        fetch_ee_implementation_or_noop(
+            "onyx.external_permissions.email_aliases",
+            "fetch_email_aliases_for_indexing_write",
+            {},
+        ),
+    )
+    aliases = fetch_aliases(db_session, connector_id, credential_id)
+    return [with_email_aliases(element, aliases) for element in elements]
 
 
 def source_should_fetch_permissions_during_indexing(source: DocumentSource) -> bool:

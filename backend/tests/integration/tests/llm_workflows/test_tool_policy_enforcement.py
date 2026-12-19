@@ -167,8 +167,14 @@ def test_search_preference_uses_inline_project_files(
     assert response.full_message == "The code is HARBOR-5729."
     assert not response.used_tools
     [request] = mock_llm.requests_in("inline-project")
-    assert "internal_search" not in json.dumps(request.body.get("tools", []))
-    assert "The user selected these operations" not in request.prompt_text
+    # Code mode keeps a project chat's search, so the chat's tools stay the
+    # same when the project files stop fitting.
+    assert ("internal_search" in json.dumps(request.body.get("tools", []))) == (
+        CODE_MODE_ENABLED
+    )
+    assert (
+        "The user selected these operations" in str(request.body["messages"])
+    ) == CODE_MODE_ENABLED
 
 
 def test_preferred_tool_rejected_when_not_in_persona_tools(

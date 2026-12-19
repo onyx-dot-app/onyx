@@ -46,6 +46,10 @@ Three modes, same contract as `LineItemButton`:
 `"tertiary"` (default) is transparent. Hover / selected / disabled palettes
 come from `Interactive.Stateful` and are shared across all three.
 
+`border` draws a 1px border inside the row. The padding gives up that 1px, so
+the tile keeps its place and a bordered row is 44px tall, the same as one
+without a border.
+
 ## Content
 
 The `Content` axis is frozen at `main-ui`/`section` — the tile is this

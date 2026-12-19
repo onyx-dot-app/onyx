@@ -184,8 +184,9 @@ function renderPicker(names: string[], callbacks?: Callbacks) {
 const ROW = "row";
 const ADD = "add";
 const ADD_LABEL = "multiModel.addModelButton.label";
-/** Opal Popover.Content's default sideOffset. */
+/** Opal Dropdown's default mainAxis offset and end-align punch-out. */
 const SIDE_OFFSET = 4;
+const PUNCH_OUT_PX = 6;
 
 // Every element the popover can measure has its own rect, so a position names
 // its anchor. Keys are ROW, ADD or a pill's display name.
@@ -246,9 +247,7 @@ function mockLayout() {
 }
 
 function popperWrapper(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
-    "[data-radix-popper-content-wrapper]"
-  );
+  return document.querySelector<HTMLElement>(".opal-dropdown");
 }
 
 function openPopper(): HTMLElement {
@@ -258,23 +257,33 @@ function openPopper(): HTMLElement {
 }
 
 function popperXY(): { x: number; y: number } | null {
-  const match = popperWrapper()?.style.transform.match(
+  const wrapper = popperWrapper();
+  if (!wrapper) return null;
+  const transformMatch = wrapper.style.transform.match(
     /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/
   );
-  return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+  if (transformMatch) {
+    return { x: Number(transformMatch[1]), y: Number(transformMatch[2]) };
+  }
+  const left = Number.parseFloat(wrapper.style.left);
+  const top = Number.parseFloat(wrapper.style.top);
+  return Number.isFinite(left) && Number.isFinite(top)
+    ? { x: left, y: top }
+    : null;
 }
 
 /**
- * The 0x0 jsdom pane sits with its right edge on the anchor's right and its
- * bottom SIDE_OFFSET above the anchor's top. autoUpdate re-measures on window
- * resize; the setup ResizeObserver and IntersectionObserver are no-ops.
+ * The 0x0 jsdom pane sits with its right edge PUNCH_OUT_PX past the anchor's
+ * right and its bottom SIDE_OFFSET above the anchor's top. autoUpdate
+ * re-measures on window resize; the setup ResizeObserver and
+ * IntersectionObserver are no-ops.
  */
 async function expectAnchoredAt(anchor: string | DOMRect) {
   const rect = typeof anchor === "string" ? rectOf(anchor) : anchor;
   fireEvent(window, new Event("resize"));
   await waitFor(() =>
     expect(popperXY()).toEqual({
-      x: rect.right,
+      x: rect.right + PUNCH_OUT_PX,
       y: rect.top - SIDE_OFFSET,
     })
   );
@@ -289,13 +298,15 @@ async function expectStillAt(rect: DOMRect) {
   await act(async () => {
     fireEvent(window, new Event("scroll"));
   });
-  expect(popperXY()).toEqual({ x: rect.right, y: rect.top - SIDE_OFFSET });
+  expect(popperXY()).toEqual({
+    x: rect.right + PUNCH_OUT_PX,
+    y: rect.top - SIDE_OFFSET,
+  });
 }
 
 /** Presence keeps the content mounted until animationend, which jsdom never fires. */
 function holdExitAnimation(): HTMLElement {
-  const content = openPopper().firstElementChild;
-  if (!(content instanceof HTMLElement)) throw new Error("no popover content");
+  const content = openPopper();
   content.style.animationName = "exit";
   return content;
 }
@@ -346,22 +357,21 @@ function rowName(displayName: string): RegExp {
 
 /** A list row; a collapsed provider group's fold is aria-hidden, so its rows are not found. */
 function queryRow(displayName: string): HTMLElement | null {
-  return within(openPopper()).queryByRole("button", {
-    name: rowName(displayName),
-  });
+  const listbox = openPopper().querySelector('[role="listbox"]');
+  if (!listbox) return null;
+  const options = Array.from(
+    listbox.querySelectorAll<HTMLElement>('[role="option"]')
+  ).filter((el) => !el.closest('[aria-hidden="true"]:not(.opal-dropdown)'));
+  return (
+    options.find((el) => rowName(displayName).test(el.textContent ?? "")) ??
+    null
+  );
 }
 
 function row(displayName: string): HTMLElement {
   const found = queryRow(displayName);
   if (!found) throw new Error(`row ${displayName} is not shown`);
   return found;
-}
-
-/** Opal `Disabled` wraps each row in a fieldset that it disables. */
-function rowFieldset(displayName: string): HTMLElement {
-  const fieldset = row(displayName).closest("fieldset");
-  if (!fieldset) throw new Error(`row ${displayName} has no Disabled wrapper`);
-  return fieldset;
 }
 
 function expectRowSelected(displayName: string, isSelected: boolean) {
@@ -372,8 +382,9 @@ function expectRowSelected(displayName: string, isSelected: boolean) {
 }
 
 function expectRowEnabled(displayName: string, isEnabled: boolean) {
-  if (isEnabled) expect(rowFieldset(displayName)).not.toBeDisabled();
-  else expect(rowFieldset(displayName)).toBeDisabled();
+  if (isEnabled)
+    expect(row(displayName)).not.toHaveAttribute("aria-disabled", "true");
+  else expect(row(displayName)).toHaveAttribute("aria-disabled", "true");
 }
 
 function settingsButton(displayName: string): HTMLElement {
@@ -705,6 +716,44 @@ describe("MultiModelSelector", () => {
       await user.keyboard("{End}");
       expect(temperature).toHaveAttribute("aria-valuenow", "1");
       expect(updateTemperature).toHaveBeenLastCalledWith(1);
+    });
+
+    test("an open pane disables its sliders when the settings withdraw them", async () => {
+      mockUser = { preferences: { temperature_override_enabled: true } };
+      const user = setupUser();
+      const temperatureManager: TemperatureManager = {
+        temperature: 0.5,
+        updateTemperature: jest.fn(),
+        maxTemperature: 1,
+        hasTemperatureOverride: true,
+      };
+      const { rerender } = render(
+        <Harness
+          initial={[selected("Model E")]}
+          temperatureManager={temperatureManager}
+        />
+      );
+
+      await openFromAdd(user);
+      await user.click(groupHeader("Provider"));
+      await user.click(settingsButton("Model G"));
+      const enabledSliders = () =>
+        within(openPopper())
+          .queryAllByRole("slider")
+          .filter((slider) => !slider.hasAttribute("data-disabled"));
+      expect(enabledSliders()).toHaveLength(1);
+
+      // Withdraw both, so no manager is left to rebuild the view.
+      mockUser = { preferences: { temperature_override_enabled: false } };
+      mockSettings = { ...DEFAULT_SETTINGS, reasoning_override_enabled: false };
+      rerender(
+        <Harness
+          initial={[selected("Model E")]}
+          temperatureManager={temperatureManager}
+        />
+      );
+      expectPane("Model G");
+      expect(enabledSliders()).toHaveLength(0);
     });
 
     // The default group follows the first group holding a selected model; it
@@ -1091,8 +1140,11 @@ describe("MultiModelSelector", () => {
       expectList();
       await expectAnchoredAt(ADD);
 
-      act(() => row("Model C").focus());
-      await user.keyboard("{Enter}");
+      // Walk with ArrowDown from the focused search input to Model C
+      // (Provider title -> Model A -> Model B -> Model C) and pick with Enter.
+      await user.keyboard(
+        "{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{Enter}"
+      );
       expect(callbacks.onAdd).toHaveBeenCalledWith(selected("Model C"));
       expect(pillNames()).toEqual(["Model C", "Model A", "Model B"]);
       await expectClosed();
@@ -1104,11 +1156,42 @@ describe("MultiModelSelector", () => {
       expectRowSelected("Model B", true);
       await expectAnchoredAt("Model B");
 
-      act(() => row("Model D").focus());
-      await user.keyboard("{Enter}");
+      // Walk to Model D (Provider title -> Model B -> Model D; disabled A/C skipped).
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{Enter}");
       expect(callbacks.onReplace).toHaveBeenCalledWith(2, selected("Model D"));
       expect(pillNames()).toEqual(["Model C", "Model A", "Model D"]);
       await expectClosed();
+    });
+  });
+
+  describe("scroll container sizing", () => {
+    test("list caps scroll height and detail pane removes the cap", async () => {
+      const user = setupUser();
+      renderPicker(["Model A"], makeCallbacks());
+
+      await openFromAdd(user);
+      const scroller = () =>
+        openPopper().querySelector<HTMLElement>(".opal-dropdown-scroll");
+      expect(scroller()?.style.maxHeight).toBe("20rem");
+
+      await user.click(settingsButton("Model A"));
+      expectPane("Model A");
+      expect(scroller()?.style.maxHeight).toBe("none");
+
+      await clickBack(user);
+      expectList();
+      expect(scroller()?.style.maxHeight).toBe("20rem");
+    });
+
+    test("opening settings with ArrowRight keeps keyboard focus inside the detail pane", async () => {
+      const user = setupUser();
+      renderPicker(["Model A"], makeCallbacks());
+
+      await openFromAdd(user);
+      // Provider title -> Model A, then ArrowRight to drill into settings.
+      await user.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+      expectPane("Model A");
+      expect(openPopper().contains(document.activeElement)).toBe(true);
     });
   });
 });

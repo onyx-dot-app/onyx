@@ -1,3 +1,5 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FileTree } from "@opal/components/file-tree/components";
@@ -136,6 +138,24 @@ test("a pinned top-level file comes first, and a file of that name in a folder k
   ]);
 });
 
+test("a file shows the line that describes it under its name", () => {
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={["notes.md", "scripts/lint.py"]}
+      selected="notes.md"
+      onSelect={jest.fn()}
+      describe={(path) => (path === "scripts/lint.py" ? "Modified" : undefined)}
+    />
+  );
+  expect(screen.getByRole("treeitem", { name: /lint\.py/ })).toHaveTextContent(
+    "Modified"
+  );
+  expect(screen.getByRole("treeitem", { name: "notes.md" })).toHaveTextContent(
+    /^notes\.md$/
+  );
+});
+
 test("an open folder's row owns the group of its items", () => {
   render(
     <FileTree
@@ -185,4 +205,36 @@ test("a render with the same paths in a new array does not sort the tree again",
   rerender(<FileTree {...props} paths={[...many]} />);
   expect(sort).not.toHaveBeenCalled();
   sort.mockRestore();
+});
+
+test("keyboard focus on the open file draws a ring over its highlight", async () => {
+  // jsdom matches selectors but does not cascade, so the test finds the last
+  // outline that a rule in the row's styles gives the focused row.
+  const style = document.createElement("style");
+  style.textContent = readFileSync(
+    join(__dirname, "../../core/interactive/stateful/styles.css"),
+    "utf8"
+  );
+  document.head.appendChild(style);
+  const user = userEvent.setup();
+  render(
+    <FileTree
+      aria-label="Files"
+      paths={["a.md", "b.md"]}
+      selected="a.md"
+      onSelect={jest.fn()}
+    />
+  );
+  await user.tab();
+  const row = screen.getByRole("treeitem", { name: "a.md" });
+  expect(row).toHaveFocus();
+  const outlines = Array.from(style.sheet?.cssRules ?? [])
+    .filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule && row.matches(rule.selectorText)
+    )
+    .map((rule) => /outline:\s*([^;]+)/.exec(rule.style.cssText)?.[1])
+    .filter((outline) => outline !== undefined);
+  style.remove();
+  expect(outlines.at(-1)).toMatch(/solid/);
 });

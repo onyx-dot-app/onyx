@@ -3,7 +3,7 @@ tools share (operations.py)."""
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
@@ -46,11 +46,14 @@ class EditorSchedule(NamedTuple):
 
 
 class CronSchedule(NamedTuple):
-    """A 5-field cron in the task time zone."""
+    """A 5-field cron in the task time zone. A recurring schedule can stop
+    after its last fire on the date ``until`` or after ``count`` fires."""
 
     cron: str
     # False: one run, at the first match.
     recurring: bool
+    until: date | None = None
+    count: int | None = None
 
 
 class CalendarSchedule(NamedTuple):
@@ -154,9 +157,23 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     """One task with its next fires and integrations."""
 
     next_runs: list[datetime]
+    # When the dispatcher starts the next run: the first of next_runs plus
+    # the task's offset. Null when no run is pending.
+    pending_dispatch_at: datetime | None
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
+
+
+class SchedulePreview(BaseModel):
+    """An editor schedule that is not saved: its description and next fires,
+    or the reason that a save would refuse it."""
+
+    human_readable_schedule: str | None
+    next_runs: list[datetime]
+    error: str | None
+    # The shortest time between two runs that a save allows; 0 means no limit.
+    min_interval_minutes: int
 
 
 class RunNowResponse(BaseModel):

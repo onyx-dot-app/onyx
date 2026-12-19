@@ -17,6 +17,8 @@ interface MoreMenuProps {
   disabled?: boolean;
   /** The open list's width. @default 40 */
   width?: DropdownWidth;
+  /** The open list's max height, for a menu too long for Opal's default. */
+  maxHeight?: string;
 }
 
 /** The "…" menu of a row, a card or a page header. */
@@ -26,6 +28,7 @@ export default function MoreMenu({
   header = false,
   disabled,
   width = 40,
+  maxHeight,
 }: MoreMenuProps) {
   return (
     <Dropdown align="end" width={width} disabled={disabled}>
@@ -39,7 +42,7 @@ export default function MoreMenu({
           disabled={disabled}
         />
       </Dropdown.Trigger>
-      <Dropdown.Data label={label} items={items} />
+      <Dropdown.Data label={label} items={items} maxHeight={maxHeight} />
     </Dropdown>
   );
 }

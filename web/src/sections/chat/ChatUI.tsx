@@ -7,7 +7,11 @@ import React, {
   useRef,
   useState,
 } from "react";
-import type { ChatState, Message } from "@/app/app/types";
+import {
+  RATE_LIMITED_ERROR_CODE,
+  type ChatState,
+  type Message,
+} from "@/app/app/types";
 import type { MessageTreeState } from "@/app/app/services/messageTree";
 import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
@@ -26,6 +30,7 @@ import { SelectedModel } from "@/sections/model-selector/MultiModelSelector";
 import { buildModelProviderLookup } from "@/lib/languageModels/options";
 import type { LLMProviderDescriptor } from "@/lib/languageModels/types";
 import {
+  useChatSessionStore,
   type SessionError,
   useCurrentChatState,
   useCurrentMessageHistory,
@@ -34,6 +39,11 @@ import {
   useLoadingError,
   useUncaughtError,
 } from "@/app/app/stores/useChatSessionStore";
+import {
+  useAgentWaitProgress,
+  useChatSessionStatus,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import WindowedRow, {
   ESTIMATED_ROW_HEIGHT_PX,
 } from "@/lib/chatScroll/components/WindowedRow";
@@ -72,6 +82,7 @@ function setScrollTop(root: HTMLElement, top: number) {
 
 /** The chat that ChatUI shows. The open chat's store entry by default. */
 export interface ChatViewSource {
+  replay?: { nodeId: number; run: number };
   messages: Message[];
   messageTree: MessageTreeState | undefined;
   chatState: ChatState;
@@ -80,7 +91,7 @@ export interface ChatViewSource {
   hasOlderMessages: boolean;
 }
 
-function useStoreChatViewSource(): ChatViewSource {
+export function useStoreChatViewSource(): ChatViewSource {
   return {
     messages: useCurrentMessageHistory(),
     messageTree: useCurrentMessageTree(),
@@ -127,12 +138,6 @@ export interface ChatUIProps {
   /** Node ID of the latest user message, the scroll anchor. Its row stays
    *  mounted. */
   anchorNodeId?: number;
-
-  /**
-   * When on, the chat uses the wide width's padding layout. The width itself
-   * comes from the page's `--app-chat-column-width`, not from this prop.
-   */
-  wideChat?: boolean;
 }
 
 interface AnswerSwapProps {
@@ -175,7 +180,6 @@ const ChatUI = React.memo(function ChatUI({
   onSubmit,
   onResubmit,
   anchorNodeId,
-  wideChat,
   onEditMessage,
 }: ChatUIProps) {
   const storeSource = useStoreChatViewSource();
@@ -188,6 +192,25 @@ const ChatUI = React.memo(function ChatUI({
     hasOlderMessages,
   } = source ?? storeSource;
   const shared = useIsSharedChat();
+  const currentSessionId = useChatSessionStore(
+    (state) => state.currentSessionId
+  );
+  const sessionId = shared || source ? null : currentSessionId;
+  const { data: sessionStatus } = useChatSessionStatus(sessionId);
+  const activeWait = useAgentWaitProgress(
+    chatState === "input" ? sessionId : null,
+    messages.at(-1),
+    sessionStatus
+  );
+  const waitingToolRequests = useWaitingToolRequests();
+  const turnInProgress =
+    chatState !== "input" ||
+    (!shared &&
+      !source &&
+      waitingToolRequests.some(
+        (request) => request.agentName === null && request.kind !== "offer"
+      )) ||
+    Boolean(sessionStatus?.has_startable_input || sessionStatus?.is_processing);
   const scrollContainer = useOptionalScrollContainer();
   const scrollContainerRef = scrollContainer?.scrollContainerRef;
   // Kept per chat, so a chat opened again lays out its windowed rows at
@@ -315,6 +338,8 @@ const ChatUI = React.memo(function ChatUI({
     multiModelResponses: MultiModelResponse[] | null
   ) => {
     const messageReactComponentKey = messageRowId(message);
+    const replay = source?.replay;
+    const replaying = replay?.nodeId === message.nodeId;
     const rowsFromEnd = messages.length - i;
     const pinned =
       rowsFromEnd <= PINNED_ROWS ||
@@ -340,7 +365,10 @@ const ChatUI = React.memo(function ChatUI({
           initiallyMounted={initiallyMounted}
           heightCache={rowHeightCache}
         >
-          <div className={cn("w-full self-center", msgWidth)}>
+          <div
+            className={cn("w-full self-center", msgWidth)}
+            data-chat-transcript-column
+          >
             <HumanMessage
               disableSwitchingForStreaming={
                 (nextMessage && nextMessage.is_generating) || false
@@ -363,9 +391,11 @@ const ChatUI = React.memo(function ChatUI({
 
           {multiModelResponses && (
             <MultiModelResponseView
+              replay={replay}
               responses={multiModelResponses}
               chatState={{
                 agent: activeAgent,
+
                 docs: EMPTY_DOCS,
                 citations: undefined,
                 setPresentingDocument,
@@ -378,6 +408,7 @@ const ChatUI = React.memo(function ChatUI({
               }
               onMessageSelection={onMessageSelection}
               selectionDisabled={chatState !== "input"}
+              hideFooter={i === latestUserIndex && turnInProgress}
               alwaysShowFooter={i === latestUserIndex}
             />
           )}
@@ -403,6 +434,8 @@ const ChatUI = React.memo(function ChatUI({
     } else if (message.type === "assistant" || message.type === "error") {
       const previousMessage = i !== 0 ? messages[i - 1] : null;
       const continued = messages[i + 1]?.type === "agent_results";
+      const isLatest = i === messages.length - 1;
+      const pendingFooter = isLatest && (turnInProgress || activeWait !== null);
 
       if (previousMessage?.type === "user" && multiModelResponses) {
         return null;
@@ -412,6 +445,7 @@ const ChatUI = React.memo(function ChatUI({
       // own model, read-only.
       const ownModel = shared ? message.modelDisplayName : undefined;
       const chatStateData = {
+        isReplay: replaying,
         agent: activeAgent,
         docs: message.documents ?? EMPTY_DOCS,
         citations: message.citations,
@@ -429,13 +463,23 @@ const ChatUI = React.memo(function ChatUI({
       // An answer with other versions keeps one row for all of them, so a
       // switch swaps the answer inside the row and does not remount the row.
       const switchable = !!parentMessage && siblings.length > 1;
+      // Retry runs on the last message, after the user's own message.
+      const canResubmitError =
+        chatState === "input" &&
+        previousMessage?.type === "user" &&
+        i === messages.length - 1;
+      const canRetryError =
+        canResubmitError &&
+        (message.isRetryable ?? true) &&
+        message.errorCode !== RATE_LIMITED_ERROR_CODE;
       const answer = (
         // Keyed by the answer: a swap without animation (reduced motion)
         // keeps the instance, and one answer's local state must not show
         // in the next.
-        <React.Fragment key={messageReactComponentKey}>
+        <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
+              activeWait={isLatest ? (activeWait ?? undefined) : undefined}
               rawPackets={message.packets}
               packetCount={message.packetCount}
               restoredPacketCount={message.restoredPacketCount}
@@ -448,33 +492,39 @@ const ChatUI = React.memo(function ChatUI({
                 parentMessage?.childrenNodeIds ?? EMPTY_CHILDREN_IDS
               }
               onMessageSelection={onMessageSelection}
-              onRegenerate={onSubmit ? createRegenerator : undefined}
+              // A failed response offers Regenerate only when Retry can run.
+              onRegenerate={
+                onSubmit && (message.type !== "error" || canRetryError)
+                  ? createRegenerator
+                  : undefined
+              }
               parentMessage={previousMessage}
               processingDurationSeconds={message.processingDurationSeconds}
-              // A failed response's time sits in the error's toolbar, under
-              // the error.
-              timeSent={message.type === "error" ? undefined : message.timeSent}
-              hideFooter={message.type === "error" || continued}
+              // A failed response keeps its toolbar under its text; the error
+              // follows the toolbar.
+              // A response that its agents' results continue has no toolbar.
+              timeSent={
+                continued || pendingFooter ? undefined : message.timeSent
+              }
+              hideFooter={replaying || continued || pendingFooter}
               followedByNotice={message.type === "error"}
-              alwaysShowFooter={i === messages.length - 1}
+              alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
             />
           )}
           {message.type === "error" && (
             <ErrorBanner
-              resubmit={
-                chatState === "input" &&
-                previousMessage?.type === "user" &&
-                i === messages.length - 1
-                  ? onResubmit
-                  : undefined
-              }
+              resubmit={canResubmitError ? onResubmit : undefined}
               error={message.errorMessage ?? ""}
               errorCode={message.errorCode ?? undefined}
               isRetryable={message.isRetryable ?? true}
               details={message.errorDetails ?? undefined}
               stackTrace={message.stackTrace}
-              timeSent={message.timeSent}
+              // With response text above, that text's toolbar has the time.
+              timeSent={
+                message.packets.length > 0 ? undefined : message.timeSent
+              }
+              hideFooter={message.packets.length > 0}
               alwaysShowFooter={i === messages.length - 1}
             />
           )}
@@ -537,12 +587,7 @@ const ChatUI = React.memo(function ChatUI({
 
   return (
     <>
-      <div
-        className={cn(
-          "flex flex-col w-full h-full pt-4 pb-8 gap-8",
-          !wideChat && "md:pe-1"
-        )}
-      >
+      <div className="flex flex-col w-full h-full pt-4 pb-8 gap-8">
         {hasOlderMessages && <OlderMessagesLoader className={msgWidth} />}
 
         {turns.map((turn, turnIndex) => {

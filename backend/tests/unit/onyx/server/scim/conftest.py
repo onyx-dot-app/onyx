@@ -12,7 +12,6 @@ import pytest
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from ee.onyx.server.scim.api import ScimJSONResponse
 from ee.onyx.server.scim.models import (
     ScimGroupResource,
     ScimListResponse,
@@ -22,6 +21,7 @@ from ee.onyx.server.scim.models import (
 from ee.onyx.server.scim.providers.base import ScimProvider
 from ee.onyx.server.scim.providers.entra import EntraProvider
 from ee.onyx.server.scim.providers.okta import OktaProvider
+from ee.onyx.server.scim.responses import ScimJSONResponse
 from onyx.db.enums import AccountType
 from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
 

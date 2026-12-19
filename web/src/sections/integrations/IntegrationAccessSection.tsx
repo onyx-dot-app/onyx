@@ -1,5 +1,6 @@
 "use client";
 
+import type { MinimalUserSnapshot } from "@onyx-ai/shared/api";
 import { useState, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { Tag } from "@opal/components";
@@ -7,7 +8,7 @@ import { toast } from "@opal/layouts";
 import { SvgUser } from "@opal/icons";
 import useShareableGroups from "@/hooks/useShareableGroups";
 import useShareableUsers from "@/hooks/useShareableUsers";
-import { Permission, type MinimalUserSnapshot } from "@/lib/types";
+import { Permission } from "@/lib/types";
 import { setIntegrationAvailability } from "@/lib/integrations/svc";
 import type {
   AdminIntegrationDetail,

@@ -648,7 +648,9 @@ export function Table<TData>(props: DataTableProps<TData>) {
                             columnKindMap.get(cell.column.id)?.alignment
                           }
                           truncate={
-                            cellColDef?.kind === "data" && cellColDef.truncate
+                            (cellColDef?.kind === "data" ||
+                              cellColDef?.kind === "display") &&
+                            cellColDef.truncate
                           }
                         >
                           {renderCell(cell)}

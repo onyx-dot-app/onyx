@@ -5,6 +5,7 @@ import { Button, MessageCard, Text, type TableColumn } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import { useScreenSize } from "@opal/hooks";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useMemberActionPolicies } from "@/lib/integrations/hooks";
 import { saveMemberActionPolicies } from "@/lib/integrations/svc";
 import type {
@@ -13,7 +14,9 @@ import type {
   PolicyValue,
 } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
-import PolicyToggle from "@/sections/actions/PolicyToggle";
+import PolicyToggle, {
+  usePolicyOptions,
+} from "@/sections/actions/PolicyToggle";
 import IntegrationActionsTable, {
   type ActionRow,
 } from "@/sections/integrations/IntegrationActionsTable";
@@ -37,6 +40,7 @@ export default function MemberActionsTab({
     useMemberActionPolicies(integrationId);
   // On a phone, the names of the choices leave no room for the action names.
   const { isMobile } = useScreenSize();
+  const policyOptions = usePolicyOptions();
 
   if (isLoading) return <IconLoader />;
   if (error || !data)
@@ -51,6 +55,7 @@ export default function MemberActionsTab({
   // An unavailable action is hidden; its saved setting stays.
   const actions = data.actions.filter((action) => action.available);
   if (actions.length === 0) return null;
+  const readOnly = isFixtureId(integrationId);
   const loaded = data;
   const canSave = data.users_can_save_always_allow;
 
@@ -107,13 +112,13 @@ export default function MemberActionsTab({
       id: "admin",
       title: t("columns.admin"),
       width: { weight: 15, minWidth: 112 },
-      alignment: "right",
+      alignment: "center",
       cell: (row) => (
-        <PolicyToggle
-          readOnly
-          label={t("adminChoice", { name: row.name })}
-          value={row.action.effective_admin_policy}
-        />
+        <Text font="secondary-body" color="text-04">
+          {policyOptions.find(
+            (option) => option.value === row.action.effective_admin_policy
+          )?.label ?? ""}
+        </Text>
       ),
     },
     {
@@ -125,6 +130,7 @@ export default function MemberActionsTab({
       cell: (row) =>
         row.action.effective_admin_policy !== "blocked" && (
           <PolicyToggle
+            disabled={readOnly}
             label={t("choice", { name: row.name })}
             showLabels={!isMobile}
             value={currentPolicy(row.action)}
@@ -160,6 +166,7 @@ export default function MemberActionsTab({
                 {t("setAll.label")}
               </Text>
               <PolicyToggle
+                disabled={readOnly}
                 label={t("setAll.label")}
                 value={currents.size === 1 ? ([...currents][0] ?? null) : null}
                 disabledValues={lockedValues(runnable)}

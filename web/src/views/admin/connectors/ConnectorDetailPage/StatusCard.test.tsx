@@ -1,4 +1,5 @@
 /** The connector page's Indexing and Permissions Sync status cards on LineLayout, without the estimate bar. */
+import type { DocumentTypeCount } from "@onyx-ai/shared/api";
 import {
   act,
   render,
@@ -17,7 +18,6 @@ import {
   type CCPairRun,
   type CCPairRunKind,
   type CCPairRunsResponse,
-  type DocumentTypeCount,
   type CCPairDocumentTypeBreakdown,
   type PaginatedIndexAttempts,
 } from "@/lib/connectors/types";

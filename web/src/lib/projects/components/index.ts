@@ -1,4 +1,6 @@
 export {
+  ProjectDragPreview,
+  type ProjectDragPreviewProps,
   ProjectFolderButton,
   type ProjectFolderButtonProps,
 } from "@/lib/projects/components/ProjectFolderButton";

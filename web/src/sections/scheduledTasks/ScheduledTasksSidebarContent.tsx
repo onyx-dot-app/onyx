@@ -37,6 +37,7 @@ function TaskRow({ task, selected }: TaskRowProps) {
       <SidebarTab
         {...navigation.linkTo(scheduledTaskHref(task.id), { scroll: false })}
         selected={selected}
+        variant={task.status === "ACTIVE" ? "sidebar-heavy" : "sidebar-light"}
         rightChildrenAtRest={menuOpen || unviewed}
         rightChildren={
           <Hoverable.Item

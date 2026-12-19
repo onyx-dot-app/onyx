@@ -1,4 +1,7 @@
-import type { PluginNeedView } from "@onyx-ai/shared/api";
+import type {
+  MarketplacePreviewSkill,
+  PluginNeedView,
+} from "@onyx-ai/shared/api";
 import type { PluginUnusedPart } from "@/lib/plugins/types";
 import type { SkillInstallationPolicy } from "@/lib/skills/types";
 
@@ -36,11 +39,6 @@ export interface MarketplaceCreateRequest extends MarketplaceSource {
   /** The name that the preview read. The first sync replaces it. */
   name: string | null;
   default_installation_policy: MarketplaceDefaultPolicy | null;
-}
-
-export interface MarketplacePreviewSkill {
-  name: string;
-  description: string;
 }
 
 export interface MarketplacePreviewEntry {

@@ -84,8 +84,37 @@ OAuth-provider bearer (onyx_oat_ prefix)    -> that grant's user; never falls ba
 session cookie or mobile bearer             -> fastapi-users strategy (AUTH_BACKEND)
 JWT bearer (if a JWT public key URL is set) -> _check_for_saml_and_jwt
 PAT (USER type only)                        -> its owner; request.state.token_scopes = pat.scopes
-API key                                     -> its SERVICE_ACCOUNT user, only if that user is active
+API key                                     -> its SERVICE_ACCOUNT user, only if that user is active;
+                                               a key with restrict_personas gets token_scopes = [write:chat]
 ```
+
+**API key users.** An API key's service account has the address
+`API_KEY__<name>@<uuid>onyxapikey.ai`. Test an address with
+`db/api_key_email.py:is_api_key_email_address`, or in SQL with
+`api_key_email_clause`. Both need the prefix and the domain. A check on the
+domain alone also matches a person such as `user@notonyxapikey.ai`, and then
+seat counts and reports disagree.
+
+**API key chat scope.** `ApiKey.restrict_personas` with `api_key__persona`
+holds a key to a list of agents, and `ApiKey.can_read_chat_history` decides
+whether it can list and search its chats (`db/api_key.py:ApiKeyChatScope`).
+Each key has its own service account, so code that has only the user looks
+the scope up with `fetch_api_key_chat_scope`. `prepare_chat_turn` refuses an
+agent outside the list or a session in a project, also on a session made
+before the restriction; a queued message is checked after the turn takes it
+from the queue, so the refusal is its error response. A restricted key's turn
+is `ChatTurnSetup.search_only`: the agent's model, its internal search tool
+with the organization's plugin hooks, and nothing else
+(`chat/execution.py:construct_chat_tools`).
+Its request `tool_options` are dropped, so request search filters cannot widen
+the agent's knowledge. Restored agents of the turn get no agent, question or
+scheduled task tools (`bind_run_store`, `build_chat_agent`). The
+pending-messages route runs the same `ApiKeyChatScope` checks as a turn; a new
+path that takes chat input must too. A key that keeps its history private
+(`keeps_history_private`: restricted, or no chat history) gets no memories or
+past-chat tools, `/me` shows it no memories, and the memory job skips its chats
+(`users_with_recent_chats`, and again in `run_user_dream`). Only `can_read_chat_history` off makes
+`get-user-chat-sessions` and `/chat/search` refuse it.
 
 Each branch sets `request.state.usage_credential`, which usage limits and audit
 read. `optional_user` then commits its read transaction, so a streamed chat
@@ -154,7 +183,12 @@ before `oauth_callback` runs.
 only way in. With "Disable Password Login & Signup" on, both routes refuse with
 `MAGIC_LINK_USE_SSO` (`onyx/auth/magic_link.py:is_sso_only`), since a link would
 get around the identity provider. The routes read the setting strictly and
-answer 503 when the read fails, because the fallback defaults allow passwords.
+answer 503 when the read fails, because the fallback defaults allow passwords
+unless `PASSWORD_AUTH_ENABLED` pins them off. That env var
+(`onyx/configs/app_configs.py`) pins the setting on single-tenant: it wins over
+the stored override in `server/security/store.py:merge_with_env` and in the
+fallback defaults, `env_pinned_active_fields` reports it so the PUT refuses edits
+and the admin toggle is locked, and the no-SSO lockout check skips it.
 The request route refuses an address on its domain alone: disposable or
 disallowed domains, and free-mail on the playground. For every other address the
 answer does not show whether it has an account, so nothing leaks before the
@@ -196,6 +230,32 @@ signs the existing user in, and sets the session cookie. An account whose SSO
 session has expired (`oidc_expiry`) is sent to SSO with `MAGIC_LINK_USE_SSO`. A
 used or expired token is `MAGIC_LINK_INVALID`. The playground adds its sign-up
 rules through EE hooks; see [[multi-tenancy]].
+
+**Password recovery on Cloud.** A signed-out request has no workspace.
+`UserManager.on_after_forgot_password` resolves the address owner's workspace
+for email branding and audit events. It signs the workspace ID into the reset
+token. `UserManager.reset_password` uses that signed ID to bind the user
+database before FastAPI Users checks the password fingerprint and updates the
+password. The browser may have a session for a different workspace.
+`backend/tests/integration/multitenant_tests/test_password_recovery.py`
+exercises both cases through a local SMTP inbox.
+
+**First admin and email verification.** Without `REQUIRE_EMAIL_VERIFICATION`,
+the first registered user joins the Admin group at registration
+(`UserManager.on_after_register`). An email in the default admin list joins
+Admin only once it is verified, in every mode: SSO accounts are verified at
+creation, password accounts get admin in `UserManager.on_after_verify`. On
+single-tenant with verification on (`onyx/auth/users.py:ADMIN_WAITS_FOR_VERIFICATION`),
+an unverified registrant gets the Basic group and no access
+(`double_check_user`). A verified user, at verification or at creation through
+SSO or a magic link, gets admin when no other verified web-login admin exists
+(`onyx/db/users.py:grant_admin_to_verified_user__no_commit`,
+serialized by the group membership lock). Verification only adds Admin; it
+does not change other group memberships. If that grant fails after the
+account is verified, login retries it only while no account holds admin
+access, active or not (`onyx/auth/users.py:grant_first_admin_if_missing`). Verification checks the allowed
+email domains again with a strict settings read. A magic link click that
+verifies an account runs the same hook.
 
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
@@ -258,8 +318,11 @@ unknown emails, so that access is ready at signup ([[permission-sync]]).
    client (the MCP SDK uses httpx2) is `utils/url_httpx2.py:SSRFGuardAsyncClient`,
    a copy of the async guard with the same rules. Connectors with a
    configured server address use `connectors/outbound_http.py:connector_http_session`.
-   The name `localhost` follows the loopback flags; the other
-   `BLOCKED_HOSTNAMES` stay refused at every level.
+   The name `localhost` follows the loopback flags. Every policy and level
+   refuses the floor in `_is_targeted_blocked_ip` and `is_always_blocked_hostname`:
+   unspecified, link-local and cloud metadata addresses, the Kubernetes API
+   service address (`CLUSTER_API_ADDRESSES`, from `KUBERNETES_SERVICE_HOST`), and
+   the metadata and `kubernetes[.default[.svc...]]` names.
    A client that cannot use them checks the URL with
    `validate_outbound_http_url` before each request and after each redirect.
    A Playwright page calls `utils/playwright_fetch.py:install_ssrf_guard`

@@ -126,7 +126,7 @@ def sent() -> Generator[list[dict[str, Any]], None, None]:
             "object": "response",
             "created_at": 1,
             "status": "completed",
-            "model": "gpt-4.1",
+            "model": "gpt-6-luna",
             "output": [
                 {
                     "type": "message",
@@ -223,7 +223,7 @@ def test_openai_responses_gets_each_image_in_its_function_call_output(
 ) -> None:
     llm = get_llm(
         provider="openai",
-        model="gpt-4.1",
+        model="gpt-6-luna",
         deployment_name=None,
         api_key="test-key",
         max_input_tokens=100_000,
@@ -381,8 +381,8 @@ def test_gemini_on_vertex_gets_each_image_with_its_function_response() -> None:
 @pytest.mark.parametrize(
     ("provider", "model", "custom_config", "expected"),
     [
-        ("openai", "gpt-4.1", None, True),
-        ("azure", "gpt-4.1", None, True),
+        ("openai", "gpt-6-luna", None, True),
+        ("azure", "gpt-6-luna", None, True),
         ("anthropic", "claude-haiku-4-5", None, True),
         ("bedrock", "anthropic.claude-sonnet-4-20250514-v1:0", None, True),
         ("bedrock_converse", "amazon.nova-pro-v1:0", None, True),
@@ -398,7 +398,7 @@ def test_gemini_on_vertex_gets_each_image_with_its_function_response() -> None:
         ("vertex_ai", "gemini-2.5-pro", None, False),
         ("vertex_ai", "claude-sonnet-4", None, True),
         ("vertex_ai", "meta/llama-4-maverick", None, False),
-        ("portkey", "gpt-4.1", {PORTKEY_API_MODE_CONFIG_KEY: "responses"}, True),
+        ("portkey", "gpt-6-luna", {PORTKEY_API_MODE_CONFIG_KEY: "responses"}, True),
         (
             "portkey",
             "claude-haiku-4-5",
@@ -407,12 +407,12 @@ def test_gemini_on_vertex_gets_each_image_with_its_function_response() -> None:
         ),
         (
             "portkey",
-            "gpt-4.1",
+            "gpt-6-luna",
             {PORTKEY_API_MODE_CONFIG_KEY: "chat_completions"},
             False,
         ),
-        ("openrouter", "openai/gpt-4.1-mini", None, False),
-        ("openai_compatible", "gpt-4.1", None, False),
+        ("openrouter", "openai/gpt-6-luna", None, False),
+        ("openai_compatible", "gpt-6-luna", None, False),
         ("ollama_chat", "llava", None, False),
         ("lm_studio", "qwen2.5-vl", None, False),
         ("azure", "my-deployment", None, False),

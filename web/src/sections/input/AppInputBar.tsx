@@ -1,10 +1,11 @@
 "use client";
 
 import { useMicBlocked } from "@/lib/voice/hooks";
-import { useNoModelsTooltip } from "@/lib/common/hooks";
+import { useManagesModels, useNoModelsTooltip } from "@/lib/common/hooks";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
+import { useHeldValue } from "@opal/hooks";
 import { IconLoader } from "@opal/loaders";
 import React, {
   useCallback,
@@ -53,6 +54,7 @@ import {
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
+  trimComposedMessage,
 } from "@/lib/chat/mentions";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -171,6 +173,11 @@ export interface AppInputBarProps {
    */
   lockedTooltip?: string;
   /**
+   * The onboarding flow shows. It sets up the model, so the locked bar does
+   * not offer a second way to do it.
+   */
+  onboarding?: boolean;
+  /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
    */
@@ -254,6 +261,7 @@ const AppInputBar = React.memo(function AppInputBar({
   setPresentingDocument,
   disabled = false,
   lockedTooltip,
+  onboarding = false,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -280,6 +288,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const canStopGeneration = responding && !responseStopped;
   const tReadiness = useTranslations("chat.readiness");
   const noModelsTooltip = useNoModelsTooltip();
+  const managesModels = useManagesModels();
   const queuedMessages = queue.messages;
 
   // Escape stops the running response, as Stop does, unless something took
@@ -468,7 +477,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  // A reload of the providers keeps the last answer.
+  const noModels = useHeldValue(
+    !llmManager.isLoadingProviders && !llmManager.hasAnyProvider,
+    llmManager.isLoadingProviders
+  );
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
@@ -479,6 +492,10 @@ const AppInputBar = React.memo(function AppInputBar({
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
       : noModelsTooltip("chat");
+  // Locked only for the missing model: the bar offers the way to set one up,
+  // unless the onboarding flow is that way.
+  const offersSetUp =
+    disabled && noModels && !lockedTooltip && !readOnly && !onboarding;
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -765,8 +782,9 @@ const AppInputBar = React.memo(function AppInputBar({
     if (editing && !editedMessageShown) endEdit(editing.stash);
   }, [editedMessageShown]);
 
-  function submitMessage(submitted: ComposedMessage) {
-    if (!submitted.message.trim()) return;
+  function submitMessage(composed: ComposedMessage) {
+    if (!composed.message.trim() && !sendsFilesAlone) return;
+    const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"
@@ -908,10 +926,23 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
   ]);
 
+  // Attached files are a message by themselves: the user does not have to
+  // type text to send them. An answer, a queued message and a search take no
+  // files, so only a normal send does this.
+  const sendsFilesAlone =
+    chatState === "input" &&
+    !isSearchMode &&
+    !questionWaits &&
+    currentMessageFiles.length > 0;
+
   // Text typed while Onyx responds becomes pending input, unless it
   // answers the agent's questions.
   const hasPendingInput =
     responding && Boolean(message.trim()) && !questionWaits && !editing;
+  // The main button sends the text then, so Stop has its own button.
+  const showStop =
+    canStopGeneration &&
+    (hasPendingInput || (questionWaits && Boolean(message.trim())));
   const canSubmitPending =
     !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
 
@@ -1000,12 +1031,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (
-      await userText.submit(
-        { ...composed, message: composed.message.trim() },
-        { delivery }
-      )
-    )
+    if (await userText.submit(trimComposedMessage(composed), { delivery }))
       return;
     returnText(sessionId, composed);
   }
@@ -1351,19 +1377,30 @@ const AppInputBar = React.memo(function AppInputBar({
         </div>
 
         {/* The main button sends the text, so Stop stays here. */}
-        {canStopGeneration &&
-          (hasPendingInput || (questionWaits && Boolean(message.trim()))) && (
-            <Button
-              prominence="tertiary"
-              icon={SvgStop}
-              aria-label={t("baseInputBar.stopButton.ariaLabel")}
-              tooltip={t("baseInputBar.stopButton.ariaLabel")}
-              onClick={() => {
-                stopTTS({ manual: true });
-                stopGenerating();
-              }}
-            />
+        {/* The slot opens and closes with the button, and takes the row's
+            gap with it: the controls beside it move, and do not jump. */}
+        <div
+          className={cn(
+            "grid transition-[grid-template-columns,margin] duration-200 ease-out motion-reduce:transition-none",
+            showStop ? "grid-cols-[1fr]" : "grid-cols-[0fr] -ms-1"
           )}
+        >
+          <div className="min-w-0 overflow-hidden">
+            <Presence show={showStop} from="end" width="fit">
+              <Button
+                variant="danger"
+                prominence="secondary"
+                icon={SvgStop}
+                aria-label={t("baseInputBar.stopButton.ariaLabel")}
+                tooltip={t("baseInputBar.stopButton.ariaLabel")}
+                onClick={() => {
+                  stopTTS({ manual: true });
+                  stopGenerating();
+                }}
+              />
+            </Presence>
+          </div>
+        </div>
         <Button
           disabled={
             chatState === "cancelling" ||
@@ -1371,7 +1408,8 @@ const AppInputBar = React.memo(function AppInputBar({
             ((chatState === "input" || responding) &&
               !canStopGeneration &&
               !isVoicePlaybackControllable &&
-              !message) ||
+              !message &&
+              !sendsFilesAlone) ||
             hasPendingFiles ||
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
@@ -1444,7 +1482,7 @@ const AppInputBar = React.memo(function AppInputBar({
               stopGenerating();
             } else if (isVoicePlaybackControllable) {
               stopTTS({ manual: true });
-            } else if (message) {
+            } else if (message || sendsFilesAlone) {
               submitMessage(composed);
             }
           }}
@@ -1496,232 +1534,275 @@ const AppInputBar = React.memo(function AppInputBar({
           title={shownQueueError}
         />
       </Presence>
-      <Disabled
-        disabled={disabled}
-        tooltip={lockReason}
-        tooltipHidden={!lockedTooltip && !noModels && !readOnly}
-        tooltipSide="top"
-        tooltipAlign="follow"
-      >
-        <div
-          ref={containerRef}
-          id="onyx-chat-input"
-          // A locked composer shows as usual, but nothing in it takes the
-          // pointer, focus or keys.
-          {...(disabled ? { inert: true } : {})}
-          data-locked={disabled || undefined}
-          data-chat-state={chatState}
-          data-accepts-send={acceptsSend}
-          className={cn(
-            // The bar does not clip its content: the remove control of an
-            // attachment goes out of the bar's corner. The text row clips
-            // itself.
-            "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
-            // Locked: the bar's content blurs inside the bar's own rounded
-            // box, which keeps its edge and shadow.
-            disabled && "isolate overflow-hidden *:blur-xs"
-            // # Note (from @raunakab):
-            //
-            // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
-            // Because the content area in `Root` (app-layouts.tsx) uses `overflow-auto`,
-            // shadows that exceed the container bounds are clipped.
-            //
-            // The 14px breathing room is now applied externally via animated spacer
-            // divs in `AppPage.tsx` (above and below the AppInputBar) so that the
-            // spacing can transition smoothly when switching between search and chat
-            // modes. See the corresponding note there for details.
-          )}
+      {/* Holds the set-up button over the locked bar. The button is not in
+        the bar: the bar's content is inert and blurred. */}
+      <div className="relative w-full">
+        <Disabled
+          disabled={disabled}
+          tooltip={lockReason}
+          tooltipHidden={!lockedTooltip && !noModels && !readOnly}
+          tooltipSide="top"
+          tooltipAlign="follow"
         >
           <div
-            ref={filesWrapperRef}
-            {...(!showFiles ? { inert: true } : {})}
+            ref={containerRef}
+            id="onyx-chat-input"
+            // A locked composer shows as usual, but nothing in it takes the
+            // pointer, focus or keys.
+            {...(disabled ? { inert: true } : {})}
+            data-locked={disabled || undefined}
+            data-chat-state={chatState}
+            data-accepts-send={acceptsSend}
             className={cn(
-              "transition-all duration-150",
-              // 0.25rem of padding and a card's 0.75rem radius make the
-              // bar's 1rem radius, so the corners are concentric, as at
-              // the buttons below.
-              showFiles
-                ? "opacity-100 p-1"
-                : "opacity-0 p-0 overflow-hidden pointer-events-none"
+              // The bar does not clip its content: the remove control of an
+              // attachment goes out of the bar's corner. The text row clips
+              // itself.
+              "relative w-full flex flex-col shadow-box-01 bg-background-neutral-00 rounded-16",
+              // Locked: the bar's content blurs inside the bar's own rounded
+              // box, which keeps its edge and shadow.
+              disabled && "isolate overflow-hidden *:blur-xs"
+              // # Note (from @raunakab):
+              //
+              // `shadow-box-01` extends ~14px below the element (2px offset + 12px blur).
+              // Because the content area in `Root` (app-layouts.tsx) uses `overflow-auto`,
+              // shadows that exceed the container bounds are clipped.
+              //
+              // The 14px breathing room is applied externally by spacer divs in
+              // `ChatShell` (above and below the AppInputBar), which also moves the
+              // bar smoothly between the search and chat layouts.
             )}
           >
-            <div ref={filesContentRef} className="flex flex-wrap gap-1">
-              {currentMessageFiles.map((file) => (
-                <FileCard
-                  key={file.id}
-                  file={file}
-                  removeFile={handleRemoveMessageFile}
-                  removableWhileUploading
-                  // With no viewer, a card is not a control.
-                  onFileClick={
-                    setPresentingDocument ? handleFileClick : undefined
-                  }
-                  compactImages={shouldCompactImages}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div
-            className={cn(
-              "flex flex-row items-center w-full overflow-hidden",
-              // The scroll shadow of the input is a rectangle. At the top of
-              // the bar, the row has the bar's corners.
-              !showFiles && "rounded-t-16"
-            )}
-          >
-            {/* The padding scrolls with the text, so a long message runs to
-                the edge of the bar and fades there. */}
-            <ShadowDiv
-              scrollContainerRef={inputWrapperRef}
-              variant={{ top: "shadow", bottom: "mask" }}
-              shadowHeight={4}
-              containerClassName="flex-1 min-w-0"
-              className="relative px-3 pb-2 pt-3 flex h-11"
-              style={{
-                scrollbarWidth: "thin",
-                scrollbarColor: "var(--border-02) transparent",
-              }}
+            <div
+              ref={filesWrapperRef}
+              {...(!showFiles ? { inert: true } : {})}
+              className={cn(
+                "transition-all duration-150",
+                // 0.25rem of padding and a card's 0.75rem radius make the
+                // bar's 1rem radius, so the corners are concentric, as at
+                // the buttons below.
+                showFiles
+                  ? "opacity-100 p-1"
+                  : "opacity-0 p-0 overflow-hidden pointer-events-none"
+              )}
             >
-              <div
-                ref={inputRef}
-                id="onyx-chat-input-textbox"
-                role="textbox"
-                aria-label={t("appInputBar.input.ariaLabel")}
-                contentEditable={!disabled && !withdrawingForEdit}
-                // Direction follows what the user types. While empty
-                // it follows the placeholder so its punctuation sits
-                // on the correct side in every locale.
-                dir={
-                  message
-                    ? "auto"
-                    : (firstStrongTextDir(activePlaceholder) ?? "auto")
-                }
-                suppressContentEditableWarning
-                onPaste={handlePaste}
-                onCopy={handleCopy}
-                onCut={handleCut}
-                onMouseDown={handleTileMouseDown}
-                onClick={handleTileClick}
-                onFocus={chatSkills.onInputFocus}
-                onBlur={() => queueNav.setHighlightedId(null)}
-                onInput={handleContentEditableInput}
-                onCompositionStart={handleCompositionStart}
-                onCompositionEnd={handleCompositionEnd}
-                className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
-                tabIndex={disabled ? -1 : 0}
-                aria-multiline={true}
-                aria-disabled={disabled}
-                aria-placeholder={t("appInputBar.input.placeholder")}
-                data-placeholder={activePlaceholder}
-                data-empty={!message ? "" : undefined}
-                onKeyDown={(event) => {
-                  if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
-                    return;
-                  if (
-                    !mentionPicker.open &&
-                    !editing &&
-                    composerHistory.handleKeyDown(event)
-                  )
-                    return;
-
-                  if (
-                    event.key === "Escape" &&
-                    editing &&
-                    !mentionPicker.open &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    endEdit(editing.stash);
-                    return;
-                  }
-
-                  // Enter to submit or queue (Shift+Enter falls through
-                  // to browser default: inserts <br>).
-                  if (
-                    event.key === "Enter" &&
-                    !mentionPicker.open &&
-                    !event.shiftKey &&
-                    !event.nativeEvent.isComposing
-                  ) {
-                    event.preventDefault();
-                    if (questionWaits && !editing) {
-                      submitMessage(composed);
-                    } else if (chatState === "input") {
-                      if (message && acceptsSend) {
-                        submitMessage(composed);
-                      }
-                    } else if (canSubmitPending) {
-                      void submitPendingMessage(
-                        event.ctrlKey || event.metaKey ? "queue" : sendDelivery
-                      );
+              <div ref={filesContentRef} className="flex flex-wrap gap-1">
+                {currentMessageFiles.map((file) => (
+                  <FileCard
+                    key={file.id}
+                    file={file}
+                    removeFile={handleRemoveMessageFile}
+                    removableWhileUploading
+                    // With no viewer, a card is not a control.
+                    onFileClick={
+                      setPresentingDocument ? handleFileClick : undefined
                     }
-                  }
-                }}
-              />
-              <TaskBoxes
-                boxes={taskBoxes}
-                onToggle={toggleTask}
-                disabled={disabled}
-              />
-            </ShadowDiv>
+                    compactImages={shouldCompactImages}
+                  />
+                ))}
+              </div>
+            </div>
 
-            {isSearchMode && (
-              <Section flexDirection="row" width="fit" gap={0}>
-                <Button
-                  disabled={!message || isClassifying}
-                  icon={SvgX}
-                  onClick={() => clearMessage()}
-                  prominence="tertiary"
-                />
-                <Button
-                  disabled={
-                    !message ||
-                    isClassifying ||
-                    hasPendingFiles ||
-                    chatState === "cancelling" ||
-                    chatState === "unconfirmed"
+            <div
+              className={cn(
+                "flex flex-row items-center w-full overflow-hidden",
+                // The scroll shadow of the input is a rectangle. At the top of
+                // the bar, the row has the bar's corners.
+                !showFiles && "rounded-t-16"
+              )}
+            >
+              {/* The padding scrolls with the text, so a long message runs to
+                the edge of the bar and fades there. */}
+              <ShadowDiv
+                scrollContainerRef={inputWrapperRef}
+                variant={{ top: "shadow", bottom: "mask" }}
+                shadowHeight={4}
+                containerClassName={cn(
+                  "flex-1 min-w-0 transition-[margin] duration-150",
+                  // The chat bar has controls under the text, so the text has
+                  // 0.75rem above it and 0.5rem below. The search bar has
+                  // nothing under the text: 0.25rem of the top padding goes
+                  // under the row's edge, which leaves 0.5rem at each side.
+                  // The input sets its height from its padding, so the
+                  // padding itself stays.
+                  isSearchMode && "-mt-1"
+                )}
+                className="relative px-3.5 pb-2 pt-3 flex h-11"
+                style={{
+                  scrollbarWidth: "thin",
+                  scrollbarColor: "var(--border-02) transparent",
+                }}
+              >
+                <div
+                  ref={inputRef}
+                  id="onyx-chat-input-textbox"
+                  role="textbox"
+                  aria-label={t("appInputBar.input.ariaLabel")}
+                  contentEditable={!disabled && !withdrawingForEdit}
+                  // Direction follows what the user types. While empty
+                  // it follows the placeholder so its punctuation sits
+                  // on the correct side in every locale.
+                  dir={
+                    message
+                      ? "auto"
+                      : (firstStrongTextDir(activePlaceholder) ?? "auto")
                   }
-                  id="onyx-chat-input-send-button"
-                  icon={isClassifying ? IconLoader : SvgSearch}
-                  onClick={() => {
-                    if (chatState == "streaming") {
-                      stopGenerating();
-                    } else if (message) {
-                      submitMessage(composed);
+                  suppressContentEditableWarning
+                  onPaste={handlePaste}
+                  onCopy={handleCopy}
+                  onCut={handleCut}
+                  onMouseDown={handleTileMouseDown}
+                  onClick={handleTileClick}
+                  onFocus={chatSkills.onInputFocus}
+                  onBlur={() => queueNav.setHighlightedId(null)}
+                  onInput={handleContentEditableInput}
+                  onCompositionStart={handleCompositionStart}
+                  onCompositionEnd={handleCompositionEnd}
+                  className="w-full min-h-full h-fit outline-hidden bg-transparent whitespace-pre-wrap wrap-break-word"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-multiline={true}
+                  aria-disabled={disabled}
+                  aria-placeholder={t("appInputBar.input.placeholder")}
+                  data-placeholder={activePlaceholder}
+                  data-empty={!message ? "" : undefined}
+                  onKeyDown={(event) => {
+                    if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
+                      return;
+                    if (
+                      !mentionPicker.open &&
+                      !editing &&
+                      composerHistory.handleKeyDown(event)
+                    )
+                      return;
+
+                    if (
+                      event.key === "Escape" &&
+                      editing &&
+                      !mentionPicker.open &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      endEdit(editing.stash);
+                      return;
+                    }
+
+                    // Enter to submit or queue (Shift+Enter falls through
+                    // to browser default: inserts <br>).
+                    if (
+                      event.key === "Enter" &&
+                      !mentionPicker.open &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      if (questionWaits && !editing) {
+                        submitMessage(composed);
+                      } else if (chatState === "input") {
+                        if ((message || sendsFilesAlone) && acceptsSend) {
+                          submitMessage(composed);
+                        }
+                      } else if (canSubmitPending) {
+                        void submitPendingMessage(
+                          event.ctrlKey || event.metaKey
+                            ? "queue"
+                            : sendDelivery
+                        );
+                      }
                     }
                   }}
-                  prominence="tertiary"
                 />
-                <Spacer orientation="horizontal" rem={0.25} />
-              </Section>
-            )}
+                <TaskBoxes
+                  boxes={taskBoxes}
+                  onToggle={toggleTask}
+                  disabled={disabled}
+                />
+              </ShadowDiv>
+
+              {isSearchMode && (
+                <Section flexDirection="row" width="fit" gap={0}>
+                  <Button
+                    disabled={!message || isClassifying}
+                    icon={SvgX}
+                    onClick={() => clearMessage()}
+                    prominence="tertiary"
+                  />
+                  <Button
+                    disabled={
+                      !message ||
+                      isClassifying ||
+                      hasPendingFiles ||
+                      chatState === "cancelling" ||
+                      chatState === "unconfirmed"
+                    }
+                    id="onyx-chat-input-send-button"
+                    icon={isClassifying ? IconLoader : SvgSearch}
+                    onClick={() => {
+                      if (chatState == "streaming") {
+                        stopGenerating();
+                      } else if (message) {
+                        submitMessage(composed);
+                      }
+                    }}
+                    prominence="tertiary"
+                  />
+                  <Spacer orientation="horizontal" rem={0.25} />
+                </Section>
+              )}
+            </div>
+
+            {chatControls}
+
+            <PasteTiles
+              tiles={pasteTiles}
+              openTile={tilePopover?.tile ?? null}
+              onRemove={removeTile}
+              onTextChange={updateTileText}
+              onExpand={expandTile}
+              onDismiss={dismissTilePopover}
+              disabled={disabled}
+            />
+            <EntryPickerPopover
+              open={mentionPicker.open}
+              anchorRect={mentionPicker.anchorRect}
+              query={mentionPicker.query}
+              sections={mentionPicker.sections}
+              onSelect={mentionPicker.onSelect}
+              onEscape={mentionPicker.onEscape}
+              onDismiss={mentionPicker.reset}
+              trigger={MENTION_TRIGGER}
+              onManageSkills={() => navigation.go(customizeTabHref("skills"))}
+            />
           </div>
-
-          {chatControls}
-
-          <PasteTiles
-            tiles={pasteTiles}
-            openTile={tilePopover?.tile ?? null}
-            onRemove={removeTile}
-            onTextChange={updateTileText}
-            onExpand={expandTile}
-            onDismiss={dismissTilePopover}
-            disabled={disabled}
-          />
-          <EntryPickerPopover
-            open={mentionPicker.open}
-            anchorRect={mentionPicker.anchorRect}
-            query={mentionPicker.query}
-            sections={mentionPicker.sections}
-            onSelect={mentionPicker.onSelect}
-            onEscape={mentionPicker.onEscape}
-            onDismiss={mentionPicker.reset}
-            trigger={MENTION_TRIGGER}
-            onManageSkills={() => navigation.go(customizeTabHref("skills"))}
-          />
-        </div>
-      </Disabled>
+        </Disabled>
+        {/* The same as a shared chat's way to a new session
+          (`SharedAppPage`): only the button takes the pointer, so the bar's
+          tooltip shows around it. */}
+        {offersSetUp && (
+          <div className="absolute inset-0 pointer-events-none">
+            <Section flexDirection="row" gap={2} padding={2} wrap>
+              <Section width="fit" height="fit" className="pointer-events-auto">
+                {managesModels ? (
+                  <Button
+                    prominence="secondary"
+                    icon={ADMIN_ROUTES.AI_PROVIDERS.icon}
+                    href={ADMIN_ROUTES.AI_PROVIDERS.path}
+                  >
+                    {t("appInputBar.setUpProvider.label")}
+                  </Button>
+                ) : (
+                  <Button
+                    prominence="secondary"
+                    icon={ADMIN_ROUTES.AI_PROVIDERS.icon}
+                    disabled
+                    tooltip={noModelsTooltip("chat")}
+                  >
+                    {t("appInputBar.setUpProvider.label")}
+                  </Button>
+                )}
+              </Section>
+            </Section>
+          </div>
+        )}
+      </div>
       {incognitoEnabled && (
         <Section
           flexDirection="column"

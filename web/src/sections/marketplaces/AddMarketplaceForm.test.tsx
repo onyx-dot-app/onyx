@@ -1,3 +1,6 @@
+import { SeedContext } from "@/lib/dev/hooks";
+import { skills } from "@/lib/dev/catalogExamples";
+import { useMarketplaceExamples } from "@/lib/marketplaces/useMarketplaceExamples";
 import { PointerEventsCheckLevel } from "@testing-library/user-event";
 import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
@@ -11,6 +14,13 @@ import {
 import type { MarketplacePreviewEntry } from "@/lib/marketplaces/types";
 
 let mockIsManager = false;
+let mockPathname = "/app/customize/plugins";
+jest.mock("next/navigation", () => ({
+  ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
+    "@tests/setup/mocks/nextNavigation"
+  ).nextNavigationMock,
+  usePathname: () => mockPathname,
+}));
 jest.mock("@/lib/permissions/hooks", () => ({
   usePermissionAuthority: () => ({
     isGlobalHolder: mockIsManager,
@@ -20,6 +30,7 @@ jest.mock("@/lib/permissions/hooks", () => ({
 
 afterEach(() => {
   mockIsManager = false;
+  mockPathname = "/app/customize/plugins";
   jest.restoreAllMocks();
 });
 
@@ -55,12 +66,18 @@ test("shows the resolved source and the plugins before it adds a personal market
   expect(screen.getByText("catalog")).toBeInTheDocument();
   expect(screen.getByText("b".repeat(12))).toBeInTheDocument();
   expect(screen.getByText("acme-plugins: 1 plugin to add")).toBeInTheDocument();
-  expect(screen.getByText("Will install")).toBeInTheDocument();
-  expect(screen.getByText("Skills: review, summarize")).toBeInTheDocument();
-  expect(screen.getByText("linear")).toBeInTheDocument();
+  const plugins = screen.getByRole("table", { name: "Plugins" });
+  expect(within(plugins).getByText("review-kit")).toBeInTheDocument();
+  expect(
+    within(plugins).getByText("2 skills · 1 integration")
+  ).toBeInTheDocument();
+  expect(within(plugins).getByText("Will install")).toBeInTheDocument();
   expect(screen.queryByText("Cannot install")).not.toBeInTheDocument();
+  const filter = screen.getByRole("combobox", { name: "Filter by status" });
+  expect(filter).toHaveValue("Will install (1)");
+  await user.click(filter);
   await user.click(
-    screen.getByRole("button", { name: /that Onyx cannot use$/ })
+    await screen.findByRole("option", { name: "Cannot use (1)" })
   );
   expect(screen.getByText("The plugin has no skills.")).toBeInTheDocument();
   expect(screen.getByText("Cannot install")).toBeInTheDocument();
@@ -90,6 +107,10 @@ test("a plugin manager adds a company marketplace with a default access", async 
   );
   const user = await resolveSource();
 
+  // Outside the admin panel a manager starts at Personal, as a member does.
+  expect(
+    screen.getByRole("combobox", { name: "Marketplace Type" })
+  ).toHaveValue("Personal");
   await user.click(screen.getByRole("combobox", { name: "Marketplace Type" }));
   await user.click(screen.getByRole("option", { name: /Company/ }));
   await user.click(screen.getByRole("combobox", { name: "Default Access" }));
@@ -99,6 +120,29 @@ test("a plugin manager adds a company marketplace with a default access", async 
   expect(requestBody(fetchMock, "POST", "/api/marketplaces")).toMatchObject({
     scope: "company",
     default_installation_policy: "NOT_AVAILABLE",
+  });
+});
+
+test("in the admin panel a plugin manager starts at Company", async () => {
+  mockIsManager = true;
+  mockPathname = "/admin/plugins";
+  const fetchMock = mockFetch({
+    "POST /api/marketplaces/preview": previewFixture(),
+    "POST /api/marketplaces": detailFixture({ scope: "company" }),
+  });
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+  const user = await resolveSource();
+
+  expect(
+    screen.getByRole("combobox", { name: "Marketplace Type" })
+  ).toHaveValue("Company");
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+
+  expect(requestBody(fetchMock, "POST", "/api/marketplaces")).toMatchObject({
+    scope: "company",
+    default_installation_policy: "AVAILABLE",
   });
 });
 
@@ -191,6 +235,35 @@ test("GitHub's rate limit says when it resets", async () => {
   ).toBeInTheDocument();
 });
 
+test("the preview shows the plugins to add ten to a page", async () => {
+  const [first] = previewFixture().entries;
+  if (first === undefined) throw new Error("the fixture has no entry");
+  const keys = Array.from(
+    { length: 25 },
+    (_, index) => `kit-${String(index + 1).padStart(2, "0")}`
+  );
+  mockFetch({
+    "POST /api/marketplaces/preview": previewFixture({
+      entries: keys.map((key) => ({ ...first, key, needs: [] })),
+    }),
+  });
+  render(
+    <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
+  );
+  const user = await resolveSource();
+
+  expect(
+    screen.getByText("acme-plugins: 25 plugins to add")
+  ).toBeInTheDocument();
+  expect(screen.getByText("kit-10")).toBeInTheDocument();
+  expect(screen.queryByText("kit-11")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  expect(screen.getByText("kit-11")).toBeInTheDocument();
+  expect(screen.getByText("kit-20")).toBeInTheDocument();
+  expect(screen.queryByText("kit-10")).not.toBeInTheDocument();
+});
+
 test("the preview lists a plugin from another repository as checked during sync", async () => {
   const preview = previewFixture();
   mockFetch({
@@ -218,18 +291,25 @@ test("the preview lists a plugin from another repository as checked during sync"
   render(
     <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
   );
-  await resolveSource();
+  const user = await resolveSource();
 
   expect(
     screen.getByText("acme-plugins: 2 plugins to add")
   ).toBeInTheDocument();
-  expect(screen.getByText("remote-kit")).toBeInTheDocument();
-  expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+  const row = screen.getByRole("row", {
+    name: "Show the details of remote-kit",
+  });
   expect(
-    screen.getByText("Plugins from another repository.")
+    within(row).getByText("Plugins from another repository.")
   ).toBeInTheDocument();
-  expect(screen.getByText("From other/remote-kit")).toBeInTheDocument();
+  expect(within(row).getByText("v2.0.0")).toBeInTheDocument();
+  expect(within(row).getByText("Checked during sync")).toBeInTheDocument();
   expect(screen.queryByText("Cannot install")).not.toBeInTheDocument();
+
+  await user.click(row);
+  expect(
+    within(await screen.findByRole("dialog")).getByText("From other/remote-kit")
+  ).toBeInTheDocument();
 });
 
 test("a sync limit reason and a not yet supported plugin show their copy", async () => {
@@ -272,9 +352,12 @@ test("a sync limit reason and a not yet supported plugin show their copy", async
   render(
     <AddMarketplaceForm onClose={jest.fn()} onAdded={jest.fn()} page={page} />
   );
-  const user = await resolveSource();
-  await user.click(screen.getByRole("button", { name: /Show 2 entr/ }));
+  await resolveSource();
 
+  // No entry will be added, so the table starts on every entry.
+  expect(
+    screen.getByText("acme-plugins: 0 plugins to add")
+  ).toBeInTheDocument();
   expect(
     screen.getByText(
       "This sync reached its size or time limit before this plugin. Sync again to add or update it."
@@ -309,4 +392,39 @@ test("the official marketplace button fills in Anthropic's marketplace and clear
   );
   expect(screen.getByLabelText("Folder")).toHaveValue("");
   expect(screen.getByLabelText("Branch, Tag or Commit")).toHaveValue("");
+});
+
+test("previews and adds the workshop locally without sending a repository to GitHub", async () => {
+  const fetchMock = mockFetch({});
+  const onAdded = jest.fn();
+  const now = Date.now();
+  function Demo() {
+    const { marketplaceDemo } = useMarketplaceExamples(
+      skills,
+      now,
+      false,
+      true,
+      "basic"
+    );
+    return (
+      <SeedContext.Provider value={{ marketplaceDemo }}>
+        <AddMarketplaceForm onClose={jest.fn()} onAdded={onAdded} page={page} />
+      </SeedContext.Provider>
+    );
+  }
+  render(<Demo />);
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  await user.click(
+    screen.getByRole("button", { name: "demo-studio/workshop" })
+  );
+  await user.click(screen.getByRole("button", { name: "Continue" }));
+  await screen.findByText("Confirm Marketplace");
+  await user.click(screen.getByRole("button", { name: "Add marketplace" }));
+  expect(onAdded).toHaveBeenCalledWith(
+    expect.objectContaining({
+      repository: "demo-studio/workshop",
+      scope: "personal",
+    })
+  );
+  expect(fetchMock).not.toHaveBeenCalled();
 });

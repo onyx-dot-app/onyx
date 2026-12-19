@@ -103,7 +103,10 @@ html.onyx-desktop .opal-modal-positioner {
   width: 0 !important;
 }
 :root:has(#onyx-desktop-chrome)
-  .opal-sidebar-root__column[data-railed]:is([data-peek], [data-docking]) {
+  :is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay[data-variant="small"]
+  )[data-railed]:is([data-peek], [data-docking]) {
   overflow: visible !important;
 }
 :root:has(#onyx-desktop-chrome) [data-railed] > .opal-sidebar-root__rail {

@@ -1,5 +1,7 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useTranslations } from "next-intl";
 import { Button, type ButtonProps } from "@opal/components";
 import { IconLoader } from "@opal/loaders";
@@ -7,7 +9,7 @@ import { SvgPlus, SvgSettings } from "@opal/icons";
 import { useNavigation } from "@opal/navigation";
 import type { ContainerSizeVariants } from "@opal/types";
 import { setUpCatalogEntryHref } from "@/lib/customize/paths";
-import { canConnect } from "@/lib/integrations/connect";
+import { canConnect, signsInAgain } from "@/lib/integrations/connect";
 import {
   useIntegrationConnect,
   type IntegrationConnectOptions,
@@ -16,9 +18,10 @@ import type {
   CatalogIntegrationView,
   MemberIntegration,
 } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
+import {
+  canSetUpCatalogEntry,
+  integrationDetailHref,
+} from "@/lib/integrations/utils";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentialsModal";
@@ -26,11 +29,11 @@ import IntegrationCredentialsModal from "@/sections/plugins/IntegrationCredentia
 /** A catalog entry to set up. */
 export type CatalogEntryTarget = Pick<
   CatalogIntegrationView,
-  "key" | "name" | "can_set_up"
+  "key" | "name" | "can_set_up" | "can_set_up_personally"
 >;
 
 /** What the control shows: an integration, or a catalog entry that a
- * manager sets up first. */
+ * manager sets up first, or that a member connects as their own. */
 type ConnectTarget =
   | { integration: MemberIntegration; entry?: never }
   | { entry: CatalogEntryTarget; integration?: never };
@@ -47,6 +50,9 @@ type IntegrationConnectButtonProps = ConnectTarget &
     /** Connect as an icon with the label in a tooltip, as the install
      * action of the Skills and Plugins cards. */
     iconOnly?: boolean;
+    /** Label Connect as Reconnect. Default: the member state says that the
+     * user signs in again (`signsInAgain`). */
+    reconnect?: boolean;
   };
 
 /** The member control of an integration or a catalog entry on a card, row
@@ -59,6 +65,7 @@ export default function IntegrationConnectButton({
   size = "md",
   prominence = "secondary",
   iconOnly = false,
+  reconnect,
   ...props
 }: IntegrationConnectButtonProps) {
   const t = useTranslations("plugins.member.connection");
@@ -71,16 +78,16 @@ export default function IntegrationConnectButton({
     integration,
     { returnPath, onConnected, onConnectFailed, onRedirect }
   );
-  const manageAuthority = usePermissionAuthority(Permission.MANAGE_ACTIONS);
+  // A member who may set the entry up as their own connects it; the
+  // Customize setup page creates the integration and signs in, in one step.
+  const personalEntry =
+    props.entry !== undefined && canSetUpCatalogEntry(props.entry, "customize");
   const name = props.integration ? props.integration.name : props.entry.name;
   const setUpHref = props.integration
     ? integrationDetailHref(props.integration.id, "configuration")
-    : // A member sets up their own integration in Customize.
-      setUpCatalogEntryHref(
+    : setUpCatalogEntryHref(
         props.entry.key,
-        manageAuthority.isGlobalHolder || manageAuthority.isScopedManager
-          ? "admin"
-          : "customize"
+        personalEntry ? "customize" : "admin"
       );
   const setUpButton = (
     <Button
@@ -97,8 +104,25 @@ export default function IntegrationConnectButton({
     </Button>
   );
 
-  // A catalog entry gives nobody anything until someone sets it up.
+  // A catalog entry gives nobody anything until someone sets it up. A
+  // member connects it as their own.
   if (!integration) {
+    if (personalEntry)
+      return (
+        <Button
+          size={size}
+          prominence={iconOnly ? "tertiary" : prominence}
+          icon={SvgPlus}
+          aria-label={t("connect.ariaLabel", { name })}
+          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            navigation.go(setUpHref);
+          }}
+        >
+          {iconOnly ? undefined : t("connect.label")}
+        </Button>
+      );
     if (props.entry.can_set_up) return setUpButton;
     return hideReason ? null : (
       <MemberReasonText
@@ -112,6 +136,8 @@ export default function IntegrationConnectButton({
     return hideReason ? null : <MemberReasonText access={access} />;
   }
   if (access.state === "connected") return null;
+  const connectCopy =
+    (reconnect ?? signsInAgain(access)) ? "reconnect" : "connect";
   return (
     <>
       <span ref={focusRef} className="contents">
@@ -119,15 +145,17 @@ export default function IntegrationConnectButton({
           size={size}
           prominence={iconOnly ? "tertiary" : prominence}
           icon={busy ? IconLoader : SvgPlus}
-          disabled={busy}
-          aria-label={t("connect.ariaLabel", { name })}
-          tooltip={iconOnly ? t("connect.ariaLabel", { name }) : undefined}
+          disabled={busy || isFixtureId(integration.id)}
+          aria-label={t(`${connectCopy}.ariaLabel`, { name })}
+          tooltip={
+            iconOnly ? t(`${connectCopy}.ariaLabel`, { name }) : undefined
+          }
           onClick={(event) => {
             event.stopPropagation();
             connect();
           }}
         >
-          {iconOnly ? undefined : t("connect.label")}
+          {iconOnly ? undefined : t(`${connectCopy}.label`)}
         </Button>
       </span>
       {credentials && <IntegrationCredentialsModal {...credentials} />}

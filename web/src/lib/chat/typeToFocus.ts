@@ -1,9 +1,10 @@
 "use client";
 
-import type {
-  ClipboardEvent as ReactClipboardEvent,
-  KeyboardEvent as ReactKeyboardEvent,
-  RefObject,
+import {
+  useEffect,
+  type ClipboardEvent as ReactClipboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
 } from "react";
 import { isTypingTarget } from "@opal/hooks";
 
@@ -105,4 +106,46 @@ export function typeToFocusHandlers(
       composer.paste(event.clipboardData);
     },
   };
+}
+
+/** Marks the chat page's root, whose own handlers take the keys inside it. */
+export const TYPE_TO_FOCUS_PAGE_PROPS = { "data-type-to-focus-page": "" };
+
+function insidePage(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    target.closest("[data-type-to-focus-page]") !== null
+  );
+}
+
+/**
+ * Typing and pasting outside the chat page also go to the chat input: with
+ * focus on a sidebar tab after a click on it, or on nothing at all. The same
+ * rules apply as inside the page. With no chat input on the page, `composerRef`
+ * is empty and the keys stay where they are.
+ */
+export function useTypeToFocusOutsidePage(
+  composerRef: RefObject<TypeToFocusTarget | null>,
+  enabled: boolean
+): void {
+  useEffect(() => {
+    if (!enabled) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (insidePage(event.target)) return;
+      if (shouldTypeIntoComposer(event)) composerRef.current?.focus();
+    };
+    const onPaste = (event: ClipboardEvent) => {
+      const composer = composerRef.current;
+      if (!composer || event.defaultPrevented || !event.clipboardData) return;
+      if (insidePage(event.target) || !belongsToPage(event.target)) return;
+      event.preventDefault();
+      composer.paste(event.clipboardData);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [composerRef, enabled]);
 }

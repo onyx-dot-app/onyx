@@ -66,6 +66,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Setup Python and Install Dependencies
         uses: ./.github/actions/setup-python-and-install-dependencies
@@ -86,6 +88,8 @@ jobs:
             relational_db
 
       - name: Run pytest-alembic tests
+        env:
+          MIGRATION_DROP_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
         working-directory: ./backend
         run: >-
           pytest --durations=10

@@ -1,137 +1,176 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Badge, Button, IconTooltip, Text } from "@opal/components";
-import { SvgPlus, SvgUnplug } from "@opal/icons";
+import { IconTooltip, Text, type DropdownMenuItem } from "@opal/components";
+import { SvgOrganization, SvgSettings, SvgUnplug } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useNavigation } from "@opal/navigation";
-import { integrationHref, setUpCatalogEntryHref } from "@/lib/customize/paths";
+import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import type { Placement } from "@/lib/customize/placement";
+import { hasPermission } from "@/lib/permissions/utils";
+import { useUser } from "@/providers/UserProvider";
+import { canConnect } from "@/lib/integrations/connect";
 import {
+  useIntegrationConnect,
   useIntegrationDisconnect,
   useOwnsPrivateIntegration,
 } from "@/lib/integrations/hooks";
 import IntegrationAdminMenu from "@/sections/integrations/IntegrationAdminMenu";
-import { useRequiredBadge } from "@/sections/customize/CustomizeList";
-import type {
-  CatalogIntegrationView,
-  MemberIntegration,
-} from "@/lib/integrations/types";
+import {
+  integrationDetailHref,
+  integrationSectionHref,
+} from "@/lib/integrations/utils";
+import { RowControl } from "@/sections/customize/PlacementRow";
+import type { MemberIntegration } from "@/lib/integrations/types";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
-import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
+import IntegrationCredentialsModal, {
+  type CredentialsVerb,
+} from "@/sections/plugins/IntegrationCredentialsModal";
 
-interface CatalogEntryCardControlProps {
-  entry: Pick<CatalogIntegrationView, "key" | "name">;
+/** The verb of an integration's Connect, as its row names it: Reconnect a
+ * sign-in that broke, Finish setup of the user's own integration. */
+export function connectVerb(placement: Placement | null): CredentialsVerb {
+  return placement?.primary === "reconnect" ||
+    placement?.primary === "finishSetup"
+    ? placement.primary
+    : "connect";
 }
 
-/** The plus of a catalog card, as Connect on the card of an integration
- * that is not connected: it opens the setup page, as the card does. */
-export function CatalogEntryCardControl({
-  entry,
-}: CatalogEntryCardControlProps) {
-  const t = useTranslations("admin.integrations.catalog");
+/** The "…" items that an integration's row and page share, each null where
+ * it does not apply. `opensInAdmin`: the admin page lets the user change the
+ * integration, so the page's gear is Manage in Admin. */
+export function useIntegrationMenuItems(
+  integration: MemberIntegration | undefined,
+  placement: Placement | null,
+  disconnection: ReturnType<typeof useIntegrationDisconnect>
+): {
+  move: DropdownMenuItem | null;
+  admin: DropdownMenuItem | null;
+  disconnect: DropdownMenuItem | null;
+  opensInAdmin: boolean;
+} {
+  const t = useTranslations("customize.catalog.placement");
+  const headerCopy = useTranslations("customize.detail.header");
+  const shareCopy = useTranslations("skills.modals.share");
+  const connectionCopy = useTranslations("plugins.member.connection");
   const navigation = useNavigation();
-  const label = t("setUpLabel", { name: entry.name });
-  return (
-    <Button
-      size="sm"
-      prominence="tertiary"
-      icon={SvgPlus}
-      aria-label={label}
-      tooltip={label}
-      {...navigation.linkTo(setUpCatalogEntryHref(entry.key, "customize"))}
-    />
-  );
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const { adminCapabilities } = useUser();
+  const manages = integration?.access.can_manage ?? false;
+  const id = integration?.id ?? 0;
+  const { disconnecting, disconnect } = disconnection;
+  return {
+    // Who gets an integration is set in its admin Access section.
+    move:
+      manages && ownsPrivate
+        ? {
+            kind: "action",
+            id: "move",
+            icon: SvgOrganization,
+            title: shareCopy("moveButton.label"),
+            onSelect: () => navigation.go(integrationSectionHref(id, "access")),
+          }
+        : null,
+    admin:
+      manages && !ownsPrivate
+        ? {
+            kind: "action",
+            id: "admin",
+            icon: SvgSettings,
+            title: headerCopy("manageInAdmin"),
+            onSelect: () => navigation.go(integrationDetailHref(id)),
+          }
+        : null,
+    // A Required integration cannot be disconnected: the item says why.
+    disconnect: placement?.notes.some((note) => note.kind === "required")
+      ? {
+          kind: "action",
+          id: "disconnect",
+          icon: SvgUnplug,
+          title: connectionCopy("disconnect.label"),
+          disabled: true,
+          tooltip: t("requiredByOrganization", { kind: "integration" }),
+          onSelect: () => undefined,
+        }
+      : placement?.removable
+        ? {
+            kind: "action",
+            id: "disconnect",
+            icon: SvgUnplug,
+            title: connectionCopy("disconnect.label"),
+            disabled: disconnecting,
+            onSelect: disconnect,
+          }
+        : null,
+    opensInAdmin: ownsPrivate
+      ? hasPermission(
+          adminCapabilities,
+          ADMIN_ROUTES.INTEGRATIONS.requiredPermission
+        )
+      : manages,
+  };
 }
 
-interface IntegrationCardControlProps {
+interface IntegrationRowControlProps {
+  id: string;
   integration: MemberIntegration;
+  placement: Placement;
+  /** Where a sign-in that continues in this tab returns. */
   returnPath: string;
 }
 
-/** The control of an integration card, from the member state: the Required
- * badge, the main action while the integration is not connected (Connect or
- * Set up), and the "…" menu with Disconnect and Delete. The card shows
- * Connected beside the name, and its line holds the reason. */
-export function IntegrationCardControl({
+/** The controls of an integration's row on the Integrations tab: its
+ * action (Connect, Reconnect or Finish setup) and its "…" menu with the
+ * shared items and Delete. */
+export function IntegrationRowControl({
+  id,
   integration,
+  placement,
   returnPath,
-}: IntegrationCardControlProps) {
-  const stateCopy = useIntegrationStateCopy();
-  const { access } = integration;
-  const requiredBadge = useRequiredBadge(access.required);
-  // A user who can set it up gets only Set up, with no state beside it.
-  const setUp = access.can_manage && stateCopy.needsSetup(access);
+}: IntegrationRowControlProps) {
+  const { busy, connect, focusRef, credentials } = useIntegrationConnect(
+    integration,
+    { returnPath }
+  );
+  const disconnection = useIntegrationDisconnect(integration);
+  const ownsPrivate = useOwnsPrivateIntegration(integration);
+  const { move, admin, disconnect } = useIntegrationMenuItems(
+    integration,
+    placement,
+    disconnection
+  );
+  const extraItems = [move ?? admin, disconnect].filter(
+    (item): item is DropdownMenuItem => item !== null
+  );
+  const canAct = placement.primary !== null && canConnect(integration);
   return (
-    <Section
-      flexDirection="row"
-      justifyContent="end"
-      alignItems="center"
-      width="auto"
-      height="auto"
-      gap={0.5}
-    >
-      {requiredBadge && <Badge {...requiredBadge} />}
-      {access.state === "not_available" && !setUp && (
-        <Text
-          font="secondary-action"
-          color={stateCopy.memberColor(access.state)}
-          wordWrap="whitespace-nowrap"
-        >
-          {stateCopy.memberLabel(access.state)}
-        </Text>
-      )}
-      {access.state !== "connected" && (
-        <IntegrationConnectButton
-          integration={integration}
-          returnPath={returnPath}
-          size="sm"
-          iconOnly
-          hideReason
+    <>
+      <span ref={focusRef} className="contents">
+        <RowControl
+          id={id}
+          name={integration.name}
+          verb="connect"
+          placement={placement}
+          onPrimary={canAct ? connect : undefined}
+          menu={
+            <IntegrationAdminMenu
+              integration={{ ...integration, can_delete: ownsPrivate }}
+              own
+              extraItems={extraItems}
+            />
+          }
+          disabled={busy || disconnection.disconnecting}
+        />
+      </span>
+      {disconnection.modal}
+      {credentials && (
+        <IntegrationCredentialsModal
+          {...credentials}
+          verb={connectVerb(placement)}
         />
       )}
-      <IntegrationCardMenu integration={integration} />
-    </Section>
-  );
-}
-
-/** The "…" menu of an integration card, as on a plugin card: Disconnect
- * while connected and not Required, and Delete with the detail page's
- * rules. A card with neither gets no menu. */
-function IntegrationCardMenu({
-  integration,
-}: {
-  integration: MemberIntegration;
-}) {
-  const t = useTranslations("plugins.member.connection");
-  const navigation = useNavigation();
-  const canDelete = useOwnsPrivateIntegration(integration);
-  const { disconnecting, disconnect, usedBy } =
-    useIntegrationDisconnect(integration);
-  const { access } = integration;
-  const canDisconnect = access.state === "connected" && !access.required;
-  if (!canDisconnect && !canDelete) return null;
-  return (
-    <IntegrationAdminMenu
-      integration={{ ...integration, can_delete: canDelete }}
-      own
-      onOpen={() => navigation.go(integrationHref(integration.id))}
-      extraItems={
-        canDisconnect
-          ? [
-              {
-                kind: "action",
-                id: "disconnect",
-                icon: SvgUnplug,
-                title: t("disconnect.label"),
-                disabled: disconnecting || usedBy !== undefined,
-                tooltip: usedBy && t("usedByTooltip", { plugins: usedBy }),
-                onSelect: disconnect,
-              },
-            ]
-          : []
-      }
-    />
+    </>
   );
 }
 

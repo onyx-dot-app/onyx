@@ -665,6 +665,37 @@ describe("useChatSessionStatus", () => {
     expect(statusReads(fetchMock)).toBeGreaterThan(1);
   });
 
+  it("polls while server status reports is_processing and stops once idle", async () => {
+    startChat("processing-session", "input", []);
+    let processing = true;
+    const fetchMock = jest.spyOn(global, "fetch").mockImplementation(
+      async () =>
+        new Response(
+          JSON.stringify({
+            is_processing: processing,
+            current_stream: null,
+            has_startable_input: false,
+            has_active_subagents: false,
+            latest_response_id: null,
+            approvals_version: "",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+    );
+
+    renderHook(() => useChatSessionStatus("processing-session"), {
+      wrapper: fresh,
+    });
+
+    await waitFor(() => expect(statusReads(fetchMock)).toBe(1));
+    processing = false;
+    await passPoll();
+    const afterIdleRead = statusReads(fetchMock);
+    expect(afterIdleRead).toBeGreaterThan(1);
+    await passPoll();
+    expect(statusReads(fetchMock)).toBe(afterIdleRead);
+  });
+
   it("reloads when its key is mutated", async () => {
     startChat("mutated-session", "input", []);
     const fetchMock = serveIdleStatus();

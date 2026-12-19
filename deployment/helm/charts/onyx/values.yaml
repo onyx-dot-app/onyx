@@ -8,12 +8,15 @@
 #     See deployment/helm/dev/README.md.
 
 global:
-  # Global version for all Onyx components (overrides .Chart.AppVersion)
+  # Onyx image tag for all Onyx components. Empty uses the chart appVersion: the
+  # Onyx release this chart version is published for, so `helm upgrade --version`
+  # selects the Onyx version too. A moving tag such as "latest" can start a new
+  # Onyx version on any node that pulls it, without a chart change.
   # Every Onyx image publishes a -dev twin for each of its tags (e.g. "latest-dev",
   # "v1.2.3-dev"), so this single value can select the dev variant of the whole
   # deployment. Today only the backend image actually differs: its -dev twin adds
   # debugging tools (vim, nano, curl, ps, psql) that the default image leaves out.
-  version: "latest"
+  version: ""
   # Global pull policy for all Onyx component images
   pullPolicy: "IfNotPresent"
   # Host for all Onyx components
@@ -1840,6 +1843,12 @@ configMap:
   # SMTP_PASS: ""
   # 'your-email@company.com' SMTP_USER missing used instead
   EMAIL_FROM: ""
+  # "ses" sends email through Amazon SES with the pod's AWS credentials (IRSA), no SMTP or SendGrid secret
+  EMAIL_PROVIDER: ""
+  # SES region; defaults to AWS_REGION
+  SES_REGION: ""
+  # Optional SES configuration set for delivery events
+  SES_CONFIGURATION_SET: ""
   # Optional comma-separated BCC archive recipients for all emails except sign-in links
   EMAIL_ARCHIVE_BCC_ADDRESSES: ""
   # "true" turns on sign-in with a link sent by email. Needs the SMTP settings above.
@@ -2024,6 +2033,9 @@ configMap:
   # from programs that it runs with execute_code and wait_code. It applies to
   # every chat in the deployment.
   CODE_MODE_ENABLED: ""
+  # Minimum age in hours before the hourly check queues a GitHub marketplace sync.
+  # Defaults to 24.
+  MARKETPLACE_RESYNC_INTERVAL_HOURS: ""
   # Sandbox config — always "kubernetes" for Helm deployments
   SANDBOX_BACKEND: "kubernetes"
   SANDBOX_NAMESPACE: "onyx-sandboxes"
@@ -2065,9 +2077,11 @@ craft:
   # Firecracker".
   firecrackerPreflight:
     enabled: true
-    # Image with POSIX sh, awk, grep and GNU coreutils. Empty = the sandbox
-    # image. The first preflight pod pulls it.
+    # Trusted image with POSIX sh, awk, grep and GNU coreutils. Preflight
+    # can run privileged. Defaults to onyxdotapp/craft-runtime:<version>-container.
     image: ""
+    # Empty uses global.pullPolicy.
+    pullPolicy: ""
     # Extended resource of a KVM device plugin (for example
     # "devices.kubevirt.io/kvm"). Set it to run the check unprivileged.
     # Empty = privileged, because the container device cgroup blocks

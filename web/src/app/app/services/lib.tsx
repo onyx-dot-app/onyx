@@ -1,6 +1,7 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { DocumentInfoPacket, StreamStopInfo } from "@/lib/search/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ChromeContext } from "@/lib/extension/chromeContext";
+
 import { mutate } from "swr";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -280,6 +281,7 @@ export async function* sendMessage({
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
         model: data.model,
+        shared_model_budget: data.shared_model_budget,
         limit_type: data.limit_type,
         policy: data.policy,
       };
@@ -549,6 +551,10 @@ export function processRawChatHistory(
       latestChildNodeId: messageInfo.latest_child_message,
       overridden_model: messageInfo.overridden_model,
       packets: packetsForMessage || [],
+      restoredPacketCount:
+        messageInfo.message_type === "assistant"
+          ? packetsForMessage?.length
+          : undefined,
       currentFeedback: messageInfo.current_feedback as FeedbackType | null,
       timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,

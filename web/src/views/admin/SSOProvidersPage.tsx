@@ -1,5 +1,6 @@
 "use client";
 
+import type { SsoProviderHandoffResponse } from "@onyx-ai/shared/api";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
@@ -27,10 +28,7 @@ import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { Tier } from "@/lib/tiers/types";
-import type {
-  SSOProviderHandoffResponse,
-  SSOProviderResponse,
-} from "@/lib/sso/types";
+import type { SSOProviderResponse } from "@/lib/sso/types";
 import { tierAtLeast } from "@/lib/tiers/utils";
 import { deleteSSOProvider, setSSOProviderEnabled } from "@/lib/sso/svc";
 import { SSO_PROVIDER_DETAILS } from "@/lib/sso/utils";
@@ -113,7 +111,7 @@ export default function SSOProvidersPage() {
     data: handoff,
     error: handoffError,
     isLoading: handoffLoading,
-  } = useSWR<SSOProviderHandoffResponse>(
+  } = useSWR<SsoProviderHandoffResponse>(
     deleteTarget ? SWR_KEYS.adminSsoProviderHandoff(deleteTarget.id) : null,
     errorHandlingFetcher
   );

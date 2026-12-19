@@ -54,8 +54,10 @@ its item as fits. A fold elsewhere only opens and closes.
     A scroll by the user against the motion stops it. One fold at a time
     scrolls the area: a fold that starts to scroll it stops the last one's
     scroll, but not its height.
-- The content is clipped, not scrolled, so focus or `scrollIntoView` inside
-  an opening fold does not move the content.
+- While its height moves, and while it is closed or capped, the content is
+  clipped, not scrolled, so focus or `scrollIntoView` inside an opening fold
+  does not move the content. Open and at rest, the fold does not clip, so a
+  focus ring at its edge shows whole.
 - Closed, the fold takes no space. In a flex parent with a `gap`, put the
   spacing inside the fold's content, or the gap stays around the closed fold.
 - Children stay mounted through the closing animation, then drop, so a closed

@@ -1,5 +1,6 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -157,6 +158,7 @@ export function AgentRow({
       )}
       <Hoverable.Root group="AgentRow" data-testid="AgentRow">
         <LineItemButton
+          data-customize-item=""
           icon={(props) => <AgentAvatar agent={agent} {...props} />}
           title={agent.name}
           titleMaxLines={1}
@@ -188,7 +190,7 @@ export function AgentRow({
                     size="sm"
                     icon={RotatingPinIcon}
                     prominence="tertiary"
-                    disabled={!canWritePins}
+                    disabled={!canWritePins || isFixtureId(agent.id)}
                     onClick={noProp(() => void setPinned(!pinned))}
                     aria-label={
                       pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip")

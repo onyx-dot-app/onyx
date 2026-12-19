@@ -14,12 +14,20 @@ interface IntegrationCredentialsModalProps {
   integration: MemberIntegration;
   onClose: () => void;
   onConnected: () => void;
+  /** The verb of the control that opened the form, for its title and
+   * button. @default "connect" */
+  verb?: CredentialsVerb;
 }
+
+/** Connect, Reconnect an expired sign-in, or Finish setup of the user's own
+ * integration. */
+export type CredentialsVerb = "connect" | "reconnect" | "finishSetup";
 
 export default function IntegrationCredentialsModal({
   integration,
   onClose,
   onConnected,
+  verb = "connect",
 }: IntegrationCredentialsModalProps) {
   const t = useTranslations("plugins.member.credentials");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -83,7 +91,7 @@ export default function IntegrationCredentialsModal({
       >
         <Modal.Header
           icon={SvgKey}
-          title={t("title", { name: integration.name })}
+          title={t("title", { name: integration.name, verb })}
           description={t("description", {
             fields:
               fields.length === 1 && fields[0]?.key === "api_key"
@@ -122,7 +130,7 @@ export default function IntegrationCredentialsModal({
             }
             submit={
               <Button disabled={busy} onClick={() => void submit()}>
-                {busy ? t("submit.pendingLabel") : t("submit.label")}
+                {busy ? t("submit.pendingLabel") : t("submit.label", { verb })}
               </Button>
             }
           />

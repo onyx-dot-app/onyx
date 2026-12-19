@@ -15,11 +15,11 @@ variable "UV_IMAGE" {
 }
 
 variable "GO_IMAGE" {
-  default = "library/golang:1.27.5-alpine@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1"
+  default = "library/golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa"
 }
 
 variable "NPM_VERSION" {
-  default = "11.17.0"
+  default = "11.21.3"
 }
 
 variable "AGENT_BROWSER_VERSION" {
@@ -85,8 +85,24 @@ target "runtime" {
   }
 }
 
+target "os" {
+  inherits = ["runtime"]
+  target   = "audit"
+  tags     = ["onyx-sandbox-os:audit"]
+}
+
 target "container" {
   inherits = ["runtime"]
   target   = "container"
   tags     = ["${REGISTRY_IMAGE}:${TAG}-container"]
+}
+
+target "firecracker" {
+  context    = "deployment/craft-fc"
+  dockerfile = "Dockerfile.artifacts"
+  target     = "artifacts"
+  platforms  = ["linux/amd64"]
+  args = {
+    BASE_IMAGE_REGISTRY = BASE_IMAGE_REGISTRY
+  }
 }

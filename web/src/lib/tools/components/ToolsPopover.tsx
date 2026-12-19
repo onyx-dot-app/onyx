@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useFocusOnMount } from "@opal/hooks";
 import { InputTypeIn, Button, Popover, PopoverMenu } from "@opal/components";
-import { SvgSliders } from "@opal/icons";
+import { SvgActions } from "@opal/icons";
 import type { MinimalAgent } from "@/lib/agents/types";
 import useCCPairs from "@/hooks/useCCPairs";
 import { hasPermission } from "@/lib/permissions/utils";
@@ -114,7 +114,7 @@ export default function ToolsPopover({
           <div data-testid="action-management-toggle">
             <Button
               disabled={disabled}
-              icon={SvgSliders}
+              icon={SvgActions}
               interaction={open ? "hover" : "rest"}
               prominence="tertiary"
               tooltip={t("toolsPopover.manageActions.tooltip")}

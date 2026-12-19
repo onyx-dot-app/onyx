@@ -38,7 +38,39 @@ function policies(
   };
 }
 
+/** The cell of the "Admin Setting" column in the row of the named action. */
+async function adminCell(actionName: string): Promise<HTMLElement> {
+  const row = await screen.findByRole("row", { name: new RegExp(actionName) });
+  const column = screen
+    .getAllByRole("columnheader")
+    .findIndex((header) => header.textContent === copy.columns.admin);
+  const cell = within(row).getAllByRole("cell")[column];
+  if (!cell) throw new Error(`No admin cell for ${actionName}`);
+  return cell;
+}
+
 afterEach(() => jest.restoreAllMocks());
+
+test("example policies disable both row and bulk changes", async () => {
+  const integrationId = 9860000001;
+  const fetchMock = mockFetch({
+    [`/api/action-policies/integration/${integrationId}`]: policies(
+      true,
+      "allow"
+    ),
+  });
+  render(<MemberActionsTab integrationId={integrationId} />);
+  for (const name of [choiceName, copy.setAll.label]) {
+    const group = await screen.findByRole("group", { name });
+    for (const button of within(group).getAllByRole("button")) {
+      expect(button).toBeDisabled();
+      button.click();
+    }
+  }
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+});
 
 test("lets a user clear a saved grant after the admin stops new grants", async () => {
   const fetchMock = mockFetch({
@@ -263,11 +295,9 @@ test("an action the admin blocks shows Blocked, read-only, with no setting of th
   });
   render(<MemberActionsTab integrationId={1} />);
 
-  const blocked = await screen.findByRole("group", {
-    name: copy.adminChoice.replace("{name}", "Delete issue"),
-  });
+  const blocked = await adminCell("Delete issue");
   expect(blocked).toHaveTextContent(labels.deny.label);
-  expect(within(blocked).queryByRole("button")).not.toBeInTheDocument();
+  expect(within(blocked).queryByRole("group")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("group", {
       name: copy.choice.replace("{name}", "Delete issue"),
@@ -281,11 +311,9 @@ test("each row shows the admin's setting as text beside the user's own choice", 
   mockFetch({ [URL_POLICIES]: policies(true, "blocked") });
   render(<MemberActionsTab integrationId={1} />);
 
-  const admin = await screen.findByRole("group", {
-    name: copy.adminChoice.replace("{name}", "List issues"),
-  });
+  const admin = await adminCell("List issues");
   expect(admin).toHaveTextContent(labels.ask.label);
-  expect(within(admin).queryByRole("button")).not.toBeInTheDocument();
+  expect(within(admin).queryByRole("group")).not.toBeInTheDocument();
   expect(
     within(screen.getByRole("group", { name: choiceName })).getByRole(
       "button",

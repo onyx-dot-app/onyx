@@ -37,6 +37,7 @@ export interface MultiModelPanelProps {
   onToggleVisibility: () => void;
   /** Props to pass through to AgentMessage */
   agentMessageProps: AgentMessageProps;
+  replayRun?: number;
   /** Error message when this model failed */
   errorMessage?: string | null;
   /** Error code for display */
@@ -87,6 +88,7 @@ export default function MultiModelPanel({
   onDeselect,
   onToggleVisibility,
   agentMessageProps,
+  replayRun,
   errorMessage,
   errorCode,
   isRetryable,
@@ -286,8 +288,13 @@ export default function MultiModelPanel({
       {(!errorMessage || agentMessageProps.rawPackets.length > 0) && (
         <div className={cn(isNonPreferredInSelection && "pointer-events-none")}>
           <AgentMessage
+            key={replayRun}
             {...agentMessageProps}
-            hideFooter={isNonPreferredInSelection || Boolean(errorMessage)}
+            hideFooter={
+              Boolean(agentMessageProps.hideFooter) ||
+              isNonPreferredInSelection ||
+              Boolean(errorMessage)
+            }
             disableTTS
           />
         </div>

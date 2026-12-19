@@ -52,9 +52,11 @@ test("Save and Enter save the trimmed title, and the field closes", async () => 
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   );
 
+  // The saved title shows until the caller's data has it, so the next edit
+  // starts from it.
   await openEditor(u);
   await u.keyboard(" 2{Enter}");
-  expect(onTitleSave).toHaveBeenLastCalledWith("Linear 2");
+  expect(onTitleSave).toHaveBeenLastCalledWith("Linear Issues 2");
   await waitFor(() =>
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument()
   );

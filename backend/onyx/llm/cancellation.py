@@ -1,14 +1,19 @@
 """Cancellation signals and execution scopes for model generation."""
 
 import threading
+import time
 from collections.abc import Callable, Generator, Iterator
 from concurrent.futures import Future
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar, copy_context
 from functools import wraps
-from typing import Literal, ParamSpec, TypeVar
+from typing import TYPE_CHECKING, Literal, ParamSpec, TypeVar
 
+from onyx.llm.exceptions import LLMTimeoutError
 from onyx.utils.logger import setup_logger
+
+if TYPE_CHECKING:
+    from onyx.llm.interfaces import GenerationContext
 
 logger = setup_logger()
 
@@ -98,6 +103,36 @@ def cancellation_scope(signal: CancellationSignal) -> Iterator[None]:
         yield
     finally:
         _current_signal.reset(token)
+
+
+class _DeadlineCancellationSignal(CancellationSignal):
+    def __init__(self, parent: CancellationSignal, timeout: float) -> None:
+        super().__init__()
+        self.parent = parent
+        self.deadline = time.monotonic() + timeout
+
+    def check(self) -> None:
+        self.parent.check()
+        if time.monotonic() >= self.deadline:
+            raise LLMTimeoutError("Model generation exceeded its total timeout")
+        super().check()
+
+
+@contextmanager
+def generation_scope(context: "GenerationContext") -> Iterator[CancellationSignal]:
+    parent = context.cancellation or current_cancellation() or CancellationSignal()
+    if context.total_timeout_s is None:
+        with cancellation_scope(parent):
+            parent.check()
+            yield parent
+        return
+    signal = _DeadlineCancellationSignal(parent, context.total_timeout_s)
+    with (
+        parent.on_cancel(lambda: signal.cancel(parent.reason or "requested")),
+        cancellation_scope(signal),
+    ):
+        parent.check()
+        yield signal
 
 
 def wait_for_future[T](

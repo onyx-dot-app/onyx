@@ -41,6 +41,23 @@ def load_env_vars(env_file: str = ".env") -> None:
 # in module-level constants that read os.environ once.
 load_env_vars()
 
+# Configure mail before the API imports its settings. Keep all Cloud test
+# messages in the test process, even when a developer has real mail credentials.
+if os.environ.get("MULTI_TENANT", "").lower() == "true":
+    os.environ.setdefault("USER_AUTH_SECRET", uuid4().hex)
+    with socket.socket() as smtp_socket:
+        smtp_socket.bind(("127.0.0.1", 0))
+        os.environ.update(
+            SMTP_SERVER="127.0.0.1",
+            SMTP_PORT=str(smtp_socket.getsockname()[1]),
+            SMTP_STARTTLS="false",
+            EMAIL_FROM="onyx@example.com",
+            SMTP_USER="",
+            SMTP_PASS="",
+            SENDGRID_API_KEY="",
+            EMAIL_PROVIDER="",
+        )
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 # Import `onyx.main` BEFORE calling fetch_versioned_implementation ourselves.

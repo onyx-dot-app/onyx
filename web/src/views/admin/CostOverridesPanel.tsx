@@ -1,5 +1,6 @@
 "use client";
 
+import type { CostOverride } from "@onyx-ai/shared/api";
 import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -47,7 +48,7 @@ import {
   updateCostOverride,
   useCostOverrides,
 } from "@/lib/languageModels/costOverrides";
-import type { CostOverride } from "@/lib/languageModels/types";
+
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
 
 /** Costs apply to every model that runs requests: chat and decision models. */

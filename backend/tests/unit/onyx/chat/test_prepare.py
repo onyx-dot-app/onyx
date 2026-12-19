@@ -30,6 +30,7 @@ from onyx.chat.models import (
     ContextUserFiles,
     IncognitoAgentResponse,
     IncognitoState,
+    ParkedRun,
     PendingChatMessage,
     QueuedChatTurn,
     mention_messages,
@@ -80,6 +81,7 @@ from onyx.tools.models import (
     PersonaToolConfiguration,
     ToolOptions,
 )
+from onyx.tracing.framework.util import derive_trace_id
 from tests.unit.fakes import FakeCache
 from tests.unit.onyx.agents.fakes import ScriptedLLM
 
@@ -219,6 +221,36 @@ def test_preparation_combines_project_and_agent_instructions(
     setup.admission.release()
 
 
+def test_each_turn_reads_the_users_current_memory(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A memory change between turns reaches the next turn's setup; the chat
+    context snapshot, not the turn setup, keeps a warm prompt prefix."""
+    # Whatever keeps chat state in the cache shares one cache across turns.
+    cache = FakeCache()
+    monkeypatch.setattr(
+        "onyx.db.memory.get_cache_backend", lambda **_kwargs: cache, raising=False
+    )
+    user = User(id=uuid4(), email="reader@example.com")
+    for index in ("- Likes tea.", "- Likes coffee."):
+        monkeypatch.setattr(
+            "onyx.chat.process_message.get_memories",
+            lambda *_args, index=index: UserMemoryContext(
+                user_info=UserInfo(), memory_index=index
+            ),
+        )
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+            user,
+            llm_overrides=None,
+        )
+        assert setup.user_memory_context is not None
+        assert setup.user_memory_context.memory_index == index
+        setup.admission.release()
+
+
 @pytest.mark.parametrize("max_listed_files", [200, 2])
 def test_preparation_lists_the_chats_files_with_the_session_id(
     chat_session: ChatSession,
@@ -319,7 +351,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message._select_models",
-        lambda *_args: [(ScriptedLLM([]), "Test")],
+        lambda *_args, **_kwargs: [(ScriptedLLM([]), "Test")],
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.load_message_branch",
@@ -359,11 +391,6 @@ def _mock_chat_preparation(
     monkeypatch.setattr(
         "onyx.chat.process_message.get_memories",
         lambda *_args: UserMemoryContext(user_info=UserInfo()),
-    )
-    # The chat's memory snapshot lives in the cache; a unit test has none.
-    monkeypatch.setattr(
-        "onyx.chat.process_message.keep_chat_memory_prompt",
-        lambda _chat_session_id, memory: memory,
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.get_default_base_system_prompt",
@@ -524,7 +551,7 @@ def test_admission_precedes_model_setup_and_releases_after_setup_failure() -> No
     session_id = uuid4()
     request = SendMessageRequest(message="hello", chat_session_id=session_id)
 
-    def fail_model_setup(*_args: object) -> None:
+    def fail_model_setup(*_args: object, **_kwargs: object) -> None:
         assert is_chat_session_processing(session_id, cache)
         raise RuntimeError("model setup failed")
 
@@ -749,6 +776,71 @@ def test_an_agent_host_uses_the_saved_tool_options(
     setup.admission.release()
 
 
+@pytest.mark.parametrize(
+    ("root_response_ids", "continued_question"),
+    [
+        # The answer to the first question started the agent.
+        ([2], "1"),
+        # Agents of two questions: the host opens its own trace.
+        ([2, 4], None),
+    ],
+)
+def test_an_agent_host_continues_the_trace_of_its_agents_question(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    root_response_ids: list[int],
+    continued_question: str | None,
+) -> None:
+    history = [
+        ChatMessage(id=1, message_type=MessageType.USER, mentions=[]),
+        ChatMessage(
+            id=2,
+            message_type=MessageType.ASSISTANT,
+            is_clarification=False,
+            mentions=[],
+        ),
+        ChatMessage(id=3, message_type=MessageType.USER, mentions=[]),
+        ChatMessage(
+            id=4,
+            message_type=MessageType.ASSISTANT,
+            is_clarification=False,
+            mentions=[],
+        ),
+    ]
+    monkeypatch.setattr(
+        "onyx.chat.process_message.load_message_branch",
+        lambda *_args, **_kwargs: (history, history[-1]),
+    )
+    with (
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch(
+            "onyx.chat.process_message.parked_response_settings",
+            return_value=(None, None),
+        ),
+        patch("onyx.chat.process_message.parked_response_browser", return_value=None),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(message="", chat_session_id=chat_session.id),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            agent_host=True,
+            parked_agents=[
+                ParkedRun(
+                    agent_id=f"agent-{root}", response_id=9, root_response_id=root
+                )
+                for root in root_response_ids
+            ],
+        )
+    assert setup.trace_id is None
+    assert setup.root_trace_id == (
+        derive_trace_id(chat_session.id, continued_question)
+        if continued_question is not None
+        else None
+    )
+    setup.admission.release()
+
+
 def test_an_agent_host_checks_the_owner_budget_for_every_model(
     chat_session: ChatSession,
     _mock_chat_preparation: None,
@@ -955,17 +1047,35 @@ def test_a_deep_research_pick_is_accepted_from_the_chat_skills(
 
     assert accept.call_args.args[1] == [_DEEP_RESEARCH_SKILL]
     assert [mention.name for mention in setup.mentions] == ["onyx:deep-research:run"]
-    assert setup.has_chat_skills
+    assert setup.chat_skills
+
+
+def test_a_question_with_a_dropped_skill_pick_is_refused_before_it_is_saved(
+    monkeypatch: pytest.MonkeyPatch,
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    create_message = Mock()
+    monkeypatch.setattr(
+        "onyx.chat.process_message.create_new_chat_message", create_message
+    )
+
+    with pytest.raises(OnyxError) as raised:
+        _prepare_deep_research(
+            monkeypatch,
+            chat_session,
+            listed=True,
+            mentions=[_DEEP_RESEARCH_PICK, SkillMention(name="review")],
+        )
+
+    assert raised.value.error_code == OnyxErrorCode.BAD_REQUEST
+    assert raised.value.detail == "Skill 'review' cannot run for this message."
+    create_message.assert_not_called()
 
 
 @pytest.mark.parametrize(
     "mentions",
-    [
-        [],
-        [_DEEP_RESEARCH_PICK],
-        [SkillMention(name="review"), _DEEP_RESEARCH_PICK],
-        [SkillMention(name="review")],
-    ],
+    [[], [_DEEP_RESEARCH_PICK]],
 )
 def test_the_deep_research_option_picks_the_skill_once(
     monkeypatch: pytest.MonkeyPatch,
@@ -1084,7 +1194,8 @@ def test_the_deep_research_option_runs_on_a_small_model(
 ) -> None:
     model = ScriptedLLM([], max_input_tokens=4096)
     monkeypatch.setattr(
-        "onyx.chat.process_message._select_models", lambda *_args: [(model, "Test")]
+        "onyx.chat.process_message._select_models",
+        lambda *_args, **_kwargs: [(model, "Test")],
     )
 
     setup, _ = _prepare_deep_research(
@@ -1131,30 +1242,6 @@ def test_deep_research_that_cannot_run_is_refused_before_it_is_saved(
 
     assert raised.value.error_code == error_code
     create_message.assert_not_called()
-
-
-def test_another_dropped_pick_does_not_refuse_the_question(
-    monkeypatch: pytest.MonkeyPatch,
-    chat_session: ChatSession,
-    _mock_chat_preparation: None,
-) -> None:
-    monkeypatch.setattr(
-        "onyx.chat.process_message.accept_picks",
-        lambda *_args, **_kwargs: [AcceptedPicks()],
-    )
-
-    setup = prepare_chat_turn(
-        SendMessageRequest(
-            message="Review it.",
-            chat_session_id=chat_session.id,
-            mentions=[SkillMention(name="review")],
-        ),
-        User(id=uuid4(), email="reader@example.com"),
-        llm_overrides=None,
-    )
-    setup.admission.release()
-
-    assert setup.mentions == []
 
 
 def test_incognito_regeneration_reserves_room_for_the_questions_skills(
@@ -1939,6 +2026,7 @@ def test_project_instructions_supplement_agent_prompt(
         base_prompt=base_prompt,
         files=setup.extracted_context_files,
         memory=None,
+        memory_reader=None,
         inject_memories=False,
         reminders_enabled=False,
         results=[],

@@ -4,6 +4,7 @@ import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { LineItemButton } from "@opal/components/buttons/line-item-button/components";
 import { SvgChevronDown, SvgChevronRight, SvgFileText } from "@opal/icons";
 import { Section } from "@opal/layouts/general/components";
+import type { RichStr } from "@opal/types";
 
 /** A tree with at most this many files starts with every folder open. */
 const FEW_FILES = 10;
@@ -66,6 +67,8 @@ interface FileTreeProps {
   /** A top-level file listed first, above the folders, such as an entry
    * file. A file of that name in a folder keeps its place. */
   pinned?: string;
+  /** A line under a file's name, such as how a version changes it. */
+  describe?: (path: string) => string | RichStr | undefined;
   /** The tree's accessible name. */
   "aria-label": string;
 }
@@ -77,6 +80,7 @@ function FileTree({
   selected,
   onSelect,
   pinned,
+  describe,
   "aria-label": label,
 }: FileTreeProps) {
   const treeRef = useRef<HTMLDivElement>(null);
@@ -195,9 +199,13 @@ function FileTree({
             key={node.path}
             {...shared}
             icon={SvgFileText}
+            description={describe?.(node.path)}
             aria-selected={node.path === selected}
-            state={node.path === selected ? "selected" : "empty"}
-            selectVariant="select-heavy"
+            // The open file: a neutral highlight and a bold name.
+            interaction={node.path === selected ? "hover" : undefined}
+            font={
+              node.path === selected ? "secondary-action" : "secondary-body"
+            }
             onClick={() => onSelect(node.path)}
           />
         );

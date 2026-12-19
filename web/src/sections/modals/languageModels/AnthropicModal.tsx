@@ -37,7 +37,6 @@ export default function AnthropicModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.ANTHROPIC,
     existingLlmProvider
   );
@@ -81,22 +80,14 @@ export default function AnthropicModal({
     >
       <APIKeyField providerName="Anthropic" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField shouldShowAutoUpdateToggle={true} />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

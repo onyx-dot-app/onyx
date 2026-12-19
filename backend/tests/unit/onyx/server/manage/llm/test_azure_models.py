@@ -17,7 +17,7 @@ from onyx.server.manage.llm.models import (
 
 _DEPLOYMENTS = {
     "data": [
-        {"id": "gpt-4o", "model": "gpt-4o", "status": "succeeded"},
+        {"id": "gpt-6-luna", "model": "gpt-6-luna", "status": "succeeded"},
         {"id": "gpt-image-1", "model": "gpt-image-1", "status": "succeeded"},
         {"id": "gpt-5-api-version-test", "model": "gpt-5", "status": "succeeded"},
         {"id": "claude-opus-4-1", "model": "claude-opus-4-1", "status": "succeeded"},
@@ -27,7 +27,7 @@ _DEPLOYMENTS = {
             "model": "team-private-model",
             "status": "succeeded",
         },
-        {"id": "gpt-4o-mini", "model": "gpt-4o-mini", "status": "creating"},
+        {"id": "gpt-6-luna", "model": "gpt-6-luna", "status": "creating"},
     ]
 }
 
@@ -65,8 +65,8 @@ def test_lists_ready_deployments_by_deployment_name_with_their_base_model() -> N
 
     assert [(r.name, r.base_model, r.supports_image_generation) for r in results] == [
         ("claude-opus-4-1", "claude-opus-4-1", False),
-        ("gpt-4o", "gpt-4o", False),
         ("gpt-5-api-version-test", "gpt-5", False),
+        ("gpt-6-luna", "gpt-6-luna", False),
         ("team-private-model", "team-private-model", False),
         # Image deployments come last, for opt-in image generation.
         ("gpt-image-1", "gpt-image-1", True),

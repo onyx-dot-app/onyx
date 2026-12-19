@@ -15,33 +15,21 @@ export class SkillsLibraryPage {
     this.page = page;
   }
 
-  /** Created by you: the user's own skills, which Discover leaves out. */
   async goto(): Promise<void> {
-    await new CustomizePage(this.page).goto("Skills", "mine");
+    await new CustomizePage(this.page).goto("Skills");
   }
 
-  /** The link of a catalog card's name, which opens the skill's page. The
-   * sidebar's Installed list has links with the same names, so look only in
-   * the cards. */
+  /** The link of a catalog card's name, which opens the skill's page. */
   cardLink(name: string): Locator {
-    return this.cards().getByRole("link", { name, exact: true });
+    return this.page
+      .locator(".opal-select-card")
+      .getByRole("link", { name, exact: true });
   }
 
-  /** The catalog's cards. The page has no landmark that holds only the
-   * catalog, and a card has no role of its own. */
-  private cards(): Locator {
-    return this.page.locator(".opal-select-card");
-  }
-
-  /** A catalog card, with its badge and controls: the card has no role of
-   * its own, so find it by the link of its name. */
-  card(name: string): Locator {
-    return this.cards().filter({
-      has: this.page.getByRole("link", { name, exact: true }),
-    });
-  }
-
+  /** Searches the tab for the skill, whatever its section, and opens it. A
+   * section lists only its first rows until Show all. */
   async openSkill(name: string): Promise<void> {
+    await new CustomizePage(this.page).search(name);
     await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/

@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable
 from importlib.machinery import ModuleSpec
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -16,6 +16,52 @@ import pytest
 _SCRIPT: Path = (
     Path(__file__).parents[4] / "onyx/skills/builtin/pptx/scripts/preview.py"
 )
+
+
+def _load_preview() -> ModuleType:
+    spec: ModuleSpec | None = importlib.util.spec_from_file_location(
+        "bounded_preview", _SCRIPT
+    )
+    assert spec is not None and spec.loader is not None
+    preview: ModuleType = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(preview)
+    return preview
+
+
+def _set_preview_args(
+    monkeypatch: pytest.MonkeyPatch, source: Path, cache: Path, *options: str
+) -> None:
+    monkeypatch.setattr(sys, "argv", [str(_SCRIPT), str(source), str(cache), *options])
+
+
+def _render_thumbnail(
+    command: list[str], _deadline: float
+) -> subprocess.CompletedProcess[str]:
+    Path(f"{command[-1]}-1.jpg").write_bytes(b"JPEG")
+    return subprocess.CompletedProcess(command, 0)
+
+
+def _install_untrusted_entry(
+    monkeypatch: pytest.MonkeyPatch, preview: ModuleType, path: Path, kind: str
+) -> Path:
+    target: Path = path.parent.parent / "external"
+    target.write_bytes(b"keep")
+    if kind == "fifo":
+        os.mkfifo(path)
+    else:
+        path.symlink_to(target)
+
+    def checked_open(file: str | Path, flags: int, mode: int = 0o777) -> int:
+        # Fail before a blocking FIFO open can hang the test worker.
+        if Path(file) == path:
+            assert flags & os.O_NONBLOCK
+            assert flags & os.O_NOFOLLOW
+        return os.open(file, flags, mode)
+
+    local_os = SimpleNamespace(**vars(os))
+    local_os.open = checked_open
+    monkeypatch.setattr(preview, "os", local_os)
+    return target
 
 
 def test_preserved_mtime_edit_replaces_cached_slides(
@@ -54,7 +100,7 @@ def test_preserved_mtime_edit_replaces_cached_slides(
         return result
 
     monkeypatch.setattr(Path, "stat", controlled_stat)
-    monkeypatch.setattr(sys, "argv", [str(_SCRIPT), str(source), str(cache)])
+    _set_preview_args(monkeypatch, source, cache)
 
     def convert(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         (Path(args[args.index("--outdir") + 1]) / "report.pdf").write_bytes(
@@ -121,9 +167,7 @@ def test_thumbnail_renders_only_first_page_and_preserves_pdf_source(
     source: Path = tmp_path / f"report.{extension}"
     source.write_bytes(b"source document")
     cache: Path = tmp_path / "thumbnails"
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
-    )
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
 
     def convert(
         command: list[str], _deadline: float, _env: dict[str, str] | None = None
@@ -135,7 +179,7 @@ def test_thumbnail_renders_only_first_page_and_preserves_pdf_source(
         else:
             assert command[:2] == ["pdftoppm", "-jpeg"]
             assert command[4:10] == ["-f", "1", "-l", "1", "-scale-to", "640"]
-            (Path(command[-1]).parent / "slide-1.jpg").write_bytes(b"thumbnail")
+            return _render_thumbnail(command, _deadline)
         return subprocess.CompletedProcess(command, 0)
 
     converter: MagicMock = MagicMock(side_effect=convert)
@@ -168,17 +212,13 @@ def test_thumbnail_rejects_source_symlink_outside_session(
     source: Path = session / "linked.pdf"
     source.symlink_to(outside)
     cache: Path = session / "cache"
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            str(_SCRIPT),
-            str(source),
-            str(cache),
-            "--first-page",
-            "--session-root",
-            str(session),
-        ],
+    _set_preview_args(
+        monkeypatch,
+        source,
+        cache,
+        "--first-page",
+        "--session-root",
+        str(session),
     )
     preview.main()
     assert capsys.readouterr().out.strip() == "ERROR_ACCESS_DENIED"
@@ -196,22 +236,10 @@ def test_thumbnail_rejects_oversized_document_before_rendering(
     with source.open("wb") as stream:
         stream.truncate(20 * 1024 * 1024 + 1)
     cache: Path = tmp_path / "cache"
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
-    )
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
     preview.main()
     assert capsys.readouterr().out.strip() == "ERROR_TOO_LARGE"
     assert not cache.exists()
-
-
-def _load_preview() -> ModuleType:
-    spec: ModuleSpec | None = importlib.util.spec_from_file_location(
-        "bounded_preview", _SCRIPT
-    )
-    assert spec is not None and spec.loader is not None
-    preview: ModuleType = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(preview)
-    return preview
 
 
 def test_replacement_keeps_published_thumbnail_readable_until_atomic_publish(
@@ -274,9 +302,7 @@ def test_thumbnail_lock_wait_has_a_deadline(
     source.write_bytes(b"source")
     cache: Path = tmp_path / "cache"
     cache.mkdir()
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
-    )
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
     monkeypatch.setattr(preview, "THUMBNAIL_TIMEOUT_SECONDS", 0.05)
     converter: MagicMock = MagicMock()
     monkeypatch.setattr(preview, "_run_conversion", converter)
@@ -372,19 +398,13 @@ def test_change_during_publish_cannot_make_old_revision_current(
     original: os.stat_result = source.stat()
     real_replace: Callable[..., None] = os.replace
 
-    def render(
-        command: list[str], _deadline: float
-    ) -> subprocess.CompletedProcess[str]:
-        (Path(command[-1]).parent / "slide-1.jpg").write_bytes(b"thumbnail")
-        return subprocess.CompletedProcess(command, 0)
-
     def replace(rendered: str | Path, target: str | Path) -> None:
         if Path(target).suffix == ".jpg":
             source.write_bytes(b"new source")
             os.utime(source, ns=(original.st_atime_ns, original.st_mtime_ns))
         real_replace(rendered, target)
 
-    converter: MagicMock = MagicMock(side_effect=render)
+    converter: MagicMock = MagicMock(side_effect=_render_thumbnail)
     monkeypatch.setattr(preview, "_run_conversion", converter)
     monkeypatch.setattr(preview.os, "replace", replace)
     preview._generate_preview(source, cache, True, preview.time.monotonic() + 1)
@@ -407,9 +427,7 @@ def test_document_growing_before_lock_acquisition_is_rejected(
     source: Path = tmp_path / "growing.pdf"
     source.write_bytes(b"initial small PDF")
     cache: Path = tmp_path / "cache"
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(cache), "--first-page"]
-    )
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
     real_flock: Callable[[int, int], None] = preview.fcntl.flock
 
     def acquire_after_growth(fd: int, operation: int) -> None:
@@ -435,15 +453,11 @@ def test_malformed_pdf_reports_protocol_error(
     preview: ModuleType = _load_preview()
     source: Path = tmp_path / "broken.pdf"
     source.write_bytes(b"malformed PDF")
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            str(_SCRIPT),
-            str(source),
-            str(tmp_path / "cache"),
-            *(["--first-page"] if first_page else []),
-        ],
+    _set_preview_args(
+        monkeypatch,
+        source,
+        tmp_path / "cache",
+        *(["--first-page"] if first_page else []),
     )
     monkeypatch.setattr(
         preview,
@@ -468,9 +482,7 @@ def test_full_preview_lock_wait_has_a_deadline(
     preview: ModuleType = _load_preview()
     source: Path = tmp_path / "report.pptx"
     source.write_bytes(b"presentation")
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(tmp_path / "cache")]
-    )
+    _set_preview_args(monkeypatch, source, tmp_path / "cache")
     monkeypatch.setattr(preview, "FULL_PREVIEW_TIMEOUT_SECONDS", 0.01)
     monkeypatch.setattr(preview.fcntl, "flock", MagicMock(side_effect=BlockingIOError))
     preview.main()
@@ -505,9 +517,7 @@ def test_missing_renderer_reports_safe_cli_failure(
     preview = _load_preview()
     source = tmp_path / "report.pdf"
     source.write_bytes(b"source")
-    monkeypatch.setattr(
-        sys, "argv", [str(_SCRIPT), str(source), str(tmp_path / "cache")]
-    )
+    _set_preview_args(monkeypatch, source, tmp_path / "cache")
     monkeypatch.setattr(
         preview,
         "_run_conversion",
@@ -538,17 +548,11 @@ def test_unverified_cache_is_regenerated_even_when_slides_are_newer(
     if record is not None:
         (cache / ".source-revision.json").write_text(record)
 
-    def render(
-        command: list[str], _deadline: float
-    ) -> subprocess.CompletedProcess[str]:
-        (Path(command[-1]).parent / "slide-1.jpg").write_bytes(b"verified thumbnail")
-        return subprocess.CompletedProcess(command, 0)
-
-    converter: MagicMock = MagicMock(side_effect=render)
+    converter: MagicMock = MagicMock(side_effect=_render_thumbnail)
     monkeypatch.setattr(preview, "_run_conversion", converter)
     preview._generate_preview(source, cache, False, preview.time.monotonic() + 1)
     assert capsys.readouterr().out.splitlines()[0] == "GENERATED"
-    assert published.read_bytes() == b"verified thumbnail"
+    assert published.read_bytes() == b"JPEG"
     preview._generate_preview(source, cache, False, preview.time.monotonic() + 1)
     assert capsys.readouterr().out.splitlines()[0] == "CACHED"
     converter.assert_called_once()
@@ -557,6 +561,8 @@ def test_unverified_cache_is_regenerated_even_when_slides_are_newer(
 @pytest.mark.parametrize("lock_kind", ["fifo", "symlink"])
 def test_nonregular_conversion_lock_does_not_block(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     lock_kind: str,
 ) -> None:
     source: Path = tmp_path / "report.pdf"
@@ -564,27 +570,20 @@ def test_nonregular_conversion_lock_does_not_block(
     cache: Path = tmp_path / "cache"
     cache.mkdir()
     lock: Path = cache / ".conversion.lock"
-    if lock_kind == "fifo":
-        os.mkfifo(lock)
-    else:
-        target: Path = tmp_path / "target"
-        target.write_bytes(b"keep")
-        lock.symlink_to(target)
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        [sys.executable, str(_SCRIPT), str(source), str(cache), "--first-page"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=3,
-    )
-    assert result.stdout.strip() == "ERROR_CONVERSION"
+    preview: ModuleType = _load_preview()
+    target = _install_untrusted_entry(monkeypatch, preview, lock, lock_kind)
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
+    preview.main()
+    assert capsys.readouterr().out.strip() == "ERROR_CONVERSION"
     assert not list(cache.glob(".render-*"))
+    assert target.read_bytes() == b"keep"
 
 
 @pytest.mark.parametrize("record_kind", ["fifo", "symlink"])
 def test_untrusted_cache_metadata_regenerates_without_blocking(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
     record_kind: str,
 ) -> None:
     source: Path = tmp_path / "report.pdf"
@@ -593,28 +592,12 @@ def test_untrusted_cache_metadata_regenerates_without_blocking(
     cache.mkdir()
     (cache / "slide-1.jpg").write_bytes(b"old")
     record: Path = cache / ".source-revision.json"
-    target: Path = tmp_path / "external"
-    target.write_bytes(b"keep")
-    if record_kind == "fifo":
-        os.mkfifo(record)
-    else:
-        record.symlink_to(target)
-    binaries: Path = tmp_path / "bin"
-    binaries.mkdir()
-    renderer: Path = binaries / "pdftoppm"
-    renderer.write_text(
-        '#!/bin/sh\nfor argument do prefix="$argument"; done\nprintf JPEG > "$prefix-1.jpg"\n'
-    )
-    renderer.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{binaries}:{os.environ['PATH']}")
-    result: subprocess.CompletedProcess[str] = subprocess.run(
-        [sys.executable, str(_SCRIPT), str(source), str(cache), "--first-page"],
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=3,
-    )
-    assert result.stdout.splitlines()[0] == "GENERATED"
+    preview: ModuleType = _load_preview()
+    target = _install_untrusted_entry(monkeypatch, preview, record, record_kind)
+    _set_preview_args(monkeypatch, source, cache, "--first-page")
+    monkeypatch.setattr(preview, "_run_conversion", _render_thumbnail)
+    preview.main()
+    assert capsys.readouterr().out.splitlines()[0] == "GENERATED"
     assert (cache / "slide-1.jpg").read_bytes() == b"JPEG"
     assert record.is_file() and not record.is_symlink()
     assert target.read_bytes() == b"keep"

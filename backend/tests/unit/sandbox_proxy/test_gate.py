@@ -1864,12 +1864,6 @@ def _chat_policies(
             "split the request: one call of each of mcp__Tickets__query_viewer, "
             "mcp__Tickets__query_repository.",
         ),
-        # Chat offers only the connect tool while the user has no sign-in.
-        (
-            ("create_ticket",),
-            IntegrationKind.API,
-            "If Tickets is not connected, call mcp__Tickets__connect instead.",
-        ),
         (("tickets_create",), IntegrationKind.MCP, "Use the tool of Tickets"),
     ],
 )
@@ -2558,3 +2552,32 @@ async def test_an_approval_saved_after_the_drain_starts_is_ended(
     assert saved == approval_id
     assert claimed == [approval_id]
     assert wakes == [(approval_id, ApprovalDecision.EXPIRED)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sni_source", ["client", "server"])
+async def test_server_connect_blocks_onyx_tls_name(
+    sni_source: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pin = MagicMock()
+    monkeypatch.setattr(gate, "pin_destination", pin)
+    monkeypatch.setattr(
+        destination_policy.socket,
+        "getaddrinfo",
+        lambda host, *_args, **_kwargs: _addrinfo(
+            "1.1.1.1" if host == "onyx.example" else "93.184.216.34"
+        ),
+    )
+    addon = _build(
+        resolver=StubResolver(),
+        matcher=_StubMatcher(),
+        policy=parse_destination_policy("", onyx_urls=["https://onyx.example"]),
+    )
+    data = _server_hook_data("example.com", 443)
+    tls_connection = data.client if sni_source == "client" else data.server
+    tls_connection.sni = "Onyx.Example."
+
+    await addon.server_connect(data)
+
+    assert data.server.error is not None
+    pin.assert_not_called()

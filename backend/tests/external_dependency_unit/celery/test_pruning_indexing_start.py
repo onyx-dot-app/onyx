@@ -18,6 +18,7 @@ from onyx.connectors.interfaces import (
 )
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
 from onyx.connectors.models import InputType, SlimDocument
+from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, HierarchyNodeType
 from onyx.db.hierarchy import (
     get_hierarchy_node_by_raw_id,
@@ -262,3 +263,33 @@ def test_full_prune_keeps_only_yielded_nodes(
     assert connector.starts == [None]
     # A full listing yields every live node, so only the yielded one stays.
     assert _linked_raw_ids(db_session, cc_pair) == {_NEW_FOLDER}
+
+
+@pytest.mark.parametrize("cc_pair", [None], indirect=True)
+@pytest.mark.parametrize("nodes_linked", [True, False])
+def test_prune_asks_for_the_backfill_of_a_parent_that_it_links(
+    db_session: Session,
+    cc_pair: ConnectorCredentialPair,
+    monkeypatch: pytest.MonkeyPatch,
+    nodes_linked: bool,
+) -> None:
+    """The first index run has linked the pair's parents, and its documents
+    are not all processed yet, so the pair has no successful index. The prune
+    asks only on the pair's ``hierarchy_nodes_linked``."""
+    assert cc_pair.last_successful_index_time is None
+    cc_pair.hierarchy_nodes_linked = nodes_linked
+    db_session.commit()
+    monkeypatch.setattr(
+        pruning_tasks,
+        "source_new_parent_backfill",
+        lambda _source, covered_from: NewParentBackfill(
+            node_type=HierarchyNodeType.FOLDER, covered_from=covered_from
+        ),
+    )
+
+    _run_prune(cc_pair, monkeypatch)
+
+    db_session.refresh(cc_pair)
+    assert [
+        pending.backfill.parent_raw_node_ids for pending in cc_pair.pending_backfills
+    ] == ([[_NEW_FOLDER]] if nodes_linked else [])

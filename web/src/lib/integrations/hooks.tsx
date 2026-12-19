@@ -1,4 +1,5 @@
 "use client";
+import { pendingExample, useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import {
   useCallback,
@@ -6,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -16,7 +18,7 @@ import {
   toast,
   type ToastAction,
 } from "@opal/layouts";
-import { SvgPlus, SvgSettings, SvgXCircle } from "@opal/icons";
+import { SvgPlus, SvgSettings, SvgUnplug, SvgXCircle } from "@opal/icons";
 import {
   errorHandlingFetcher,
   skipRetryOnAuthError,
@@ -232,7 +234,7 @@ export function useOwnIntegrationConfiguration(id: number | null) {
 }
 
 /** Opens a page's Configuration tab at one section: it scrolls the section
- * card under the sticky header and focuses the section's target. A page
+ * card to the top of the page and focuses the section's target. A page
  * that shows another tab switches first. The request waits until the tab
  * shows and the target exists, as when the tab still loads its data. Each
  * section passes `target(section)` as the ref of its target. */
@@ -493,12 +495,25 @@ export function useOwnsPrivateIntegration(
   return !!integration?.private_to_you && canCreate;
 }
 
-export function useMemberIntegrations(enabled = true) {
-  return useSWR<MemberIntegration[], Error>(
+export function useMemberIntegrations(
+  enabled = true,
+  {
+    includeExamples = false,
+    detailId,
+  }: { includeExamples?: boolean; detailId?: number } = {}
+) {
+  const result = useSWR<MemberIntegration[], Error>(
     enabled ? SWR_KEYS.integrations : null,
     errorHandlingFetcher,
     { onErrorRetry: skipRetryOnAuthError }
   );
+  const context = useSeeds();
+  const examples = context.integrations;
+  const seeds = enabled && includeExamples ? examples : undefined;
+  const data = useSeedRows(seeds ? result.data : undefined, seeds);
+  const pending = pendingExample(context, detailId);
+  if (pending) return { ...result, ...pending };
+  return seeds ? { ...result, data } : result;
 }
 
 /** A tool call's integration: the one the call names, else the tool list's.
@@ -794,8 +809,8 @@ export function useIntegrationConnect(
 
 /** Disconnect: the server turns the integration off for the user and
  * deletes the user's own sign-in. `onDisconnected` runs after a success.
- * `usedBy` lists the installed plugins that need the integration and so
- * keep it connected. Nothing happens while one needs it. */
+ * While enabled plugins use the integration, `modal` asks the user to
+ * confirm first and names those plugins. */
 export function useIntegrationDisconnect(
   integration: MemberIntegration | undefined,
   onDisconnected?: () => void | Promise<void>
@@ -804,12 +819,14 @@ export function useIntegrationDisconnect(
   const format = useFormatter();
   const refreshIntegration = useRefreshMemberIntegration();
   const [disconnecting, setDisconnecting] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   async function disconnect() {
-    if (!integration || integration.used_by_plugins.length > 0) return;
+    if (!integration) return;
     setDisconnecting(true);
     try {
       await deleteUserConnection(integration.id);
       toast.success(t("disconnected", { name: integration.name }));
+      setConfirming(false);
       await onDisconnected?.();
     } catch (error) {
       toast.error(fetchErrorDetail(error) ?? t("disconnectFailed"));
@@ -818,10 +835,30 @@ export function useIntegrationDisconnect(
       setDisconnecting(false);
     }
   }
-  const usedBy = integration?.used_by_plugins.length
-    ? format.list(integration.used_by_plugins)
-    : undefined;
-  return { disconnecting, disconnect: () => void disconnect(), usedBy };
+  const plugins = integration?.used_by_plugins ?? [];
+  return {
+    disconnecting,
+    disconnect: () =>
+      plugins.length > 0 ? setConfirming(true) : void disconnect(),
+    modal: confirming && integration && (
+      <ConfirmationModalLayout
+        icon={SvgUnplug}
+        title={t("disconnectConfirm.title", { name: integration.name })}
+        onClose={disconnecting ? undefined : () => setConfirming(false)}
+        submit={
+          <Button disabled={disconnecting} onClick={() => void disconnect()}>
+            {t("disconnect.label")}
+          </Button>
+        }
+      >
+        {t("disconnectConfirm.description", {
+          count: plugins.length,
+          plugins: format.list(plugins),
+          name: integration.name,
+        })}
+      </ConfirmationModalLayout>
+    ),
+  };
 }
 
 /** Connect of the admin's own account, for a control outside the header. */
@@ -831,15 +868,15 @@ export interface MyAccountConnect {
 }
 
 /** The user's own connection to an integration: nothing Connect can do,
- * connected, or not connected with Connect as the next step. */
+ * connected, or not connected with Connect as the next step. `busy` is true
+ * while a Connect or a Disconnect is in flight: its refresh can change the
+ * kind before the request ends. */
 export type OwnConnection =
   | { kind: "none" }
   | {
       kind: "connected";
       required: boolean;
-      /** The installed plugins that need the integration. */
-      usedByPlugins: string[];
-      disconnecting: boolean;
+      busy: boolean;
       disconnect: () => void;
     }
   | { kind: "connect"; busy: boolean; connect: () => void };
@@ -854,6 +891,8 @@ export interface MyAccountConnection {
   /** Goes on the element around Connect; focus returns to it when the key
    * form closes. */
   focusRef: RefObject<HTMLSpanElement | null>;
+  /** The confirmation of a Disconnect that plugins use: render it once. */
+  disconnectModal: ReactNode;
 }
 
 /**
@@ -886,10 +925,11 @@ export function useMyAccountConnection(
       onConnected: () => void refresh(),
     }
   );
-  const { disconnecting, disconnect } = useIntegrationDisconnect(
-    integration,
-    refresh
-  );
+  const {
+    disconnecting,
+    disconnect,
+    modal: disconnectModal,
+  } = useIntegrationDisconnect(integration, refresh);
 
   const ownSignIn =
     !!integration &&
@@ -903,6 +943,7 @@ export function useMyAccountConnection(
     connection: undefined,
     credentials,
     focusRef,
+    disconnectModal,
   };
   if (!integration || !ownSignIn) return none;
 
@@ -912,15 +953,14 @@ export function useMyAccountConnection(
       account: {
         kind: "connected",
         required: integration.access.required,
-        usedByPlugins: integration.used_by_plugins,
-        disconnecting,
+        busy: busy || disconnecting,
         disconnect,
       },
     };
   }
   if (connectStep(integration) !== "sign_in") return none;
   return {
-    account: { kind: "connect", busy, connect },
+    account: { kind: "connect", busy: busy || disconnecting, connect },
     connectAction: {
       icon: SvgPlus,
       label: t("connect"),
@@ -930,5 +970,6 @@ export function useMyAccountConnection(
     connection: { busy, connect },
     credentials,
     focusRef,
+    disconnectModal,
   };
 }

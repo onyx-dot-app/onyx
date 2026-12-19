@@ -32,6 +32,7 @@ import ChatActivity from "@/sections/chat/ChatActivity";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import {
+  Badge,
   Button,
   Dropdown,
   SelectButton,
@@ -62,9 +63,7 @@ import {
   PendingRoute,
   useNavigation,
   usePathname,
-  useSearchParams,
-  useUrlPathname,
-  useUrlQuery,
+  useQuery,
 } from "@opal/navigation";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import {
@@ -82,7 +81,7 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
-import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import { HEADER_END_INSET, PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
@@ -100,6 +99,7 @@ interface ChatTitleProps {
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
   const appPosition = useAppPosition();
   const project = useActiveProject();
+  const tSubagent = useTranslations("chat.subagents.view");
   const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
@@ -128,7 +128,18 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
       : []),
   ];
 
-  return <TitleCrumbs crumbs={crumbs} />;
+  return (
+    <TitleCrumbs
+      crumbs={crumbs}
+      trailing={
+        agent ? (
+          <Section width="fit" height="fit" className="ms-1">
+            <Badge title={tSubagent("tag")} size={5} />
+          </Section>
+        ) : undefined
+      }
+    />
+  );
 }
 
 interface HeaderProps {
@@ -249,22 +260,25 @@ function Header({ titleSlotRef }: HeaderProps) {
         appPosition.isNewSession() ||
         appPosition.isAgent() ||
         appPosition.isProject() ||
-        isMobile ||
         appPosition.isSharedChat() ||
+        isMobile ||
         hasHeaderEnd) && (
         <RootLayout.Header>
           <div
             className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
             style={
               appPosition.isChattable()
-                ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
+                ? {
+                    paddingInlineEnd: `calc(${HEADER_END_INSET} + ${PANEL_TOGGLE_ROOM})`,
+                  }
                 : undefined
             }
           >
             <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
               {isMobile && (
                 <Button
-                  prominence="internal"
+                  prominence="tertiary"
+                  size="md"
                   icon={SvgSidebar}
                   aria-label={t("openSidebar.ariaLabel")}
                   onClick={() => setFolded(false)}
@@ -337,7 +351,7 @@ function Header({ titleSlotRef }: HeaderProps) {
               {appPosition.isChat() &&
                 currentChatSession?.id === appPosition.chat() &&
                 currentChatSession.name && (
-                  <div className="min-w-0 px-2">
+                  <div className="min-w-0">
                     <ChatTitle
                       sessionId={currentChatSession.id}
                       title={currentChatSession.name}
@@ -360,23 +374,24 @@ function Header({ titleSlotRef }: HeaderProps) {
             {/* Without center content, the left side takes the free room */}
             <div
               className={cn(
-                "flex justify-end items-center",
+                "self-stretch flex justify-end items-center gap-0.5",
                 showHeaderContent ? "flex-1" : "shrink-0"
               )}
             >
               {hasHeaderEnd && (
-                <FrostedDiv className="flex shrink flex-row items-center">
+                <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                   <ChromeHeaderEnd />
                 </FrostedDiv>
               )}
               {(showIncognitoStart ||
                 (incognitoEnabled &&
                   (appPosition.isChat() || appPosition.isNewSession()))) && (
-                <FrostedDiv className="flex shrink flex-row items-center">
+                <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                   {showIncognitoStart && (
                     <Button
                       icon={SvgEyeOff}
                       prominence="tertiary"
+                      size="md"
                       onClick={toggleIncognito}
                       aria-label={t("incognitoStart.ariaLabel")}
                       tooltip={t("incognitoStart.tooltip")}
@@ -386,6 +401,7 @@ function Header({ titleSlotRef }: HeaderProps) {
                     <Button
                       icon={SvgX}
                       prominence="tertiary"
+                      size="md"
                       onClick={() => void handleExitIncognito()}
                       aria-label={t("incognitoExit.ariaLabel")}
                       tooltip={t("incognitoExit.tooltip")}
@@ -399,12 +415,13 @@ function Header({ titleSlotRef }: HeaderProps) {
                   // only the owner changes who can open the chat. Only for a
                   // chat that loaded: its title names the export, and a chat
                   // that is not found has no link.
-                  <FrostedDiv className="flex shrink flex-row items-center">
+                  <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
                         <Button
                           icon={SvgShare}
                           prominence="tertiary"
+                          size="md"
                           aria-label={t("shareMenu.label")}
                           tooltip={t("shareMenu.label")}
                           data-testid="share-chat-button"
@@ -436,12 +453,13 @@ function Header({ titleSlotRef }: HeaderProps) {
                 currentChatSession &&
                 currentChatSession.id === appPosition.chat() &&
                 !incognitoEnabled && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
+                  <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
                         <Button
                           icon={SvgShare}
                           prominence="tertiary"
+                          size="md"
                           interaction={shareModal.isOpen ? "hover" : undefined}
                           aria-label={t("shareMenu.label")}
                           tooltip={t("shareMenu.label")}
@@ -467,24 +485,22 @@ function Header({ titleSlotRef }: HeaderProps) {
               {sharedChatId !== null &&
                 sharedChatTitle !== undefined && (
                   // A reader sees the shared chat's agents, and opens each
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChatActivity
-                      key={sharedChatId}
-                      sessionId={sharedChatId}
-                      shared
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={sharedChatId}
+                    sessionId={sharedChatId}
+                    shared
+                    frosted
+                  />
                 )}
               {appPosition.isChat() &&
                 storeSessionId !== null &&
                 storeSessionId === appPosition.chat() &&
                 !incognitoEnabled && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChatActivity
-                      key={storeSessionId}
-                      sessionId={storeSessionId}
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={storeSessionId}
+                    sessionId={storeSessionId}
+                    frosted
+                  />
                 )}
             </div>
           </div>
@@ -508,27 +524,21 @@ function Footer() {
           // the Text below then lets an unbroken run split, which ordinary
           // wrapping will not do — it only breaks at whitespace, so a
           // pasted URL or one long token would still overflow.
-          "relative w-full flex flex-row justify-center items-center gap-2 px-2 sm:px-4 mt-auto [&>*]:min-w-0",
-          // # Note (from @raunakab):
-          //
-          // The conditional rendering of vertical padding based on the current page is intentional.
-          // The `AppInputBar` has `shadow-box-01` applied, which extends ~14px below it.
-          // Because the content area in `AppChrome` uses `overflow-auto`, the shadow would be
-          // clipped at the container boundary — causing a visible rendering artefact.
-          //
-          // To fix this, `AppPage.tsx` uses animated spacer divs around `AppInputBar` to
-          // give the shadow breathing room. However, that extra space adds visible gap
-          // between the input and the Footer. To compensate, we remove the Footer's top
-          // padding on a chat page, the user's own or a shared one: both
-          // render `ChatShell`.
-          //
-          // There is a corresponding note inside `AppInputBar.tsx` and `AppPage.tsx`
-          // explaining this. Please refer to those notes as well.
-          appPosition.isChattable() ? "pb-2" : "py-2"
+          // The same 14px above and below the text on every page, so the text
+          // is in the middle of the footer and does not move between pages.
+          "relative w-full flex flex-row justify-center items-center gap-2 px-2 sm:px-4 py-3.5 [&>*]:min-w-0",
+          // The `AppInputBar` has `shadow-box-01`, which extends ~14px below
+          // it, and the content area in `AppChrome` clips at its boundary. So
+          // `ChatShell` puts a 14px spacer below the bar on a chat page, the
+          // user's own or a shared one. The footer's top padding lies over
+          // that spacer there: the text then sits midway between the input
+          // and the window's edge, and not 14px lower. There is a
+          // corresponding note in `AppInputBar.tsx`.
+          appPosition.isChattable() ? "-mt-3.5" : "mt-auto"
         )}
       >
         <Text
-          font="secondary-action"
+          font="secondary-body"
           color="text-03"
           as="p"
           wordWrap="wrap-anywhere"
@@ -549,7 +559,7 @@ const CHAT_PATH = "/app";
 
 /** /app shows a chat: the user's own, or with `sharedChatId` a shared one. */
 function useOnChatPath(): boolean {
-  return useUrlPathname() === CHAT_PATH;
+  return usePathname() === CHAT_PATH;
 }
 
 /**
@@ -559,7 +569,7 @@ function useOnChatPath(): boolean {
  */
 function useOnOwnChat(): boolean {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   return onChatPath && !namesSharedChat(query);
 }
 
@@ -570,7 +580,7 @@ function useOnOwnChat(): boolean {
  */
 const SharedChatPage = memo(function SharedChatPage() {
   const onChatPath = useOnChatPath();
-  const query = useUrlQuery();
+  const query = useQuery();
   if (!onChatPath || !namesSharedChat(query)) return null;
   return <SharedAppPageLoader />;
 });
@@ -583,14 +593,13 @@ function RoutedPages({ children }: { children: ReactNode }) {
 
 function KeptAppPage() {
   const onChat = useOnOwnChat();
-  const searchParams = useSearchParams();
-  const firstMessage = searchParams.get("firstMessage") ?? undefined;
-  // The first mount waits for Next's URL: the page reads its chat from it.
-  const rendered =
-    usePathname() === CHAT_PATH &&
-    !searchParams.get(SEARCH_PARAM_NAMES.SHARED_CHAT_ID);
-  const [visited, setVisited] = useState(rendered);
-  if (rendered && !visited) setVisited(true);
+  // The URL as `go` wrote it, which `KeptPage` gives the page too: the first
+  // mount does not wait for Next, so the page shows in the click's frame.
+  const query = useQuery();
+  const firstMessage =
+    new URLSearchParams(query).get("firstMessage") ?? undefined;
+  const [visited, setVisited] = useState(onChat);
+  if (onChat && !visited) setVisited(true);
   if (!visited) return null;
   return (
     <KeptPage shown={onChat}>
@@ -606,7 +615,6 @@ export default function AppChrome({ children }: AppChromeProps) {
   const [panelToggleSlot, setPanelToggleSlot] = useState<HTMLElement | null>(
     null
   );
-  const [activitySlot, setActivitySlot] = useState<HTMLElement | null>(null);
   const [headerTitleSlot, setHeaderTitleSlot] = useState<HTMLElement | null>(
     null
   );
@@ -615,10 +623,9 @@ export default function AppChrome({ children }: AppChromeProps) {
       workspace: workspaceRef,
       page: pageRef,
       panelToggleSlot,
-      activitySlot,
       headerTitleSlot,
     }),
-    [panelToggleSlot, activitySlot, headerTitleSlot]
+    [panelToggleSlot, headerTitleSlot]
   );
 
   const appPosition = useAppPosition();
@@ -687,21 +694,6 @@ export default function AppChrome({ children }: AppChromeProps) {
               data-app-page
               className={cn(
                 "@container relative isolate flex-1 flex flex-col min-h-0",
-                // A docked activity card covers the workspace's end below the
-                // header: the chat's scrolled content and its input row (both
-                // `data-activity-room`) and the footer make room. Each target
-                // is named: with `*` as the target, each change to the page
-                // computes the style of all its elements again. The header
-                // and the scroller keep their width, so the buttons and the
-                // scrollbar stay at the end. Each keeps its 1rem end gutter
-                // (`CHAT_GUTTER`) as the least, so docking never moves the
-                // column on a wide screen; it adds only what the card
-                // (21.5rem) needs beyond the centered column's room
-                // (`--app-chat-column-width`, reading or wide): 2 * 21.5rem +
-                // 1rem start gutter + column - 100%, and never more than the
-                // card itself.
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&_[data-activity-room]]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
-                "@min-[60rem]/workspace:has-[[data-activity-docked]]:[&>footer]:pe-[clamp(1rem,calc(44rem_+_var(--app-chat-column-width,45rem)_-_100%),21.5rem)]",
                 showBackground && "bg-cover bg-center bg-fixed"
               )}
               style={
@@ -763,7 +755,6 @@ export default function AppChrome({ children }: AppChromeProps) {
                 </RoutedPages>
               </RootLayout.MainContent>
               <Footer />
-              <div ref={setActivitySlot} />
             </div>
             {rightPanel}
           </AppWorkspaceElementsContext.Provider>

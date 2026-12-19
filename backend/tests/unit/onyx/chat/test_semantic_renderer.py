@@ -186,12 +186,19 @@ def test_rendering_does_not_change_requests_transcript_or_execution() -> None:
 
     rendered = run(True)
     plain = run(False)
+    # Identities and send times differ between runs.
     for execution in (rendered, plain):
-        for message in execution.messages:
+        for message in [
+            *execution.messages,
+            *(
+                message
+                for request in execution.requests
+                for message in request.messages
+            ),
+        ]:
             message.id = None
-        for request in execution.requests:
-            for message in request.messages:
-                message.id = None
+            if isinstance(message, AssistantMessage):
+                message.request = None
     assert rendered == plain
 
 

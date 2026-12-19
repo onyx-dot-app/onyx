@@ -37,7 +37,7 @@ from ee.onyx.server.reporting.usage_report_data import (
     UsageReportData,
 )
 from onyx.configs.constants import DANSWER_API_KEY_PREFIX, UNNAMED_KEY_PLACEHOLDER
-from onyx.db.api_key import is_api_key_email_address
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()

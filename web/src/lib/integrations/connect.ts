@@ -1,6 +1,10 @@
 import { loadPage } from "@opal/navigation";
 import { launchOAuth, OAuthLaunchError } from "@/lib/oauth/launch";
-import type { MemberIntegration } from "@/lib/integrations/types";
+import type {
+  IntegrationAccess,
+  IntegrationStateReason,
+  MemberIntegration,
+} from "@/lib/integrations/types";
 
 /** What Connect does for an integration that is not connected.
  * "sign_in": the user's own sign-in, OAuth or the API key form, which also
@@ -33,6 +37,32 @@ export function canConnect(
   return !(
     state === "not_available" ||
     (state === "not_connected" && connectStep(integration) === null)
+  );
+}
+
+/** Whether Connect signs in again to a connection that the user had: the
+ * sign-in expired, was revoked, changed settings, or needs more access. */
+export function signsInAgain(
+  access: Pick<IntegrationAccess, "reason">
+): boolean {
+  return (
+    access.reason === "sign_in_expired" ||
+    access.reason === "sign_in_revoked" ||
+    access.reason === "sign_in_settings_changed" ||
+    access.reason === "needs_more_access"
+  );
+}
+
+/** Whether only someone who sets the integration up can fix it: the
+ * organization's setup is missing or unfinished. */
+export function waitsForSetup(access: {
+  reason?: IntegrationStateReason | null;
+}): boolean {
+  return (
+    access.reason === "not_set_up" ||
+    access.reason === "missing_client" ||
+    access.reason === "missing_header_template" ||
+    access.reason === "organization_not_connected"
   );
 }
 

@@ -16,6 +16,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,7 +24,12 @@ import {
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { PacketType } from "@/app/app/services/streamingModels";
+import {
+  PacketType,
+  type ToolQuestionRequest,
+} from "@/app/app/services/streamingModels";
+import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
+import { SWITCH_LABEL } from "@/lib/chat/toolQuestions";
 import type {
   CurrentStreamInfo,
   SharedChatStatus,
@@ -77,12 +83,14 @@ import {
   getLatestMessageChain,
   type MessageTreeState,
 } from "@/app/app/services/messageTree";
+import { terminalAgentWait } from "@/lib/timeline/chat/renderers/agent/agentTools";
 import { getUnresolvedMultiModelTurn } from "@/lib/timeline/chat/message/multiModel";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   useChatSessionStore,
   useCurrentChatState,
   useCurrentMessageTree,
+  useIsFetchingChatMessages,
 } from "@/app/app/stores/useChatSessionStore";
 import {
   type ChatArtifactFile,
@@ -98,6 +106,8 @@ import {
   NO_LOCAL_DECISIONS,
   readToolRequests,
   readWaitingToolRequests,
+  readToolRequestLists,
+  isExampleRequest,
   stepRequestState,
   type ToolRequestEntry,
   type ToolRequestState,
@@ -114,7 +124,6 @@ import { processRawChatHistory } from "@/app/app/services/lib";
 import { handleSSEStream } from "@/lib/search/streamingUtils";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { isLiveSubagent, SubagentPathContext } from "@/lib/chat/subagents";
-import { connectTarget } from "@/lib/chat/toolQuestions";
 import {
   APPROVAL_PENDING_ERROR_CODE,
   type BackendChatSession,
@@ -203,14 +212,16 @@ export function useToolRequestStates(
 let lastWaiting: {
   tree: MessageTreeState;
   local: LocalDecisions;
-  requests: WaitingToolRequest[];
+  requests: ReturnType<typeof readToolRequestLists>;
 } | null = null;
 const NO_REQUESTS: WaitingToolRequest[] = [];
 
 /** Every request on the selected branch that waits for the user, oldest
  *  response first. The dock, the activity panel, the composer's answers and
  *  the jump-to-latest reason share one read. */
-export function useWaitingToolRequests(): WaitingToolRequest[] {
+export function useWaitingToolRequests(
+  view: "waiting" | "dock" = "waiting"
+): WaitingToolRequest[] {
   const tree = useCurrentMessageTree();
   const local = useToolRequestUi(
     useShallow((state) => ({
@@ -227,9 +238,39 @@ export function useWaitingToolRequests(): WaitingToolRequest[] {
     lastWaiting = {
       tree,
       local,
-      requests: readWaitingToolRequests(tree, local),
+      requests: readToolRequestLists(tree, local),
     };
-  return lastWaiting.requests;
+  return lastWaiting.requests[view];
+}
+
+/**
+ * Calls `onArrived` with the first of `requests` that was not in the list
+ * before. The requests that the chat's load brings are not new, also when
+ * they arrive after the caller mounts.
+ */
+export function useOnToolRequestArrived(
+  requests: readonly WaitingToolRequest[],
+  onArrived: (request: WaitingToolRequest) => void
+): void {
+  const loading = useIsFetchingChatMessages();
+  const idsKey = requests.map((request) => request.id).join(" ");
+  const known = useRef<ReadonlySet<string>>(
+    new Set(requests.map((request) => request.id))
+  );
+  const onArrivedRef = useRef(onArrived);
+  useLayoutEffect(() => {
+    onArrivedRef.current = onArrived;
+  });
+  useEffect(() => {
+    if (!loading) known.current = new Set(idsKey ? idsKey.split(" ") : []);
+  }, [loading]);
+  useEffect(() => {
+    const arrived = loading
+      ? undefined
+      : requests.find((request) => !known.current.has(request.id));
+    known.current = new Set(idsKey ? idsKey.split(" ") : []);
+    if (arrived !== undefined) onArrivedRef.current(arrived);
+  }, [idsKey]);
 }
 
 /** How a step shows: its status, and what its request waits for or why its
@@ -306,23 +347,12 @@ export function useStepPresentations<S extends { packets: Packet[] }>(
           // An approved call runs on: its step keeps its run status.
           return { step, status, note };
         }
-        // A connect request's step already says that it waits for the user.
-        const connects =
-          viewerDecides &&
-          entries.some(
-            (entry) =>
-              entry.kind === "question" &&
-              states.get(entry.id)?.kind === "waiting" &&
-              connectTarget(entry.request) !== null
-          );
         return {
           step,
           status: "waiting",
-          note: connects
-            ? undefined
-            : tRequest(
-                viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
-              ),
+          note: tRequest(
+            viewerDecides ? "waitingForAnswer" : "waitingForOwnerAnswer"
+          ),
           neutralTitle,
         };
       }),
@@ -525,6 +555,7 @@ export function useToolApprovalDecision(
   const follow = useFollowUserInput();
   return useCallback(
     async (decision: ApprovalSubmitDecision) => {
+      if (isExampleRequest(approvalId)) return;
       const { recordStatus } = useToolRequestUi.getState();
       const sessionId = useChatSessionStore.getState().currentSessionId;
       let continuation: ChatStream | null;
@@ -546,37 +577,102 @@ export function useToolApprovalDecision(
 
 /** Sends a card's answers to a question request and follows the response
  * that they continue. A request that no longer waits shows as closed. */
-export function useToolQuestionAnswers(
-  questionRequestId: string
-): (answers: ToolQuestionAnswer[] | "decline") => Promise<void> {
+export function useToolQuestionAnswers(questionRequestId: string) {
   const follow = useFollowUserInput();
-  return useCallback(
-    async (answers: ToolQuestionAnswer[] | "decline") => {
-      const { recordAnswer } = useToolRequestUi.getState();
-      const sessionId = useChatSessionStore.getState().currentSessionId;
-      let continuation: CurrentStreamInfo | null | undefined;
-      try {
-        const response = await postQuestionAnswers(
-          questionRequestId,
-          answers === "decline" ? { decline: true } : { answers }
-        );
-        continuation = response.continuation;
-        recordAnswer(
-          questionRequestId,
-          answers === "decline"
-            ? { kind: "declined" }
-            : { kind: "answered", answers, message: null }
-        );
-      } catch (cause) {
-        if (!isClosedRequestError(cause)) throw cause;
-        recordAnswer(questionRequestId, { kind: "closed" });
-        if (sessionId !== null) await follow.refused(sessionId);
-        return;
-      }
-      if (sessionId !== null) await follow.continued(sessionId, continuation);
-    },
-    [questionRequestId, follow]
+  const t = useTranslations("chat.messages.toolQuestion");
+  const submitting = useToolRequestUi((state) =>
+    state.submittingQuestions.has(questionRequestId)
   );
+  const error = useToolRequestUi(
+    (state) => state.questionErrors.get(questionRequestId) ?? null
+  );
+
+  async function post(answers: ToolQuestionAnswer[] | "decline") {
+    const { recordAnswer } = useToolRequestUi.getState();
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    let continuation: CurrentStreamInfo | null | undefined;
+    try {
+      const response = await postQuestionAnswers(
+        questionRequestId,
+        answers === "decline" ? { decline: true } : { answers }
+      );
+      continuation = response.continuation;
+      recordAnswer(
+        questionRequestId,
+        answers === "decline"
+          ? { kind: "declined" }
+          : { kind: "answered", answers, message: null }
+      );
+    } catch (cause) {
+      if (!isClosedRequestError(cause)) throw cause;
+      recordAnswer(questionRequestId, { kind: "closed" });
+      if (sessionId !== null) await follow.refused(sessionId);
+      return "closed";
+    }
+    if (sessionId !== null) await follow.continued(sessionId, continuation);
+    return "answered";
+  }
+
+  // The dock can unmount and restore the card while its answer is in flight.
+  async function sendAnswers(answers: ToolQuestionAnswer[] | "decline") {
+    const ui = useToolRequestUi.getState();
+    if (isExampleRequest(questionRequestId)) return;
+    if (ui.submittingQuestions.has(questionRequestId)) return;
+    ui.setQuestionSubmitting(questionRequestId, true);
+    ui.setQuestionError(questionRequestId, null);
+    try {
+      return await post(answers);
+    } catch (cause) {
+      console.error("Failed to submit answers:", cause);
+      ui.setQuestionError(
+        questionRequestId,
+        fetchErrorDetail(cause) ?? t("submitError")
+      );
+      return "failed";
+    } finally {
+      ui.setQuestionSubmitting(questionRequestId, false);
+    }
+  }
+  return { submitting, error, sendAnswers };
+}
+
+export function useOffer(request: ToolQuestionRequest, requester?: string) {
+  const tCard = useTranslations("common.approvalCard");
+  const { mutate } = useSWRConfig();
+  const { sendAnswers, submitting, error } = useToolQuestionAnswers(
+    request.question_request_id
+  );
+  async function answer(label: string) {
+    const question = request.questions[0];
+    if (!question) return;
+    const sessionId = useChatSessionStore.getState().currentSessionId;
+    const result = await sendAnswers([
+      {
+        question_id: question.id,
+        option_labels: [label],
+        user_note: null,
+      },
+    ]);
+    const target = question.browser_switch;
+    if (
+      result === "answered" &&
+      sessionId &&
+      target &&
+      label === SWITCH_LABEL
+    ) {
+      // A failed preference save must not undo the switch on the next send.
+      dropUnsavedChrome(sessionId, target === "chrome" ? "sandbox" : "chrome");
+      void mutate(SWR_KEYS.chatChromeBrowser(sessionId));
+    }
+  }
+
+  return {
+    request,
+    submitting,
+    error,
+    answer,
+    requester: stripBidiControls(requester ?? tCard("defaultRequester")),
+  };
 }
 
 /**
@@ -702,6 +798,7 @@ function statusPollInterval(
 ): number {
   return streaming ||
     awaitingContinuation ||
+    current?.is_processing ||
     current?.has_startable_input ||
     current?.has_active_subagents
     ? SERVER_WORK_POLL_MS
@@ -733,7 +830,10 @@ export function useChatSessionStatus(sessionId: string | null) {
     return {
       awaitingContinuation:
         suspended ||
-        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).length > 0,
+        // An offer does not pause its response.
+        readWaitingToolRequests(idleTree, NO_LOCAL_DECISIONS, chain).some(
+          (item) => item.kind !== "offer"
+        ),
       suspendedResponseId: suspended ? latest.messageId : undefined,
     };
   }, [idleTree]);
@@ -1228,6 +1328,45 @@ export function useSendChatMessageFromURL({
       currentMessageFiles: [],
     });
   }, [pendingMessage, onSubmit]);
+}
+
+/** Only the latest root's explicit wait holds its footer. A named wait
+ * can finish while other agents on the same branch keep working. */
+export function useAgentWaitProgress(
+  sessionId: string | null,
+  response: Message | undefined,
+  status: ChatSessionStatus | undefined
+) {
+  const packets = response?.packets;
+  const wait = useMemo(
+    () =>
+      sessionId &&
+      packets &&
+      response?.type === "assistant" &&
+      (!response.responseStatus || response.responseStatus === "complete")
+        ? terminalAgentWait(packets)
+        : null,
+    [
+      sessionId,
+      packets,
+      response?.packetCount,
+      response?.type,
+      response?.responseStatus,
+    ]
+  );
+  const { agents, loaded } = useChatSubagents(wait ? sessionId : null);
+  if (!wait) return null;
+  const waiting = agents.some(
+    (agent) =>
+      isLiveSubagent(agent) &&
+      (wait.targets.size > 0
+        ? wait.targets.has(agent.id) || wait.targets.has(agent.path)
+        : /^\/root\/[^/]+$/.test(agent.path))
+  );
+  // The agent list can settle one poll before the root starts its follow-up.
+  const settling =
+    status?.has_active_subagents && (!loaded || !agents.some(isLiveSubagent));
+  return waiting || settling ? wait.start : null;
 }
 
 export interface PublishedFilesSource {

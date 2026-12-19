@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, aliased
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import MessageType, SearchFeedbackType
-from onyx.db.chat import get_chat_message
+from onyx.db.chat import get_chat_message, lock_live_chat_session
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     select_cc_pair_ids_for_user,
@@ -223,6 +223,9 @@ def create_chat_message_feedback(
     if chat_message.message_type != MessageType.ASSISTANT:
         raise ValueError("Can only provide feedback on LLM Outputs")
 
+    # A Slack answer still accepts votes after its Onyx chat is hidden.
+    if origin != MessageOrigin.SLACKBOT:
+        lock_live_chat_session(db_session, chat_message.chat_session_id)
     message_feedback = ChatMessageFeedback(
         chat_message_id=chat_message_id,
         is_positive=is_positive,
@@ -251,6 +254,7 @@ def remove_chat_message_feedback(
     if chat_message.message_type != MessageType.ASSISTANT:
         raise ValueError("Can only remove feedback from LLM Outputs")
 
+    lock_live_chat_session(db_session, chat_message.chat_session_id)
     # Delete all feedback for this message
     db_session.query(ChatMessageFeedback).filter(
         ChatMessageFeedback.chat_message_id == chat_message_id

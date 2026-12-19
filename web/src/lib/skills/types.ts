@@ -3,6 +3,11 @@
  * `backend/onyx/server/features/skill/models.py`.
  */
 
+import type {
+  GitHubSkillNotImported,
+  SkillBundleFile,
+  SkillDeniedReview,
+} from "@onyx-ai/shared/api";
 import type { SkillMarketplace } from "@/lib/marketplaces/types";
 import type { PluginDetail } from "@/lib/plugins/types";
 
@@ -170,41 +175,12 @@ export type SkillEditableDetail = CustomSkill & {
 
 export type PublishAction = "publish" | "review" | "off";
 
-export interface SkillDeniedReview {
-  version_number: number;
-  reason: string | null;
-}
-
-export type SkillVersionReviewStatus =
-  | "draft"
-  | "pending"
-  | "denied"
-  | "published";
-
-export interface SkillVersion {
-  id: string;
-  version_number: number;
-  created_at: string;
-  created_by_email: string | null;
-  is_current: boolean;
-  review_status: SkillVersionReviewStatus;
-  /** The version in plugin.json, for a plugin version that has one. */
-  manifest_version: string | null;
-}
-
 export interface SkillVersionPreview {
   description: string;
   instructions_markdown: string;
   files: SkillBundleFile[];
   /** The skills, integrations and plugin.json of a plugin version. */
   plugin: PluginDetail | null;
-}
-
-export interface SkillFileChange {
-  path: string;
-  status: "added" | "removed" | "modified";
-  /** The newer size, or the older one for a removed file. */
-  size: number;
 }
 
 export interface SkillReviewRequest {
@@ -219,11 +195,6 @@ export interface SkillReviewRequest {
   version_created_at: string;
 }
 
-export interface SkillBundleFile {
-  path: string;
-  size: number;
-}
-
 export interface SkillBundleContents {
   name: string;
   description: string;
@@ -233,12 +204,6 @@ export interface SkillBundleContents {
 
 export interface GitHubImportedSkill {
   skill: CustomSkill;
-}
-
-export interface GitHubSkillNotImported {
-  path: string;
-  name: string;
-  reason: string;
 }
 
 export interface GitHubSkillsImportResult {

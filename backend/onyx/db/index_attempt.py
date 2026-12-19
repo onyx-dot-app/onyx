@@ -262,6 +262,9 @@ def create_index_attempt__no_commit(
         ),
         is_backfill=backfill is not None,
         connector_config_override=config_override,
+        backfill_parent_raw_node_ids=(
+            backfill.parent_raw_node_ids if backfill else None
+        ),
         poll_range_start=backfill.window_start if backfill else None,
         poll_range_end=backfill.window_end if backfill else None,
         prune_after_reindex_requested_at=served_prune_after_reindex,

@@ -1,17 +1,20 @@
 "use client";
 
 import type { Route } from "next";
-import { useNavigation } from "@opal/navigation/hooks";
+import { isAppRoute, useNavigation } from "@opal/navigation/hooks";
 import { cn } from "@opal/utils";
 import {
   Badge,
   Divider,
   Button,
   Presence,
+  ShadowDiv,
   Spacer,
   Text,
   TextButton,
 } from "@opal/components";
+// From the barrel: its arrow mirrors in a right-to-left language.
+import { SvgArrowLeft } from "@opal/icons";
 import SvgChevronRight from "@opal/icons/chevron-right";
 import type { BadgeProps } from "@opal/components";
 import type {
@@ -131,9 +134,11 @@ interface SettingsRootProps extends WithoutStyles<
 }
 
 /**
- * Wrapper for settings pages. Creates a centered, scrollable container.
- * The `id="page-wrapper-scroll-container"` is referenced by `Header` for
- * scroll-shadow detection — do not remove it.
+ * Wrapper for settings pages. Creates a centered, scrollable container with
+ * `ShadowDiv`: a shadow at the top, and a mask at the bottom, where the
+ * content fades out.
+ * `Header` and sticky content in the body find the scroll area by
+ * `id="page-wrapper-scroll-container"` — do not remove it.
  */
 function SettingsRoot({
   width = "md",
@@ -147,6 +152,7 @@ function SettingsRoot({
   // The header reports its title here, so the body's error state can name
   // the page.
   const [pageTitle, setPageTitle] = useState("");
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <SettingsPageContext.Provider
       value={{
@@ -160,9 +166,15 @@ function SettingsRoot({
       }}
     >
       {/* Both gutters stay reserved, so the centered page does not shift when content grows a scrollbar. */}
-      <div
+      <ShadowDiv
         id="page-wrapper-scroll-container"
-        className="w-full h-full flex flex-col items-center overflow-y-auto [scrollbar-gutter:stable_both-edges]"
+        containerClassName="w-full h-full"
+        className="w-full h-full flex flex-col items-center [scrollbar-gutter:stable_both-edges]"
+        // The bottom is the page's open end, so the content fades out there.
+        variant={{ top: "shadow", bottom: "mask" }}
+        // The column below keeps the window's height; the page inside it is
+        // what grows.
+        contentRef={contentRef}
       >
         <div
           className={cn(
@@ -173,15 +185,18 @@ function SettingsRoot({
         >
           <div
             {...props}
-            // The header row takes its height and the body row the rest. A
-            // grid row stretches the body to a size it can resolve, and grows
-            // with content taller than the window.
+            ref={contentRef}
+            // The header row takes its height and the body row the rest, which a
+            // grid row can resolve and grow past the window. The one column is as
+            // wide as the page, so a line that cuts its text cannot widen it.
             className={
-              fill ? "min-h-full grid grid-rows-[auto_1fr]" : undefined
+              fill
+                ? "min-h-full grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_1fr]"
+                : undefined
             }
           />
         </div>
-      </div>
+      </ShadowDiv>
     </SettingsPageContext.Provider>
   );
 }
@@ -191,6 +206,16 @@ function SettingsRoot({
 export interface SettingsTrailItem {
   label: string | RichStr;
   /** Opens the page through the app's navigation, at the same scroll. */
+  href?: string;
+  /** Runs first; `event.preventDefault()` keeps a link from opening. */
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+}
+
+/** The link back to the parent page, above a header's title: a link with
+ * `href`, else a button. The header draws it; a page sets only these. */
+export interface SettingsHeaderBack {
+  title: string | RichStr;
+  /** Opens the page through the app's navigation. */
   href?: string;
   /** Runs first; `event.preventDefault()` keeps a link from opening. */
   onClick?: (event: React.MouseEvent<HTMLElement>) => void;
@@ -225,10 +250,8 @@ export type SettingsHeaderProps = (
   title: string | RichStr;
   /** The title can be edited in place, as `Content` does it. */
   editable?: boolean;
-  /** When the editable title shows its pencil: on hover, or at rest too. Default: `"hover"`. */
-  editButton?: "hover" | "rest";
   /** Called when the user commits a title edit; see `Content`. */
-  onTitleChange?: (newTitle: string) => void;
+  onTitleChange?: (newTitle: string) => void | Promise<void>;
   /** Saves a title edit with Save and Cancel beside the field; see `Content`. */
   onTitleSave?: ContentProps["onTitleSave"];
   description?: string | RichStr;
@@ -242,8 +265,11 @@ export type SettingsHeaderProps = (
    */
   actions?: React.ReactNode[];
   stackActionsOnMobile?: boolean;
-  /** A link back to the parent page, above the title. */
-  back?: React.ReactNode;
+  /**
+   * A link back to the parent page, at the middle of the space above the
+   * title, so the title keeps its place.
+   */
+  back?: SettingsHeaderBack;
   /**
    * Renders a secondary Cancel as the first action. `true` goes back within
    * the app (`clampedBack`), or to `/` when the page was not reached within
@@ -252,14 +278,24 @@ export type SettingsHeaderProps = (
    */
   cancel?: boolean | string | (() => void);
   divider?: boolean;
+  /**
+   * The 3.25rem above the title, for a header at the top of a page. `false`
+   * leaves it out, for a header that a page places itself. @default true
+   */
+  topSpace?: boolean;
   /** Cap the header at a narrower container width, centered inside `Root`. On a `narrowGutters` root, applies only above 53rem so the header stays full-width when the body stacks. */
   width?: Extract<SizeVariants, "sm" | "md" | "lg" | "xl" | "full">;
 };
 
+/** The space above a header's title, and the height of its back button
+ * (a `md` button). The button sits at the middle of that space, with the
+ * rest of it in two equal gaps above and below. */
+const TOP_SPACE_REM = 3.25;
+const BACK_BUTTON_REM = 1.75;
+const BACK_GAP_REM = (TOP_SPACE_REM - BACK_BUTTON_REM) / 2;
+
 /**
- * Sticky header for settings pages. Shows a scroll shadow when the page
- * has scrolled. Headers with a Cancel or any `actions` are sticky; others
- * are not.
+ * Header for settings pages. It scrolls with the page: no header is sticky.
  */
 function SettingsHeader({
   icon: Icon,
@@ -269,7 +305,6 @@ function SettingsHeader({
   description,
   badge,
   editable,
-  editButton,
   onTitleChange,
   onTitleSave,
   children,
@@ -279,19 +314,17 @@ function SettingsHeader({
   trail,
   cancel = false,
   divider,
+  topSpace = true,
   width,
 }: SettingsHeaderProps) {
   const navigation = useNavigation();
   const strings = useOpalStrings();
-  const [showShadow, setShowShadow] = useState(false);
   const { narrowGutters, setPageTitle } = useContext(SettingsPageContext);
   const titleText = toPlainString(title);
   // Before paint, so an error state on mount already has the page name.
   useLayoutEffect(() => {
     setPageTitle(titleText);
   }, [setPageTitle, titleText]);
-  const headerRef = useRef<HTMLDivElement>(null);
-
   const onCancel =
     typeof cancel === "function"
       ? cancel
@@ -307,40 +340,21 @@ function SettingsHeader({
                 ? cancel
                 : "/") as Route
             );
+  const backLink =
+    back?.href !== undefined && isAppRoute(back.href)
+      ? navigation.linkTo(back.href)
+      : undefined;
   const hasActions = !!onCancel || (!!actions && actions.length > 0);
-  const isSticky = hasActions;
 
+  // Sticky content in the body (e.g. a side panel) reads this to fit the
+  // visible height.
   useEffect(() => {
-    if (!isSticky) return;
-
     const scrollContainer = document.getElementById(
       "page-wrapper-scroll-container"
     );
     if (!scrollContainer) return;
 
-    const handleScroll = () => {
-      setShowShadow(scrollContainer.scrollTop > 0);
-    };
-
-    scrollContainer.addEventListener("scroll", handleScroll);
-    handleScroll();
-
-    return () => scrollContainer.removeEventListener("scroll", handleScroll);
-  }, [isSticky]);
-
-  // Sticky content in the body (e.g. a side panel) reads these to pin under the header and fit the visible height.
-  useEffect(() => {
-    const header = headerRef.current;
-    const scrollContainer = document.getElementById(
-      "page-wrapper-scroll-container"
-    );
-    if (!header || !scrollContainer) return;
-
     const publish = () => {
-      scrollContainer.style.setProperty(
-        "--settings-header-height",
-        isSticky ? `${header.offsetHeight}px` : "0px"
-      );
       scrollContainer.style.setProperty(
         "--settings-scroll-height",
         `${scrollContainer.clientHeight}px`
@@ -349,19 +363,17 @@ function SettingsHeader({
 
     publish();
     const resizeObserver = new ResizeObserver(publish);
-    resizeObserver.observe(header);
     resizeObserver.observe(scrollContainer);
 
     return () => {
       resizeObserver.disconnect();
-      scrollContainer.style.removeProperty("--settings-header-height");
       scrollContainer.style.removeProperty("--settings-scroll-height");
     };
-  }, [isSticky]);
+  }, []);
 
   return (
     <div
-      ref={headerRef}
+      data-opal-settings-header
       className={cn(
         "w-full",
         width && [
@@ -369,75 +381,44 @@ function SettingsHeader({
           narrowGutters
             ? narrowHeaderMaxWidthClasses[width]
             : maxWidthClasses[width],
-        ],
-        isSticky && "sticky top-0 z-settings-header bg-background-tint-01"
+        ]
       )}
     >
-      <Spacer rem={3.25} />
+      {topSpace && <Spacer rem={back ? BACK_GAP_REM : TOP_SPACE_REM} />}
+      {/* The button has 0.25rem of padding of its own, so its text starts
+          where the title does. */}
+      {back && (
+        <div className="flex px-3 @max-[51rem]/settings-page:px-1">
+          <Button
+            prominence="tertiary"
+            size="md"
+            icon={SvgArrowLeft}
+            href={back.href}
+            onClick={(event) => {
+              back.onClick?.(event);
+              if (!event.defaultPrevented) backLink?.onClick(event);
+            }}
+          >
+            {back.title}
+          </Button>
+        </div>
+      )}
+      {topSpace && back && <Spacer rem={BACK_GAP_REM} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
-        {back && <div className="-mb-4 self-start">{back}</div>}
-        <div
-          className={cn(
-            "flex w-full items-start justify-between gap-4",
-            stackActionsOnMobile && "flex-col sm:flex-row"
-          )}
-        >
-          <div aria-label="admin-page-title" className="min-w-0">
-            {trail ? (
-              <>
-                {/* The h1 is the open page; the pages above lead into it.
-                    Every part is the title as `Content` draws it: the same
-                    font, breaking a long name to fit. */}
-                <div className="flex flex-wrap items-center gap-x-1">
-                  {trail.map((item, index) => (
-                    <Fragment key={index}>
-                      <TextButton
-                        font="heading-headline"
-                        wordWrap="wrap-anywhere"
-                        href={item.href}
-                        scroll={false}
-                        onClick={item.onClick}
-                      >
-                        {item.label}
-                      </TextButton>
-                      {/* The headline's icon size: one line less 4px. */}
-                      <SvgChevronRight
-                        size={32}
-                        className="shrink-0 stroke-text-03 rtl:rotate-180"
-                      />
-                    </Fragment>
-                  ))}
-                  {editable ? (
-                    <Content
-                      font="heading-headline"
-                      headingLevel={1}
-                      width="fit"
-                      title={title}
-                      editable
-                      editButton={editButton}
-                      onTitleChange={onTitleChange}
-                      onTitleSave={onTitleSave}
-                    />
-                  ) : (
-                    <Text
-                      as="h1"
-                      font="heading-headline"
-                      color="text-04"
-                      wordWrap="wrap-anywhere"
-                    >
-                      {title}
-                    </Text>
-                  )}
-                  {badge && <Badge {...badge} />}
-                </div>
-                {description && (
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {description}
-                  </Text>
+        {!trail && Icon && !stackActionsOnMobile ? (
+          <div className="relative w-full">
+            {hasActions && (
+              <div className="absolute top-0 end-0 flex shrink-0 items-start justify-end gap-2">
+                {onCancel && (
+                  <Button prominence="secondary" onClick={onCancel}>
+                    {strings.settingsHeaderCancel}
+                  </Button>
                 )}
-              </>
-            ) : (
+                {actions}
+              </div>
+            )}
+            <div aria-label="admin-page-title" className="min-w-0 w-full">
               <div className="flex items-end gap-2">
                 <Content
                   font="heading-headline"
@@ -449,30 +430,109 @@ function SettingsHeader({
                   title={title}
                   description={description}
                   editable={editable}
-                  editButton={editButton}
                   onTitleChange={onTitleChange}
                   onTitleSave={onTitleSave}
                 />
                 {badge && <Badge {...badge} />}
               </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "flex w-full items-start justify-between gap-4",
+              stackActionsOnMobile && "flex-col sm:flex-row"
+            )}
+          >
+            <div aria-label="admin-page-title" className="min-w-0">
+              {trail ? (
+                <>
+                  {/* The h1 is the open page; the pages above lead into it.
+                      Every part is the title as `Content` draws it: the same
+                      font, breaking a long name to fit. */}
+                  <div className="flex flex-wrap items-center gap-x-1">
+                    {trail.map((item, index) => (
+                      <Fragment key={index}>
+                        <TextButton
+                          font="heading-headline"
+                          wordWrap="wrap-anywhere"
+                          href={item.href}
+                          scroll={false}
+                          onClick={item.onClick}
+                        >
+                          {item.label}
+                        </TextButton>
+                        {/* The headline's icon size: one line less 4px. */}
+                        <SvgChevronRight
+                          size={32}
+                          className="shrink-0 stroke-text-03 rtl:rotate-180"
+                        />
+                      </Fragment>
+                    ))}
+                    {editable ? (
+                      <Content
+                        font="heading-headline"
+                        headingLevel={1}
+                        width="fit"
+                        title={title}
+                        editable
+                        onTitleChange={onTitleChange}
+                        onTitleSave={onTitleSave}
+                      />
+                    ) : (
+                      <Text
+                        as="h1"
+                        font="heading-headline"
+                        color="text-04"
+                        wordWrap="wrap-anywhere"
+                      >
+                        {title}
+                      </Text>
+                    )}
+                    {badge && <Badge {...badge} />}
+                  </div>
+                  {description && (
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {description}
+                    </Text>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-end gap-2">
+                  <Content
+                    font="heading-headline"
+                    orientation="stacked"
+                    headingLevel={1}
+                    icon={Icon}
+                    moreIcon1={moreIcon1}
+                    moreIcon2={moreIcon2}
+                    title={title}
+                    description={description}
+                    editable={editable}
+                    onTitleChange={onTitleChange}
+                    onTitleSave={onTitleSave}
+                  />
+                  {badge && <Badge {...badge} />}
+                </div>
+              )}
+            </div>
+            {hasActions && (
+              <div
+                className={cn(
+                  "flex shrink-0 items-start justify-end gap-2",
+                  stackActionsOnMobile && "w-full sm:w-auto"
+                )}
+              >
+                {onCancel && (
+                  <Button prominence="secondary" onClick={onCancel}>
+                    {strings.settingsHeaderCancel}
+                  </Button>
+                )}
+                {actions}
+              </div>
             )}
           </div>
-          {hasActions && (
-            <div
-              className={cn(
-                "flex shrink-0 items-start justify-end gap-2",
-                stackActionsOnMobile && "w-full sm:w-auto"
-              )}
-            >
-              {onCancel && (
-                <Button prominence="secondary" onClick={onCancel}>
-                  {strings.settingsHeaderCancel}
-                </Button>
-              )}
-              {actions}
-            </div>
-          )}
-        </div>
+        )}
 
         {children}
       </div>
@@ -484,20 +544,6 @@ function SettingsHeader({
         </>
       ) : (
         <Spacer rem={0.5} />
-      )}
-
-      {/* No fade: an opacity transition here makes Chrome paint stale page content in this band. */}
-      {isSticky && (
-        <div
-          className={cn(
-            "absolute start-0 end-0 h-2 pointer-events-none rounded-b-08 opacity-0",
-            showShadow && "opacity-100"
-          )}
-          style={{
-            background:
-              "linear-gradient(to bottom, var(--mask-02), transparent)",
-          }}
-        />
       )}
     </div>
   );
@@ -552,9 +598,12 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description"
+  "icon" | "title" | "description" | "divider"
 > &
-  Pick<SettingsRootProps, "width">;
+  Pick<SettingsRootProps, "width"> & {
+    /** The header's own `width`, where the page caps its header. */
+    headerWidth?: SettingsHeaderProps["width"];
+  };
 
 /**
  * A whole settings page while it loads: its header over the page loader. For
@@ -564,11 +613,19 @@ function SettingsLoading({
   icon,
   title,
   description,
+  divider,
   width,
+  headerWidth,
 }: SettingsLoadingProps) {
   return (
     <SettingsRoot width={width} loading>
-      <SettingsHeader icon={icon} title={title} description={description} />
+      <SettingsHeader
+        icon={icon}
+        title={title}
+        description={description}
+        divider={divider}
+        width={headerWidth}
+      />
       <SettingsBody />
     </SettingsRoot>
   );

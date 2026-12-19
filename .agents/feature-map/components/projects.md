@@ -12,6 +12,9 @@
 - **A user** creates a project, writes instructions, and adds files. Each chat
   started in the project, or moved into it, gets the instructions and files.
   The user does not upload them again.
+- **The sidebar lists projects** in the order the user gives them: the user
+  drags a project by its row to a new place. Nothing else moves a project,
+  so activity in one does not. A new project comes last.
 - **Small projects** behave as if the files were pasted into every message.
   The default assistant answers from them with no search. A custom agent
   keeps its own search setting.
@@ -83,7 +86,10 @@ leaves room for chat history.
 
 **Search usage.** `determine_search_params` sets the filters only when files
 overflow. For the default assistant in a project, search is on when files
-overflow, and off when the files fit or the project has no files. A custom
+overflow, and off when the files fit or the project has no files. In code
+mode the default assistant's project chat always searches its project, so
+its tools stay the same for the whole chat; whether the files fit decides
+only what the prompt carries. A custom
 agent keeps its own search setting. Overflow adds the project and agent
 filters to the agent's own knowledge; it does not add a tool the agent lacks.
 When this policy turns search off, preparation omits a configured and allowed Search preference for
@@ -167,6 +173,17 @@ get tool metadata.
   a conflict. When the agent replaces the base system prompt, only
   the project instructions go in this message, so the agent text is not sent
   twice.
+- **Only the user orders the projects.**
+  `user_project.display_priority` holds a project's place, lowest first; null
+  means not placed, and those come last by id
+  (`db/projects.py:get_user_projects`). `PUT /user/projects/order` takes the
+  whole list of ids and writes every place
+  (`set_user_project_order__no_commit`); a project the list leaves out loses
+  its place. In the sidebar, a project row is sortable under
+  `projectOrderDragId` and is also its chat list's drop target under
+  `chatListId` (`web/src/lib/sidebar/chatDrag.tsx`).
+  `chatCollisionDetection` keeps the two drags apart by the dragged id. The
+  list is never sorted by recency.
 - **No deep research in projects.** `chat/process_message.py:prepare_chat_turn`
   refuses the `deep_research` option for a project session, and `web/src/views/AppPage.tsx` turns it off when a project
   is active.

@@ -55,6 +55,28 @@ test("the list's Add is the primary button at the end of the header", async () =
   );
 });
 
+test("a list that fails to refresh shows the error, not the empty list it had", async () => {
+  window.history.replaceState(null, "", "/app/customize/plugins");
+  render(
+    <MarketplacesPages
+      view={{ kind: "list" }}
+      list={{
+        marketplaces: [],
+        error: new Error("offline"),
+        isLoading: false,
+        refresh: jest.fn(),
+      }}
+      onView={jest.fn()}
+      onOpenPlugin={jest.fn()}
+      onAdded={jest.fn()}
+    />
+  );
+
+  expect(
+    await screen.findByText("Could not load the marketplaces.")
+  ).toBeVisible();
+});
+
 test("a marketplace page deletes from the trash after a confirmation, with no Uninstall", async () => {
   window.history.replaceState(null, "", "/app/customize/plugins");
   mockFetch({

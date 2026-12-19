@@ -1,5 +1,6 @@
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 import { errorHandlingFetcher } from "@/lib/fetcher";
-import { StandardAnswerCategory, StandardAnswer } from "@/lib/types";
+import { StandardAnswer } from "@/lib/types";
 import useSWR, { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 

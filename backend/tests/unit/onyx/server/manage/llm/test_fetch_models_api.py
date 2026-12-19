@@ -325,8 +325,8 @@ class TestGetOpenRouterAvailableModels:
                     "architecture": {"input_modalities": ["text", "image"]},
                 },
                 {
-                    "id": "openai/gpt-4o",
-                    "name": "GPT-4o",
+                    "id": "openai/gpt-6-luna",
+                    "name": "GPT-6 Luna",
                     "context_length": 128000,
                     "architecture": {"input_modalities": ["text", "image"]},
                 },
@@ -434,7 +434,7 @@ class TestGetOpenRouterAvailableModels:
             assert by_name["openrouter/auto"].is_router is True
             assert by_name["openrouter/fusion"].is_router is True
             assert by_name["anthropic/claude-3.5-sonnet"].is_router is False
-            assert by_name["openai/gpt-4o"].is_router is False
+            assert by_name["openai/gpt-6-luna"].is_router is False
 
     def test_syncs_to_db_when_provider_id_specified(
         self, mock_openrouter_response: dict
@@ -467,7 +467,7 @@ class TestGetOpenRouterAvailableModels:
 
             mock_session.execute.return_value.all.return_value = [
                 (1, "anthropic/claude-3.5-sonnet"),
-                (2, "openai/gpt-4o"),
+                (2, "openai/gpt-6-luna"),
                 (3, "meta-llama/llama-3.1-70b"),
             ]
 
@@ -527,7 +527,7 @@ class TestGetOpenRouterAvailableModels:
             mock_get.return_value = mock_response
 
             mock_session.execute.return_value.all.return_value = [
-                (2, "openai/gpt-4o"),
+                (2, "openai/gpt-6-luna"),
                 (3, "meta-llama/llama-3.1-70b"),
             ]
 
@@ -982,10 +982,10 @@ class TestGetLitellmAvailableModels:
         return {
             "data": [
                 {
-                    "model_name": "gpt-4o",
+                    "model_name": "gpt-6-luna",
                     "litellm_params": {
                         "custom_llm_provider": "openai",
-                        "model": "gpt-4o",
+                        "model": "gpt-6-luna",
                     },
                     "model_info": {
                         "max_input_tokens": 128000,
@@ -1059,9 +1059,9 @@ class TestGetLitellmAvailableModels:
             )
             results = get_litellm_available_models(request, MagicMock(), mock_session)
 
-            gpt = next(r for r in results if r.model_name == "gpt-4o")
+            gpt = next(r for r in results if r.model_name == "gpt-6-luna")
             assert gpt.provider_name == "openai"
-            assert gpt.litellm_params_model == "gpt-4o"
+            assert gpt.litellm_params_model == "gpt-6-luna"
 
             claude = next(r for r in results if r.model_name == "claude-3-5-sonnet")
             assert claude.provider_name == "anthropic"
@@ -1126,7 +1126,7 @@ class TestGetLitellmAvailableModels:
             )
             results = get_litellm_available_models(request, MagicMock(), mock_session)
 
-            gpt = next(r for r in results if r.model_name == "gpt-4o")
+            gpt = next(r for r in results if r.model_name == "gpt-6-luna")
             assert gpt.supports_image_input is True
             assert gpt.supports_reasoning is False
             assert gpt.max_input_tokens == 128000
@@ -1341,10 +1341,10 @@ class TestGetLitellmAvailableModels:
         response_with_bad_entry = {
             "data": [
                 {
-                    "model_name": "gpt-4o",
+                    "model_name": "gpt-6-luna",
                     "litellm_params": {
                         "custom_llm_provider": "openai",
-                        "model": "gpt-4o",
+                        "model": "gpt-6-luna",
                     },
                     "model_info": {},
                 },
@@ -1365,7 +1365,7 @@ class TestGetLitellmAvailableModels:
             results = get_litellm_available_models(request, MagicMock(), mock_session)
 
             assert len(results) == 1
-            assert results[0].model_name == "gpt-4o"
+            assert results[0].model_name == "gpt-6-luna"
 
     def test_all_entries_unparseable_raises_onyx_error(self) -> None:
         """Test that OnyxError is raised when all entries fail to parse."""
@@ -1400,10 +1400,10 @@ class TestGetLitellmAvailableModels:
         mock_litellm_response = {
             "data": [
                 {
-                    "model_name": "gpt-4o",
+                    "model_name": "gpt-6-luna",
                     "litellm_params": {
                         "custom_llm_provider": "openai",
-                        "model": "gpt-4o",
+                        "model": "gpt-6-luna",
                     },
                     "model_info": {},
                 },
@@ -1503,8 +1503,8 @@ class TestGetBifrostAvailableModels:
                     "context_length": 200000,
                 },
                 {
-                    "id": "openai/gpt-4o",
-                    "name": "GPT-4o",
+                    "id": "openai/gpt-6-luna",
+                    "name": "GPT-6 Luna",
                     "context_length": 128000,
                 },
                 {
@@ -1552,11 +1552,11 @@ class TestGetBifrostAvailableModels:
             results = get_bifrost_available_models(request, MagicMock(), mock_session)
 
             claude = next(r for r in results if r.name == "anthropic/claude-sonnet-4-5")
-            gpt4o = next(r for r in results if r.name == "openai/gpt-4o")
+            gpt6_luna = next(r for r in results if r.name == "openai/gpt-6-luna")
             deepseek = next(r for r in results if r.name == "deepseek/deepseek-r1")
 
             assert claude.supports_image_input is True
-            assert gpt4o.supports_image_input is True
+            assert gpt6_luna.supports_image_input is True
             assert deepseek.supports_image_input is False
 
     def test_infers_reasoning_support(self) -> None:
@@ -1574,8 +1574,8 @@ class TestGetBifrostAvailableModels:
                     "context_length": 200000,
                 },
                 {
-                    "id": "openai/gpt-4o",
-                    "name": "GPT-4o",
+                    "id": "openai/gpt-4-turbo",
+                    "name": "GPT-4 Turbo",
                     "context_length": 128000,
                 },
                 {
@@ -1598,7 +1598,7 @@ class TestGetBifrostAvailableModels:
             by_name = {r.name: r.supports_reasoning for r in results}
             # Cost map hit; the substring heuristic alone would say False
             assert by_name["anthropic/claude-sonnet-4-5"] is True
-            assert by_name["openai/gpt-4o"] is False
+            assert by_name["openai/gpt-4-turbo"] is False
             assert by_name["deepseek/deepseek-r1"] is True
 
     def test_existing_v1_suffix_is_not_duplicated(self) -> None:
@@ -1606,7 +1606,7 @@ class TestGetBifrostAvailableModels:
         from onyx.server.manage.llm.api import get_bifrost_available_models
 
         mock_session = MagicMock()
-        response = {"data": [{"id": "openai/gpt-4o", "name": "GPT-4o"}]}
+        response = {"data": [{"id": "openai/gpt-6-luna", "name": "GPT-6 Luna"}]}
 
         with _guarded_get() as mock_get:
             mock_response = MagicMock()
@@ -1633,8 +1633,8 @@ class TestGetBifrostAvailableModels:
                     "normalized_name": "Claude Sonnet 4.5",
                 },
                 {
-                    "id": "openai/gpt-4o",
-                    "name": "GPT-4o",
+                    "id": "openai/gpt-6-luna",
+                    "name": "GPT-6 Luna",
                 },
                 {
                     "id": "some/custom-model",
@@ -1653,7 +1653,7 @@ class TestGetBifrostAvailableModels:
 
             by_name = {r.name: r.display_name for r in results}
             assert by_name["anthropic/claude-sonnet-4-5"] == "Claude Sonnet 4.5"
-            assert by_name["openai/gpt-4o"] == "GPT-4o"
+            assert by_name["openai/gpt-6-luna"] == "GPT-6 Luna"
             assert by_name["some/custom-model"] == "some/custom-model"
 
     def test_request_failure_is_logged_and_returns_400(self) -> None:
@@ -1695,7 +1695,7 @@ class TestGetOpenAICompatibleAvailableModels:
         response = {
             "data": [
                 {"id": "gemini-2.5-pro", "name": "Gemini 2.5 Pro"},
-                {"id": "gpt-4o", "name": "GPT-4o"},
+                {"id": "gpt-4-turbo", "name": "GPT-4 Turbo"},
                 {"id": "deepseek-r1", "name": "DeepSeek R1"},
             ]
         }
@@ -1714,7 +1714,7 @@ class TestGetOpenAICompatibleAvailableModels:
             by_name = {r.name: r.supports_reasoning for r in results}
             # Cost map hit; the substring heuristic alone would say False
             assert by_name["gemini-2.5-pro"] is True
-            assert by_name["gpt-4o"] is False
+            assert by_name["gpt-4-turbo"] is False
             assert by_name["deepseek-r1"] is True
 
 

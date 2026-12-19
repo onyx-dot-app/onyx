@@ -6,13 +6,14 @@ Structural container shared by both `Interactive.Stateless` and `Interactive.Sta
 
 ## Props
 
-| Prop       | Type                              | Default | Description                                      |
-| ---------- | --------------------------------- | ------- | ------------------------------------------------ |
-| `size`     | `SizeVariant`                     | `"lg"`  | Height preset (`2xs`–`lg`, `fit`)                |
-| `rounding` | `Rounding`                        | `3`     | Corner radius, `N / 4` rem (`0.5`–`5`, `"full"`) |
-| `width`    | `WidthVariant`                    | —       | Width preset (`"auto"`, `"fit"`, `"full"`)       |
-| `border`   | `boolean`                         | `false` | Renders a 1px border                             |
-| `type`     | `"submit" \| "button" \| "reset"` | —       | When set, renders a `<button>` element           |
+| Prop             | Type                              | Default    | Description                                      |
+| ---------------- | --------------------------------- | ---------- | ------------------------------------------------ |
+| `size`           | `SizeVariant`                     | `"lg"`     | Height preset (`2xs`–`lg`, `fit`)                |
+| `rounding`       | `Rounding`                        | `3`        | Corner radius, `N / 4` rem (`0.5`–`5`, `"full"`) |
+| `width`          | `WidthVariant`                    | —          | Width preset (`"auto"`, `"fit"`, `"full"`)       |
+| `justifyContent` | `"center" \| "start"`             | `"center"` | Where the content sits along the row             |
+| `border`         | `boolean`                         | `false`    | Renders a 1px border                             |
+| `type`           | `"submit" \| "button" \| "reset"` | —          | When set, renders a `<button>` element           |
 
 ## Usage
 

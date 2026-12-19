@@ -195,6 +195,10 @@ class SandboxTurn:
         return self._user_id
 
     @property
+    def tenant_id(self) -> str:
+        return self._tenant_id
+
+    @property
     def chat_session_id(self) -> UUID:
         """The chat whose session directory the calls use; reading it never
         starts a call."""

@@ -19,7 +19,7 @@ def _setup(
     """Patch the session lookup and return (mock db session, endpoint invoker)."""
     db_session = MagicMock()
     monkeypatch.setattr(
-        "onyx.server.query_and_chat.chat_backend.get_chat_session_by_id",
+        "onyx.server.query_and_chat.chat_backend.lock_chat_session_for_edit",
         lambda **_: chat_session,
     )
 

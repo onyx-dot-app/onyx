@@ -86,8 +86,11 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     tenant SSRF settings that allow it; server_connect pins
                     the validated IPs (no second DNS lookup); a
                     /microvm/ path on the API host -> 403 (host-agent routes);
-                    the WEB_DOMAIN and WEBHOOK_PUBLIC_URL hosts, as target
-                    or Host header, -> 403 on any port
+                    WEB_DOMAIN and WEBHOOK_PUBLIC_URL block the target host,
+                    Host header, TLS server name, and matching IPs on any port;
+                    OnyxAddresses refreshes them every 30 s and keeps the
+                    last good answer; never resolved -> all egress refused
+                    except ONYX_SERVER_URL, which skips the address check
  3 identity         signed `Proxy-Authorization: Bearer` on the connection's
                     first request -> SignedIdentityVerifier, bound to the
                     client connection; else IdentityResolver.resolve_sandbox
@@ -174,8 +177,8 @@ Blocked. A chat Ask from a foreground command that a client streams waits
 for an approval card (see the command approvals below); a command grant of
 the command also covers an Ask after its call stops waiting; any other chat
 Ask gets `approval_needs_tool`. Its detail names
-the chat tools to call instead, and the connect tool for a user with no
-sign-in, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
+the chat tools to call instead, and that the connector directory functions
+offer an app that the user has not connected, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks

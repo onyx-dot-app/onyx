@@ -37,6 +37,13 @@
   @apply font-secondary-body;
 }
 
+/* After the size rules: monospace keeps its font at every size, and its
+   placeholder has it too. */
+.opal-input .opal-input-field[data-font="mono"],
+.opal-input .opal-input-field[data-font="mono"]::placeholder {
+  @apply font-secondary-mono;
+}
+
 .opal-input-field[dir="auto"]:placeholder-shown {
   direction: inherit;
 }

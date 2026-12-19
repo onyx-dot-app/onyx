@@ -64,7 +64,11 @@ func lockRuntimeTarget(target devstack.Target, mutating bool) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	releaseProject, err := stack.LockInfrastructure(context.Background(), 30*time.Second)
+	lockProject := stack.LockInfrastructure
+	if !mutating {
+		lockProject = stack.LockInfrastructureForRead
+	}
+	releaseProject, err := lockProject(context.Background(), 30*time.Second)
 	if err != nil {
 		release()
 		return nil, err

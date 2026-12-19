@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import type { JsonValue } from "@/lib/json";
 import type { OnboardingActions } from "@/lib/onboarding/types";
 import type { ModelCapability } from "@/lib/languageModels/capabilities";
@@ -230,11 +231,6 @@ export interface LMStudioModelResponse {
   supports_reasoning: boolean;
 }
 
-export interface DefaultModel {
-  provider_id: number;
-  model_name: string;
-}
-
 export interface LLMProviderResponse<T> {
   providers: T[];
   default_text: DefaultModel | null;
@@ -462,19 +458,6 @@ export interface FilterModelConfigurationsOptions {
   keep?: number | null;
 }
 
-export interface CustomProviderOption {
-  value: string;
-  label: string;
-}
-
-/** Whether Onyx's model catalog sets a model's capabilities, and its image
- *  input value (null when the catalog does not know the model). */
-export interface CatalogModelCapabilities {
-  model_name: string;
-  capabilities_from_catalog: boolean;
-  supports_image_input: boolean | null;
-}
-
 export interface DefaultLlmReference {
   /**
    * The provider row this default belongs to. `llm_provider.name` carries no
@@ -505,27 +488,6 @@ export interface LlmDefaults {
    */
   defaultVision: DefaultLlmReference | null;
   isLoading: boolean;
-}
-
-/**
- * Admin-set negotiated rate for one model configuration, overriding the
- * built-in price book. Rates are USD per MILLION tokens.
- */
-export interface CostOverride {
-  model_configuration_id: number;
-  /** The model's API name. */
-  model_name: string;
-  /** The name to show (custom, then display, then API name). */
-  model_display_name: string;
-  llm_provider_id: number;
-  /** The provider's own name; null when unnamed. */
-  llm_provider_name: string | null;
-  /** Provider type, e.g. "openai". */
-  provider: string;
-  input_cost_per_mtok: number;
-  output_cost_per_mtok: number;
-  cache_read_cost_per_mtok: number | null; // null = bill cache at the input rate
-  updated_at: string | null;
 }
 
 /** PUT body: an override's rates. */

@@ -64,8 +64,8 @@ import SourcesButton from "@/lib/timeline/chat/message/messageComponents/Sources
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
 import { Hoverable } from "@opal/core";
-import { MessageCard } from "@opal/components";
-import { SvgClock, SvgHourglass, SvgStopCircle } from "@opal/icons";
+import { MessageCard, Text } from "@opal/components";
+import { SvgClock, SvgHourglass } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { responseCursorItem } from "@/lib/timeline/components/ResponseCursor";
 import {
@@ -86,6 +86,8 @@ export type RegenerationFactory = (regenerationRequest: {
 }) => () => Promise<void>;
 
 export interface AgentMessageProps {
+  /** The wait call has ended, but its agents are still running. */
+  activeWait?: Packet;
   rawPackets: Packet[];
   restoredPacketCount?: number;
   packetCount?: number; // Tracked separately for React memo comparison (avoids reading from mutated array)
@@ -140,7 +142,9 @@ function arePropsEqual(
     // The array is mutated in place, so reading .length from prev and next would return same value
     prev.packetCount === next.packetCount &&
     prev.rawPackets === next.rawPackets &&
+    prev.activeWait === next.activeWait &&
     prev.restoredPacketCount === next.restoredPacketCount &&
+    prev.chatState.isReplay === next.chatState.isReplay &&
     prev.chatState.agent?.id === next.chatState.agent?.id &&
     prev.chatState.docs === next.chatState.docs &&
     prev.chatState.citations === next.chatState.citations &&
@@ -161,6 +165,7 @@ function arePropsEqual(
 }
 
 const AgentMessage = React.memo(function AgentMessage({
+  activeWait,
   rawPackets,
   packetCount,
   restoredPacketCount: replayPacketCount = 0,
@@ -180,6 +185,7 @@ const AgentMessage = React.memo(function AgentMessage({
   alwaysShowFooter,
   disableTTS,
 }: AgentMessageProps) {
+  const { isReplay } = chatState;
   const [mountedPrefix, setMountedPrefix] = useState(() => ({
     nodeId,
     count: rawPackets.length,
@@ -214,7 +220,7 @@ const AgentMessage = React.memo(function AgentMessage({
     acceptedPacketCount,
   } = usePacketProcessor(rawPackets, nodeId);
   // A saved skill shows in the skill lists, the `@` menu and its page.
-  useRefreshSavedSkills(savedSkillIds);
+  useRefreshSavedSkills(isReplay ? [] : savedSkillIds);
 
   // Show preceding output in full before revealing an accepted user message.
   const visiblePacketCount = Math.max(restoredPacketCount, acceptedPacketCount);
@@ -253,7 +259,7 @@ const AgentMessage = React.memo(function AgentMessage({
       visibleGroups
     );
 
-  const authErrors = useAuthErrors(rawPackets);
+  const authErrors = useAuthErrors(isReplay ? [] : rawPackets);
   const [connectedAuthErrors, setConnectedAuthErrors] = useState<
     ReadonlySet<string>
   >(() => new Set());
@@ -408,6 +414,7 @@ const AgentMessage = React.memo(function AgentMessage({
       docs: mergedDocs,
     }),
     [
+      chatState.isReplay,
       chatState.agent,
       chatState.setPresentingDocument,
       chatState.overriddenModel,
@@ -464,6 +471,7 @@ const AgentMessage = React.memo(function AgentMessage({
   // Uses ref for streamTTS to avoid re-triggering when its identity changes
   // Note: packetCount is used instead of rawPackets because the array is mutated in place
   useLayoutEffect(() => {
+    if (isReplay) return;
     const effectivePacketCount = packetCount ?? rawPackets.length;
     if (effectivePacketCount > lastSeenPacketCountRef.current) {
       hasObservedPacketGrowthRef.current = true;
@@ -507,6 +515,7 @@ const AgentMessage = React.memo(function AgentMessage({
       ttsCompletedRef.current = true;
     }
   }, [
+    isReplay,
     disableTTS,
     stopTTS,
     packetCount,
@@ -519,10 +528,14 @@ const AgentMessage = React.memo(function AgentMessage({
   ]); // packetCount triggers on new packets since rawPackets is mutated in place
 
   useEffect(() => {
-    if (stopPacketSeen && stopReason === StopReason.USER_CANCELLED) {
+    if (
+      !isReplay &&
+      stopPacketSeen &&
+      stopReason === StopReason.USER_CANCELLED
+    ) {
       stopTTS({ manual: true });
     }
-  }, [stopPacketSeen, stopReason, stopTTS]);
+  }, [isReplay, stopPacketSeen, stopReason, stopTTS]);
 
   useEffect(() => {
     ttsCompletedRef.current = false;
@@ -536,9 +549,9 @@ const AgentMessage = React.memo(function AgentMessage({
   // not stop another message's audio.
   useEffect(() => {
     return () => {
-      if (activeTTSNodeIdRef.current === nodeId) resetTTS();
+      if (!isReplay && activeTTSNodeIdRef.current === nodeId) resetTTS();
     };
-  }, [nodeId, resetTTS]);
+  }, [isReplay, nodeId, resetTTS]);
 
   const statusLines = (isLastSection: boolean): ResponseItem[] => {
     if (!isLastSection) return [];
@@ -549,13 +562,12 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "stopped",
         node: (
-          <MessageCard
-            variant="default"
-            outerPadding={1}
-            innerPadding={1}
-            icon={SvgStopCircle}
-            title={t("agentMessage.stoppedGeneration.text")}
-          />
+          // The line starts on the answer text rail.
+          <div className="ps-3">
+            <Text as="p" font="secondary-body" color="text-03">
+              {t("agentMessage.stoppedGeneration.text")}
+            </Text>
+          </div>
         ),
       });
     }
@@ -711,6 +723,7 @@ const AgentMessage = React.memo(function AgentMessage({
             alignItems="stretch"
             gap={0}
             height="auto"
+            data-chat-answer
             data-testid={isComplete ? "onyx-ai-message" : undefined}
           >
             <Response
@@ -918,6 +931,7 @@ const AgentMessage = React.memo(function AgentMessage({
                                 key: `run-${segment.key}`,
                                 node: (
                                   <AgentTimeline
+                                    activeWait={activeWait}
                                     turnGroups={segment.turnGroups}
                                     chatState={effectiveChatState}
                                     stopPacketSeen={stopPacketSeen || settled}
@@ -936,6 +950,7 @@ const AgentMessage = React.memo(function AgentMessage({
                               key: `run-${segment.key}`,
                               node: (
                                 <AgentTimeline
+                                  activeWait={activeWait}
                                   turnGroups={segment.turnGroups}
                                   chatState={effectiveChatState}
                                   stopPacketSeen={

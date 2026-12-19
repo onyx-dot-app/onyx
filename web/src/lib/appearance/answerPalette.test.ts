@@ -4,7 +4,7 @@ import {
   ANSWER_ROLE_TOKENS,
   paletteTokenName,
   type PaletteMode,
-} from "@/lib/appearance/answerPalette";
+} from "@onyx-ai/shared/widgets";
 
 /** The opaque colour of a `#rrggbb[aa]` token over `#rrggbb` `under`. */
 function over(colour: string, under: string): number[] {

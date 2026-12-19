@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 import uuid
+from functools import partial
 from time import monotonic
 
 import aiohttp
@@ -23,6 +24,9 @@ from ee.onyx.db.user_tenant_mapping import (
     resolve_tenant_id,
     user_owns_a_tenant,
 )
+from ee.onyx.server.playground_emails.catalog import READY
+from ee.onyx.server.playground_emails.sending import send_quietly
+from ee.onyx.server.playground_emails.signups import note_refused_signup
 from ee.onyx.server.tenants.access import generate_data_plane_token
 from ee.onyx.server.tenants.models import (
     CompanyInfoResponse,
@@ -155,13 +159,22 @@ async def get_or_provision_tenant(
     if IS_PLAYGROUND:
         await check_playground_sign_up(email, start_new_team)
 
-    async with playground_signup_slot():
-        return await _provision_new_tenant(email, referral_source)
+    async with playground_signup_slot(on_refused=partial(note_refused_signup, email)):
+        tenant_id, built_inline = await _provision_new_tenant(email, referral_source)
+
+    if built_inline:
+        # The build can outlast the page, so the person may have left.
+        await send_quietly(email, READY)
+    return tenant_id
 
 
-async def _provision_new_tenant(email: str, referral_source: str | None) -> str:
+async def _provision_new_tenant(
+    email: str, referral_source: str | None
+) -> tuple[str, bool]:
     """Takes a tenant from the pool, or builds one when the pool is empty, and
-    registers it with the control plane."""
+    registers it with the control plane. Returns the tenant and whether it was
+    built in this request."""
+    built_inline = False
     try:
         tenant_id = await get_available_tenant()
 
@@ -196,6 +209,7 @@ async def _provision_new_tenant(email: str, referral_source: str | None) -> str:
         else:
             started = monotonic()
             tenant_id = await create_tenant(email, referral_source)
+            built_inline = True
             took = monotonic() - started
             if took > _SLOW_BUILD_WARN_SECONDS:
                 logger.warning("Tenant built at sign-up in %.0f s", took)
@@ -211,7 +225,7 @@ async def _provision_new_tenant(email: str, referral_source: str | None) -> str:
     if not DEV_MODE:
         await register_tenant_with_control_plane(tenant_id, email, referral_source)
 
-    return tenant_id
+    return tenant_id, built_inline
 
 
 # Stable text: alerts match on it.

@@ -26,7 +26,6 @@ other call asks, or is refused in a run with no approver. A usage-only
 incognito run has no store and saves nothing (`StorelessAutoApprovals`).
 """
 
-from collections.abc import Sequence
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, JsonValue
@@ -92,11 +91,13 @@ def open_tool_approval(
     details: ToolApprovalDetails,
     arguments: dict[str, JsonValue],
     scope: ToolApprovalScope,
+    can_wait: bool,
 ) -> PendingToolInput | ToolResult | None:
     """A request for the call to wait for, an error result for a call that
     cannot run or wait, or None when a session grant approves the action.
     `arguments` are the call's, as its card shows them when the details give
-    no payload.
+    no payload. Without `can_wait` (a run that no person can answer), a call
+    that a grant does not approve gets the cannot-ask result.
 
     `tool_call_id` is the call of the response's step that the request
     belongs to: the call that waits, or the call whose tool made it."""
@@ -133,6 +134,8 @@ def open_tool_approval(
             and get_integration_action(scope.integration_action_id, db_session) is None
         ):
             return disabled_result(details.display_name or tool_name)
+        if not can_wait:
+            return cannot_ask_result(tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
         shown_arguments = arguments if details.payload is None else details.payload
@@ -226,6 +229,14 @@ def record_auto_approval(
     )
 
 
+def gated_tool(tool: object) -> tuple[Tool, ToolApprovalScope]:
+    """The tool that `ToolApprovals.request_approval` gets, which
+    `Tool.approval_tool` gave, and its approval scope."""
+    if not isinstance(tool, Tool) or tool.approval is None:
+        raise TypeError(f"Not a gated tool: {tool!r}")
+    return tool, tool.approval
+
+
 class StorelessAutoApprovals(ToolApprovals):
     """The approvals of a run with no run store (a usage-only incognito
     chat). Nothing can wait and nothing is saved, so the Auto Approve Model
@@ -238,7 +249,6 @@ class StorelessAutoApprovals(ToolApprovals):
         tenant_id: str,
         user_id: UUID,
         chat_session_id: UUID,
-        tools: Sequence[Tool],
         auto_approval_llm: AutoApprovalClientFactory,
         tool_options: ToolOptions | None,
     ) -> None:
@@ -247,25 +257,18 @@ class StorelessAutoApprovals(ToolApprovals):
         self._tool_options = tool_options
         self._user_id = user_id
         self._chat_session_id = chat_session_id
-        self._gated = {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
         self._auto_approval_llm = auto_approval_llm
 
     def request_approval(
         self,
-        run: Run,  # noqa: ARG002
+        run: Run,
         tool_call: ToolCall,
         nested_call: ToolCall | None,
+        tool: object,
     ) -> ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        gated = self._gated.get(call.name)
-        if gated is None:
-            return cannot_ask_result(call.name)
-        tool, scope = gated
-        details = tool.approval_details(call.arguments)
+        details = tool.approval_details(call.arguments, run_id=run.id, call_id=call.id)
         if details is None:
             return None
         if not scope.auto:

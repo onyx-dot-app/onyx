@@ -1,16 +1,21 @@
 "use client";
 
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
+import { chatMode, chatModels } from "@/lib/dev/chatPolicy";
 import {
   redirect,
   useNavigation,
   usePathname,
   useSearchParams,
   ShownOnly,
+  useKeptPageShown,
 } from "@opal/navigation";
+import { DevChatTools } from "@/sections/dev/DevChatTools";
 import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
@@ -87,7 +92,7 @@ import {
   ProjectContextPanel,
   ProjectChatSessionList,
 } from "@/lib/projects/components";
-import { useProjectsContext } from "@/lib/projects/providers";
+import { LastProject, useProjectsContext } from "@/lib/projects/providers";
 import type {
   ComposedMessage,
   MessageEdit,
@@ -100,13 +105,9 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import {
-  useOnboardingInputLock,
-  useOnboardingLayout,
-  useShowOnboarding,
-} from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
-import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
+import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import {
@@ -134,7 +135,9 @@ const SearchUI = paidTierGated(EESearchUI);
 import { motion, AnimatePresence } from "motion/react";
 import { useTranslations } from "next-intl";
 import {
+  TYPE_TO_FOCUS_PAGE_PROPS,
   typeToFocusHandlers,
+  useTypeToFocusOutsidePage,
   type TypeToFocusHandlers,
 } from "@/lib/chat/typeToFocus";
 import { usePlaygroundReadOnly } from "@/lib/playground-trial/hooks";
@@ -185,6 +188,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   //   }
   // });
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { isMobile } = useScreenSize();
@@ -271,9 +275,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  const llmManager = useLlmManager(
+  const mode = chatMode(
+    currentChatSessionId,
+    currentProjectId,
+    activeAgent?.id
+  );
+  const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
     activeAgent
+  );
+
+  const { llmManager, multiModel } = chatModels(
+    mode,
+    configuredManager,
+    useMultiModelChat(configuredManager)
   );
 
   const {
@@ -307,6 +322,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     onKeyDown: (event) => typeToFocusHandlers(chatInputBarRef).onKeyDown(event),
     onPaste: (event) => typeToFocusHandlers(chatInputBarRef).onPaste(event),
   };
+  const pageShown = useKeptPageShown();
 
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
@@ -315,6 +331,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
+  const [describedAgent, setDescribedAgent] = useState(activeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -449,8 +466,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     autoScrollPreference || currentChatState === "input";
   const isStreaming = currentChatState === "streaming";
 
-  const multiModel = useMultiModelChat(llmManager);
-
   const { wideChat } = useWideChat();
 
   // The wide width applies only in a conversation. The new-session view keeps
@@ -519,20 +534,33 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       restoreInputBar,
     });
 
-  const { onMessageSelection, sessionFetchError, queue } =
-    useChatSessionController({
-      existingChatSessionId: currentChatSessionId,
-      searchParams,
-      firstMessage,
-      setCurrentMessageFiles,
-      chatSessionIdRef,
-      loadedIdSessionRef,
-      chatInputBarRef,
-      isInitialLoad,
-      submitOnLoadPerformed,
-      refreshChatSessions,
-      onSubmit,
-    });
+  const {
+    onMessageSelection,
+    sessionFetchError,
+    queue: sessionQueue,
+  } = useChatSessionController({
+    existingChatSessionId: currentChatSessionId,
+    searchParams,
+    firstMessage,
+    setCurrentMessageFiles,
+    chatSessionIdRef,
+    loadedIdSessionRef,
+    chatInputBarRef,
+    isInitialLoad,
+    submitOnLoadPerformed,
+    refreshChatSessions,
+    onSubmit,
+  });
+
+  const queue =
+    mode !== "live" ? { ...sessionQueue, enabled: false } : sessionQueue;
+
+  // Not while another window shows over this page, which is kept hidden, and
+  // not while a chat that failed to load hides the input.
+  useTypeToFocusOutsidePage(
+    chatInputBarRef,
+    pageShown && sessionFetchError === null
+  );
 
   // A link can arrive carrying both a prompt and a search scope. Declared here
   // because it submits, so it needs `onSubmit` above it.
@@ -612,15 +640,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
       }
-      resetInputBar();
       onSubmit({
         ...composed,
+        onAccepted: resetInputBar,
         currentMessageFiles,
         selectedModels: multiModel.isMultiModelActive
           ? multiModel.selectedModels
           : undefined,
       });
-      if (showOnboarding || !onboardingDismissed) {
+      // A message must not end onboarding that is still in progress: the
+      // chat hides its steps, and they show again on the next new session.
+      // Only the user ends it. A user who never got onboarding is done.
+      if (!showOnboarding && !onboardingDismissed) {
         finishOnboarding();
       }
     },
@@ -657,7 +688,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`,
+  // or `?prompt-handoff=` from session storage),
   // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
@@ -666,7 +698,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         message: `${MENTION_TRIGGER}${skill} `,
         mentions: [{ type: "skill", name: skill, index: 0 }],
       };
-    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    const prompt =
+      searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT) ??
+      handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
     return prompt ? { message: prompt, mentions: [] } : null;
   }, [searchParams]);
 
@@ -720,9 +754,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // If we're in an existing chat session, always use chat mode
       // (appMode only applies to new sessions)
       if (currentChatSessionId) {
-        resetInputBar();
         onSubmit({
           ...composed,
+          onAccepted: resetInputBar,
           currentMessageFiles,
           selectedModels: multiModel.isMultiModelActive
             ? multiModel.selectedModels
@@ -751,6 +785,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
+          // Files with no text: there is no query to search for.
+          !composed.message ||
           (composed.message === prefilledPrompt &&
             !("appMode" in state && state.appMode === "search")),
       });
@@ -853,14 +889,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
-  const onboardingLocksInput = useOnboardingInputLock({
-    visible: onboardingVisible,
-    noProvider,
-    userId: user?.id,
-    stepIndex: onboardingState.stepIndex,
-  });
+  // The input bar's lock is not known until the providers load one time:
+  // a placeholder holds the bar's place until then, so the bar never shows
+  // without the mask it is about to get. After that, a reload of the
+  // providers keeps the last answer. The agent decides whose providers
+  // count, so the agents load first.
+  const [providersLoaded, setProvidersLoaded] = useState(false);
+  if (!isLoadingAgents && !llmManager.isLoadingProviders && !providersLoaded)
+    setProvidersLoaded(true);
+  const noProvider = useHeldValue(
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
+    llmManager.isLoadingProviders
+  );
 
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmManager.llmProviders),
@@ -882,7 +922,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    noProvider || onboardingLocksInput || playgroundReadOnly;
+    noProvider ||
+    playgroundReadOnly ||
+    (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -895,7 +937,39 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isWelcomeFocus &&
     (userResolution === "loading" || (!!user && !isOnboardingResolved));
 
+  // The row over the input bar. One selector serves the greeting's page, a
+  // project's page and the chat, so it stays in place when the first message
+  // starts the chat.
+  const showGreeting = isWelcomeFocus && !onboardingPending;
+  // The description leaves with the agent it described: the next page's
+  // agent can have none.
+  const showAgentDescription =
+    (appPosition.isNewSession() || appPosition.isAgent()) &&
+    !isPlainChat &&
+    !onboardingPending;
+  if (showAgentDescription && describedAgent !== activeAgent)
+    setDescribedAgent(activeAgent);
+  const showModelSelector =
+    !!activeAgent &&
+    (appPosition.isChat()
+      ? !onboardingPending && !shownSubagentId
+      : ((showGreeting && !isSearchMode) || appPosition.isProject()) &&
+        llmManager.hasAnyProvider === true);
+
   if (!isReady) return <PageLoader />;
+
+  const example = mode === "example";
+  const transcriptProps = {
+    activeAgent: activeAgent!,
+    llmManager,
+    setPresentingDocument: presentInPanel,
+    onSubmit,
+    onMessageSelection,
+    stopGenerating,
+    onResubmit: handleResubmitLastMessage,
+    anchorNodeId,
+    onEditMessage: editMessage,
+  };
 
   return (
     <PublishedFilesPanelContext.Provider value={filesPanel}>
@@ -903,7 +977,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
           window shows. */}
       <ShownOnly>
         <AppPopup />
-
         {presentingDocument && (
           <PreviewModal
             presentingDocument={presentingDocument}
@@ -918,8 +991,15 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         </RootLayout.RightPanel>
       </ShownOnly>
 
-      <div className="w-full h-full overflow-hidden">
+      {/* The input bar can sit at the very end of the page. The extra
+          1.25rem is the main area's bleed under the footer, so the bar's
+          shadow is not cut there; the page's content keeps its height. */}
+      <div
+        data-bleed-bottom
+        className="w-full h-full box-content pb-5 -mb-5 overflow-hidden"
+      >
         <Dropzone
+          disabled={example}
           onDrop={(acceptedFiles) =>
             handleMessageSpecificFileUpload(acceptedFiles)
           }
@@ -931,7 +1011,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
             <div
               className="h-full w-full flex flex-col items-center outline-hidden relative"
               {...getRootProps({ tabIndex: -1 })}
-              {...typeToFocus}
+              {...(example ? {} : typeToFocus)}
+              {...TYPE_TO_FOCUS_PAGE_PROPS}
             >
               <ChatShell
                 // This page is kept, hidden, while a shared chat shows: it
@@ -955,7 +1036,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       : "chat"
                     : undefined
                 }
-                composerHidden={sessionFetchError !== null}
+                composerHidden={sessionFetchError !== null || example}
                 composerTopSpace={isSearch}
                 jumpToLatest={{
                   show:
@@ -967,7 +1048,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     ? t(`scrollToBottomButton.reason.${jumpToLatestReason}`)
                     : undefined,
                 }}
-                top={
+                transcript={
                   <>
                     <Presence
                       show={
@@ -984,9 +1065,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       <Section justifyContent="start" gap={0}>
                         {currentChatSessionId && (
                           <div
-                            data-activity-room
-                            // The composer row's inline padding, so the room
-                            // for a docked card matches
+                            // The composer row's inline padding
                             className="w-full sm:px-4 [&>*]:mx-auto"
                           >
                             <ScheduledRunBanner
@@ -1025,18 +1104,19 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             <WidgetSendContext.Provider
                               value={sendWidgetPrompt}
                             >
-                              <ChatUI
-                                activeAgent={activeAgent!}
-                                llmManager={llmManager}
-                                setPresentingDocument={presentInPanel}
-                                onSubmit={onSubmit}
-                                onMessageSelection={onMessageSelection}
-                                stopGenerating={stopGenerating}
-                                onResubmit={handleResubmitLastMessage}
-                                anchorNodeId={anchorNodeId}
-                                wideChat={wideChatActive}
-                                onEditMessage={editMessage}
-                              />
+                              {process.env.NODE_ENV === "development" ? (
+                                <DevChatTools
+                                  key={storeSessionId}
+                                  example={example}
+                                  previewDocument={setPresentingDocument}
+                                  scrollToTurn={() =>
+                                    scrollContainerRef.current?.scrollToNewTurn()
+                                  }
+                                  {...transcriptProps}
+                                />
+                              ) : (
+                                <ChatUI {...transcriptProps} />
+                              )}
                             </WidgetSendContext.Provider>
                           </ChatScrollContainer>
                         )}
@@ -1109,51 +1189,61 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                         </Section>
                       </div>
                     </Presence>
-
-                    {appPosition.isProject() && (
-                      <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                  </>
+                }
+                top={
+                  <Presence show={appPosition.isProject()} from="none">
+                    <div className="w-full max-h-[50vh] overflow-y-auto overscroll-y-none px-2 sm:px-4">
+                      <LastProject current={appPosition.isProject()}>
                         <ProjectContextPanel
                           projectTokenCount={projectContextTokenCount}
                           agentId={activeAgent?.id}
                           hasAnyProvider={llmManager.hasAnyProvider}
                           setPresentingDocument={setPresentingDocument}
                         />
-                      </div>
-                    )}
-
-                    <Fade
-                      show={isWelcomeFocus && !onboardingPending}
-                      className="w-full flex-1 flex flex-col items-center justify-end px-2 sm:px-4"
-                    >
-                      <Section
-                        flexDirection="row"
-                        justifyContent="between"
-                        alignItems="end"
-                        className={CHAT_COLUMN_WIDTH}
-                      >
-                        <WelcomeMessage
-                          agent={activeAgent}
-                          isDefaultAgent={isPlainChat}
-                        />
-                        {!isSearch &&
-                          !(
-                            state.phase === "idle" && state.appMode === "search"
-                          ) &&
-                          activeAgent &&
-                          llmManager.hasAnyProvider && (
-                            <MultiModelSelector
-                              selectedModels={multiModel.selectedModels}
-                              onAdd={multiModel.addModel}
-                              onRemove={multiModel.removeModel}
-                              onReplace={multiModel.replaceModel}
-                              temperatureManager={llmManager}
-                              reasoningManager={llmManager}
-                            />
-                          )}
-                      </Section>
-                      <Spacer rem={1.5} />
-                    </Fade>
-                  </>
+                      </LastProject>
+                    </div>
+                  </Presence>
+                }
+                ingress={
+                  appPosition.isChat() &&
+                  !onboardingPending && (
+                    <>
+                      <ToolRequestsDock
+                        modelProviderLookup={modelProviderLookup}
+                        onEmptied={() => chatInputBarRef.current?.focus()}
+                      />
+                      {!shownSubagentId && <ReadAloudCard />}
+                    </>
+                  )
+                }
+                greeting={
+                  <Fade show={showGreeting}>
+                    <WelcomeMessage
+                      agent={activeAgent}
+                      isDefaultAgent={isPlainChat}
+                    />
+                  </Fade>
+                }
+                composerTop={
+                  mode === "mock" ? (
+                    <Badge
+                      size={6}
+                      title={tDev("mock")}
+                      tooltip={tDev("safe")}
+                    />
+                  ) : (
+                    showModelSelector && (
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
+                    )
+                  )
                 }
                 composerHeader={
                   onboardingLaidOut && (
@@ -1161,9 +1251,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     // a short screen scrolls the steps instead of overflowing.
                     <ShadowDiv
                       variant="mask"
-                      // 8px of side room: onboarding steps slide in from the
-                      // end side without being clipped or scrolling sideways.
-                      className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                      // The fade is as tall as the room above the header.
+                      shadowHeight={5}
+                      // 1.25rem of room at the top and the sides: the pinned
+                      // header card casts its shadow there, and onboarding
+                      // steps slide in from the end side, without being
+                      // clipped or scrolling sideways. A sticky box pins inside
+                      // the padding, so the header stays below the top room,
+                      // and steps that pass it fade out there.
+                      // Contained only with steps to scroll: a contained
+                      // area that fits still bounces under a trackpad.
+                      className="data-[overflowing]:overscroll-contain -mx-5 px-5 -mt-5 pt-5 overflow-x-hidden"
                     >
                       <Presence
                         show={onboardingVisible}
@@ -1184,70 +1282,65 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   )
                 }
                 composer={
-                  <>
-                    {appPosition.isChat() && !onboardingPending && (
-                      <ToolRequestsDock
-                        modelProviderLookup={modelProviderLookup}
-                        onEmptied={() => chatInputBarRef.current?.focus()}
-                      />
-                    )}
-                    {onboardingPending ? (
-                      <ChatInputLoader controls={!isSearchMode} />
-                    ) : currentChatSessionId && shownSubagentId ? (
-                      <SubagentBar
-                        sessionId={currentChatSessionId}
-                        agentId={shownSubagentId}
-                      />
-                    ) : (
-                      <>
-                        {appPosition.isChat() && <ReadAloudCard />}
-                        {appPosition.isChat() && activeAgent && (
-                          <div className="pb-1">
-                            <MultiModelSelector
-                              selectedModels={multiModel.selectedModels}
-                              onAdd={multiModel.addModel}
-                              onRemove={multiModel.removeModel}
-                              onReplace={multiModel.replaceModel}
-                              temperatureManager={llmManager}
-                              reasoningManager={llmManager}
-                            />
-                          </div>
-                        )}
-                        <AppInputBar
-                          queue={queue}
-                          toolConfiguration={toolConfiguration}
-                          ref={chatInputBarRef}
-                          isMultiModelActive={multiModel.isMultiModelActive}
-                          llmManager={llmManager}
-                          initialContent={linkContent}
-                          stopGenerating={stopGenerating}
-                          onSubmit={handleAppInputBarSubmit}
-                          chatState={currentChatState}
-                          activeAgent={activeAgent}
-                          handleFileUpload={handleMessageSpecificFileUpload}
-                          setPresentingDocument={setPresentingDocument}
-                          disabled={composerDisabled}
+                  example ? null : (
+                    <>
+                      {onboardingPending ||
+                      // Only a new session waits: an open chat keeps its
+                      // bar, which holds Stop for a running answer.
+                      (!providersLoaded && !currentChatSessionId) ? (
+                        <ChatInputLoader controls={!isSearchMode} />
+                      ) : currentChatSessionId && shownSubagentId ? (
+                        <SubagentBar
+                          sessionId={currentChatSessionId}
+                          agentId={shownSubagentId}
                         />
-                      </>
-                    )}
-                  </>
+                      ) : (
+                        <>
+                          <AppInputBar
+                            queue={queue}
+                            toolConfiguration={toolConfiguration}
+                            ref={chatInputBarRef}
+                            isMultiModelActive={multiModel.isMultiModelActive}
+                            llmManager={llmManager}
+                            initialContent={linkContent}
+                            stopGenerating={stopGenerating}
+                            onSubmit={handleAppInputBarSubmit}
+                            chatState={currentChatState}
+                            activeAgent={activeAgent}
+                            handleFileUpload={handleMessageSpecificFileUpload}
+                            setPresentingDocument={setPresentingDocument}
+                            disabled={composerDisabled}
+                            onboarding={onboardingVisible}
+                          />
+                        </>
+                      )}
+                    </>
+                  )
                 }
                 bottom={
                   <>
-                    {(appPosition.isNewSession() || appPosition.isAgent()) &&
-                      !isPlainChat &&
-                      !onboardingPending && (
-                        <>
-                          <Spacer rem={1} />
-                          <AgentDescription agent={activeAgent} />
-                          <Spacer rem={1.5} />
-                        </>
-                      )}
-                    {appPosition.isProject() && (
-                      <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
-                        <ProjectChatSessionList />
+                    <Presence show={showAgentDescription} from="none">
+                      <Spacer rem={1} />
+                      <AgentDescription
+                        agent={
+                          showAgentDescription ? activeAgent : describedAgent
+                        }
+                      />
+                      <Spacer rem={1.5} />
+                    </Presence>
+                    <Presence
+                      show={appPosition.isProject()}
+                      from="none"
+                      height="full"
+                    >
+                      {/* Over the row's side gutter, so the list's scrollbar
+                          is at the edge of the page. */}
+                      <div className="h-full min-h-0 -mx-2 sm:-mx-4">
+                        <LastProject current={appPosition.isProject()}>
+                          <ProjectChatSessionList />
+                        </LastProject>
                       </div>
-                    )}
+                    </Presence>
 
                     <Fade
                       show={

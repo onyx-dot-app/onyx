@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
 )
 
 // ServersProject is the Compose project of the servers that own-data stacks
@@ -35,11 +37,16 @@ var ownDataKeys = []string{
 	"REDIS_DB_NUMBER_CELERY",
 }
 
+// The database name survives stack down, unlike the Redis allocation.
+func ownDataDatabase(project string) string {
+	return strings.ReplaceAll(project, "-", "_")
+}
+
 // ownDataEnv names the data of the own-data stack project on the shared
 // servers. Open accepts only a project that is valid in each of these names.
 func ownDataEnv(project string, redisDB int) map[string]string {
 	return map[string]string{
-		"POSTGRES_DB":                           strings.ReplaceAll(project, "-", "_"),
+		"POSTGRES_DB":                           ownDataDatabase(project),
 		"OPENSEARCH_INDEX_PREFIX":               project + "-",
 		"S3_FILE_STORE_BUCKET_NAME":             project,
 		"REDIS_DB_NUMBER":                       strconv.Itoa(redisDB),
@@ -52,13 +59,38 @@ func usesServers(st *State) (bool, error) {
 	return st.Servers == ServersProject, nil
 }
 
+// SharedDatabasePort returns the published Postgres port, falling back to
+// the shared project's lease when Docker cannot report the binding.
+func (r *Registry) SharedDatabasePort() (int, error) {
+	if actual, err := docker.GetHostPort(docker.ContainerName(ServersProject, "relational_db"), 5432); err == nil {
+		return actual, nil
+	}
+	leases, err := r.Leases()
+	if err != nil {
+		return 0, err
+	}
+	dir := sharedProjectDir(r, ServersProject)
+	for _, lease := range leases {
+		if lease.Root == dir && lease.Name == "POSTGRES_HOST_PORT" {
+			return lease.Port, nil
+		}
+	}
+	return 0, nil
+}
+
+// LockServers serializes database use with startup and last-user shutdown.
+// Acquire it after the checkout and project locks.
+func (r *Registry) LockServers(ctx context.Context, wait time.Duration) (func(), error) {
+	return (&Stack{StateDir: sharedProjectDir(r, ServersProject)}).Lock(ctx, "shared project lifecycle", wait)
+}
+
 // useServers starts the shared servers when they do not run, and gives the
 // stack its data on them: its database, and Redis databases that no other
 // stack uses. Redis databases that the stack takes again are emptied first,
 // so tasks and locks of an earlier user do not reach the stack.
 func (s *Stack) useServers(ctx context.Context, p Provider, st *State, opts Options) error {
 	dir := sharedProjectDir(s.Registry, ServersProject)
-	release, err := (&Stack{StateDir: dir}).Lock(ctx, "shared project lifecycle", opts.LockWait)
+	release, err := s.Registry.LockServers(ctx, opts.LockWait)
 	if err != nil {
 		return err
 	}

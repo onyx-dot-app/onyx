@@ -3,7 +3,8 @@
 The account holds fixtures whose names start with `onyx_ps_`: agents with
 different ticket access, end users, an organization that shares its tickets,
 a public and a private group, user segments, restricted articles, and tickets
-with and without an internal note. The test reads them and changes nothing in
+with and without an internal note. It has two brands: the default one, and
+`onyx_ps_brand_b`, which holds the "brand b" tickets. The test reads them and changes nothing in
 Zendesk. It indexes one articles pair and one tickets pair with Sync with
 Zendesk, runs doc sync and group sync, and checks which documents each Onyx
 user can read through the stored ACLs. The expected access is what each
@@ -53,9 +54,13 @@ pytestmark = [
 FIXTURE_PREFIX = "onyx_ps_"
 # Fixture users of the CI account, by the part of their email after the prefix.
 FIXTURE_USERS = [
-    "agent_all",  # Team lead: reads all tickets, manages the Help Center
-    "agent_groups",  # within-groups: member of the private group
-    "agent_r_groups",  # within-groups: member of the public group
+    # Both brands. Team lead: reads all tickets, manages the Help Center
+    "agent_all",
+    "agent_groups",  # both brands; within-groups: member of the private group
+    "agent_r_all",  # default brand only; reads all tickets
+    # Default brand only; within-groups: member of the public group
+    "agent_r_groups",
+    "agent_b_only",  # brand b only; within-groups: member of the private group
     "eu_vip",  # tag onyx_ps_vip, member of the sharing organization
     "eu_vip_no_org",  # tag onyx_ps_vip, no organization
     "eu_plain",  # no tags
@@ -64,22 +69,59 @@ FIXTURE_USERS = [
 
 EXPECTED_ARTICLE_READERS: dict[str, set[str]] = {
     "onyx_ps_article vip and org": {"agent_all", "eu_vip"},
-    "onyx_ps_article staff private": {"agent_all", "agent_groups"},
+    # The Help Center is the default brand's. Brands do not limit articles.
+    "onyx_ps_article staff private": {"agent_all", "agent_groups", "agent_b_only"},
 }
 EXPECTED_TICKET_READERS: dict[str, set[str]] = {
     "onyx_ps_ticket private group with note": {
         "agent_all",
         "agent_groups",
+        "agent_r_all",
         "agent_r_groups",  # follower
     },
     "onyx_ps_ticket public group clean": {
         "agent_all",
+        "agent_r_all",
         "agent_r_groups",
         "eu_vip",  # requester
         "eu_plain",  # CC
         "eu_org_peer",  # organization shares its tickets
     },
-    "onyx_ps_ticket assigned private": {"agent_all", "agent_groups", "eu_plain"},
+    "onyx_ps_ticket assigned private": {
+        "agent_all",
+        "agent_groups",
+        "agent_r_all",
+        "eu_plain",
+    },
+    # Not agent_r_all (reads all tickets) or agent_r_groups (in the group),
+    # who are outside the brand.
+    "onyx_ps_ticket brand b public group": {"agent_all", "eu_vip", "eu_org_peer"},
+    "onyx_ps_ticket brand b private follower": {
+        "agent_all",
+        "agent_groups",
+        "agent_b_only",
+        "agent_r_groups",  # follower, outside the brand
+        "eu_vip",
+        "eu_org_peer",
+    },
+    "onyx_ps_ticket brand b outside cc": {
+        "agent_all",
+        "agent_groups",
+        "agent_b_only",
+        "agent_r_all",  # CC, outside the brand
+        "eu_vip",
+        "eu_org_peer",
+    },
+    # Not the assignee, agent_r_groups, who left the brand.
+    "onyx_ps_ticket brand b outside assignee": {"agent_all", "eu_vip", "eu_org_peer"},
+    # Not the requester, agent_r_all, who is outside the brand.
+    "onyx_ps_ticket brand b outside requester": {
+        "agent_all",
+        "agent_groups",
+        "agent_b_only",
+        "eu_vip",
+        "eu_org_peer",
+    },
 }
 
 

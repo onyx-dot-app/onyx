@@ -1,16 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { isAppRoute } from "@opal/navigation";
 import { usePanel } from "@/lib/customize/hooks";
 import {
   customizeTabHref,
   type CustomizePanel,
   type CustomizeTab,
 } from "@/lib/customize/paths";
-import type { SettingsTrailItem } from "@opal/layouts";
+import type { SettingsHeaderBack, SettingsTrailItem } from "@opal/layouts";
 
-/** The URL params that make a list view as the user left it. */
-export const CUSTOMIZE_LIST_PARAMS = ["filter", "expanded", "q"];
+/** The URL params that keep a list's open section page, its marketplace,
+ * and search. */
+export const CUSTOMIZE_LIST_PARAMS = ["section", "marketplace", "q"];
 
 /** The query of each list view as the user last left it, by the list's path,
  * which the list sets and a subpage's list crumb returns to. Empty after a
@@ -21,18 +23,27 @@ export const customizeListQueries = new Map<string, string>();
 export function customizeListPath(
   tab: CustomizeTab,
   panel: CustomizePanel
-): string {
+): `/admin/${CustomizeTab}` | ReturnType<typeof customizeTabHref> {
   return panel === "admin" ? `/admin/${tab}` : customizeTabHref(tab);
 }
 
-/** The first page in a subpage's trail: its list, in the panel it sits in,
- * as the user left it. */
-export function useListCrumb(tab: CustomizeTab): SettingsTrailItem {
+/** A tab's list in the panel that the page sits in: its name, its path, and
+ * its URL as the user left it. */
+function useLeftList(tab: CustomizeTab) {
   const t = useTranslations("customize.tabs");
   const path = customizeListPath(tab, usePanel());
   const query = customizeListQueries.get(path);
-  return {
-    label: t(tab),
-    href: query ? `${path}?${query}` : path,
-  };
+  return { label: t(tab), path, href: query ? `${path}?${query}` : path };
+}
+
+/** The first page in a subpage's trail: its list, as the user left it. */
+export function useListCrumb(tab: CustomizeTab): SettingsTrailItem {
+  const { label, href } = useLeftList(tab);
+  return { label, href };
+}
+
+/** A subpage's back link to its list, as the user left it. */
+export function useListBack(tab: CustomizeTab): SettingsHeaderBack {
+  const { label, path, href } = useLeftList(tab);
+  return { href: isAppRoute(href) ? href : path, title: label };
 }

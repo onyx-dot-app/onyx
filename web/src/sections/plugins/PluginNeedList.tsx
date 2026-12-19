@@ -1,8 +1,10 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Table, Text, type TableColumn } from "@opal/components";
+import { Button, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { SvgPlug, SvgSettings } from "@opal/icons";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
@@ -15,11 +17,14 @@ import {
 import { usePanel } from "@/lib/customize/hooks";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
-import { integrationDetailHref } from "@/lib/integrations/utils";
+import {
+  canSetUpCatalogEntry,
+  integrationDetailHref,
+} from "@/lib/integrations/utils";
 import { liveNeedAccess, needKey, needTransport } from "@/lib/plugins/needs";
 import type { PluginNeedView } from "@onyx-ai/shared/api";
 import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButton";
-import { AdminNameCell } from "@/sections/customize/AdminTable";
+import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
 import {
@@ -68,6 +73,7 @@ function NeedControl({
               key: need.catalog_key ?? "",
               name: need.name,
               can_set_up: need.can_set_up,
+              can_set_up_personally: need.can_set_up_personally,
             },
           })}
       returnPath={returnPath}
@@ -116,6 +122,9 @@ interface PluginNeedListProps {
    * tab sets it; elsewhere, only the control in each row acts. */
   openRows?: boolean;
   onChanged?: () => void;
+  /** Inside a preview, a dialog or another tab: the footer shows only when
+   * the rows need a second page. */
+  embedded?: boolean;
 }
 
 /** The integrations that a plugin needs, one row for each, with the member
@@ -127,12 +136,15 @@ export default function PluginNeedList({
   interactive,
   openRows = false,
   onChanged,
+  embedded = false,
 }: PluginNeedListProps) {
   const t = useTranslations("plugins.needs");
   const columnsCopy = useTranslations("admin.integrations.columns");
   const integrationsCopy = useTranslations("admin.integrations");
   const stateCopy = useIntegrationStateCopy();
-  const integrations = useMemberIntegrations();
+  const integrations = useMemberIntegrations(true, {
+    includeExamples: needs.some((need) => isFixtureId(need.integration_id)),
+  });
   const panel = usePanel();
   const navigation = useNavigation();
   const rows = useMemo((): Row[] => {
@@ -157,10 +169,19 @@ export default function PluginNeedList({
           : integration
             ? integrationHref(integration.id)
             : null;
+      // A catalog entry the member connects as their own is not connected
+      // yet, not unavailable.
+      const personal =
+        !integration &&
+        need.integration_id === null &&
+        !!need.catalog_key &&
+        canSetUpCatalogEntry(need, "customize");
       return {
         need,
         integration,
-        access: liveNeedAccess(need, integration),
+        access: personal
+          ? { state: "not_connected", reason: null, message: null }
+          : liveNeedAccess(need, integration),
         href,
       };
     });
@@ -210,6 +231,7 @@ export default function PluginNeedList({
             font="main-ui-body"
             color={stateCopy.memberColor(access.state)}
             maxLines={1}
+            overflowTooltip
           >
             {stateCopy.memberLabel(access.state)}
           </Text>
@@ -235,16 +257,15 @@ export default function PluginNeedList({
   );
 
   return (
-    <Table
+    <AdminTable
       label={t("label")}
-      appearance="list"
-      pageSize={false}
       items={rows}
       columns={columns}
       getRowId={(row) => needKey(row.need)}
       onRowClick={(row) => row.href && navigation.go(row.href)}
       canClickRow={(row) => interactive && openRows && row.href !== null}
       getRowLabel={(row) => integrationsCopy("open", { name: row.need.name })}
+      {...(embedded && { footer: false })}
     />
   );
 }

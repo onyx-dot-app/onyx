@@ -31,6 +31,7 @@ from onyx.connectors.factory import (
     ConnectorMissingException,
     identify_connector_class,
     instantiate_connector,
+    source_new_parent_backfill,
 )
 from onyx.connectors.interfaces import HierarchyConnector
 from onyx.connectors.models import HierarchyNode as PydanticHierarchyNode
@@ -288,6 +289,8 @@ def _run_hierarchy_extraction(
     end_time = datetime.now(timezone.utc).timestamp()
 
     is_connector_public = cc_pair.access_type == AccessType.PUBLIC
+    # This task links a parent and reads none of its documents.
+    new_parent_backfill = source_new_parent_backfill(source, covered_from=None)
 
     total_nodes = 0
     node_batch: list[PydanticHierarchyNode] = []
@@ -303,6 +306,7 @@ def _run_hierarchy_extraction(
             source=source,
             connector_id=cc_pair.connector_id,
             credential_id=cc_pair.credential_id,
+            new_parent_backfill=new_parent_backfill,
             is_connector_public=is_connector_public,
         )
 

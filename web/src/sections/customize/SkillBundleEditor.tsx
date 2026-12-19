@@ -7,6 +7,7 @@ import {
   CompactMarkdown,
   FileTree,
   InputTextArea,
+  Text,
 } from "@opal/components";
 import { Section, SplitCard, toast } from "@opal/layouts";
 import { SvgPlus, SvgTrash } from "@opal/icons";
@@ -59,6 +60,106 @@ export function bundleFiles(
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
+interface FileModeToggleProps {
+  /** The open file has a rendered view. */
+  renders: boolean;
+  mode: InstructionsDisplayMode;
+  onModeChange: (mode: InstructionsDisplayMode) => void;
+}
+
+/** The Rendered and Markdown toggle of the open file. Hidden, not removed,
+ * for a file with no rendered view, so the controls beside it keep their
+ * place. */
+export function FileModeToggle({
+  renders,
+  mode,
+  onModeChange,
+}: FileModeToggleProps) {
+  return (
+    <div
+      className={renders ? undefined : "invisible"}
+      inert={!renders}
+      aria-hidden={!renders || undefined}
+    >
+      <InstructionsDisplayModeToggle value={mode} onChange={onModeChange} />
+    </div>
+  );
+}
+
+interface FilesCardProps {
+  /** The files, such as a `FileTree`. Without it, only the open file shows. */
+  tree?: ReactNode;
+  /** The open file, which names its pane. */
+  path: string;
+  /** The controls of the open file, at the end of its header. */
+  controls?: ReactNode;
+  children: ReactNode;
+}
+
+/** A tree of files beside a pane of the open file, in one card that takes
+ * the free height of a flex column. A divider resizes the tree. */
+export function FilesCard({ tree, path, controls, children }: FilesCardProps) {
+  const t = useTranslations("customize.skillPage.contents");
+  return (
+    <SplitCard
+      grow
+      minHeight={24}
+      resizable
+      resizeLabel={t("resize")}
+      aside={tree}
+    >
+      <Section
+        // A new file opens at its top. A mode change keeps the place.
+        key={path}
+        role="region"
+        aria-label={path}
+        tabIndex={0}
+        justifyContent="start"
+        alignItems="stretch"
+        height="auto"
+        gap={1}
+        grow={1}
+        basis={0}
+        // The header lines up with the first tree row.
+        className="-mt-1 min-h-0 overflow-y-auto"
+      >
+        {/* The open file's path and controls stay at the top while the file
+            scrolls under them, fading out at the header's bottom edge. 2rem:
+            the height of a tree row. */}
+        <Section
+          flexDirection="row"
+          justifyContent="between"
+          alignItems="center"
+          height="auto"
+          minHeight={2}
+          gap={1}
+          className="sticky top-0 z-10 shrink-0 bg-linear-to-b from-background-tint-00 from-70% to-transparent"
+        >
+          <Section
+            alignItems="start"
+            height="auto"
+            grow={1}
+            basis={0}
+            className="min-w-0"
+          >
+            <Text
+              font="secondary-mono"
+              color="text-03"
+              dir="ltr"
+              maxLines={1}
+              overflowTooltip
+            >
+              {path}
+            </Text>
+          </Section>
+          {controls}
+        </Section>
+        {children}
+      </Section>
+    </SplitCard>
+  );
+}
+
 interface SkillBundleEditorProps {
   /** The supporting files, without SKILL.md. Null when they are not known:
    * only SKILL.md shows, with no file list. */
@@ -81,9 +182,9 @@ interface SkillBundleEditorProps {
   /** The URL of a saved file's text; unset where every file is an upload, as
    * on the create page. */
   savedFileUrl?: (path: string) => string;
-  /** The rows above the card, given the controls for the shown file: the
-   * Rendered and Markdown toggle and, while editing, Remove. Unset, a row
-   * holds only those controls, at its end. */
+  /** The rows above the card. The controls of the shown file (the Rendered
+   * and Markdown toggle and, while editing, Remove) sit in the file's own
+   * header in the card, so the callback gets none. */
   header?: (controls: ReactNode) => ReactNode;
 }
 
@@ -124,17 +225,14 @@ export default function SkillBundleEditor({
   const renders = shown === SKILL_MD || (source && isMarkdownPath(shown));
   const controls = (
     <>
-      {/* Hidden, not removed, for a file with no rendered view, so the
-          controls beside it keep their place. */}
-      <div
-        className={renders ? undefined : "invisible"}
-        inert={!renders}
-        aria-hidden={!renders || undefined}
-      >
-        <InstructionsDisplayModeToggle value={mode} onChange={onModeChange} />
-      </div>
+      <FileModeToggle
+        renders={Boolean(renders)}
+        mode={mode}
+        onModeChange={onModeChange}
+      />
       {editing && selectedFile && (
         <Button
+          size="sm"
           prominence="tertiary"
           icon={SvgTrash}
           disabled={busy}
@@ -148,25 +246,11 @@ export default function SkillBundleEditor({
 
   return (
     <Section gap={2} alignItems="stretch" height="auto" grow={1}>
-      {header ? (
-        header(controls)
-      ) : (
-        <Section
-          flexDirection="row"
-          justifyContent="end"
-          alignItems="center"
-          height="auto"
-          gap={0.5}
-        >
-          {controls}
-        </Section>
-      )}
-      <SplitCard
-        grow
-        minHeight={24}
-        resizable
-        resizeLabel={t("resize")}
-        aside={
+      {header?.(null)}
+      <FilesCard
+        path={shown}
+        controls={controls}
+        tree={
           files === null ? undefined : (
             <>
               <FileTree
@@ -190,57 +274,40 @@ export default function SkillBundleEditor({
           )
         }
       >
-        <Section
-          // A new file opens at its top; a mode change keeps the place.
-          key={shown}
-          role="region"
-          aria-label={shown}
-          tabIndex={0}
-          justifyContent="start"
-          alignItems="stretch"
-          height="auto"
-          gap={1}
-          grow={1}
-          basis={0}
-          // Lines up the first line of the file with the first tree row.
-          padding={[1, 0, 0, 0]}
-          className="min-h-0 overflow-y-auto"
-        >
-          {shown !== SKILL_MD ? (
-            source && (
-              <SkillFileView
-                path={shown}
-                source={source}
-                rendered={mode === "rendered"}
-                links={skillFileLinks(shown, paths, setSelected)}
-              />
-            )
-          ) : mode === "rendered" ? (
-            <CompactMarkdown
-              components={skillFileLinks(SKILL_MD, paths, setSelected)}
-            >
-              {preview}
-            </CompactMarkdown>
-          ) : editing ? (
-            <InputTextArea
-              aria-label={t("editorLabel")}
-              mono
-              autoResize
-              rows={18}
-              value={text}
-              onChange={(event) => onTextChange(event.target.value)}
-              variant={busy ? "disabled" : "internal"}
+        {shown !== SKILL_MD ? (
+          source && (
+            <SkillFileView
+              path={shown}
+              source={source}
+              rendered={mode === "rendered"}
+              links={skillFileLinks(shown, paths, setSelected)}
             />
-          ) : (
-            <FileText
-              path={SKILL_MD}
-              text={text}
-              rendered={false}
-              links={skillFileLinks(SKILL_MD, paths, setSelected)}
-            />
-          )}
-        </Section>
-      </SplitCard>
+          )
+        ) : mode === "rendered" ? (
+          <CompactMarkdown
+            components={skillFileLinks(SKILL_MD, paths, setSelected)}
+          >
+            {preview}
+          </CompactMarkdown>
+        ) : editing ? (
+          <InputTextArea
+            aria-label={t("editorLabel")}
+            mono
+            autoResize
+            rows={18}
+            value={text}
+            onChange={(event) => onTextChange(event.target.value)}
+            variant={busy ? "disabled" : "internal"}
+          />
+        ) : (
+          <FileText
+            path={SKILL_MD}
+            text={text}
+            rendered={false}
+            links={skillFileLinks(SKILL_MD, paths, setSelected)}
+          />
+        )}
+      </FilesCard>
     </Section>
   );
 }

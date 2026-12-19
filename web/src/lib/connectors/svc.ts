@@ -1,3 +1,4 @@
+import type { FileUploadResponse } from "@onyx-ai/shared/api";
 import type { ManageAccessEntry } from "@/lib/connectors/accessType";
 import { mutate } from "swr";
 import { toast } from "@opal/layouts";
@@ -8,7 +9,7 @@ import {
   parseErrorDetail,
   type ErrorResponseBody,
 } from "@/lib/fetcher";
-import type { FileUploadResponse } from "@/lib/fileConnector";
+
 import { buildCCPairInfoUrl } from "@/lib/connectors/utils";
 import type { FileConfig, GoogleSitesConfig } from "@/lib/connectors/types";
 import { AccessType } from "@/lib/types";
@@ -89,6 +90,14 @@ export function triggerPermissionSync(
     `/api/manage/admin/cc-pair/${ccPairId}/sync-permissions`,
     fallback
   );
+}
+
+/** Asks for a prune of the pair, which removes indexed docs that the source no longer has. Resolves to `null` or the error message. */
+export function triggerPrune(
+  ccPairId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(`/api/manage/admin/cc-pair/${ccPairId}/prune`, fallback);
 }
 
 /** A created connector's pair, `null` on a failed create. */

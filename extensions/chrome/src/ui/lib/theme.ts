@@ -6,7 +6,7 @@ export type Theme = "light" | "dark";
 const KEY = CHROME_SPECIFIC_STORAGE_KEYS.THEME;
 const scheme = window.matchMedia("(prefers-color-scheme: dark)");
 
-function systemTheme(): Theme {
+export function systemTheme(): Theme {
   return scheme.matches ? "dark" : "light";
 }
 
@@ -60,4 +60,19 @@ export function useTheme(): [Theme, (theme: Theme) => void] {
     void chrome.storage.local.set({ [KEY]: next });
   };
   return [theme, save];
+}
+
+export function storePreferences(payload?: {
+  theme?: unknown;
+  followSystem?: boolean;
+  backgroundUrl?: string;
+}) {
+  const theme = asTheme(payload?.theme);
+  if (!theme) return;
+  const values: Record<string, unknown> = {
+    [KEY]: payload?.followSystem === true ? "system" : theme,
+  };
+  if (payload?.backgroundUrl !== undefined)
+    values[CHROME_SPECIFIC_STORAGE_KEYS.BACKGROUND_IMAGE] = payload.backgroundUrl;
+  void chrome.storage.local.set(values);
 }
