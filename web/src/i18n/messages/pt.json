@@ -18211,7 +18211,13 @@
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",
       "loadFailed": "Não foi possível carregar suas automações.",
-      "retry": "Tentar novamente"
+      "retry": "Tentar novamente",
+      "categories": {
+        "briefings": "Resumos diários",
+        "engineering": "Engenharia",
+        "customers": "Clientes e vendas",
+        "research": "Pesquisa e relatórios"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18243,6 +18249,46 @@
         "title": "Feedback de clientes",
         "description": "Encontre temas no que os clientes disseram nesta semana.",
         "prompt": "Pesquise nos documentos da empresa o feedback de clientes da última semana, como tickets de suporte, notas de chamadas e respostas de pesquisas. Agrupe por temas, conte quantas vezes cada um aparece e cite um exemplo de cada."
+      },
+      "inboxSummary": {
+        "title": "Resumo da caixa de entrada",
+        "description": "Os e-mails que precisam de resposta e o que pode esperar.",
+        "prompt": "Leia os e-mails da minha caixa de entrada do Gmail desde este horário no último dia útil. Primeiro, liste os e-mails que precisam de uma resposta ou ação minha: o remetente, um resumo de uma linha, o que devo fazer e o prazo, se houver. Depois, liste os e-mails que são só informativos, uma linha cada. Ignore newsletters, promoções e notificações automáticas. Se nenhum e-mail precisar de resposta ou ação, diga isso em uma frase e não liste os outros."
+      },
+      "meetingPrep": {
+        "title": "Preparação de reuniões",
+        "description": "Um resumo curto de cada reunião de hoje.",
+        "prompt": "Veja meu Google Calendar de hoje. Para cada reunião com outras pessoas, informe o horário, o título, os participantes e o objetivo da reunião. Pesquise nos documentos da empresa contexto relacionado, como notas de reuniões anteriores e questões em aberto, e liste até três pontos que devo preparar. Ignore eventos de dia inteiro, tempo de foco e reuniões que recusei. Se eu não tiver reuniões com outras pessoas hoje, responda apenas: Nenhuma reunião para preparar hoje."
+      },
+      "slackDigest": {
+        "title": "Resumo de canais do Slack",
+        "description": "Decisões, perguntas abertas e menções dos seus canais.",
+        "prompt": "Leia as mensagens desde este horário no último dia útil nestes canais do Slack: [#canal-1, #canal-2]. Para cada canal, liste as decisões tomadas, as perguntas que ainda estão abertas e as mensagens que me mencionam ou pedem minha opinião, com um link para cada mensagem. Ignore conversas informais e mensagens de bots. Deixe de fora um canal que não tenha nada disso. Se nenhum canal tiver nada, responda apenas: Nada no Slack precisa da sua atenção hoje."
+      },
+      "prReviewQueue": {
+        "title": "Fila de revisão de pull requests",
+        "description": "Os pull requests que aguardam sua revisão.",
+        "prompt": "No GitHub, encontre os pull requests abertos em [proprietário/repositório] que pedem revisão minha ou da minha equipe. Ordene-os pelo tempo de espera, os mais antigos primeiro. Para cada um, informe o título e o link, o autor, há quanto tempo espera, o tamanho em arquivos e linhas alterados e se as verificações passam. Marque os que esperam há mais de dois dias úteis. Deixe de fora os pull requests em rascunho. Se nenhum pull request aguardar minha revisão, responda apenas: Nenhum pull request aguarda sua revisão."
+      },
+      "weeklyShipped": {
+        "title": "Entregas da semana",
+        "description": "O que foi mesclado no seu repositório nesta semana.",
+        "prompt": "No GitHub, liste os pull requests mesclados na branch padrão de [proprietário/repositório] nos últimos 7 dias. Comece com um resumo das mudanças mais importantes para os usuários, em até três frases. Depois, agrupe os pull requests em recursos, correções e mudanças internas, uma linha cada com link e autor. Deixe de fora atualizações de dependências e outros pull requests automáticos. Se nada foi mesclado, responda apenas: Nada foi mesclado nesta semana."
+      },
+      "linearTriage": {
+        "title": "Triagem do Linear",
+        "description": "Novas issues sem responsável ou prioridade.",
+        "prompt": "No Linear, encontre as issues da equipe [nome da equipe] que estão em Triage, ou que foram criadas desde este horário no último dia útil e não têm responsável ou prioridade. Para cada uma, informe o identificador e o link, o título, um resumo de uma frase e uma prioridade e um responsável que você sugere, com o motivo. Marque as issues que podem ser duplicatas de issues abertas. Não altere nenhuma issue. Se nenhuma issue precisar de triagem, responda apenas: Nenhuma issue precisa de triagem hoje."
+      },
+      "cycleStatus": {
+        "title": "Status do ciclo",
+        "description": "Progresso e riscos do ciclo atual do Linear.",
+        "prompt": "No Linear, veja o ciclo atual da equipe [nome da equipe]. Informe o número de issues concluídas, em andamento e não iniciadas, e compare o progresso com o tempo restante do ciclo. Liste as issues bloqueadas, as que não mudam há 3 dias ou mais e as que não têm responsável, com o link e o motivo de cada uma. Termine com as issues com maior chance de não caber no ciclo. Se nenhuma issue estiver bloqueada, parada ou em risco, diga em uma frase que o ciclo está no prazo."
+      },
+      "dealPipeline": {
+        "title": "Revisão do pipeline de negócios",
+        "description": "Seus negócios que avançaram, fecham em breve ou pararam.",
+        "prompt": "No HubSpot, revise os negócios abertos dos quais sou proprietário. Liste os negócios que mudaram de etapa nos últimos 7 dias, os que têm data de fechamento nos próximos 14 dias e os sem atividade há 14 dias ou mais. Para cada negócio, informe o nome, o valor, a etapa, a data de fechamento e o próximo passo que devo dar. Se nenhum negócio mudou de etapa, fecha em breve ou parou, responda apenas: Seu pipeline não tem mudanças nem riscos nesta semana."
       }
     },
     "scheduleEditor": {
@@ -18350,6 +18396,10 @@
         "off": "Desativada em Personalizar",
         "signIn": "Precisa de login"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "Esta automação usa {name}. Conecte-o para que as execuções possam lê-lo.",
+      "unavailable": "Esta automação usa {name}, mas {name} não está disponível para você. Peça a um administrador para configurá-lo."
     }
   },
   "profile": {
