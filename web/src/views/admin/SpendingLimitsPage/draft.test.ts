@@ -7,6 +7,7 @@ import {
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
   draftRequest,
+  freePeriod,
   sharesBucket,
   newDraft,
   toDraft,
@@ -70,9 +71,10 @@ test("a new limit covers all models on the first free period", () => {
 test("validation flags budgets the API would reject, and allows both budgets", () => {
   const draft = newDraft(card);
 
-  expect(draftError({ ...draft, costDollars: 0.004 }, card)).toBe(
+  expect(draftError({ ...draft, costDollars: 1e-9 }, card)).toBe(
     "costOutOfRange"
   );
+  expect(draftError({ ...draft, costDollars: 0.004 }, card)).toBeUndefined();
   expect(
     draftError(
       { ...draft, tokenThousands: MAX_TOKEN_BUDGET_THOUSANDS + 1 },
@@ -108,13 +110,19 @@ test("validation flags a reused model set and period, in any order, but not an a
   ).toBeUndefined();
 });
 
-test("an unedited cost goes back as stored; an edited one rounds to cents", () => {
+test("an edited cost keeps its sub-cent amount", () => {
   const draft = toDraft(limit({ cost_budget_cents: 12.345 }));
 
   expect(draftRequest(draft).cost_budget_cents).toBe(12.345);
   expect(draftRequest({ ...draft, costDollars: 0.126 }).cost_budget_cents).toBe(
-    13
+    12.6
   );
+  expect(draftRequest({ ...draft, costDollars: 0.085 }).cost_budget_cents).toBe(
+    8.5
+  );
+  expect(
+    draftRequest({ ...draft, costDollars: 0.00002 }).cost_budget_cents
+  ).toBe(0.002);
 });
 
 test("usage applies only while the models and period stay the same", () => {
@@ -175,4 +183,36 @@ test("an alert and a block limit can share models and period, but two alerts can
   expect(draftError(newAlert, [alert])).toBeUndefined();
   expect(toDraft(savedAlert).action).toBe(LimitAction.ALERT_ONLY);
   expect(draftRequest(newAlert).action).toBe(LimitAction.ALERT_ONLY);
+});
+
+test("the free period follows the draft's models and action", () => {
+  const plain = { threshold_percent: null };
+  const cardWithOpus = [
+    allModelsDaily,
+    limit({
+      id: 4,
+      ...plain,
+      model_configuration_ids: [7],
+      period: Period.WEEKLY,
+    }),
+    limit({ id: 5, ...plain, action: LimitAction.ALERT_ONLY }),
+  ];
+
+  expect(freePeriod([7], LimitAction.BLOCK, cardWithOpus)).toBe(Period.DAILY);
+  expect(freePeriod([], LimitAction.BLOCK, cardWithOpus)).toBe(Period.WEEKLY);
+  expect(freePeriod([], LimitAction.ALERT_ONLY, cardWithOpus)).toBe(
+    Period.WEEKLY
+  );
+  expect(freePeriod([], LimitAction.ALERT_ONLY, [allModelsDaily])).toBe(
+    Period.DAILY
+  );
+});
+
+test("a cost keeps every decimal the input takes", () => {
+  const draft = { ...newDraft([]), costDollars: 1.239 };
+
+  expect(draftRequest(draft).cost_budget_cents).toBe(123.9);
+  expect(
+    draftRequest({ ...draft, costDollars: 0.00000001 }).cost_budget_cents
+  ).toBe(0.000001);
 });

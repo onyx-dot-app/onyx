@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, EmptyMessageCard, Tabs } from "@opal/components";
 import { useScreenSize } from "@opal/hooks";
@@ -49,6 +49,7 @@ export default function SpendingLimitsPage() {
   const { data: groups = [] } = useGroups(false, false);
   const modelOptions = useModelOptions();
   const [section, setSection] = useState<SectionId>("workspace");
+  const tabsId = useId();
   const [adding, setAdding] = useState<AddId | null>(null);
   const ready = data !== undefined && !error;
 
@@ -95,7 +96,14 @@ export default function SpendingLimitsPage() {
         >
           <Tabs.List>
             {SECTIONS.map(({ id, icon }) => (
-              <Tabs.Trigger key={id} value={id} icon={icon}>
+              <Tabs.Trigger
+                key={id}
+                value={id}
+                icon={icon}
+                // The panels live in the page body, outside this Tabs root.
+                id={`${tabsId}-tab-${id}`}
+                aria-controls={`${tabsId}-panel-${id}`}
+              >
                 {t(isMobile ? `${id}.shortTitle` : `${id}.title`)}
               </Tabs.Trigger>
             ))}
@@ -201,24 +209,26 @@ export default function SpendingLimitsPage() {
         {SECTIONS.map(({ id, icon }) => {
           const shown = cards(id);
           return (
-            <Section
+            <div
               key={id}
-              gap={2}
-              alignItems="stretch"
-              height="auto"
-              className={section === id ? undefined : "hidden"}
+              role="tabpanel"
+              id={`${tabsId}-panel-${id}`}
+              aria-labelledby={`${tabsId}-tab-${id}`}
+              hidden={section !== id}
             >
-              {shown.length > 0 ? (
-                shown
-              ) : (
-                <EmptyMessageCard
-                  sizePreset="main-ui"
-                  icon={icon}
-                  title={t(`${id}.empty`)}
-                  description={t(`${id}.emptyDescription`)}
-                />
-              )}
-            </Section>
+              <Section gap={2} alignItems="stretch" height="auto">
+                {shown.length > 0 ? (
+                  shown
+                ) : (
+                  <EmptyMessageCard
+                    sizePreset="main-ui"
+                    icon={icon}
+                    title={t(`${id}.empty`)}
+                    description={t(`${id}.emptyDescription`)}
+                  />
+                )}
+              </Section>
+            </div>
           );
         })}
       </SettingsLayouts.Body>

@@ -17,10 +17,10 @@ from sqlalchemy.sql.expression import or_
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.configs.constants import (
     ANONYMOUS_USER_EMAIL,
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     NO_AUTH_PLACEHOLDER_USER_EMAIL,
     SLACK_SERVICE_ACCOUNT_EMAIL,
 )
+from onyx.db.api_key_email import api_key_email_clause
 from onyx.db.enums import (
     AccountType,
     ChatArtifactIndexStatus,
@@ -125,7 +125,7 @@ def _active_admin_user_clauses() -> list[ColumnElement[bool]]:
     return [
         is_active_col.is_(True),
         holds_granted_permission(User.id, Permission.FULL_ADMIN_PANEL_ACCESS),
-        expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+        expression.not_(api_key_email_clause(email_col)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]
@@ -178,7 +178,7 @@ def another_admin_survives(
             PermissionGrant.permission == Permission.FULL_ADMIN_PANEL_ACCESS,
             PermissionGrant.is_deleted.is_(False),
             is_active_col.is_(True),
-            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+            expression.not_(api_key_email_clause(email_col)),
             email_col != ANONYMOUS_USER_EMAIL,
             email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
             or_(
@@ -350,9 +350,7 @@ def _listed_user_filters(
     if not include_external:
         filters.append(User.account_type != AccountType.EXT_PERM_USER)
     if not include_api_key_users:
-        filters.append(
-            expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN))
-        )
+        filters.append(expression.not_(api_key_email_clause(email_col)))
     if email_filter_string is not None:
         filters.append(email_col.ilike(f"%{email_filter_string}%"))
     return filters
@@ -443,7 +441,7 @@ def _get_accepted_user_where_clause(
     is_active_col: KeyedColumnElement[Any] = User.__table__.c.is_active
 
     where_clause: list[ColumnElement[bool]] = [
-        expression.not_(email_col.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN)),
+        expression.not_(api_key_email_clause(email_col)),
         email_col != ANONYMOUS_USER_EMAIL,
         email_col != NO_AUTH_PLACEHOLDER_USER_EMAIL,
     ]

@@ -128,11 +128,11 @@ card that links one of those models either commits before it (and is seen) or
 waits and fails on the deleted model.
 Each check reads every enabled row. A `BLOCK` row stops usage. An
 `ALERT_ONLY` row never blocks: when reached, it notifies active admins, and a
-group limit's managers, once per recipient, limit and period
+group limit's managers, once per recipient, limit, period and usage reset
 (`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
 Every recipient gets one payload: the limit, its models, the user for a
 per-user limit (so each user who reaches it alerts once), the period and its
-start, and a link (the group page for a group limit, else Spending Limits), so
+start, the limit's usage reset when it has one (so a reset in the period can alert again), and a link (the group page for a group limit, else Spending Limits), so
 the notification's unique index dedupes concurrent sends, also when a manager
 becomes an admin. A process-local cache skips the whole check for
 5 minutes, so a recipient added during the period gets the alert soon after. A
