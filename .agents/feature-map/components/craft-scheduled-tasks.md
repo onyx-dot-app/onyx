@@ -506,31 +506,18 @@ desktop launcher's Ask send none (UTC).
   chat failed the Craft runs that were still in flight.
 - **Agent and model per task.** `scheduled_task.persona_id` and
   `model_configuration_id` (NULL: the default agent; the agent's model, else
-  the default model). The chat of a run stores them as `persona_id` and
-  `llm_override`, and the model also as `current_alternate_model`, which the
-  web composer restores, so follow-ups use them too. The create and the update
-  check them for the owner (`scheduled_tasks/agent_choice.py`, the checks of
-  a chat send, and the model must be enabled and able to chat; with no
-  model, the agent's own model gets these checks); an update checks them only
-  when it changes them. The task detail returns `model_name`, so the editor
-  shows a saved model that the model list has not loaded yet; a model that
-  the owner cannot use has no name, so the editor shows it as unavailable
-  (the model list is paged, so a model absent from it can be usable). A run checks
-  them again and fails (`AGENT_OR_MODEL_UNAVAILABLE`) and pauses the task.
-  Each turn of an in-flight run's chat (the first turn, an approval resume, a
-  Connect follow-up) checks them again before model selection
-  (`agent_choice.check_run_agent_and_model` in `prepare_chat_turn`): a failed
-  check fails the run with the same class and pauses the task in its own
-  transaction, then refuses the turn. Other chats keep the fall back. These
-  checks are instead of the silent
-  fall back to the default model of a chat send: the owner chose them, and
-  a run with others can look right and be wrong. `model_configuration_id`
-  has no foreign key, so a model that a provider sync or an admin deletes
-  stays as a dangling id and its runs fail with this class. A hard delete of
-  the agent sets `persona_id` to NULL (the default agent). The agent gives instructions, knowledge and built-in tools; the
-  task's integration links stay the only integrations of the run
-  (`chat_integrations`), with the agent's argument overrides of the ones
-  the task links. The agent tools do not set an agent or a model.
+  the default). A run chat stores them as `persona_id`, `llm_override` and
+  `current_alternate_model`, so follow-ups keep them. Save, run start and
+  each turn of an in-flight run chat (`check_run_agent_and_model` in
+  `prepare_chat_turn`) call `agent_choice.agent_or_model_problem`; a run
+  fails (`AGENT_OR_MODEL_UNAVAILABLE`) and pauses instead of the chat fall
+  back to the default model, because nobody watches a run. The turn check
+  locks the task before the run: the pause skips a held task and nothing
+  retries it. `model_configuration_id` has no foreign key, so a deleted model
+  fails runs instead of changing model. The detail's `model_name` is null for
+  a model the owner cannot use, so the editor shows it as unavailable (the
+  model list is paged). The task's integration links stay the only
+  integrations of a run. The agent tools do not set an agent or a model.
 - **The chat time cap.** A run has no cap of its own: it ends with its
   response, which stops itself at the chat deadline (`CHAT_EXECUTION_TIMEOUT_S`,
   one hour). The run then ends FAILED with `timeout`. A response whose worker
