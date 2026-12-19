@@ -13634,6 +13634,9 @@
         },
         "actualSize": {
           "label": "Tamaño real"
+        },
+        "fit": {
+          "label": "Ajustar a la ventana"
         }
       },
       "pdf": {
