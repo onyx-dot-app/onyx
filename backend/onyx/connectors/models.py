@@ -528,6 +528,11 @@ class HierarchyNode(BaseModel):
 
     external_access: ExternalAccess | None = None
 
+    # When the source created the node, if the connector knows it. A parent
+    # that is new on a pair needs no backfill when the run that found it
+    # reads it from its creation. Not stored.
+    created_at: datetime | None = None
+
 
 class IndexAttemptMetadata(BaseModel):
     connector_id: int

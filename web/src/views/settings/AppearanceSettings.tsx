@@ -128,7 +128,10 @@ export default function AppearanceSettings() {
   const t = useTranslations("settings");
   const tBg = useTranslations("common.chatBackgrounds");
   const { user, updatePreferences, updateUserLanguage } = useUser();
-  const workspaceLanguage: Locale = useSettings().default_language;
+  const settings = useSettings();
+  const workspaceLanguage: Locale = settings.default_language;
+  // An admin turns this on, on the workspace theme page.
+  const userThemeColors = settings.enterprise?.allow_user_theme_colors === true;
   const { theme } = useTheme();
   const { chooseTheme, chooseChatBackground } = useAppearancePreferences();
   const { wideChat, setWideChat } = useWideChat();
@@ -299,7 +302,7 @@ export default function AppearanceSettings() {
         </InputHorizontal>
       </SettingsSection>
 
-      {enterpriseTier && user && (
+      {enterpriseTier && userThemeColors && user && (
         <ThemeColorSettings saved={themeColorsOf(user.preferences)} />
       )}
 

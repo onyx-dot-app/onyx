@@ -1,6 +1,7 @@
 "use client";
 
 import { IconLoader } from "@opal/loaders";
+import { AdminSimulation } from "@/sections/dev/AdminSimulation";
 import type { Route } from "next";
 import { useEffect, useState } from "react";
 import { useSettings } from "@/lib/settings/hooks";
@@ -158,6 +159,9 @@ export default function AdminChrome({
               </div>
             </Section>
           </RootLayout.Header>
+        )}
+        {process.env.NODE_ENV === "development" && (
+          <AdminSimulation key={renderedPathname} pathname={renderedPathname} />
         )}
         <AdminTopBarSlotContext.Provider value={isMobile ? topBarSlot : null}>
           <RootLayout.MainContent>

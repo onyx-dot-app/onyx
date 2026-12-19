@@ -58,12 +58,10 @@ interface BifrostModalValues extends BaseLLMFormValues {
 
 interface BifrostModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function BifrostModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: BifrostModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
@@ -124,12 +122,8 @@ function BifrostModalInternals({
         subDescription={markdown(t("bifrost.apiKeyField.description"))}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -137,12 +131,8 @@ function BifrostModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -162,7 +152,6 @@ export default function BifrostModal({
   const onClose = () => onOpenChange?.(false);
 
   const baseValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.BIFROST,
     existingLlmProvider
   ) as BifrostModalValues;
@@ -218,10 +207,7 @@ export default function BifrostModal({
         });
       }}
     >
-      <BifrostModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <BifrostModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

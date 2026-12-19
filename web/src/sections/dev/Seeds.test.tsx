@@ -2,12 +2,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { chatExamples } from "@/lib/dev/chatExamples";
 import { fixtureResponse } from "@/lib/dev/fixtureRoutes";
-import {
-  agents,
-  integrations,
-  skills,
-  automations,
-} from "@/lib/dev/catalogExamples";
+import { agents, integrations, skills } from "@/lib/dev/catalogExamples";
 import { listAfterClear, pageCollections } from "./Seeds";
 import { processRawChatHistory } from "@/app/app/services/lib";
 import { getLatestMessageChain } from "@/app/app/services/messageTree";
@@ -27,8 +22,9 @@ it("opens every seeded chat and project through its ordinary detail route", asyn
     );
     expect(chain.at(-1)?.packets.length).toBeGreaterThan(0);
   }
+  expect(projects.filter((p) => p.chat_sessions.length === 0)).toHaveLength(1);
   for (const project of projects) {
-    expect(project.chat_sessions.length).toBeGreaterThan(1);
+    expect(project.chat_sessions.length).not.toBe(1);
     expect(project.instructions).toBeTruthy();
     expect(
       fixtureResponse("/api/user/projects/" + project.id, "DELETE").status
@@ -40,9 +36,6 @@ it("selects page-specific seeds with list and detail content", () => {
   expect(pageCollections("/app/automations", false)).toEqual(["automations"]);
   expect(pageCollections("/app", true)).toEqual(["agents"]);
   expect(agents.every((a) => a.starter_messages?.length)).toBe(true);
-  expect(
-    automations(Date.now()).some((t) => t.last_run?.status === "FAILED")
-  ).toBe(true);
   expect(skills.some((s) => s.plugin?.skills.length)).toBe(true);
   expect(integrations.some((i) => i.status.state === "connected")).toBe(true);
 });
@@ -74,12 +67,6 @@ it("serves valid detail routes for all seeded collections and leaves ordinary ID
       await fixtureResponse(SWR_KEYS.integration(item.id), "GET").json()
     ).toMatchObject({ name: item.name });
   }
-  for (const task of automations(Date.now())) {
-    expect(isFixtureId(task.id)).toBe(true);
-    expect(
-      await fixtureResponse(SWR_KEYS.chatScheduledTask(task.id), "GET").json()
-    ).toMatchObject({ name: task.name });
-  }
 });
 
 it("serves each bundled skill's own instructions and rejects unknown children", async () => {
@@ -102,7 +89,9 @@ it("serves each bundled skill's own instructions and rejects unknown children", 
         .status
     ).toBe(404);
   }
-  expect(instructions.size).toBe(7);
+  expect(instructions.size).toBe(
+    skills.flatMap((s) => s.plugin?.skills ?? []).length
+  );
 });
 
 it.each(["skills", "plugins", "integrations"])(

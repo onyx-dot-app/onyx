@@ -1,0 +1,44 @@
+name: Sandbox Rootfs Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "deployment/craft-fc/rootfs/**"
+      - ".github/workflows/sandbox-rootfs.yml"
+      - ".github/workflows/pr-sandbox-rootfs-tests.yml"
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  ROOTFS_DIR: deployment/craft-fc/rootfs
+
+jobs:
+  check-image:
+    name: Check Sandbox Rootfs
+    runs-on:
+      - runs-on
+      - runner=2cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-rootfs-check
+      - extras=ecr-cache
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Log in to ECR pull-through cache
+        uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Check the image and the install script
+        run: bash "${ROOTFS_DIR}/check-image.sh"

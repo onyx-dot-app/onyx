@@ -1147,11 +1147,13 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
      -> tools/interface.py:Tool.call_approval_details(run ID, call ID, arguments):
         a hook's ask, kept by run ID and call ID (runs of a turn share tools
         and provider call IDs repeat), adds its reason to the card
-     -> tools/interface.py:Tool.approval_details(arguments), before any
+     -> tools/interface.py:Tool.approval_details(arguments, run ID, call ID),
+        the IDs that the call runs with (the browser keys its site check
+        by them), before any
         database work: None -> run; else the card's headline and payload
         (default: the tool's display name and the call's arguments); a
         details builtin_action replaces the scope's built-in key for this
-        call, so its session grant covers only that key (the Chrome site
+        call, so its session grant covers only that key (the browser site
         approvals)
      -> scope.auto: chat/auto_approval.py:decide_auto_approval, inline on the
         run's thread with no database session (LLMFlow.AUTO_APPROVAL; a
@@ -1165,10 +1167,11 @@ agents/tool_execution.py:ToolBatch.decide_call   (direct calls, and program call
           -> ToolProgress(ToolAutoApproval) -> decide_call publishes
           it on the call's card (tool_approval_request + tool_approval_resolved
           "approved", auto_approved, reason) and the call runs
-        requires_input, run with no approver -> agents/tool_execution.py:
-          cannot_ask_result; interactive -> the Ask path below
-     -> chat/tool_approvals.py:open_tool_approval
-        session grant (action_now_blocked is false) -> run
+        requires_input -> the Ask path below
+     -> chat/tool_approvals.py:open_tool_approval(can_wait: interactive run)
+        session grant (action_now_blocked is false) -> run, also in a run
+        with no approver
+        else no approver -> agents/tool_execution.py:cannot_ask_result
         else ApprovalRequest row (headline, payload)
           -> PendingToolInput(display_name, display_arguments)
      the runtime marks the request PendingToolInput.approval

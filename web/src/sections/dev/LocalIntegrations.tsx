@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import useSWR, { useSWRConfig } from "swr";
+import { useLocalIntegrations } from "@/lib/dev/hooks";
+import { useSWRConfig } from "swr";
 import { IconLoader } from "@opal/loaders";
 import { Button, CopyButton, Fold, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
@@ -13,7 +14,6 @@ import {
   SvgStop,
 } from "@opal/icons";
 import {
-  errorHandlingFetcher,
   errorHandlingFetchWith,
   isAuthStatusError,
   isNotFoundError,
@@ -28,22 +28,11 @@ const protocols = {
   openapi: "OpenAPI",
 };
 
-interface LocalIntegrationsProps {
-  onRegistered: () => void;
-}
-
-export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
+export function LocalIntegrations() {
   const t = useTranslations("devMode.local");
   const { mutate } = useSWRConfig();
   const refreshLists = useRefreshIntegrationLists();
-  const {
-    data,
-    error,
-    isValidating,
-    mutate: update,
-  } = useSWR<LocalServices>(SWR_KEYS.devIntegrations, errorHandlingFetcher, {
-    shouldRetryOnError: false,
-  });
+  const { data, error, isValidating, mutate: update } = useLocalIntegrations();
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const [busy, setBusy] = useState(false);
@@ -67,7 +56,6 @@ export function LocalIntegrations({ onRegistered }: LocalIntegrationsProps) {
       // An owner can still tear down services after losing launch access.
       await update(result, { revalidate: canTeardown });
       if (request.signal.aborted) return;
-      if (result.running && result.registered) onRegistered();
       setExpanded(false);
       await Promise.all([
         refreshLists(),

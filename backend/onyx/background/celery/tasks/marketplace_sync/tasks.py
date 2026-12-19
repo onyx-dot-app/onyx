@@ -32,5 +32,5 @@ def sync_marketplace_task(
     bind=True,
 )
 def sync_due_marketplaces_task(self: Task, *, tenant_id: str) -> int:  # noqa: ARG001
-    """Queue a sync of each GitHub marketplace whose last sync is a day old."""
+    """Queue a sync of each GitHub marketplace due for a scheduled sync."""
     return enqueue_due_marketplace_syncs(tenant_id)

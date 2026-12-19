@@ -2910,7 +2910,7 @@ test.each([
   }
 );
 
-test("Sources is the last item of an answer's footer, after the time", async () => {
+test("the time is the last item of an answer's footer, after Sources", async () => {
   seedSessionAwaitingAnswer();
   const document = {
     document_id: "doc-1",
@@ -2951,12 +2951,15 @@ test("Sources is the last item of an answer's footer, after the time", async () 
   );
 
   const sources = await screen.findByRole("button", { name: "Sources" });
-  const footer = sources.parentElement!;
-  expect(footer.lastElementChild).toBe(sources);
-  expect(sources.previousElementSibling).toHaveTextContent(/\d/);
-  expect(sources.previousElementSibling).not.toContainElement(
-    screen.getByTestId("AgentMessage/toolbar")
-  );
+  const time = screen.getByTestId("message-time");
+  expect(
+    sources.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  expect(
+    screen
+      .getByTestId("AgentMessage/toolbar")
+      .compareDocumentPosition(sources) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
 });
 
 test.each([

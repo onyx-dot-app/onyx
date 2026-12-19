@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, SelectCard, Text } from "@opal/components";
+import { Button, SelectButton, SelectCard, Text } from "@opal/components";
 import { useSearchableGrid } from "@opal/hooks";
 import {
   CardGrid,
@@ -24,15 +24,20 @@ import {
   scheduledTaskHref,
 } from "@/lib/scheduledTasks/paths";
 import {
+  SCHEDULED_TASK_TEMPLATE_CATEGORIES,
   SCHEDULED_TASK_TEMPLATE_IDS,
   SCHEDULED_TASK_TEMPLATES,
+  templateIntegration,
+  type ScheduledTaskTemplateCategory,
+  type ScheduledTaskTemplateId,
 } from "@/lib/scheduledTasks/templates";
 import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
-import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  LastRunBadge,
+  TaskStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
 
-/** The Scheduled window's page: the user's tasks, then suggestions that
- * open the new-task form filled in. */
 /** The schedule of a card, on the line under its title and description. */
 function ScheduleLine({ children }: { children: string }) {
   return (
@@ -61,6 +66,60 @@ function ScheduleLine({ children }: { children: string }) {
   );
 }
 
+/** A suggestion: it opens the new-task form filled in. */
+function TemplateCard({ id }: { id: ScheduledTaskTemplateId }) {
+  const t = useTranslations("scheduledTasks");
+  const navigation = useNavigation();
+  const fmt = useScheduledTaskFormat();
+  return (
+    <SelectCard
+      state="empty"
+      padding={2}
+      rounding={4}
+      aria-label={t(`templates.${id}.title`)}
+      data-customize-item=""
+      {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
+      data-testid={`scheduled-task-template-${id}`}
+    >
+      <Section gap={0} alignItems="stretch" height="fit">
+        <ContentAction
+          font="main-ui-action"
+          icon={SCHEDULED_TASK_TEMPLATES[id].icon}
+          title={t(`templates.${id}.title`)}
+          description={t(`templates.${id}.description`)}
+          gapping={0}
+          titleMaxLines={1}
+          descriptionMaxLines={1}
+          padding={2}
+          rightChildren={
+            // The card is the tab stop; the button only repeats
+            // its action.
+            <Button
+              rightIcon={SvgPlus}
+              prominence="tertiary"
+              tabIndex={-1}
+              {...navigation.linkTo(newScheduledTaskFromTemplateHref(id))}
+            >
+              {t("home.row.add")}
+            </Button>
+          }
+        />
+        <ScheduleLine>
+          {fmt.schedule({
+            editor_state: {
+              mode: "daily_weekly",
+              payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
+            },
+            human_readable_schedule: "",
+          })}
+        </ScheduleLine>
+      </Section>
+    </SelectCard>
+  );
+}
+
+/** The Scheduled window's page: the user's tasks, then suggestions by
+ * category. */
 export default function ScheduledTasksPage() {
   const t = useTranslations("scheduledTasks");
   const navigation = useNavigation();
@@ -79,10 +138,20 @@ export default function ScheduledTasksPage() {
     task.name.toLowerCase().includes(query)
   );
   const suggestions = SCHEDULED_TASK_TEMPLATE_IDS.filter((id) =>
-    [t(`templates.${id}.title`), t(`templates.${id}.description`)].some(
-      (text) => text.toLowerCase().includes(query)
-    )
+    [
+      t(`templates.${id}.title`),
+      t(`templates.${id}.description`),
+      templateIntegration(id)?.name ?? "",
+    ].some((text) => text.toLowerCase().includes(query))
   );
+  const [category, setCategory] = useState<ScheduledTaskTemplateCategory>(
+    SCHEDULED_TASK_TEMPLATE_CATEGORIES[0]
+  );
+  const shown = query
+    ? suggestions
+    : suggestions.filter(
+        (id) => SCHEDULED_TASK_TEMPLATES[id].category === category
+      );
 
   return (
     <SettingsLayouts.Root
@@ -148,6 +217,9 @@ export default function ScheduledTasksPage() {
                               gap={0.5}
                               onClick={(event) => event.stopPropagation()}
                             >
+                              {task.last_run && (
+                                <LastRunBadge run={task.last_run} />
+                              )}
                               {task.status !== "ACTIVE" && (
                                 <TaskStatusBadge status={task.status} />
                               )}
@@ -183,56 +255,36 @@ export default function ScheduledTasksPage() {
                   title={t("home.sections.suggested")}
                   description={t("home.sections.suggestedDescription")}
                 />
-                <CardGrid>
-                  {suggestions.map((id) => (
-                    <SelectCard
-                      key={id}
-                      state="empty"
-                      padding={2}
-                      rounding={4}
-                      aria-label={t(`templates.${id}.title`)}
-                      data-customize-item=""
-                      {...navigation.linkTo(
-                        newScheduledTaskFromTemplateHref(id)
-                      )}
-                      data-testid={`scheduled-task-template-${id}`}
+                {/* A search shows its matches from every category. */}
+                {!query && (
+                  // On a narrow screen the pills scroll sideways, as one row.
+                  <div className="overflow-x-auto">
+                    <Section
+                      flexDirection="row"
+                      justifyContent="start"
+                      width="fit"
+                      height="auto"
+                      gap={0.5}
                     >
-                      <Section gap={0} alignItems="stretch" height="fit">
-                        <ContentAction
-                          font="main-ui-action"
-                          icon={SCHEDULED_TASK_TEMPLATES[id].icon}
-                          title={t(`templates.${id}.title`)}
-                          description={t(`templates.${id}.description`)}
-                          gapping={0}
-                          titleMaxLines={1}
-                          descriptionMaxLines={1}
-                          padding={2}
-                          rightChildren={
-                            // The card is the tab stop; the button only repeats
-                            // its action.
-                            <Button
-                              rightIcon={SvgPlus}
-                              prominence="tertiary"
-                              tabIndex={-1}
-                              {...navigation.linkTo(
-                                newScheduledTaskFromTemplateHref(id)
-                              )}
-                            >
-                              {t("home.row.add")}
-                            </Button>
-                          }
-                        />
-                        <ScheduleLine>
-                          {fmt.schedule({
-                            editor_state: {
-                              mode: "daily_weekly",
-                              payload: SCHEDULED_TASK_TEMPLATES[id].schedule,
-                            },
-                            human_readable_schedule: "",
-                          })}
-                        </ScheduleLine>
-                      </Section>
-                    </SelectCard>
+                      {SCHEDULED_TASK_TEMPLATE_CATEGORIES.map((item) => (
+                        <SelectButton
+                          key={item}
+                          size="lg"
+                          rounding="full"
+                          variant="select-heavy"
+                          state={item === category ? "selected" : "empty"}
+                          aria-pressed={item === category}
+                          onClick={() => setCategory(item)}
+                        >
+                          {t(`home.categories.${item}`)}
+                        </SelectButton>
+                      ))}
+                    </Section>
+                  </div>
+                )}
+                <CardGrid>
+                  {shown.map((id) => (
+                    <TemplateCard key={id} id={id} />
                   ))}
                 </CardGrid>
               </Section>

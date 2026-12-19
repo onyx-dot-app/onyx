@@ -1978,7 +1978,7 @@ def test_old_rows_keep_the_legacy_reader(
         .where(ChatMessage.id == response.id)
         .values(
             request_params={
-                "model_name": "gpt-5-mini",
+                "model_name": "gpt-6-luna",
                 "model_provider": "openai",
                 "reasoning_effort": "auto",
                 "max_tokens": 1000,
@@ -1992,7 +1992,7 @@ def test_old_rows_keep_the_legacy_reader(
     detail = translate_db_message_to_chat_message_detail(response)
     assert detail.message == "Existing answer"
     assert detail.request_params is not None
-    assert detail.request_params.model_name == "gpt-5-mini"
+    assert detail.request_params.model_name == "gpt-6-luna"
     assert "stream" not in detail.request_params.model_dump()
     assert (
         execution.response

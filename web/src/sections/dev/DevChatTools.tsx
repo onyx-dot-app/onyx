@@ -4,7 +4,7 @@ import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 import { Section } from "@opal/layouts";
-import { Button, ProgressBar, Text } from "@opal/components";
+import { Button, LineItemButton, ProgressBar, Text } from "@opal/components";
 import {
   SvgPause,
   SvgPlay,
@@ -206,16 +206,15 @@ export function DevChatTools({
       </Section>
     </Section>
   ) : (
-    <Button
-      width="full"
-      size="md"
-      variant="action"
+    <LineItemButton
+      font="main-ui-body"
+      title={t("latest")}
+      aria-label={t("latest")}
+      description={t("replayHelp")}
       icon={SvgPlay}
       disabled={!last?.packets.length || !idle}
       onClick={start}
-    >
-      {t("latest")}
-    </Button>
+    />
   );
   return (
     <>

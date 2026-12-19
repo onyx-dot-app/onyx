@@ -281,6 +281,7 @@ export async function* sendMessage({
         reset_at: data.reset_at,
         retry_after_seconds: data.retry_after_seconds,
         model: data.model,
+        shared_model_budget: data.shared_model_budget,
         limit_type: data.limit_type,
         policy: data.policy,
       };

@@ -208,7 +208,7 @@ function TabsList({
       style={
         variant === "contained"
           ? {
-              gridTemplateColumns: `repeat(${React.Children.toArray(children).length}, 1fr)`,
+              gridTemplateColumns: `repeat(${React.Children.toArray(children).length}, minmax(0, 1fr))`,
             }
           : undefined
       }

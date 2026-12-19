@@ -18,6 +18,8 @@ export const SEARCH_PARAM_NAMES = {
   SYSTEM_PROMPT: "system-prompt",
   STRUCTURED_MODEL: "structured-model",
   USER_PROMPT: "user-prompt",
+  // The composer takes its message from session storage (`handOffChatPrompt`).
+  PROMPT_HANDOFF: "prompt-handoff",
   SKILLS: "skills",
   // One skill to put in the composer as a picked mention (`skillChatHref`).
   SKILL: "skill",
@@ -37,6 +39,7 @@ export const ONE_SHOT_SEARCH_PARAMS: readonly string[] = [
   SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
   SEARCH_PARAM_NAMES.SEND_ON_LOAD,
   SEARCH_PARAM_NAMES.USER_PROMPT,
+  SEARCH_PARAM_NAMES.PROMPT_HANDOFF,
   SEARCH_PARAM_NAMES.SKILLS,
   SEARCH_PARAM_NAMES.SKILL,
   SEARCH_PARAM_NAMES.TITLE,

@@ -26,4 +26,19 @@ describe("scheduleError", () => {
       "cronFieldCount"
     );
   });
+
+  it("refuses an interval shorter than the minimum", () => {
+    expect(scheduleError("interval", { unit: "minutes", every: 30 }, 60)).toBe(
+      "intervalBelowMinimum"
+    );
+    expect(scheduleError("interval", { unit: "hours", every: 1 }, 90)).toBe(
+      "intervalBelowMinimum"
+    );
+    expect(
+      scheduleError("interval", { unit: "minutes", every: 60 }, 60)
+    ).toBeNull();
+    expect(
+      scheduleError("daily_weekly", { time_of_day: "09:00", weekdays: [] }, 60)
+    ).toBeNull();
+  });
 });

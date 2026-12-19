@@ -84,6 +84,7 @@ from onyx.chat.run_store import (
     interrupt_ownerless_responses,
     resume_failure,
 )
+from onyx.chat.session_model import allows_external_processing, session_model
 from onyx.chat.stream_buffer import ChatStream
 from onyx.configs.chat_configs import CHAT_RESPONSE_WAIT_TIMEOUT_S, CODE_MODE_ENABLED
 from onyx.configs.constants import (
@@ -270,6 +271,9 @@ def _select_models(
     *,
     agent_model_only: bool = False,
 ) -> list[tuple[LLM, str]]:
+    bound = session_model(chat_session, new_msg_req)
+    if bound is not None:
+        return [(bound, bound.config.model_name)]
     # Check managed-provider cost limits before accepting each client.
     selected_models: list[tuple[LLM, str]] = []
     selected_overrides: list[LLMOverride | None] = (
@@ -331,7 +335,11 @@ def process_chat_query(
     """Apply query hooks before user text enters chat history or the pending queue."""
     # The hook sends query text and email externally; respect content egress policy.
     mode = chat_session.incognito_record_mode
-    if not message_text.strip() or (mode is not None and not mode.fires_hooks):
+    if (
+        not message_text.strip()
+        or (mode is not None and not mode.fires_hooks)
+        or not allows_external_processing(chat_session.id)
+    ):
         return message_text
     hook_result = execute_hook(
         db_session=db_session,
@@ -753,7 +761,8 @@ def prepare_chat_turn(
             # published files belong to the owner's chat (a chat without an
             # owner, which any user can open, gets none).
             owned_turn = (
-                not user.is_anonymous
+                selected_models[0][0].config.supports_tools
+                and not user.is_anonymous
                 and not search_only
                 and chat_session.user_id == user.id
                 and new_msg_req.origin

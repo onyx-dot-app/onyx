@@ -199,11 +199,15 @@ beforeEach(() => {
 
 test.each([true, false])(
   "a single-model failure survives refetch and reload (structured: %s)",
-  (structured) => {
+  async (structured) => {
     const view = render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Provider declined the request")).toHaveLength(
       1
     );
+    // The error cannot be retried, so the partial text's toolbar has no
+    // Regenerate.
+    expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
     const restored = processRawChatHistory(
       [{ ...saved, error_info: structured ? saved.error_info : undefined }],
       [failed.packets]
@@ -227,6 +231,7 @@ test.each([true, false])(
       ).not.toBeInTheDocument();
     view.unmount();
     render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Provider declined the request")).toHaveLength(
       1
     );
@@ -262,7 +267,7 @@ test("multi-model panels render a failed response once with its partial output",
   expect(screen.getAllByText("Partial answer")).toHaveLength(2);
 });
 
-test("an earlier response error remains visible after another question", () => {
+test("an earlier response error remains visible after another question", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     messageTree: new Map([
       [1, question],
@@ -281,14 +286,16 @@ test("an earlier response error remains visible after another question", () => {
     ]),
   });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
 });
 
-test("a session-load failure is visible alongside an existing response error", () => {
+test("a session-load failure is visible alongside an existing response error", async () => {
   useChatSessionStore
     .getState()
     .setUncaughtError("session", { error: "Could not load this session" });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(screen.getByText("Provider declined the request")).toBeInTheDocument();
   expect(screen.getByText("Could not load this session")).toBeInTheDocument();
 });
@@ -359,12 +366,68 @@ test("a failed response keeps partial text and ends search activity", async () =
   });
 });
 
-test("readiness errors do not offer regeneration before input is available", () => {
+test.each([
+  ["a retryable failure", {}, true],
+  ["a rate-limited failure", { errorCode: "RATE_LIMITED" }, false],
+])(
+  "the partial text of %s offers Regenerate as Retry does",
+  async (_name, error, offered) => {
+    act(() =>
+      useChatSessionStore.getState().updateSessionData("session", {
+        messageTree: new Map([
+          [1, question],
+          [2, { ...failed, isRetryable: true, ...error }],
+        ]),
+      })
+    );
+    render(<ChatUI {...props} />);
+    await act(async () => {});
+    expect(screen.queryAllByTestId("AgentMessage/regenerate")).toHaveLength(
+      offered ? 1 : 0
+    );
+  }
+);
+
+test("an earlier failed response offers no Regenerate", async () => {
+  act(() =>
+    useChatSessionStore.getState().updateSessionData("session", {
+      messageTree: new Map<number, Message>([
+        [1, question],
+        [
+          2,
+          {
+            ...failed,
+            isRetryable: true,
+            childrenNodeIds: [3],
+            latestChildNodeId: 3,
+          },
+        ],
+        [
+          3,
+          {
+            ...question,
+            nodeId: 3,
+            messageId: 3,
+            parentNodeId: 2,
+            childrenNodeIds: [],
+            latestChildNodeId: null,
+          },
+        ],
+      ]),
+    })
+  );
+  render(<ChatUI {...props} />);
+  await act(async () => {});
+  expect(screen.queryByTestId("AgentMessage/regenerate")).toBeNull();
+});
+
+test("readiness errors do not offer regeneration before input is available", async () => {
   useChatSessionStore.getState().updateSessionData("session", {
     chatState: "unconfirmed",
     uncaughtError: { error: "Could not confirm readiness" },
   });
   render(<ChatUI {...props} />);
+  await act(async () => {});
   expect(
     screen.queryByRole("button", { name: /regenerate|retry/i })
   ).not.toBeInTheDocument();
@@ -427,6 +490,7 @@ test.each([false, true])(
       .getState()
       .updateSessionMessageTree("session", restored);
     const view = render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(
       screen.queryByText("Sent during this response")
     ).not.toBeInTheDocument();
@@ -444,6 +508,7 @@ test.each([false, true])(
     expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
     view.unmount();
     render(<ChatUI {...props} />);
+    await act(async () => {});
     expect(screen.getAllByText("Use the latest report")).toHaveLength(1);
   }
 );
@@ -859,8 +924,9 @@ test("a regeneration under a multi-model turn shows as another panel", async () 
   expect(screen.getByText("Regenerated answer")).toBeVisible();
 });
 
-test("a sent message offers Edit only while the chat is idle", () => {
+test("a sent message offers Edit only while the chat is idle", async () => {
   render(<ChatUI {...props} onEditMessage={jest.fn()} />);
+  await act(async () => {});
   expect(screen.getByTestId("HumanMessage/edit-button")).toBeInTheDocument();
 
   act(() =>
@@ -1352,8 +1418,9 @@ test("a shared chat shows its own chat without the owner's controls", async () =
   expect(screen.queryByTestId("HumanMessage/edit-button")).toBeNull();
 });
 
-test("replay waits for speech but accepts a stopped read-aloud with a retained node", () => {
+test("replay waits for speech but accepts a stopped read-aloud with a retained node", async () => {
   const slot = document.createElement("div");
+  const scrollToTurn = jest.fn();
   function chat() {
     return (
       <ChatToolsSlot.Provider value={slot}>
@@ -1361,7 +1428,7 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
           {...props}
           example={false}
           previewDocument={jest.fn()}
-          scrollToTurn={jest.fn()}
+          scrollToTurn={scrollToTurn}
         />
       </ChatToolsSlot.Provider>
     );
@@ -1369,6 +1436,11 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
   mockSpeech.activeMessageNodeId = 2;
   try {
     const view = render(chat());
+    // The failed response keeps its toolbar, which loads the voice status.
+    await act(async () => {});
+    expect(slot).toHaveTextContent(
+      "Plays the saved answer without calling a model."
+    );
     const replay = () =>
       within(slot).getByRole("button", { name: "Replay last answer" });
     for (const flag of [
@@ -1380,11 +1452,15 @@ test("replay waits for speech but accepts a stopped read-aloud with a retained n
     ] as const) {
       mockSpeech = { activeMessageNodeId: 2, [flag]: true };
       view.rerender(chat());
-      expect(replay()).toBeDisabled();
+      expect(replay()).toHaveAttribute("aria-disabled", "true");
+      act(() => replay().click());
+      expect(scrollToTurn).not.toHaveBeenCalled();
       mockSpeech = { activeMessageNodeId: 2 };
       view.rerender(chat());
-      expect(replay()).toBeEnabled();
+      expect(replay()).not.toHaveAttribute("aria-disabled", "true");
     }
+    act(() => replay().click());
+    expect(scrollToTurn).toHaveBeenCalledTimes(1);
   } finally {
     mockSpeech = {};
   }

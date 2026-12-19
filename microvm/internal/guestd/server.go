@@ -60,6 +60,9 @@ type Config struct {
 	// BrowserRelay is true when vsock port browser.RelayPort relays to the
 	// browser service.
 	BrowserRelay bool
+	// CommandCredential is the user that runs commands. BrowserStageUpload
+	// copies only the chat files that it can read. Nil: the daemon user.
+	CommandCredential *syscall.Credential
 	// Reclaimer drops the guest page cache when the VM is idle. Nil: off.
 	Reclaimer *Reclaimer
 	// Files serves the file calls and session saves. Nil means a store
@@ -166,6 +169,9 @@ func (s *Server) Health(context.Context, *pb.HealthRequest) (*pb.HealthResponse,
 		Initialized: st.Initialized, Version: s.cfg.Version, GuestTime: timestamppb.Now(),
 		Generation: st.Generation, SandboxId: st.SandboxID, RunningExecutions: uint32(s.m.Running()),
 		Uptime: durationpb.New(time.Since(s.started)), KeySet: st.Key != "",
+	}
+	if s.cfg.Browser != nil && s.cfg.BrowserRelay {
+		r.BrowserServiceProtocol = browser.ServiceProtocol
 	}
 	if st.Initialized {
 		r.InitializedAt = timestamppb.New(st.InitializedAt)

@@ -21,7 +21,7 @@ import {
   SvgFiles,
   SvgGlobe,
   SvgSearchMenu,
-  SvgSidebar,
+  SvgPanelRight,
 } from "@opal/icons";
 import { cn, richNodes } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
@@ -30,7 +30,12 @@ import {
   useCurrentChatState,
   useCurrentRightPanelState,
 } from "@/app/app/stores/useChatSessionStore";
-import { publishedFilesOf, usePublishedFiles } from "@/lib/chat/hooks";
+import {
+  publishedFilesOf,
+  useOnToolRequestArrived,
+  usePublishedFiles,
+  useWaitingToolRequests,
+} from "@/lib/chat/hooks";
 import { reloadChatPublishedFiles } from "@/lib/chat/pagedSession";
 import {
   artifactKey,
@@ -110,6 +115,8 @@ interface ChatRightPanelProps {
   turnPending?: boolean;
   // The user message of the latest turn
   lastUserNodeId?: number | null;
+  // A new approval or question of the chat closes a panel that covers it
+  closesForNewRequests?: boolean;
 }
 
 /**
@@ -140,6 +147,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnCount = 0,
   turnPending = false,
   lastUserNodeId = null,
+  closesForNewRequests = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
   // The file and document tabs, in strip order: each tab's strip item and the
@@ -550,13 +558,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
     };
   }, [open, workspace.page]);
   const toggle = sessionId !== null && (
-    // On the chat header's button line: 8px from the top, as its padding
-    // (a flex box, so no line box shifts it), 12px from the end
-    <Section width="fit" height="auto" className="absolute end-3 top-2 z-30">
+    // On the header's button line: its md buttons sit 12px from the top (a
+    // flex box, so no line box shifts it), 12px from the end
+    <Section width="fit" height="auto" className="absolute end-3 top-3 z-30">
       <Button
         ref={toggleRef}
-        icon={SvgSidebar}
+        icon={SvgPanelRight}
         prominence="tertiary"
+        size="md"
         aria-expanded={open}
         // Decides from what the user sees: the host can hide a panel
         // whose state is open, such as Sources without retrieval
@@ -603,6 +612,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
 
   return (
     <>
+      {closesForNewRequests && open && layout.narrow && (
+        <CloseOnNewRequest key={sessionId ?? ""} dispatch={dispatch} />
+      )}
       <ChatSidePanel
         open={open}
         onEscape={escape}
@@ -624,7 +636,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   ? shownContent.preview.name
                   : t("filesTab.label")
           }
-          className="relative h-full w-full bg-background-neutral-00 border-s"
+          className="relative h-full w-full bg-background-tint-01 border-s"
         >
           {open && toggle}
           <OutputPanelLayout
@@ -816,7 +828,11 @@ export const ChatRightPanel = memo(function ChatRightPanel({
               ))}
             </div>
           </OutputPanelLayout>
-          <Section width="fit" height="auto" className="absolute end-12 top-2">
+          <Section
+            width="fit"
+            height="auto"
+            className="absolute end-10.5 top-3"
+          >
             {!layout.narrow && (
               <PanelSizeButton
                 full={full}
@@ -918,8 +934,29 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnCount={turnCount}
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
+      closesForNewRequests
     />
   );
+}
+
+/**
+ * Closes a panel that covers the chat when an approval or a question
+ * arrives, so its card in the dock shows. Mounted only while the panel
+ * covers the chat, once per chat: the requests that wait when the panel
+ * opens, or when the user moves to another chat, do not close it.
+ */
+function CloseOnNewRequest({
+  dispatch,
+}: {
+  dispatch: (action: ChatRightPanelAction) => void;
+}) {
+  const waiting = useWaitingToolRequests("dock");
+  const blocking = useMemo(
+    () => waiting.filter((request) => request.kind !== "offer"),
+    [waiting]
+  );
+  useOnToolRequestArrived(blocking, () => dispatch({ type: "closePanel" }));
+  return null;
 }
 
 /** Opens a published file in the open chat's right panel. */

@@ -25,7 +25,11 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.utils import model_supports_image_input
-from onyx.prompts.chat_prompts import IMAGE_DROP_REMINDER, NON_VISION_IMAGE_MARKER
+from onyx.prompts.chat_prompts import (
+    IMAGE_DROP_REMINDER,
+    NO_TEXT_USER_MESSAGE,
+    NON_VISION_IMAGE_MARKER,
+)
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.utils.b64 import get_image_type_from_bytes
 from onyx.utils.logger import setup_logger
@@ -134,12 +138,16 @@ def _format_user_message(
     token_counter: Callable[[str], int] | None = None,
 ) -> UserMessage:
     if isinstance(message.content, str) and not prompt_metadata(message).image_files:
-        return UserMessage(content=message.content)
+        return UserMessage(
+            content=message.content if message.content.strip() else NO_TEXT_USER_MESSAGE
+        )
     content: list[TextContentPart | ImageContentPart] = []
     image_tokens = 0
     for part_index, part in enumerate(_user_content_parts(message)):
         if isinstance(part, TextContentPart):
-            content.append(part.model_copy(deep=True))
+            # A message of images only has an empty text part.
+            if part.text.strip():
+                content.append(part.model_copy(deep=True))
             continue
         if keep_images is not None and (message_index, part_index) not in keep_images:
             continue
@@ -185,6 +193,8 @@ def _format_user_message(
                     error,
                     exc_info=True,
                 )
+    if not content:
+        content.append(TextContentPart(text=NO_TEXT_USER_MESSAGE))
     metadata = prompt_metadata(message)
     text_tokens = (
         max(0, metadata.token_count - metadata.image_token_count)

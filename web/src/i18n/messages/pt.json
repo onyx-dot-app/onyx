@@ -1,5 +1,53 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "Guias de borda",
+      "contentRails": "Guias de conteúdo",
+      "textLinesAndPadding": "Linhas e preenchimento do texto",
+      "title": "Guias visuais",
+      "configure": "Configurar guias visuais",
+      "radius": "Raio",
+      "spacing": "Espaçamento",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "Guia do cartão",
+      "flow": "Guia do balão de chat",
+      "content": "Guia de conteúdo",
+      "indent": "Níveis de recuo",
+      "action": "Guia de ações",
+      "header": "Linha do cabeçalho",
+      "textLines": "Linhas de texto",
+      "textPadding": "Preenchimento do texto",
+      "iconBoxes": "Caixas de ícones",
+      "allOn": "Ativar tudo",
+      "allOff": "Desativar tudo",
+      "indentLevel": "Recuo {level}"
+    },
+    "viewAs": "Ver como",
+    "demoData": "Dados de demonstração",
+    "workspaceFailed": "Não foi possível carregar o espaço de demonstração.",
+    "workspace": "Espaço de trabalho local",
+    "newMockChat": "Novo chat simulado",
+    "mock": "LLM simulado",
+    "textOnly": "Os chats simulados aceitam apenas texto. Remova os arquivos e as menções antes de enviar.",
+    "liveModel": "LLM real",
+    "live": "O envio de mensagens aqui usa o modelo configurado e pode gerar cobranças.",
+    "replayHelp": "Reproduz a resposta salva sem chamar um modelo.",
+    "safe": "Modelo local de teste sem chamadas a provedores de modelos nem tarefas agendadas.",
+    "simulation": "Simulação",
+    "populated": "Padrão",
+    "large": "Grande",
+    "degraded": "Com erros",
+    "restricted": "Restrito",
+    "empty": "Vazio",
+    "adminData": "dados de administração",
+    "populate": "Criar exemplos de {name}",
+    "connectorSync": "A sincronização lê os documentos de exemplo localmente e não inicia a indexação.",
+    "actions": {
+      "retry": "Tentar novamente",
+      "cancel": "Cancelar",
+      "sync": "Sincronizar"
+    },
     "local": {
       "title": "Integrações locais",
       "description": "Os serviços somente leitura são executados localmente sem credenciais nem solicitações externas. Limpar os dados de demonstração não interrompe os serviços.",
@@ -24,7 +72,6 @@
     "pause": "Pausar",
     "step": "Próximo pacote",
     "latest": "Repetir última resposta",
-    "seed": "Criar {count} exemplos de {name}",
     "clear": "Excluir exemplos de {name}",
     "stop": "Sair da reprodução",
     "chats": "chats",
@@ -33,11 +80,17 @@
     "automations": "automações",
     "skills": "habilidades",
     "integrations": "integrações",
-    "plugins": "plugins",
+    "plugins": "plugins e marketplaces",
     "all": "Criar tudo",
     "kept": "Conversas editadas mantidas: {count}.",
     "seedFailed": "Não foi possível atualizar as conversas de demonstração.",
-    "stored": "As conversas de demonstração ficam no banco de dados local até você excluí-las.",
+    "resetAll": "Redefinir todos os exemplos",
+    "resetScope": "Redefinir exemplos de {name}",
+    "clearHelp": "Remover estes exemplos e manter os registros editados.",
+    "resetHelp": "Recriar estes exemplos com a predefinição {preset} e manter os registros editados.",
+    "includeRenamed": "Incluir conversas de exemplo renomeadas",
+    "renameHelp": "Apenas conversas privadas sem outras alterações.",
+    "confirm": "Confirmar",
     "reset": "Excluir exemplos"
   },
   "mcpOAuth": {
@@ -1687,6 +1740,13 @@
           "tooltip": {
             "syncing": "Uma sincronização de permissões já está na fila ou em andamento"
           }
+        },
+        "prune": {
+          "label": "Limpar documentos agora",
+          "description": "{state, select, running {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector (já em andamento).} scheduled {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector. Isso também é executado automaticamente na programação de limpeza do conector.} other {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector.}}",
+          "tooltip": {
+            "pruning": "Uma limpeza já está em andamento"
+          }
         }
       },
       "reEnableModal": {
@@ -1887,7 +1947,9 @@
         "runResolveFailed": "Não foi possível resolver: {message}",
         "runsResolved": "{count, plural, one {# execução marcada como resolvida} other {# execuções marcadas como resolvidas}}.",
         "permissionSyncStarted": "Sincronização de permissões iniciada",
-        "permissionSyncFailed": "Não foi possível iniciar a sincronização de permissões"
+        "permissionSyncFailed": "Não foi possível iniciar a sincronização de permissões",
+        "pruneQueued": "Limpeza na fila. Ela começa quando um worker em segundo plano estiver livre.",
+        "pruneFailed": "Não foi possível iniciar a limpeza"
       },
       "backButton": {
         "label": "Todos os conectores"
@@ -4208,7 +4270,8 @@
         "authenticationMethod": "Método de autenticação",
         "primaryAdminEmail": "E-mail do administrador principal",
         "serviceAccountKey": "Chave da conta de serviço",
-        "personalAccessToken": "Token de acesso pessoal"
+        "personalAccessToken": "Token de acesso pessoal",
+        "orgAdminToken": "Token de administrador da organização do {source}"
       },
       "hints": {
         "boxUserEmail": "Opcional. O usuário do Box a ser representado.",
@@ -4229,7 +4292,8 @@
         "pfxFile": "Envie o arquivo `.pfx` com a chave privada do registro do aplicativo. Deve ter menos de 10 KB.",
         "testrailBaseUrl": "Por exemplo, https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "Envie ou cole a chave `.json` de uma conta de serviço do Google com delegação em todo o domínio.",
-        "confluencePersonalAccessToken": "Cole o [token de acesso pessoal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) da sua conta de administrador do Confluence."
+        "confluencePersonalAccessToken": "Cole o [token de acesso pessoal](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html) da sua conta de administrador do Confluence.",
+        "slackOrgAdminToken": "O User OAuth Token (`xoxp-`) do mesmo app, instalado em toda a organização Enterprise Grid por um administrador ou proprietário da organização que pode gerenciar canais privados. Adicione os escopos de usuário `admin.conversations:read` e `admin.conversations:write`."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4313,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "Cliente OAuth",
-          "apiToken": "Token de API"
+          "apiToken": "Token de API",
+          "botToken": "Token do bot",
+          "botAndOrgAdminTokens": "Tokens do bot e de administrador"
         },
         "descriptions": {
           "sharepointClientSecret": "Neste modo, o conector do SharePoint usa um segredo do cliente para se autenticar. Você precisa informar o ID do cliente e o segredo do cliente.",
@@ -4263,7 +4329,9 @@
           "azureDatalakeAccountKey": "O conector assina cada solicitação com uma chave da conta de armazenamento. Informe o nome da conta e uma de suas chaves de acesso.",
           "s3AssumeRole": "Neste modo, a instância do Amazon EC2 assume a função que já tem para acessar o S3. Nenhuma outra credencial é necessária.",
           "zendeskOAuthClient": "O conector entra com um cliente OAuth da Central de administração do Zendesk. Defina o tipo de cliente como Confidencial. Informe o ID e o segredo do cliente.",
-          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores."
+          "zendeskApiToken": "O conector entra com o e-mail e o token de API de um agente. O Zendesk deixa de aceitar tokens de API em 30 de abril de 2027. Use um cliente OAuth para novos conectores.",
+          "slackBotToken": "O conector entra com o token do bot de um app do Slack. O bot entra sozinho nos canais públicos. Para indexar um canal privado, convide o bot para ele.",
+          "slackOrgAdmin": "Somente para Slack Enterprise Grid. O conector lê os canais com o token do bot. Com o token de administrador da organização, ele encontra cada canal privado no seu escopo e adiciona o bot, então ninguém precisa convidar o bot. Os membros do canal veem o bot entrar. Defina Acesso aos documentos como Sincronizar com Slack para que só os membros do canal possam pesquisar as mensagens privadas. As alterações de membros se aplicam na próxima sincronização de permissões."
         }
       },
       "oauth": {
@@ -8632,14 +8700,15 @@
           "label": "Contraste"
         },
         "enterpriseTooltip": "As cores do tema são um recurso do plano Enterprise.",
-        "picker": {
-          "tooltip": "Escolher uma cor"
-        },
         "previewMode": {
           "dark": "Escuro",
           "description": "Mostra esta página no modo claro ou escuro. Sua própria configuração de modo não muda.",
           "label": "Modo de visualização",
           "light": "Claro"
+        },
+        "userColors": {
+          "description": "Permite que cada usuário defina sua própria cor base, cor de destaque e contraste nas configurações. Quando desativado, todos os usuários seguem este tema.",
+          "label": "Cores de tema pessoais"
         }
       },
       "consent": {
@@ -9800,13 +9869,14 @@
       },
       "pendingBackfills": {
         "title": "Preenchimentos pendentes",
-        "description": "Uma edição solicitou estas execuções. Cada uma fica aqui até uma execução ser bem-sucedida.",
+        "description": "Uma edição, ou um item que o Onyx encontrou mais tarde na fonte, solicitou estas execuções. Cada uma fica aqui até uma execução ser bem-sucedida.",
         "window": "De {start} a {end}",
         "windowFromStart": "Tudo até {end}",
         "waiting": "Aguardando a execução.",
         "runningNow": "Uma tentativa de indexação o executa agora.",
         "retry": "{count, plural, one {Falhou uma vez. Próxima tentativa: {time}.} other {Falhou # vezes. Próxima tentativa: {time}.}}",
         "scoped": "Apenas itens adicionados ou alterados",
+        "newParents": "{count, plural, one {# item encontrado mais tarde} other {# itens encontrados mais tarde}}",
         "failures": "{count, plural, one {# falha} other {# falhas}}"
       }
     },
@@ -9817,63 +9887,49 @@
       },
       "workspace": {
         "title": "Limites do espaço de trabalho",
-        "description": "Aplicam-se a todos os usuários e contas desta organização.",
+        "shortTitle": "Espaço de trabalho",
         "pool": {
           "title": "Orçamento compartilhado",
           "description": "Limite compartilhado entre todos por período de redefinição. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem limite global do espaço de trabalho",
-          "target": "Limite global do espaço de trabalho",
           "emptyDescription": "Limite compartilhado entre todos por período de redefinição."
         },
         "perUser": {
           "title": "Limite por usuário",
           "description": "Limite individual para cada usuário da organização. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem limite por usuário",
-          "target": "Limite global por usuário",
           "emptyDescription": "Limite individual para cada usuário da organização."
-        }
+        },
+        "empty": "Nenhum limite do espaço de trabalho",
+        "emptyDescription": "Clique em Adicionar limite para definir um orçamento compartilhado ou um limite por usuário para o espaço de trabalho."
       },
       "groups": {
         "title": "Limites de grupo",
-        "description": "Aplicam-se a determinados grupos desta organização.",
-        "add": {
-          "label": "Adicionar limite de grupo"
-        },
+        "shortTitle": "Grupos",
         "picker": {
-          "placeholder": "Selecione um grupo",
-          "limitSet": "Limite definido:"
+          "placeholder": "Selecione um grupo"
         },
         "members": "{count, plural, one {# membro} other {# membros}}",
-        "empty": "Defina limites de custo/tokens para o uso do espaço de trabalho, dos usuários e dos grupos.",
+        "empty": "Nenhum limite de grupo",
         "pool": {
           "title": "Orçamento compartilhado do grupo",
-          "description": "Limite compartilhado para todos neste grupo. Defina um limite de custo ou de tokens, ou ambos.",
-          "empty": "Sem orçamento compartilhado do grupo",
-          "target": "Limite de grupo",
-          "emptyDescription": "Limite compartilhado para todos neste grupo.",
-          "members": "{count, plural, one {# membro} other {# membros}}"
+          "description": "Limite compartilhado para todos neste grupo. Defina um limite de custo ou de tokens, ou ambos."
         },
         "perMember": {
           "title": "Limite por membro",
           "description": "Limite individual para cada membro deste grupo. Defina um limite de custo ou de tokens, ou ambos.",
-          "adminOnly": "Só um administrador pode alterar limites por membro, porque eles podem elevar um membro acima do limite do espaço de trabalho.",
-          "empty": "Sem limite por membro",
-          "target": "Limite de grupo por membro",
-          "emptyDescription": "Limite individual para cada membro deste grupo.",
-          "members": "Limite por membro • {count, plural, one {# membro} other {# membros}}"
+          "adminOnly": "Só um administrador pode alterar limites por membro, porque eles podem elevar um membro acima do limite do espaço de trabalho."
         },
         "kind": {
           "placeholder": "Selecione um tipo de limite"
         },
         "new": {
-          "title": "Novo limite de grupo",
           "pool": {
             "description": "Limite compartilhado para todos em um grupo específico. Defina um limite de custo ou de tokens, ou ambos."
           },
           "perMember": {
             "description": "Limite individual para cada membro de um grupo específico. Defina um limite de custo ou de tokens, ou ambos."
           }
-        }
+        },
+        "emptyDescription": "Clique em Adicionar limite para definir um limite para um grupo."
       },
       "groupPage": {
         "title": "Limites de gastos",
@@ -9881,26 +9937,11 @@
       },
       "card": {
         "addLimit": "Adicionar limite",
-        "addModelBudget": "Adicionar orçamento de modelo",
-        "modelBudget": {
-          "title": "Orçamento de modelo",
-          "description": "Limite os gastos com modelos específicos. Eles também contam para o orçamento compartilhado."
-        },
         "cancel": "Cancelar",
-        "save": "Salvar alterações",
         "saved": "Limites de gastos salvos",
         "saveFailed": "Não foi possível salvar os limites de gastos: {error}",
         "create": "Criar limite",
         "reenable": "Reativar",
-        "disable": {
-          "tooltip": "Desativar todos os limites"
-        },
-        "expand": {
-          "tooltip": "Gerenciar"
-        },
-        "collapse": {
-          "tooltip": "Recolher"
-        },
         "summary": {
           "both": "<b>{cost}</b> ou <b>{tokens}</b> tokens / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9910,29 +9951,40 @@
             "WEEKLY": "semana",
             "MONTHLY": "mês"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, one {# orçamento de modelo} other {# orçamentos de modelo}}",
-          "nextReset": "Próxima redefinição: {at}",
-          "inactive": "Limite inativo",
-          "used": "<b>{percent}%</b> usado",
-          "prefix": "{name} - "
-        }
+          "used": "{percent}% usado"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {Desativado • } other {}}<summary></summary>",
+        "allModels": "Todos os modelos",
+        "someModels": "{models} e {count, plural, one {mais # modelo} other {mais # modelos}}",
+        "menu": "Mais ações",
+        "turnOff": {
+          "title": "Desativar {name}",
+          "description": "Mantenha os limites, mas pare de aplicá-los."
+        },
+        "turnOn": {
+          "title": "Ativar {name}"
+        },
+        "inactive": "Desativados. Esses limites não bloqueiam o uso.",
+        "editLimit": "Editar limite: {models}{part, select, none {} other {, {part}}}, {period}",
+        "allLimits": "Limites"
       },
       "alerts": {
-        "title": "Alertas",
-        "description": "Limites só de alerta definidos pela API. Eles não bloqueiam o uso e continuam inalterados ao salvar aqui.",
-        "row": "{model}, {period}: {target}",
-        "allModels": "Todos os modelos",
+        "description": "Alerta definido pela API como porcentagem de um limite. Altere-o pela API.",
         "percent": "{percent}% do limite",
-        "tokens": "{tokens} tokens"
+        "rowDescription": "Alerta em {target} / {period}",
+        "badge": "Alerta"
       },
       "row": {
         "model": {
-          "title": "Modelo",
-          "placeholder": "Pesquisar modelos…"
+          "title": "Modelos",
+          "placeholder": "Pesquisar modelos…",
+          "description": "Deixe vazio para limitar todos os modelos.",
+          "allModels": "Todos os modelos",
+          "placeholderMore": "Adicionar um modelo…"
         },
         "period": {
           "title": "Período de reinício",
+          "placeholder": "Escolha um período de redefinição",
           "options": {
             "DAILY": {
               "title": "Limite diário",
@@ -9957,9 +10009,6 @@
           "done": "Uso redefinido. Este limite conta a partir de agora até a próxima redefinição.",
           "failed": "Não foi possível redefinir o uso: {error}"
         },
-        "remove": {
-          "tooltip": "Remover limite"
-        },
         "cost": {
           "title": "Limite de custo",
           "placeholder": "Sem limite de custo",
@@ -9971,36 +10020,63 @@
           "suffix": "mil",
           "unit": "tokens"
         },
-        "usage": {
-          "spent": "<mono>{amount}</mono> gastos",
-          "tokens": "<mono>{tokens}</mono> tokens usados",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "O uso ficará bloqueado até a próxima redefinição.",
-            "model": "O uso do modelo ficará bloqueado até a próxima redefinição."
-          }
-        },
         "whenReached": {
-          "title": "Quando este limite for atingido",
           "blockAll": {
-            "title": "Bloquear todo o uso ao atingir o limite",
             "description": "O uso de todos os modelos, incluindo chat, pesquisa, bot e chamadas de API, para até a próxima redefinição."
           },
           "blockModel": {
-            "title": "Bloquear o uso do modelo no limite",
-            "description": "O uso deste modelo, incluindo chat, bot e chamadas de API, para até a próxima redefinição.",
-            "summary": "Bloquear o uso do modelo no limite"
+            "description": "O uso dos modelos selecionados no chat, nos bots e na API para até a próxima redefinição."
+          },
+          "groupPool": {
+            "description": "O uso dos membros para até a próxima redefinição. Um membro de vários grupos continua enquanto o orçamento compartilhado de outro grupo tiver margem."
+          },
+          "title": "Ao Atingir",
+          "placeholder": "Escolha o que acontece",
+          "options": {
+            "BLOCK": {
+              "title": "Bloquear Uso",
+              "description": "O uso para até a próxima redefinição."
+            },
+            "ALERT_ONLY": {
+              "title": "Apenas Notificar",
+              "description": "Os administradores recebem uma notificação. O uso continua."
+            }
+          },
+          "alert": {
+            "description": "O Onyx notifica os administradores uma vez por período e, em um limite de grupo, os gerentes do grupo. O uso não para."
           }
         },
         "errors": {
-          "budgetOutOfRange": "Defina um custo de pelo menos US$ 0,01 e no máximo 1 trilhão de tokens.",
           "budgetRequired": "Defina um limite de custo, de tokens ou ambos.",
-          "duplicate": "Outro limite já usa este período.",
-          "modelRequired": "Escolha um modelo."
-        },
-        "edit": {
-          "tooltip": "Editar"
+          "duplicate": "Já existe um limite para esses modelos e esse período de redefinição.",
+          "costOutOfRange": "Defina um custo maior que US$ 0.",
+          "tokensOutOfRange": "Defina um limite de tokens de 1K a 1 trilhão de tokens.",
+          "unpriced": "O Onyx não tem preço para {models}, então o uso nunca atinge um limite de custo. Defina um preço personalizado em [Modelos padrão](/admin/default-models) ou use um limite de tokens."
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "Orçamento compartilhado",
+          "description": "Um orçamento compartilhado para todos no espaço de trabalho."
+        },
+        "groups": {
+          "title": "Limite de grupo",
+          "description": "Um orçamento compartilhado ou por membro para um grupo.",
+          "noGroups": "Crie um grupo primeiro para adicionar um limite de grupo."
+        },
+        "perUser": {
+          "title": "Limite por usuário",
+          "description": "Um orçamento que se aplica a cada usuário separadamente."
+        }
+      },
+      "modal": {
+        "editTitle": "Editar limite",
+        "delete": "Excluir limite",
+        "deleted": "Limite excluído",
+        "save": "Salvar",
+        "spent": "Gasto",
+        "tokensUsed": "Tokens usados",
+        "usage": "Uso neste período"
       }
     },
     "integrations": {
@@ -10623,6 +10699,43 @@
           "description": "O status deixa de fora o que esses nós não informaram, como disco e memória. Verifique se todos os nós de dados estão em execução e atualize."
         },
         "dismiss": "Dispensar"
+      },
+      "workers": {
+        "title": "Workers em segundo plano",
+        "summary": "{workers, plural, one {# worker respondeu} other {# workers responderam}} · {queues, plural, =0 {nenhuma tarefa em espera} one {há tarefas em espera em # fila} other {há tarefas em espera em # filas}}",
+        "loadFailed": "Não foi possível ler os workers em segundo plano. Verifique se o Redis está acessível.",
+        "stale": {
+          "title": "Mostrando a última leitura bem-sucedida",
+          "description": "A última leitura dos workers falhou. Estes números são de {time}."
+        },
+        "noWorkers": {
+          "title": "Nenhum worker respondeu",
+          "description": "As tarefas esperam nas filas até que um worker seja iniciado. Verifique se os contêineres dos workers em segundo plano estão em execução."
+        },
+        "unread": {
+          "title": "Nenhum worker lê algumas filas",
+          "description": "As tarefas em {queues} esperam até que você inicie um worker que leia essas filas."
+        },
+        "late": {
+          "title": "Alguns workers não listaram suas filas",
+          "description": "{workers} não listou suas filas a tempo, então uma fila pode aparecer sem worker por engano. A próxima leitura verifica de novo."
+        },
+        "waitingTitle": "Tarefas em espera",
+        "waiting": "Em espera",
+        "oldest": "Mais antiga",
+        "noReader": "Sem worker",
+        "noneWaiting": "Nenhuma tarefa espera em uma fila.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expiradas)",
+        "readNote": "Contado a partir de {count} tarefas, maior prioridade primeiro",
+        "workersTitle": "Workers",
+        "running": "Em execução",
+        "queues": "Filas",
+        "queuesUnknown": "Filas desconhecidas",
+        "concurrency": "Executa até {count, plural, one {# tarefa} other {# tarefas}} ao mesmo tempo",
+        "runningCount": "{running} de {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} recebidas, não iniciadas"
       }
     },
     "sandboxStatus": {
@@ -14048,6 +14161,7 @@
         "completed": "Concluído em {elapsed}"
       },
       "view": {
+        "tag": "Subagente",
         "parent": "Subagente de",
         "parentOf": "Subagente de · {title}",
         "openParentChat": "Abrir chat principal",
@@ -14094,6 +14208,7 @@
       },
       "control": {
         "you": "Você controla esta aba",
+        "waiting": "Você assume o controle quando a ação atual do Onyx terminar…",
         "agent": "O agente controla esta aba",
         "anotherViewer": "Outra janela controla esta aba",
         "none": "Ninguém controla esta aba",
@@ -14198,7 +14313,7 @@
       "title": "Fontes",
       "cited": "Citadas",
       "alsoFound": "Também encontradas",
-      "found": "Encontradas",
+      "found": "Encontradas na pesquisa",
       "attachedFiles": "Arquivos anexados",
       "closeButton": {
         "tooltip": "Fechar a barra lateral"
@@ -15667,6 +15782,9 @@
       "outOfRange": "Insira um número de {min, number} a {max, number}",
       "belowMin": "Insira um número de pelo menos {min, number}",
       "aboveMax": "Insira um número de no máximo {max, number}"
+    },
+    "inputColor": {
+      "pick": "Escolher uma cor"
     }
   },
   "settings": {
@@ -15859,9 +15977,6 @@
           "title": "Contraste"
         },
         "description": "Suas próprias cores. Um campo vazio segue as cores do espaço de trabalho.",
-        "picker": {
-          "tooltip": "Escolher uma cor"
-        },
         "reset": "Redefinir",
         "title": "Cores"
       }
@@ -17977,9 +18092,12 @@
   "scheduledTasks": {
     "unviewedResults": "Novos resultados",
     "runStatus": "{status, select, QUEUED {Na fila} RUNNING {Em execução} AWAITING_APPROVAL {Aguardando aprovação} SUCCEEDED {Concluída} FAILED {Falhou} CANCELLED {Cancelada} SKIPPED {Ignorada} other {Desconhecido}}",
+    "runStoppedEarly": "Interrompida antes do fim",
+    "runStoppedEarlyTooltip": "A execução usou todas as etapas antes de terminar. Abra o chat para ver o resultado e continuar.",
+    "runDropped": "Descartada",
+    "runDroppedTooltip": "Um problema no worker parou esta execução. Uma execução descartada não conta como falha da automação.",
     "taskStatus": "{status, select, ACTIVE {Ativa} COMPLETED {Concluída} other {Pausada}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, one {A cada minuto} other {A cada # minutos}}",
       "everyHours": "{count, plural, one {A cada hora} other {A cada # horas}}",
       "everyDays": "{count, plural, one {Todos os dias às {time}} other {A cada # dias às {time}}}",
@@ -17988,18 +18106,36 @@
     },
     "list": {
       "new": "Nova automação",
-      "newShort": "Nova"
+      "newShort": "Nova",
+      "fromScratch": {
+        "title": "Começar do zero",
+        "description": "Escreva o prompt e escolha uma programação."
+      }
+    },
+    "buildWithChat": {
+      "button": "Criar com {appName}",
+      "prompt": "Crie uma automação que ",
+      "promptWithDraft": "Crie uma automação que execute este prompt:\n\n{prompt}",
+      "description": "Descreva o que você quer. {appName} pergunta o que precisa.",
+      "footer": "Não sabe o que escrever?",
+      "handoffFailed": "Não foi possível abrir o chat. Tente novamente."
     },
     "actions": {
       "runNow": "Executar uma vez",
       "pause": "Pausar",
       "resume": "Retomar",
       "edit": "Editar",
+      "duplicate": "Duplicar",
       "delete": "Excluir",
       "menu": "Ações para {name}",
       "toasts": {
         "runQueued": "Uma execução de \"{name}\" foi iniciada.",
         "runFailed": "Não foi possível iniciar a execução.",
+        "runInProgress": "\"{name}\" já tem uma execução em andamento. Aguarde o fim e execute novamente.",
+        "runInProgressTitle": "Já há uma execução em andamento",
+        "runUnconfirmed": "O Onyx não conseguiu confirmar que a execução de \"{name}\" foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
+        "runUnconfirmedTitle": "Execução não confirmada",
+        "viewRun": "Ver execução",
         "resumed": "Automação retomada.",
         "paused": "Automação pausada.",
         "completed": "Esta automação não tem mais execuções, por isso foi concluída.",
@@ -18021,11 +18157,11 @@
       "loadMore": "Carregar mais",
       "markAllViewed": "Marcar tudo como visto",
       "markAllViewedFailed": "Não foi possível marcar as execuções como vistas. Tente novamente.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Executar uma vez} other {Agendamento}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação.} agent_exception {Falhou: a execução encontrou um erro.} stuck {Falhou: a execução não começou a tempo.} timeout {Falhou: a execução atingiu o limite de uma hora.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar, então a automação foi pausada.} rate_limited {Falhou: o limite de uso foi atingido.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada.} needs_integration {Falha: uma integração exige login.} other {Falhou: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguarda uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento.} other {Ignorada.}}",
-      "retiredDetail": "Não está mais disponível",
-      "errorDetail": "Falhou: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Agendada}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: a próxima execução agendada a substituiu enquanto ela aguardava aprovação.} approval_timeout {Cancelada: ninguém respondeu à aprovação em 24 horas. Para pular a aprovação, defina a ação como Permitir em Configurações de aprovação. Se Permitir não estiver disponível, responda à próxima aprovação em 24 horas.} user_cancelled {Interrompida por você.} agent_permission_required {Uma ação precisava de aprovação. Revise as configurações de aprovação e execute a automação novamente.} agent_exception {{hasChat, select, true {Falhou: a execução encontrou um erro. Abra o chat para ver o que aconteceu ou use Executar uma vez para tentar novamente.} other {Falhou: a execução encontrou um erro. Use Executar uma vez para tentar novamente.}}} stuck {Descartada: um problema no worker parou esta execução. Use “Executar uma vez” para tentar novamente.} no_worker {Descartada: nenhum worker iniciou esta execução. Peça ao seu admin para verificar os workers de automação.} worker_stopped {Descartada: a execução não recebeu resposta em 15 minutos. Use “Executar uma vez” para tentar novamente.} timeout {Falhou: a execução atingiu o limite de tempo de um turno de chat. Divida o prompt em automações menores.} chat_deleted {Cancelada: o chat desta execução foi excluído.} owner_cannot_chat {Falhou: você não pode mais conversar. Peça acesso ao chat a um administrador e retome a automação se ela estiver pausada.} rate_limited {Falhou: o limite de uso foi atingido. Use Executar uma vez depois que o limite for redefinido.} provider_unavailable {Falhou: o provedor do modelo de IA não estava disponível. Mais tarde, use Executar uma vez para tentar novamente.} integration_wait_timeout {Cancelada: uma integração não funcionou por 7 dias, então a automação foi pausada. Corrija a integração em Personalizar e retome a automação.} needs_integration {{hasChat, select, true {Falha: uma integração exige login. Abra o chat para conectá-la.} other {Falha: uma integração exige login. Conecte-a em Personalizar e use Executar uma vez.}}} step_limit {Interrompida antes do fim: a execução usou todas as etapas antes de terminar.} other {{hasChat, select, true {A execução não terminou. Abra o chat para ver o que aconteceu.} other {A execução não terminou. Use Executar uma vez para tentar novamente.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorada: uma execução anterior aguardava o login de uma integração.} prior_in_flight {Ignorada: a execução anterior ainda estava em andamento. Para compensar esta execução, use “Executar uma vez” depois que a execução anterior terminar.} other {Ignorada: a execução não começou. Use “Executar uma vez” para tentar novamente.}}",
+      "retiredDetail": "Esta execução é de antes de as automações irem para o chat, então não pode ser aberta.",
+      "errorDetail": "{hasChat, select, true {Falhou: {detail}. Abra o chat para ver o que aconteceu ou use Executar uma vez para tentar novamente.} other {Falhou: {detail}. Use Executar uma vez para tentar novamente.}}",
       "needsIntegration": "Falhou: conecte {names} no chat da execução para concluir esta execução.",
       "columns": {
         "started": "Início",
@@ -18075,6 +18211,7 @@
       "loadFailed": "Não foi possível carregar esta automação.",
       "save": "Salvar",
       "saveAndRun": "Salvar e executar agora",
+      "copyName": "Cópia de {name}",
       "errors": {
         "nameRequired": "Insira um nome.",
         "promptRequired": "Insira um prompt.",
@@ -18084,6 +18221,10 @@
         "created": "Automação criada.",
         "createdAndRun": "Automação criada. A primeira execução foi iniciada.",
         "updated": "Automação atualizada.",
+        "updatedAndRun": "Automação atualizada. Uma execução foi iniciada.",
+        "updatedRunInProgress": "Já há uma execução em andamento, então nenhuma nova foi iniciada.",
+        "updatedRunFailed": "Automação atualizada, mas a execução não foi iniciada.",
+        "updatedRunUnconfirmed": "O Onyx não conseguiu confirmar que uma execução foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
         "saveFailed": "Não foi possível salvar a automação."
       },
       "fields": {
@@ -18094,7 +18235,8 @@
         "prompt": {
           "label": "Prompt",
           "description": "Cada execução envia esta mensagem para um novo chat.",
-          "placeholder": "Descreva o que fazer em cada execução"
+          "placeholder": "Descreva o que fazer em cada execução",
+          "placeholders": "Substitua {placeholders} pelas suas próprias informações."
         },
         "schedule": {
           "label": "Agendamento",
@@ -18104,10 +18246,11 @@
           "completed": "Esta automação foi concluída. O agendamento não tem mais execuções.",
           "nextRuns": "Próximas execuções em {timeZone}: {runs}"
         }
-      }
+      },
+      "detailsTitle": "Detalhes"
     },
     "banner": {
-      "title": "Execução agendada de {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Execução manual de {task}} other {Execução agendada de {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver automação"
@@ -18125,12 +18268,19 @@
       },
       "row": {
         "nextRun": "{schedule} · Próxima execução {time}",
-        "add": "Adicionar"
+        "add": "Adicionar",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automações",
       "noTasks": "Nenhuma automação",
       "loadFailed": "Não foi possível carregar suas automações.",
-      "retry": "Tentar novamente"
+      "retry": "Tentar novamente",
+      "categories": {
+        "briefings": "Resumos diários",
+        "engineering": "Engenharia",
+        "customers": "Clientes e vendas",
+        "research": "Pesquisa e relatórios"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18162,6 +18312,46 @@
         "title": "Feedback de clientes",
         "description": "Encontre temas no que os clientes disseram nesta semana.",
         "prompt": "Pesquise nos documentos da empresa o feedback de clientes da última semana, como tickets de suporte, notas de chamadas e respostas de pesquisas. Agrupe por temas, conte quantas vezes cada um aparece e cite um exemplo de cada."
+      },
+      "inboxSummary": {
+        "title": "Resumo da caixa de entrada",
+        "description": "Os e-mails que precisam de resposta e o que pode esperar.",
+        "prompt": "Leia os e-mails da minha caixa de entrada do Gmail desde este horário no último dia útil. Primeiro, liste os e-mails que precisam de uma resposta ou ação minha: o remetente, um resumo de uma linha, o que devo fazer e o prazo, se houver. Depois, liste os e-mails que são só informativos, uma linha cada. Ignore newsletters, promoções e notificações automáticas. Se nenhum e-mail precisar de resposta ou ação, diga isso em uma frase e não liste os outros."
+      },
+      "meetingPrep": {
+        "title": "Preparação de reuniões",
+        "description": "Um resumo curto de cada reunião de hoje.",
+        "prompt": "Veja meu Google Calendar de hoje. Para cada reunião com outras pessoas, informe o horário, o título, os participantes e o objetivo da reunião. Pesquise nos documentos da empresa contexto relacionado, como notas de reuniões anteriores e questões em aberto, e liste até três pontos que devo preparar. Ignore eventos de dia inteiro, tempo de foco e reuniões que recusei. Se eu não tiver reuniões com outras pessoas hoje, responda apenas: Nenhuma reunião para preparar hoje."
+      },
+      "slackDigest": {
+        "title": "Resumo de canais do Slack",
+        "description": "Decisões, perguntas abertas e menções dos seus canais.",
+        "prompt": "Leia as mensagens desde este horário no último dia útil nestes canais do Slack: [#canal-1, #canal-2]. Para cada canal, liste as decisões tomadas, as perguntas que ainda estão abertas e as mensagens que me mencionam ou pedem minha opinião, com um link para cada mensagem. Ignore conversas informais e mensagens de bots. Deixe de fora um canal que não tenha nada disso. Se nenhum canal tiver nada, responda apenas: Nada no Slack precisa da sua atenção hoje."
+      },
+      "prReviewQueue": {
+        "title": "Fila de revisão de pull requests",
+        "description": "Os pull requests que aguardam sua revisão.",
+        "prompt": "No GitHub, encontre os pull requests abertos em [proprietário/repositório] que pedem revisão minha ou da minha equipe. Ordene-os pelo tempo de espera, os mais antigos primeiro. Para cada um, informe o título e o link, o autor, há quanto tempo espera, o tamanho em arquivos e linhas alterados e se as verificações passam. Marque os que esperam há mais de dois dias úteis. Deixe de fora os pull requests em rascunho. Se nenhum pull request aguardar minha revisão, responda apenas: Nenhum pull request aguarda sua revisão."
+      },
+      "weeklyShipped": {
+        "title": "Entregas da semana",
+        "description": "O que foi mesclado no seu repositório nesta semana.",
+        "prompt": "No GitHub, liste os pull requests mesclados na branch padrão de [proprietário/repositório] nos últimos 7 dias. Comece com um resumo das mudanças mais importantes para os usuários, em até três frases. Depois, agrupe os pull requests em recursos, correções e mudanças internas, uma linha cada com link e autor. Deixe de fora atualizações de dependências e outros pull requests automáticos. Se nada foi mesclado, responda apenas: Nada foi mesclado nesta semana."
+      },
+      "linearTriage": {
+        "title": "Triagem do Linear",
+        "description": "Novas issues sem responsável ou prioridade.",
+        "prompt": "No Linear, encontre as issues da equipe [nome da equipe] que estão em Triage, ou que foram criadas desde este horário no último dia útil e não têm responsável ou prioridade. Para cada uma, informe o identificador e o link, o título, um resumo de uma frase e uma prioridade e um responsável que você sugere, com o motivo. Marque as issues que podem ser duplicatas de issues abertas. Não altere nenhuma issue. Se nenhuma issue precisar de triagem, responda apenas: Nenhuma issue precisa de triagem hoje."
+      },
+      "cycleStatus": {
+        "title": "Status do ciclo",
+        "description": "Progresso e riscos do ciclo atual do Linear.",
+        "prompt": "No Linear, veja o ciclo atual da equipe [nome da equipe]. Informe o número de issues concluídas, em andamento e não iniciadas, e compare o progresso com o tempo restante do ciclo. Liste as issues bloqueadas, as que não mudam há 3 dias ou mais e as que não têm responsável, com o link e o motivo de cada uma. Termine com as issues com maior chance de não caber no ciclo. Se nenhuma issue estiver bloqueada, parada ou em risco, diga em uma frase que o ciclo está no prazo."
+      },
+      "dealPipeline": {
+        "title": "Revisão do pipeline de negócios",
+        "description": "Seus negócios que avançaram, fecham em breve ou pararam.",
+        "prompt": "No HubSpot, revise os negócios abertos dos quais sou proprietário. Liste os negócios que mudaram de etapa nos últimos 7 dias, os que têm data de fechamento nos próximos 14 dias e os sem atividade há 14 dias ou mais. Para cada negócio, informe o nome, o valor, a etapa, a data de fechamento e o próximo passo que devo dar. Se nenhum negócio mudou de etapa, fecha em breve ou parou, responda apenas: Seu pipeline não tem mudanças nem riscos nesta semana."
       }
     },
     "scheduleEditor": {
@@ -18171,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "Repetir a cada",
-        "unitLabel": "Unidade"
+        "unitLabel": "Unidade",
+        "minimum": "As automações são executadas no máximo uma vez {unit, select, hours {{count, plural, one {por hora} other {a cada # horas}}} other {{count, plural, one {por minuto} other {a cada # minutos}}}}."
       },
       "intervalUnits": {
         "days": "dias",
@@ -18193,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "O intervalo deve ser um número inteiro de pelo menos 1.",
-        "dayIntervalTimeRequired": "Escolha um horário para intervalos em dias.",
+        "intervalBelowMinimum": "Escolha um intervalo de pelo menos {unit, select, hours {{count, plural, one {# hora} other {# horas}}} other {{count, plural, one {# minuto} other {# minutos}}}}.",
+        "dayIntervalTimeRequired": "Escolha o horário em que a execução começa.",
         "timeRequired": "Escolha um horário.",
-        "weekdayOutOfRange": "Os dias da semana devem ser 0-6 (dom..sáb).",
+        "weekdayOutOfRange": "Escolha dias de domingo a sábado.",
         "cronRequired": "Insira uma expressão cron.",
         "cronFieldCount": "O cron deve ter exatamente 5 campos (minuto hora dia mês dia da semana)."
       },
@@ -18210,7 +18402,9 @@
           "cron": "Expressão cron"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "Próximas execuções: {runs}",
+      "nextRunsIfSavedNow": "Próximas execuções se você salvar agora: {runs}",
+      "timeZoneNote": "Horários em {timeZone}."
     },
     "approval": {
       "headline": {
@@ -18267,6 +18461,10 @@
         "off": "Desativada em Personalizar",
         "signIn": "Precisa de login"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "Esta automação usa {name}. Conecte-o para que as execuções possam lê-lo.",
+      "unavailable": "Esta automação usa {name}, mas {name} não está disponível para você. Peça a um administrador para configurá-lo."
     }
   },
   "profile": {

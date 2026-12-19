@@ -55,6 +55,9 @@ export class AppScheduledTasksPage {
 
   async createAndRun(name: string, prompt: string): Promise<void> {
     await this.page.getByTestId("new-scheduled-task").first().click();
+    await this.page
+      .getByRole("menuitem", { name: /Start from scratch/ })
+      .click();
     await this.page.getByTestId("scheduled-task-name").fill(name);
     await this.page.getByTestId("scheduled-task-prompt").fill(prompt);
     const runButton = this.page.getByTestId("save-and-run-scheduled-task");

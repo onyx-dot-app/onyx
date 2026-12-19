@@ -52,15 +52,22 @@ tooltips. The panel's own contents never fold: the column clips the panel
 away whole, so nothing in it fades or hides on its own. Under a rail, `Header` shows the `logo` and the `wordmark` together
 with no fold button: the rail holds it.
 
-**Peek.** With `onPeekChange`, a folded desktop sidebar peeks: hovering a rail
+**Peek.** With `onPeekChange`, a folded sidebar beside the page (desktop and small screens) peeks: hovering a rail
 tab wrapped in `SidebarLayouts.RailPeek` calls `onPeekChange(key)`, and the
-panel shows as a floating card beside the rail, over the page. Render that
+full panel shows beside the rail, over the page, styled the same as the open sidebar. Render that
 tab's content in the panel while `peek` is set. The peek opens after a short
 hover, switches when the pointer rests on another tab, and closes when the
-pointer leaves the rail and the card, on Escape, or when the sidebar unfolds.
-It stays open while a menu opened from the card is open. Touch and the
-small-screen and mobile overlays do not peek. Unfolding while peeking docks
-the card: it stays on screen and settles into the column as it widens, and
+pointer leaves the rail and the panel, on Escape, or when the sidebar unfolds.
+A peek takes the same blurred backdrop as the open overlay. The pointer passes
+through it, so leaving the rail and the panel still closes the peek.
+
+An overlay starts closed when the screen becomes small. The fold state set at full width is kept
+meanwhile and comes back when the screen is wide again, whatever the overlay did. One that the user
+opened stays open when a page change mounts another `Root`, such as between
+the app and the admin panel; a plain click on a panel link closes it.
+It stays open while a menu opened from the panel is open. Touch and the
+mobile overlay do not peek. Unfolding while peeking docks
+the panel: it stays on screen and settles into the column as it widens, and
 `peek` stays set until it has settled, so the content does not remount.
 
 On the small-screen and mobile overlays, a plain click on a link in the panel
@@ -82,6 +89,10 @@ const [peek, setPeek] = useState<string | null>(null);
 </SidebarLayouts.RailPeek>;
 ```
 
+A tab that peeks only some of the time (for example, only the tab of the
+window shown) keeps the wrapper and sets `disabled`. A different wrapper for
+that tab would mount the tab again each time it changes.
+
 ### `SidebarLayouts.Rail`
 
 A thin column of window tabs, passed to `Root` as `rail`. Its top corner is
@@ -89,7 +100,10 @@ the fold button while the sidebar is open. Folded, the corner shows the `logo`
 mark, and hovering or focusing anywhere on the rail (or a peek) shows the open button in its place.
 A touch device has no hover, so there the corner is always the open button.
 With no `logo` (for example, a whitelabel `name_only` style), the folded corner
-is always the open button too. The rail's
+is always the open button too. On a small screen with a `Root` that peeks,
+the sidebar cannot stay open beside the page, so the button closes and opens
+the peek: it closes a peek (or folds an open overlay), and with nothing open it
+opens the peek, which closes when the pointer leaves it or a touch lands outside the sidebar. The rail's
 tabs keep their own spacing and do not line up with the sidebar's rows.
 
 | Prop       | Type        | Default | Description                                       |
@@ -138,14 +152,14 @@ optional hover-revealed action. `header` replaces the header row's content
 (title, tag, action and `disabled` dimming), for example with a search field
 that the action opens in place.
 
-| Prop       | Type                | Default | Description                                           |
-| ---------- | ------------------- | ------- | ----------------------------------------------------- |
-| `title`    | `string \| RichStr` | —       | Section heading; omit for an untitled spacer          |
-| `tag`      | `TagProps`          | —       | Optional tag at the end of the header (e.g. Beta)     |
-| `action`   | `SidebarSectionAction` | —    | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, interaction?, ref? }`; the label is also its tooltip. The section draws it at Button size `sm`, the size and inset of a tab's buttons, so the icons line up. Set `interaction: "hover"` while what it opened is open, and it stays visible in its hover state |
-| `header`   | `ReactNode`         | —       | Replaces the header's title, tag and action           |
-| `disabled` | `boolean`           | —       | Dims the section header to indicate it is unavailable |
-| `children` | `ReactNode`         | —       |                                                       |
+| Prop       | Type                   | Default | Description                                                                                                                                                                                                                                                                                                                                   |
+| ---------- | ---------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`    | `string \| RichStr`    | —       | Section heading; omit for an untitled spacer                                                                                                                                                                                                                                                                                                  |
+| `tag`      | `TagProps`             | —       | Optional tag at the end of the header (e.g. Beta)                                                                                                                                                                                                                                                                                             |
+| `action`   | `SidebarSectionAction` | —       | Icon button shown on hover (e.g. a `+` button): `{ icon, "aria-label", onClick, interaction?, ref? }`; the label is also its tooltip. The section draws it at Button size `sm`, the size and inset of a tab's buttons, so the icons line up. Set `interaction: "hover"` while what it opened is open, and it stays visible in its hover state |
+| `header`   | `ReactNode`            | —       | Replaces the header's title, tag and action                                                                                                                                                                                                                                                                                                   |
+| `disabled` | `boolean`              | —       | Dims the section header to indicate it is unavailable                                                                                                                                                                                                                                                                                         |
+| `children` | `ReactNode`            | —       |                                                                                                                                                                                                                                                                                                                                               |
 
 ### `SidebarLayouts.Divider`
 

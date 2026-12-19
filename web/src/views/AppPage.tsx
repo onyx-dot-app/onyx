@@ -1,6 +1,7 @@
 "use client";
 
-import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
+import { chatMode, chatModels } from "@/lib/dev/chatPolicy";
 import {
   redirect,
   useNavigation,
@@ -14,6 +15,7 @@ import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
@@ -103,13 +105,9 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import {
-  useOnboardingInputLock,
-  useOnboardingLayout,
-  useShowOnboarding,
-} from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
-import { Button, Presence, ShadowDiv, Spacer } from "@opal/components";
+import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
 import ChatHistoryLoader from "@/sections/chat/ChatHistoryLoader";
 import {
@@ -190,6 +188,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   //   }
   // });
   const t = useTranslations("chat.app");
+  const tDev = useTranslations("devMode");
   const navigation = useNavigation();
   const appPosition = useAppPosition();
   const { isMobile } = useScreenSize();
@@ -276,9 +275,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
-  const llmManager = useLlmManager(
+  const mode = chatMode(
+    currentChatSessionId,
+    currentProjectId,
+    activeAgent?.id
+  );
+  const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
     activeAgent
+  );
+
+  const { llmManager, multiModel } = chatModels(
+    mode,
+    configuredManager,
+    useMultiModelChat(configuredManager)
   );
 
   const {
@@ -456,8 +466,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     autoScrollPreference || currentChatState === "input";
   const isStreaming = currentChatState === "streaming";
 
-  const multiModel = useMultiModelChat(llmManager);
-
   const { wideChat } = useWideChat();
 
   // The wide width applies only in a conversation. The new-session view keeps
@@ -526,20 +534,26 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       restoreInputBar,
     });
 
-  const { onMessageSelection, sessionFetchError, queue } =
-    useChatSessionController({
-      existingChatSessionId: currentChatSessionId,
-      searchParams,
-      firstMessage,
-      setCurrentMessageFiles,
-      chatSessionIdRef,
-      loadedIdSessionRef,
-      chatInputBarRef,
-      isInitialLoad,
-      submitOnLoadPerformed,
-      refreshChatSessions,
-      onSubmit,
-    });
+  const {
+    onMessageSelection,
+    sessionFetchError,
+    queue: sessionQueue,
+  } = useChatSessionController({
+    existingChatSessionId: currentChatSessionId,
+    searchParams,
+    firstMessage,
+    setCurrentMessageFiles,
+    chatSessionIdRef,
+    loadedIdSessionRef,
+    chatInputBarRef,
+    isInitialLoad,
+    submitOnLoadPerformed,
+    refreshChatSessions,
+    onSubmit,
+  });
+
+  const queue =
+    mode !== "live" ? { ...sessionQueue, enabled: false } : sessionQueue;
 
   // Not while another window shows over this page, which is kept hidden, and
   // not while a chat that failed to load hides the input.
@@ -626,15 +640,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       if (multiModel.isMultiModelActive) {
         foldSidebarForMultiModel();
       }
-      resetInputBar();
       onSubmit({
         ...composed,
+        onAccepted: resetInputBar,
         currentMessageFiles,
         selectedModels: multiModel.isMultiModelActive
           ? multiModel.selectedModels
           : undefined,
       });
-      if (showOnboarding || !onboardingDismissed) {
+      // A message must not end onboarding that is still in progress: the
+      // chat hides its steps, and they show again on the next new session.
+      // Only the user ends it. A user who never got onboarding is done.
+      if (!showOnboarding && !onboardingDismissed) {
         finishOnboarding();
       }
     },
@@ -671,7 +688,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     isSearch ||
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
-  // What a link puts in a new chat's composer: a message (`?user-prompt=`),
+  // What a link puts in a new chat's composer: a message (`?user-prompt=`,
+  // or `?prompt-handoff=` from session storage),
   // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
@@ -680,7 +698,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         message: `${MENTION_TRIGGER}${skill} `,
         mentions: [{ type: "skill", name: skill, index: 0 }],
       };
-    const prompt = searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT);
+    const prompt =
+      searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT) ??
+      handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
     return prompt ? { message: prompt, mentions: [] } : null;
   }, [searchParams]);
 
@@ -734,9 +754,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       // If we're in an existing chat session, always use chat mode
       // (appMode only applies to new sessions)
       if (currentChatSessionId) {
-        resetInputBar();
         onSubmit({
           ...composed,
+          onAccepted: resetInputBar,
           currentMessageFiles,
           selectedModels: multiModel.isMultiModelActive
             ? multiModel.selectedModels
@@ -765,6 +785,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
+          // Files with no text: there is no query to search for.
+          !composed.message ||
           (composed.message === prefilledPrompt &&
             !("appMode" in state && state.appMode === "search")),
       });
@@ -867,14 +889,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
-  const onboardingLocksInput = useOnboardingInputLock({
-    visible: onboardingVisible,
-    noProvider,
-    userId: user?.id,
-    stepIndex: onboardingState.stepIndex,
-  });
+  // The input bar's lock is not known until the providers load one time:
+  // a placeholder holds the bar's place until then, so the bar never shows
+  // without the mask it is about to get. After that, a reload of the
+  // providers keeps the last answer. The agent decides whose providers
+  // count, so the agents load first.
+  const [providersLoaded, setProvidersLoaded] = useState(false);
+  if (!isLoadingAgents && !llmManager.isLoadingProviders && !providersLoaded)
+    setProvidersLoaded(true);
+  const noProvider = useHeldValue(
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
+    llmManager.isLoadingProviders
+  );
 
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmManager.llmProviders),
@@ -896,7 +922,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // The input bar's disabled rule; suggestion clicks send like it, so they
   // share it.
   const composerDisabled =
-    noProvider || onboardingLocksInput || playgroundReadOnly;
+    noProvider ||
+    playgroundReadOnly ||
+    (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
     activeAgent?.id === DEFAULT_AGENT_ID &&
     (suggestions?.questions.length ?? 0) > 0;
@@ -930,9 +958,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   if (!isReady) return <PageLoader />;
 
-  const example =
-    process.env.NODE_ENV === "development" &&
-    [currentChatSessionId, currentProjectId, activeAgent?.id].some(isFixtureId);
+  const example = mode === "example";
   const transcriptProps = {
     activeAgent: activeAgent!,
     llmManager,
@@ -942,7 +968,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     stopGenerating,
     onResubmit: handleResubmitLastMessage,
     anchorNodeId,
-    wideChat: wideChatActive,
     onEditMessage: editMessage,
   };
 
@@ -966,7 +991,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         </RootLayout.RightPanel>
       </ShownOnly>
 
-      <div className="w-full h-full overflow-hidden">
+      {/* The input bar can sit at the very end of the page. The extra
+          1.25rem is the main area's bleed under the footer, so the bar's
+          shadow is not cut there; the page's content keeps its height. */}
+      <div
+        data-bleed-bottom
+        className="w-full h-full box-content pb-5 -mb-5 overflow-hidden"
+      >
         <Dropzone
           disabled={example}
           onDrop={(acceptedFiles) =>
@@ -1195,15 +1226,23 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                   </Fade>
                 }
                 composerTop={
-                  showModelSelector && (
-                    <MultiModelSelector
-                      selectedModels={multiModel.selectedModels}
-                      onAdd={multiModel.addModel}
-                      onRemove={multiModel.removeModel}
-                      onReplace={multiModel.replaceModel}
-                      temperatureManager={llmManager}
-                      reasoningManager={llmManager}
+                  mode === "mock" ? (
+                    <Badge
+                      size={6}
+                      title={tDev("mock")}
+                      tooltip={tDev("safe")}
                     />
+                  ) : (
+                    showModelSelector && (
+                      <MultiModelSelector
+                        selectedModels={multiModel.selectedModels}
+                        onAdd={multiModel.addModel}
+                        onRemove={multiModel.removeModel}
+                        onReplace={multiModel.replaceModel}
+                        temperatureManager={llmManager}
+                        reasoningManager={llmManager}
+                      />
+                    )
                   )
                 }
                 composerHeader={
@@ -1212,9 +1251,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     // a short screen scrolls the steps instead of overflowing.
                     <ShadowDiv
                       variant="mask"
-                      // 8px of side room: onboarding steps slide in from the
-                      // end side without being clipped or scrolling sideways.
-                      className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                      // The fade is as tall as the room above the header.
+                      shadowHeight={5}
+                      // 1.25rem of room at the top and the sides: the pinned
+                      // header card casts its shadow there, and onboarding
+                      // steps slide in from the end side, without being
+                      // clipped or scrolling sideways. A sticky box pins inside
+                      // the padding, so the header stays below the top room,
+                      // and steps that pass it fade out there.
+                      // Contained only with steps to scroll: a contained
+                      // area that fits still bounces under a trackpad.
+                      className="data-[overflowing]:overscroll-contain -mx-5 px-5 -mt-5 pt-5 overflow-x-hidden"
                     >
                       <Presence
                         show={onboardingVisible}
@@ -1237,7 +1284,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 composer={
                   example ? null : (
                     <>
-                      {onboardingPending ? (
+                      {onboardingPending ||
+                      // Only a new session waits: an open chat keeps its
+                      // bar, which holds Stop for a running answer.
+                      (!providersLoaded && !currentChatSessionId) ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
@@ -1260,6 +1310,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             handleFileUpload={handleMessageSpecificFileUpload}
                             setPresentingDocument={setPresentingDocument}
                             disabled={composerDisabled}
+                            onboarding={onboardingVisible}
                           />
                         </>
                       )}
@@ -1282,7 +1333,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       from="none"
                       height="full"
                     >
-                      <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
+                      {/* Over the row's side gutter, so the list's scrollbar
+                          is at the edge of the page. */}
+                      <div className="h-full min-h-0 -mx-2 sm:-mx-4">
                         <LastProject current={appPosition.isProject()}>
                           <ProjectChatSessionList />
                         </LastProject>

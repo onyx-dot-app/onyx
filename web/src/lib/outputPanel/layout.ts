@@ -5,10 +5,13 @@
  */
 
 export const MIN_CHAT_WIDTH = 400;
-export const OUTPUT_PANEL_HEADER_CONTROL_WIDTH = 76;
+export const OUTPUT_PANEL_HEADER_CONTROL_WIDTH = 72;
 export const MIN_OUTPUT_WIDTH = 280;
 export const PANEL_TOGGLE_RESERVE_VAR = "--panel-toggle-reserve";
 export const PANEL_TOGGLE_ROOM = `var(${PANEL_TOGGLE_RESERVE_VAR})`;
+// The chat header's buttons end 12px from the workspace's end, on the chat
+// column's edge (`CHAT_GUTTER`)
+export const HEADER_END_INSET = "0.75rem";
 // The panel's share of the workspace before the user resizes it
 export const DEFAULT_PANEL_PROPORTION = 0.5;
 

@@ -246,14 +246,6 @@ def _api_key_descriptor(
     )
 
 
-def get_api_key_email_pattern() -> str:
-    return DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN
-
-
-def is_api_key_email_address(email: str) -> bool:
-    return email.endswith(get_api_key_email_pattern())
-
-
 def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
     api_keys = db_session.scalars(select(ApiKey)).unique().all()
     groups_by_user = batch_get_user_groups(

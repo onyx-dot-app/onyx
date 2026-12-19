@@ -68,6 +68,14 @@ interface InteractiveContainerProps extends WithoutStyles<
    * @default "fit"
    */
   width?: OverridableExtremaSizeVariants;
+
+  /**
+   * Where the content sits along the row, e.g. `"start"` for a full-width
+   * button whose label leads from the start edge.
+   *
+   * @default "center"
+   */
+  justifyContent?: "center" | "start";
 }
 
 /**
@@ -86,6 +94,7 @@ function InteractiveContainer({
   rounding = 3,
   size = "lg",
   width = "fit",
+  justifyContent = "center",
   ...props
 }: InteractiveContainerProps) {
   const {
@@ -121,6 +130,7 @@ function InteractiveContainer({
     style: {
       borderRadius: roundingToRem(rounding),
       ...(typeof width === "number" && { width: spacingToRem(width) }),
+      ...(justifyContent === "start" && { justifyContent: "flex-start" }),
       ...slotStyle,
     },
   };

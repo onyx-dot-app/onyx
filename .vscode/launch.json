@@ -210,8 +210,6 @@
         "--reload",
         "--reload-exclude",
         "${workspaceFolder}/backend/onyx/skills/builtin",
-        "--reload-exclude",
-        "${workspaceFolder}/backend/onyx/server/features/sandbox/image",
         "--port",
         "8080"
       ],

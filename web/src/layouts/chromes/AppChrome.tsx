@@ -32,6 +32,7 @@ import ChatActivity from "@/sections/chat/ChatActivity";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
 import {
+  Badge,
   Button,
   Dropdown,
   SelectButton,
@@ -80,7 +81,7 @@ import { useTierAtLeast } from "@/lib/tiers/hooks";
 import { Tier } from "@/lib/tiers/types";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { AppWorkspaceElementsContext } from "@/layouts/chromes/AppWorkspace";
-import { PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
+import { HEADER_END_INSET, PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
@@ -98,6 +99,7 @@ interface ChatTitleProps {
 function ChatTitle({ sessionId, title }: ChatTitleProps) {
   const appPosition = useAppPosition();
   const project = useActiveProject();
+  const tSubagent = useTranslations("chat.subagents.view");
   const { shownId, hrefFor } = useSubagentNavigation();
   const { agents } = useChatSubagents(sessionId);
   const agent = shownId
@@ -126,7 +128,18 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
       : []),
   ];
 
-  return <TitleCrumbs crumbs={crumbs} />;
+  return (
+    <TitleCrumbs
+      crumbs={crumbs}
+      trailing={
+        agent ? (
+          <Section width="fit" height="fit" className="ms-1">
+            <Badge title={tSubagent("tag")} size={5} />
+          </Section>
+        ) : undefined
+      }
+    />
+  );
 }
 
 interface HeaderProps {
@@ -255,14 +268,17 @@ function Header({ titleSlotRef }: HeaderProps) {
             className="w-full h-full flex flex-row flex-wrap justify-center items-start p-2 sm:px-4"
             style={
               appPosition.isChattable()
-                ? { paddingInlineEnd: `max(1rem, ${PANEL_TOGGLE_ROOM})` }
+                ? {
+                    paddingInlineEnd: `calc(${HEADER_END_INSET} + ${PANEL_TOGGLE_ROOM})`,
+                  }
                 : undefined
             }
           >
             <div className="flex-1 min-w-0 self-stretch flex flex-row items-center gap-2">
               {isMobile && (
                 <Button
-                  prominence="internal"
+                  prominence="tertiary"
+                  size="md"
                   icon={SvgSidebar}
                   aria-label={t("openSidebar.ariaLabel")}
                   onClick={() => setFolded(false)}
@@ -335,7 +351,7 @@ function Header({ titleSlotRef }: HeaderProps) {
               {appPosition.isChat() &&
                 currentChatSession?.id === appPosition.chat() &&
                 currentChatSession.name && (
-                  <div className="min-w-0 px-2">
+                  <div className="min-w-0">
                     <ChatTitle
                       sessionId={currentChatSession.id}
                       title={currentChatSession.name}
@@ -358,23 +374,24 @@ function Header({ titleSlotRef }: HeaderProps) {
             {/* Without center content, the left side takes the free room */}
             <div
               className={cn(
-                "flex justify-end items-center",
+                "self-stretch flex justify-end items-center gap-0.5",
                 showHeaderContent ? "flex-1" : "shrink-0"
               )}
             >
               {hasHeaderEnd && (
-                <FrostedDiv className="flex shrink flex-row items-center">
+                <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                   <ChromeHeaderEnd />
                 </FrostedDiv>
               )}
               {(showIncognitoStart ||
                 (incognitoEnabled &&
                   (appPosition.isChat() || appPosition.isNewSession()))) && (
-                <FrostedDiv className="flex shrink flex-row items-center">
+                <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                   {showIncognitoStart && (
                     <Button
                       icon={SvgEyeOff}
                       prominence="tertiary"
+                      size="md"
                       onClick={toggleIncognito}
                       aria-label={t("incognitoStart.ariaLabel")}
                       tooltip={t("incognitoStart.tooltip")}
@@ -384,6 +401,7 @@ function Header({ titleSlotRef }: HeaderProps) {
                     <Button
                       icon={SvgX}
                       prominence="tertiary"
+                      size="md"
                       onClick={() => void handleExitIncognito()}
                       aria-label={t("incognitoExit.ariaLabel")}
                       tooltip={t("incognitoExit.tooltip")}
@@ -397,12 +415,13 @@ function Header({ titleSlotRef }: HeaderProps) {
                   // only the owner changes who can open the chat. Only for a
                   // chat that loaded: its title names the export, and a chat
                   // that is not found has no link.
-                  <FrostedDiv className="flex shrink flex-row items-center">
+                  <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
                         <Button
                           icon={SvgShare}
                           prominence="tertiary"
+                          size="md"
                           aria-label={t("shareMenu.label")}
                           tooltip={t("shareMenu.label")}
                           data-testid="share-chat-button"
@@ -434,12 +453,13 @@ function Header({ titleSlotRef }: HeaderProps) {
                 currentChatSession &&
                 currentChatSession.id === appPosition.chat() &&
                 !incognitoEnabled && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
+                  <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
                     <Dropdown width={60} align="end">
                       <Dropdown.Trigger asChild>
                         <Button
                           icon={SvgShare}
                           prominence="tertiary"
+                          size="md"
                           interaction={shareModal.isOpen ? "hover" : undefined}
                           aria-label={t("shareMenu.label")}
                           tooltip={t("shareMenu.label")}
@@ -465,24 +485,22 @@ function Header({ titleSlotRef }: HeaderProps) {
               {sharedChatId !== null &&
                 sharedChatTitle !== undefined && (
                   // A reader sees the shared chat's agents, and opens each
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChatActivity
-                      key={sharedChatId}
-                      sessionId={sharedChatId}
-                      shared
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={sharedChatId}
+                    sessionId={sharedChatId}
+                    shared
+                    frosted
+                  />
                 )}
               {appPosition.isChat() &&
                 storeSessionId !== null &&
                 storeSessionId === appPosition.chat() &&
                 !incognitoEnabled && (
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChatActivity
-                      key={storeSessionId}
-                      sessionId={storeSessionId}
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={storeSessionId}
+                    sessionId={storeSessionId}
+                    frosted
+                  />
                 )}
             </div>
           </div>
@@ -520,7 +538,7 @@ function Footer() {
         )}
       >
         <Text
-          font="secondary-action"
+          font="secondary-body"
           color="text-03"
           as="p"
           wordWrap="wrap-anywhere"

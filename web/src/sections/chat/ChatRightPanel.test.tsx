@@ -11,6 +11,7 @@ import { SWR_KEYS } from "@/lib/swr-keys";
 import { IncognitoProvider, useIncognito } from "@/providers/IncognitoProvider";
 import { fileResponse } from "@tests/setup/fileResponse";
 import {
+  type Packet,
   PacketType,
   type PublishedFile,
 } from "@/app/app/services/streamingModels";
@@ -672,9 +673,9 @@ test("the panel sits over the workspace's end beside the page's reserve, and fil
   setReplies([[REPORT]]);
   render(<Chat replies={[[REPORT]]} workspaceWidth={1200} />);
   await update({ type: "showFiles" });
-  const box = screen.getByRole("complementary", {
-    name: "Files",
-  }).parentElement!;
+  const box = screen
+    .getByRole("complementary", { name: "Files" })
+    .closest<HTMLElement>("[tabindex]")!;
   const reserve = box.parentElement!;
   const geometry = () => ({
     over: box.classList.contains("absolute") && box.classList.contains("end-0"),
@@ -723,6 +724,97 @@ test("on a narrow workspace, which hides the size button, Escape first closes th
 
   fireEvent.keyDown(region, { key: "Escape" });
   expect(screen.queryByRole("tab", { name: "Q3 report" })).toBeNull();
+});
+
+const panelMode = () =>
+  useChatSessionStore.getState().sessions.get("session")?.rightPanel.mode;
+
+/** Saves a question and a reply that published the report and asks to run
+ *  `tools`. */
+function setApprovalReply(tools: string[]) {
+  const question: Message = {
+    nodeId: 1,
+    messageId: 1,
+    type: "user",
+    message: "Check both sites",
+    files: [],
+    packets: [],
+    toolCall: null,
+    parentNodeId: null,
+    latestChildNodeId: 2,
+    childrenNodeIds: [2],
+  };
+  const reply: Message = {
+    nodeId: 2,
+    messageId: 2,
+    type: "assistant",
+    message: "",
+    files: [],
+    packets: [
+      {
+        placement: { turn_index: 0, tab_index: 0 },
+        obj: {
+          type: PacketType.PUBLISH_FILES_END,
+          files: [REPORT],
+          error: null,
+        },
+      },
+      ...tools.map(
+        (tool): Packet => ({
+          placement: { turn_index: 1, tab_index: 0 },
+          obj: {
+            type: PacketType.TOOL_APPROVAL_REQUEST,
+            approval_id: tool,
+            tool_call_id: `call-${tool}`,
+            tool_name: tool,
+            display_name: tool,
+            arguments: {},
+            agent_name: null,
+          },
+        })
+      ),
+    ],
+    toolCall: null,
+    parentNodeId: 1,
+  };
+  act(() =>
+    useChatSessionStore.getState().updateSessionMessageTree(
+      "session",
+      new Map([
+        [1, question],
+        [2, reply],
+      ])
+    )
+  );
+}
+
+test("a new approval closes a panel that covers a narrow chat, once", async () => {
+  setApprovalReply([]);
+  render(<Chat replies={[[REPORT]]} workspaceWidth={390} />);
+  await update({ type: "showFiles" });
+  expect(screen.getByTestId("page").inert).toBe(true);
+
+  setApprovalReply(["sandbox_browser"]);
+  await waitFor(() => expect(panelMode()).toBe("closed"));
+
+  // The user opens the panel again over the waiting card: it stays open
+  await update({ type: "showFiles" });
+  setApprovalReply(["sandbox_browser"]);
+  await act(async () => {});
+  expect(panelMode()).toBe("medium");
+
+  setApprovalReply(["sandbox_browser", "web_search"]);
+  await waitFor(() => expect(panelMode()).toBe("closed"));
+});
+
+test("a new approval keeps a panel open beside a wide chat", async () => {
+  setApprovalReply([]);
+  render(<Chat replies={[[REPORT]]} workspaceWidth={1200} />);
+  await update({ type: "showFiles" });
+
+  setApprovalReply(["sandbox_browser"]);
+  await act(async () => {});
+  expect(panelMode()).toBe("medium");
 });
 
 test("files of one shown name show their paths", async () => {

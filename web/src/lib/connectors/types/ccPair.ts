@@ -72,7 +72,8 @@ export interface CCPairFullInfo {
 
   supports_targeted_reindex: boolean;
 
-  // Backfills that applied edits requested, until an attempt of each succeeds.
+  // Backfills that applied edits or items found later at the source
+  // requested, until an attempt of each succeeds.
   pending_backfills: PendingBackfillSnapshot[];
 
   has_named_checks: boolean;

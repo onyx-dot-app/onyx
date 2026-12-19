@@ -548,6 +548,10 @@
       "value": "{blue-95}",
       "type": "color"
     },
+    "action-mask-highlight-02": {
+      "value": "{blue-45-a20}",
+      "type": "color"
+    },
     "action-danger-06": {
       "value": "{red-40}",
       "type": "color"

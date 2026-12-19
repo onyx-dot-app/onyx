@@ -30,14 +30,7 @@ type sbomResult struct {
 	Components      []sbomComponent
 }
 
-// scanSBOM scans an explicit inventory for software outside package managers.
-// The inventory must exist in the image; a failed extraction never means clean.
-func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
-	directory, err := os.MkdirTemp("", "ods-sbom-*")
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = os.RemoveAll(directory) }()
+func extractSBOM(image, inventory, path string, stderr io.Writer) ([]sbomComponent, error) {
 	create := exec.Command("docker", "create", "--entrypoint", "/bin/true", image)
 	create.Stderr = stderr
 	output, err := create.Output()
@@ -46,12 +39,12 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 	}
 	container := strings.TrimSpace(string(output))
 	defer func() { _ = exec.Command("docker", "rm", container).Run() }()
-	copy := exec.Command("docker", "cp", container+":"+inventory, filepath.Join(directory, "inventory.json"))
+	copy := exec.Command("docker", "cp", container+":"+inventory, path)
 	copy.Stderr = stderr
 	if err := copy.Run(); err != nil {
 		return nil, fmt.Errorf("extract required SBOM %s: %w", inventory, err)
 	}
-	data, err := os.ReadFile(filepath.Join(directory, "inventory.json"))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +64,6 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 		return nil, fmt.Errorf("required SBOM must list packages only in top-level components")
 	}
 	seenRefs := make(map[string]bool)
-	var packages []ScannedPackage
 	for _, component := range inventoryData.Components {
 		if len(component.Components) > 0 {
 			return nil, fmt.Errorf("required SBOM must list packages only in top-level components")
@@ -87,6 +79,24 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 		default:
 			return nil, fmt.Errorf("unsupported SBOM package type %q", component.Type)
 		}
+	}
+	return inventoryData.Components, nil
+}
+
+// scanSBOM scans an explicit inventory for software outside package managers.
+// The inventory must exist in the image; a failed extraction never means clean.
+func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
+	directory, err := os.MkdirTemp("", "ods-sbom-*")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = os.RemoveAll(directory) }()
+	components, err := extractSBOM(image, inventory, filepath.Join(directory, "inventory.json"), stderr)
+	if err != nil {
+		return nil, err
+	}
+	var packages []ScannedPackage
+	for _, component := range components {
 		if component.Name == "" || component.Version == "" || component.CPE == "" {
 			return nil, fmt.Errorf("SBOM component requires name, version and CPE")
 		}
@@ -111,7 +121,7 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 	args = append(args, registry+"/"+grypeImage, "sbom:/inventory/inventory.json", "--output", "json")
 	scan := exec.Command("docker", args...)
 	scan.Stderr = stderr
-	output, err = scan.Output()
+	output, err := scan.Output()
 	if err != nil {
 		return nil, fmt.Errorf("scan required SBOM %s: %w", inventory, err)
 	}
@@ -119,7 +129,7 @@ func scanSBOM(image, inventory string, stderr io.Writer) (*sbomResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &sbomResult{Findings: findings, ScannedPackages: packages, Components: inventoryData.Components}, nil
+	return &sbomResult{Findings: findings, ScannedPackages: packages, Components: components}, nil
 }
 
 func grypeFindings(data []byte, manifest string) ([]Finding, error) {

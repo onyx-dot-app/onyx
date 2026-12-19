@@ -21,6 +21,7 @@ from onyx.db.models import (
     ScheduledTask__Integration,
     User,
 )
+from onyx.db.seeding import environment
 from onyx.db.seeding import local_integrations as local
 from onyx.db.seeding.local_providers import PROVIDERS, build_provider_app
 from onyx.error_handling.exceptions import OnyxError
@@ -52,7 +53,7 @@ def db(db_session: Session) -> Generator[Session]:
             db_session.connection(),
             join_transaction_mode="create_savepoint",
         ) as session,
-        patch.object(local, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
         patch.object(local, "get_security_settings", return_value=settings),
         patch(
             "onyx.server.features.mcp.ssrf.get_security_settings", return_value=settings

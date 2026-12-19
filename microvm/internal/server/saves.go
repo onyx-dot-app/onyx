@@ -453,6 +453,7 @@ func (s *Saves) Restore(ctx context.Context, r *pb.RestoreSessionRequest) (*pb.R
 	lim := r.GetLimits()
 	if err := stream.Send(&sdpb.RestoreSessionRequest{Part: &sdpb.RestoreSessionRequest_Header{Header: &sdpb.RestoreSessionHeader{
 		SessionId: r.GetSessionId(), SizeBytes: size, Sha256: want, Roots: r.GetRoots(),
+		BrowserProfile: r.GetBrowserProfile(),
 		Limits: &sdpb.ArchiveLimits{
 			MaxStoredBytes: lim.GetMaxStoredBytes(), MaxExpandedBytes: lim.GetMaxExpandedBytes(), MaxEntries: lim.GetMaxEntries(),
 		},

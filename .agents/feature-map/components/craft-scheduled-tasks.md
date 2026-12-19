@@ -18,10 +18,20 @@ the i18n keys (`scheduledTasks.*`) keep the scheduled-task names.
 A user opens the Automations window of the app rail (`/app/automations`; the old
 `/app/scheduled-tasks/**` paths redirect in `web/next.config.js`;
 `ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
-`ScheduledTasksPage` lists them with search), selects New Automation or one of the
+`ScheduledTasksPage` lists them with search, the last run status and time
+(`sections/scheduledTasks/StatusBadges.tsx:LastRunBadge`, with the Dropped and Stopped early
+states of the run history), without the unviewed dot; the sidebar mutes paused and
+completed tasks), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
-in), writes a prompt, picks a
+in; a pill per category picks the suggestions that the page shows, and a search
+shows matches from every category. A suggestion can name a catalog product,
+such as Slack or Gmail, that the form shows as a row of the integration list
+with Connect, or as not available, when the task list does not show it:
+`TaskActionPolicies` `suggested`) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
+new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
+cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
+prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -34,17 +44,36 @@ user sets Allow, Ask or Blocked per action, or for all actions at once
 (`sections/scheduledTasks/TaskAppActionsModal.tsx`, in Read and Write groups
 when the integration marks read-only actions; Customize lists the actions in
 the shared actions table with its type filter instead), or resets them to the integration settings, within the
-limits the admin set. "Run once"
-fires the task at once, even when it is paused. Pause or Resume in the task
+limits the admin set. While the prompt holds bracketed placeholders
+(`lib/scheduledTasks/templates.ts:promptPlaceholders`, such as `[your industry]` in a suggestion), the form names them
+under the prompt; a save does not ask, and the server does not check them. "Run once"
+fires the task at once, even when it is paused. Its toast has View run
+(`useStartScheduledRun` in `lib/scheduledTasks/hooks.ts`), which opens the run's chat,
+or the run history while the worker has not made the chat yet, through the unsaved changes
+guard. A 409 (a run is queued or running) shows a warning. A request with no answer, or a gateway
+error (502, 503, 504), says that the run is not confirmed and points to the run history. The edit form has Save and run now
+too: it saves, then starts a run the same way. A row on the Automations page
+shows the status of a queued, running or parked last run. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
 COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
-or rescheduled. Delete hides the task but keeps its runs. A run that is still
-queued is cancelled when the worker picks it up.
+or rescheduled. Delete hides the task but keeps its runs. It cancels the
+task's QUEUED runs, and stops each run in flight
+(`scheduled_tasks/cancel.py:stop_runs_of_deleted_task__no_commit`, also the
+work that an approval resumed); a run that has no chat response yet, or whose
+Connect follow-up turn has not started, runs to its end. Pause cancels the
+QUEUED and parked runs of fires (`SCHEDULED`), also a run whose response parked
+before its status followed; a running response, and a Run once run, go on. A
+repeated Pause cancels again. The executor does not start a run of a deleted
+task, nor a fire of a paused task. The hourly stuck-run sweep cancels a parked
+run of a deleted task, and a parked fire of a paused task, that the delete or
+the pause missed
+(`scheduled_tasks/cancel.py:cancel_parked_runs_of_stopped_tasks__no_commit`).
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
-names the task. A run's chat always shows in the Automations window, with the
+names the task and the trigger of the run (scheduled or manual, from its
+`trigger_source`; Run once and Save and run now are manual). A run's chat always shows in the Automations window, with the
 task's sidebar row selected while the task exists
 (`lib/sidebar/hooks.ts:useScheduledRunTaskId`). The
 run history and the notification link name the task in `scheduledTask`, so the
@@ -62,16 +91,26 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
-in the sidebar, and on the Scheduled tab of the rail, which polls
+in the sidebar (not on the list page cards), and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
 runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
-A failed run sends an INFO notification. A fire that overlaps a run that still
+A failed run sends an INFO notification. A dropped run (FAILED with
+`no_worker` or `worker_stopped`; older rows `stuck`) sends none: the run
+history shows a Dropped badge and the reason (`web/src/sections/scheduledTasks/StatusBadges.tsx:RunStatusBadge`).
+A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
-notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
+notifies the owner (`_pause_after_failures__no_commit`; no Celery task). A
+task that another transaction holds then is not paused; the next failure
+checks again. Runs
+that failed with `no_worker`, `worker_stopped` or `stuck` (a worker outage is
+not the task's fault), or with `rate_limited` or `provider_unavailable` (the
+response failed with a passing provider error: `llm_error.error_code`
+`RATE_LIMIT` or `SERVICE_UNAVAILABLE`) do not count (`_PASSING_ERROR_CLASSES`),
+and their failure does not start the check.
 
 A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
@@ -113,7 +152,16 @@ signs in to an integration and adds it to the task without leaving the form.
 Runs from before the move to chat have no chat and do not open.
 
 The chat agent can also manage the user's tasks with tools, when the user asks
-in a chat; the operations depend on the model's tool family (Claude models
+in a chat (**Build with <app name>**, with the app logo, in the New menu
+(`web/src/sections/scheduledTasks/ScheduledTasksHeader.tsx`) of the Automations page and under the prompt of the new-task form opens a
+new chat with a create request in its composer, not sent, through
+`lib/scheduledTasks/paths.ts:handOffScheduledTaskToChat` (the text goes
+through session storage, `lib/chat/promptHandoff.ts`, not the URL); from the form it
+carries the typed prompt, and warns before leaving only for other edits. The
+models already ask what the request leaves open and write a run prompt that
+stands alone, so the create descriptions add no steps for it; `CronCreate` takes an
+optional `until` date or `count`, which `schedule.cron_schedule_rrule` turns
+into one `UNTIL` on each line, since a cron can give two lines); the operations depend on the model's tool family (Claude models
 create, list and delete; other models create, find, change and run). Creating a task and turning a
 paused task back on each wait for the user's approval in the chat; the card
 shows the task as it will run: its prompt, its schedule and time zone, and the
@@ -158,10 +206,11 @@ Beat (per tenant, every 30 s, primary queue)
               else                      -> QUEUED run row
               always advance next_run_at (rule fire + per-task offset;
                 no next fire -> task COMPLETED)
-    commit, send run_scheduled_task(run_id)
+    commit, send run_scheduled_task(run_id), fire time (old next_run_at) in a header
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
-  1 run must still be QUEUED (Celery may redeliver)
+  1 lock the task, then the run; the run must still be QUEUED (Celery may
+    redeliver); a deleted task, or a paused task for a fire -> CANCELLED
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
@@ -171,22 +220,32 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
   4 sync_chat_run__no_commit: the response status gives the run status
   any exception -> FAILED + notification; executor.py:_error_class maps
-    OnyxError codes to error classes, and only an OnyxError detail is shown
+    OnyxError codes to error classes, and only an OnyxError detail is kept
+    (other errors keep no error_detail). ScheduledRunHistory.tsx:runDetail
+    gives each error class and skip reason a sentence with a next step that
+    depends on whether the run has a chat; an unknown class gets a generic
+    sentence, never its code
 
 Approval in the chat -> the turn resumes on an API server; the next dispatch
 tick moves the run to RUNNING and then to its end status.
 
 Beat (per tenant, hourly, primary queue)
-  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
+  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (no_worker)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
+                                AWAITING_APPROVAL of a deleted task, or a
+                                fire of a paused task -> CANCELLED
+                                (user_cancelled)
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
 status of the run's first chat response (`get_run_response`):
 running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
-`needs_integration` when it waits at a connect card), complete or limit →
-SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
+`needs_integration` when it waits at a connect card), complete →
+SUCCEEDED with a summary, limit (the agent used all its steps and wanted to
+go on) → SUCCEEDED with a summary and `error_class` `step_limit`, which the
+run history shows as a "Stopped early" warning badge, cancelled → CANCELLED,
+error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
@@ -202,8 +261,23 @@ weekday, gives two lines),
 from cron, and `describe_rrule` gives `human_readable_schedule`.
 `validate_rrule` is the one check at save: it rejects a rule that is not
 supported or has no fire in the window, rejects a COUNT whose fires do not
-fit in the window, and stores COUNT as the UTC instant (`UNTIL=...Z`) of its
-last fire.
+fit in the window, rejects a rule with two fires closer than
+`SCHEDULED_TASK_MIN_INTERVAL_MINUTES` (default 60, at most 1440; 0 or a value
+that is not an integer turns it off). `_min_gap_minutes` reads the rule shape
+of each line (FREQ, INTERVAL, BYHOUR, BYMINUTE, and the wrap to the next hour
+and to the next day when the day filters (BYMONTH, BYMONTHDAY, BYDAY) let two
+consecutive dates fire). For a MINUTELY or HOURLY line it lists the minutes of day that the
+INTERVAL grid from DTSTART reaches over one grid period (at most 1440 fires)
+and takes the smallest gap. With day filters it counts only the grid days
+that a matching date can fall on: it checks the dates of one 400-year
+calendar cycle and maps each to its grid day modulo the GCD of the two
+periods. A line with COUNT or UNTIL that finds a close pair
+this way is checked again on its real fires when it has at most 1000. Other
+lines do not scan calendar fires. So a
+close pair from two lines (a cron with both day fields) or from a clock change
+can pass. It stores COUNT as the UTC
+instant (`UNTIL=...Z`) of its last fire. A saved rule is checked again only when its
+schedule changes, so a faster task saved before the limit keeps running.
 Evaluation (`next_fires`) looks `_HORIZON` ahead and checks days itself, so
 its cost does not grow with the age of the rule; a rule with no fire in that
 window is treated as a rule with no future fire. A pure interval (MINUTELY or HOURLY with no BY
@@ -217,14 +291,38 @@ the rule, with the stored `editor_mode` as the hint when one rule shape fits
 both modes, and other cron-shaped rules as their cron in the advanced mode. The
 web editor and the task pages use it; a rule with no editor state, and the
 rule of a COMPLETED task, show read-only. A save sends the schedule and
-the browser zone only when the user changed the schedule.
+the browser zone only when the user changed the schedule. The form posts
+each schedule that it can show, also an unchanged one (debounced,
+`lib/scheduledTasks/hooks.ts:useSchedulePreview`, called in `TaskForm`) to
+`POST /scheduled-tasks/schedule-preview` (`operations.preview_schedule`:
+`compile_to_rrule`, `validate_rrule`, `describe_rrule`, `next_fires` as of
+now), which gives the description and next runs, or the reason that a save
+refuses the schedule as `error` with status 200. `ScheduleEditor` shows the
+runs, or the error in their place, and the form does not save while the
+check of the current schedule gives an error. The preview takes the later
+runs from its first run, as the saved detail does. An unchanged schedule of
+a saved task shows the stored `next_runs` instead, and the error of its
+check, so a task saved under a longer minimum interval opens and does not
+save until the user changes the schedule. The form does not check an
+unchanged cron longer than the create limit (256 characters), which a saved
+rule can decode to; a save does not send it. The preview also gives
+`min_interval_minutes`; the form keeps the last value and `ScheduleEditor`
+does not offer a shorter interval: Custom interval hides Minutes while the
+minimum is one hour or more (unless the task counts in minutes), starts at
+the minimum, and names it under the fields; Every hour hides when the
+minimum is longer; `lib/scheduledTasks/schedule.ts:scheduleError` refuses a
+shorter interval before the server check. A cron that croniter refuses gives
+a message that names the field (`schedule._cron_field_problem`). A new task
+starts on weekdays at 09:00.
 
 **Routes.** One router, `server/features/scheduled_tasks/api.py`, is
 mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
 calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
-and raises `OnyxError`.
-`GET /scheduled-tasks/action-policies` is the new-task catalog (each
+and raises `OnyxError`. The editor shows a refused save in the form until the
+next edit.
+`POST /scheduled-tasks/schedule-preview` checks an unsaved editor schedule
+(see the editor above). `GET /scheduled-tasks/action-policies` is the new-task catalog (each
 integration enabled); a create with no `integrations` saves a link for each
 catalog integration, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
@@ -334,10 +432,10 @@ desktop launcher's Ask send none (UTC).
    The dispatcher and Run once both send through
    `scheduled_tasks/enqueue.py:send_scheduled_run`, which expires after
    `SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS` (3 h), which is also the
-   stuck-queued threshold of `cleanup_stuck_scheduled_runs`. While a run is
+   age at which `cleanup_stuck_scheduled_runs` drops it (`no_worker`). While a run is
    QUEUED, `started_at` is its queue clock. `_start_run` sets it to the real
-   start, and `_sync_chat_runs` fails a started run with no chat response
-   after `NO_RESPONSE_OLDER_THAN` (15 min).
+   start, and `_sync_chat_runs` drops a started run with no chat response
+   after `NO_RESPONSE_OLDER_THAN` (15 min, `worker_stopped`).
 4. `link-session-before-turn` **The response is the run's source of truth.**
    Write run status only through `sync_chat_run__no_commit` or a cancel.
    The turn can end on any API server after an approval, so nothing at the
@@ -360,7 +458,8 @@ desktop launcher's Ask send none (UTC).
 7. `executor-never-reraises` **Do not re-raise from the executor.** A Celery
    retry would run the prompt and its side effects twice.
 8. `failure-paths-notify` **New failure paths must notify.** Use
-   `notify_run_owner__no_commit`. The stuck sweep does not notify.
+   `notify_run_owner__no_commit`. Dropped runs (`no_worker`,
+   `worker_stopped`) stay silent and show only in the run history.
 9. `dispatch-on-primary` **Keep the dispatcher and sweeper on the primary
    queue.** Long executor runs on `scheduled_tasks` would stall dispatch.
 10. `cancel-before-fire` **A fire cancels a parked run, not a running one.**
@@ -370,12 +469,24 @@ desktop launcher's Ask send none (UTC).
     cancels nothing and returns 409 while a run is QUEUED or RUNNING. An approval can resume the
     response before the run status follows, so cancel only through
     `chat/run_store.py:cancel_parked_response`, which leaves an owned
-    response alone; `stop_response` would stop the approved work.
+    response alone; `stop_response` would stop the approved work. A pause
+    cancels parked fires the same way. Only a delete uses `stop_response`,
+    because it must stop all work of the task.
 11. `run-viewed-revision` **Run read state mirrors Outputs artifacts.**
     `mark_run_status` increments `version` when a run moves into a status
     with results (`has_results()`: terminal or AWAITING_APPROVAL). SKIPPED
     rows stay at version 0. `viewed_revision` only moves forward. A run is
     unviewed while `(viewed_revision ?? 0) < version`.
+12. `task-lock-first` **Lock the task row before a run row.** A fire, a
+    pause, a delete and `executor._start_run` (`lock_task_of_run`) lock the
+    task first, so a pause or a delete and the start of a run serialize: the
+    pause cancels the QUEUED run, or the start sees the paused task. A path
+    that holds a run row and then pauses the task (the fifth failure in a
+    row) uses `pause_scheduled_task__no_commit`, which skips a task that
+    another transaction holds, so the two lock orders cannot deadlock. A
+    task lock is `FOR NO KEY UPDATE`: the foreign key check of a run update
+    does not wait for it. A Connect answer that resumes a failed run
+    (`resume_needs_integration_run__no_commit`) locks the task first too.
 
 ---
 
@@ -391,7 +502,10 @@ desktop launcher's Ask send none (UTC).
   one hour). The run then ends FAILED with `timeout`. A response whose worker
   died is interrupted through `interrupt_ownerless_responses`.
 - **Skip, not queue, an overlapping fire.** A slow task cannot pile up runs.
-- **No retries.** A partly done run may have acted on external integrations.
+- **No run retries.** A partly done run may have acted on external
+  integrations. The LLM layer retries transient provider errors before the
+  first chunk (`LitellmLLM.stream_raw`). A usage limit and a provider outage do
+  not count toward the pause.
 
 ---
 
@@ -433,8 +547,26 @@ desktop launcher's Ask send none (UTC).
   never starts means the `scheduled_tasks` worker is not running or the
   message expired. No row means the dispatcher did not claim the task: check
   `next_run_at` and the tenant's Beat.
+- `run-metrics` **Run metrics and the run-end log.**
+  `onyx/server/metrics/scheduled_task_metrics.py`. `mark_run_status` and
+  `insert_run` call `record_run_end_after_commit` when a run first reaches a
+  terminal status. The end is kept in the session with the transaction or
+  savepoint that was open, and Session listeners record it only when the
+  outermost transaction commits: a released savepoint passes its ends to its
+  parent, and a rolled-back one drops only its own. It counts the run
+  (status, error class, trigger), observes its duration when it started, and
+  writes one `scheduled_task_run_end` log line with the task, run and tenant
+  ids. Ids are never labels. A run that resumes after an integration reconnect
+  ends again and is counted at each end, so the counts are approximate. `_start_run`
+  observes the dispatch lag from the fire time (the old `next_run_at`, so the
+  task's spread offset is not lag), which the dispatcher sends in the
+  `FIRE_AT_HEADER` Celery message header (a header, so a worker of the
+  previous release ignores it); a run without it (Run now) uses its queue
+  time. Each dispatch tick samples the tenant's oldest QUEUED run for the
+  `onyx_scheduled_task_oldest_queued_age_seconds` gauge.
 - `investigate-silent-failure` **Investigate "my run failed and I got no
-  notification".** `STUCK` is silent by design. For other
+  notification".** A dropped run (`no_worker`, `worker_stopped`, older
+  `stuck`) is silent by design; its run history row gives the reason. For other
   classes, search the logs for `Failed to create scheduled-task notification`.
 - `setup-task-policy-test` **Set up a task-policy test.** Give the task one
   integration with an action on Ask. Run once: the run parks as

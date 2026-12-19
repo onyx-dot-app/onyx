@@ -235,6 +235,12 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `DISABLE_USER_KNOWLEDGE`: Controls whether users can use the My Documents feature with Agents.
 
+    | Variable | Default | Description |
+    | --- | --- | --- |
+    | `MARKETPLACE_RESYNC_INTERVAL_HOURS` | `24` | Minimum age of the last GitHub marketplace sync, in whole hours, before Onyx schedules another sync. |
+
+    Set a positive integer in your Docker Compose `.env` file or Helm `configMap` values. Apply the configuration and restart the background workers. Use `1` for about an hour or `168` for about a week. Onyx checks hourly, so a sync can wait until the next check. An invalid value disables scheduled marketplace syncs and logs an error. You can still use **Sync now**. Onyx Lite runs manual syncs only.
+
     `ONYX_QUERY_HISTORY_TYPE`: Controls query history reports (show user emails, anonymous, no queries)
 
     `ONYX_AIRGAPPED`: Set to `true` on deployments with no internet access. Onyx then skips the outbound fetches for the recommended-model catalog, the model price table, and release notes from GitHub.
@@ -515,6 +521,12 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
     `RATE_LIMIT_MAX_REQUESTS`: Maximum requests per window
 
     `REQUEST_TIMEOUT_SECONDS`: Default request timeout (default 60). It also limits how long Onyx waits for a source to answer when it validates a connector that you create or edit.
+  </Accordion>
+
+  <Accordion title="Automations Configuration">
+    `SCHEDULED_TASK_MIN_INTERVAL_MINUTES`: Shortest time in minutes between two runs of one [automation](/overview/core_features/automations) (default 60). A schedule with runs closer than this cannot be saved. The maximum is `1440` (one day); a larger value counts as `1440`. Set `0` to turn the check off. A value that is not a whole number also turns the check off, and the API server logs an error. Saved automations keep their schedule when you change this value. The check reads the parts of the schedule. It does not check the time between runs from two rule lines, such as a cron expression with both a day of the month and a day of the week, or the time between runs around a daylight saving time change. In Helm, set the value under `configMap` as a string, for example `SCHEDULED_TASK_MIN_INTERVAL_MINUTES: "0"`. The chart does not render a number `0`.
+
+    `SCHEDULED_TASK_FIRE_WINDOW_SECONDS`: Each automation starts a fixed delay inside this window after its scheduled time, so automations with the same schedule do not all start at once (default 300). Set `0` to turn the delay off.
   </Accordion>
 
   <Accordion title="Indexing Configuration">

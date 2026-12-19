@@ -10,7 +10,7 @@ import {
 } from "@/lib/sidebar/hooks";
 import type { SidebarWindow } from "@/lib/sidebar/utils";
 
-const SIDEBAR_LOGO_SIZE_PX = 28;
+const SIDEBAR_LOGO_SIZE_PX = 24;
 
 interface BrandedSidebarHeaderProps {
   /** The rail window this sidebar shows. The logo goes to its home, and in Admin to Chats. */

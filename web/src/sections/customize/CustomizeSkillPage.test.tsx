@@ -160,6 +160,22 @@ function open(
 
 afterEach(() => jest.restoreAllMocks());
 
+test("keeps the skill header and shows a loader until editable content arrives", async () => {
+  const skill = detail({ user_permission: "OWNER" });
+  const answer = deferred<SkillEditableDetail>();
+  open(skill, undefined, undefined, {
+    "/api/plugins/custom-1/edit": () => answer.promise,
+  });
+  expect(
+    await screen.findByRole("heading", { name: skill.name })
+  ).toBeVisible();
+  expect(screen.getByText(/^Loading\s*…$/)).toBeVisible();
+  answer.resolve(skill);
+  expect(
+    await screen.findByRole("tab", { name: copy.tabs.overview })
+  ).toBeVisible();
+});
+
 test("an owner sees Overview and Contents, and no Versions tab", async () => {
   open(
     detail({

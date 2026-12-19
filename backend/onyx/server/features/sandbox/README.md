@@ -22,9 +22,9 @@ For the Docker backend, see [docker/README.md](docker/README.md).
   container backend uses.
 - `snapshot_manager.py`: deletes the snapshot blobs that Craft stored in the
   file store, when a user is deleted.
-- `image/`: the `onyxdotapp/sandbox` image and the guest daemon
-  (`image/sandbox_daemon/`). The `craft-runtime` image in
-  `deployment/craft-runtime/` copies the daemon and some image files.
+- [Sandbox runtime](../../../../../deployment/craft-runtime/README.md) builds the
+  Firecracker userspace and the container image. Both use the Go guest daemon
+  in `microvm/cmd/guest-daemon/`.
 
 ## IPv6-only clusters
 
@@ -62,10 +62,8 @@ Raw TCP forwarding is disabled; CONNECT does not bypass HTTP path, credential, o
 The proxy must have a network route and network-policy access to these servers.
 Standard NAT64 addresses with embedded private IPv4 destinations are also blocked.
 
-Configure these settings through Helm. The chart supplies `SANDBOX_PROXY_LISTEN_HOST`,
-`SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS`, and `SANDBOX_LISTEN_HOST` to the relevant containers.
-`SANDBOX_LISTEN_HOST` controls the guest daemon listener.
-All listen hosts default to `0.0.0.0`.
+Helm sets `SANDBOX_PROXY_LISTEN_HOST` and `SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS` on the proxy.
+The proxy listens on `0.0.0.0` by default.
 Global clients remain blocked by default. `egressAllowIPv6` controls the proxy's NetworkPolicy; it does not change its listener.
 `SANDBOX_PROXY_INTERNAL_CIDRS` supplies comma-separated internal ranges.
 
@@ -103,80 +101,3 @@ ULA clients work with the default global-client restriction. For globally routab
 set `SANDBOX_PROXY_ALLOW_GLOBAL_CLIENTS=true` only when host firewall rules restrict proxy ingress.
 Known sandbox identity, destination validation, and both firewall chains remain required.
 IPv6 internet access also requires working routing on the Docker host.
-
-## Sandbox Image Design Notes
-
-These notes explain choices in `image/Dockerfile` that the diff alone does not show.
-
-### Build choices
-
-- Base and helper images are pinned by tag and SHA digest. Update the tag and
-  the digest in the same commit.
-- `bun` is copied from the `oven/bun` stage, not installed from bun.sh.
-- The image has no object-store client. Do not add AWS CLI or other storage
-  CLIs: they would give the sandbox storage credentials.
-
-### Python packages (`initial-requirements.in`)
-
-The venv holds only the libraries most sessions need: numeric and plotting
-libraries, Office format libraries, the guest daemon dependencies, and the
-runtime dependencies of built-in skills. Heavy ML and CV packages are excluded.
-The agent can `pip install` them during a session. If a built-in skill starts to
-import one, add it to `initial-requirements.in`.
-
-### Build arguments
-
-- `ENABLE_SKILLS` (default `true`) installs LibreOffice, poppler, fonts, and
-  pptxgenjs for skill scripts (about 700 MB). CI builds use `false`. Put a new
-  heavy system dependency for a skill inside the `ENABLE_SKILLS` block.
-- `ENABLE_BROWSER` (default `true`) installs Chrome for Testing, `certutil`, and
-  `agent-browser` (about 400 MB).
-
-### Browser runtime
-
-`image/install-browser.sh` pins Chrome for Testing and verifies the archive hash
-for amd64 or arm64. Update the version and both hashes together. The browser
-lives at `/opt/chrome/chrome`; Debian supplies its shared libraries and `certutil`.
-The build checks the installed version and writes `/opt/chrome/browser.cdx.json`.
-
-ODS scans the explicit inventory with Grype alongside the image's OSV scan.
-Both scanners use the same reports, advisory exceptions, and CVE alert workflow.
-Critical findings and scanner errors block publication.
-
-Update deadlines use separate state at `s3://onyx-internal-tools/audit/updates.json`.
-Routine updates warn immediately, alert after 24 hours, and block after 72 hours.
-The deadline starts at the first observed newer release. Later releases do not reset it.
-Emergency minimum versions block immediately. CVE Tracking owns release observation
-and the policy object. Its optional `minimum` input can raise Chrome's minimum.
-A failed upstream lookup leaves recorded deadlines intact. Stale observations alert.
-PR audits scan vulnerabilities without update-policy access. Deployment audits also enforce freshness.
-Missing policy fails deployment; missing required inventory fails every audit.
-
-Deployment applies the sandbox result before publication, including cached image reuse.
-Other components can continue. CVE collection disables freshness checks and still collects vulnerabilities.
-Backport the gate to supported release branches; existing tags retain their original audit code.
-
-The updater uses the shared task-PR workflow for main and four supported release lines.
-The shared workflow owns script execution and PR publication.
-The browser validator accepts only a version increase and both checksum changes.
-Branches run independently. Identical output does not push another commit.
-On main, native rendering, screenshot, and vulnerability checks run on both architectures.
-Release PRs use their target branch’s checks. Backport the audit tooling and rendering
-checks before merging release-branch pin updates.
-The updater opens PRs for the normal review and merge process.
-
-Run the policy and publication tests from the repository root:
-
-```bash
-(cd tools/ods && go test ./internal/audit ./internal/auditcmd)
-uv run python -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
-uv run python -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
-```
-
-`image/browser-cli.sh` installs as `/usr/local/bin/browser`, a PATH executable,
-because the agent's `bash` tool does not read aliases. It pins the browser
-session to the session directory and passes the egress proxy to Chromium as a flag.
-`entrypoint.sh` imports the proxy CA bundle into Chromium's NSS database.
-Browser state lives in `/home/sandbox/.agent-browser/`, outside the session
-workspace, so snapshots do not capture cookies or logins. This is intentional.
-

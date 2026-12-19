@@ -6,6 +6,7 @@ OpenRouter. litellm's model_cost table is not consulted at runtime.
 Catalog rates are USD per million tokens.
 """
 
+from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel
@@ -69,25 +70,31 @@ def get_model_price_per_million(
     provider: str | None,
     db_session: Session | None = None,
     model_configuration_id: int | None = None,
+    overrides: Mapping[int, cost_overrides.CostOverrideRates] | None = None,
 ) -> ModelPrice:
     """Return override-aware USD per million tokens without raising.
 
-    An admin override applies only to a known model configuration."""
-    if db_session is not None and model_configuration_id is not None:
+    An admin override applies only to a known model configuration. `overrides`:
+    read in place of the process's override snapshot."""
+    if overrides is not None and model_configuration_id is not None:
+        rates = overrides.get(model_configuration_id)
+    elif db_session is not None and model_configuration_id is not None:
         try:
             rates = cost_overrides.get_override(db_session, model_configuration_id)
         except Exception:
             logger.exception("Override lookup failed for model %s", model)
             rates = None
-        if rates is not None:
-            return ModelPrice(
-                model=model,
-                provider=provider,
-                model_configuration_id=model_configuration_id,
-                input_per_mtok=rates.input_cost_per_mtok,
-                output_per_mtok=rates.output_cost_per_mtok,
-                cache_per_mtok=rates.cache_read_cost_per_mtok,
-            )
+    else:
+        rates = None
+    if rates is not None:
+        return ModelPrice(
+            model=model,
+            provider=provider,
+            model_configuration_id=model_configuration_id,
+            input_per_mtok=rates.input_cost_per_mtok,
+            output_per_mtok=rates.output_cost_per_mtok,
+            cache_per_mtok=rates.cache_read_cost_per_mtok,
+        )
 
     if _is_locally_hosted(model, provider):
         return ModelPrice(
@@ -128,6 +135,34 @@ def get_model_price_per_million(
     )
 
 
+def has_effective_price(
+    model: str,
+    provider: str | None,
+    db_session: Session,
+    model_configuration_id: int,
+    overrides: Mapping[int, cost_overrides.CostOverrideRates] | None = None,
+) -> bool:
+    """Whether usage of the model records a non-zero cost, so a cost budget on
+    it can be reached: an admin override or catalog rate above zero (input,
+    output or cache), or, for a model the catalog does not price, the
+    deployment's default rates. `overrides`: as in
+    `get_model_price_per_million`."""
+    price = get_model_price_per_million(
+        model, provider, db_session, model_configuration_id, overrides
+    )
+    if price.input_per_mtok is None and price.output_per_mtok is None:
+        return (
+            DEFAULT_LLM_INPUT_COST_PER_MTOK > 0 or DEFAULT_LLM_OUTPUT_COST_PER_MTOK > 0
+        )
+    rates = (
+        price.input_per_mtok,
+        price.output_per_mtok,
+        price.cache_per_mtok,
+        price.cache_write_per_mtok,
+    )
+    return any((rate or 0) > 0 for rate in rates)
+
+
 def _image_cost_cents(model: str, provider: str | None, image_count: int) -> float:
     """Per-image pricing comes from the catalog (litellm-derived `image`/`image_input`
     cost fields, USD per image); models without one bill the configured flat rate."""
@@ -141,6 +176,12 @@ def _image_cost_cents(model: str, provider: str | None, image_count: int) -> flo
         if per_image is not None:
             return float(per_image) * max(image_count, 1) * 100
     return DEFAULT_IMAGE_COST_CENTS * max(image_count, 1)
+
+
+def has_effective_image_price(model: str, provider: str | None) -> bool:
+    """Whether an image call on the model records a non-zero cost: a catalog
+    per-image price, or the deployment's flat image rate."""
+    return _image_cost_cents(model, provider, 1) > 0
 
 
 def _override_cost_cents(

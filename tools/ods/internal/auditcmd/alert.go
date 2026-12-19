@@ -53,7 +53,7 @@ announced or not, which "ods audit announce" reads.`,
 	cmd.Flags().StringArrayVar(&opts.Results, "results", nil, "JSON audit result file (repeatable, required)")
 	cmd.Flags().StringVar(&opts.IgnoreURL, "ignore-url", audit.DefaultIgnoreURL, "S3 URL of the advisory allowlist")
 	cmd.Flags().StringVar(&opts.Scope, "scope", "main", "Branch the results came from, which keys the issues and fix branches")
-	cmd.Flags().BoolVar(&opts.KeepOpen, "keep-open", false, "Close no issue, for a run that skipped a scan")
+	cmd.Flags().BoolVar(&opts.KeepOpen, "keep-open", false, "Defer existing fixes and closures when a scan is incomplete")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Print the alerts without changing any issue")
 	cmd.Flags().StringVar(&opts.Failing, "failing", "", "Also write every blocking alert of the run to this JSON file")
 	_ = cmd.MarkFlagRequired("results")

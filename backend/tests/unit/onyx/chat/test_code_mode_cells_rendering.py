@@ -35,6 +35,7 @@ from onyx.chat.renderer import tool_renderer
 from onyx.context.search.models import SearchDocsResponse
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
+from onyx.llm.local import message_events
 from onyx.llm.models import (
     AssistantMessage,
     GenerationEvent,
@@ -62,7 +63,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
 )
 from onyx.tools.tool_implementations.search.search_tool import SearchTool
 from onyx.tracing.flows import LLMFlow
-from tests.unit.onyx.agents.fakes import FakeModelClient, message_events
+from tests.unit.onyx.agents.fakes import FakeModelClient
 from tests.unit.onyx.tools.code_mode.fakes import search_doc
 
 DOC = search_doc("alpha")

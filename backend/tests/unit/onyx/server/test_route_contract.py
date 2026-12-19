@@ -277,6 +277,8 @@ def get_write_violations(app: FastAPI) -> set[str]:
 @pytest.fixture(scope="module")
 def app() -> Iterator[FastAPI]:
     # onyx.main must load before ee.onyx.main, or the import is circular.
+    from onyx.db.seeding import environment
+
     onyx_main = importlib.import_module("onyx.main")
     ee_main = importlib.import_module("ee.onyx.main")
 
@@ -288,7 +290,7 @@ def app() -> Iterator[FastAPI]:
         mp.setattr(onyx_main, "OAUTH_CLIENT_SECRET", "route-contract-value")
         mp.setattr(onyx_main, "OAUTH_PROVIDER_SETTINGS", MagicMock())
         mp.setattr(onyx_main, "ENABLE_PUBLIC_DOCS", False)
-        mp.setattr(onyx_main, "LOCAL_SEEDING", False)
+        mp.setattr(environment, "LOCAL_SEEDING", False)
         mp.setattr(onyx_main, "APP_API_PREFIX", "")
         yield ee_main.get_application()
 
@@ -348,8 +350,9 @@ def test_dev_chat_routes() -> None:
     app = FastAPI()
     app.include_router(dev_chat_router, prefix="/chat")
     manifest = build_manifest(app)
-    assert manifest["GET /chat/dev/chats"] == "write:chat"
-    assert manifest["POST /chat/dev/chats/{action}"] == "write:chat"
+    assert manifest["GET /chat/dev/workspace"] == "write:chat"
+    assert manifest["POST /chat/dev/workspace"] == "write:chat"
+    assert not any("/dev/chats" in endpoint for endpoint in manifest)
     assert not get_write_violations(app)
 
 

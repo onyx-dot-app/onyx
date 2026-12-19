@@ -152,6 +152,10 @@ NON_VISION_IMAGE_MARKER = (
     "not support image input]"
 )
 
+# In place of the text of a user message that has none, such as files sent
+# with no text. Some providers refuse an empty text block or an empty message.
+NO_TEXT_USER_MESSAGE = "[The user sent no text with this message.]"
+
 # Before each image that a tool returned. The image is tool output, so it
 # must not read as an attachment from the user.
 TOOL_IMAGE_LABEL = (

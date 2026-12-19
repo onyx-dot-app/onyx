@@ -29,6 +29,7 @@ from onyx.db.chat import (
     visible_chat_messages_filter,
 )
 from onyx.db.models import ChatMessage, ChatSession, UserPreferences
+from onyx.db.seeding.mock_ids import allows_model_history
 
 
 def _searchable_sessions(
@@ -177,6 +178,7 @@ def _own_chat_messages(
             text.label("text"),
         )
         .join(ChatSession, ChatMessage.chat_session_id == ChatSession.id)
+        .where(allows_model_history(ChatSession.id))
         .where(
             *_searchable_sessions(
                 user_id,
@@ -299,6 +301,7 @@ def read_chat_turns(
     chat = db_session.execute(
         select(ChatSession.description)
         .where(ChatSession.id == chat_session_id)
+        .where(allows_model_history(ChatSession.id))
         .where(
             *_searchable_sessions(
                 user_id,
@@ -456,6 +459,7 @@ def users_with_recent_chats(since: datetime, db_session: Session) -> list[UUID]:
         .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
         .outerjoin(UserPreferences, UserPreferences.user_id == ChatSession.user_id)
         .where(*_searchable_sessions(None, include_deleted=False))
+        .where(allows_model_history(ChatSession.id))
         .where(ChatSession.user_id.is_not(None))
         .where(ChatSession.user_id != UUID(ANONYMOUS_USER_UUID))
         # A key that keeps its chats private writes no memory from them.

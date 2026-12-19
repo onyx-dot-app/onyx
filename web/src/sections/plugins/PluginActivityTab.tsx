@@ -2,12 +2,12 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
+import { errorHandlingFetcher } from "@/lib/fetcher";
+import { SWR_KEYS } from "@/lib/swr-keys";
 import { MessageCard, Text, type TableColumn } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { IconLoader } from "@opal/loaders";
 import type { PluginActivityEvent } from "@onyx-ai/shared/api";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import AdminTable from "@/sections/customize/AdminTable";
 
 interface PluginActivityTabProps {

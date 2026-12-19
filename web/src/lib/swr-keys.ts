@@ -89,6 +89,7 @@ export const SWR_KEYS = {
   health: "/api/health",
   serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
   serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
+  serviceStatusWorkers: "/api/admin/service-status/workers",
   version: "/api/version",
 
   suggestedQuestions: (agentId: number, seed: number) =>
@@ -226,7 +227,7 @@ export const SWR_KEYS = {
   embeddingProviders: "/api/admin/embedding/embedding-provider",
 
   devIntegrations: "/api/chat/dev/integrations",
-  devChats: "/api/chat/dev/chats",
+  devWorkspace: "/api/chat/dev/workspace",
   chatSessions: "/api/chat/get-user-chat-sessions",
   chatSearch: "/api/chat/search",
 

@@ -48,7 +48,7 @@ def _first_events(provider: str) -> bytes:
                     "id": "resp_test",
                     "object": "response",
                     "created_at": 1,
-                    "model": "gpt-5-mini",
+                    "model": "gpt-6-luna",
                     "status": "in_progress",
                     "output": [],
                 },
@@ -314,7 +314,7 @@ def test_cancel_waits_for_provider_read_then_stops_without_retry(
             else None,
             model_name="claude-haiku-4-5"
             if provider == "anthropic"
-            else "gpt-5-mini"
+            else "gpt-6-luna"
             if provider == "responses"
             else "harness-model",
             max_input_tokens=4096,

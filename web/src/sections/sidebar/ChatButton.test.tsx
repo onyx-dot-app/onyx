@@ -105,9 +105,9 @@ function openContextMenu() {
   });
 }
 
-test("the row shows the relative time of its last update", () => {
+test("the row shows no time", () => {
   render(<ChatButton chatSession={chatSession} />);
-  expect(screen.getByText("2h")).toBeInTheDocument();
+  expect(screen.queryByText("2h")).toBeNull();
 });
 
 test("right-click opens the row menu", async () => {
@@ -172,6 +172,7 @@ test("the row menu shows every item without a scroll cap", async () => {
 test("a row whose move is pending disables its membership actions", async () => {
   render(
     <ChatDragProvider
+      overId={null}
       value={{
         drag: null,
         moves: [
@@ -281,15 +282,14 @@ test("Regenerate Title in a project also refreshes the projects", async () => {
   await waitFor(() => expect(mockFetchProjects).toHaveBeenCalled());
 });
 
-test("a demo chat shows its timestamp without rename or menu actions", () => {
+test("a demo chat has no rename or menu actions", () => {
   render(<ChatButton chatSession={{ ...chatSession, id: "dev-chat-1" }} />);
   fireEvent.doubleClick(screen.getByTestId("ChatButton"));
   expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   expect(screen.queryByTestId("ChatButton/options")).not.toBeInTheDocument();
-  expect(screen.getByText("2h")).toBeInTheDocument();
 });
 
-test("a demo chat shows its shortcut instead of the timestamp", () => {
+test("a demo chat shows its shortcut", () => {
   render(
     <ChatButton
       chatSession={{ ...chatSession, id: "dev-chat-1" }}
@@ -297,5 +297,4 @@ test("a demo chat shows its shortcut instead of the timestamp", () => {
     />
   );
   expect(screen.getByText("⌘1")).toBeInTheDocument();
-  expect(screen.queryByText("2h")).not.toBeInTheDocument();
 });

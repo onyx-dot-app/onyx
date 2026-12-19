@@ -87,6 +87,7 @@ from onyx.db.models import (
 )
 from onyx.db.models import SearchDoc as DBSearchDoc
 from onyx.db.persona import get_best_persona_id_for_user
+from onyx.db.seeding.mock_ids import allows_model_history, is_mock_chat_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing.file_types import PDF_MIME_TYPE
@@ -361,6 +362,7 @@ def get_chat_sessions_by_user(
     exclude_incognito: bool = False,
     exclude_content_free: bool = False,
     include_scheduled_runs: bool = False,
+    for_model: bool = False,
 ) -> list[ChatSession]:
     """The user's own root chats, newest update first: at most `limit` (all
     when 0) after the filters. Failed chats are left out unless
@@ -375,6 +377,8 @@ def get_chat_sessions_by_user(
     )
     if not include_scheduled_runs:
         stmt = stmt.where(not_a_scheduled_run_chat())
+    if for_model:
+        stmt = stmt.where(allows_model_history(ChatSession.id))
 
     # The two exclusions are independent because the surfaces differ: the owner
     # sees none of their incognito sessions, while a workspace surface keeps the
@@ -749,10 +753,11 @@ def duplicate_chat_session_for_user_from_slack(
         )
     except ValueError:
         chat_session = None
-    if chat_session is None or chat_session.user_id not in (
-        None,
-        user.id,
-        UUID(ANONYMOUS_USER_UUID),
+    # The copy can use a live model, so it cannot inherit a local-only transcript.
+    if (
+        chat_session is None
+        or is_mock_chat_id(chat_session.id)
+        or chat_session.user_id not in (None, user.id, UUID(ANONYMOUS_USER_UUID))
     ):
         raise OnyxError(
             OnyxErrorCode.SESSION_NOT_FOUND, "Invalid Chat Session ID provided"

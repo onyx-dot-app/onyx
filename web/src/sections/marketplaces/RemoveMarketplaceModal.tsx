@@ -13,7 +13,10 @@ import { IconLoader } from "@opal/loaders";
 import { SvgAlertTriangle, SvgBlocks } from "@opal/icons";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { deleteMarketplace } from "@/lib/marketplaces/api";
-import { useMarketplace } from "@/lib/marketplaces/hooks";
+import {
+  useMarketplace,
+  useMarketplaceExample,
+} from "@/lib/marketplaces/hooks";
 import type { MarketplaceSummary } from "@/lib/marketplaces/types";
 import { useRefreshPluginLists } from "@/lib/skills/hooks";
 import PagedList from "@/sections/customize/PagedList";
@@ -37,14 +40,19 @@ export default function RemoveMarketplaceModal({
     refresh,
   } = useMarketplace(marketplace.id);
   const refreshSkillLists = useRefreshPluginLists();
+  const exampleFor = useMarketplaceExample();
   const [busy, setBusy] = useState(false);
   const plugins = detail?.plugins ?? [];
 
   async function remove() {
     setBusy(true);
     try {
-      await deleteMarketplace(marketplace.id);
-      refreshSkillLists();
+      const demo = exampleFor(marketplace.id);
+      if (demo) demo.remove(marketplace.id);
+      else {
+        await deleteMarketplace(marketplace.id);
+        refreshSkillLists();
+      }
       toast.success(t("done", { name: marketplace.name }));
       onRemoved();
     } catch (caught) {

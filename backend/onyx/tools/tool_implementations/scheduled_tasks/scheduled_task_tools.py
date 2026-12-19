@@ -183,7 +183,11 @@ def task_view(
                     if run.error_class == ScheduledTaskErrorClass.NEEDS_INTEGRATION
                     else run.error_detail
                 )
-                or "",
+                or (
+                    f"The run did not finish ({run.error_class})."
+                    if run.status == ScheduledTaskRunStatus.FAILED and run.error_class
+                    else ""
+                ),
                 is_failure_message=run.status == ScheduledTaskRunStatus.FAILED,
                 requires_user_action=run.status
                 == ScheduledTaskRunStatus.AWAITING_APPROVAL
@@ -307,7 +311,12 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         now = datetime.now(tz=UTC)
         if isinstance(request.schedule, CronSchedule):
             rrule = cron_schedule_rrule(
-                request.schedule.cron, request.schedule.recurring, timezone, now
+                request.schedule.cron,
+                request.schedule.recurring,
+                timezone,
+                now,
+                until=request.schedule.until,
+                count=request.schedule.count,
             )
         else:
             rrule, timezone = calendar_schedule_rrule(
@@ -316,7 +325,11 @@ class ScheduledTaskCreateTool(_ScheduledTaskTool[CreateRequest]):
         return _task_create(request.name, request.prompt, rrule, timezone)
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         try:
             task = self._new_task(arguments)
@@ -441,7 +454,11 @@ class ScheduledTaskUpdateTool(_ScheduledTaskTool[UpdateRequest]):
         )
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         try:
             request = self._request(arguments)

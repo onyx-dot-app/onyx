@@ -19,6 +19,7 @@ import {
   Card,
   Dropdown,
   LineItemButton,
+  ShadowDiv,
   Text,
   useCreateModal,
   type DropdownMenuItem,
@@ -321,52 +322,73 @@ export default function ProjectChatSessionList() {
   if (!currentProjectId) return null;
 
   return (
-    <div className="flex flex-col gap-6 pt-6 mx-auto">
-      <div>
-        <div className="px-3 py-2">
+    // The title stays; only the chats scroll, and fade at each end. The scroll
+    // area has the full width of the page, so its scrollbar is at the page's
+    // edge; the title and the chats keep the width of the page's column,
+    // inside the page's side gutter.
+    <div className="flex flex-col h-full min-h-0 pt-6">
+      <div className="px-2 sm:px-4">
+        <div className="w-full max-w-(--app-page-main-content-width) mx-auto px-3 py-2">
           <Text as="p" font="secondary-body" color="text-02">
             {t("projects.sessionList.recentChats.title")}
           </Text>
         </div>
-
-        {isLoadingProjectDetails && !currentProjectDetails ? (
-          <LineLoader height={9} />
-        ) : projectChats.length === 0 ? (
-          <Card rounding={3} border="dashed" color="transparent" padding={2}>
-            <div className="p-1">
-              <Text as="p" font="secondary-body" color="text-02">
-                {t("projects.sessionList.empty.message")}
-              </Text>
-            </div>
-          </Card>
-        ) : (
-          projectChats.map((chat) => {
-            const personaIdToFeatured =
-              currentProjectDetails?.persona_id_to_is_featured || {};
-            const isFeatured = personaIdToFeatured[chat.persona_id];
-            const agent =
-              isFeatured === false
-                ? agents.find((a) => a.id === chat.persona_id)
-                : undefined;
-            const icon: IconFunctionComponent = agent
-              ? ((() => (
-                  <AgentAvatar agent={agent} size={18} />
-                )) as IconFunctionComponent)
-              : SvgBubbleText;
-
-            return (
-              <div key={chat.id} className="px-1" data-testid="ProjectChatItem">
-                <ProjectChatItem
-                  chat={chat}
-                  projectId={currentProjectId}
-                  icon={icon}
-                  afterRefresh={refreshCurrentProjectDetails}
-                />
-              </div>
-            );
-          })
-        )}
       </div>
+
+      <ShadowDiv
+        variant="mask"
+        containerClassName="flex-1"
+        // A list that overflows keeps its scroll, with the bounce at each
+        // end, and does not pass it to the page. It scrolls only up and down:
+        // `overflow-y: auto` alone makes the other axis scroll (and bounce).
+        // The same gutter at both sides: a scrollbar that takes width (not
+        // an overlay one) then keeps the chats in line with the title.
+        className="flex-1 min-h-0 px-2 sm:px-4 overflow-x-hidden overscroll-x-none data-[overflowing]:overscroll-y-contain [scrollbar-gutter:stable_both-edges]"
+      >
+        <div className="w-full max-w-(--app-page-main-content-width) mx-auto">
+          {isLoadingProjectDetails && !currentProjectDetails ? (
+            <LineLoader height={9} />
+          ) : projectChats.length === 0 ? (
+            <Card rounding={3} border="dashed" color="transparent" padding={2}>
+              <div className="p-1">
+                <Text as="p" font="secondary-body" color="text-02">
+                  {t("projects.sessionList.empty.message")}
+                </Text>
+              </div>
+            </Card>
+          ) : (
+            projectChats.map((chat) => {
+              const personaIdToFeatured =
+                currentProjectDetails?.persona_id_to_is_featured || {};
+              const isFeatured = personaIdToFeatured[chat.persona_id];
+              const agent =
+                isFeatured === false
+                  ? agents.find((a) => a.id === chat.persona_id)
+                  : undefined;
+              const icon: IconFunctionComponent = agent
+                ? ((() => (
+                    <AgentAvatar agent={agent} size={18} />
+                  )) as IconFunctionComponent)
+                : SvgBubbleText;
+
+              return (
+                <div
+                  key={chat.id}
+                  className="px-1"
+                  data-testid="ProjectChatItem"
+                >
+                  <ProjectChatItem
+                    chat={chat}
+                    projectId={currentProjectId}
+                    icon={icon}
+                    afterRefresh={refreshCurrentProjectDetails}
+                  />
+                </div>
+              );
+            })
+          )}
+        </div>
+      </ShadowDiv>
     </div>
   );
 }

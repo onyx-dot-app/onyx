@@ -164,7 +164,7 @@ jobs:
           }
           for dir in $selected; do
             if [[ " $solo_dirs " == *" $dir "* ]]; then
-              add_jobs "$dir" "$dir" "$root/$dir" "${splits[$dir]:-1}"
+              add_jobs "${dir/#craft_helm/helm}" "$dir" "$root/$dir" "${splits[$dir]:-1}"
             else
               pool_paths="$pool_paths $root/$dir"
               pool_dirs=$((pool_dirs + 1))

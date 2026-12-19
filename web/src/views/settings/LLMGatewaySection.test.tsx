@@ -53,8 +53,8 @@ describe("LLMGatewaySection", () => {
           provider_display_name: "OpenAI",
           model_configurations: [
             {
-              name: "gpt-4o",
-              display_name: "GPT-4o",
+              name: "gpt-6-luna",
+              display_name: "GPT-6 Luna",
               is_enabled: true,
               is_recommended_default: true,
             },
