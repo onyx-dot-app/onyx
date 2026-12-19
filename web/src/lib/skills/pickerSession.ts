@@ -55,9 +55,11 @@ export function reduceOnInput(
   state: PickerSession,
   text: CaretText | null,
   trigger: string,
-  search: (query: string) => PickerSections
+  search: (query: string) => PickerSections,
+  spaces = false
 ): PickerSession {
-  const match = text === null ? null : detectPickerTrigger(text, trigger);
+  const match =
+    text === null ? null : detectPickerTrigger(text, trigger, { spaces });
 
   if (!match) {
     // No active trigger. Keep a dismissed session alive while its trigger

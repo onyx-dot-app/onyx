@@ -37,11 +37,17 @@ export interface PickerTrigger {
   token: CaretText;
 }
 
+/** The longest query with spaces (`detectPickerTrigger`'s `spaces`). */
+const MAX_SPACED_QUERY = 60;
+
 // The trigger must start the caret's word, before the caret. The query runs
 // from the trigger to the next whitespace, so the caret can sit inside it.
+// With `spaces`, the query can hold single spaces up to the caret, as a name
+// can; a line break or two spaces in a row end it.
 export function detectPickerTrigger(
   text: CaretText,
-  trigger: string
+  trigger: string,
+  { spaces = false }: { spaces?: boolean } = {}
 ): PickerTrigger | null {
   const triggerIndex = text.before.lastIndexOf(trigger);
   if (
@@ -51,7 +57,13 @@ export function detectPickerTrigger(
     return null;
 
   const before = text.before.slice(triggerIndex);
-  if (/\s/.test(before)) return null;
+  if (
+    spaces
+      ? /[^\S ]| {2}/.test(before) ||
+        before.length > trigger.length + MAX_SPACED_QUERY
+      : /\s/.test(before)
+  )
+    return null;
   const after = text.after.slice(0, text.after.search(/\s|$/));
 
   return {
