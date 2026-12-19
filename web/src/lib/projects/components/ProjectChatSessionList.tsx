@@ -339,8 +339,9 @@ export default function ProjectChatSessionList() {
         variant="mask"
         containerClassName="flex-1"
         // A list that overflows keeps its scroll, with the bounce at each
-        // end, and does not pass it to the page.
-        className="flex-1 min-h-0 px-2 sm:px-4 data-[overflowing]:overscroll-contain"
+        // end, and does not pass it to the page. It scrolls only up and down:
+        // `overflow-y: auto` alone makes the other axis scroll (and bounce).
+        className="flex-1 min-h-0 px-2 sm:px-4 overflow-x-hidden overscroll-x-none data-[overflowing]:overscroll-y-contain"
       >
         <div className="w-full max-w-(--app-page-main-content-width) mx-auto">
           {isLoadingProjectDetails && !currentProjectDetails ? (
