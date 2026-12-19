@@ -285,6 +285,8 @@ interface Setup {
   pruneResponse?: Response;
   /** The prune-only read never answers. */
   pruneRunsPending?: boolean;
+  /** Prune-only reads after a Prune Docs POST never answer. */
+  pruneRereadPending?: boolean;
 }
 
 function jsonResponse(body: unknown): Response {
@@ -312,7 +314,9 @@ function stubApi({
   pruneRuns = runs.filter((run) => run.kind === "pruning"),
   pruneResponse = jsonResponse({ success: true }),
   pruneRunsPending = false,
+  pruneRereadPending = false,
 }: Setup) {
+  let pruneRequested = false;
   global.fetch = jest.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     const path = url.pathname;
@@ -321,13 +325,16 @@ function stubApi({
       return Promise.resolve(jsonResponse(pair));
     }
     if (path === `${base}/prune`) {
+      pruneRequested = true;
       return Promise.resolve(pruneResponse);
     }
     if (
       path === `${base}/runs` &&
       url.searchParams.getAll("kinds").join() === "pruning"
     ) {
-      if (pruneRunsPending) return new Promise<Response>(() => {});
+      if (pruneRunsPending || (pruneRereadPending && pruneRequested)) {
+        return new Promise<Response>(() => {});
+      }
       return Promise.resolve(jsonResponse(runsResponse(pruneRuns)));
     }
     if (path === `${base}/runs`) {
@@ -861,6 +868,27 @@ describe("Manage Index menu by state", () => {
     ) as HTMLElement;
     await setupUser().click(pruneItem);
     await waitFor(() => expect(pruneReads()).toBeGreaterThan(before));
+  });
+
+  it("Prune Docs Now stays disabled while the read after a request is pending", async () => {
+    const success = jest.spyOn(toast, "success").mockReturnValue("toast");
+    await renderPage({ pruneRereadPending: true });
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    const user = setupUser();
+    await user.click(pruneItem);
+    await waitFor(() => expect(success).toHaveBeenCalled());
+    await settle();
+    // The busy trigger shows a loader labeled Loading, which joins its accessible name.
+    await user.click(
+      screen.getByText(copy(MENU.trigger)).closest("button") as HTMLElement
+    );
+    const reopened = (await screen.findAllByRole("menuitem")).find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(reopened).toHaveAttribute("aria-disabled", "true");
   });
 
   it("Prune Docs Now stays disabled until the latest prune is read", async () => {
