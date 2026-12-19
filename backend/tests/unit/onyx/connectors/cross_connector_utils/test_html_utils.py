@@ -1,5 +1,6 @@
 import pathlib
 
+import bs4
 import pytest
 
 import onyx.file_processing.html_utils as html_utils
@@ -65,5 +66,8 @@ def test_pre_preserves_newlines_including_nested_tags() -> None:
 
 def test_pre_inside_table_strips_newlines() -> None:
     html = "<table><tr><td><pre>cell 1\ncell 2</pre></td></tr></table>"
-
     assert parse_html_page_basic(html) == "cell 1 cell 2"
+
+    cr_html = "<table><tr><td><pre>a\rb</pre></td><td>c</td></tr></table>"
+    soup = bs4.BeautifulSoup(cr_html, "html.parser")
+    assert html_utils.format_document_soup(soup) == "a b\tc"
