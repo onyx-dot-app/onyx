@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  useState,
-  useMemo,
-  useRef,
-  useEffect,
-  useCallback,
-  useId,
-} from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -62,11 +55,8 @@ import type {
 
 /** Pause after the last keystroke before the unloaded models are searched. */
 const SERVER_SEARCH_DEBOUNCE_MS = 300;
-/** Max automatic pagination fetches when visible rows fit without scrolling. */
-const AUTOFILL_CAP = 5;
 /** Max height of the model list scroll region. */
 const LIST_MAX_HEIGHT = "20rem";
-let nextDetailInstanceId = 0;
 
 export interface TemperatureManager {
   temperature: number;
@@ -167,10 +157,9 @@ function selectionIcon(selected: boolean): IconFunctionComponent {
 interface ModelDetailPaneProps {
   option: LLMOption;
   managers: ModelDetailManagers;
-  onClose: () => void;
 }
 
-function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
+function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
   const tCommon = useTranslations("common");
   const views = useDropdownViews();
@@ -182,8 +171,6 @@ function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
       ?.querySelector<HTMLButtonElement>("button")
       ?.focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => onClose, [onClose]);
   // Backend pins temperature to 1 (or omits it) for reasoning models, so
   // the slider is locked at 1.
   const temperatureManager = managers.temperature;
@@ -435,8 +422,7 @@ function ModelRowSettingsButton({
 
 function buildDetailView(
   option: LLMOption,
-  managers: ModelDetailManagers,
-  onClose: () => void
+  managers: ModelDetailManagers
 ): DropdownView {
   return {
     key: "detail",
@@ -450,11 +436,7 @@ function buildDetailView(
         keepOpen: true,
         render: ({ props }) => (
           <div {...props}>
-            <ModelDetailPane
-              option={option}
-              managers={managers}
-              onClose={onClose}
-            />
+            <ModelDetailPane option={option} managers={managers} />
           </div>
         ),
       },
@@ -513,13 +495,7 @@ export default function ModelSelectorContent({
     model_routing_enabled: modelRoutingEnabled,
     model_routing_model_configuration_id: routingModelId,
   } = useSettings();
-  const pickerId = useId();
-  const [detailState, setDetailState] = useState<{
-    option: LLMOption;
-    instanceId: number;
-    onClose: () => void;
-  } | null>(null);
-  const detailOption = detailState?.option ?? null;
+  const [detailOption, setDetailOption] = useState<LLMOption | null>(null);
   const {
     llmProviders: currentAgentProviderOptions,
     isLoading: currentAgentProvidersLoading,
@@ -615,23 +591,8 @@ export default function ModelSelectorContent({
     return () => clearTimeout(handle);
   }, [trimmedQuery, modelPaging, hasLocalMatch]);
 
-  const getOpenScrollContainer = useCallback(() => {
-    const escapedId =
-      typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(pickerId)
-        : pickerId.replaceAll('"', '\\"');
-    const searchInput = document.querySelector<HTMLElement>(
-      `[data-model-picker-id="${escapedId}"]`
-    );
-    return (
-      searchInput
-        ?.closest<HTMLElement>('.opal-dropdown[data-state="open"]')
-        ?.querySelector<HTMLElement>(".opal-dropdown-scroll") ?? null
-    );
-  }, [pickerId]);
-
   const loadNextWindow = useCallback(() => {
-    if (!modelPaging || modelPaging.isLoading || detailOption) return;
+    if (!modelPaging || modelPaging.isLoading) return;
     if (trimmedQuery) {
       if (
         lastServerSearchRef.current === trimmedQuery &&
@@ -642,99 +603,16 @@ export default function ModelSelectorContent({
       return;
     }
     if (modelPaging.hasMore) {
-      let providerIds = pageableProviderIds;
-      if (!showFlatList) {
-        const container = getOpenScrollContainer();
-        if (container) {
-          const expandedTitles = new Set(
-            Array.from(
-              container.querySelectorAll<HTMLElement>('[role="group"]')
-            )
-              .filter(
-                (el) =>
-                  el
-                    .querySelector("[aria-expanded]")
-                    ?.getAttribute("aria-expanded") !== "false"
-              )
-              .map((el) => el.getAttribute("aria-label"))
-              .filter((label): label is string => Boolean(label))
-          );
-          if (expandedTitles.size > 0) {
-            const expandedProviderIds = [
-              ...new Set(
-                groupedOptions
-                  .filter((group) => expandedTitles.has(group.displayName))
-                  .flatMap((group) =>
-                    group.options.flatMap((option) => option.providerId ?? [])
-                  )
-              ),
-            ];
-            if (expandedProviderIds.length > 0) {
-              const expandedSet = new Set(expandedProviderIds);
-              providerIds = [
-                ...expandedProviderIds,
-                ...pageableProviderIds.filter((id) => !expandedSet.has(id)),
-              ];
-            }
-          }
-        }
-      }
-      modelPaging.loadMore(providerIds).catch(console.error);
+      modelPaging.loadMore(pageableProviderIds).catch(console.error);
     }
-  }, [
-    modelPaging,
-    detailOption,
-    trimmedQuery,
-    pageableProviderIds,
-    showFlatList,
-    getOpenScrollContainer,
-    groupedOptions,
-  ]);
-
-  // A page whose visible rows fit the box never scrolls, so onReachEnd cannot
-  // fire. Autofill up to AUTOFILL_CAP windows until the list overflows.
-  const autofillCountRef = useRef(0);
-  const pageableKey = pageableProviderIds.join(",");
-  useEffect(() => {
-    autofillCountRef.current = 0;
-  }, [pageableKey, trimmedQuery]);
-  useEffect(() => {
-    if (
-      !modelPaging ||
-      isLoading ||
-      modelPaging.isLoading ||
-      detailOption ||
-      autofillCountRef.current >= AUTOFILL_CAP
-    ) {
-      return;
-    }
-    const container = getOpenScrollContainer();
-    if (!container || container.scrollHeight > container.clientHeight + 1) {
-      return;
-    }
-    autofillCountRef.current += 1;
-    loadNextWindow();
-  }, [
-    modelPaging,
-    isLoading,
-    detailOption,
-    getOpenScrollContainer,
-    loadNextWindow,
-    baseOptions.length,
-  ]);
+  }, [modelPaging, trimmedQuery, pageableProviderIds]);
 
   const openDetail = useCallback(
     (option: LLMOption, views: DropdownViews) => {
       if (!modelDetail) return;
       onDetailSelect?.(option);
-      const instanceId = ++nextDetailInstanceId;
-      const onClose = () => {
-        setDetailState((prev) =>
-          prev?.instanceId === instanceId ? null : prev
-        );
-      };
-      setDetailState({ option, instanceId, onClose });
-      views.push(buildDetailView(option, modelDetail, onClose));
+      setDetailOption(option);
+      views.push(buildDetailView(option, modelDetail));
     },
     [modelDetail, onDetailSelect]
   );
@@ -875,15 +753,9 @@ export default function ModelSelectorContent({
   }
 
   const views = useMemo<Record<string, DropdownView> | undefined>(() => {
-    if (!detailState || !modelDetail) return undefined;
-    return {
-      detail: buildDetailView(
-        detailState.option,
-        modelDetail,
-        detailState.onClose
-      ),
-    };
-  }, [detailState, modelDetail]);
+    if (!detailOption || !modelDetail) return undefined;
+    return { detail: buildDetailView(detailOption, modelDetail) };
+  }, [detailOption, modelDetail]);
 
   return (
     <Dropdown.Data
@@ -896,12 +768,11 @@ export default function ModelSelectorContent({
         placeholder: t("searchInput.placeholder"),
         onChange: setSearchQuery,
         "data-testid": "model-selector-search",
-        "data-model-picker-id": pickerId,
       }}
       maxHeight={LIST_MAX_HEIGHT}
       emptyText={isLoading ? t("list.loading.text") : t("list.empty.text")}
       noMatchText={t("list.empty.text")}
-      onReachEnd={modelPaging && !detailOption ? loadNextWindow : undefined}
+      onReachEnd={modelPaging ? loadNextWindow : undefined}
       views={views}
     />
   );
