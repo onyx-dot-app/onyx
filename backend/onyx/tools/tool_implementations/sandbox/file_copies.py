@@ -819,11 +819,13 @@ class TurnFileCopies:
                 if path not in self._vm_chat_files
             }
             self._vm_chat_files.update(new)
+            # Under the lock: a running intake can set a new file's state as
+            # soon as the file is in its set.
+            self.status.update((path, CopyState.COPYING, None) for path in new)
             if self._taken:
                 self._waiting.update(new)
             start = bool(new) and self._taken and not self._intake_queued
             self._intake_queued = self._intake_queued or start
-        self.status.update((path, CopyState.COPYING, None) for path in new)
         if start:
             self._start_intake()
 
