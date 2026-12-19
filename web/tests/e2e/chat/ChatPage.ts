@@ -121,7 +121,9 @@ export class ChatPage {
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
-    this.modelPopover = page.locator(".opal-dropdown");
+    this.modelPopover = page.locator(".opal-dropdown").filter({
+      has: page.getByTestId("model-selector-search"),
+    });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
     this.modelOptions = this.modelPopover.locator("[data-interactive-state]");

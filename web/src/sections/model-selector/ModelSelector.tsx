@@ -1,7 +1,7 @@
 "use client";
 
 import { modelTitle } from "@/lib/languageModels/names";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Dropdown, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
@@ -163,9 +163,16 @@ export default function ModelSelector({
           option.modelName === currentOption?.modelName;
   }
 
+  const triggerWrapRef = useRef<HTMLDivElement>(null);
+
   function handleSelect(option: LLMOption) {
     onChange(option);
     setOpen(false);
+    requestAnimationFrame(() => {
+      triggerWrapRef.current
+        ?.querySelector<HTMLElement>("button, [tabindex]:not([tabindex='-1'])")
+        ?.focus({ preventScroll: true });
+    });
   }
 
   const modelDetail = useModelDetailManagers(
@@ -188,7 +195,7 @@ export default function ModelSelector({
       align="end"
       width={70}
     >
-      <div data-testid="llm-popover-trigger">
+      <div ref={triggerWrapRef} data-testid="llm-popover-trigger">
         <Dropdown.Trigger asChild>
           {renderTrigger ? (
             renderTrigger()

@@ -1,6 +1,13 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+  useId,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   Button,
@@ -59,6 +66,7 @@ const SERVER_SEARCH_DEBOUNCE_MS = 300;
 const AUTOFILL_CAP = 5;
 /** Max height of the model list scroll region. */
 const LIST_MAX_HEIGHT = "20rem";
+let nextDetailInstanceId = 0;
 
 export interface TemperatureManager {
   temperature: number;
@@ -164,6 +172,7 @@ interface ModelDetailPaneProps {
 
 function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
+  const tCommon = useTranslations("common");
   const views = useDropdownViews();
   const { user } = useUser();
   const paneRef = useRef<HTMLDivElement>(null);
@@ -251,6 +260,7 @@ function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
           icon={SvgChevronLeft}
           prominence="tertiary"
           size="sm"
+          aria-label={tCommon("backButton.label")}
           onClick={() => views.pop()}
         />
         <div className="flex min-w-0 flex-1 flex-row items-baseline justify-between gap-2">
@@ -502,7 +512,12 @@ export default function ModelSelectorContent({
     model_routing_enabled: modelRoutingEnabled,
     model_routing_model_configuration_id: routingModelId,
   } = useSettings();
-  const [detailOption, setDetailOption] = useState<LLMOption | null>(null);
+  const pickerId = useId();
+  const [detailState, setDetailState] = useState<{
+    option: LLMOption;
+    instanceId: number;
+  } | null>(null);
+  const detailOption = detailState?.option ?? null;
   const {
     llmProviders: currentAgentProviderOptions,
     isLoading: currentAgentProvidersLoading,
@@ -598,8 +613,23 @@ export default function ModelSelectorContent({
     return () => clearTimeout(handle);
   }, [trimmedQuery, modelPaging, hasLocalMatch]);
 
+  const getOpenScrollContainer = useCallback(() => {
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(pickerId)
+        : pickerId.replaceAll('"', '\\"');
+    const searchInput = document.querySelector<HTMLElement>(
+      `[data-model-picker-id="${escapedId}"]`
+    );
+    return (
+      searchInput
+        ?.closest<HTMLElement>('.opal-dropdown[data-state="open"]')
+        ?.querySelector<HTMLElement>(".opal-dropdown-scroll") ?? null
+    );
+  }, [pickerId]);
+
   const loadNextWindow = useCallback(() => {
-    if (!modelPaging || modelPaging.isLoading) return;
+    if (!modelPaging || modelPaging.isLoading || detailOption) return;
     if (trimmedQuery) {
       if (
         lastServerSearchRef.current === trimmedQuery &&
@@ -610,9 +640,50 @@ export default function ModelSelectorContent({
       return;
     }
     if (modelPaging.hasMore) {
-      modelPaging.loadMore(pageableProviderIds).catch(console.error);
+      let providerIds = pageableProviderIds;
+      if (!showFlatList) {
+        const container = getOpenScrollContainer();
+        if (container) {
+          const expandedTitles = new Set(
+            Array.from(
+              container.querySelectorAll<HTMLElement>('[role="group"]')
+            )
+              .filter(
+                (el) =>
+                  el
+                    .querySelector("[aria-expanded]")
+                    ?.getAttribute("aria-expanded") !== "false"
+              )
+              .map((el) => el.getAttribute("aria-label"))
+              .filter((label): label is string => Boolean(label))
+          );
+          if (expandedTitles.size > 0) {
+            const expandedProviderIds = [
+              ...new Set(
+                groupedOptions
+                  .filter((group) => expandedTitles.has(group.displayName))
+                  .flatMap((group) =>
+                    group.options.flatMap((option) => option.providerId ?? [])
+                  )
+              ),
+            ];
+            if (expandedProviderIds.length > 0) {
+              providerIds = expandedProviderIds;
+            }
+          }
+        }
+      }
+      modelPaging.loadMore(providerIds).catch(console.error);
     }
-  }, [modelPaging, trimmedQuery, pageableProviderIds]);
+  }, [
+    modelPaging,
+    detailOption,
+    trimmedQuery,
+    pageableProviderIds,
+    showFlatList,
+    getOpenScrollContainer,
+    groupedOptions,
+  ]);
 
   // A page whose visible rows fit the box never scrolls, so onReachEnd cannot
   // fire. Autofill up to AUTOFILL_CAP windows until the list overflows.
@@ -631,9 +702,7 @@ export default function ModelSelectorContent({
     ) {
       return;
     }
-    const container = document.querySelector<HTMLElement>(
-      ".opal-dropdown .opal-dropdown-scroll"
-    );
+    const container = getOpenScrollContainer();
     if (!container || container.scrollHeight > container.clientHeight + 1) {
       return;
     }
@@ -643,20 +712,29 @@ export default function ModelSelectorContent({
     modelPaging,
     isLoading,
     detailOption,
+    getOpenScrollContainer,
     loadNextWindow,
     baseOptions.length,
   ]);
 
-  const closeDetail = useCallback(() => setDetailOption(null), []);
+  const makeDetailClose = useCallback(
+    (instanceId: number) => () => {
+      setDetailState((prev) => (prev?.instanceId === instanceId ? null : prev));
+    },
+    []
+  );
 
   const openDetail = useCallback(
     (option: LLMOption, views: DropdownViews) => {
       if (!modelDetail) return;
       onDetailSelect?.(option);
-      setDetailOption(option);
-      views.push(buildDetailView(option, modelDetail, closeDetail));
+      const instanceId = ++nextDetailInstanceId;
+      setDetailState({ option, instanceId });
+      views.push(
+        buildDetailView(option, modelDetail, makeDetailClose(instanceId))
+      );
     },
-    [modelDetail, onDetailSelect, closeDetail]
+    [modelDetail, onDetailSelect, makeDetailClose]
   );
 
   const buildModelRow = (option: LLMOption): DropdownCustom => {
@@ -681,6 +759,7 @@ export default function ModelSelectorContent({
       id: llmOptionKey(option),
       selected,
       disabled,
+      pinned: option.isAuto || undefined,
       keywords,
       // Hosts own closing on pick (e.g. sole selected row in add list stays open).
       keepOpen: true,
@@ -727,6 +806,7 @@ export default function ModelSelectorContent({
       kind: "custom",
       id: "global-default",
       selected,
+      pinned: true,
       keywords: [
         GLOBAL_DEFAULT_LLM_OPTION.displayName,
         ...(globalDefaultDisplayNameProp ? [globalDefaultDisplayNameProp] : []),
@@ -793,9 +873,15 @@ export default function ModelSelectorContent({
   }
 
   const views = useMemo<Record<string, DropdownView> | undefined>(() => {
-    if (!detailOption || !modelDetail) return undefined;
-    return { detail: buildDetailView(detailOption, modelDetail, closeDetail) };
-  }, [detailOption, modelDetail, closeDetail]);
+    if (!detailState || !modelDetail) return undefined;
+    return {
+      detail: buildDetailView(
+        detailState.option,
+        modelDetail,
+        makeDetailClose(detailState.instanceId)
+      ),
+    };
+  }, [detailState, modelDetail, makeDetailClose]);
 
   return (
     <Dropdown.Data
@@ -807,11 +893,13 @@ export default function ModelSelectorContent({
       search={{
         placeholder: t("searchInput.placeholder"),
         onChange: setSearchQuery,
+        "data-testid": "model-selector-search",
+        "data-model-picker-id": pickerId,
       }}
       maxHeight={LIST_MAX_HEIGHT}
       emptyText={isLoading ? t("list.loading.text") : t("list.empty.text")}
       noMatchText={t("list.empty.text")}
-      onReachEnd={modelPaging ? loadNextWindow : undefined}
+      onReachEnd={modelPaging && !detailOption ? loadNextWindow : undefined}
       views={views}
     />
   );

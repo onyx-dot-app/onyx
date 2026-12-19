@@ -55,10 +55,15 @@ export function useFoldedGroups({
   viewKey,
 }: UseFoldedGroupsProps) {
   // The selection as the session found it. Held as state, not derived, so
-  // the live selection cannot re-fold groups afterwards.
+  // the live selection cannot re-fold groups afterwards. Custom rows carry
+  // `selected` on each rebuilt row object, so their initial ids are snapshotted
+  // separately on open.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
+  const [sessionCustomSelectedIds, setSessionCustomSelectedIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
   // Keyed per view so pushing a view and popping back keeps the view's own
-  // manual folds until the list closes or search state changes.
+  // manual folds until the list closes or that view's search state changes.
   const [toggledByView, setToggledByView] = useState<
     ReadonlyMap<string, ReadonlyMap<string, boolean>>
   >(() => new Map());
@@ -71,23 +76,64 @@ export function useFoldedGroups({
   );
 
   const latestIsSelected = useRef(isSelected);
+  const latestGroups = useRef(groups);
+  const latestViewKey = useRef(viewKey);
+  const latestSearching = useRef(searching);
   useEffect(() => {
     latestIsSelected.current = isSelected;
+    latestGroups.current = groups;
+    latestViewKey.current = viewKey;
+    latestSearching.current = searching;
   });
+
+  const prevSearchingByViewRef = useRef<Map<string, boolean>>(new Map());
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
+    const customIds = new Set<string>();
+    for (const group of latestGroups.current) {
+      for (const row of group.rows) {
+        if (row.kind === "custom" && row.selected) {
+          customIds.add(row.id);
+        }
+      }
+    }
+    setSessionCustomSelectedIds(customIds);
     setToggledByView(new Map());
-  }, [isOpen, searching]);
+    prevSearchingByViewRef.current = new Map([
+      [latestViewKey.current, latestSearching.current],
+    ]);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prev = prevSearchingByViewRef.current.get(viewKey);
+    prevSearchingByViewRef.current.set(viewKey, searching);
+    if (prev !== undefined && prev !== searching) {
+      setToggledByView((current) => {
+        if (!current.has(viewKey)) return current;
+        const next = new Map(current);
+        next.delete(viewKey);
+        return next;
+      });
+    }
+  }, [isOpen, viewKey, searching]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
       if (!group.foldable || group.title === undefined) return true;
       const choice = toggled.get(group.key);
       if (choice !== undefined) return choice;
-      return searching || group.rows.some(sessionIsSelected);
+      return (
+        searching ||
+        group.rows.some((row) =>
+          row.kind === "custom"
+            ? sessionCustomSelectedIds.has(row.id)
+            : sessionIsSelected(row)
+        )
+      );
     },
-    [toggled, searching, sessionIsSelected]
+    [toggled, searching, sessionIsSelected, sessionCustomSelectedIds]
   );
 
   const toggleGroup = useCallback(

@@ -934,7 +934,9 @@ function DropdownData(props: DropdownDataProps) {
         maxHeight={topView?.maxHeight ?? maxHeight}
         noMatchText={noMatchText}
         emptyText={emptyText}
-        onReachEnd={onReachEnd && (() => onReachEnd(shownOptions))}
+        onReachEnd={
+          !top && onReachEnd ? () => onReachEnd(shownOptions) : undefined
+        }
         onMouseMove={() => {
           if (isKeyboardNav) {
             setIsKeyboardNav(false);

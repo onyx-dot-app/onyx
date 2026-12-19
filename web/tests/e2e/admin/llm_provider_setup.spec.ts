@@ -195,7 +195,10 @@ async function getModelCountInChatSelector(
   page: Page,
   modelName: string
 ): Promise<number> {
-  const dialog = page.locator(".opal-dropdown").first();
+  const dialog = page
+    .locator(".opal-dropdown")
+    .filter({ has: page.getByTestId("model-selector-search") })
+    .first();
 
   // When used in expect.poll retries, a previous attempt may leave the
   // popover open. Ensure a clean state before toggling it.
