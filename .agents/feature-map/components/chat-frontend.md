@@ -1233,7 +1233,7 @@ in the app shell's right slot.
 column; the open panel measures the row, so a width change renders the panel
 and nothing else, and a covering panel makes the page column inert. A closed
 panel does not watch the width; it measures again when it opens.
-`ChatSidePanel`'s `reserve` keeps the medium width in the row's flow, and the
+`SidePanel`'s `reserve` keeps the medium width in the row's flow, and the
 panel sits over the row's end: at the reserve's width at medium size, at the
 row's full width (`100%`) when it covers. A change of size moves only the
 panel's edge, never the page or the panel's position. Open, close and a
@@ -1287,8 +1287,8 @@ feedback, read aloud, then the read-only model label or the regenerate button.
 In a shared chat (`useIsSharedChat`), or without an `llmManager` (a subagent's
 view), the toolbar shows no feedback and no regenerate. Regenerate resends the question with the model selected in the
 input bar (`llmManager.currentLlm`). Multi-model panels offer no regenerate.
-`sections/chat/ChatSidePanel.tsx` is
-the sliding panel frame: it returns focus to the opener on close. It records
+`sections/side-panel/SidePanel.tsx` is
+the sliding panel frame, which pages outside chat can use too: it returns focus to the opener on close. It records
 the opener in a layout effect, before the covering panel's layout effect
 moves focus to the panel toggle. The chat
 page and the shared view use it only through `ChatRightPanel`; NRF uses it

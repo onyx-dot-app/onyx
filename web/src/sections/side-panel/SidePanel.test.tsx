@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@tests/setup/test-utils";
-import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
+import { SidePanel } from "@/sections/side-panel/SidePanel";
 
 interface ViewProps {
   open: boolean;
@@ -12,9 +12,9 @@ function View({ open, onClose, shows }: ViewProps) {
     <>
       <button type="button">Open</button>
       <button type="button">Switch</button>
-      <ChatSidePanel open={open} onEscape={onClose} shows={shows}>
+      <SidePanel open={open} onEscape={onClose} shows={shows}>
         <button type="button">Inside</button>
-      </ChatSidePanel>
+      </SidePanel>
     </>
   );
 }
@@ -90,18 +90,18 @@ test("Escape closes an open preview first, and the panel on the next press", () 
 
 test("a panel without a reserve slides open and shut", () => {
   const { rerender } = render(
-    <ChatSidePanel open={false} onEscape={jest.fn()}>
+    <SidePanel open={false} onEscape={jest.fn()}>
       <button type="button">Inside</button>
-    </ChatSidePanel>
+    </SidePanel>
   );
   const panel = screen.getByText("Inside").parentElement!;
   const animates = () =>
     [...panel.classList].some((name) => name.startsWith("transition"));
   expect(animates()).toBe(false);
   rerender(
-    <ChatSidePanel open onEscape={jest.fn()}>
+    <SidePanel open onEscape={jest.fn()}>
       <button type="button">Inside</button>
-    </ChatSidePanel>
+    </SidePanel>
   );
   expect(animates()).toBe(true);
   const endTransition = (target: Element) => {
@@ -127,14 +127,14 @@ test("a panel with a reserve slides on open, close and a change of shape, and ta
     reserve: number;
     covers: boolean;
   }) => (
-    <ChatSidePanel
+    <SidePanel
       open={open}
       onEscape={jest.fn()}
       reserve={reserve}
       covers={covers}
     >
       <button type="button">Inside</button>
-    </ChatSidePanel>
+    </SidePanel>
   );
   const { rerender } = render(
     <Panel open={false} reserve={600} covers={false} />
@@ -180,9 +180,9 @@ test("a panel with a reserve slides on open, close and a change of shape, and ta
 // A new element would drop the content's focus and a live canvas's stream.
 test("the content stays mounted when the panel covers the page and returns", () => {
   const Panel = ({ covers }: { covers: boolean }) => (
-    <ChatSidePanel open onEscape={jest.fn()} reserve={600} covers={covers}>
+    <SidePanel open onEscape={jest.fn()} reserve={600} covers={covers}>
       <button type="button">Inside</button>
-    </ChatSidePanel>
+    </SidePanel>
   );
   const { rerender } = render(<Panel covers={false} />);
   const inside = screen.getByText("Inside");
@@ -193,4 +193,22 @@ test("the content stays mounted when the panel covers the page and returns", () 
   rerender(<Panel covers={false} />);
   expect(screen.getByText("Inside")).toBe(inside);
   expect(inside).toHaveFocus();
+});
+
+test("a panel without a reserve opens at its width and closes to none", () => {
+  const { rerender } = render(
+    <SidePanel open width={22} onEscape={jest.fn()}>
+      <button type="button">Inside</button>
+    </SidePanel>
+  );
+  const panel = screen.getByText("Inside").parentElement!;
+  expect(panel.style.width).toBe("22rem");
+  expect(panel).not.toHaveClass("w-100");
+  rerender(
+    <SidePanel open={false} width={22} onEscape={jest.fn()}>
+      <button type="button">Inside</button>
+    </SidePanel>
+  );
+  expect(panel.style.width).toBe("");
+  expect(panel).toHaveClass("w-0");
 });
