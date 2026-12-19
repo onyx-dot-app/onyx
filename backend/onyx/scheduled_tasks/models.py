@@ -76,11 +76,16 @@ class TaskCreate(BaseModel):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # None uses the default agent, and the agent's model, else the default.
+    persona_id: int | None = None
+    model_configuration_id: int | None = None
 
 
 class TaskUpdate(BaseModel):
     """A partial update; None keeps the value. The update compiles a new
-    schedule in `timezone`, else in the task's."""
+    schedule in `timezone`, else in the task's. `persona_id` and
+    `model_configuration_id` change only when the request sets them, so
+    None sets the default."""
 
     name: TaskName | None = None
     prompt: EditedTaskPrompt | None = None
@@ -88,6 +93,8 @@ class TaskUpdate(BaseModel):
     timezone: str | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    persona_id: int | None = None
+    model_configuration_id: int | None = None
 
 
 class RunSummary(BaseModel):
@@ -140,6 +147,9 @@ class _ScheduledTaskBase(BaseModel):
     # The editor mode and payload of the rule; None when the editor cannot
     # show it.
     editor_state: EditorState | None
+    # None: the default agent; the agent's model, else the default model.
+    persona_id: int | None
+    model_configuration_id: int | None
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
@@ -160,6 +170,10 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     # When the dispatcher starts the next run: the first of next_runs plus
     # the task's offset. Null when no run is pending.
     pending_dispatch_at: datetime | None
+    # The name of the task's model, for the editor while its model list has
+    # not loaded that model. None when the task has no model, it is gone,
+    # or the owner cannot use it.
+    model_name: str | None
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]

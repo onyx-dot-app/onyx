@@ -114,6 +114,9 @@ class ScheduledTaskCreate(_Forbid):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # Null uses the default agent, and the agent's model, else the default.
+    persona_id: int | None = None
+    model_configuration_id: int | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -132,6 +135,9 @@ class ScheduledTaskPatch(_Forbid):
     timezone: TimezoneName | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # Each one changes only when the body has it; null sets the default.
+    persona_id: int | None = None
+    model_configuration_id: int | None = None
 
     _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
 
@@ -294,6 +300,8 @@ def create_task(
             status=request.status,
             run_immediately=request.run_immediately,
             integrations=request.integrations,
+            persona_id=request.persona_id,
+            model_configuration_id=request.model_configuration_id,
         ),
     )
 
@@ -332,6 +340,9 @@ def patch_task(
             timezone=request.timezone,
             status=request.status,
             integrations=request.integrations,
+            **request.model_dump(
+                include={"persona_id", "model_configuration_id"}, exclude_unset=True
+            ),
         ),
     )
 

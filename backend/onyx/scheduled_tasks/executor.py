@@ -11,7 +11,7 @@ from uuid import UUID
 
 from onyx.auth.permissions import has_global_permission
 from onyx.chat.process_message import run_chat_turn
-from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
+from onyx.configs.constants import NotificationType
 from onyx.db.chat import create_chat_session__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -34,6 +34,11 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
+from onyx.scheduled_tasks.agent_choice import (
+    task_llm_override,
+    task_picker_model,
+    task_run_persona_id,
+)
 from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
@@ -127,11 +132,16 @@ def _start_run(
             db_session.commit()
             return None
         check_token_rate_limits(user)
+        # The chat keeps the agent and the model, so follow-ups use them too.
         chat_session = create_chat_session__no_commit(
             db_session,
             description=task.name,
             user_id=user.id,
-            persona_id=DEFAULT_PERSONA_ID,
+            persona_id=task_run_persona_id(db_session, user, task.persona_id),
+            llm_override=task_llm_override(task.model_configuration_id),
+        )
+        chat_session.current_alternate_model = task_picker_model(
+            db_session, task.model_configuration_id
         )
         queued_at = run.started_at
         started_at = datetime.now(tz=timezone.utc)

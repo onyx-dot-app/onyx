@@ -1,8 +1,8 @@
 # Scheduled Tasks
 
 > A user schedules a prompt to run on a timer. Each fire creates a new hidden
-> chat owned by the user, runs one chat turn of the default agent with nobody
-> watching, and records a run row that the user opens later as a chat.
+> chat owned by the user, runs one chat turn of the task's agent and model
+> with nobody watching, and records a run row that the user opens later as a chat.
 
 **Verified against:** `0135795fdf` (2026-11-20)
 **Edition:** CE
@@ -30,8 +30,11 @@ such as Slack or Gmail, that the form shows as a row of the integration list
 with Connect, or as not available, when the task list does not show it:
 `TaskActionPolicies` `suggested`) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
 new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
-cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
-prompt, picks a
+cannot show it (the default when there is no cron form of at most 256 characters), the integration links, and the agent and the model; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
+prompt, picks an agent and a model
+(`sections/scheduledTasks/TaskAgentModelFields.tsx`: the Discord bot's agent
+select over `useAgents`, and the agent editor's `SimpleModelSelector` over the
+agent's models, with a Default row; a new agent resets the model), picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -215,7 +218,9 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
     one notification
-  2 create the chat (default agent), link run.chat_session_id, RUNNING:
+  2 create the chat with the task's agent (the default agent when the owner
+    cannot use it: `agent_choice.task_run_persona_id`) and `llm_override` and
+    `current_alternate_model` (its model), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
   4 sync_chat_run__no_commit: the response status gives the run status
@@ -496,7 +501,21 @@ desktop launcher's Ask send none (UTC).
   to the chat executor. Runs have no link to Craft build sessions, and Craft
   sessions have no scheduled-task authority. The migration that moved runs to
   chat failed the Craft runs that were still in flight.
-- **Default agent only.** A task has no agent column yet.
+- **Agent and model per task.** `scheduled_task.persona_id` and
+  `model_configuration_id` (NULL: the default agent; the agent's model, else
+  the default). A run chat stores them as `persona_id`, `llm_override` and
+  `current_alternate_model`, so follow-ups keep them. A save calls
+  `agent_choice.agent_or_model_problem` and refuses an agent or a model that
+  the owner cannot use, or a model that cannot chat. A run does not check
+  them again: an agent that the owner cannot use runs as the default agent,
+  and a model that is gone or that the owner cannot use falls back to the
+  default model in chat model selection (owner decision: keep it simple).
+  `model_configuration_id` has no foreign key, so a deleted model keeps its
+  id. The detail's `model_name` lets the editor show the saved model before
+  the paged model list loads it; it is null for a model the owner cannot
+  use. The form shows a saved agent or model that is not in its lists as
+  the default. The task's integration links stay the only integrations of
+  a run. The agent tools do not set an agent or a model.
 - **The chat time cap.** A run has no cap of its own: it ends with its
   response, which stops itself at the chat deadline (`CHAT_EXECUTION_TIMEOUT_S`,
   one hour). The run then ends FAILED with `timeout`. A response whose worker

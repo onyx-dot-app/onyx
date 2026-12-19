@@ -18207,7 +18207,7 @@
       "newTitle": "Nueva automatización",
       "userLoadFailed": "No se pudo cargar tu cuenta. Vuelve a cargar la página para intentarlo de nuevo.",
       "editTitle": "Editar automatización",
-      "description": "Cada ejecución envía el prompt a un nuevo chat con el agente predeterminado.",
+      "description": "Cada ejecución envía el prompt a un chat nuevo con el agente y el modelo que elijas.",
       "loadFailed": "No se pudo cargar esta automatización.",
       "save": "Guardar",
       "saveAndRun": "Guardar y ejecutar ahora",
@@ -18237,6 +18237,16 @@
           "description": "Cada ejecución envía este mensaje a un nuevo chat.",
           "placeholder": "Describe qué hacer en cada ejecución",
           "placeholders": "Sustituye {placeholders} por tus propios datos."
+        },
+        "agent": {
+          "label": "Agente",
+          "description": "Cada ejecución conversa con este agente. Las integraciones de esta automatización reemplazan las integraciones propias del agente.",
+          "default": "Agente predeterminado"
+        },
+        "model": {
+          "label": "Modelo",
+          "description": "Predeterminado usa el modelo del agente o, si no tiene, el predeterminado del espacio de trabajo.",
+          "default": "Predeterminado"
         },
         "schedule": {
           "label": "Programación",

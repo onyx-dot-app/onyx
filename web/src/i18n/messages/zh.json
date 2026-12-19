@@ -18207,7 +18207,7 @@
       "newTitle": "新建自动化",
       "userLoadFailed": "无法加载您的账户。请重新加载页面后重试。",
       "editTitle": "编辑自动化",
-      "description": "每次运行都会将提示词发送到使用默认智能体的新聊天。",
+      "description": "每次运行都会将提示词发送到使用您所选智能体和模型的新聊天。",
       "loadFailed": "无法加载此自动化。",
       "save": "保存",
       "saveAndRun": "保存并立即运行",
@@ -18237,6 +18237,16 @@
           "description": "每次运行都会将此消息发送到新聊天。",
           "placeholder": "描述每次运行时要做什么",
           "placeholders": "请将 {placeholders} 替换为你自己的内容。"
+        },
+        "agent": {
+          "label": "智能体",
+          "description": "每次运行都与此智能体聊天。此自动化的集成会替代智能体自身的集成。",
+          "default": "默认智能体"
+        },
+        "model": {
+          "label": "模型",
+          "description": "默认使用智能体的模型，否则使用工作区默认模型。",
+          "default": "默认"
         },
         "schedule": {
           "label": "计划",

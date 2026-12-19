@@ -1,8 +1,11 @@
 import type {
   AdvancedPayload,
-  ScheduledTaskListItem as TaskListView,
   SchedulePreviewRequest,
   ActionSettings,
+  ScheduledTaskCreate,
+  ScheduledTaskDetail as ApiScheduledTaskDetail,
+  ScheduledTaskListItem as ApiScheduledTaskListItem,
+  ScheduledTaskPatch,
   TaskActionView,
 } from "@onyx-ai/shared/api";
 import type {
@@ -88,83 +91,51 @@ export interface TaskIntegrationProblem {
   removed_id?: number | null;
 }
 
-export interface ScheduledTaskListItem {
-  id: string;
-  name: string;
-  prompt: string;
-  /** The schedule in words, in the task time zone. */
-  human_readable_schedule: string;
-  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
-  rrule: string;
-  /** IANA name of the time zone of the rule's local times. */
-  timezone: string;
-  /** Null when the rule has no cron form. */
-  cron_expression: string | null;
+/** The fields of a task response that the UI types more narrowly than the
+ * generated schema. */
+interface TaskViewOverrides {
   editor_mode: EditorMode;
-  /** The editor mode and payload of the rule; null when the editor cannot
-   * show it. */
-  editor_state: TaskListView["editor_state"];
-  status: ScheduledTaskStatus;
-  next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
-  unviewed_run_count: number;
-  created_at: string;
-  updated_at: string;
 }
 
-export interface ScheduledTaskDetail {
-  id: string;
-  name: string;
-  prompt: string;
-  /** The schedule in words, in the task time zone. */
-  human_readable_schedule: string;
-  /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
-  rrule: string;
-  /** IANA name of the time zone of the rule's local times. */
-  timezone: string;
-  /** Null when the rule has no cron form. */
-  cron_expression: string | null;
-  editor_mode: EditorMode;
-  /** The editor mode and payload of the rule; null when the editor cannot
-   * show it. */
-  editor_state: EditorState | null;
-  status: ScheduledTaskStatus;
-  next_run_at: string | null;
-  next_runs: string[];
-  /** When the dispatcher starts the next run; null when none is pending. */
-  pending_dispatch_at: string | null;
-  last_run: ScheduledRunSummary | null;
-  integration_problems: TaskIntegrationProblem[];
-  integrations: TaskIntegrationLink[];
-  created_at: string;
-  updated_at: string;
-}
+export type ScheduledTaskListItem = Omit<
+  ApiScheduledTaskListItem,
+  keyof TaskViewOverrides
+> &
+  TaskViewOverrides;
 
-export interface ScheduledTaskCreateBody {
-  name: string;
-  prompt: string;
-  editor_mode: EditorMode;
-  editor_payload: EditorPayload;
-  timezone: string;
-  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
-  run_immediately?: boolean;
+export type ScheduledTaskDetail = Omit<
+  ApiScheduledTaskDetail,
+  keyof TaskViewOverrides | "editor_state" | "integrations"
+> &
+  TaskViewOverrides & {
+    /** The editor mode and payload of the rule; null when the editor cannot
+     * show it. */
+    editor_state: EditorState | null;
+    integrations: TaskIntegrationLink[];
+  };
+
+export type ScheduledTaskCreateBody = Omit<
+  ScheduledTaskCreate,
+  "status" | "run_immediately" | "integrations"
+> &
+  Partial<Pick<ScheduledTaskCreate, "status" | "run_immediately">> & {
+    integrations?: TaskIntegrationLink[];
+  };
+
+/** `persona_id` and `model_configuration_id` change only when sent; null
+ * sets the default. */
+export type ScheduledTaskPatchBody = Omit<
+  ScheduledTaskPatch,
+  "integrations"
+> & {
   integrations?: TaskIntegrationLink[];
-}
+};
 
 export type SchedulePreviewBody = Omit<
   SchedulePreviewRequest,
   "editor_payload"
 > & { editor_payload: EditorPayload };
-
-export interface ScheduledTaskPatchBody {
-  name?: string;
-  prompt?: string;
-  editor_mode?: EditorMode;
-  editor_payload?: EditorPayload;
-  timezone?: string;
-  status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
-  integrations?: TaskIntegrationLink[];
-}
 
 export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];

@@ -17,6 +17,9 @@ import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
+import TaskAgentModelFields, {
+  type AgentModelChoice,
+} from "@/sections/scheduledTasks/TaskAgentModelFields";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
@@ -90,6 +93,7 @@ interface RedirectDraft {
   prompt: string;
   mode: EditorMode;
   payload: EditorPayload;
+  choice: AgentModelChoice;
   integrations: RestoredIntegrations;
 }
 
@@ -102,6 +106,9 @@ interface TaskDraft {
   integrations?: TaskIntegrationLink[];
   /** The catalog integration that a suggestion uses. */
   integration?: TemplateIntegration;
+  /** The agent and the model of the task that the draft copies. */
+  choice?: AgentModelChoice;
+  modelName?: string | null;
 }
 
 // The cron limit of the create API. A saved rule can decode to a longer cron.
@@ -183,6 +190,11 @@ export default function ScheduledTaskEditor({
       mode: schedule.mode,
       payload: schedule.payload,
       integrations: source.integrations,
+      choice: {
+        personaId: source.persona_id ?? null,
+        modelConfigurationId: source.model_configuration_id ?? null,
+      },
+      modelName: source.model_name,
     };
   } else if (!sourceId && isScheduledTaskTemplateId(templateId)) {
     draft = {
@@ -319,6 +331,24 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
+  const [baseChoice, setBaseChoice] = useState<AgentModelChoice>(
+    () =>
+      draft?.choice ?? {
+        personaId: task?.persona_id ?? null,
+        modelConfigurationId: task?.model_configuration_id ?? null,
+      }
+  );
+  const savedModelName = task?.model_name ?? draft?.modelName;
+  const savedModel =
+    baseChoice.modelConfigurationId !== null && savedModelName
+      ? { id: baseChoice.modelConfigurationId, name: savedModelName }
+      : null;
+  const [choice, setChoice] = useState<AgentModelChoice>(
+    restored?.choice ?? baseChoice
+  );
+  const choiceChanged =
+    choice.personaId !== baseChoice.personaId ||
+    choice.modelConfigurationId !== baseChoice.modelConfigurationId;
   const [integrations, setIntegrations] = useState<
     TaskIntegrationLink[] | null
   >(null);
@@ -387,6 +417,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
     restored !== null ||
     name !== baseName ||
     scheduleChanged ||
+    choiceChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
   const dirty = editsBesidesPrompt || prompt !== basePrompt;
   const placeholders = promptPlaceholders(prompt);
@@ -412,9 +443,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // the sign-in does not leave the page, so no edit is lost.
   // The sign-in starts before the page leaves, so the draft takes the form
   // as it is then, not as it was at the click.
-  const form = useRef({ name, prompt, mode, payload, integrations });
+  const form = useRef({ name, prompt, mode, payload, choice, integrations });
   useEffect(() => {
-    form.current = { name, prompt, mode, payload, integrations };
+    form.current = { name, prompt, mode, payload, choice, integrations };
   });
   // A slow sign-in start can end after a save or after the form closed;
   // then the sign-in must not leave the page.
@@ -461,7 +492,21 @@ function TaskForm({ task, draft }: TaskFormProps) {
     if (!canSave || integrations === null || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
-    const fields = { name: name.trim(), prompt: prompt.trim(), integrations };
+    // An edit sends the agent and the model only when the user changed
+    // them, so other edits do not check them again.
+    const choiceFields =
+      !task || choiceChanged
+        ? {
+            persona_id: choice.personaId,
+            model_configuration_id: choice.modelConfigurationId,
+          }
+        : {};
+    const fields = {
+      name: name.trim(),
+      prompt: prompt.trim(),
+      integrations,
+      ...choiceFields,
+    };
     const schedule = {
       editor_mode: mode,
       editor_payload: payload,
@@ -632,6 +677,22 @@ function TaskForm({ task, draft }: TaskFormProps) {
               </Text>
             )}
           </InputVertical>
+          <TaskAgentModelFields
+            personaId={choice.personaId}
+            modelConfigurationId={choice.modelConfigurationId}
+            savedModel={savedModel}
+            onChange={(next) => {
+              setSaveError(null);
+              setChoice(next);
+            }}
+            onUnavailable={(next) => {
+              // An unchanged choice moves its base too, so the form is not
+              // dirty. An edit then keeps the saved ids (its runs fall back);
+              // a new task saves the defaults that the form shows.
+              if (!choiceChanged) setBaseChoice(next);
+              setChoice(next);
+            }}
+          />
         </DetailSection>
         <DetailSection title={t("fields.schedule.label")}>
           <InputVertical title={t("fields.schedule.label")}>
