@@ -112,20 +112,26 @@ export function useChatFilePreview(
       pendingAbort.current = setTimeout(() => download.current?.abort());
     };
   }, []);
+  // The newest request replaces an older one that can still run, as with
+  // `keepPreviousData` while the file changes.
+  const startDownload = useCallback((next: AbortController) => {
+    download.current?.abort();
+    download.current = next;
+    return next.signal;
+  }, []);
   const { data, error, isLoading, mutate } = useSWR<ChatFilePreviewData, Error>(
     SWR_KEYS.chatFilePreview(fileId, variant),
     () => {
       const started =
         variant === undefined ? takePrefetched(fileId, displayName) : null;
       if (started) {
-        download.current = started.download;
+        startDownload(started.download);
         return started.load;
       }
-      download.current = new AbortController();
       return loadChatFilePreview(
         fileId,
         displayName,
-        download.current.signal,
+        startDownload(new AbortController()),
         options
       );
     },
@@ -146,16 +152,24 @@ export function useChatFilePreview(
       keepPrevious: keepPreviousData,
       retry: () => void mutate(),
       convert: async () => {
-        download.current = new AbortController();
         const converted = await convertChatFilePreview(
           fileId,
           displayName,
-          download.current.signal
+          startDownload(new AbortController())
         );
         await mutate(converted, { revalidate: false });
       },
     }),
-    [data, error, isLoading, fileId, displayName, keepPreviousData, mutate]
+    [
+      data,
+      error,
+      isLoading,
+      fileId,
+      displayName,
+      keepPreviousData,
+      mutate,
+      startDownload,
+    ]
   );
 }
 

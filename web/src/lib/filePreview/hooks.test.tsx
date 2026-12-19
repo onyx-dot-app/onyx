@@ -97,6 +97,26 @@ describe("closing a preview", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("stops each earlier download, not only the newest", async () => {
+    load.mockImplementation(() => new Promise(() => undefined));
+    prefetchChatFilePreview("blob-v2", "Plan.md");
+    const { rerender, unmount } = renderHook(
+      ({ fileId }) =>
+        useChatFilePreview(fileId, "Plan.md", { keepPreviousData: true }),
+      { initialProps: { fileId: "blob-v1" } }
+    );
+    const prefetched = signalOf(load, 0);
+    const first = signalOf(load, 1);
+    rerender({ fileId: "blob-v2" });
+    expect(first.aborted).toBe(true);
+    expect(prefetched.aborted).toBe(false);
+    rerender({ fileId: "blob-v3" });
+    expect(prefetched.aborted).toBe(true);
+    unmount();
+
+    await waitFor(() => expect(signalOf(load, 2).aborted).toBe(true));
+  });
+
   it("stops a conversion that is still running", async () => {
     convert.mockImplementation(() => new Promise(() => undefined));
     const { result, unmount } = renderHook(() =>
