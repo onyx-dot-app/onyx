@@ -171,7 +171,8 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     # the task's offset. Null when no run is pending.
     pending_dispatch_at: datetime | None
     # The name of the task's model, for the editor while its model list has
-    # not loaded that model. None when the task has no model or it is gone.
+    # not loaded that model. None when the task has no model, it is gone,
+    # or the owner cannot use it.
     model_name: str | None
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]

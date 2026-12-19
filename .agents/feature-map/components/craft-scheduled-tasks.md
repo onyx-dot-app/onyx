@@ -513,7 +513,9 @@ desktop launcher's Ask send none (UTC).
   a chat send, and the model must be enabled and able to chat; with no
   model, the agent's own model gets these checks); an update checks them only
   when it changes them. The task detail returns `model_name`, so the editor
-  shows a saved model that the model list has not loaded yet. A run checks
+  shows a saved model that the model list has not loaded yet; a model that
+  the owner cannot use has no name, so the editor shows it as unavailable
+  (the model list is paged, so a model absent from it can be usable). A run checks
   them again and fails (`AGENT_OR_MODEL_UNAVAILABLE`) and pauses the task.
   Each turn of an in-flight run's chat (the first turn, an approval resume, a
   Connect follow-up) checks them again before model selection

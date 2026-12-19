@@ -51,7 +51,7 @@ from onyx.integrations.craft import (
 )
 from onyx.integrations.models import ActionSettings
 from onyx.microvm.availability import sandbox_tools_available
-from onyx.scheduled_tasks.agent_choice import agent_or_model_problem
+from onyx.scheduled_tasks.agent_choice import MODEL_UNAVAILABLE, agent_or_model_problem
 from onyx.scheduled_tasks.cancel import (
     TASK_PAUSED_FAILURE,
     cancel_parked_runs__no_commit,
@@ -134,7 +134,16 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
     )
     next_run: datetime | None = fields["next_run_at"]
-    model = fetch_model_configuration_by_id(db_session, task.model_configuration_id)
+    # The editor shows a model with a name as usable, so a model that the
+    # owner cannot use has none and shows as unavailable.
+    model = (
+        fetch_model_configuration_by_id(db_session, task.model_configuration_id)
+        if agent_or_model_problem(
+            db_session, task.user, task.persona_id, task.model_configuration_id
+        )
+        != MODEL_UNAVAILABLE
+        else None
+    )
     return ScheduledTaskDetail(
         **fields,
         model_name=(model.display_name or model.name) if model else None,
