@@ -338,16 +338,19 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const prune = async () => {
     if (!ccPair) return;
     setBusy(true);
-    const failure = await triggerPrune(ccPair.id, t("toasts.pruneFailed"));
-    setBusy(false);
-    if (failure !== null) {
-      toast.error(failure);
-      return;
+    try {
+      const failure = await triggerPrune(ccPair.id, t("toasts.pruneFailed"));
+      if (failure !== null) {
+        toast.error(failure);
+        return;
+      }
+      toast.success(t("toasts.pruneQueued"));
+      refresh();
+      // A prune the route sent at once has its run already. Staying busy until the read ends keeps the item disabled until it shows.
+      await refreshLatestPrune();
+    } finally {
+      setBusy(false);
     }
-    toast.success(t("toasts.pruneQueued"));
-    refresh();
-    // A prune the route sent at once has its run already, so the item disables now and not at the next poll.
-    void refreshLatestPrune();
   };
 
   useEffect(() => {
