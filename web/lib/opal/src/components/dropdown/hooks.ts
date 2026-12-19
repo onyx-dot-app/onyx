@@ -500,6 +500,30 @@ export function useDropdownOverlay({
       open: isOpen,
       placement: `${side}-${align}`,
       middleware: [
+        // Clear the previous pass's available-height cap before measuring so
+        // `flip` sees the list's natural height when content grows (e.g.
+        // clearing a filter or pushing a taller view) instead of staying
+        // trapped on a cramped side.
+        {
+          name: "unclampBeforeFlip",
+          fn({ elements, middlewareData }) {
+            if (middlewareData.unclampBeforeFlip?.done) return {};
+            if (
+              !elements.floating.style.getPropertyValue(
+                "--opal-dropdown-available-height"
+              )
+            ) {
+              return {};
+            }
+            elements.floating.style.removeProperty(
+              "--opal-dropdown-available-height"
+            );
+            return {
+              data: { done: true },
+              reset: { rects: true },
+            };
+          },
+        },
         // Below or above the anchor, the list reaches 6px past it on its aligned side:
         // with its 4px inset and 1px border, the rows' bounding boxes then
         // align flush with the anchor's content, inside its own border.
@@ -515,7 +539,7 @@ export function useDropdownOverlay({
                 ? PUNCH_OUT_PX
                 : -PUNCH_OUT_PX,
         }),
-        flip(),
+        flip({ padding: 8, fallbackStrategy: "bestFit" }),
         shift({ padding: 8 }),
         size(
           {
