@@ -10,7 +10,7 @@ stop, and opens the picker too. With a value, Delete or Backspace
 clears it, as the × does; clearing with the × returns focus to the control. It leads with an import icon, shows
 the placeholder until a file is in, then the file's name, with a × before the select button that clears it.
 
-While files are dragged anywhere over the page (`useWindowFileDrag` from `@opal/hooks`), the control
+While files are dragged anywhere over the page (the `drag` state of `useFilePicker` from `@opal/hooks`), the control
 shows itself as a drop target: a dashed `action-selection-05` border, `action-selection-01` fill, and
 blue icon and text. Over the control itself the fill deepens to `action-selection-02`. The × hides
 during a drag. The copy says what a drop does:

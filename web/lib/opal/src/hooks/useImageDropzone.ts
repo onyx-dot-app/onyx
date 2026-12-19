@@ -1,7 +1,8 @@
 "use client";
 
-import { createElement, useCallback, type ReactElement } from "react";
-import { useDropzone, DropzoneOptions, FileRejection } from "react-dropzone";
+import { type ReactElement } from "react";
+import type { DropzoneOptions, FileRejection } from "react-dropzone";
+import useFilePicker from "@opal/hooks/useFilePicker";
 
 const ACCEPTED_IMAGE_TYPES = {
   "image/png": [".png"],
@@ -23,9 +24,9 @@ export interface UseImageDropzoneReturn {
   /** Whether user is actively dragging files over the drop zone */
   isDragActive: boolean;
   /** Props to spread onto the drop zone container element */
-  getRootProps: ReturnType<typeof useDropzone>["getRootProps"];
+  getRootProps: ReturnType<typeof useFilePicker>["getRootProps"];
   /** Props to spread onto a hidden input element */
-  getInputProps: ReturnType<typeof useDropzone>["getInputProps"];
+  getInputProps: ReturnType<typeof useFilePicker>["getInputProps"];
   /** The hidden file input, for callers that render no raw `<input>` */
   fileInput: ReactElement;
   /** The file picker of the operating system is open. */
@@ -34,48 +35,38 @@ export interface UseImageDropzoneReturn {
   openFilePicker: () => void;
 }
 
+/** A single-image `useFilePicker`. */
 export function useImageDropzone({
   onImageAccepted,
   onImageRejected,
   disabled = false,
   accept = ACCEPTED_IMAGE_TYPES,
 }: UseImageDropzoneOptions): UseImageDropzoneReturn {
-  const onDrop = useCallback(
-    (acceptedFiles: File[], rejections: FileRejection[]) => {
-      if (rejections.length > 0) {
-        onImageRejected?.(rejections);
-        return;
-      }
-
-      const file = acceptedFiles[0];
-      if (file) {
-        onImageAccepted(file);
-      }
-    },
-    [onImageAccepted, onImageRejected]
-  );
-
   const {
+    drag,
     getRootProps,
     getInputProps,
-    open,
-    isDragActive,
+    fileInput,
+    openFilePicker,
     isFileDialogActive,
-  } = useDropzone({
-    onDrop,
+  } = useFilePicker({
+    onFiles: (files) => {
+      const file = files[0];
+      if (file) onImageAccepted(file);
+    },
+    onRejected: onImageRejected,
     accept,
     multiple: false,
+    allOrNothing: true,
     disabled,
-    noClick: true,
-    noKeyboard: true,
   });
 
   return {
-    isDragActive,
+    isDragActive: drag === "over",
     isFileDialogActive,
     getRootProps,
     getInputProps,
-    fileInput: createElement("input", getInputProps()),
-    openFilePicker: open,
+    fileInput,
+    openFilePicker,
   };
 }
