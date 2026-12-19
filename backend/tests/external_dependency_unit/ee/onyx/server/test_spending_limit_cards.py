@@ -533,6 +533,10 @@ def test_turning_on_a_card_reads_prices_past_a_stale_snapshot(
     db_session.commit()
     code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
     assert code is OnyxErrorCode.INVALID_INPUT
+    # The check reads the database without dropping the snapshot: usage
+    # costing keeps its last-known rates until the snapshot expires.
+    assert get_override(db_session, model) is not None
+    invalidate_override_cache()
 
 
 def test_an_image_only_model_is_priced_only_by_its_image_calls(

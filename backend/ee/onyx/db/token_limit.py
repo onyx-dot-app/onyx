@@ -1,4 +1,4 @@
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 
 from sqlalchemy import ColumnElement, delete, func, or_, select, update
@@ -36,7 +36,11 @@ from onyx.db.user_usage import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cost import has_effective_image_price, has_effective_price
-from onyx.llm.cost_overrides import get_override, invalidate_override_cache
+from onyx.llm.cost_overrides import (
+    CostOverrideRates,
+    get_override,
+    read_cost_overrides,
+)
 from onyx.llm.model_capabilities import model_identity_names
 
 
@@ -96,6 +100,7 @@ def _unpriced_models(
     db_session: Session,
     model_ids: Collection[int] | None = None,
     provider_ids: Collection[int] | None = None,
+    overrides: Mapping[int, CostOverrideRates] | None = None,
 ) -> list[tuple[int, str]]:
     """(id, name) of the models that usage records no cost for, so a cost
     budget on them can never be reached. Priced by the same identity usage
@@ -142,14 +147,19 @@ def _unpriced_models(
     for model in db_session.execute(query).all():
         # A router records the price of the model it served, unless an admin
         # override on the router itself sets the price.
-        if model.is_router and get_override(db_session, model.id) is None:
+        router_override = (
+            overrides.get(model.id)
+            if overrides is not None
+            else get_override(db_session, model.id)
+        )
+        if model.is_router and router_override is None:
             continue
         name = model_identity_names(
             model.name, model.deployment_name, model.base_model
         )[0]
         tokens_priced = model.serves_chat or not model.generates_images
         if tokens_priced and has_effective_price(
-            name, model.provider, db_session, model.id
+            name, model.provider, db_session, model.id, overrides
         ):
             continue
         if model.generates_images and has_effective_image_price(name, model.provider):
@@ -208,13 +218,17 @@ def _check_models(
 
 def _check_prices(db_session: Session, model_ids: Collection[int]) -> None:
     """A cost budget on these models can be reached: each has a price. Reads
-    the cost overrides from the database: this process's snapshot can still
-    hold one that another process deleted, and a save stays after the snapshot
-    expires."""
+    the cost overrides from the database, not this process's snapshot, which
+    can still hold one that another process deleted; a save stays after the
+    snapshot expires."""
     if not model_ids:
         return
-    invalidate_override_cache()
-    unpriced = sorted(name for _, name in _unpriced_models(db_session, model_ids))
+    unpriced = sorted(
+        name
+        for _, name in _unpriced_models(
+            db_session, model_ids, overrides=read_cost_overrides(db_session)
+        )
+    )
     if unpriced:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
