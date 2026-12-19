@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useTranslations } from "next-intl";
 import {
   DndContext,
@@ -109,47 +109,19 @@ export default function PinnedAgentsSection({
   const activeAgent = useActiveAgent();
   const appPosition = useAppPosition();
   const {
-    pinnedAgents: savedPins,
+    pinnedAgents,
+    togglePinnedAgent,
     updatePinnedAgents,
     canWritePins,
     isLoading,
   } = usePinnedAgents();
   // A pointer drop fires one click on the link under it; this swallows it.
   const dragged = useRef(false);
-  // Each write sends the whole list, so the writes go one at a time, in the
-  // order they were made: an earlier one that arrived late would put its older
-  // list back. Until the last one settles, the list shows the newest write.
-  const [queuedPins, setQueuedPins] = useState<MinimalAgent[] | null>(null);
-  const latestPins = useRef<MinimalAgent[] | null>(null);
-  const pinSaves = useRef<Promise<void>>(Promise.resolve());
-  const lastPinSave = useRef(0);
-  const pinnedAgents = queuedPins ?? savedPins;
+  const pinFailed = () => toast.error(t("agents.card.pinFailed.message"));
 
-  function savePins(list: MinimalAgent[]) {
-    latestPins.current = list;
-    setQueuedPins(list);
-    const saveId = ++lastPinSave.current;
-    pinSaves.current = pinSaves.current.then(async () => {
-      try {
-        await updatePinnedAgents(list);
-      } catch {
-        toast.error(t("agents.card.pinFailed.message"));
-      } finally {
-        if (saveId === lastPinSave.current) {
-          latestPins.current = null;
-          setQueuedPins(null);
-        }
-      }
-    });
-  }
-
+  // The hook queues the writes of every caller in order.
   function togglePin(agent: MinimalAgent, pin: boolean) {
-    // Opening a chat pins quietly, so a refused pin is skipped quietly.
-    if (!canWritePins || isFixtureId(agent.id)) return;
-    const current = latestPins.current ?? savedPins;
-    savePins(
-      pin ? [...current, agent] : current.filter((a) => a.id !== agent.id)
-    );
+    togglePinnedAgent(agent, pin).catch(pinFailed);
   }
 
   const isPinned = (id: number) => pinnedAgents.some((a) => a.id === id);
@@ -176,7 +148,7 @@ export default function PinnedAgentsSection({
     const newPins = arrayMove(visibleAgents, from, to).filter(
       (agent) => agent !== unpinnedCurrent || agent.id === active.id
     );
-    savePins(newPins);
+    updatePinnedAgents(newPins).catch(pinFailed);
   }
 
   if (!isLoading && visibleAgents.length === 0) return null;

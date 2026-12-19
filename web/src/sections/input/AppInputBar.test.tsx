@@ -175,6 +175,7 @@ jest.mock("@/lib/integrations/hooks", () => ({
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
+  useAgentStates: () => ({ isLoading: false, error: undefined }),
   useAgentChip: () => ({ key: "new:null", agent: undefined }),
   useAgents: () => ({ agents: [] }),
   setAgentChip: jest.fn(),

@@ -25,6 +25,7 @@ const [assistant, first, second, current] = [
 let mockPinned: MinimalAgent[] = [];
 let mockActive: MinimalAgent | undefined;
 const mockUpdatePins = jest.fn();
+const mockTogglePin = jest.fn();
 const mockLinkClick = jest.fn();
 
 jest.mock("@opal/layouts", () => ({
@@ -37,6 +38,7 @@ jest.mock("@/lib/agents/hooks", () => ({
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
     updatePinnedAgents: mockUpdatePins,
+    togglePinnedAgent: mockTogglePin,
     canWritePins: true,
     isLoading: false,
   }),
@@ -124,7 +126,7 @@ test("a drag does not block a later keyboard click on a row", () => {
 });
 
 test("a failed unpin shows an error", async () => {
-  mockUpdatePins.mockRejectedValueOnce(new Error("PATCH failed"));
+  mockTogglePin.mockRejectedValueOnce(new Error("PATCH failed"));
   rowNames([first, second]);
   const [unpin] = screen
     .getAllByRole("button")
@@ -132,5 +134,5 @@ test("a failed unpin shows an error", async () => {
   if (!unpin) throw new Error("No unpin button.");
   fireEvent.click(unpin);
   await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
-  expect(mockUpdatePins).toHaveBeenCalledWith([second]);
+  expect(mockTogglePin).toHaveBeenCalledWith(first, false);
 });

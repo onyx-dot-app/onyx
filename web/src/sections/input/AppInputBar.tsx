@@ -51,6 +51,7 @@ import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
 import {
   setAgentChip,
   useAgentChip,
+  useAgentStates,
   useAgents,
   useSessionAgent,
 } from "@/lib/agents/hooks";
@@ -497,6 +498,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const { key: chipKey, agent: chipAgent } = useAgentChip();
   const sessionAgent = useSessionAgent();
   const { agents } = useAgents();
+  // The new chat's agent can wait on the user's agent states; a send waits
+  // with it.
+  const agentStates = useAgentStates();
+  const agentPending =
+    !activeAgent && agentStates.isLoading && !agentStates.error;
   // An edit names its question's agent, so it offers no other.
   const agentsOffered =
     chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
@@ -851,7 +857,7 @@ const AppInputBar = React.memo(function AppInputBar({
       return;
     }
     if (route !== "send") return;
-    if (!toolConfiguration.optionsLoaded) {
+    if (!toolConfiguration.optionsLoaded || agentPending) {
       setHeldSendKey(submitScope);
       return;
     }
@@ -971,6 +977,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (
       heldSendKey !== submitScope ||
       !toolConfiguration.optionsLoaded ||
+      agentPending ||
       hasPendingFiles ||
       disabled
     )
@@ -981,6 +988,7 @@ const AppInputBar = React.memo(function AppInputBar({
     heldSendKey,
     submitScope,
     toolConfiguration.optionsLoaded,
+    agentPending,
     hasPendingFiles,
     disabled,
   ]);
