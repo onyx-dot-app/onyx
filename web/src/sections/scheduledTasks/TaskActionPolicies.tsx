@@ -67,6 +67,8 @@ interface TaskActionPoliciesProps {
   taskId: string | null;
   value: TaskIntegrationLink[] | null;
   onChange: (value: TaskIntegrationLink[]) => void;
+  /** Called when the user changes the list, not on a background update. */
+  onEdit?: () => void;
   /** The task's integrations, or the catalog for a new task. */
   url: string;
   /** The task's integrations that a run cannot use; those without a row in
@@ -85,6 +87,7 @@ export default function TaskActionPolicies({
   taskId,
   value,
   onChange,
+  onEdit,
   url,
   problems = [],
   restored = null,
@@ -162,6 +165,9 @@ export default function TaskActionPolicies({
           for (const link of returned)
             pruned.current.delete(link.integration_id);
           kept.push(...returned);
+          const reconnected = returned.some((link) =>
+            readied.current.has(link.integration_id)
+          );
           // A readied integration already on the task is done; turning it
           // off later must not add it back.
           for (const link of kept) readied.current.delete(link.integration_id);
@@ -169,6 +175,8 @@ export default function TaskActionPolicies({
             .filter((integration) => readied.current.has(integration.id))
             .map(linkOf);
           for (const link of added) readied.current.delete(link.integration_id);
+          // The user asked for these integrations, so their arrival is an edit.
+          if (added.length > 0 || reconnected) onEdit?.();
           if (
             kept.length !== current.length ||
             trimmed ||
@@ -263,9 +271,14 @@ export default function TaskActionPolicies({
                   // The user's choice replaces a turn-on still waiting for a list.
                   readied.current.delete(id);
                 }
+              onEdit?.();
               onChange(next);
             }}
-            onConnected={() => void mutate()}
+            onConnected={() => {
+              // The user asked for this connect, so it counts as an edit.
+              onEdit?.();
+              void mutate();
+            }}
             onRedirect={onRedirect}
             suggested={suggested}
             readyHandler={readyHandler}

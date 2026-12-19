@@ -767,7 +767,9 @@ def test_a_count_end_in_a_repeated_hour_keeps_each_run(
 ) -> None:
     now = datetime(2026, 11, 1, 3, tzinfo=UTC)
 
-    stored = validate_rrule(rule, timezone, now)
+    # The 30-minute rule needs a lower limit than the default.
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        stored = validate_rrule(rule, timezone, now)
 
     assert stored.splitlines()[1].endswith("Z")
     assert next_fires(stored, timezone, now, 10) == next_fires(rule, timezone, now, 10)
@@ -1121,6 +1123,8 @@ def test_a_cron_schedule_with_an_end_date_runs_through_that_date() -> None:
     ]
 
 
+# The runs of this test are closer than the default minimum interval.
+@patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 0)
 def test_a_count_does_not_run_a_time_that_spring_forward_skips_after_it() -> None:
     # On March 14, 2027 Los Angeles skips 02:00-03:00. Both 02:00 and 02:30
     # move after the change: 02:00 to 10:00 UTC, 02:30 to 10:30 UTC.
@@ -1149,6 +1153,8 @@ def test_an_until_date_does_not_run_a_match_that_spring_forward_moves_past_it() 
     ]
 
 
+# The runs of this test are closer than the default minimum interval.
+@patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 0)
 def test_a_count_keeps_its_runs_when_spring_forward_changes_their_order() -> None:
     # On October 4, 2026 Lord Howe skips 02:00-02:30. 02:00 and 02:20 map
     # later (15:30 and 15:50 UTC), so 02:40 (15:40 UTC) comes between them.
@@ -1370,3 +1376,146 @@ def test_the_stored_form_of_a_counted_rule_dispatches_the_same_runs(
 
     assert next_fires(stored, LA, now, 10) == expected
     assert dispatched == expected
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "RRULE:FREQ=MINUTELY",
+        "RRULE:FREQ=MINUTELY;INTERVAL=10",
+        # cron */5.
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,5,10,15,20,25,30,35,40,45,50,55",
+        # cron "0,10 * * * *": an hourly rule with two minutes.
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,10",
+        "RRULE:FREQ=WEEKLY;BYDAY=WE;BYHOUR=9;BYMINUTE=0,10",
+        # 9:55 and 10:05: the gap crosses the hour.
+        "RRULE:FREQ=DAILY;BYHOUR=9,10;BYMINUTE=5,55",
+        # 23:55 and 00:05 the next day: the gap crosses midnight.
+        "RRULE:FREQ=DAILY;BYHOUR=0,23;BYMINUTE=5,55",
+        # Sunday 23:55 and Monday 00:05.
+        "RRULE:FREQ=WEEKLY;BYDAY=SU,MO;BYHOUR=0,23;BYMINUTE=5,55",
+        # :50 and :00 of the next hour.
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,50",
+        # Day 1 at 23:55 and day 2 at 00:05.
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,2;BYHOUR=0,23;BYMINUTE=5,55",
+        # The 31st at 23:55 and the 1st of the next month at 00:05.
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,31;BYHOUR=0,23;BYMINUTE=5,55",
+        # The last day of a month and the 1st of the next month.
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,-1;BYHOUR=0,23;BYMINUTE=5,55",
+        # A Sunday and the next Monday in one month.
+        "RRULE:FREQ=MONTHLY;BYDAY=SU,MO;BYHOUR=0,23;BYMINUTE=5,55",
+        # 0:55 and 1:05 with a 1-hour grid.
+        "RRULE:FREQ=HOURLY;BYHOUR=0,1;BYMINUTE=5,55",
+        # The 7-minute grid reaches :00 and :07 in the same hour.
+        "RRULE:FREQ=MINUTELY;INTERVAL=7;BYMINUTE=0,7",
+        # January 31 at 23:55 and February 1 at 00:05.
+        "RRULE:FREQ=YEARLY;BYMONTH=1,2;BYMONTHDAY=1,31;BYHOUR=0,23;BYMINUTE=5,55",
+        # The third run, 10:05, is 10 minutes after 09:55.
+        "RRULE:FREQ=DAILY;BYHOUR=9,10;BYMINUTE=5,55;COUNT=3",
+    ],
+)
+def test_a_rule_with_fires_closer_than_the_minimum_interval_is_refused(
+    lines: str,
+) -> None:
+    rule = f"DTSTART:20260101T000000\n{lines}"
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        with pytest.raises(ValueError, match="at most one time every 15 minutes"):
+            validate_rrule(rule, LA, START.replace(tzinfo=UTC))
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 0):
+        validate_rrule(rule, LA, START.replace(tzinfo=UTC))
+
+
+def test_a_cron_with_close_fires_only_across_a_month_without_runs_is_saved() -> None:
+    rule = cron_to_rrule("5,55 0,23 1,31 1 *", datetime(2026, 12, 18))
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        validate_rrule(rule, "UTC", datetime(2026, 12, 18, tzinfo=UTC))
+
+
+def test_a_cron_with_close_fires_is_refused() -> None:
+    rule = cron_to_rrule("*/5 * * * *", datetime(2026, 12, 18))
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        with pytest.raises(ValueError, match="at most one time every 15 minutes"):
+            validate_rrule(rule, "UTC", datetime(2026, 12, 18, tzinfo=UTC))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "RRULE:FREQ=MINUTELY;INTERVAL=15",
+        "RRULE:FREQ=HOURLY",
+        "RRULE:FREQ=HOURLY;BYMINUTE=0,15,30,45",
+        "RRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        "RRULE:FREQ=DAILY;BYHOUR=0,23;BYMINUTE=0,45",
+        # Close only across midnight, and the line skips every other day.
+        "RRULE:FREQ=DAILY;INTERVAL=2;BYHOUR=0,23;BYMINUTE=5,55",
+        "RRULE:FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0",
+        "RRULE:FREQ=YEARLY",
+        # The 5-minute grid fires only at :00 and :30.
+        "RRULE:FREQ=MINUTELY;INTERVAL=5;BYMINUTE=0,30",
+        # The 5-minute grid from :00 never reaches :01.
+        "RRULE:FREQ=MINUTELY;INTERVAL=5;BYMINUTE=0,1",
+        # The 2-hour grid from 0:00 never reaches 1:00.
+        "RRULE:FREQ=HOURLY;INTERVAL=2;BYHOUR=0,1;BYMINUTE=5,55",
+        # The 7-minute grid reaches :00 and :10 only in different hours:
+        # 00:00, 01:10, 07:00, 08:10. The shortest gap is 70 minutes.
+        "RRULE:FREQ=MINUTELY;INTERVAL=7;BYMINUTE=0,10",
+        # The 7-hour grid reaches 1:00 only on the third day. The shortest
+        # gap is 0:00 to 0:50.
+        "RRULE:FREQ=HOURLY;INTERVAL=7;BYHOUR=0,1;BYMINUTE=0,50",
+        # Close only across midnight, and February has no run.
+        "RRULE:FREQ=YEARLY;BYMONTH=1;BYMONTHDAY=1,31;BYHOUR=0,23;BYMINUTE=5,55",
+        # The rule ends before the close pair: it runs at 09:05 and 09:55.
+        "RRULE:FREQ=DAILY;BYHOUR=9,10;BYMINUTE=5,55;COUNT=2",
+        "RRULE:FREQ=DAILY;BYHOUR=9,10;BYMINUTE=5,55;UNTIL=20260101T100000",
+        # Close only across midnight, and the days are never consecutive.
+        "RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15;BYHOUR=0,23;BYMINUTE=5,55",
+        # The first Monday and the third Tuesday are never consecutive.
+        "RRULE:FREQ=MONTHLY;BYDAY=1MO,3TU;BYHOUR=0,23;BYMINUTE=5,55",
+        # Every 4 years from 2026 skips each leap year, so February 28 and 29
+        # never both run.
+        "RRULE:FREQ=YEARLY;INTERVAL=4;BYMONTH=2;BYMONTHDAY=28,29;BYHOUR=0,23;BYMINUTE=5,55",
+        "RRULE:FREQ=MINUTELY;COUNT=1",
+    ],
+)
+def test_a_rule_at_the_minimum_interval_is_saved(lines: str) -> None:
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        validate_rrule(
+            f"DTSTART:20260101T000000\n{lines}", LA, START.replace(tzinfo=UTC)
+        )
+
+
+def test_a_grid_counts_only_the_days_that_the_rule_runs_on() -> None:
+    # The 7-minute grid from Sunday 00:00 reaches :00 and :07 on Sundays.
+    # On Mondays it reaches only :30, so the runs are one week apart.
+    weekly = "RRULE:FREQ=MINUTELY;INTERVAL=7;BYHOUR=0;BYMINUTE=0,7,30"
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    with patch.object(schedule, "SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 15):
+        validate_rrule(f"DTSTART:20260104T000000\n{weekly};BYDAY=MO", "UTC", now)
+        with pytest.raises(ValueError, match="at most one time every 15 minutes"):
+            validate_rrule(f"DTSTART:20260104T000000\n{weekly};BYDAY=SU", "UTC", now)
+
+
+def test_a_one_day_grid_with_day_filters_runs_one_day_apart() -> None:
+    rule = "DTSTART:20260101T090000\nRRULE:FREQ=HOURLY;INTERVAL=24;BYDAY=MO,TU,WE,TH,FR"
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    validate_rrule(rule, "UTC", now)
+
+
+def test_a_grid_checks_the_days_of_a_full_calendar_cycle() -> None:
+    # The 49-minute grid reaches 00:00 and 00:49 on the 49-day grid days that
+    # no February 29 falls on in the first 28 years, but February 29, 2028
+    # falls on one.
+    rule = (
+        "DTSTART:19960101T004700\nRRULE:FREQ=MINUTELY;INTERVAL=49;BYMONTH=2;"
+        "BYMONTHDAY=29;BYHOUR=0;BYMINUTE=0,49"
+    )
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    with pytest.raises(ValueError, match="at most one time every 60 minutes"):
+        validate_rrule(rule, "UTC", now)
+
+
+def test_the_default_minimum_interval_is_one_hour() -> None:
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    with pytest.raises(ValueError, match="at most one time every 60 minutes"):
+        validate_rrule(cron_to_rrule("*/30 * * * *", now), "UTC", now)
+    validate_rrule(cron_to_rrule("0 * * * *", now), "UTC", now)
