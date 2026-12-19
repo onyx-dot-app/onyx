@@ -1098,6 +1098,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scheduled-tasks/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Schedule
+         * @description The description and next fires of an editor schedule before a save,
+         *     or the reason that a save would refuse it.
+         */
+        post: operations["preview_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scheduled-tasks/chat-sessions/{chat_session_id}/run": {
         parameters: {
             query?: never;
@@ -1113,27 +1134,6 @@ export interface paths {
         get: operations["get_chat_session_run"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/scheduled-tasks/schedule-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview Schedule
-         * @description The next fires of a schedule that the editor has not saved, compiled
-         *     and checked as a save would, so the form can show them.
-         */
-        post: operations["preview_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -23502,14 +23502,26 @@ export interface components {
             /** Use Port Flow */
             use_port_flow?: boolean | null;
         };
-        /** SchedulePreview */
+        /**
+         * SchedulePreview
+         * @description An editor schedule that is not saved: its description and next fires,
+         *     or the reason that a save would refuse it.
+         */
         SchedulePreview: {
+            /** Human Readable Schedule */
+            human_readable_schedule: string | null;
             /** Next Runs */
             next_runs: string[];
+            /** Error */
+            error: string | null;
+            /** Min Interval Minutes */
+            min_interval_minutes: number;
         };
         /**
          * SchedulePreviewRequest
-         * @description Request body for ``POST /scheduled-tasks/schedule-preview``.
+         * @description Request body for ``POST /scheduled-tasks/schedule-preview``. The
+         *     payload stays raw: a payload that a save refuses is a preview result,
+         *     not a request error.
          */
         SchedulePreviewRequest: {
             /**
@@ -23518,7 +23530,9 @@ export interface components {
              */
             editor_mode: "interval" | "daily_weekly" | "advanced";
             /** Editor Payload */
-            editor_payload: components["schemas"]["IntervalPayload"] | components["schemas"]["DailyWeeklyPayload"] | components["schemas"]["AdvancedPayload"];
+            editor_payload: {
+                [key: string]: unknown;
+            };
             /**
              * Timezone
              * @default UTC
@@ -31546,37 +31560,6 @@ export interface operations {
             };
         };
     };
-    get_chat_session_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                chat_session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScheduledRunContextResponse"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     preview_schedule: {
         parameters: {
             query?: never;
@@ -31597,6 +31580,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_chat_session_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledRunContextResponse"] | null;
                 };
             };
             /** @description Validation Error */

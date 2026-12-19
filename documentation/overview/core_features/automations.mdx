@@ -69,7 +69,7 @@ If the integration is connected and turned on in **Customize → Integrations**,
     Enter a **Name**. In **Prompt**, describe what to inspect, the time window, what qualifies for inclusion, the output, and where to deliver it.
   </Step>
   <Step title="Choose a schedule">
-    Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of minutes or hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in.
+    Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.
   </Step>
   <Step title="Choose integrations">
     Under **Integrations**, keep on only the integrations that the automation must use without you present. A new automation starts with each listed integration on. The list shows the integrations that you turned on in **Customize → Integrations**, that are connected, and that an automation can use. To add another one, select **Connect one**. A window lists the integrations that you can turn on or sign in to. When you connect one there, it is added to the automation, turned on, and your other changes stay. When you edit an automation, the list also shows each integration that the automation already uses, so a save keeps its settings. If one of these integrations needs your sign-in, select **Connect** on its row. If the row says **Ask your admin**, the integration uses a shared account that only an admin can reconnect. To run the automation without the integration until then, turn it off on its row. Select the shield icon on an integration to set how each of its actions runs.
@@ -116,7 +116,7 @@ Each automation runs in a time zone. When you create an automation or change its
 
 ### Limits
 
-An automation can run at most one time every hour. You cannot save a schedule with runs that are closer together, such as **Custom interval** set to 30 minutes, or a cron expression such as `*/30 * * * *`.
+An automation can run at most one time every hour. You cannot save a schedule with runs that are closer together, such as **Custom interval** set to 30 minutes, or a cron expression such as `*/30 * * * *`. The schedule editor does not offer an interval shorter than this limit. An automation that you saved with a shorter schedule before the limit keeps its schedule, but you must choose a longer schedule before you can save changes to it.
 
 Your admin can change this limit with the `SCHEDULED_TASK_MIN_INTERVAL_MINUTES` [environment variable](/deployment/configuration/configuration#onyx-environment-variables).
 

@@ -2,7 +2,7 @@
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import type {
-  SchedulePreviewRequest,
+  SchedulePreview,
   UnviewedTaskCountResponse,
 } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -25,6 +25,7 @@ import {
   runScheduledTaskNow,
 } from "@/lib/scheduledTasks/svc";
 import type {
+  SchedulePreviewBody,
   TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -218,14 +219,14 @@ const SCHEDULE_PREVIEW_DELAY_MS = 300;
 // that already looks passed on the browser clock (for example, clock skew).
 const SCHEDULE_PREVIEW_OVERDUE_RETRY_MS = 30_000;
 
-/** The next run times of the schedule in the editor, from the server, which
- * compiles it as a save does. Null until the answer to this editor's request
- * for this schedule arrives, when the schedule has an error, and when the
- * server refuses it. An answer expires at its first run, and the editor then
- * asks again. */
+/** What a save of the schedule in the editor would store, from the server,
+ * which compiles it as a save does: its next runs, or the reason that a save
+ * refuses it. Null until the answer to this editor's request for this
+ * schedule arrives, when `schedule` is null, and when the check fails. An
+ * answer expires at its first run, and the editor then asks again. */
 export function useSchedulePreview(
-  schedule: SchedulePreviewRequest | null
-): string[] | null {
+  schedule: SchedulePreviewBody | null
+): SchedulePreview | null {
   const key = schedule ? JSON.stringify(schedule) : null;
   // One object per schedule, so the debounce sees a value change only when
   // the schedule changes.
@@ -236,7 +237,7 @@ export function useSchedulePreview(
   // that the editor drops, sets nothing.
   const [answer, setAnswer] = useState<{
     key: string;
-    runs: string[];
+    preview: SchedulePreview;
     refreshAt: number | null;
   } | null>(null);
   const [round, setRound] = useState(0);
@@ -244,16 +245,17 @@ export function useSchedulePreview(
     if (settled === null || settledKey === null) return;
     let live = true;
     previewSchedule(settled).then(
-      (runs) => {
+      (preview) => {
         if (!live) return;
-        const firstMs = runs[0] ? Date.parse(runs[0]) : Number.NaN;
+        const firstRun = preview.next_runs[0];
+        const firstMs = firstRun ? Date.parse(firstRun) : Number.NaN;
         const now = Date.now();
         const refreshAt = Number.isFinite(firstMs)
           ? firstMs > now
             ? firstMs
             : now + SCHEDULE_PREVIEW_OVERDUE_RETRY_MS
           : null;
-        setAnswer({ key: settledKey, runs, refreshAt });
+        setAnswer({ key: settledKey, preview, refreshAt });
       },
       () => {
         if (live) setAnswer(null);
@@ -265,7 +267,7 @@ export function useSchedulePreview(
     };
   }, [settledKey, round]);
   useDeadline(answer?.refreshAt ?? null, () => setRound((was) => was + 1));
-  return answer && answer.key === key ? answer.runs : null;
+  return answer && answer.key === key ? answer.preview : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */

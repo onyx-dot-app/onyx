@@ -6,6 +6,7 @@ import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
 import { FetchError } from "@/lib/fetcher";
 import {
   createScheduledTask,
+  previewSchedule,
   runScheduledTaskNow,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
@@ -66,6 +67,8 @@ jest.mock("@/lib/scheduledTasks/svc", () => ({
   createScheduledTask: jest.fn(),
   runScheduledTaskNow: jest.fn(),
   updateScheduledTask: jest.fn(),
+  // No answer unless a test gives one.
+  previewSchedule: jest.fn(() => new Promise(() => {})),
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
@@ -98,14 +101,26 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     onChange,
     timeZone,
     savedRuns,
+    error,
+    preview,
+    minIntervalMinutes,
   }: {
     payload: unknown;
     onChange: (mode: string, payload: unknown) => void;
     timeZone: string;
     savedRuns?: string[];
+    error?: string | null;
+    preview?: { error: string | null } | null;
+    minIntervalMinutes?: number;
   }) {
     return (
       <>
+        <output data-testid="schedule-editor-error">
+          {error || preview?.error}
+        </output>
+        <output data-testid="schedule-editor-minimum">
+          {minIntervalMinutes}
+        </output>
         <output data-testid="schedule-saved-runs">
           {JSON.stringify(savedRuns ?? null)}
         </output>
@@ -184,8 +199,8 @@ it("creates a task in the browser time zone and runs it", async () => {
     expect(createScheduledTask).toHaveBeenCalledWith({
       name: "Digest",
       prompt: "Summarize",
-      editor_mode: "interval",
-      editor_payload: { unit: "hours", every: 1 },
+      editor_mode: "daily_weekly",
+      editor_payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       timezone: mockBrowserZone,
       integrations: [],
       run_immediately: true,
@@ -838,4 +853,98 @@ it("drops the placeholder hint when no placeholder is left", async () => {
   expect(
     screen.queryByTestId("scheduled-task-placeholders")
   ).not.toBeInTheDocument();
+});
+
+function preview(fields: { error?: string | null; min?: number }) {
+  return {
+    human_readable_schedule: null,
+    next_runs: [],
+    error: fields.error ?? null,
+    min_interval_minutes: fields.min ?? 60,
+  };
+}
+
+it("does not save a schedule that the server check refuses", async () => {
+  const user = setupUser();
+  const reason = "The day of week field '8' is not valid. Use 0-7 or SUN-SAT.";
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(preview({ error: reason }));
+  render(<ScheduledTaskEditor />);
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+      reason
+    )
+  );
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+  expect(screen.getByTestId("save-and-run-scheduled-task")).toBeDisabled();
+});
+
+it("refuses an interval under the server's minimum before a check", async () => {
+  const user = setupUser();
+  jest.mocked(previewSchedule).mockResolvedValueOnce(preview({ min: 60 }));
+  render(<ScheduledTaskEditor />);
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-minimum")).toHaveTextContent(
+      "60"
+    )
+  );
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  await user.click(screen.getByText("every 15 minutes"));
+
+  expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+    "Choose an interval of at least 1 hour."
+  );
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+});
+
+it("refuses a save of an unchanged schedule saved before the minimum", async () => {
+  const reason =
+    "An automation can run at most one time every 60 minutes. Choose a schedule with at least 60 minutes between runs.";
+  mockTask = savedTask({
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=MINUTELY;INTERVAL=15",
+    editor_state: {
+      mode: "interval",
+      payload: { unit: "minutes", every: 15 },
+    },
+  });
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(preview({ error: reason }));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  // The check gives the minimum, so the form then names it itself.
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+      "Choose an interval of at least 1 hour."
+    )
+  );
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+});
+
+it("saves a rename of a task whose saved cron is over the create limit", async () => {
+  const user = setupUser();
+  const cron = `${"0,".repeat(130)}0 9 * * *`;
+  expect(cron.length).toBeGreaterThan(256);
+  mockTask = savedTask({
+    editor_mode: "advanced",
+    editor_state: { mode: "advanced", payload: { cron } },
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(savedTask({}));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(previewSchedule).not.toHaveBeenCalled();
+  expect(updateScheduledTask).toHaveBeenCalledWith(
+    "task",
+    expect.not.objectContaining({ editor_payload: expect.anything() })
+  );
 });

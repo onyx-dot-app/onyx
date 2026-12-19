@@ -31,7 +31,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from croniter import croniter
+from croniter import CroniterBadCronError, croniter
 from dateutil.rrule import (
     DAILY,
     HOURLY,
@@ -898,6 +898,33 @@ def dispatch_fire(
     return max(previous) if previous else fire
 
 
+# The name and accepted values of each cron field, in order.
+_CRON_FIELDS = (
+    ("minute", "0-59"),
+    ("hour", "0-23"),
+    ("day of month", "1-31"),
+    ("month", "1-12 or JAN-DEC"),
+    ("day of week", "0-7 or SUN-SAT"),
+)
+
+
+def _cron_field_problem(fields: list[str]) -> str | None:
+    """A message that names the first cron field that croniter refuses, or
+    None when no one field is the cause."""
+    if len(fields) != len(_CRON_FIELDS):
+        return None
+    for index, ((name, values), field) in enumerate(
+        zip(_CRON_FIELDS, fields, strict=True)
+    ):
+        alone = ["*"] * len(fields)
+        alone[index] = field
+        try:
+            croniter.expand(" ".join(alone))
+        except CroniterBadCronError:
+            return f"The {name} field '{field}' is not valid. Use {values}."
+    return None
+
+
 def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     """Convert a 5-field cron to a rule with the same fire times on the local
     wall clock. ``dtstart`` is a naive local time; its seconds are dropped.
@@ -907,7 +934,10 @@ def cron_to_rrule(cron: str, dtstart: datetime) -> str:
     fields = cron.split()
     if len(fields) == 5 and "W" in fields[2].upper():
         raise ValueError("A cron day with W (nearest weekday) is not supported")
-    expanded, nth_weekdays = croniter.expand(cron)
+    try:
+        expanded, nth_weekdays = croniter.expand(cron)
+    except CroniterBadCronError as e:
+        raise ValueError(_cron_field_problem(fields) or str(e)) from e
     minute, hour, monthday, month, cron_weekday = expanded
 
     def numbers(field: Sequence[int | str]) -> tuple[int, ...]:
@@ -1448,7 +1478,7 @@ class AdvancedPayload(_PayloadBase):
 
 EditorPayload = IntervalPayload | DailyWeeklyPayload | AdvancedPayload
 
-EDITOR_PAYLOAD_MODELS: dict[EditorMode, type[_PayloadBase]] = {
+EDITOR_PAYLOAD_MODELS: dict[EditorMode, type[EditorPayload]] = {
     "interval": IntervalPayload,
     "daily_weekly": DailyWeeklyPayload,
     "advanced": AdvancedPayload,

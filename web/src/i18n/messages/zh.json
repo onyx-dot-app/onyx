@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "重复间隔",
-        "unitLabel": "单位"
+        "unitLabel": "单位",
+        "minimum": "自动化最多每 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 运行一次。"
       },
       "intervalUnits": {
         "days": "天",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
+        "intervalBelowMinimum": "请选择至少 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 的间隔。",
         "dayIntervalTimeRequired": "选择运行开始的时间。",
         "timeRequired": "请选择一天中的时间。",
         "weekdayOutOfRange": "请选择周日到周六之间的日期。",

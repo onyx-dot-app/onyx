@@ -22,8 +22,8 @@ The task runs at the next match of the cron, then completes.
 
 ## Recurring tasks (recurring: true, the default)
 
-For "every N minutes", "every hour" or "weekdays at 9am" requests:
-  "*/30 * * * *" (every 30 minutes), "0 * * * *" (hourly), "0 9 * * 1-5" (weekdays at 9:00)
+For "every N hours", "every hour" or "weekdays at 9am" requests:
+  "0 */2 * * *" (every 2 hours), "0 * * * *" (hourly), "0 9 * * 1-5" (weekdays at 9:00)
 
 A recurring task runs at each match until the user pauses or deletes it. To stop it on its own, set until (the last date with a run) or count (the number of scheduled run times), not both. Every task is saved and keeps running across sessions.
 
@@ -31,7 +31,7 @@ A recurring task runs at each match until the user pauses or deletes it. To stop
 
 CRON_CREATE_CRON_DESCRIPTION = (
     'Standard 5-field cron in the user\'s local time: "M H DoM Mon DoW" (for '
-    'example "*/5 * * * *" = every 5 minutes, "30 14 28 2 *" = Feb 28 at '
+    'example "0 */2 * * *" = every 2 hours, "30 14 28 2 *" = Feb 28 at '
     "2:30pm)."
 )
 _PROMPT_FACTS = (

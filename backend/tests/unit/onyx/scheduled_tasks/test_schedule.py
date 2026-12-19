@@ -11,6 +11,7 @@ from dateutil.rrule import rrulestr
 from pydantic import TypeAdapter, ValidationError
 
 from onyx.scheduled_tasks import schedule
+from onyx.scheduled_tasks.operations import preview_schedule
 from onyx.scheduled_tasks.schedule import (
     AdvancedPayload,
     DailyWeeklyPayload,
@@ -1519,3 +1520,22 @@ def test_the_default_minimum_interval_is_one_hour() -> None:
     with pytest.raises(ValueError, match="at most one time every 60 minutes"):
         validate_rrule(cron_to_rrule("*/30 * * * *", now), "UTC", now)
     validate_rrule(cron_to_rrule("0 * * * *", now), "UTC", now)
+
+
+def test_a_sparse_cron_preview_shows_the_runs_that_a_save_shows() -> None:
+    now = datetime(2028, 3, 1, tzinfo=UTC)
+    preview = preview_schedule("advanced", {"cron": "0 9 29 2 *"}, "UTC", now)
+
+    assert preview.error is None
+    assert preview.next_runs == [
+        datetime(year, 2, 29, 9, tzinfo=UTC) for year in (2032, 2036, 2040)
+    ]
+
+
+def test_a_preview_gives_the_minimum_interval() -> None:
+    now = datetime(2026, 12, 18, tzinfo=UTC)
+    refused = preview_schedule("interval", {"unit": "minutes", "every": 30}, "UTC", now)
+    saved = preview_schedule("interval", {"unit": "hours", "every": 1}, "UTC", now)
+
+    assert refused.error is not None
+    assert (refused.min_interval_minutes, saved.min_interval_minutes) == (60, 60)

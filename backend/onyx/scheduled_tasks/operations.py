@@ -9,9 +9,11 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.versioned_apps.client import app as celery_app
+from onyx.configs.app_configs import SCHEDULED_TASK_MIN_INTERVAL_MINUTES
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
@@ -66,10 +68,12 @@ from onyx.scheduled_tasks.models import (
     ScheduledTaskDetail,
     ScheduledTaskListItem,
     ScheduledTaskResumeApproval,
+    SchedulePreview,
     TaskCreate,
     TaskUpdate,
 )
 from onyx.scheduled_tasks.schedule import (
+    EDITOR_PAYLOAD_MODELS,
     EditorMode,
     calendar_schedule_rrule,
     compile_to_rrule,
@@ -414,6 +418,56 @@ def _approval_lists(
     except Exception:
         logger.exception("scheduled_task_approval_lookup_failed")
     return integrations, skills
+
+
+def _validation_message(error: ValidationError) -> str:
+    """The first problem of `error`, without the prefix that pydantic adds to
+    the message of a ValueError."""
+    first = error.errors()[0]
+    cause = first.get("ctx", {}).get("error")
+    return str(cause) if isinstance(cause, ValueError) else first["msg"]
+
+
+def preview_schedule(
+    mode: EditorMode, payload: dict[str, Any], timezone: str, now: datetime
+) -> SchedulePreview:
+    """What a save of the editor schedule at `now` would store: its
+    description and next fires, or the reason that a save refuses it."""
+    try:
+        rrule = validate_rrule(
+            compile_to_rrule(
+                EDITOR_PAYLOAD_MODELS[mode].model_validate(payload), timezone, now
+            ),
+            timezone,
+            now,
+        )
+    except ValidationError as e:
+        return _refused_preview(_validation_message(e))
+    except ValueError as e:
+        return _refused_preview(str(e))
+    first = next_fires(rrule, timezone, now, 1)
+    # The same search as `_detail`: the window of a sparse rule starts again
+    # at its first fire, so the preview shows the runs that a save shows.
+    return SchedulePreview(
+        human_readable_schedule=describe_rrule(rrule, timezone),
+        next_runs=[
+            *first,
+            *next_fires(rrule, timezone, first[0], NEXT_RUNS_PREVIEW_COUNT - 1),
+        ]
+        if first
+        else [],
+        error=None,
+        min_interval_minutes=SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+    )
+
+
+def _refused_preview(error: str) -> SchedulePreview:
+    return SchedulePreview(
+        human_readable_schedule=None,
+        next_runs=[],
+        error=error,
+        min_interval_minutes=SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+    )
 
 
 def _approval_schedule(rrule: str, timezone: str) -> dict[str, Any]:

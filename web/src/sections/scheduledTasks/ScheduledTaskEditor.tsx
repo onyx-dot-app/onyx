@@ -20,7 +20,10 @@ import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
-import { scheduleError } from "@/lib/scheduledTasks/schedule";
+import {
+  minimumIntervalArgs,
+  scheduleError,
+} from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
@@ -31,6 +34,7 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   revalidateScheduledRunViews,
   useBrowserTimeZone,
+  useSchedulePreview,
   useScheduledTaskFormat,
   useStartScheduledRun,
   useTasksCrumb,
@@ -50,6 +54,7 @@ import {
   SCHEDULED_TASK_TEMPLATES,
   templateIntegration,
   type TemplateIntegration,
+  WEEKDAYS,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -72,9 +77,10 @@ function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
 
+// A user who keeps the default schedule gets five runs a week, not one an hour.
 const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
-  mode: "interval",
-  payload: { unit: "hours", every: 1 },
+  mode: "daily_weekly",
+  payload: { time_of_day: "09:00", weekdays: WEEKDAYS },
 };
 
 /** The form as a sign-in redirect left it, kept in session storage until
@@ -329,9 +335,12 @@ function TaskForm({ task, draft }: TaskFormProps) {
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
 
+  // The server's shortest time between two runs, from the last schedule
+  // check; 0 until one returns.
+  const [minIntervalMinutes, setMinIntervalMinutes] = useState(0);
   const scheduleProblem = scheduleReadOnly
     ? null
-    : scheduleError(mode, payload);
+    : scheduleError(mode, payload, minIntervalMinutes);
   const nameError = !name.trim()
     ? t("errors.nameRequired")
     : charCount(name) > NAME_MAX_CHARS
@@ -349,6 +358,28 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !scheduleReadOnly &&
     (mode !== initial.mode ||
       JSON.stringify(payload) !== JSON.stringify(initial.payload));
+  const scheduleTimeZone =
+    loaded && !scheduleChanged ? loaded.timeZone : timeZone;
+  // An unchanged schedule is checked too: a task saved before a longer
+  // minimum interval must show why a save refuses it. A saved rule can
+  // decode to a cron over the create limit; a save does not send it, so the
+  // limit does not block other edits.
+  const longSavedCron =
+    !scheduleChanged &&
+    "cron" in payload &&
+    payload.cron.length > CRON_MAX_CHARS;
+  const preview = useSchedulePreview(
+    scheduleReadOnly || scheduleProblem || longSavedCron
+      ? null
+      : {
+          editor_mode: mode,
+          editor_payload: payload,
+          timezone: scheduleTimeZone,
+        }
+  );
+  if (preview !== null && preview.min_interval_minutes !== minIntervalMinutes) {
+    setMinIntervalMinutes(preview.min_interval_minutes);
+  }
   // A draft restored after a sign-in holds edits that no save has kept,
   // whatever they changed.
   // The edits that the chat entry loses: the chat gets only the prompt.
@@ -420,6 +451,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !nameError &&
     !promptError &&
     !scheduleProblem &&
+    // A refusal blocks the save only while it is for the current schedule.
+    // Without one, the save checks the schedule again.
+    !preview?.error &&
     integrations !== null &&
     !saving;
 
@@ -635,13 +669,16 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 onChange={changeSchedule}
                 error={
                   scheduleProblem
-                    ? tScheduleEditor(`errors.${scheduleProblem}`)
+                    ? tScheduleEditor(
+                        `errors.${scheduleProblem}`,
+                        minimumIntervalArgs(minIntervalMinutes)
+                      )
                     : null
                 }
                 allowAdvanced
-                timeZone={
-                  loaded && !scheduleChanged ? loaded.timeZone : timeZone
-                }
+                timeZone={scheduleTimeZone}
+                preview={preview}
+                minIntervalMinutes={minIntervalMinutes}
                 savedRuns={scheduleChanged ? undefined : savedRuns}
                 paused={task?.status === "PAUSED"}
               />

@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "Repetir cada",
-        "unitLabel": "Unidad"
+        "unitLabel": "Unidad",
+        "minimum": "Las automatizaciones se ejecutan como máximo una vez {unit, select, hours {{count, plural, one {por hora} other {cada # horas}}} other {{count, plural, one {por minuto} other {cada # minutos}}}}."
       },
       "intervalUnits": {
         "days": "días",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "El intervalo debe ser un número entero de al menos 1.",
+        "intervalBelowMinimum": "Elige un intervalo de al menos {unit, select, hours {{count, plural, one {# hora} other {# horas}}} other {{count, plural, one {# minuto} other {# minutos}}}}.",
         "dayIntervalTimeRequired": "Elige la hora del día en que empieza la ejecución.",
         "timeRequired": "Elige una hora del día.",
         "weekdayOutOfRange": "Elige días de domingo a sábado.",

@@ -165,6 +165,17 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     integrations: list[IntegrationLinkConfiguration]
 
 
+class SchedulePreview(BaseModel):
+    """An editor schedule that is not saved: its description and next fires,
+    or the reason that a save would refuse it."""
+
+    human_readable_schedule: str | None
+    next_runs: list[datetime]
+    error: str | None
+    # The shortest time between two runs that a save allows; 0 means no limit.
+    min_interval_minutes: int
+
+
 class RunNowResponse(BaseModel):
     run_id: str
     status: ScheduledTaskRunStatus

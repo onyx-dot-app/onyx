@@ -291,7 +291,29 @@ the rule, with the stored `editor_mode` as the hint when one rule shape fits
 both modes, and other cron-shaped rules as their cron in the advanced mode. The
 web editor and the task pages use it; a rule with no editor state, and the
 rule of a COMPLETED task, show read-only. A save sends the schedule and
-the browser zone only when the user changed the schedule.
+the browser zone only when the user changed the schedule. The form posts
+each schedule that it can show, also an unchanged one (debounced,
+`lib/scheduledTasks/hooks.ts:useSchedulePreview`, called in `TaskForm`) to
+`POST /scheduled-tasks/schedule-preview` (`operations.preview_schedule`:
+`compile_to_rrule`, `validate_rrule`, `describe_rrule`, `next_fires` as of
+now), which gives the description and next runs, or the reason that a save
+refuses the schedule as `error` with status 200. `ScheduleEditor` shows the
+runs, or the error in their place, and the form does not save while the
+check of the current schedule gives an error. The preview takes the later
+runs from its first run, as the saved detail does. An unchanged schedule of
+a saved task shows the stored `next_runs` instead, and the error of its
+check, so a task saved under a longer minimum interval opens and does not
+save until the user changes the schedule. The form does not check an
+unchanged cron longer than the create limit (256 characters), which a saved
+rule can decode to; a save does not send it. The preview also gives
+`min_interval_minutes`; the form keeps the last value and `ScheduleEditor`
+does not offer a shorter interval: Custom interval hides Minutes while the
+minimum is one hour or more (unless the task counts in minutes), starts at
+the minimum, and names it under the fields; Every hour hides when the
+minimum is longer; `lib/scheduledTasks/schedule.ts:scheduleError` refuses a
+shorter interval before the server check. A cron that croniter refuses gives
+a message that names the field (`schedule._cron_field_problem`). A new task
+starts on weekdays at 09:00.
 
 **Routes.** One router, `server/features/scheduled_tasks/api.py`, is
 mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
@@ -299,9 +321,8 @@ calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
 and raises `OnyxError`. The editor shows a refused save in the form until the
 next edit.
-`POST /scheduled-tasks/schedule-preview` gives the next runs of an unsaved
-editor schedule, compiled and checked as a save would (the form shows them
-under the schedule fields). `GET /scheduled-tasks/action-policies` is the new-task catalog (each
+`POST /scheduled-tasks/schedule-preview` checks an unsaved editor schedule
+(see the editor above). `GET /scheduled-tasks/action-policies` is the new-task catalog (each
 integration enabled); a create with no `integrations` saves a link for each
 catalog integration, and
 `GET /scheduled-tasks/chat-sessions/{id}/run` feeds the banner (null for a
