@@ -1,10 +1,7 @@
 import { useRef } from "react";
 import { act, fireEvent, render } from "@tests/setup/test-utils";
-import {
-  scrollEdgeFadeClass,
-  useScrollEdges,
-  type UseScrollEdgesOptions,
-} from "@opal/hooks";
+import { scrollEdgeFadeClass, useScrollEdges } from "@opal/hooks";
+import type { UseScrollEdgesOptions } from "@opal/hooks/useScrollEdges";
 
 function setSize(element: HTMLElement, scrollWidth: number, width: number) {
   Object.defineProperty(element, "scrollWidth", { value: scrollWidth });

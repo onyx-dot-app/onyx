@@ -25,8 +25,6 @@ export interface UseImageDropzoneReturn {
   isDragActive: boolean;
   /** Props to spread onto the drop zone container element */
   getRootProps: ReturnType<typeof useFilePicker>["getRootProps"];
-  /** Props to spread onto a hidden input element */
-  getInputProps: ReturnType<typeof useFilePicker>["getInputProps"];
   /** The hidden file input, for callers that render no raw `<input>` */
   fileInput: ReactElement;
   /** The file picker of the operating system is open. */
@@ -45,7 +43,6 @@ export function useImageDropzone({
   const {
     drag,
     getRootProps,
-    getInputProps,
     fileInput,
     openFilePicker,
     isFileDialogActive,
@@ -65,7 +62,6 @@ export function useImageDropzone({
     isDragActive: drag === "over",
     isFileDialogActive,
     getRootProps,
-    getInputProps,
     fileInput,
     openFilePicker,
   };

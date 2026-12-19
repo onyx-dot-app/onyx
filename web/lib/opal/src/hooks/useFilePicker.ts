@@ -8,8 +8,6 @@ import {
 } from "react-dropzone";
 import useWindowFileDrag from "@opal/hooks/useWindowFileDrag";
 
-export type { FileRejection };
-
 /** Where files are dragged: over the drop target, elsewhere over the page, or nowhere. */
 export type FileDragState = "over" | "page" | null;
 
@@ -41,8 +39,6 @@ export interface UseFilePickerReturn {
   getRootProps: ReturnType<typeof useDropzone>["getRootProps"];
   /** The element `getRootProps` was spread on. */
   rootRef: RefObject<HTMLElement | null>;
-  /** Props for a hidden file input, for a caller that renders its own. */
-  getInputProps: ReturnType<typeof useDropzone>["getInputProps"];
   /** The hidden file input. Render it once, so callers need no raw `<input>`. */
   fileInput: ReactElement;
   /** Opens the file picker, for example from a menu item. */
@@ -92,7 +88,6 @@ export default function useFilePicker({
   return {
     getRootProps,
     rootRef,
-    getInputProps,
     fileInput: createElement(
       "input",
       getInputProps({ "aria-label": inputLabel }),

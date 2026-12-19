@@ -121,7 +121,7 @@ export default function InputImage({
     isDragActive,
     isFileDialogActive,
     getRootProps,
-    getInputProps,
+    fileInput,
     openFilePicker,
   } = useImageDropzone({
     accept: ACCEPTED_TYPES,
@@ -207,7 +207,7 @@ export default function InputImage({
           data-busy={blocked || undefined}
           data-open={engaged || undefined}
         >
-          <input {...getInputProps()} />
+          {fileInput}
           <div className="opal-input-image-frame">
             {shownSrc ? (
               <img

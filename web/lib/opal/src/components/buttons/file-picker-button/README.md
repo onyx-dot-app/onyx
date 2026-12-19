@@ -29,7 +29,7 @@ const picker = useFilePicker({
 `useFilePicker` options: `onFiles`, `inputLabel`, `disabled`, `multiple` (default `true`), `accept`
 (MIME types mapped to extensions), `onRejected`, `allOrNothing` (a drop with a refused file takes
 none), `paste` (default `true`) and `trackPageDrag` (default `false`). It returns `getRootProps`,
-`rootRef`, `getInputProps`, `fileInput`, `openFilePicker` and `drag` (`"over"`, `"page"` or `null`).
+`rootRef`, `fileInput`, `openFilePicker` and `drag` (`"over"`, `"page"` or `null`).
 
 ## Props
 
