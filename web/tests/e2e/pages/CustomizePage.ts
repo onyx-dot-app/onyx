@@ -284,10 +284,24 @@ export class CustomizePage {
 
   /** The "+" of an agent's row pins it; then the row has its "…". */
   async pin(name: string): Promise<void> {
+    // The saved pins, then the user that carries them, render the row again
+    // and would close a menu opened before them.
+    const saved = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/user/pinned-assistants") &&
+        response.request().method() === "PATCH"
+    );
+    const reloaded = this.page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === "/api/me" &&
+        response.request().method() === "GET"
+    );
     await this.clickPlus(
       name,
       this.page.getByRole("button", { name: `Pin ${name}`, exact: true })
     );
+    expect((await saved).ok()).toBe(true);
+    await reloaded;
     await expect(this.moreButton(name)).toBeVisible();
   }
 

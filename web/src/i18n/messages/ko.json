@@ -18064,6 +18064,7 @@
     "agents": {
       "description": "자체 지침, 지식, 도구를 가진 어시스턴트입니다.",
       "search": "에이전트 검색",
+      "item": "에이전트",
       "loadFailed": "에이전트를 불러오지 못했습니다.",
       "empty": {
         "title": "아직 에이전트가 없습니다",
@@ -18071,7 +18072,7 @@
       },
       "noMatches": {
         "title": "일치하는 에이전트가 없습니다",
-        "description": "다른 검색어나 필터를 사용해 보세요.",
+        "description": "다른 검색어를 사용해 보세요.",
         "clear": "검색 지우기"
       },
       "adminSettings": "조직의 에이전트 관리"

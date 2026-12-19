@@ -18064,6 +18064,7 @@
     "agents": {
       "description": "Assistentes com instruções, conhecimento e ferramentas próprios.",
       "search": "Pesquisar agentes",
+      "item": "agentes",
       "loadFailed": "Não foi possível carregar os agentes.",
       "empty": {
         "title": "Nenhum agente ainda",
@@ -18071,7 +18072,7 @@
       },
       "noMatches": {
         "title": "Nenhum agente correspondente",
-        "description": "Tente outra pesquisa ou filtro.",
+        "description": "Tente outra pesquisa.",
         "clear": "Limpar pesquisa"
       },
       "adminSettings": "Gerenciar agentes da sua organização"

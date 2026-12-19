@@ -5,12 +5,7 @@ import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
 import { isPlainClick, type LinkProps } from "@opal/navigation";
-import {
-  SvgClock,
-  SvgBubbleText,
-  SvgSettings,
-  SvgActions,
-} from "@opal/icons";
+import { SvgClock, SvgBubbleText, SvgSettings, SvgActions } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
@@ -127,17 +122,17 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       )}
-      {!anonymous &&
-        peekTab(
-          "customize",
-          <SidebarTab
-            icon={SvgActions}
-            {...tab("customize")}
-            selected={activeWindow === "customize"}
-          >
-            {t("appSidebar.customize.label")}
-          </SidebarTab>
-        )}
+      {/* A guest's Customize shows only the agent catalog. */}
+      {peekTab(
+        "customize",
+        <SidebarTab
+          icon={SvgActions}
+          {...tab("customize")}
+          selected={activeWindow === "customize"}
+        >
+          {t("appSidebar.customize.label")}
+        </SidebarTab>
+      )}
     </SidebarLayouts.Rail>
   );
 }
