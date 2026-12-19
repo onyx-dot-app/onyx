@@ -15,7 +15,6 @@ interface ResponseCursorAnchorProps {
    * two, and follows text at once.
    */
   kind?: "slot" | "text";
-  className?: string;
 }
 
 /**
@@ -24,13 +23,12 @@ interface ResponseCursorAnchorProps {
  */
 export function ResponseCursorAnchor({
   kind = "text",
-  className,
 }: ResponseCursorAnchorProps) {
   return (
     <span
       aria-hidden
       {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: kind }}
-      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible", className)}
+      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible")}
     />
   );
 }
@@ -44,8 +42,14 @@ export function ResponseCursorAnchor({
  */
 export function ResponseCursor() {
   return (
-    <Section flexDirection="row" justifyContent="start" height={2.25} gap={0}>
-      <ResponseCursorAnchor kind="slot" className="ms-1" />
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      height={2.25}
+      padding={[0, 1]}
+      gap={0}
+    >
+      <ResponseCursorAnchor kind="slot" />
     </Section>
   );
 }
