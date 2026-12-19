@@ -84,13 +84,9 @@ In deployments with chat sandboxes, Onyx can also run shell commands and Python 
 
 ### Skills
 
-Onyx can use your custom and built-in [Skills](/overview/core_features/skills) in chat. When your request matches a skill's description, Onyx follows its instructions. To invoke a skill or a connected integration directly, type **/** in the input and pick it from the menu:
+Onyx can use your custom and built-in [Skills](/overview/core_features/skills) in chat. When your request matches a skill's description, Onyx follows its instructions. To pick a skill or a connected integration yourself, type **/** in the input and select it from the menu. Type the start of any part of the name, for example `/deep` for `onyx:deep-research:run`. See [Use a skill in chat](/overview/core_features/skills#use-a-skill-in-chat) for how skill names work.
 
-- Plugin skills appear as `plugin:skill` (for example, `review-kit:review`).
-- Built-in skills appear with the `onyx:` prefix (for example, `onyx:deep-research:run` or `onyx:pptx`).
-- When two active plugins share a name, Onyx adds the source prefix (for example, `acme-tools:review-kit:review`).
-
-You can type the start of any segment in the skill name (for example, `/deep` matches `onyx:deep-research:run`). To manage skills, select **Manage skills** in the **/** menu or open **Customize → Skills**. For multi-step cited reports, see [Deep Research](/overview/core_features/deep_research).
+To manage skills, select **Manage skills** in the **/** menu or open **Customize → Skills**.
 
 ### Send While Onyx Responds
 
@@ -231,7 +227,7 @@ When an action requires your confirmation, an approvals dock appears above the i
 
 ### Action Approvals
 
-For each approval request in the dock, select **Reject**, **Approve once**, or **Approve for this chat** (or **Approve for this command**).
+For each approval request in the dock, select **Reject**, **Approve once**, or **Approve for this chat** (or **Approve for this command**). See [Approve tool calls](/overview/core_features/integrations#approve-tool-calls) for what each option does.
 
 When an admin configures an **Auto Approval Model** at **Admin Panel → Default Models**, an approval mode selector also appears in the chat input bar:
 
