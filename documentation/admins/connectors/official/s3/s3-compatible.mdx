@@ -1,0 +1,84 @@
+---
+title: "S3-Compatible Stores"
+description: "Index a bucket on an object store that implements the S3 API"
+---
+
+## How it works
+
+The **S3 Object Storage** connector reads Amazon S3 by default. With an **Endpoint URL**, it reads a bucket on an object store that implements the Amazon S3 API, such as MinIO, Ceph, or an on-premises object store. Cloudflare R2, Google Cloud Storage and Oracle Cloud Storage also have [their own connectors](/admins/connectors/overview).
+
+The file formats, the size limit and the schedule are the same as for Amazon S3. See the [S3 overview](./overview).
+
+<Note>
+  The **Endpoint URL** field is available on self-hosted Onyx only.
+</Note>
+
+## Requirements
+
+- The URL of the store's S3 API, for example `https://s3.example.com`. Onyx must be able to reach it over HTTP or HTTPS.
+- Path-style or virtual-hosted-style bucket addressing. By default Onyx reads the bucket as a path of the endpoint (`https://s3.example.com/<bucket>`), so the store needs no DNS name for each bucket. With **Virtual-Hosted Style** on, Onyx reads the bucket as a subdomain (`https://<bucket>.s3.example.com`). A bucket name that cannot be part of a host name, such as one with a dot behind HTTPS, keeps the path form.
+- An access key and a secret key that can list the bucket and read its objects. Onyx signs requests with AWS Signature Version 4. The **IAM Role** and **Assume Role** methods work with Amazon S3 only.
+- The `ListObjectsV2` and `GetObject` operations. If the store does not page `ListObjectsV2`, Onyx continues the listing with `ListObjects`. Onyx calls no other operation.
+
+Onyx tests a connector with an endpoint URL against Amazon S3, Cloudflare R2, Google Cloud Storage and SeaweedFS.
+
+## Let Onyx reach the store
+
+Do this section only if the store has a private address, which is the usual case for an on-premises store.
+
+At the default [SSRF protection level](/admins/advanced_configs/security_hardening#ssrf-protection), connectors cannot connect to private addresses. Go to **Admin Panel → Security & Hardening** and set **SSRF Protection** to **Validate LLM Requests**. At that level, connectors that an admin configured can reach private addresses. Onyx continues to validate fetches that the LLM starts.
+
+## Setting up
+
+<Steps>
+  <Step title="Enter the endpoint">
+    In Onyx, go to **Admin Panel → Connectors** and select **S3 Object Storage**. Fill in:
+
+    - **Endpoint URL**: the URL of the store's S3 API, such as `https://s3.example.com`. Do not add the bucket name.
+    - **Virtual-Hosted Style**: shows after you enter the endpoint. Turn it on only if the store refuses path-style requests. Alibaba Cloud OSS and Huawei Cloud OBS accept only this style, and so do Tencent Cloud COS buckets created after January 1, 2024.
+    - **Region** (optional): the region Onyx signs requests with. Leave it empty unless the store expects a specific region. The default is `us-east-1`.
+  </Step>
+  <Step title="Create an authentication account">
+    Under **Authentication Account**, select a saved account, or select **New S3 Object Storage Account**. Keep the **Access Key and Secret** tab. Enter the store's access key in **AWS Access Key ID** and its secret key in **AWS Secret Access Key**. A **Display Name** is optional. Onyx saves the new account when it creates the connector.
+
+    <img
+      className="rounded-image"
+      src="/assets/admins/connectors/blob/s3/endpoint-form.webp"
+      alt="S3 Object Storage connector form with the endpoint URL filled in and a new authentication account open"
+    />
+  </Step>
+  <Step title="Choose the bucket">
+    In **Bucket Name**, enter the bucket to index. In **Prefix**, enter a folder path to index only part of the bucket, or leave it empty to index the whole bucket.
+
+    Under **Document Access**, choose who can see the indexed files. **Everyone in Your Organization** shows them to all Onyx users. **Specific Groups** limits them to the Onyx user groups you pick, and **Only Me** to the owner of the authentication account. **Specific Groups** and **Only Me** are paid features. A self-hosted deployment needs the Enterprise Edition. The connector does not sync bucket permissions.
+  </Step>
+  <Step title="Start indexing">
+    Under **Test Connection**, select **Start Checks**. When the check passes, select **Create Connector** to save the connector and start indexing. Open **Admin Panel → Indexing Status** and select the connector to follow the first indexing run. Create one connector per bucket to index more buckets.
+  </Step>
+</Steps>
+
+A citation links to the object's URL on the store. The link opens in a browser only if the store allows anonymous read of the object.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Onyx may not connect to the endpoint">
+    The SSRF protection level blocks private addresses. See [Let Onyx reach the store](#let-onyx-reach-the-store).
+  </Accordion>
+
+  <Accordion title="Onyx cannot reach the endpoint">
+    Check **Endpoint URL**, including the scheme and the port. Make sure that a firewall lets Onyx reach the store.
+  </Accordion>
+
+  <Accordion title="The endpoint did not answer with an S3 object listing">
+    **Endpoint URL** does not point to the S3 API of the store. A common cause is the URL of the store's web console, which often uses another port than the API.
+  </Accordion>
+
+  <Accordion title="The credentials are rejected">
+    Check the access key and the secret key. If the store expects a specific region for request signatures, enter it in **Region**.
+  </Accordion>
+
+  <Accordion title="A connector with an endpoint URL needs an access key and secret">
+    The authentication account uses **IAM Role** or **Assume Role**. Select an account that uses **Access Key and Secret**.
+  </Accordion>
+</AccordionGroup>
