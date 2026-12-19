@@ -261,7 +261,7 @@ export default function LimitModal({
           }
           onClose={dismiss}
         />
-        <Modal.Body twoTone={false} gap={3} alignItems="stretch">
+        <Modal.Body gap={3} alignItems="stretch">
           {isGroup && (
             <Section
               flexDirection="row"
@@ -420,6 +420,7 @@ export default function LimitModal({
                 e.key === "Enter" &&
                 !e.nativeEvent.isComposing &&
                 e.target instanceof HTMLInputElement &&
+                e.target.value.trim() !== "" &&
                 document.activeElement === e.target &&
                 path !== null &&
                 error === undefined &&
