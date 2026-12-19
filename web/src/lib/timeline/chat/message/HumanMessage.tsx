@@ -327,8 +327,10 @@ const HumanMessage = React.memo(function HumanMessage({
     !!otherMessagesCanSwitchTo &&
     otherMessagesCanSwitchTo.length > 1;
   const canEdit = !!onEdit && !shared && messageId != null;
-  // No jump to the actions when the message has none.
-  const hasActions = hasText || canSwitch || canEdit;
+  // No jump to the actions when the message has none that take focus. The
+  // version switch is disabled while the reply streams.
+  const hasActions =
+    hasText || (canSwitch && !disableSwitchingForStreaming) || canEdit;
 
   return (
     <Hoverable.Root group="message">
