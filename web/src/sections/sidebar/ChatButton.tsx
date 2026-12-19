@@ -42,6 +42,7 @@ import { UNNAMED_CHAT } from "@/lib/constants";
 import ShareChatSessionModal from "@/sections/modals/ShareChatSessionModal";
 import { Button, SidebarTab, Text, useCreateModal } from "@opal/components";
 import { Hoverable } from "@opal/core";
+import { useContextMenuAnchor } from "@opal/hooks";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
   shouldShowMoveModal,
@@ -218,10 +219,7 @@ const ChatButton = memo(
     );
     const [renaming, setRenaming] = useState(false);
     const [regeneratingTitle, setRegeneratingTitle] = useState(false);
-    const [contextPoint, setContextPoint] = useState<{
-      x: number;
-      y: number;
-    } | null>(null);
+    const contextAnchor = useContextMenuAnchor();
     const deleteModal = useCreateModal();
     const shareModal = useCreateModal();
     const [searchTerm, setSearchTerm] = useState("");
@@ -477,8 +475,7 @@ const ChatButton = memo(
 
     function handleContextMenu(event: React.MouseEvent<HTMLElement>) {
       if (renaming || event.target instanceof HTMLInputElement) return;
-      event.preventDefault();
-      setContextPoint({ x: event.clientX, y: event.clientY });
+      contextAnchor.openAt(event);
       setMenuOpen(true);
       focusOptionsOnOpen.current = true;
     }
@@ -676,17 +673,10 @@ const ChatButton = memo(
         width={60}
         side="right"
         open={menuOpen && shown}
-        virtualAnchor={
-          contextPoint
-            ? {
-                getBoundingClientRect: () =>
-                  new DOMRect(contextPoint.x, contextPoint.y, 0, 0),
-              }
-            : undefined
-        }
+        virtualAnchor={contextAnchor.virtualAnchor}
         onOpenChange={(open) => {
           setMenuOpen(open);
-          if (!open) setContextPoint(null);
+          if (!open) contextAnchor.clear();
         }}
       >
         <Hoverable.Root
