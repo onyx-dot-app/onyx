@@ -156,9 +156,10 @@ function WorkerRows({ workers, checkedAt }: WorkerRowsProps) {
               alignItems="start"
               width="full"
             >
+              {/* Stretched, so a long worker name is cut to the column's width. */}
               <Section
                 gap={0.25}
-                alignItems="start"
+                alignItems="stretch"
                 width="full"
                 className="min-w-0"
               >

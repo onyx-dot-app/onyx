@@ -155,6 +155,8 @@ On a self-hosted Business or Enterprise deployment, **Admin Panel → Service St
 - Each queue with tasks that wait: the number of tasks, the age of the oldest task, and the number of tasks of each type. The count by type reads at most 200 tasks of a queue, in the order a worker takes them: highest priority first, then oldest first.
 - A warning for a queue that no worker reads. The tasks in that queue do not start until you start a worker that reads it.
 
+![The Background Workers section of the Service Status page, with three queues that no worker reads and the workers that answered](/assets/deployment/service-status/background-workers.webp)
+
 The page reads the workers again each minute, or when you select **Refresh**. A worker that does not answer in 1 second does not show. Onyx Lite runs no background workers, so the page does not show them there.
 
 ## Related
