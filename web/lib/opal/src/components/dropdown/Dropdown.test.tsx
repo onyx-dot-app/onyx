@@ -1139,4 +1139,106 @@ describe("Dropdown custom rows and view maxHeight", () => {
       screen.getByRole("menuitem", { name: "Second item" })
     ).toBeInTheDocument();
   });
+
+  test("a search keeps the root view's folds across a push and pop", async () => {
+    const user = setupUser();
+    const items: DropdownMenuItem[] = [
+      {
+        kind: "group",
+        id: "g1",
+        title: "Group 1",
+        foldable: true,
+        items: [
+          {
+            kind: "action",
+            id: "open-detail",
+            title: "Open detail",
+            onSelect: (views) =>
+              views.push({
+                key: "detail",
+                items: [
+                  {
+                    kind: "action",
+                    id: "back",
+                    title: "Back",
+                    onSelect: (v) => v.pop(),
+                  },
+                ],
+              }),
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "g2",
+        title: "Group 2",
+        foldable: true,
+        items: [{ kind: "action", id: "second", title: "Second item" }],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Menu</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Menu"
+          items={items}
+          search={{ placeholder: "Search menu" }}
+        />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search menu" }),
+      "i"
+    );
+    await user.click(screen.getByText("Group 2"));
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    await user.click(screen.getByRole("menuitem", { name: "Open detail" }));
+    await user.click(screen.getByRole("menuitem", { name: "Back" }));
+    expect(screen.getByRole("menuitem", { name: "Open detail" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+  });
+
+  test("a close by the parent returns focus from the search field to the trigger", async () => {
+    const user = setupUser();
+    function Controlled() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Dropdown open={open} onOpenChange={setOpen}>
+          <Dropdown.Trigger asChild>
+            <Button>Pick</Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label="Items"
+            items={[
+              {
+                kind: "custom",
+                id: "a",
+                keepOpen: true,
+                onActivate: () => setOpen(false),
+                render: ({ props }) => <div {...props}>Alpha</div>,
+              },
+            ]}
+            values={new Set<string>()}
+            closeOnSelect={false}
+            onSelect={() => {}}
+            search={{ placeholder: "Search items" }}
+          />
+        </Dropdown>
+      );
+    }
+    render(<Controlled />);
+
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(
+      screen.getByRole("searchbox", { name: "Search items" })
+    ).toHaveFocus();
+    await user.click(screen.getByRole("option", { name: "Alpha" }));
+    expect(screen.getByRole("button", { name: "Pick" })).toHaveFocus();
+  });
 });

@@ -58,15 +58,23 @@ export function useFoldedGroups({
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
   // Keyed per view so pushing a view and popping back keeps manual folds.
+  // Each entry holds the search state it was made under: a search starting
+  // or stopping in that view drops it, and a push or pop does not.
   const [toggledByView, setToggledByView] = useState<
-    ReadonlyMap<string, ReadonlyMap<string, boolean>>
+    ReadonlyMap<
+      string,
+      { searching: boolean; map: ReadonlyMap<string, boolean> }
+    >
   >(() => new Map());
+  const entry = toggledByView.get(viewKey);
   const toggled: ReadonlyMap<string, boolean> =
-    toggledByView.get(viewKey) ?? new Map();
+    entry?.searching === searching ? entry.map : new Map();
   const setToggled = useCallback(
     (map: ReadonlyMap<string, boolean>) =>
-      setToggledByView((prev) => new Map(prev).set(viewKey, map)),
-    [viewKey]
+      setToggledByView((prev) =>
+        new Map(prev).set(viewKey, { searching, map })
+      ),
+    [viewKey, searching]
   );
 
   const latestIsSelected = useRef(isSelected);
@@ -76,8 +84,10 @@ export function useFoldedGroups({
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
-    setToggledByView(new Map());
   }, [isOpen, searching]);
+  useEffect(() => {
+    if (isOpen) setToggledByView(new Map());
+  }, [isOpen]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
@@ -210,7 +220,10 @@ export function useDropdownKeyboard({
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
     typeAheadRef.current = "";
-  }, [isOpen]);
+    // A pick or a parent's close can leave focus in the fading list (its
+    // search field); without this it drops to the body.
+    if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
+  }, [isOpen, floatingRef, focusTrigger]);
 
   // Escape belongs to an open list before anything around it: a dialog
   // listens for Escape on the document in the capture phase and would

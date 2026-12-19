@@ -744,7 +744,7 @@ export default function ModelSelectorContent({
       pinned: true,
       render: ({ props }) => (
         <div {...props} className="px-2 py-1">
-          <Text font="secondary-body" color="text-03">
+          <Text as="p" font="secondary-body" color="text-03">
             {t("list.loadingMore.text")}
           </Text>
         </div>
