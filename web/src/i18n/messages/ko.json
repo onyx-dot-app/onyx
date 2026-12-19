@@ -13658,6 +13658,14 @@
         "error": {
           "description": "PDF 파일을 불러올 수 없습니다."
         }
+      },
+      "notReady": {
+        "title": "아직 미리보기가 없습니다",
+        "description": "Onyx가 이 파일의 미리보기를 만들 수 있습니다. 최대 1분이 걸릴 수 있습니다.",
+        "error": "미리보기를 만들 수 없습니다. 다시 시도하세요."
+      },
+      "makePreviewButton": {
+        "label": "미리보기 만들기"
       }
     },
     "modelSelector": {

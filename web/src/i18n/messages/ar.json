@@ -13658,6 +13658,14 @@
         "error": {
           "description": "تعذّر تحميل ملف PDF."
         }
+      },
+      "notReady": {
+        "title": "لا توجد معاينة بعد",
+        "description": "يمكن لـ Onyx إنشاء معاينة لهذا الملف. قد يستغرق ذلك دقيقة.",
+        "error": "تعذّر إنشاء المعاينة. حاول مرة أخرى."
+      },
+      "makePreviewButton": {
+        "label": "إنشاء معاينة"
       }
     },
     "modelSelector": {

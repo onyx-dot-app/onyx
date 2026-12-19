@@ -13658,6 +13658,14 @@
         "error": {
           "description": "No se pudo cargar el archivo PDF."
         }
+      },
+      "notReady": {
+        "title": "Aún no hay vista previa",
+        "description": "Onyx puede crear una vista previa de este archivo. Puede tardar hasta un minuto.",
+        "error": "No se pudo crear la vista previa. Inténtalo de nuevo."
+      },
+      "makePreviewButton": {
+        "label": "Crear una vista previa"
       }
     },
     "modelSelector": {

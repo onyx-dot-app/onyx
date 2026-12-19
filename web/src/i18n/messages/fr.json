@@ -13658,6 +13658,14 @@
         "error": {
           "description": "Le fichier PDF n'a pas pu être chargé."
         }
+      },
+      "notReady": {
+        "title": "Pas encore d’aperçu",
+        "description": "Onyx peut créer un aperçu de ce fichier. Cela peut prendre jusqu’à une minute.",
+        "error": "L’aperçu n’a pas pu être créé. Réessayez."
+      },
+      "makePreviewButton": {
+        "label": "Créer un aperçu"
       }
     },
     "modelSelector": {
