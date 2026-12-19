@@ -339,6 +339,31 @@ def test_a_model_limit_with_no_models_is_not_a_percent_alerts_base_on_the_card(
     assert views[alert.id].used_cost_cents == 0
 
 
+def test_an_emptied_percent_alert_shows_no_usage_on_the_card(
+    db_session: Session, created: _Created
+) -> None:
+    """A model removal can leave a percentage alert with no models. Its key
+    then equals the all-models key, but it is not an all-models alert."""
+    manager = _user(db_session, created)
+    group_id = _group(db_session, created, manager)
+    _limit(db_session, created, _POOL, group_id)
+    alert = TokenRateLimit(
+        enabled=True,
+        period=DAILY,
+        scope=_POOL,
+        user_group_id=group_id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+        threshold_percent=50,
+        all_models=False,
+    )
+    db_session.add(alert)
+    db_session.commit()
+    created.limit_ids.append(alert.id)
+    _spend(db_session, manager, 60)
+    views = {view.id: view for view in _card(db_session, _POOL, group_id).limits}
+    assert views[alert.id].used_cost_cents is None
+
+
 def test_pool_still_counts_after_a_member_leaves(
     db_session: Session, created: _Created
 ) -> None:

@@ -438,8 +438,8 @@ def test_a_stale_reset_of_a_changed_limit_is_a_conflict(
 def test_turning_on_a_card_keeps_its_token_limits_when_a_model_lost_its_price(
     db_session: Session, group_id: int, unpriced_models: list[int]
 ) -> None:
-    """A cost budget whose model lost its price while the card was off must
-    not keep the card's token limits off."""
+    """A model limit with a token budget turns on although its model lost its
+    price while the card was off: its token budget still works."""
     db_session.add_all(
         [
             TokenRateLimit(
@@ -448,6 +448,7 @@ def test_turning_on_a_card_keeps_its_token_limits_when_a_model_lost_its_price(
                 user_group_id=group_id,
                 period=DAILY,
                 cost_budget_cents=100,
+                token_budget=5,
                 all_models=False,
                 model_links=[
                     TokenRateLimit__ModelConfiguration(
@@ -468,6 +469,31 @@ def test_turning_on_a_card_keeps_its_token_limits_when_a_model_lost_its_price(
     set_card_enabled(db_session, _MEMBER, group_id, True)
     rows = fetch_card_token_rate_limits(db_session, _MEMBER, group_id)
     assert all(row.enabled for row in rows)
+
+
+def test_turning_on_a_card_refuses_a_cost_only_limit_that_lost_its_price(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """A cost-only limit with no price never fills. In a group pool it would
+    give members room that another group's full pool denies."""
+    db_session.add(
+        TokenRateLimit(
+            enabled=False,
+            scope=_MEMBER,
+            user_group_id=group_id,
+            period=DAILY,
+            cost_budget_cents=100,
+            all_models=False,
+            model_links=[
+                TokenRateLimit__ModelConfiguration(
+                    model_configuration_id=unpriced_models[0]
+                )
+            ],
+        )
+    )
+    db_session.commit()
+    code = _error(lambda: set_card_enabled(db_session, _MEMBER, group_id, True))
+    assert code is OnyxErrorCode.INVALID_INPUT
 
 
 def test_an_image_only_model_is_priced_only_by_its_image_calls(

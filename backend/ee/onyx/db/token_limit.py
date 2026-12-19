@@ -339,8 +339,10 @@ def set_card_enabled(
     enabled rows shows only those, so the disabled rows it hides are deleted
     first: turning it on, again or after off, enables only what the admin saw.
     Turning on refuses two limits on the same key, which the database checks
-    only for all-models limits. It does not check prices: a model cost budget
-    whose model lost its price must not keep the card's token limits off."""
+    only for all-models limits. It also refuses a cost-only model limit whose
+    models lost their price: that limit never fills, so for a group pool it
+    would give a member room that another group's full pool denies. A limit
+    with a token budget still turns on; its token budget keeps working."""
     _lock_card(db_session, scope, user_group_id)
     card = list(fetch_card_token_rate_limits(db_session, scope, user_group_id))
     if any(limit.enabled for limit in card):
@@ -356,6 +358,17 @@ def set_card_enabled(
                 "Two limits on this card use the same models and reset period. "
                 "Delete one before you turn the card on.",
             )
+        _check_prices(
+            db_session,
+            {
+                model_id
+                for limit in card
+                if limit.cost_budget_cents is not None
+                and limit.token_budget is None
+                and limit.threshold_percent is None
+                for model_id in limit.model_ids
+            },
+        )
     with token_rate_limit_conflicts(db_session):
         db_session.execute(
             update(TokenRateLimit)
