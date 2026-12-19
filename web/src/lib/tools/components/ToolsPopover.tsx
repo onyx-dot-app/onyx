@@ -159,6 +159,13 @@ function ToolsDropdown({
   const [chromeSwitch, setChromeSwitch] = useState<ChromeSwitchHandle | null>(
     null
   );
+  // A view change shows two cards for a moment, each with a Your Chrome row.
+  // The row of the card that leaves must not clear the handle of the other,
+  // so only a handle is kept.
+  function attachChromeSwitch(handle: ChromeSwitchHandle | null) {
+    if (handle) setChromeSwitch(handle);
+  }
+
   const canManageConnectors = hasPermission(
     permissions,
     Permission.MANAGE_CONNECTORS
@@ -193,7 +200,9 @@ function ToolsDropdown({
       keywords: [tChrome("title")],
       keepOpen: true,
       onActivate: () => chromeSwitch?.toggle(),
-      render: (row) => <ChromeSwitchLineItem ref={setChromeSwitch} row={row} />,
+      render: (row) => (
+        <ChromeSwitchLineItem ref={attachChromeSwitch} row={row} />
+      ),
     });
   }
   items.push({

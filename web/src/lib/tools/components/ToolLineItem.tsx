@@ -12,6 +12,7 @@ import {
   LineItemButton,
   useDropdownViews,
   type DropdownMenuRow,
+  type DropdownViews,
   type DropdownRowState,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
@@ -140,6 +141,12 @@ function useToolRowState() {
 export function useToolRows(tools: ToolSnapshot[]): DropdownMenuRow[] {
   const describe = useToolRowState();
   const navigation = useNavigation();
+  function openSettings(views: DropdownViews, href: string) {
+    // First, so the menu is not on show over the next page.
+    views.close();
+    // SAFETY: an admin route from `ADMIN_ROUTES` or `getAdminConfigureInfo`.
+    navigation.go(href as Route);
+  }
   return tools.map((tool) => {
     const state = describe(tool);
     // The settings link of a row that cannot be preferred. Such a row stays
@@ -157,11 +164,7 @@ export function useToolRows(tools: ToolSnapshot[]): DropdownMenuRow[] {
           (keyword): keyword is string => !!keyword
         ),
         keepOpen: true,
-        onSecondary: (views) => {
-          views.close();
-          // SAFETY: an admin route from `ADMIN_ROUTES` or `getAdminConfigureInfo`.
-          navigation.go(settingsHref as Route);
-        },
+        onSecondary: (views) => openSettings(views, settingsHref),
         render: (row) => <ToolLineItem tool={tool} row={row} />,
       };
     }
@@ -189,8 +192,14 @@ export function useToolRows(tools: ToolSnapshot[]): DropdownMenuRow[] {
         }
       },
       onSecondary: (views) => {
-        if (state.hasSourcesView) views.push(SOURCES_VIEW);
-        else if (!state.isUnavailable) state.toggleEnabled(tool.id);
+        if (state.hasSourcesView) {
+          views.push(SOURCES_VIEW);
+        } else if (!state.isUnavailable) {
+          state.toggleEnabled(tool.id);
+        } else if (state.adminConfigure) {
+          // A preferred tool that is not available has its settings link.
+          openSettings(views, state.adminConfigure.href);
+        }
       },
       render: (row) => <ToolLineItem tool={tool} row={row} />,
     };
@@ -318,6 +327,7 @@ export default function ToolLineItem({ tool, row }: ToolLineItemProps) {
             onClick={noProp(() => {
               // First, so the menu is not on show over the next page.
               views.close();
+              // SAFETY: an admin route from `getAdminConfigureInfo`.
               navigation.go(action.href as Route);
             })}
           />
