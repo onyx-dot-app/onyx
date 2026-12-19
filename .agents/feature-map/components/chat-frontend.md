@@ -556,7 +556,7 @@
   settled stream's answers hold a finished `library_manage_library` or
   `artifact` call (a `custom_tool_delta`), whose changes send no file packets,
   unless it loaded the saved history. A file tab's URL bar shows the file's
-  path, then the preview's actions: source toggle, copy and download. It
+  path, then the preview's download. It
   opens at half the page; the user drags its edge, or uses the arrow keys on
   the edge, to resize it. A reload keeps each chat's panel: its width, size,
   open tabs, active tab, history and the answer that Sources shows, but not the browser's pages, which come
@@ -615,7 +615,9 @@
   it to, an image fit to the
   panel, HTML as its page in a sandboxed frame, SVG as an image, and code,
   data and text as highlighted source with line numbers (plain text wraps
-  instead, on the page background). Markdown, CSV, HTML and SVG have a "Show source" button that becomes "Show preview" (an eye) on the source. The PDF view
+  instead, on the page background). Rendered formats have no source toggle
+  and no copy button; an SVG that the browser cannot draw shows its source.
+  The PDF view keeps the drawn page on screen until the next one is drawn, and
   has a toolbar and a resizable thumbnail column
   (`sections/file-preview/PreviewControls.tsx`). The column is one tab stop,
   the current page, and the arrow keys move it, with focus. A
@@ -623,7 +625,7 @@
   `lib/filePreview/hooks.ts:useThumbnailColumn` measures the row that holds
   the column and the page when it mounts, before the first paint, then
   follows its width until the user toggles the column. The modal shows
-  the counts, copy, download and source toggle over the content's bottom. In
+  the counts and the download over the content's bottom. In
   the panel, the visible file's actions move to the URL bar's row through
   `PreviewActionsSlotContext` (`sections/file-preview/FloatingFooter.tsx`);
   the counts and an image's actual-size toggle stay at the bottom. A loader shows only when a load takes over 300 ms;
@@ -1074,7 +1076,14 @@ download stops when the preview closes, and that does not revalidate. A
 file tab keys the scope by the shown file, so a tab that moves to another
 version starts a new preview with fresh controls.
 `FilePreviewBody` owns the card for a file that cannot show; a renderer only
-reports that it failed. Its loader,
+reports that it failed. A host can show it as a page (`variant="page"`: each
+format's page form, no footer), keep the previous version on screen while a
+new one loads (`keepPrevious`), wrap or replace a loaded file's rendering
+(`renderContent`), replace the card (`renderFallback`) or add a button to it
+(`fallbackAction`). Tiles draw a file through
+`sections/file-preview/FileThumbnail.tsx:FileThumbnail` (the stored
+thumbnail, an image, else the start of a text, markdown or CSV file, or an
+SVG); a host adds its own kinds with `renderKind` and `LazyFileThumbnail`. Its loader,
 `lib/filePreview/loadChatFilePreview.ts:loadChatFilePreview`, reads
 `/api/chat/file/{id}` once with the default cache mode. The response's name
 and type pick the format (`lib/filePreview/format.ts:resolveFilePreviewFormat`).
@@ -1085,7 +1094,11 @@ file in the owner's sandbox (POST `/{id}/preview`), and the PDF view shows the
 result. The download stays the original file. Both responses read at most the
 browser's PDF limit. A 422 with error code `PREVIEW_UNAVAILABLE` from either
 call (no sandbox, a file over the server's limit, a failed conversion) shows
-the download card without a retry; other failures keep the retry. A name in one
+the download card without a retry; other failures keep the retry. A host can
+pass `ChatFilePreviewOptions`: `office: "browser"` loads a Word file's own
+bytes (`docx`, up to 20 MB) for the host to render, and `autoConvert: false`
+loads `notReady` in place of a conversion, so a card offers "Make a preview"
+(`convertChatFilePreview`, the preview state's `convert`). A name in one
 of these formats skips the request for the original. `lib/chat/svc.ts:fetchChatFile`
 owns the method and URL of each form (`ChatFileVariant`). An image or an unsupported
 file reads no body: the image loads from the file URL in an `<img>`. SVG loads as text, because the server
