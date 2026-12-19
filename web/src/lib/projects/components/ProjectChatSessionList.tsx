@@ -19,6 +19,7 @@ import {
   Card,
   Dropdown,
   LineItemButton,
+  ShadowDiv,
   Text,
   useCreateModal,
   type DropdownMenuItem,
@@ -321,14 +322,21 @@ export default function ProjectChatSessionList() {
   if (!currentProjectId) return null;
 
   return (
-    <div className="flex flex-col gap-6 pt-6 mx-auto">
-      <div>
-        <div className="px-3 py-2">
-          <Text as="p" font="secondary-body" color="text-02">
-            {t("projects.sessionList.recentChats.title")}
-          </Text>
-        </div>
+    // The title stays; only the chats scroll, and fade at each end.
+    <div className="flex flex-col h-full min-h-0 pt-6">
+      <div className="px-3 py-2">
+        <Text as="p" font="secondary-body" color="text-02">
+          {t("projects.sessionList.recentChats.title")}
+        </Text>
+      </div>
 
+      <ShadowDiv
+        variant="mask"
+        containerClassName="flex-1"
+        // A list that overflows keeps its scroll, with the bounce at each
+        // end, and does not pass it to the page.
+        className="flex-1 min-h-0 data-[overflowing]:overscroll-contain"
+      >
         {isLoadingProjectDetails && !currentProjectDetails ? (
           <LineLoader height={9} />
         ) : projectChats.length === 0 ? (
@@ -366,7 +374,7 @@ export default function ProjectChatSessionList() {
             );
           })
         )}
-      </div>
+      </ShadowDiv>
     </div>
   );
 }

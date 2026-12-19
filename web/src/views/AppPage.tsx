@@ -1331,7 +1331,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       from="none"
                       height="full"
                     >
-                      <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
+                      <div className="w-full max-w-(--app-page-main-content-width) h-full min-h-0 mx-auto">
                         <LastProject current={appPosition.isProject()}>
                           <ProjectChatSessionList />
                         </LastProject>
