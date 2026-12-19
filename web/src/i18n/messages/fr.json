@@ -1743,8 +1743,7 @@
         },
         "prune": {
           "label": "Élaguer les documents maintenant",
-          "description": "Supprime les documents indexés absents de la source ou hors du périmètre du connecteur.",
-          "descriptionScheduled": "Supprime les documents indexés absents de la source ou hors du périmètre du connecteur. Cela s'exécute aussi automatiquement selon le calendrier d'élagage du connecteur.",
+          "description": "{state, select, running {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur (déjà en cours).} scheduled {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur. Cela s'exécute aussi automatiquement selon le calendrier d'élagage du connecteur.} other {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur.}}",
           "tooltip": {
             "pruning": "Un élagage est déjà en cours"
           }

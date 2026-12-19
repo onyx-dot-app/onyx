@@ -1743,8 +1743,7 @@
         },
         "prune": {
           "label": "Prune Docs Now",
-          "description": "Remove indexed docs that are gone from the source or out of the connector's scope.",
-          "descriptionScheduled": "Remove indexed docs that are gone from the source or out of the connector's scope. This also runs automatically on the connector's pruning schedule.",
+          "description": "{state, select, running {Remove indexed docs that are gone from the source or out of the connector's scope (already running).} scheduled {Remove indexed docs that are gone from the source or out of the connector's scope. This also runs automatically on the connector's pruning schedule.} other {Remove indexed docs that are gone from the source or out of the connector's scope.}}",
           "tooltip": {
             "pruning": "A prune is already running"
           }

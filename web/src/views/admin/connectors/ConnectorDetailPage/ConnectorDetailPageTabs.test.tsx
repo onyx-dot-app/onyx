@@ -117,6 +117,12 @@ const MENU = {
   deleteDescription: "admin.connector.manageMenu.delete.description",
 };
 
+/** Parts of the Prune Docs Now description, an ICU select that `copy` cannot render. */
+const PRUNE_SUMMARY = "Remove indexed docs that are gone from the source";
+const SCHEDULE_NOTE =
+  "This also runs automatically on the connector's pruning schedule.";
+const ALREADY_RUNNING = "(already running)";
+
 function isoAgo(ms: number): string {
   return new Date(NOW - ms).toISOString();
 }
@@ -863,9 +869,8 @@ describe("Manage Index menu by state", () => {
     const scheduled = items.find((item) =>
       item.textContent?.includes(copy(MENU.prune))
     ) as HTMLElement;
-    expect(scheduled).toHaveTextContent(
-      copy("admin.connector.manageMenu.prune.descriptionScheduled")
-    );
+    expect(scheduled).toHaveTextContent(SCHEDULE_NOTE);
+    expect(scheduled).not.toHaveTextContent(ALREADY_RUNNING);
     cleanup();
 
     const pair = ccPair();
@@ -876,15 +881,11 @@ describe("Manage Index menu by state", () => {
     const unscheduled = items.find((item) =>
       item.textContent?.includes(copy(MENU.prune))
     ) as HTMLElement;
-    expect(unscheduled).toHaveTextContent(
-      copy("admin.connector.manageMenu.prune.description")
-    );
-    expect(unscheduled).not.toHaveTextContent(
-      copy("admin.connector.manageMenu.prune.descriptionScheduled")
-    );
+    expect(unscheduled).toHaveTextContent(PRUNE_SUMMARY);
+    expect(unscheduled).not.toHaveTextContent(SCHEDULE_NOTE);
   });
 
-  it("Prune Docs Now is disabled while a prune runs", async () => {
+  it("Prune Docs Now is disabled and says (already running) while a prune runs", async () => {
     const running: CCPairRun = {
       kind: "pruning",
       time_created: isoAgo(MINUTE_MS),
@@ -909,6 +910,8 @@ describe("Manage Index menu by state", () => {
       item.textContent?.includes(copy(MENU.prune))
     ) as HTMLElement;
     expect(pruneItem).toHaveAttribute("aria-disabled", "true");
+    expect(pruneItem).toHaveTextContent(ALREADY_RUNNING);
+    expect(pruneItem).not.toHaveTextContent(SCHEDULE_NOTE);
   });
 
   it("the changed and new menu copy reads as the spec says", () => {

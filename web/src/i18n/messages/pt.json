@@ -1743,8 +1743,7 @@
         },
         "prune": {
           "label": "Limpar documentos agora",
-          "description": "Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector.",
-          "descriptionScheduled": "Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector. Isso também é executado automaticamente na programação de limpeza do conector.",
+          "description": "{state, select, running {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector (já em andamento).} scheduled {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector. Isso também é executado automaticamente na programação de limpeza do conector.} other {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector.}}",
           "tooltip": {
             "pruning": "Uma limpeza já está em andamento"
           }

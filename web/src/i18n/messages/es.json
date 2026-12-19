@@ -1743,8 +1743,7 @@
         },
         "prune": {
           "label": "Depurar documentos ahora",
-          "description": "Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector.",
-          "descriptionScheduled": "Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector. Esto también se ejecuta automáticamente según la programación de depuración del conector.",
+          "description": "{state, select, running {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector (ya en curso).} scheduled {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector. Esto también se ejecuta automáticamente según la programación de depuración del conector.} other {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector.}}",
           "tooltip": {
             "pruning": "Ya hay una depuración en curso"
           }
