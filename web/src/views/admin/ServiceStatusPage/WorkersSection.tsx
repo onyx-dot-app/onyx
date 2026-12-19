@@ -1,0 +1,307 @@
+"use client";
+
+import type {
+  CeleryQueue,
+  CeleryStatus,
+  CeleryWorker,
+} from "@onyx-ai/shared/api";
+import { useLocale, useTranslations } from "next-intl";
+import { Badge, Card, MessageCard, Text } from "@opal/components";
+import { Content, Section } from "@opal/layouts";
+import { CardLoader } from "@opal/loaders";
+import { useWorkerStatus } from "@/lib/service-status/hooks";
+import ColumnLabels from "@/views/admin/ServiceStatusPage/ColumnLabels";
+import { formatAge } from "@/views/admin/ServiceStatusPage/format";
+
+/** Seconds from `at` to the time of the read, so a slow browser clock does not change the ages. */
+function secondsBefore(checkedAt: string, at: string): number {
+  return (Date.parse(checkedAt) - Date.parse(at)) / 1000;
+}
+
+interface QueueRowsProps {
+  queues: CeleryQueue[];
+  checkedAt: string;
+}
+
+function QueueRows({ queues, checkedAt }: QueueRowsProps) {
+  const t = useTranslations("admin.serviceStatus.workers");
+  const locale = useLocale();
+  return (
+    <Section gap={3} alignItems="stretch" width="full">
+      <ColumnLabels
+        title={t("waitingTitle")}
+        labels={[t("waiting"), t("oldest")]}
+      />
+      {queues.length === 0 ? (
+        <Text as="p" font="secondary-body" color="text-03">
+          {t("noneWaiting")}
+        </Text>
+      ) : (
+        <Section gap={2} alignItems="stretch" width="full">
+          {queues.map((queue) => (
+            <Card
+              key={queue.name}
+              border="solid"
+              rounding={4}
+              padding={3}
+              data-testid="service-status-queue"
+            >
+              <Section
+                flexDirection="row"
+                gap={2}
+                alignItems="start"
+                width="full"
+              >
+                <Section
+                  gap={0.25}
+                  alignItems="start"
+                  width="full"
+                  className="min-w-0"
+                >
+                  <Section
+                    flexDirection="row"
+                    justifyContent="start"
+                    gap={0.5}
+                    alignItems="center"
+                    width="full"
+                  >
+                    <Text as="p" font="main-ui-action" color="text-04">
+                      {queue.name}
+                    </Text>
+                    {queue.worker_names.length === 0 && (
+                      <Badge color="warning" title={t("noReader")} />
+                    )}
+                  </Section>
+                  {queue.waiting_tasks.map((task) => (
+                    <Text
+                      key={task.task_name}
+                      as="p"
+                      font="secondary-body"
+                      color="text-03"
+                      maxLines={1}
+                      overflowTooltip
+                    >
+                      {task.expired_count > 0
+                        ? t("taskCountExpired", {
+                            task: task.task_name,
+                            count: task.count,
+                            expired: task.expired_count,
+                          })
+                        : t("taskCount", {
+                            task: task.task_name,
+                            count: task.count,
+                          })}
+                    </Text>
+                  ))}
+                  {queue.read_count < queue.waiting_count && (
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {t("readNote", { count: queue.read_count })}
+                    </Text>
+                  )}
+                </Section>
+                <Section gap={0.25} alignItems="start" width="full">
+                  <Text as="p" font="main-ui-action" color="text-04">
+                    {queue.waiting_count.toLocaleString(locale)}
+                  </Text>
+                </Section>
+                <Section gap={0.25} alignItems="start" width="full">
+                  {queue.oldest_enqueued_at && (
+                    <Text as="p" font="main-ui-action" color="text-04">
+                      {formatAge(
+                        secondsBefore(checkedAt, queue.oldest_enqueued_at),
+                        locale
+                      )}
+                    </Text>
+                  )}
+                </Section>
+              </Section>
+            </Card>
+          ))}
+        </Section>
+      )}
+    </Section>
+  );
+}
+
+interface WorkerRowsProps {
+  workers: CeleryWorker[];
+  checkedAt: string;
+}
+
+function WorkerRows({ workers, checkedAt }: WorkerRowsProps) {
+  const t = useTranslations("admin.serviceStatus.workers");
+  const locale = useLocale();
+  return (
+    <Section gap={3} alignItems="stretch" width="full">
+      <ColumnLabels
+        title={t("workersTitle")}
+        labels={[t("running"), t("queues")]}
+      />
+      <Section gap={2} alignItems="stretch" width="full">
+        {workers.map((worker) => (
+          <Card
+            key={worker.name}
+            border="solid"
+            rounding={4}
+            padding={3}
+            data-testid="service-status-worker"
+          >
+            <Section
+              flexDirection="row"
+              gap={2}
+              alignItems="start"
+              width="full"
+            >
+              <Section
+                gap={0.25}
+                alignItems="start"
+                width="full"
+                className="min-w-0"
+              >
+                <Text
+                  as="p"
+                  font="main-ui-action"
+                  color="text-04"
+                  maxLines={1}
+                  overflowTooltip
+                >
+                  {worker.name}
+                </Text>
+                {worker.concurrency !== null && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("concurrency", { count: worker.concurrency })}
+                  </Text>
+                )}
+              </Section>
+              <Section
+                gap={0.25}
+                alignItems="start"
+                width="full"
+                className="min-w-0"
+              >
+                <Text as="p" font="main-ui-action" color="text-04">
+                  {worker.concurrency !== null
+                    ? t("runningCount", {
+                        running: worker.running.length,
+                        concurrency: worker.concurrency,
+                      })
+                    : worker.running.length.toLocaleString(locale)}
+                </Text>
+                {worker.running.map((task, index) => (
+                  <Text
+                    key={index}
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {task.started_at
+                      ? t("runningTask", {
+                          task: task.task_name,
+                          age: formatAge(
+                            secondsBefore(checkedAt, task.started_at),
+                            locale
+                          ),
+                        })
+                      : task.task_name}
+                  </Text>
+                ))}
+                {worker.reserved_count > 0 && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("reserved", { count: worker.reserved_count })}
+                  </Text>
+                )}
+              </Section>
+              <Section
+                gap={0.25}
+                alignItems="start"
+                width="full"
+                className="min-w-0"
+              >
+                {worker.queues.map((queue) => (
+                  <Text
+                    key={queue}
+                    as="p"
+                    font="secondary-body"
+                    color="text-03"
+                    maxLines={1}
+                    overflowTooltip
+                  >
+                    {queue}
+                  </Text>
+                ))}
+              </Section>
+            </Section>
+          </Card>
+        ))}
+      </Section>
+    </Section>
+  );
+}
+
+interface WorkersBodyProps {
+  status: CeleryStatus;
+}
+
+function WorkersBody({ status }: WorkersBodyProps) {
+  const t = useTranslations("admin.serviceStatus.workers");
+  const locale = useLocale();
+  const waiting = status.queues.filter((queue) => queue.waiting_count > 0);
+  const unread = waiting.filter((queue) => queue.worker_names.length === 0);
+  return (
+    <Section gap={2} alignItems="stretch" width="full">
+      <Text as="p" font="secondary-body" color="text-03">
+        {t("summary", {
+          workers: status.workers.length,
+          queues: waiting.length,
+        })}
+      </Text>
+      {status.workers.length === 0 ? (
+        <MessageCard
+          variant="warning"
+          title={t("noWorkers.title")}
+          description={t("noWorkers.description")}
+        />
+      ) : (
+        unread.length > 0 && (
+          <MessageCard
+            variant="warning"
+            title={t("unread.title")}
+            description={t("unread.description", {
+              queues: new Intl.ListFormat(locale).format(
+                unread.map((queue) => queue.name)
+              ),
+            })}
+          />
+        )
+      )}
+      <QueueRows queues={waiting} checkedAt={status.checked_at} />
+      {status.workers.length > 0 && (
+        <WorkerRows workers={status.workers} checkedAt={status.checked_at} />
+      )}
+    </Section>
+  );
+}
+
+/** The background workers, the queues each one reads, and the tasks that wait for a worker. */
+export default function WorkersSection() {
+  const t = useTranslations("admin.serviceStatus.workers");
+  const { data, error } = useWorkerStatus();
+  return (
+    <Section gap={2} alignItems="stretch" width="full">
+      <Content font="main-content-emphasis" title={t("title")} />
+      {data ? (
+        <WorkersBody status={data} />
+      ) : error ? (
+        <MessageCard
+          variant="error"
+          title={t("loadFailed")}
+          description={error.info?.detail}
+        />
+      ) : (
+        <CardLoader descriptionLines={2} />
+      )}
+    </Section>
+  );
+}

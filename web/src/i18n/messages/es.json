@@ -10687,6 +10687,34 @@
           "description": "El estado omite lo que esos nodos no informaron, como su disco y su memoria. Compruebe que todos los nodos de datos estén en ejecución y luego actualice."
         },
         "dismiss": "Descartar"
+      },
+      "workers": {
+        "title": "Workers en segundo plano",
+        "summary": "{workers, plural, one {# worker respondió} other {# workers respondieron}} · {queues, plural, =0 {no hay tareas en espera} one {hay tareas en espera en # cola} other {hay tareas en espera en # colas}}",
+        "loadFailed": "No se pudieron leer los workers en segundo plano. Compruebe que Redis sea accesible.",
+        "noWorkers": {
+          "title": "Ningún worker respondió",
+          "description": "Las tareas esperan en sus colas hasta que se inicie un worker. Compruebe que los contenedores de los workers en segundo plano estén en ejecución."
+        },
+        "unread": {
+          "title": "Ningún worker lee algunas colas",
+          "description": "Las tareas de {queues} esperan hasta que inicie un worker que lea estas colas."
+        },
+        "waitingTitle": "Tareas en espera",
+        "waiting": "En espera",
+        "oldest": "Más antigua",
+        "noReader": "Sin worker",
+        "noneWaiting": "No hay tareas en espera en ninguna cola.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} caducadas)",
+        "readNote": "Contado a partir de las {count} tareas más antiguas",
+        "workersTitle": "Workers",
+        "running": "En ejecución",
+        "queues": "Colas",
+        "concurrency": "Ejecuta hasta {count, plural, one {# tarea} other {# tareas}} a la vez",
+        "runningCount": "{running} de {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} tomadas, sin iniciar"
       }
     },
     "sandboxStatus": {

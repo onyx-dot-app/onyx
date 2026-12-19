@@ -10687,6 +10687,34 @@
           "description": "O status deixa de fora o que esses nós não informaram, como disco e memória. Verifique se todos os nós de dados estão em execução e atualize."
         },
         "dismiss": "Dispensar"
+      },
+      "workers": {
+        "title": "Workers em segundo plano",
+        "summary": "{workers, plural, one {# worker respondeu} other {# workers responderam}} · {queues, plural, =0 {nenhuma tarefa em espera} one {há tarefas em espera em # fila} other {há tarefas em espera em # filas}}",
+        "loadFailed": "Não foi possível ler os workers em segundo plano. Verifique se o Redis está acessível.",
+        "noWorkers": {
+          "title": "Nenhum worker respondeu",
+          "description": "As tarefas esperam nas filas até que um worker seja iniciado. Verifique se os contêineres dos workers em segundo plano estão em execução."
+        },
+        "unread": {
+          "title": "Nenhum worker lê algumas filas",
+          "description": "As tarefas em {queues} esperam até que você inicie um worker que leia essas filas."
+        },
+        "waitingTitle": "Tarefas em espera",
+        "waiting": "Em espera",
+        "oldest": "Mais antiga",
+        "noReader": "Sem worker",
+        "noneWaiting": "Nenhuma tarefa espera em uma fila.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expiradas)",
+        "readNote": "Contado a partir das {count} tarefas mais antigas",
+        "workersTitle": "Workers",
+        "running": "Em execução",
+        "queues": "Filas",
+        "concurrency": "Executa até {count, plural, one {# tarefa} other {# tarefas}} ao mesmo tempo",
+        "runningCount": "{running} de {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} recebidas, não iniciadas"
       }
     },
     "sandboxStatus": {

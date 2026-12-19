@@ -10687,6 +10687,34 @@
           "description": "상태에는 이 노드들이 보고하지 않은 디스크와 메모리 같은 정보가 빠져 있습니다. 모든 데이터 노드가 실행 중인지 확인한 다음 새로 고치세요."
         },
         "dismiss": "닫기"
+      },
+      "workers": {
+        "title": "백그라운드 워커",
+        "summary": "{workers, plural, other {워커 #개 응답}} · {queues, plural, =0 {대기 중인 작업 없음} other {큐 #개에서 작업 대기 중}}",
+        "loadFailed": "백그라운드 워커를 읽을 수 없습니다. Redis에 연결할 수 있는지 확인하세요.",
+        "noWorkers": {
+          "title": "응답한 워커가 없습니다",
+          "description": "워커가 시작될 때까지 작업이 큐에서 대기합니다. 백그라운드 워커 컨테이너가 실행 중인지 확인하세요."
+        },
+        "unread": {
+          "title": "어떤 워커도 읽지 않는 큐가 있습니다",
+          "description": "{queues}의 작업은 이 큐를 읽는 워커를 시작할 때까지 대기합니다."
+        },
+        "waitingTitle": "대기 중인 작업",
+        "waiting": "대기 중",
+        "oldest": "가장 오래됨",
+        "noReader": "워커 없음",
+        "noneWaiting": "대기 중인 작업이 있는 큐가 없습니다.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}(만료 {expired})",
+        "readNote": "가장 오래된 작업 {count}개에서 집계",
+        "workersTitle": "워커",
+        "running": "실행 중",
+        "queues": "큐",
+        "concurrency": "한 번에 최대 {count, plural, other {#개 작업}} 실행",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count}개 받음, 시작 안 됨"
       }
     },
     "sandboxStatus": {

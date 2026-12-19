@@ -11309,6 +11309,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/service-status/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Worker Status
+         * @description The background workers, the queues each one reads, and the tasks that
+         *     wait in each queue.
+         */
+        get: operations["read_worker_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprise-settings/refresh-token": {
         parameters: {
             query?: never;
@@ -14512,6 +14533,46 @@ export interface components {
             user_files: components["schemas"]["UserFileSnapshot"][];
             /** Rejected Files */
             rejected_files: components["schemas"]["RejectedFile"][];
+        };
+        /** CeleryQueue */
+        CeleryQueue: {
+            /** Name */
+            name: string;
+            /** Waiting Count */
+            waiting_count: number;
+            /** Oldest Enqueued At */
+            oldest_enqueued_at: string | null;
+            /** Waiting Tasks */
+            waiting_tasks: components["schemas"]["WaitingTaskCount"][];
+            /** Read Count */
+            read_count: number;
+            /** Worker Names */
+            worker_names: string[];
+        };
+        /** CeleryStatus */
+        CeleryStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Workers */
+            workers: components["schemas"]["CeleryWorker"][];
+            /** Queues */
+            queues: components["schemas"]["CeleryQueue"][];
+        };
+        /** CeleryWorker */
+        CeleryWorker: {
+            /** Name */
+            name: string;
+            /** Concurrency */
+            concurrency: number | null;
+            /** Queues */
+            queues: string[];
+            /** Running */
+            running: components["schemas"]["RunningTask"][];
+            /** Reserved Count */
+            reserved_count: number;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -23211,6 +23272,13 @@ export interface components {
             /** Viewed Revision */
             viewed_revision: number | null;
         };
+        /** RunningTask */
+        RunningTask: {
+            /** Task Name */
+            task_name: string;
+            /** Started At */
+            started_at: string | null;
+        };
         /** RunsViewedRequest */
         RunsViewedRequest: {
             /** Revisions */
@@ -28115,6 +28183,15 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** WaitingTaskCount */
+        WaitingTaskCount: {
+            /** Task Name */
+            task_name: string;
+            /** Count */
+            count: number;
+            /** Expired Count */
+            expired_count: number;
+        };
         /** WebContentProviderConfig */
         WebContentProviderConfig: {
             /** Timeout Seconds */
@@ -28880,6 +28957,9 @@ export type CatalogProductInput = components['schemas']['CatalogProductInput'];
 export type CatalogProductView = components['schemas']['CatalogProductView'];
 export type CatalogSetupStep = components['schemas']['CatalogSetupStep'];
 export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSnapshot'];
+export type CeleryQueue = components['schemas']['CeleryQueue'];
+export type CeleryStatus = components['schemas']['CeleryStatus'];
+export type CeleryWorker = components['schemas']['CeleryWorker'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
 export type ChannelConfig = components['schemas']['ChannelConfig'];
@@ -29494,6 +29574,7 @@ export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
 export type RunStatus = components['schemas']['RunStatus'];
 export type RunSummary = components['schemas']['RunSummary'];
+export type RunningTask = components['schemas']['RunningTask'];
 export type RunsViewedRequest = components['schemas']['RunsViewedRequest'];
 export type SsoDiscoveryRequest = components['schemas']['SSODiscoveryRequest'];
 export type SsoDiscoveryResponse = components['schemas']['SSODiscoveryResponse'];
@@ -29798,6 +29879,7 @@ export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSettingsUpdateRequest = components['schemas']['VoiceSettingsUpdateRequest'];
 export type VoiceStatusResponse = components['schemas']['VoiceStatusResponse'];
 export type WsTokenResponse = components['schemas']['WSTokenResponse'];
+export type WaitingTaskCount = components['schemas']['WaitingTaskCount'];
 export type WebContentProviderConfig = components['schemas']['WebContentProviderConfig'];
 export type WebContentProviderTestRequest = components['schemas']['WebContentProviderTestRequest'];
 export type WebContentProviderType = components['schemas']['WebContentProviderType'];
@@ -50904,6 +50986,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchActivity"];
+                };
+            };
+        };
+    };
+    read_worker_status: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeleryStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

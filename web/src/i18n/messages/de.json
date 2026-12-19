@@ -10687,6 +10687,34 @@
           "description": "Der Status lässt aus, was diese Knoten nicht gemeldet haben, etwa ihren Speicherplatz und Arbeitsspeicher. Prüfen Sie, ob alle Datenknoten laufen, und aktualisieren Sie dann."
         },
         "dismiss": "Ausblenden"
+      },
+      "workers": {
+        "title": "Hintergrund-Worker",
+        "summary": "{workers, plural, one {# Worker hat geantwortet} other {# Worker haben geantwortet}} · {queues, plural, =0 {keine wartenden Aufgaben} one {Aufgaben warten in # Warteschlange} other {Aufgaben warten in # Warteschlangen}}",
+        "loadFailed": "Die Hintergrund-Worker konnten nicht gelesen werden. Prüfen Sie, ob Redis erreichbar ist.",
+        "noWorkers": {
+          "title": "Kein Worker hat geantwortet",
+          "description": "Aufgaben warten in ihren Warteschlangen, bis ein Worker startet. Prüfen Sie, ob die Container der Hintergrund-Worker laufen."
+        },
+        "unread": {
+          "title": "Kein Worker liest einige Warteschlangen",
+          "description": "Aufgaben in {queues} warten, bis Sie einen Worker starten, der diese Warteschlangen liest."
+        },
+        "waitingTitle": "Wartende Aufgaben",
+        "waiting": "Wartend",
+        "oldest": "Älteste",
+        "noReader": "Kein Worker",
+        "noneWaiting": "In keiner Warteschlange warten Aufgaben.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} abgelaufen)",
+        "readNote": "Gezählt aus den ältesten {count} Aufgaben",
+        "workersTitle": "Worker",
+        "running": "Laufend",
+        "queues": "Warteschlangen",
+        "concurrency": "Führt bis zu {count, plural, one {# Aufgabe} other {# Aufgaben}} gleichzeitig aus",
+        "runningCount": "{running} von {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} übernommen, nicht gestartet"
       }
     },
     "sandboxStatus": {

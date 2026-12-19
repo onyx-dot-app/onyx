@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
-import { Button, SelectButton, Spacer } from "@opal/components";
+import { Button, MessageCard, SelectButton, Spacer } from "@opal/components";
 import { Content, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { SvgPanelRight, SvgRefreshCw } from "@opal/icons";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
@@ -11,6 +11,7 @@ import { useAdminRouteTitle } from "@/lib/adminNavLabels";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import {
   refreshClusterStatus,
+  refreshWorkerStatus,
   useClusterStatus,
 } from "@/lib/service-status/hooks";
 import ClusterSummaryCard from "@/views/admin/ServiceStatusPage/ClusterSummaryCard";
@@ -20,6 +21,7 @@ import IssuesPanel, {
   hasVisibleIssues,
 } from "@/views/admin/ServiceStatusPage/IssuesPanel";
 import SearchActivityCard from "@/views/admin/ServiceStatusPage/SearchActivityCard";
+import WorkersSection from "@/views/admin/ServiceStatusPage/WorkersSection";
 import PanelPageBody from "@/views/admin/connectors/shared/PanelPageBody";
 
 const route = ADMIN_ROUTES.SERVICE_STATUS;
@@ -40,26 +42,25 @@ export default function ServiceStatusPage() {
   async function refresh() {
     setRefreshing(true);
     try {
-      // The charts card fetches its own data; refresh it with the cluster.
-      await Promise.all([
+      // The charts card and the workers fetch their own data; refresh them
+      // with the cluster.
+      const results = await Promise.allSettled([
         mutate(refreshClusterStatus(), { revalidate: false }),
         mutateSwr(SWR_KEYS.serviceStatusSearches),
+        mutateSwr(SWR_KEYS.serviceStatusWorkers, refreshWorkerStatus(), {
+          revalidate: false,
+        }),
       ]);
-    } catch {
-      toast.error(t("page.refreshFailed"));
+      if (results.some((result) => result.status === "rejected")) {
+        toast.error(t("page.refreshFailed"));
+      }
     } finally {
       setRefreshing(false);
     }
   }
 
   return (
-    <SettingsLayouts.Root
-      width="xl"
-      narrowGutters
-      loading={!data && !error}
-      // A failed background read keeps the last status on the page.
-      error={error && !data ? t("page.loadFailed") : false}
-    >
+    <SettingsLayouts.Root width="xl" narrowGutters loading={!data && !error}>
       <SettingsLayouts.Header
         width={showPanel ? undefined : "sm"}
         icon={route.icon}
@@ -79,8 +80,17 @@ export default function ServiceStatusPage() {
         ]}
       />
       {!data ? (
-        // Shows the loader, or the error when the first read fails.
-        <SettingsLayouts.Body />
+        // Shows the loader. When the first cluster read fails, the workers
+        // still show: they do not need the search cluster.
+        <SettingsLayouts.Body>
+          {error && (
+            <Section gap={2} alignItems="stretch" height="fit">
+              <MessageCard variant="error" title={t("page.loadFailed")} />
+              <Spacer rem={0.5} />
+              <WorkersSection />
+            </Section>
+          )}
+        </SettingsLayouts.Body>
       ) : (
         <PanelPageBody
           panel={
@@ -125,6 +135,8 @@ export default function ServiceStatusPage() {
             <DataNodesList />
             <Spacer rem={0.5} />
             <IndexesList />
+            <Spacer rem={0.5} />
+            <WorkersSection />
           </Section>
         </PanelPageBody>
       )}

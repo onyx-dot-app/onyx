@@ -85,8 +85,16 @@ user-file recovery and a few periodic tasks
 (`background/periodic_poller.py:start_periodic_poller`). Celery runs with
 `DISABLE_VECTOR_DB` only when an operator starts workers with the flag set
 ([[#vector-db-beat-tasks]]). A worker that is down or a queue that is backed up
-shows only as a stale "last indexed" or "last synced" time; queue depth is in
-the monitoring ([[observability]]).
+shows in the product as a stale "last indexed" or "last synced" time. Queue
+depth is in the monitoring ([[observability]]). On a self-hosted EE deployment
+the admin Service Status page also lists them
+(`ee/onyx/server/service_status/celery_status.py:collect_celery_status`,
+cached 30 seconds): `inspect` broadcasts give each live worker's concurrency,
+queues, and running and reserved tasks (after `stats`, each call stops when
+every worker that answered it has replied); the broker lists give each queue's waiting
+count, the oldest `enqueued_at`, and the task names of the 200 oldest messages
+in worker order. A queue with waiting tasks and no reader gets a warning. The
+route refuses Cloud and the Postgres cache backend (no broker).
 
 **Beat.** `background/celery/apps/beat.py:DynamicTenantScheduler` generates the
 schedule every 60 seconds and replaces it only when it or the multiplier

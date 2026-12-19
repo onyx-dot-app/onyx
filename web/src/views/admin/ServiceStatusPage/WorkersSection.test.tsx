@@ -1,0 +1,133 @@
+import type { CeleryStatus } from "@onyx-ai/shared/api";
+import { render, screen } from "@tests/setup/test-utils";
+import { SWR_KEYS } from "@/lib/swr-keys";
+import WorkersSection from "@/views/admin/ServiceStatusPage/WorkersSection";
+
+const CHECKED_AT = "2026-12-18T12:00:00Z";
+
+function status(overrides: Partial<CeleryStatus> = {}): CeleryStatus {
+  return {
+    checked_at: CHECKED_AT,
+    workers: [
+      {
+        name: "heavy@pod-1",
+        concurrency: 1,
+        queues: ["connector_doc_permissions_sync", "connector_pruning"],
+        running: [
+          {
+            task_name: "connector_permission_sync_generator_task",
+            started_at: "2026-12-18T09:00:00Z",
+          },
+        ],
+        reserved_count: 1,
+      },
+    ],
+    queues: [
+      {
+        name: "connector_pruning",
+        waiting_count: 2,
+        oldest_enqueued_at: "2026-12-18T11:20:00Z",
+        waiting_tasks: [
+          {
+            task_name: "connector_pruning_generator_task",
+            count: 2,
+            expired_count: 1,
+          },
+        ],
+        read_count: 2,
+        worker_names: ["heavy@pod-1"],
+      },
+      {
+        name: "monitoring",
+        waiting_count: 500,
+        oldest_enqueued_at: "2026-12-16T12:00:00Z",
+        waiting_tasks: [
+          { task_name: "monitor_celery_queues", count: 200, expired_count: 0 },
+        ],
+        read_count: 200,
+        worker_names: [],
+      },
+      {
+        name: "docprocessing",
+        waiting_count: 0,
+        oldest_enqueued_at: null,
+        waiting_tasks: [],
+        read_count: 0,
+        worker_names: ["heavy@pod-1"],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function serve(body: unknown, ok = true): jest.SpyInstance {
+  return jest.spyOn(global, "fetch").mockResolvedValue({
+    ok,
+    status: ok ? 200 : 503,
+    json: jest.fn().mockResolvedValue(body),
+  } as unknown as Response);
+}
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+test("shows each worker's queues and running tasks, and the tasks that wait", async () => {
+  const fetchSpy = serve(status());
+  render(<WorkersSection />);
+
+  const worker = await screen.findByTestId("service-status-worker");
+  expect(fetchSpy).toHaveBeenCalledWith(SWR_KEYS.serviceStatusWorkers);
+  expect(worker).toHaveTextContent("heavy@pod-1");
+  expect(worker).toHaveTextContent("1 of 1");
+  expect(worker).toHaveTextContent(
+    "connector_permission_sync_generator_task · 3h"
+  );
+  expect(worker).toHaveTextContent("1 taken, not started");
+  expect(worker).toHaveTextContent("connector_pruning");
+
+  // An empty queue is left out of the waiting list.
+  const queues = screen.getAllByTestId("service-status-queue");
+  expect(queues).toHaveLength(2);
+  expect(queues[0]).toHaveTextContent(
+    "connector_pruning_generator_task · 2 (1 expired)"
+  );
+  expect(queues[0]).toHaveTextContent("40m");
+  expect(queues[0]).not.toHaveTextContent("No worker");
+  expect(queues[1]).toHaveTextContent("No worker");
+  expect(queues[1]).toHaveTextContent("Counted from the oldest 200 tasks");
+  expect(queues[1]).toHaveTextContent("2d");
+
+  expect(screen.getByText("No worker reads some queues")).toBeInTheDocument();
+  expect(
+    screen.getByText(/Tasks in monitoring wait until you start a worker/)
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("1 worker answered · tasks wait in 2 queues")
+  ).toBeInTheDocument();
+});
+
+test("warns when no worker answers", async () => {
+  serve(status({ workers: [] }));
+  render(<WorkersSection />);
+
+  expect(await screen.findByText("No worker answered")).toBeInTheDocument();
+  expect(screen.queryByTestId("service-status-worker")).not.toBeInTheDocument();
+  expect(
+    screen.queryByText("No worker reads some queues")
+  ).not.toBeInTheDocument();
+});
+
+test("shows the server's reason when the read fails", async () => {
+  serve({ detail: "This deployment runs without background workers." }, false);
+  render(<WorkersSection />);
+
+  expect(
+    await screen.findByText(
+      "Could not read the background workers. Check that Redis is reachable."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText("This deployment runs without background workers.")
+  ).toBeInTheDocument();
+});
