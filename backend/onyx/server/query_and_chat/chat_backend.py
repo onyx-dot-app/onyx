@@ -204,12 +204,22 @@ from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_processing.file_types import PDF_MIME_TYPE
+from onyx.file_processing.file_types import PDF_MIME_TYPE, PRESENTATION_MIME_TYPE
+from onyx.file_processing.pptx_slides import (
+    DECK_PICTURE_MIME_TYPES,
+    PptxDeck,
+    PptxParseError,
+    deck_picture_type,
+    parse_pptx_deck,
+    read_pptx_media,
+)
+from onyx.file_processing.zip_limits import ZipSizeLimitError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     ATTACHMENT_SAFE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
     ensure_filename_extension,
+    iter_file_chunks,
     resolve_inline_disposition,
 )
 from onyx.integrations.actions import resolve_action_names
@@ -1554,16 +1564,81 @@ def _chat_file_preview_disposition(file_name: str) -> tuple[str, dict[str, str]]
     )
 
 
+def _require_deck(file_record: FileRecord) -> None:
+    """422 PREVIEW_UNAVAILABLE for a chat file that is not a .pptx."""
+    name = (file_record.display_name or "").lower()
+    if file_record.file_type != PRESENTATION_MIME_TYPE and not name.endswith(".pptx"):
+        raise OnyxError(
+            OnyxErrorCode.PREVIEW_UNAVAILABLE, "The file is not a PowerPoint deck"
+        )
+
+
+def _read_deck(file_id: str) -> PptxDeck:
+    try:
+        with get_default_file_store().read_file(
+            file_id, mode="b", use_tempfile=True
+        ) as deck_io:
+            return parse_pptx_deck(deck_io)
+    except (PptxParseError, ZipSizeLimitError) as e:
+        raise OnyxError(
+            OnyxErrorCode.PREVIEW_UNAVAILABLE, "The deck cannot be read"
+        ) from e
+
+
+# Registered before GET /file/{file_id:path}, which would match this path too.
+@router.get("/file/{file_id:path}/slides/media/{media_name}", tags=PUBLIC_API_TAGS)
+def fetch_chat_file_slide_media(
+    file_id: str,
+    media_name: str,
+    request: Request,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> Response:
+    """A picture of a .pptx chat file that you can read, by the name that
+    `GET /chat/file/{file_id}?preview=slides` gives. 404 for a file that you
+    cannot read or a picture that the deck does not have."""
+    with get_session_with_current_tenant() as db_session:
+        file_record = _readable_chat_file_record(file_id, user, db_session)
+    _require_deck(file_record)
+    media_type = deck_picture_type(media_name)
+    if media_type is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Picture not found")
+    media_type, security_headers = resolve_inline_disposition(
+        media_type, inline_types=DECK_PICTURE_MIME_TYPES
+    )
+    etag = f'"{file_record.file_id}-media-{media_name}-{RESPONSE_POLICY_VERSION}"'
+    headers = {
+        "Cache-Control": "private, max-age=31536000, immutable",
+        "ETag": etag,
+        "Vary": "Cookie",
+        **security_headers,
+    }
+    # Each picture reads the whole deck, so a cached one is not read again.
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    with get_default_file_store().read_file(
+        file_record.file_id, mode="b", use_tempfile=True
+    ) as deck_io:
+        media = read_pptx_media(deck_io, media_name)
+    if media is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Picture not found")
+    return Response(content=media[0], media_type=media_type, headers=headers)
+
+
 @router.get("/file/{file_id:path}", tags=PUBLIC_API_TAGS)
 def fetch_chat_file(
     file_id: str,
     request: Request,
     parsed: bool = Query(False),
-    preview: Annotated[Literal["pdf"] | None, Query()] = None,
+    preview: Annotated[Literal["pdf", "slides"] | None, Query()] = None,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> Response:
     """Download a chat file that you can read. `parsed=true` returns a
-    spreadsheet as JSON sheets. `preview=pdf` returns the stored PDF preview
+    spreadsheet as JSON sheets. `preview=slides` returns the slides of a
+    .pptx as positioned shapes, text, tables, charts and picture names, for
+    the browser to draw; pictures load from
+    `GET /chat/file/{file_id}/slides/media/{name}`, and a file that is not a
+    readable .pptx or unpacks too large is 422 `PREVIEW_UNAVAILABLE`.
+    `preview=pdf` returns the stored PDF preview
     of a PowerPoint or Word file of a chat upload or a published file, and
     never converts: 422 `PREVIEW_UNAVAILABLE` when the file can have no PDF
     preview (not such a file, or no upload or published file owns it, or its
@@ -1652,7 +1727,7 @@ def _chat_file_response(
     request: Request,
     user: User,
     parsed: bool = False,
-    preview: Literal["pdf"] | None = None,
+    preview: Literal["pdf", "slides"] | None = None,
     chat_session_id: UUID | None = None,
 ) -> Response:
     """Serve a chat file that `user` may read, and record the download.
@@ -1664,19 +1739,24 @@ def _chat_file_response(
     # `parsed` only changes behavior for spreadsheet files (xlsx is a binary zip
     # the frontend cannot render); everything else is served raw as usual.
     parse_spreadsheet = parsed and is_spreadsheet_mime_type(file_record.file_type)
+    if preview == "slides":
+        _require_deck(file_record)
 
-    if preview is None:
+    if preview == "pdf":
+        media_type, security_headers = _chat_file_preview_disposition(file_name)
+        etag_variant = "-preview-pdf"
+    else:
+        is_json = parse_spreadsheet or preview == "slides"
         media_type, security_headers = resolve_inline_disposition(
             file_record.file_type,
             filename=ensure_filename_extension(file_name, file_record.file_type),
             attachment_types=ATTACHMENT_SAFE_MIME_TYPES,
-            # A parsed spreadsheet is served as a JSON preview, not as the stored bytes.
-            fallback_disposition=None if parse_spreadsheet else "attachment",
+            # A JSON preview is served, not the stored bytes.
+            fallback_disposition=None if is_json else "attachment",
         )
-        etag_variant = "-parsed" if parse_spreadsheet else ""
-    else:
-        media_type, security_headers = _chat_file_preview_disposition(file_name)
-        etag_variant = "-preview-pdf"
+        etag_variant = (
+            "-slides" if preview == "slides" else "-parsed" if parse_spreadsheet else ""
+        )
 
     # Files served here are immutable (content-addressed by file_id), so allow long-lived caching.
     # Use `private` because this is behind auth / tenant scoping.
@@ -1714,7 +1794,12 @@ def _chat_file_response(
             },
         )
 
-    if preview is not None:
+    if preview == "slides":
+        deck = _read_deck(file_id)
+        audit_download()
+        return JSONResponse(content=deck.model_dump(mode="json"), headers=cache_headers)
+
+    if preview == "pdf":
         stored = read_stored_chat_file_preview(file_record)
         if stored is None:
             raise OnyxError(
@@ -1723,7 +1808,7 @@ def _chat_file_response(
         audit_download()
         # The link is written once, so the ETag names one PDF.
         return StreamingResponse(
-            stored,
+            iter_file_chunks(stored),
             media_type=media_type,
             headers=cache_headers,
         )
@@ -1740,7 +1825,9 @@ def _chat_file_response(
 
     file_io = file_store.read_file(file_id, mode="b")
     audit_download()
-    return StreamingResponse(file_io, media_type=media_type, headers=cache_headers)
+    return StreamingResponse(
+        iter_file_chunks(file_io), media_type=media_type, headers=cache_headers
+    )
 
 
 @router.post("/file/{file_id:path}/preview", tags=PUBLIC_API_TAGS)
@@ -1766,7 +1853,7 @@ def make_chat_file_preview(
         file_record.display_name or file_record.file_id
     )
     return StreamingResponse(
-        convert_chat_file_preview_pdf(file_record),
+        iter_file_chunks(convert_chat_file_preview_pdf(file_record)),
         media_type=media_type,
         headers={
             "Cache-Control": "private, no-store",

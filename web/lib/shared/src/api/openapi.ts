@@ -446,6 +446,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/chat/file/{file_id}/slides/media/{media_name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch Chat File Slide Media
+         * @description A picture of a .pptx chat file that you can read, by the name that
+         *     `GET /chat/file/{file_id}?preview=slides` gives. 404 for a file that you
+         *     cannot read or a picture that the deck does not have.
+         */
+        get: operations["fetch_chat_file_slide_media"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat/file/{file_id}": {
         parameters: {
             query?: never;
@@ -456,7 +478,12 @@ export interface paths {
         /**
          * Fetch Chat File
          * @description Download a chat file that you can read. `parsed=true` returns a
-         *     spreadsheet as JSON sheets. `preview=pdf` returns the stored PDF preview
+         *     spreadsheet as JSON sheets. `preview=slides` returns the slides of a
+         *     .pptx as positioned shapes, text, tables, charts and picture names, for
+         *     the browser to draw; pictures load from
+         *     `GET /chat/file/{file_id}/slides/media/{name}`, and a file that is not a
+         *     readable .pptx or unpacks too large is 422 `PREVIEW_UNAVAILABLE`.
+         *     `preview=pdf` returns the stored PDF preview
          *     of a PowerPoint or Word file of a chat upload or a published file, and
          *     never converts: 422 `PREVIEW_UNAVAILABLE` when the file can have no PDF
          *     preview (not such a file, or no upload or published file owns it, or its
@@ -4158,6 +4185,334 @@ export interface paths {
         get: operations["get_project_total_token_count"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/drives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Drives
+         * @description The user's drives (My files). Empty until `POST /drives` makes My
+         *     files.
+         */
+        get: operations["get_drives"];
+        put?: never;
+        /**
+         * Post Drives
+         * @description Create the user's My files if it does not exist, then return the
+         *     drives. A repeated call changes nothing.
+         */
+        post: operations["post_drives"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/folders/{folder_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Library Folder */
+        get: operations["get_library_folder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Library Folder
+         * @description Rename or set Searchable on a folder.
+         */
+        patch: operations["patch_library_folder"];
+        trace?: never;
+    };
+    "/library/folders/{folder_id}/children": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library Folder Children
+         * @description One page (0-based) of the folder's live items, folders first. `kind`
+         *     keeps only that kind.
+         */
+        get: operations["get_library_folder_children"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library File
+         * @description The file. It records no view: `POST /files/{file_id}/view` does.
+         */
+        get: operations["get_library_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Patch Library File
+         * @description Rename or set Searchable on a file.
+         */
+        patch: operations["patch_library_file"];
+        trace?: never;
+    };
+    "/library/files/{file_id}/view": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Library File View
+         * @description Record that the user opened the file (Recent). The
+         *     file page calls it; a chat card that only shows the file does not.
+         */
+        post: operations["post_library_file_view"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library File Versions
+         * @description The file's available versions, newest first.
+         */
+        get: operations["get_library_file_versions"];
+        put?: never;
+        /**
+         * Upload Library File Version
+         * @description Upload a new version of a file that the user owns. 409 with
+         *     `current_version`, `current` (the file) and `newest` (its newest
+         *     version) when `expected_version` is not the file's newest version.
+         */
+        post: operations["upload_library_file_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library File Feed
+         * @description The file's newest version and its versions after `after`, oldest
+         *     first, each with what it changed. A viewer polls it: it records no view.
+         *     Without `after`, the one entry is the newest version.
+         */
+        get: operations["get_library_file_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library Recent
+         * @description Files the user opened or saved and still own, newest first.
+         */
+        get: operations["get_library_recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/suggested": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Library Suggested
+         * @description Files Onyx changed lately, filled with the user's own.
+         */
+        get: operations["get_library_suggested"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Library
+         * @description The user's items whose name holds each word of `q`: folders first,
+         *     then by name; or, with `sort=relevance` (the chat's `@` menu), names
+         *     that start with `q` first, then the newest.
+         */
+        get: operations["search_library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Library Folder
+         * @description Create a folder in a folder that the user owns.
+         */
+        post: operations["create_library_folder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Library Items
+         * @description Move the items into the target folder, all or nothing. The user must
+         *     own each item and the target.
+         */
+        post: operations["move_library_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Library File
+         * @description Upload one file into a folder that the user owns.
+         */
+        post: operations["upload_library_file"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/files/{file_id}/versions/{version}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Library File Version
+         * @description Copy the version as the file's newest version. 409 with
+         *     `current_version`, `current` (the file) and `newest` (its newest
+         *     version) when `expected_version` is not the newest.
+         */
+        post: operations["restore_library_file_version"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/library/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete Library Items
+         * @description Delete the items with everything inside them for good. The user must
+         *     own each item; the check is all or nothing. Gives the deleted files, so
+         *     the web closes their tabs.
+         */
+        post: operations["delete_library_items"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13737,6 +14092,25 @@ export interface components {
             /** Files */
             files: string[];
         };
+        /** Body_upload_library_file_library_files_post */
+        Body_upload_library_file_library_files_post: {
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** @default ask */
+            on_conflict: components["schemas"]["OnConflict"];
+            /** File */
+            file: string;
+        };
+        /** Body_upload_library_file_version_library_files__file_id__versions_post */
+        Body_upload_library_file_version_library_files__file_id__versions_post: {
+            /** Expected Version */
+            expected_version: number;
+            /** File */
+            file: string;
+        };
         /** Body_upload_license_license_upload_post */
         Body_upload_license_license_upload_post: {
             /** License File */
@@ -14598,6 +14972,11 @@ export interface components {
             /** Reserved Count */
             reserved_count: number;
         };
+        /**
+         * ChangeKind
+         * @enum {string}
+         */
+        ChangeKind: "added" | "removed" | "changed";
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Old Password */
@@ -16086,6 +16465,16 @@ export interface components {
              */
             incognito: boolean;
         };
+        /** CreateFolderRequest */
+        CreateFolderRequest: {
+            /**
+             * Parent Id
+             * Format: uuid
+             */
+            parent_id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * CreateSubscriptionSessionRequest
          * @description Request to create a subscription checkout session.
@@ -16691,6 +17080,11 @@ export interface components {
             provider_id?: number | null;
             /** Model Name */
             model_name: string;
+        };
+        /** DeletedItems */
+        DeletedItems: {
+            /** File Ids */
+            file_ids: string[];
         };
         /** DeletionAttemptSnapshot */
         DeletionAttemptSnapshot: {
@@ -19480,6 +19874,16 @@ export interface components {
             /** Is Public */
             is_public: boolean;
         };
+        /**
+         * ItemKind
+         * @enum {string}
+         */
+        ItemKind: "file" | "folder";
+        /** ItemsRequest */
+        ItemsRequest: {
+            /** Items */
+            items: components["schemas"]["LibraryItemRef"][];
+        };
         JsonValue: unknown;
         /** KGConfig */
         KGConfig: {
@@ -19785,6 +20189,50 @@ export interface components {
         LanguageRequest: {
             language: components["schemas"]["SupportedLanguage"] | null;
         };
+        /**
+         * LibraryChangeStatus
+         * @description How a co-editing save made its version. SAVED: saved with no merge.
+         *     MERGED: the save merged over a newer version.
+         * @enum {string}
+         */
+        LibraryChangeStatus: "SAVED" | "MERGED";
+        /** LibraryChild */
+        LibraryChild: {
+            kind: components["schemas"]["ItemKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Size */
+            size: number | null;
+            /** Mime Type */
+            mime_type: string | null;
+            /** File Id */
+            file_id: string | null;
+            /** Searchable */
+            searchable: boolean;
+            searchable_off_by_folder?: components["schemas"]["LibraryCrumb"] | null;
+            /** Location */
+            location?: components["schemas"]["LibraryCrumb"][];
+            /** Thumbnail File Id */
+            thumbnail_file_id?: string | null;
+            /** Newest Version */
+            newest_version?: number | null;
+            /**
+             * Newest Made By Onyx
+             * @default false
+             */
+            newest_made_by_onyx: boolean;
+            newest_author?: components["schemas"]["LibraryOwner"] | null;
+        };
         /** LibraryCrumb */
         LibraryCrumb: {
             /**
@@ -19794,6 +20242,55 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** LibraryFeedEntryView */
+        LibraryFeedEntryView: {
+            /** Version */
+            version: number;
+            /** File Id */
+            file_id: string;
+            /** Size */
+            size: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["LibraryOwner"] | null;
+            /** Made By Onyx */
+            made_by_onyx: boolean;
+            on_behalf_of: components["schemas"]["LibraryOwner"] | null;
+            /** Restored From Version */
+            restored_from_version: number | null;
+            change: components["schemas"]["LibraryFileChangeView"] | null;
+        };
+        /**
+         * LibraryFileChangeView
+         * @description What a co-editing save changed. It does not name the chat of the save.
+         */
+        LibraryFileChangeView: {
+            status: components["schemas"]["LibraryChangeStatus"];
+            /** Base Version */
+            base_version: number | null;
+            /** Merged Over Version */
+            merged_over_version: number | null;
+            /** Format Name */
+            format_name: string;
+            /** Purpose */
+            purpose: string | null;
+            /** Changes */
+            changes: components["schemas"]["UnitChange"][];
+            /** Changes Total */
+            changes_total: number;
+        };
+        /** LibraryFileFeedView */
+        LibraryFileFeedView: {
+            /** Newest Version */
+            newest_version: number | null;
+            /** Skipped */
+            skipped: number;
+            /** Entries */
+            entries: components["schemas"]["LibraryFeedEntryView"][];
         };
         /** LibraryFileView */
         LibraryFileView: {
@@ -19834,6 +20331,77 @@ export interface components {
              * @default false
              */
             origin_chat_owned: boolean;
+        };
+        /** LibraryFolderView */
+        LibraryFolderView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Is Root */
+            is_root: boolean;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Searchable */
+            searchable: boolean;
+            searchable_off_by_folder?: components["schemas"]["LibraryCrumb"] | null;
+            /** Breadcrumb */
+            breadcrumb: components["schemas"]["LibraryCrumb"][];
+        };
+        /** LibraryItemRef */
+        LibraryItemRef: {
+            kind: components["schemas"]["ItemKind"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** LibraryOwner */
+        LibraryOwner: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Name */
+            name?: string | null;
+        };
+        /**
+         * LibrarySort
+         * @enum {string}
+         */
+        LibrarySort: "name" | "updated" | "size";
+        /** LibraryVersionView */
+        LibraryVersionView: {
+            /** Version */
+            version: number;
+            /** File Id */
+            file_id: string;
+            /** Size */
+            size: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            created_by: components["schemas"]["LibraryOwner"] | null;
+            /** Made By Onyx */
+            made_by_onyx: boolean;
+            on_behalf_of: components["schemas"]["LibraryOwner"] | null;
+            /** Restored From Version */
+            restored_from_version: number | null;
+            /** Title */
+            title: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Chat Id */
+            chat_id?: string | null;
         };
         /** LicenseFetchResponse */
         LicenseFetchResponse: {
@@ -21158,6 +21726,25 @@ export interface components {
          * @enum {string}
          */
         MotionPreference: "system" | "reduced";
+        /** MoveRequest */
+        MoveRequest: {
+            /** Items */
+            items: components["schemas"]["LibraryItemRef"][];
+            /**
+             * Target Folder Id
+             * Format: uuid
+             */
+            target_folder_id: string;
+        };
+        /** NameTakenOutcome */
+        NameTakenOutcome: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "name_taken";
+            existing: components["schemas"]["LibraryFileView"];
+        };
         /** NavigationItem */
         NavigationItem: {
             /** Link */
@@ -21487,6 +22074,11 @@ export interface components {
             /** Provider Id */
             provider_id?: number | null;
         };
+        /**
+         * OnConflict
+         * @enum {string}
+         */
+        OnConflict: "ask" | "replace" | "keep_both";
         /** OnyxbotAnalyticsResponse */
         OnyxbotAnalyticsResponse: {
             /** Total Queries */
@@ -21771,6 +22363,13 @@ export interface components {
             /** Total Items */
             total_items: number;
         };
+        /** PaginatedReturn[LibraryChild] */
+        PaginatedReturn_LibraryChild_: {
+            /** Items */
+            items: components["schemas"]["LibraryChild"][];
+            /** Total Items */
+            total_items: number;
+        };
         /** PaginatedReturn[MinimalPersonaSnapshot] */
         PaginatedReturn_MinimalPersonaSnapshot_: {
             /** Items */
@@ -21805,6 +22404,13 @@ export interface components {
             min_tier: components["schemas"]["Tier"];
             /** Implies */
             readonly implies: components["schemas"]["Permission"][];
+        };
+        /** PatchItemRequest */
+        PatchItemRequest: {
+            /** Name */
+            name?: string | null;
+            /** Searchable */
+            searchable?: boolean | null;
         };
         /**
          * PendingBackfillSnapshot
@@ -23158,6 +23764,19 @@ export interface components {
             /** Reembeds */
             reembeds: boolean;
         };
+        /**
+         * Rejected
+         * @description The file type or size is not allowed.
+         */
+        Rejected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "rejected";
+            /** Reason */
+            reason: string;
+        };
         /** RejectedFile */
         RejectedFile: {
             /** File Name */
@@ -23290,6 +23909,11 @@ export interface components {
             previous_response_id?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** RestoreRequest */
+        RestoreRequest: {
+            /** Expected Version */
+            expected_version: number;
         };
         /** RunConnectorRequest */
         RunConnectorRequest: {
@@ -25718,6 +26342,11 @@ export interface components {
              */
             disabled: boolean;
         };
+        /**
+         * SortOrder
+         * @enum {string}
+         */
+        SortOrder: "asc" | "desc";
         /** SourceAndEntityTypeView */
         SourceAndEntityTypeView: {
             /** Source Statistics */
@@ -27107,6 +27736,20 @@ export interface components {
             /** Provider Id */
             provider_id?: number | null;
         };
+        /** UnitChange */
+        UnitChange: {
+            kind: components["schemas"]["ChangeKind"];
+            /** Key */
+            key: string;
+            /** Anchor */
+            anchor?: string | null;
+            /** Label */
+            label?: string | null;
+            /** Before */
+            before?: string | null;
+            /** After */
+            after?: string | null;
+        };
         /** UnstructuredApiKeyRequest */
         UnstructuredApiKeyRequest: {
             /** Unstructured Api Key */
@@ -27167,6 +27810,15 @@ export interface components {
             name?: string | null;
             /** Description */
             description?: string | null;
+        };
+        /** Uploaded */
+        Uploaded: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "uploaded";
+            file: components["schemas"]["LibraryFileView"];
         };
         /** UpsertProjectInstructionsRequest */
         UpsertProjectInstructionsRequest: {
@@ -28990,6 +29642,8 @@ export type BodyUploadChatBrowserFilesChatSessionsChatSessionIdBrowserUploadPost
 export type BodyUploadCurrentUserSkillFilesPluginsPluginIdFilesPost = components['schemas']['Body_upload_current_user_skill_files_plugins__plugin_id__files_post'];
 export type BodyUploadFileAdminPersonaUploadImagePost = components['schemas']['Body_upload_file_admin_persona_upload_image_post'];
 export type BodyUploadFilesApiManageAdminConnectorFileUploadPost = components['schemas']['Body_upload_files_api_manage_admin_connector_file_upload_post'];
+export type BodyUploadLibraryFileLibraryFilesPost = components['schemas']['Body_upload_library_file_library_files_post'];
+export type BodyUploadLibraryFileVersionLibraryFilesFileIdVersionsPost = components['schemas']['Body_upload_library_file_version_library_files__file_id__versions_post'];
 export type BodyUploadLicenseLicenseUploadPost = components['schemas']['Body_upload_license_license_upload_post'];
 export type BodyUploadUserFilesUserProjectsFileUploadPost = components['schemas']['Body_upload_user_files_user_projects_file_upload_post'];
 export type BodyUploadUserProfileImageUserProfileImagePost = components['schemas']['Body_upload_user_profile_image_user_profile_image_post'];
@@ -29056,6 +29710,7 @@ export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSn
 export type CeleryQueue = components['schemas']['CeleryQueue'];
 export type CeleryStatus = components['schemas']['CeleryStatus'];
 export type CeleryWorker = components['schemas']['CeleryWorker'];
+export type ChangeKind = components['schemas']['ChangeKind'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
 export type ChannelConfig = components['schemas']['ChannelConfig'];
@@ -29152,6 +29807,7 @@ export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreat
 export type CostOverrideUpdateRequest = components['schemas']['CostOverrideUpdateRequest'];
 export type CountFinding = components['schemas']['CountFinding'];
 export type CreateChatSessionId = components['schemas']['CreateChatSessionID'];
+export type CreateFolderRequest = components['schemas']['CreateFolderRequest'];
 export type CreateSubscriptionSessionRequest = components['schemas']['CreateSubscriptionSessionRequest'];
 export type CreateTokenRequest = components['schemas']['CreateTokenRequest'];
 export type CreatedTokenResponse = components['schemas']['CreatedTokenResponse'];
@@ -29197,6 +29853,7 @@ export type DefaultBrowserRequest = components['schemas']['DefaultBrowserRequest
 export type DefaultModel = components['schemas']['DefaultModel'];
 export type DefaultModelChanges = components['schemas']['DefaultModelChanges'];
 export type DefaultModelRequest = components['schemas']['DefaultModelRequest'];
+export type DeletedItems = components['schemas']['DeletedItems'];
 export type DeletionAttemptSnapshot = components['schemas']['DeletionAttemptSnapshot'];
 export type DetectedSignIn = components['schemas']['DetectedSignIn'];
 export type DisableKgConfigRequest = components['schemas']['DisableKGConfigRequest'];
@@ -29406,6 +30063,8 @@ export type InvitedUserSnapshot = components['schemas']['InvitedUserSnapshot'];
 export type IsFeaturedRequest = components['schemas']['IsFeaturedRequest'];
 export type IsListedRequest = components['schemas']['IsListedRequest'];
 export type IsPublicRequest = components['schemas']['IsPublicRequest'];
+export type ItemKind = components['schemas']['ItemKind'];
+export type ItemsRequest = components['schemas']['ItemsRequest'];
 export type JsonValue = components['schemas']['JsonValue'];
 export type KgConfig = components['schemas']['KGConfig'];
 export type LlmCost = components['schemas']['LLMCost'];
@@ -29421,8 +30080,18 @@ export type LlmProviderView = components['schemas']['LLMProviderView'];
 export type LmStudioFinalModelResponse = components['schemas']['LMStudioFinalModelResponse'];
 export type LmStudioModelsRequest = components['schemas']['LMStudioModelsRequest'];
 export type LanguageRequest = components['schemas']['LanguageRequest'];
+export type LibraryChangeStatus = components['schemas']['LibraryChangeStatus'];
+export type LibraryChild = components['schemas']['LibraryChild'];
 export type LibraryCrumb = components['schemas']['LibraryCrumb'];
+export type LibraryFeedEntryView = components['schemas']['LibraryFeedEntryView'];
+export type LibraryFileChangeView = components['schemas']['LibraryFileChangeView'];
+export type LibraryFileFeedView = components['schemas']['LibraryFileFeedView'];
 export type LibraryFileView = components['schemas']['LibraryFileView'];
+export type LibraryFolderView = components['schemas']['LibraryFolderView'];
+export type LibraryItemRef = components['schemas']['LibraryItemRef'];
+export type LibraryOwner = components['schemas']['LibraryOwner'];
+export type LibrarySort = components['schemas']['LibrarySort'];
+export type LibraryVersionView = components['schemas']['LibraryVersionView'];
 export type LicenseFetchResponse = components['schemas']['LicenseFetchResponse'];
 export type LicensePayload = components['schemas']['LicensePayload'];
 export type LicenseResponse = components['schemas']['LicenseResponse'];
@@ -29507,6 +30176,8 @@ export type ModelPrice = components['schemas']['ModelPrice'];
 export type ModelRole = components['schemas']['ModelRole'];
 export type ModelRoutingUpdateRequest = components['schemas']['ModelRoutingUpdateRequest'];
 export type MotionPreference = components['schemas']['MotionPreference'];
+export type MoveRequest = components['schemas']['MoveRequest'];
+export type NameTakenOutcome = components['schemas']['NameTakenOutcome'];
 export type NavigationItem = components['schemas']['NavigationItem'];
 export type NebiusTokenfactoryFinalModelResponse = components['schemas']['NebiusTokenfactoryFinalModelResponse'];
 export type NebiusTokenfactoryModelsRequest = components['schemas']['NebiusTokenfactoryModelsRequest'];
@@ -29532,6 +30203,7 @@ export type OAuthTokenEndpointAuthMethod = components['schemas']['OAuthTokenEndp
 export type ObjectCreationIdResponse = components['schemas']['ObjectCreationIdResponse'];
 export type OllamaFinalModelResponse = components['schemas']['OllamaFinalModelResponse'];
 export type OllamaModelsRequest = components['schemas']['OllamaModelsRequest'];
+export type OnConflict = components['schemas']['OnConflict'];
 export type OnyxbotAnalyticsResponse = components['schemas']['OnyxbotAnalyticsResponse'];
 export type OpenAiCompatibleFinalModelResponse = components['schemas']['OpenAICompatibleFinalModelResponse'];
 export type OpenAiCompatibleModelsRequest = components['schemas']['OpenAICompatibleModelsRequest'];
@@ -29555,10 +30227,12 @@ export type PaginatedReturnChatSessionMinimal = components['schemas']['Paginated
 export type PaginatedReturnFullUserSnapshot = components['schemas']['PaginatedReturn_FullUserSnapshot_'];
 export type PaginatedReturnIndexAttemptErrorPydantic = components['schemas']['PaginatedReturn_IndexAttemptErrorPydantic_'];
 export type PaginatedReturnIndexAttemptSnapshot = components['schemas']['PaginatedReturn_IndexAttemptSnapshot_'];
+export type PaginatedReturnLibraryChild = components['schemas']['PaginatedReturn_LibraryChild_'];
 export type PaginatedReturnMinimalPersonaSnapshot = components['schemas']['PaginatedReturn_MinimalPersonaSnapshot_'];
 export type PaginatedReturnPersonaSnapshot = components['schemas']['PaginatedReturn_PersonaSnapshot_'];
 export type PaginatedReturnSyncAttemptErrorSnapshot = components['schemas']['PaginatedReturn_SyncAttemptErrorSnapshot_'];
 export type PatScopeOption = components['schemas']['PatScopeOption'];
+export type PatchItemRequest = components['schemas']['PatchItemRequest'];
 export type PendingBackfillSnapshot = components['schemas']['PendingBackfillSnapshot'];
 export type PendingChatMessage = components['schemas']['PendingChatMessage'];
 export type PendingChatMessageRequest = components['schemas']['PendingChatMessageRequest'];
@@ -29654,6 +30328,7 @@ export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload
 export type RefreshTokenData = components['schemas']['RefreshTokenData'];
 export type ReindexErrorRow = components['schemas']['ReindexErrorRow'];
 export type ReindexProgress = components['schemas']['ReindexProgress'];
+export type Rejected = components['schemas']['Rejected'];
 export type RejectedFile = components['schemas']['RejectedFile'];
 export type RenameChatSessionResponse = components['schemas']['RenameChatSessionResponse'];
 export type ReorderPinnedAssistantsRequest = components['schemas']['ReorderPinnedAssistantsRequest'];
@@ -29667,6 +30342,7 @@ export type ResetUsageRequest = components['schemas']['ResetUsageRequest'];
 export type ResetUsageResponse = components['schemas']['ResetUsageResponse'];
 export type ResponseFont = components['schemas']['ResponseFont'];
 export type ResponsesRequest = components['schemas']['ResponsesRequest'];
+export type RestoreRequest = components['schemas']['RestoreRequest'];
 export type RunConnectorRequest = components['schemas']['RunConnectorRequest'];
 export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
@@ -29802,6 +30478,7 @@ export type SlackBotCreationRequest = components['schemas']['SlackBotCreationReq
 export type SlackBotResponseType = components['schemas']['SlackBotResponseType'];
 export type SlackChannelConfig = components['schemas']['SlackChannelConfig'];
 export type SlackChannelConfigCreationRequest = components['schemas']['SlackChannelConfigCreationRequest'];
+export type SortOrder = components['schemas']['SortOrder'];
 export type SourceAndEntityTypeView = components['schemas']['SourceAndEntityTypeView'];
 export type SourceStatistics = components['schemas']['SourceStatistics'];
 export type SourceSummary = components['schemas']['SourceSummary'];
@@ -29910,6 +30587,7 @@ export type TransferPrivatePluginsResponse = components['schemas']['TransferPriv
 export type TransferSkillOwnershipRequest = components['schemas']['TransferSkillOwnershipRequest'];
 export type TwoStepRow = components['schemas']['TwoStepRow'];
 export type TypeSafeModelsRequest = components['schemas']['TypeSafeModelsRequest'];
+export type UnitChange = components['schemas']['UnitChange'];
 export type UnstructuredApiKeyRequest = components['schemas']['UnstructuredApiKeyRequest'];
 export type UnviewedTaskCountResponse = components['schemas']['UnviewedTaskCountResponse'];
 export type UpdateChatSessionReasoningRequest = components['schemas']['UpdateChatSessionReasoningRequest'];
@@ -29918,6 +30596,7 @@ export type UpdateChatSessionThreadRequest = components['schemas']['UpdateChatSe
 export type UpdateGroupAgentsRequest = components['schemas']['UpdateGroupAgentsRequest'];
 export type UpdateGroupDocumentSetsRequest = components['schemas']['UpdateGroupDocumentSetsRequest'];
 export type UpdateProjectRequest = components['schemas']['UpdateProjectRequest'];
+export type Uploaded = components['schemas']['Uploaded'];
 export type UpsertProjectInstructionsRequest = components['schemas']['UpsertProjectInstructionsRequest'];
 export type UsageExportRecord = components['schemas']['UsageExportRecord'];
 export type UsageExportResponse = components['schemas']['UsageExportResponse'];
@@ -30760,11 +31439,43 @@ export interface operations {
             };
         };
     };
+    fetch_chat_file_slide_media: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                media_name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     fetch_chat_file: {
         parameters: {
             query?: {
                 parsed?: boolean;
-                preview?: "pdf" | null;
+                preview?: ("pdf" | "slides") | null;
             };
             header?: never;
             path: {
@@ -37095,6 +37806,598 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TokenCountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_drives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderView"][];
+                };
+            };
+        };
+    };
+    post_drives: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderView"][];
+                };
+            };
+        };
+    };
+    get_library_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_library_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_folder_children: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                sort?: components["schemas"]["LibrarySort"];
+                order?: components["schemas"]["SortOrder"];
+                kind?: components["schemas"]["ItemKind"] | null;
+            };
+            header?: never;
+            path: {
+                folder_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_LibraryChild_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_library_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatchItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_library_file_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_file_versions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryVersionView"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_library_file_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_library_file_version_library_files__file_id__versions_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uploaded"] | components["schemas"]["NameTakenOutcome"] | components["schemas"]["Rejected"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_file_feed: {
+        parameters: {
+            query?: {
+                after?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileFeedView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_recent: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_LibraryChild_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_library_suggested: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryChild"][];
+                };
+            };
+        };
+    };
+    search_library: {
+        parameters: {
+            query: {
+                q: string;
+                page?: number;
+                page_size?: number;
+                sort?: "name" | "relevance";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedReturn_LibraryChild_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_library_folder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFolderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFolderView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    move_library_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryChild"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_library_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_library_file_library_files_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Uploaded"] | components["schemas"]["NameTakenOutcome"] | components["schemas"]["Rejected"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_library_file_version: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryFileView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_library_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeletedItems"];
                 };
             };
             /** @description Validation Error */

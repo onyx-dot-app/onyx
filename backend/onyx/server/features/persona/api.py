@@ -75,6 +75,7 @@ from onyx.file_store.file_store import get_default_file_store
 from onyx.file_store.serving import (
     INLINE_SAFE_IMAGE_MIME_TYPES,
     RESPONSE_POLICY_VERSION,
+    iter_file_chunks,
     resolve_inline_disposition,
 )
 from onyx.server.documents.models import PaginatedReturn
@@ -1008,7 +1009,7 @@ def get_persona_avatar(
     file_store = get_default_file_store()
     file_io = file_store.read_file(file_id, mode="b")
     return StreamingResponse(
-        file_io,
+        iter_file_chunks(file_io),
         media_type=media_type,
         headers={**cache_headers, **security_headers},
     )
