@@ -13616,10 +13616,13 @@
         "description": "Arquivos de até {size, number} MB podem ser visualizados aqui. Baixe o arquivo para abri-lo."
       },
       "spreadsheet": {
+        "cellAddress": "Endereço da célula",
+        "cellValue": "Valor da célula",
         "headerDescription": "Planilha - {count, plural, one {# aba} other {# abas}}",
         "truncated": "Prévia limitada a {rows, number} linhas, {columns, number} colunas e {cells, number} células. Baixe o original para todos os dados.",
         "malformed": "Este CSV contém um campo entre aspas inválido. Baixe o original para verificá-lo.",
-        "empty": "Sem conteúdo"
+        "empty": "Sem conteúdo",
+        "counts": "{rows, plural, one {# linha} other {# linhas}} · {columns, plural, one {# coluna} other {# colunas}}"
       },
       "image": {
         "loading": {

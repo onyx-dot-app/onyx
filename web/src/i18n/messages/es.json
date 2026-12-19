@@ -13616,10 +13616,13 @@
         "description": "Aquí se pueden previsualizar archivos de hasta {size, number} MB. Descarga el archivo para abrirlo."
       },
       "spreadsheet": {
+        "cellAddress": "Dirección de celda",
+        "cellValue": "Valor de celda",
         "headerDescription": "Hoja de cálculo - {count, plural, one {# hoja} other {# hojas}}",
         "truncated": "Vista previa limitada a {rows, number} filas, {columns, number} columnas y {cells, number} celdas. Descarga el original para ver todos los datos.",
         "malformed": "Este CSV contiene un campo entre comillas no válido. Descarga el original para revisarlo.",
-        "empty": "Sin contenido"
+        "empty": "Sin contenido",
+        "counts": "{rows, plural, one {# fila} other {# filas}} · {columns, plural, one {# columna} other {# columnas}}"
       },
       "image": {
         "loading": {

@@ -13616,10 +13616,13 @@
         "description": "Les fichiers jusqu’à {size, number} Mo peuvent être prévisualisés ici. Téléchargez le fichier pour l’ouvrir."
       },
       "spreadsheet": {
+        "cellAddress": "Adresse de cellule",
+        "cellValue": "Valeur de cellule",
         "headerDescription": "Feuille de calcul - {count, plural, one {# feuille} other {# feuilles}}",
         "truncated": "Aperçu limité à {rows, number} lignes, {columns, number} colonnes et {cells, number} cellules. Téléchargez le fichier original pour toutes les données.",
         "malformed": "Ce CSV contient un champ entre guillemets non valide. Téléchargez le fichier original pour le vérifier.",
-        "empty": "Aucun contenu"
+        "empty": "Aucun contenu",
+        "counts": "{rows, plural, one {# ligne} other {# lignes}} · {columns, plural, one {# colonne} other {# colonnes}}"
       },
       "image": {
         "loading": {

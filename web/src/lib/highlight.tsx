@@ -2,8 +2,9 @@ import { Fragment, type ReactNode } from "react";
 import type { RichStr } from "@opal/types";
 import { escapeMarkdown, markdown } from "@opal/utils";
 
-/** What splits a query into words. */
-const QUERY_WORD_SEPARATOR = /[\s\-_.]+/;
+/** What splits a query or a name into words. Mirrors
+ * `_NAME_WORD_SEPARATORS` in `backend/onyx/db/library_listing.py`. */
+export const QUERY_WORD_SEPARATOR = /[\s\-_.]+/;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -43,13 +43,6 @@ export type HierarchyItem =
   | { type: "folder"; data: HierarchyNodeSummary }
   | { type: "document"; data: DocumentSummary };
 
-export interface HierarchyBreadcrumbProps {
-  source: ValidSources;
-  path: HierarchyNodeSummary[];
-  onNavigateToRoot: () => void;
-  onNavigateToNode: (node: HierarchyNodeSummary, index: number) => void;
-}
-
 export interface HierarchyNodeSearchSummary {
   id: number;
   title: string;

@@ -13616,10 +13616,13 @@
         "description": "여기서는 최대 {size, number} MB의 파일을 미리볼 수 있습니다. 파일을 다운로드하여 여세요."
       },
       "spreadsheet": {
+        "cellAddress": "셀 주소",
+        "cellValue": "셀 값",
         "headerDescription": "스프레드시트 - {count, plural, one {시트 #개} other {시트 #개}}",
         "truncated": "미리보기는 {rows, number}행, {columns, number}열, {cells, number}셀로 제한됩니다. 모든 데이터를 보려면 원본을 다운로드하세요.",
         "malformed": "이 CSV에는 따옴표로 묶인 잘못된 필드가 있습니다. 확인하려면 원본을 다운로드하세요.",
-        "empty": "내용 없음"
+        "empty": "내용 없음",
+        "counts": "{rows, plural, other {#행}} · {columns, plural, other {#열}}"
       },
       "image": {
         "loading": {

@@ -10,7 +10,6 @@
 # Generated file: do not edit by hand.
 total: 99.2
 packages:
-  .: 100
   src: 99.5
   src/app: 99.6
   src/app/admin: 97.2
@@ -86,7 +85,6 @@ packages:
   src/lib/languageModels: 99.2
   src/lib/marketplaces: 100
   src/lib/mcp: 100
-  src/lib/multiModel: 100
   src/lib/navigation: 100
   src/lib/notifications: 100
   src/lib/oauth: 99.4
@@ -115,12 +113,13 @@ packages:
   src/lib/timeline: 99.3
   src/lib/tools: 99.8
   src/lib/tracing: 98.7
+  src/lib/upload: 100
   src/lib/usage: 97.9
   src/lib/users: 100
   src/lib/voice: 99.3
   src/lib/webSearch: 97.4
   src/providers: 99.5
-  src/refresh-components: 99.2
+  src/refresh-components: 99.3
   src/refresh-components/avatars: 99.6
   src/refresh-components/buttons: 99.6
   src/refresh-components/cards: 93.3
@@ -141,7 +140,6 @@ packages:
   src/sections/cards: 100
   src/sections/chat: 100
   src/sections/customize: 99.9
-  src/sections/document-sidebar: 99.5
   src/sections/file-preview: 100
   src/sections/input: 99.9
   src/sections/integrations: 100
@@ -152,7 +150,7 @@ packages:
   src/sections/oauth: 100
   src/sections/oauth-provider: 100
   src/sections/output-panel: 100
-  src/sections/plugins: 100
+  src/sections/plugins: 99.9
   src/sections/scheduledTasks: 99.6
   src/sections/settings: 100
   src/sections/sidebar: 99.2

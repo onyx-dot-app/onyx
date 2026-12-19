@@ -100,7 +100,7 @@ function ToastCard({
   }, []);
   const truncated = useOverflow(title);
   const close = t.dismissible ? () => onClose(t.id) : undefined;
-  const action = t.action;
+  const actions = [...(t.action ? [t.action] : []), ...(t.actions ?? [])];
   const shared = {
     innerPadding: 1,
     variant: t.level ?? "info",
@@ -128,14 +128,15 @@ function ToastCard({
     >
       <div className="opal-toast-body">
         <div className="opal-toast-spacer">
-          {truncated || action ? (
+          {truncated || actions.length > 0 ? (
             <MessageCard
               {...shared}
               rightChildren={
                 <Section flexDirection="row" gap={0}>
-                  {action &&
-                    (action.showLabel ? (
+                  {actions.map((action) =>
+                    action.showLabel ? (
                       <Button
+                        key={action.label}
                         icon={action.icon}
                         prominence="tertiary"
                         size="md"
@@ -145,6 +146,7 @@ function ToastCard({
                       </Button>
                     ) : (
                       <Button
+                        key={action.label}
                         icon={action.icon}
                         prominence="internal"
                         size="md"
@@ -152,7 +154,8 @@ function ToastCard({
                         aria-label={action.label}
                         onClick={action.onClick}
                       />
-                    ))}
+                    )
+                  )}
                   {truncated && (
                     <Button
                       icon={ToastChevronIcon}

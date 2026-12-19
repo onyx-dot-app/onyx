@@ -6,13 +6,7 @@ import type {
   HierarchyNodeSummary,
 } from "@onyx-ai/shared/api";
 import { Section } from "@opal/layouts";
-import React, {
-  useState,
-  useMemo,
-  useEffect,
-  useCallback,
-  useRef,
-} from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { getSourceMetadata } from "@/lib/connectors/utils";
 import * as TableLayouts from "@/layouts/table-layouts";
@@ -41,7 +35,6 @@ import {
 import { ValidSources } from "@/lib/connectors/types/source";
 import {
   HierarchyItem,
-  HierarchyBreadcrumbProps,
   DocumentSortField,
   DocumentSortDirection,
   FolderPosition,
@@ -51,6 +44,7 @@ import {
   fetchHierarchyNodeDocuments,
 } from "@/lib/hierarchy/svc";
 import { AgentAttachedDocument } from "@/lib/agents/types";
+import Breadcrumb from "@/refresh-components/Breadcrumb";
 import { timeAgo } from "@opal/time";
 
 // Compact, human-readable form of a node/document link, used as a secondary
@@ -63,74 +57,6 @@ function formatLinkSubtitle(link: string | null): string | null {
     .replace(/^www\./i, "")
     .replace(/\/+$/, "");
   return stripped || null;
-}
-
-function HierarchyBreadcrumb({
-  source,
-  path,
-  onNavigateToRoot,
-  onNavigateToNode,
-}: HierarchyBreadcrumbProps) {
-  const sourceMetadata = getSourceMetadata(source);
-  const MAX_VISIBLE_SEGMENTS = 3;
-
-  const shouldCollapse = path.length > MAX_VISIBLE_SEGMENTS;
-  const visiblePath = shouldCollapse
-    ? path.slice(path.length - MAX_VISIBLE_SEGMENTS + 1)
-    : path;
-  const collapsedCount = shouldCollapse
-    ? path.length - MAX_VISIBLE_SEGMENTS + 1
-    : 0;
-
-  return (
-    <Section
-      flexDirection="row"
-      justifyContent="start"
-      alignItems="center"
-      gap={1}
-      height="auto"
-    >
-      {path.length > 0 ? (
-        <Button prominence="tertiary" onClick={onNavigateToRoot}>
-          {sourceMetadata.displayName}
-        </Button>
-      ) : (
-        <Text color="text-03">{sourceMetadata.displayName}</Text>
-      )}
-
-      {shouldCollapse && (
-        <>
-          <SvgChevronRight size={12} className="stroke-text-04" />
-          <Text color="text-03" font="secondary-body">
-            ...
-          </Text>
-        </>
-      )}
-
-      {visiblePath.map((node, visibleIndex) => {
-        const actualIndex = shouldCollapse
-          ? collapsedCount + visibleIndex
-          : visibleIndex;
-        const isLast = actualIndex === path.length - 1;
-
-        return (
-          <React.Fragment key={node.id}>
-            <SvgChevronRight size={12} className="stroke-text-04" />
-            {isLast ? (
-              <Text color="text-03">{node.title}</Text>
-            ) : (
-              <Button
-                prominence="tertiary"
-                onClick={() => onNavigateToNode(node, actualIndex)}
-              >
-                {node.title}
-              </Button>
-            )}
-          </React.Fragment>
-        );
-      })}
-    </Section>
-  );
 }
 
 // ============================================================================
@@ -665,10 +591,9 @@ export default function SourceHierarchyBrowser({
     }
   };
 
-  const handleNavigateToRoot = () => setPath([]);
-
-  const handleNavigateToNode = (node: HierarchyNodeSummary, index: number) => {
-    setPath((prev) => prev.slice(0, index + 1));
+  // Breadcrumb index 0 is the source root; index i is path[i - 1].
+  const handleNavigateBreadcrumb = (index: number) => {
+    setPath((prev) => prev.slice(0, index));
   };
 
   const handleClickIntoFolder = (folder: HierarchyNodeSummary) => {
@@ -809,11 +734,12 @@ export default function SourceHierarchyBrowser({
         (path.length > 0 || allNodes.length > 0) && (
           <>
             <Spacer rem={0.5} />
-            <HierarchyBreadcrumb
-              source={source}
-              path={path}
-              onNavigateToRoot={handleNavigateToRoot}
-              onNavigateToNode={handleNavigateToNode}
+            <Breadcrumb
+              items={[
+                { id: "root", label: getSourceMetadata(source).displayName },
+                ...path.map((node) => ({ id: node.id, label: node.title })),
+              ]}
+              onNavigate={handleNavigateBreadcrumb}
             />
           </>
         )

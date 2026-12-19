@@ -13616,10 +13616,13 @@
         "description": "此处支持预览最大 {size, number} MB 的文件。请下载文件后打开。"
       },
       "spreadsheet": {
+        "cellAddress": "单元格地址",
+        "cellValue": "单元格值",
         "headerDescription": "电子表格 - {count, plural, one {# 个工作表} other {# 个工作表}}",
         "truncated": "预览最多显示 {rows, number} 行、{columns, number} 列和 {cells, number} 个单元格。下载原文件可查看全部数据。",
         "malformed": "此 CSV 包含一个无效的引号字段。请下载原文件进行检查。",
-        "empty": "无内容"
+        "empty": "无内容",
+        "counts": "{rows, plural, other {# 行}} · {columns, plural, other {# 列}}"
       },
       "image": {
         "loading": {
