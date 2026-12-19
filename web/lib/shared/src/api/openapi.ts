@@ -409,14 +409,36 @@ export interface paths {
         /**
          * Get Chat Artifact
          * @description A published file's version, by default its newest, and how the user
-         *     may open it: the owner of its chat, a reader of that chat (a public
-         *     share), or, for an explicit version, anyone who can download that
-         *     version (`user_can_access_chat_file`), such as a reader of another chat
-         *     that added it. 404 otherwise, and for a deleted chat; the web opens an
-         *     artifact link with it.
+         *     may open it: in the owning chat (its owner), in that chat's shared view
+         *     (a reader of it), or as the file alone. The user must own the Library
+         *     file or meet the version rule; for a user who does not own the file, the
+         *     default version is the newest that the owning chat made. 404 otherwise.
+         *     A file whose chat was deleted opens as the file alone. `library` is the
+         *     Library file for its owner. The web opens an artifact link with it.
          */
         get: operations["get_chat_artifact"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/chat/sessions/{chat_session_id}/library-files/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Open Library File In Chat
+         * @description Records a Library file of the user that the chat's panel opened, so
+         *     the chat's next turns name it to the model.
+         */
+        put: operations["open_library_file_in_chat"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14639,7 +14661,9 @@ export interface components {
         /**
          * ChatArtifactFile
          * @description A version of a published file, with the chat that owns it and how
-         *     the user may open it (GET /chat/artifacts/{artifact_id}).
+         *     the user may open it (GET /chat/artifacts/{artifact_id}). A file opened
+         *     alone (`file_only`) has no chat when its chat was deleted. `library` is
+         *     the Library file when the user has READ on it.
          */
         ChatArtifactFile: {
             /** File Id */
@@ -14648,17 +14672,14 @@ export interface components {
             artifact_id?: string | null;
             /** Version */
             version?: number | null;
-            /**
-             * Chat Id
-             * Format: uuid
-             */
-            chat_id: string;
+            /** Chat Id */
+            chat_id: string | null;
             /** Name */
             name: string;
             /** Title */
             title?: string | null;
             /** Path */
-            path: string;
+            path?: string | null;
             /** Size */
             size: number;
             /** Mime Type */
@@ -14670,6 +14691,7 @@ export interface components {
              * @enum {string}
              */
             access: "owner" | "chat_reader" | "file_only";
+            library?: components["schemas"]["LibraryFileView"] | null;
             /** Display Path */
             readonly display_path: string;
         };
@@ -14963,6 +14985,8 @@ export interface components {
             has_older_messages: boolean;
             /** Published Files */
             published_files?: components["schemas"]["PublishedFileView"][] | null;
+            /** Artifact Files */
+            artifact_files?: components["schemas"]["ChatArtifactFile"][] | null;
             tool_options?: components["schemas"]["ToolOptions-Output"] | null;
             /**
              * Approvals Version
@@ -19761,6 +19785,56 @@ export interface components {
         LanguageRequest: {
             language: components["schemas"]["SupportedLanguage"] | null;
         };
+        /** LibraryCrumb */
+        LibraryCrumb: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** LibraryFileView */
+        LibraryFileView: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Newest Version */
+            newest_version: number;
+            /** File Id */
+            file_id: string;
+            /** Size */
+            size: number;
+            /** Mime Type */
+            mime_type: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Searchable */
+            searchable: boolean;
+            searchable_off_by_folder?: components["schemas"]["LibraryCrumb"] | null;
+            /** Breadcrumb */
+            breadcrumb: components["schemas"]["LibraryCrumb"][];
+            /** Origin Chat Id */
+            origin_chat_id: string | null;
+            /**
+             * Origin Chat Owned
+             * @default false
+             */
+            origin_chat_owned: boolean;
+        };
         /** LicenseFetchResponse */
         LicenseFetchResponse: {
             /** License */
@@ -22749,7 +22823,7 @@ export interface components {
             /** Title */
             title?: string | null;
             /** Path */
-            path: string;
+            path?: string | null;
             /** Size */
             size: number;
             /** Mime Type */
@@ -22776,7 +22850,7 @@ export interface components {
             /** Title */
             title?: string | null;
             /** Path */
-            path: string;
+            path?: string | null;
             /** Size */
             size: number;
             /** Mime Type */
@@ -29347,6 +29421,8 @@ export type LlmProviderView = components['schemas']['LLMProviderView'];
 export type LmStudioFinalModelResponse = components['schemas']['LMStudioFinalModelResponse'];
 export type LmStudioModelsRequest = components['schemas']['LMStudioModelsRequest'];
 export type LanguageRequest = components['schemas']['LanguageRequest'];
+export type LibraryCrumb = components['schemas']['LibraryCrumb'];
+export type LibraryFileView = components['schemas']['LibraryFileView'];
 export type LicenseFetchResponse = components['schemas']['LicenseFetchResponse'];
 export type LicensePayload = components['schemas']['LicensePayload'];
 export type LicenseResponse = components['schemas']['LicenseResponse'];
@@ -30639,6 +30715,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatArtifactFile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_library_file_in_chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_session_id: string;
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

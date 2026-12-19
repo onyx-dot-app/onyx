@@ -418,6 +418,14 @@ class ChatArtifactIndexStatus(str, PyEnum):
     REMOVED = "REMOVED"
 
 
+class LibraryChangeStatus(str, PyEnum):
+    """How a co-editing save made its version. SAVED: saved with no merge.
+    MERGED: the save merged over a newer version."""
+
+    SAVED = "SAVED"
+    MERGED = "MERGED"
+
+
 class ThemePreference(str, PyEnum):
     LIGHT = "light"
     DARK = "dark"

@@ -24,8 +24,12 @@ from pydantic import (
     model_validator,
 )
 from pydantic.alias_generators import to_camel
+from pydantic.json_schema import SkipJsonSchema
 
 from onyx.configs.app_configs import WEB_DOMAIN
+from onyx.db.library_types import OnConflict
+from onyx.file_processing.file_types import guess_mime_type
+from onyx.library.collab.formats.text_encoding import line_count
 from onyx.prompts.browser_tools import (
     BROWSER_SWITCH_REASON_ARGUMENT,
     BROWSER_SWITCH_TARGET_ARGUMENT,
@@ -227,6 +231,30 @@ class PublishFileArgument(BaseModel):
     title: str | None = None
 
 
+_CONTENT = (
+    "Text to write to the file before it is published, for text that you "
+    "wrote yourself, such as notes, a CSV or a markdown page. "
+    "Without content, the file must exist in the VM."
+)
+
+
+def check_content_size(content: str | None) -> str | None:
+    if content is not None and len(content.encode()) > PUBLISH_FILES_MAX_BYTES:
+        raise ValueError(
+            f"content is larger than {PUBLISH_FILES_MAX_BYTES >> 20} MB; write "
+            "it to a file in the VM and publish the file"
+        )
+    return content
+
+
+class PublishFileSource(PublishFileArgument):
+    """A file to publish: `content`, written to `path` first, or the file at
+    `path` in the VM. Only the publish reads `content`; the publish card shows
+    a PublishFileArgument."""
+
+    content: str | None = None
+
+
 class LibraryCreateLibraryFileArguments(BaseModel):
     """One file with an optional title, or several files."""
 
@@ -237,6 +265,9 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         description="A file in the VM: relative to the working directory, or "
         "absolute. Give this or files.",
     )
+    # Only the artifact tool passes text to publish; the publish function
+    # does not offer it, so text that the model writes goes to library_write.
+    content: SkipJsonSchema[str | None] = None
     files: list[str] | None = Field(
         default=None,
         min_length=1,
@@ -252,13 +283,21 @@ class LibraryCreateLibraryFileArguments(BaseModel):
         default=None,
         description="One sentence about the files. Accepted, not shown.",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="A folder of the user's My files to publish into. "
+        "Defaults to the My files root.",
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> "LibraryCreateLibraryFileArguments":
+        if self.content is not None and self.file is None:
+            raise ValueError("content goes with file, the name to publish it as")
         if (self.file is None) == (self.files is None):
             raise ValueError("give exactly one of file and files")
         if self.title is not None and self.file is None:
             raise ValueError("title goes with file")
+        check_content_size(self.content)
         return self
 
 
@@ -278,7 +317,8 @@ class PublishedFile(BaseModel):
     # The file name, which the download keeps.
     name: str
     title: str | None = None
-    path: str
+    # Absolute and normalized; None for a Library file with no chat path.
+    path: str | None = None
     size: int
     mime_type: str
     # A JPEG of the file's first page, for a PDF, PowerPoint or Word file
@@ -305,7 +345,7 @@ class PublishedFileView(PublishedFile):
     @computed_field
     @property
     def display_path(self) -> str:
-        return published_display_path(self.path)
+        return self.name if self.path is None else published_display_path(self.path)
 
 
 class PublishedFiles(BaseModel):
@@ -336,6 +376,17 @@ ARTIFACT_RESULT_MAX_CHARS = 40_000
 # spill, so the text has a cap.
 EchoedText = Annotated[str, Field(max_length=ARTIFACTS_PATH_MAX_CHARS)]
 
+
+def _no_control_characters(text: str) -> str:
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in text):
+        raise ValueError("a file ID or url has no control characters")
+    return text
+
+
+# A file ID or url that names a published file. Postgres text cannot hold
+# NUL, so a lookup of one would fail.
+FileReferenceText = Annotated[EchoedText, AfterValidator(_no_control_characters)]
+
 # The kind of a published file, from the extension of its name. Image tool
 # outputs are not artifacts, so no type is kept for them.
 ArtifactType = Literal["image", "sheet", "slides", "report", "other"]
@@ -361,11 +412,19 @@ ARTIFACT_TYPE_EXTENSIONS: dict[ArtifactType, frozenset[str]] = {
 }
 
 
+def split_extension(file_name: str) -> tuple[str, str | None]:
+    """A file's name as the text before its last dot and the text after it,
+    as written; None without a dot. A name that starts with its only dot
+    (".env") has an empty stem and the extension "env"."""
+    stem, dot, extension = file_name.rpartition(".")
+    return (stem, extension) if dot else (file_name, None)
+
+
 def artifact_extension(file_name: str) -> str | None:
-    """The lowercase text after the last dot of a file's name, None without
-    a dot; the list's SQL filters read the same text."""
-    _, dot, extension = file_name.rpartition(".")
-    return extension.lower() if dot else None
+    """The lowercase extension of a file's name (`split_extension`); the
+    list's SQL filters read the same text."""
+    _, extension = split_extension(file_name)
+    return None if extension is None else extension.lower()
 
 
 def artifact_type(file_name: str) -> ArtifactType:
@@ -392,6 +451,14 @@ def artifact_url(artifact_id: UUID, version: int) -> str:
     return f"{WEB_DOMAIN.rstrip('/')}/app/artifacts/{artifact_id}/v{version}"
 
 
+def library_file_url(artifact_id: UUID) -> str:
+    return f"{WEB_DOMAIN.rstrip('/')}/app/library/files/{artifact_id}"
+
+
+def library_folder_url(folder_id: UUID) -> str:
+    return f"{WEB_DOMAIN.rstrip('/')}/app/library/folders/{folder_id}"
+
+
 def parse_artifact_url(url: str) -> tuple[UUID, int | None]:
     """The artifact and the version (None: the newest) of a link to an
     artifact, on any origin or without one, with any query or fragment.
@@ -401,6 +468,35 @@ def parse_artifact_url(url: str) -> tuple[UUID, int | None]:
         raise ValueError(f"{url!r} is not an artifact url")
     version = match["version"]
     return UUID(match["id"]), None if version is None else int(version)
+
+
+_LIBRARY_FILE_URL_PATH = re.compile(
+    r"/app/library/files/(?P<id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-"
+    r"[0-9a-f]{12})/?",
+    re.IGNORECASE,
+)
+
+
+def parse_library_url(url: str) -> tuple[UUID, int | None]:
+    """The file and the version (None: the newest) of an artifact url
+    (`parse_artifact_url`) or of a Library file page url, whose
+    `?version=N` names a version. Raises ValueError for anything else."""
+    try:
+        return parse_artifact_url(url)
+    except ValueError:
+        pass
+    parts = urlsplit(url.strip())
+    match = _LIBRARY_FILE_URL_PATH.fullmatch(parts.path)
+    if match is None:
+        raise ValueError(f"{url!r} is not a url of a Library file")
+    versions = [
+        value
+        for key, _, value in (pair.partition("=") for pair in parts.query.split("&"))
+        if key == "version"
+    ]
+    if len(versions) > 1 or (versions and not versions[0].isdecimal()):
+        raise ValueError(f"{url!r} does not name one version")
+    return UUID(match["id"]), int(versions[0]) if versions else None
 
 
 ArtifactSort = Literal["created_at", "modified_at", "name", "size"]
@@ -499,10 +595,11 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         description="The new content: a file in the VM, relative to the working "
         "directory or absolute, with the library file's extension."
     )
+    content: str | None = Field(default=None, description=_CONTENT)
     expected_current_version: int | None = Field(
         default=None,
-        description="The version_number that you last read. The replace fails "
-        "when the library file has a newer one.",
+        description="The version_number that you copied or read. A copy "
+        "records its version, so a replace from a copy does not need it.",
     )
     title: str | None = Field(
         default=None,
@@ -510,6 +607,190 @@ class LibraryReplaceLibraryFileArguments(BaseModel):
         "current version's title.",
     )
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
+
+    @model_validator(mode="after")
+    def _content_size(self) -> "LibraryReplaceLibraryFileArguments":
+        check_content_size(self.content)
+        return self
+
+
+class ForcedReplaceArguments(LibraryReplaceLibraryFileArguments):
+    """The artifact tool's publish with url and force:true. No tool takes
+    it as its arguments. The save overwrites the newest version with no
+    merge (`SubmitRequest.force`)."""
+
+
+LIBRARY_EDIT_MAX_EDITS = 20
+
+
+class LibraryTextEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    old_text: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Text of the version that you read, copied exactly, that "
+        "is in the file one time. Add text around the change to make it unique. "
+        "Leave it out to add new_text at the end of the file.",
+    )
+    new_text: str = Field(
+        description="The text that replaces old_text. Empty removes it. "
+        "Without old_text: the text to add at the end, on a new line."
+    )
+
+
+class LibraryEditArguments(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    file: FileReferenceText = Field(
+        description="The library file: its library_file_id, or a url of it "
+        "(an artifact url, or the url of its Library page)."
+    )
+    version_number: int | None = Field(
+        default=None,
+        description="Leave out: the edits apply to the version that this "
+        "chat read or wrote last.",
+    )
+    edits: list[LibraryTextEdit] = Field(
+        min_length=1,
+        max_length=LIBRARY_EDIT_MAX_EDITS,
+        description="The changes, applied in order. All are saved, or none.",
+    )
+    purpose: str = Field(
+        min_length=1,
+        max_length=VERSION_REASON_MAX_CHARS,
+        description="Why you make the change, in a short sentence. The "
+        "version history shows it.",
+    )
+
+    @model_validator(mode="after")
+    def _one_file_and_version(self) -> Self:
+        self.target()
+        return self
+
+    def target(self) -> tuple[UUID, int | None]:
+        """The library file and the version that the edits quote."""
+        return read_file_version(self.file, self.version_number)
+
+
+def read_file_version(file: str, version_number: int | None) -> tuple[UUID, int | None]:
+    """The library file that `file` (an ID or a url) names, and the version
+    that the model read: `version_number`, or the url's. None: the version
+    that the chat read or wrote last."""
+    try:
+        file_id, url_version = UUID(file.strip()), None
+    except ValueError:
+        file_id, url_version = parse_library_url(file)
+    if None not in (url_version, version_number) and url_version != version_number:
+        raise ValueError(
+            f"the url names version {url_version}, and version_number is "
+            f"{version_number}; give the version that you read"
+        )
+    return file_id, version_number if version_number is not None else url_version
+
+
+DocumentType = Literal["markdown", "text", "csv", "html", "svg", "json"]
+_DOCUMENT_EXTENSIONS: dict[str, str] = {
+    "markdown": ".md",
+    "text": ".txt",
+    "csv": ".csv",
+    "html": ".html",
+    "svg": ".svg",
+    "json": ".json",
+}
+_UNSAFE_NAME_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]+')
+
+
+def document_file_name(title: str, document_type: str) -> str:
+    """The file name of a new document: its title with the type's extension."""
+    base = " ".join(_UNSAFE_NAME_CHARS.sub(" ", title).split()).strip(" .")
+    extension = _DOCUMENT_EXTENSIONS.get(document_type, ".md")
+    if base.lower().endswith(extension):
+        return base
+    return base[: ARTIFACTS_PATH_MAX_CHARS - len(extension)] + extension
+
+
+class LibraryWriteArguments(BaseModel):
+    """A text document that the model writes: a new document of this chat,
+    by its title and type, or the whole text of a new version of a file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=PUBLISH_FILES_MAX_TITLE_CHARS,
+        description="For a new document: its title, such as Launch Plan.",
+    )
+    type: DocumentType = Field(
+        default="markdown",
+        description="For a new document: its type. Markdown is the default.",
+    )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=ARTIFACTS_PATH_MAX_CHARS,
+        description="For a new document, instead of title: a file name with "
+        "its extension, such as plan.csv.",
+    )
+    file: FileReferenceText | None = Field(
+        default=None,
+        description="For a new version of a document: its library_file_id, or "
+        "a url of it (an artifact url, or the url of its Library page).",
+    )
+    version_number: int | None = Field(
+        default=None,
+        description="Leave out: the new text replaces the version that this "
+        "chat read or wrote last.",
+    )
+    content: str = Field(description="The whole text of the document.")
+    purpose: str | None = Field(
+        default=None,
+        max_length=VERSION_REASON_MAX_CHARS,
+        description="With file: why you make the new version, in a short "
+        "sentence. The version history shows it.",
+    )
+
+    @model_validator(mode="after")
+    def _new_file_or_version(self) -> Self:
+        new = self.title is not None or self.name is not None
+        if new == (self.file is not None):
+            raise ValueError(
+                "give title for a new document, or file for a new version of one"
+            )
+        if new:
+            name = self.file_name()
+            if name.strip(" .") == "":
+                raise ValueError("give a title with letters or numbers")
+            if not is_text_type(guess_mime_type(name) or ""):
+                raise ValueError(
+                    f"{name} is not a text file. Write a text document (such "
+                    "as .md, .txt, .csv, .html, .svg or .json); make other "
+                    "files with a program and publish them"
+                )
+            if self.version_number is not None or self.purpose is not None:
+                raise ValueError("version_number and purpose go with file")
+        else:
+            self.target()
+        check_content_size(self.content)
+        return self
+
+    def file_name(self) -> str:
+        """A new document's file name: `name`, or its title with the type's
+        extension."""
+        if self.name is not None:
+            if "/" in self.name:
+                raise ValueError("name is a file name, not a path")
+            return self.name
+        if self.title is None:
+            raise ValueError("Bug: file name of a new version")
+        return document_file_name(self.title, self.type)
+
+    def target(self) -> tuple[UUID, int | None]:
+        """With file: the library file and the version that the model read."""
+        if self.file is None:
+            raise ValueError("Bug: target of a new file")
+        return read_file_version(self.file, self.version_number)
 
 
 class ArtifactAtPath(BaseModel):
@@ -530,7 +811,24 @@ class ArtifactById(BaseModel):
     artifact_id: UUID
 
 
-ArtifactTarget = ArtifactAtPath | ArtifactById
+class ArtifactInFolder(BaseModel):
+    """A new Library file named `name` in a folder. `on_conflict` decides
+    what a save does when an item in the folder has the name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    folder_id: UUID
+    name: str
+    on_conflict: OnConflict
+    # The chat that saves the file, which its version records; None: an upload.
+    chat_session_id: UUID | None = None
+    # A chat publish's VM path: a new file gets the chat and the path, as a
+    # publish at the path does, so the artifact tools reach it. The folder
+    # must be in the user's My files.
+    path: str | None = None
+
+
+ArtifactTarget = ArtifactAtPath | ArtifactById | ArtifactInFolder
 
 
 class KeptTitle(Enum):
@@ -547,6 +845,15 @@ class ArtifactVersionConflict(Exception):
     def __init__(self, current_version: int) -> None:
         super().__init__(f"The artifact's current version is {current_version}")
         self.current_version = current_version
+
+
+class NameTaken(Exception):
+    """An ArtifactInFolder save with OnConflict.ASK found a file with its
+    name; nothing was saved."""
+
+    def __init__(self, existing_file_id: UUID) -> None:
+        super().__init__(f"A file with this name exists: {existing_file_id}")
+        self.existing_file_id = existing_file_id
 
 
 class ArtifactNotFound(Exception):
@@ -603,10 +910,14 @@ class ListedArtifact(BaseModel):
     # The artifact's first publish and latest change (publish or rename).
     created_at: datetime
     modified_at: datetime
-    chat_id: UUID
+    # None when its chat is deleted: the file outlives it.
+    chat_id: UUID | None
     chat_title: str | None
     path: str
     url: str
+    # False for a file that the user reaches only as a Library file
+    # (db/chat.py:get_user_published_file). Not part of a tool's result.
+    own: SkipJsonSchema[bool] = Field(default=True, exclude=True)
 
 
 def shown_artifact(artifact: ListedArtifact) -> ListedArtifact:
@@ -642,11 +953,12 @@ _DIRECTORY_RULE = (
 class ArtifactFileReference(BaseModel):
     """A published file version: by its file ID, or an artifact's newest
     available version by its library file ID, or that artifact's version
-    `version_number`."""
+    `version_number`. A `file_id` that is a url of a Library file (an
+    artifact url or the url of its Library page) names that file."""
 
     model_config = ConfigDict(extra="forbid")
 
-    file_id: EchoedText | None = Field(
+    file_id: FileReferenceText | None = Field(
         default=None,
         description="A version's file ID. Give this or library_file_id.",
     )
@@ -665,17 +977,15 @@ class ArtifactFileReference(BaseModel):
             raise ValueError("give exactly one of file_id and library_file_id")
         if self.version_number is not None and self.library_file_id is None:
             raise ValueError("version_number goes with library_file_id")
+        if self.file_id is not None:
+            try:
+                self.library_file_id, self.version_number = parse_library_url(
+                    self.file_id
+                )
+            except ValueError:
+                return self
+            self.file_id = None
         return self
-
-
-def parse_file_reference(text: str) -> ArtifactFileReference:
-    """The published file version that `text` names: the url of an artifact
-    or of one of its versions, or else a version's file ID."""
-    try:
-        artifact_id, version = parse_artifact_url(text)
-    except ValueError:
-        return ArtifactFileReference(file_id=text)
-    return ArtifactFileReference(library_file_id=artifact_id, version_number=version)
 
 
 class MaterializeItem(ArtifactFileReference):
@@ -739,7 +1049,6 @@ class MaterializedItem(BaseModel):
     file_size_bytes: Annotated[int | None, OMITTED_WHEN_NONE] = None
     mime_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # cached: the same file was already at the path; nothing was written.
     status: Literal["written", "cached", "error"]
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
@@ -763,13 +1072,6 @@ class LibraryFileTarget(ArtifactFileReference):
     the reference names."""
 
     kind: Literal["file"] = "file"
-
-
-# A delete removes every version, so a target that names a version names
-# the newest one.
-DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
-)
 
 
 class DeleteOperation(BaseModel):
@@ -817,7 +1119,7 @@ class RestoreVersionOperation(BaseModel):
 class FileUri(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    file_id: EchoedText = Field(
+    file_id: FileReferenceText = Field(
         description="The file ID of a version of any of your published files, "
         "or its url."
     )
@@ -868,8 +1170,9 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    # A delete's: the versions that it deleted.
     deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
+    # A restore or an update that merged, or that saved no new version.
+    note: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
 class ManageResults(BaseModel):
@@ -1199,8 +1502,28 @@ class PublishedArtifact(BaseModel):
     version_number: int
     file_name: str
     title: str | None
-    path: str
+    # published_display_path of the artifact's path; None without one.
+    path: str | None
     url: str
+    # The model compares them with the text that it wrote: a failed write
+    # step leaves a shorter file. A publish gives line_count for a text file.
+    size_bytes: int
+    line_count: Annotated[int | None, OMITTED_WHEN_NONE] = None
+
+
+def is_text_type(mime_type: str) -> bool:
+    return mime_type.startswith("text/") or mime_type in (
+        "application/json",
+        "image/svg+xml",
+    )
+
+
+def text_line_count(data: bytes, mime_type: str) -> int | None:
+    """The lines of a text file; None for another type."""
+    if not is_text_type(mime_type):
+        return None
+    # A UTF-8 byte 0x0A is always LF, so a lenient decode counts the same.
+    return line_count(data.decode("utf-8", errors="replace"))
 
 
 class ArtifactPublished(BaseModel):
@@ -1208,9 +1531,16 @@ class ArtifactPublished(BaseModel):
     families."""
 
     files: list[PublishedArtifact]
+    # What the save did beyond the files, and what to do next.
+    note: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
     @classmethod
-    def of(cls, published: list[PublishedFile]) -> "ArtifactPublished":
+    def of(
+        cls,
+        published: list[PublishedFile],
+        line_counts: Mapping[str, int] | None = None,
+    ) -> "ArtifactPublished":
+        """`line_counts` by the file ID of each version."""
         return cls(
             files=[
                 PublishedArtifact(
@@ -1219,8 +1549,12 @@ class ArtifactPublished(BaseModel):
                     version_number=file.version,
                     file_name=file.name,
                     title=file.title,
-                    path=published_display_path(file.path),
+                    path=None
+                    if file.path is None
+                    else published_display_path(file.path),
                     url=artifact_url(file.artifact_id, file.version),
+                    size_bytes=file.size,
+                    line_count=(line_counts or {}).get(file.file_id),
                 )
                 for file in published
                 if file.artifact_id is not None and file.version is not None
@@ -1422,3 +1756,16 @@ class BrowserEvaluateArguments(BrowserTimeoutArguments):
 class BrowserDialogArguments(BrowserTabArguments):
     accept: bool
     prompt_text: str | None = Field(default=None, max_length=_BROWSER_MAX_TEXT_CHARS)
+
+
+def parse_file_reference(text: str) -> ArtifactFileReference:
+    try:
+        artifact_id, version = parse_artifact_url(text)
+    except ValueError:
+        return ArtifactFileReference(file_id=text)
+    return ArtifactFileReference(library_file_id=artifact_id, version_number=version)
+
+
+DELETE_OF_A_VERSION = (
+    "delete removes every version, so name the file by its newest version"
+)

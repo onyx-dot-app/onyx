@@ -166,7 +166,7 @@ copy. An artifact's name
 is `ChatArtifact.name` once a rename (`library_manage_library`) sets it, else the
 `FileRecord.display_name` of the version that the read selects, by default the
 newest available one; every read of the name
-uses that one expression (`db/chat.py:_newest_available_version`), and a
+uses that one expression (`db/chat_artifact_sql.py:newest_available_version`), and a
 later publish of the path keeps it. The download's Content-Disposition keeps
 the record's name. The sandbox tools `library_list` and `library_prepare_materialize`
 ([[code-execution]]) read these rows for the owner's chats that are not

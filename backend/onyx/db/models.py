@@ -126,6 +126,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     InterfaceFont,
+    LibraryChangeStatus,
     LinkValue,
     LLMModelFlowType,
     LLMProviderPurpose,
@@ -178,6 +179,7 @@ from onyx.db.index_attempt_metrics_models import IndexAttemptStage
 from onyx.db.pydantic_type import PydanticListType, PydanticType
 from onyx.file_store.models import FileDescriptor
 from onyx.kg.models import KGEntityTypeAttributes, KGStage
+from onyx.library.collab.formats.base import UnitChange
 from onyx.llm.models import (
     AssistantMessage,
     ReasoningEffort,
@@ -5982,11 +5984,13 @@ class ChatArtifact(Base):
     root chat, across its versions (ChatArtifactVersion): every publish of one
     VM path in the chat. Its files inherit the chat's access, and a hard chat
     delete deletes them
-    (db/chat.py:delete_messages_and_files_from_chat_session) before the
-    cascade from the chat removes the rows. Its newest available version is
-    one search document, visible only to the owner; every path that removes
-    the row or deletes its chat removes the document after its commit
-    (indexing/chat_artifact_index.py:delete_chat_artifacts_from_index)."""
+    (db/chat.py:delete_messages_and_files_from_chat_session) and its rows;
+    a Library file (folder_id set) stays with chat_session_id NULL. Its
+    newest available version is one search document, visible only to the
+    owner; every path that removes the row removes the document after its
+    commit (indexing/chat_artifact_index.py:delete_chat_artifacts_from_index),
+    also a hard chat delete of a file outside the Library. A chat delete
+    keeps the document of a Library file."""
 
     __tablename__ = "chat_artifact"
     __table_args__ = (
@@ -6004,25 +6008,49 @@ class ChatArtifact(Base):
             "id",
             postgresql_where=text("index_status = 'PENDING'"),
         ),
+        # Concurrent creates and renames in one folder cannot take one name.
+        Index(
+            "uq_chat_artifact_folder_name",
+            "folder_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+        Index(
+            "ix_chat_artifact_ancestor_ids",
+            "ancestor_ids",
+            postgresql_using="gin",
+        ),
+        # The user's Library files by latest change.
+        Index("ix_chat_artifact_root_id_updated_at", "root_id", desc("updated_at")),
+        # The files that the Library repair places (library_backfill).
+        Index(
+            "ix_chat_artifact_never_placed",
+            "created_at",
+            "id",
+            postgresql_where=text(
+                "folder_id IS NULL AND root_id IS NULL AND user_id IS NOT NULL"
+            ),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True), primary_key=True, default=uuid4
     )
-    # The root chat: a subagent run publishes into its root chat.
-    chat_session_id: Mapped[UUID] = mapped_column(
+    # The root chat: a subagent run publishes into its root chat. NULL: the
+    # chat is gone, or the file did not come from a chat.
+    chat_session_id: Mapped[UUID | None] = mapped_column(
         PGUUID(as_uuid=True),
-        ForeignKey("chat_session.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
     )
-    # The chat's owner
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), nullable=False
+    # The chat's owner; NULL: the file did not come from a chat.
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
-    # The absolute, normalized VM path
-    path: Mapped[str] = mapped_column(Text, nullable=False)
+    # The absolute, normalized VM path; NULL: not from a chat.
+    path: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The name that a rename gave it; NULL: the newest available version's
-    # file name (db/chat.py:_newest_available_version reads the effective
+    # file name (chat_artifact_sql.newest_available_version reads the effective
     # name).
     name: Mapped[str | None] = mapped_column(String, nullable=True)
     # The first publish
@@ -6035,8 +6063,8 @@ class ChatArtifact(Base):
     )
     # The search index's copy of the newest available version. Every publish
     # sets PENDING (save_chat_artifact), the indexing task sets INDEXED
-    # (background/celery/tasks/chat_artifact_indexing), and a chat delete sets
-    # REMOVED (stop_indexing_chat_artifacts__no_commit).
+    # (background/celery/tasks/chat_artifact_indexing), and the pickup sets
+    # REMOVED for a file with nothing to index (start_chat_artifact_indexing).
     index_status: Mapped[ChatArtifactIndexStatus] = mapped_column(
         Enum(
             ChatArtifactIndexStatus,
@@ -6051,6 +6079,23 @@ class ChatArtifact(Base):
     index_attempts: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default=text("0")
     )
+    # The Library folder that holds the file; NULL: not in the Library yet.
+    folder_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("library_folder.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    # The folder's root, and its ancestors from the root to the folder.
+    root_id: Mapped[UUID | None] = mapped_column(PGUUID(as_uuid=True), nullable=True)
+    ancestor_ids: Mapped[list[UUID]] = mapped_column(
+        postgresql.ARRAY(PGUUID(as_uuid=True)),
+        nullable=False,
+        default=list,
+        server_default="{}",
+    )
+    searchable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
 
 
 class ChatArtifactVersion(Base):
@@ -6058,6 +6103,22 @@ class ChatArtifactVersion(Base):
     order."""
 
     __tablename__ = "chat_artifact_version"
+    __table_args__ = (
+        # Built CONCURRENTLY by the library backfill migration.
+        Index("ix_chat_artifact_version_chat_session_id", "chat_session_id"),
+        # Recent: the versions a user saved.
+        Index(
+            "ix_chat_artifact_version_created_by_user_id_created_at",
+            "created_by_user_id",
+            desc("created_at"),
+        ),
+        # The SET NULL of a user delete.
+        Index(
+            "ix_chat_artifact_version_on_behalf_of_user_id",
+            "on_behalf_of_user_id",
+            postgresql_where=text("on_behalf_of_user_id IS NOT NULL"),
+        ),
+    )
 
     artifact_id: Mapped[UUID] = mapped_column(
         PGUUID(as_uuid=True),
@@ -6093,6 +6154,257 @@ class ChatArtifactVersion(Base):
         ForeignKey("file_record.file_id", ondelete="SET NULL"),
         nullable=True,
         unique=True,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # The chat that published this version; NULL: an upload, or the chat is gone.
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    # The version a restore copied; NULL for any other save.
+    restored_from_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The user that Onyx saved this version for through co-editing.
+    # created_by_user_id stays NULL, so the version shows as made by Onyx.
+    on_behalf_of_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class LibraryFolder(Base):
+    """A Library folder. A root (parent_id NULL) is a user's My files."""
+
+    __tablename__ = "library_folder"
+    __table_args__ = (
+        # Concurrent get-or-create calls and the migration backfill both
+        # create roots, so the database keeps the shape of a root.
+        CheckConstraint(
+            "(parent_id IS NULL AND num_nonnulls(owner_user_id, project_id) = 1) "
+            "OR (parent_id IS NOT NULL AND owner_user_id IS NULL "
+            "AND project_id IS NULL)",
+            name="ck_library_folder_root_owner",
+        ),
+        CheckConstraint(
+            "(parent_id IS NULL) = (root_id = id)",
+            name="ck_library_folder_root_id",
+        ),
+        CheckConstraint(
+            "cardinality(ancestor_ids) <= 64",
+            name="ck_library_folder_depth",
+        ),
+        # One My files root per user.
+        Index(
+            "uq_library_folder_owner_root",
+            "owner_user_id",
+            unique=True,
+            postgresql_where=text("owner_user_id IS NOT NULL"),
+        ),
+        Index(
+            "uq_library_folder_parent_name",
+            "parent_id",
+            text("lower(name)"),
+            unique=True,
+        ),
+        Index(
+            "ix_library_folder_ancestor_ids",
+            "ancestor_ids",
+            postgresql_using="gin",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    # A root has root_id = id.
+    root_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
+    parent_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("library_folder.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    # Root first, self excluded.
+    ancestor_ids: Mapped[list[UUID]] = mapped_column(
+        postgresql.ARRAY(PGUUID(as_uuid=True)),
+        nullable=False,
+        default=list,
+        server_default="{}",
+    )
+    # Set only on a My files root.
+    owner_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id"), nullable=True
+    )
+    # Always NULL in M1 (Projects).
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user_project.id"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    searchable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class LibraryView(Base):
+    """When a user last opened a Library file (Recent)."""
+
+    __tablename__ = "library_view"
+    __table_args__ = (Index("ix_library_view_file_id", "file_id"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    last_opened_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+LIBRARY_CHECKOUT_GENERATION = Sequence("library_checkout_generation_seq")
+
+
+class LibraryCheckout(Base):
+    """The version of a Library file that a chat copied into its sandbox: the
+    base of that chat's next save."""
+
+    __tablename__ = "library_checkout"
+    __table_args__ = (
+        UniqueConstraint(
+            "chat_session_id", "vm_path", name="uq_library_checkout_chat_vm_path"
+        ),
+        Index("ix_library_checkout_file_id", "file_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True), primary_key=True, default=uuid4
+    )
+    # The root chat that owns the sandbox, as on ChatArtifact.
+    chat_session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    # Path of the copy, relative to the sandbox working directory, in the
+    # form that session_relative_path (sandbox/harness_base.py) returns. The
+    # checkout store normalizes it on write and on lookup.
+    vm_path: Mapped[str] = mapped_column(Text, nullable=False)
+    base_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Hex SHA-256 of the bytes that were copied.
+    base_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    # What a submit told the caller to write to the copy. Until the caller
+    # confirms the write, the row is not a base (db/library_checkouts.py).
+    pending_base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pending_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # A new value from one sequence for each write of the row, so a value
+    # never repeats, also after a delete. A submit names the value that it
+    # read, and is refused when the row changed after that.
+    generation: Mapped[int] = mapped_column(
+        BigInteger,
+        LIBRARY_CHECKOUT_GENERATION,
+        server_default=LIBRARY_CHECKOUT_GENERATION.next_value(),
+        nullable=False,
+    )
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # No onupdate: only the checkout store (db/library_checkouts.py) writes
+    # this table, and it sets the time of each write.
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class LibraryChatFile(Base):
+    """A Library file that a chat works with: one it read, wrote, attached
+    or opened in its panel. Each turn names these files to the model."""
+
+    __tablename__ = "library_chat_file"
+    __table_args__ = (Index("ix_library_chat_file_file_id", "file_id"),)
+
+    chat_session_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    file_id: Mapped[UUID] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_artifact.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    # The newest version that the chat's model read or wrote; None before it
+    # reads the file. The default base of the chat's next change.
+    seen_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class LibraryFileChange(Base):
+    """What one saved version of a Library file changed. A version with no
+    row (an upload, a restore) is valid. The writer is the version's
+    on_behalf_of_user_id."""
+
+    __tablename__ = "library_file_change"
+    __table_args__ = (
+        # The row goes with its version.
+        ForeignKeyConstraint(
+            ["file_id", "version"],
+            ["chat_artifact_version.artifact_id", "chat_artifact_version.version"],
+            ondelete="CASCADE",
+        ),
+        # A chat delete clears chat_session_id by this index.
+        Index("ix_library_file_change_chat_session_id", "chat_session_id"),
+    )
+
+    file_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, primary_key=True)
+    # The version the writer started from.
+    base_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The newest version at save time, when the save merged over it.
+    merged_over_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[LibraryChangeStatus] = mapped_column(
+        Enum(LibraryChangeStatus, native_enum=False, length=32), nullable=False
+    )
+    # The FileFormat.name that produced the keys in `changes`.
+    format_name: Mapped[str] = mapped_column(String, nullable=False)
+    # The chat that submitted the change. It stays set when the version has
+    # no chat tag (a merged version).
+    chat_session_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey("chat_session.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    purpose: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The capped change list; changes_total counts the changes before the cap.
+    changes: Mapped[list[UnitChange]] = mapped_column(
+        PydanticListType(UnitChange),
+        nullable=False,
+        default=list,
+        server_default=text("'[]'::jsonb"),
+    )
+    changes_total: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("0")
     )
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
