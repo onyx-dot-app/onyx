@@ -26,6 +26,7 @@ from onyx.db.user_usage import get_model_usage_buckets_since
 from onyx.server.query_and_chat.token_limit import (
     BudgetWindow,
     _user_is_rate_limited_by_global,
+    alert_only,
     blocking,
     budget_windows,
     check_budget_windows,
@@ -38,7 +39,10 @@ from onyx.server.query_and_chat.token_limit import (
     read_usage_for_windows,
     usage_scope,
 )
+from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
+
+logger = setup_logger()
 
 
 def is_shared_spend_principal(user: User) -> bool:
@@ -118,10 +122,16 @@ def _user_is_rate_limited_by_group(
             model_configuration_id,
             any_model=model_configuration_id is None,
         )
-        baselines = fetch_pool_usage_baselines(
-            db_session,
-            [limit for limits in limits_by_group.values() for limit in limits],
-        )
+        group_limits = [
+            limit for limits in limits_by_group.values() for limit in limits
+        ]
+        try:
+            baselines = fetch_pool_usage_baselines(db_session, group_limits)
+        except Exception:
+            if not alert_only(group_limits):
+                raise
+            logger.exception("Failed to read spending limit alert baselines")
+            return
         windows = checked_windows(
             [
                 window

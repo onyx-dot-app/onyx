@@ -554,3 +554,44 @@ class TestCostEnforcementRealLedgerPath:
         )
 
         token_limit._user_is_rate_limited_by_global(None)  # no raise
+
+
+class TestAlertOnlyReadFailures:
+    """An alert never fails a request: a failed baseline read skips an
+    alert-only check, and still fails one with a BLOCK limit."""
+
+    def _setup(
+        self, monkeypatch: pytest.MonkeyPatch, action: TokenRateLimitAction
+    ) -> None:
+        limit = _cost_limit(500.0, TokenRateLimitScope.GLOBAL)
+        limit.action = action
+
+        def _fail(*_: object, **__: object) -> dict:
+            raise RuntimeError("baseline read failed")
+
+        monkeypatch.setattr(
+            token_limit, "get_session_with_current_tenant", lambda: _SessionCtx()
+        )
+        monkeypatch.setattr(
+            token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: [limit]
+        )
+        monkeypatch.setattr(token_limit, "fetch_pool_usage_baselines", _fail)
+
+    def test_an_alert_only_check_skips_a_failed_baseline_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._setup(monkeypatch, TokenRateLimitAction.ALERT_ONLY)
+        token_limit._user_is_rate_limited_by_global(None)
+
+    def test_a_check_with_a_block_raises_a_failed_baseline_read(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        self._setup(monkeypatch, TokenRateLimitAction.BLOCK)
+        with pytest.raises(RuntimeError):
+            token_limit._user_is_rate_limited_by_global(None)
+
+
+def test_a_sub_cent_alert_amount_never_reads_as_zero() -> None:
+    assert token_limit._format_cents(0.000001) == "$0.00000001"
+    assert token_limit._format_cents(0.5) == "$0.005"
+    assert token_limit._format_cents(150_000) == "$1,500.00"

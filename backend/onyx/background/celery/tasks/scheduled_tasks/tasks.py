@@ -51,6 +51,7 @@ from onyx.db.scheduled_task import (
     mark_run_status,
     missing_chat_session_ids,
     notify_run_owner__no_commit,
+    oldest_queued_run_started_at,
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
@@ -58,7 +59,8 @@ from onyx.scheduled_tasks.cancel import (
     cancel_parked_runs__no_commit,
     cancel_parked_runs_of_stopped_tasks__no_commit,
 )
-from onyx.scheduled_tasks.enqueue import send_scheduled_run
+from onyx.scheduled_tasks.enqueue import FIRE_AT_HEADER, send_scheduled_run
+from onyx.server.metrics.scheduled_task_metrics import record_oldest_queued
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
 # keep the dispatcher tick infrequent and the batch size healthy. The
@@ -197,6 +199,10 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
     with get_session_with_current_tenant() as db_session:
         _sync_chat_runs(db_session, tenant_id, now)
         db_session.commit()
+        try:
+            record_oldest_queued(tenant_id, oldest_queued_run_started_at(db_session))
+        except Exception:
+            task_logger.exception("Could not read the oldest queued scheduled run")
 
     with get_session_with_current_tenant() as db_session:
         # FOR UPDATE SKIP LOCKED: concurrent ticks see the rest of the
@@ -215,10 +221,12 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         # enqueue the executor. Collect them inside the txn; only enqueue
         # AFTER commit so the executor doesn't see a phantom QUEUED row
         # if our transaction rolls back for some reason.
-        to_enqueue: list[UUID] = []
+        # (run id, fire time) of each QUEUED run.
+        to_enqueue: list[tuple[UUID, datetime]] = []
 
         for task in claimed_tasks:
             queued_run_id: UUID | None = None
+            fire_at = task.next_run_at or now
             try:
                 with db_session.begin_nested():
                     parked = list_chat_runs_in_flight(
@@ -289,16 +297,16 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
             if queued_run_id is None:
                 skipped_count += 1
             else:
-                to_enqueue.append(queued_run_id)
+                to_enqueue.append((queued_run_id, fire_at))
                 dispatched_count += 1
 
         db_session.commit()
 
     # Post-commit enqueues. If we crash between commit and enqueue, the
     # stuck-run sweeper fails the QUEUED run after the residency limit.
-    for run_id in to_enqueue:
+    for run_id, fire_at in to_enqueue:
         try:
-            send_scheduled_run(self.app, run_id, tenant_id)
+            send_scheduled_run(self.app, run_id, tenant_id, fire_at=fire_at)
         except Exception:
             task_logger.exception(
                 "Could not send or fail scheduled run %s; "
@@ -338,12 +346,15 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
     is responsible for translating failures into a ``FAILED`` row +
     notification.
     """
-    _ = self  # bound only for symmetry with other shared_task wrappers
     _ = tenant_id
     try:
         from onyx.scheduled_tasks.executor import run_scheduled_task_logic
 
-        run_scheduled_task_logic(UUID(run_id))
+        fire_at = (self.request.headers or {}).get(FIRE_AT_HEADER)
+        run_scheduled_task_logic(
+            UUID(run_id),
+            datetime.fromisoformat(fire_at) if isinstance(fire_at, str) else None,
+        )
     except Exception:
         task_logger.exception(
             "Unhandled exception escaped run_scheduled_task_logic for run %s",
