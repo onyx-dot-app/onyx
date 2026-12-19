@@ -223,6 +223,15 @@ jobs:
             "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
             bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
 
+      # The boot check runs docker build as root, which leaves a root-owned
+      # buildx folder in the Docker config. The tag step runs buildx as the
+      # runner user.
+      - name: Give the Docker config back to the runner user
+        if: always()
+        run: |
+          dir="${DOCKER_CONFIG:-$HOME/.docker}"
+          if [ -e "${dir}" ]; then sudo chown -R "$(id -u):$(id -g)" "${dir}"; fi
+
       - name: Tag the checked image
         run: |
           set -euo pipefail
