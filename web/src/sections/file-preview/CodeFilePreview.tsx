@@ -9,6 +9,8 @@ interface CodeFilePreviewProps {
   text: string;
   // A linguist language name or Shiki id; `plaintext` wraps lines
   language: string;
+  // `page`: grows with its text, for a host that scrolls and frames it
+  variant?: "frame" | "page";
 }
 
 /**
@@ -17,7 +19,11 @@ interface CodeFilePreviewProps {
  * unknown languages, the text shows plain. Single-line JSON shows indented.
  * Code shows line numbers; plain text wraps instead.
  */
-export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
+export function CodeFilePreview({
+  text,
+  language,
+  variant = "frame",
+}: CodeFilePreviewProps) {
   const plaintext = language === "plaintext";
   const shown = useMemo(
     () => (language === "json" ? indentJson(text) : text),
@@ -42,7 +48,9 @@ export function CodeFilePreview({ text, language }: CodeFilePreviewProps) {
     <div
       dir="ltr"
       className={cn(
-        "h-full overflow-auto p-4 pb-16",
+        variant === "page"
+          ? "overflow-x-auto p-4"
+          : "h-full overflow-auto p-4 pb-16",
         plaintext ? "bg-background-neutral-00" : "bg-background-code-01"
       )}
     >

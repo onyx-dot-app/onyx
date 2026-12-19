@@ -13592,12 +13592,6 @@
       "copyButton": {
         "tooltip": "Copiar el contenido"
       },
-      "sourceButton": {
-        "tooltip": "Mostrar código fuente"
-      },
-      "previewButton": {
-        "tooltip": "Mostrar vista previa"
-      },
       "downloadButton": {
         "label": "Descargar el archivo",
         "tooltip": "Descargar"
