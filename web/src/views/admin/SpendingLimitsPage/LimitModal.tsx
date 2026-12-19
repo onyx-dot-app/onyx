@@ -41,8 +41,10 @@ import {
   spendingLimitModelIds,
 } from "@/lib/spendingLimits/types";
 import {
+  COST_PRECISION,
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
+  freePeriod,
   draftRequest,
   sharesBucket,
   newDraft,
@@ -188,7 +190,8 @@ export default function LimitModal({
       (nextKind === GroupCardKind.POOL
         ? cards?.pool.limits
         : cards?.per_member.limits) ?? [];
-    change({ period: newDraft(limits).period });
+    const { modelConfigurationIds, action } = rowRef.current;
+    change({ period: freePeriod(modelConfigurationIds, action, limits) });
   };
 
   // A request in flight closes the modal when it ends, so the modal stays
@@ -482,15 +485,7 @@ export default function LimitModal({
                   <InputCurrency
                     value={row.costDollars}
                     onChange={(costDollars) => update({ costDollars })}
-                    precision={
-                      row.costDollars !== null &&
-                      Math.abs(
-                        row.costDollars * 100 -
-                          Math.round(row.costDollars * 100)
-                      ) > 1e-9
-                        ? 6
-                        : undefined
-                    }
+                    precision={COST_PRECISION}
                     placeholder={t("row.cost.placeholder")}
                     suffix={t("row.cost.suffix")}
                     disabled={busy}

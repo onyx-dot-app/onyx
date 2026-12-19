@@ -10049,7 +10049,7 @@
         "errors": {
           "budgetRequired": "비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
           "duplicate": "이 모델 조합과 초기화 주기에 이미 한도가 있습니다.",
-          "costOutOfRange": "비용은 0.01달러 이상으로 설정하세요.",
+          "costOutOfRange": "비용은 0달러보다 크게 설정하세요.",
           "tokensOutOfRange": "토큰 한도는 1K에서 1조 토큰 사이로 설정하세요.",
           "unpriced": "Onyx에 {models}의 가격이 없으므로 사용량이 비용 한도에 도달하지 않습니다. [기본 모델](/admin/default-models)에서 가격 재정의를 설정하거나 토큰 한도를 사용하세요."
         }

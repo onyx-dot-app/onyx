@@ -7,6 +7,9 @@ import {
 } from "@/lib/spendingLimits/types";
 
 const CENTS_PER_DOLLAR = 100;
+/** Dollar decimals the cost input takes: the API's smallest budget is a
+ *  micro-cent. */
+export const COST_PRECISION = 8;
 /** The API's largest token budget, in thousands of tokens. */
 export const MAX_TOKEN_BUDGET_THOUSANDS = 1_000_000_000;
 
@@ -47,18 +50,26 @@ export function toDraft(limit: SpendingLimit): DraftLimit {
   };
 }
 
-const isBlock = (limit: SpendingLimit) => limit.action === LimitAction.BLOCK;
-
-/** A new all-models limit on the first period no other all-models limit
- *  uses. */
-export function newDraft(others: SpendingLimit[]): DraftLimit {
+/** The first period on which no other limit of the same kind has these
+ *  models. */
+export function freePeriod(
+  modelConfigurationIds: readonly number[],
+  action: LimitAction,
+  others: SpendingLimit[]
+): SpendingLimit["period"] {
   const taken = new Set(
-    others
-      .filter((l) => isBlock(l) && spendingLimitModelIds(l).length === 0)
-      .map((l) => l.period)
+    others.filter((l) => sameKind(l, action)).map((l) => savedBucket(l))
   );
+  return (
+    PERIODS.find((p) => !taken.has(bucket(modelConfigurationIds, p))) ??
+    PERIODS[0]!
+  );
+}
+
+/** A new all-models limit on the first free period. */
+export function newDraft(others: SpendingLimit[]): DraftLimit {
   return {
-    period: PERIODS.find((p) => !taken.has(p)) ?? PERIODS[0]!,
+    period: freePeriod([], LimitAction.BLOCK, others),
     action: LimitAction.BLOCK,
     modelConfigurationIds: [],
     costDollars: null,
@@ -101,7 +112,8 @@ function costCents(draft: DraftLimit): number | null {
     return saved;
   }
   // Keep the micro-cents the field accepts: a sub-cent budget stays exact.
-  return Math.round(draft.costDollars * CENTS_PER_DOLLAR * 1e6) / 1e6;
+  const scale = 10 ** (COST_PRECISION - 2);
+  return Math.round(draft.costDollars * CENTS_PER_DOLLAR * scale) / scale;
 }
 
 /** The draft's models that Onyx has no price for. A cost budget on them can

@@ -10049,7 +10049,7 @@
         "errors": {
           "budgetRequired": "Defina um limite de custo, de tokens ou ambos.",
           "duplicate": "Já existe um limite para esses modelos e esse período de redefinição.",
-          "costOutOfRange": "Defina um custo de pelo menos US$ 0,01.",
+          "costOutOfRange": "Defina um custo maior que US$ 0.",
           "tokensOutOfRange": "Defina um limite de tokens de 1K a 1 trilhão de tokens.",
           "unpriced": "O Onyx não tem preço para {models}, então o uso nunca atinge um limite de custo. Defina um preço personalizado em [Modelos padrão](/admin/default-models) ou use um limite de tokens."
         }
