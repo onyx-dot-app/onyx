@@ -14,8 +14,6 @@ export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
 export {
   default as useContextMenuAnchor,
-  pointAnchor,
-  type AnchorPoint,
   type UseContextMenuAnchorReturn,
 } from "@opal/hooks/useContextMenuAnchor";
 export { default as useDeadline } from "@opal/hooks/useDeadline";
@@ -59,9 +57,6 @@ export { default as useOverflow } from "@opal/hooks/useOverflow";
 export {
   default as useScrollEdges,
   scrollEdgeFadeClass,
-  type ScrollEdges,
-  type UseScrollEdgesOptions,
-  type UseScrollEdgesReturn,
 } from "@opal/hooks/useScrollEdges";
 export {
   default as useScreenSize,

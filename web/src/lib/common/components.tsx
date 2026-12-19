@@ -36,25 +36,39 @@ function titleWithSubject(
   );
 }
 
-/** The illustrated state, with `action` under it when given. */
+/**
+ * The illustrated state, with `action` under it when given. `fill` centers it
+ * in the page body, fills its parent's height, or renders it in place.
+ */
 function IllustratedState({
   content,
   action,
-  fillPage,
+  fill,
+  gap = 1,
+  testId,
 }: {
   content: ReactNode;
   action: ReactNode;
-  fillPage: boolean;
+  fill: "page" | "parent" | "none";
+  gap?: ComponentProps<typeof Section>["gap"];
+  testId?: string;
 }) {
+  if (fill === "parent")
+    return (
+      <Section height="full" gap={gap} data-testid={testId}>
+        {content}
+        {action}
+      </Section>
+    );
   const body = action ? (
-    <Section gap={1} height="auto">
+    <Section gap={gap} height="auto">
       {content}
       {action}
     </Section>
   ) : (
     content
   );
-  return fillPage ? <PageCenter>{body}</PageCenter> : body;
+  return fill === "page" ? <PageCenter>{body}</PageCenter> : body;
 }
 
 /** The quiet empty state: one muted, centered line with no graphic, for a
@@ -120,7 +134,7 @@ export function NoResults({
         />
       }
       action={action}
-      fillPage={fillPage}
+      fill={fillPage ? "page" : "none"}
     />
   );
 }
@@ -169,7 +183,7 @@ export function NoItems({
         />
       }
       action={action}
-      fillPage={fillPage}
+      fill={fillPage ? "page" : "none"}
     />
   );
 }
@@ -197,18 +211,25 @@ export function MissingState<T extends string>({
 }: MissingStateProps<T>) {
   const navigation = useNavigation();
   return (
-    <Section height="full" gap={gap} data-testid={testId}>
-      <IllustrationContent
-        illustration={illustration}
-        title={title}
-        description={description}
-      />
-      {action && (
-        <Button prominence="secondary" {...navigation.linkTo(action.href)}>
-          {action.label}
-        </Button>
-      )}
-    </Section>
+    <IllustratedState
+      content={
+        <IllustrationContent
+          illustration={illustration}
+          title={title}
+          description={description}
+        />
+      }
+      action={
+        action && (
+          <Button prominence="secondary" {...navigation.linkTo(action.href)}>
+            {action.label}
+          </Button>
+        )
+      }
+      fill="parent"
+      gap={gap}
+      testId={testId}
+    />
   );
 }
 

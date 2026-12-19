@@ -3,13 +3,13 @@
 import { useCallback, useMemo, useState } from "react";
 
 /** A point in viewport coordinates, such as where a right-click landed. */
-export interface AnchorPoint {
+interface AnchorPoint {
   x: number;
   y: number;
 }
 
 /** A zero-size anchor at `point`, for a `Dropdown`'s `virtualAnchor`. */
-export function pointAnchor(point: AnchorPoint): {
+function pointAnchor(point: AnchorPoint): {
   getBoundingClientRect: () => DOMRect;
 } {
   return {
@@ -18,8 +18,6 @@ export function pointAnchor(point: AnchorPoint): {
 }
 
 export interface UseContextMenuAnchorReturn {
-  /** Where the menu opened, or null when it opened from its trigger. */
-  point: AnchorPoint | null;
   /** Pass to the `Dropdown`'s `virtualAnchor`. */
   virtualAnchor: ReturnType<typeof pointAnchor> | undefined;
   /** Stops the browser's menu and anchors at the pointer. Open the menu after. */
@@ -51,5 +49,5 @@ export default function useContextMenuAnchor(): UseContextMenuAnchorReturn {
     setPoint({ x: event.clientX, y: event.clientY });
   }, []);
   const clear = useCallback(() => setPoint(null), []);
-  return { point, virtualAnchor, openAt, clear };
+  return { virtualAnchor, openAt, clear };
 }
