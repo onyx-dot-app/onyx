@@ -53,6 +53,7 @@ import {
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
+  trimComposedMessage,
 } from "@/lib/chat/mentions";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -770,14 +771,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(composed: ComposedMessage) {
     if (!composed.message.trim()) return;
-    // The editor reads the browser's filler line break as a newline, and
-    // the bubble would show it as an empty line. Only the end goes: a
-    // mention's index counts from the start of the text. The space after a
-    // mention at the end stays.
-    const trimmed = composed.message.trimEnd();
-    const submitted = composed.message.slice(trimmed.length).includes("\n")
-      ? { ...composed, message: trimmed }
-      : composed;
+    const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"
@@ -1015,12 +1009,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (
-      await userText.submit(
-        { ...composed, message: composed.message.trim() },
-        { delivery }
-      )
-    )
+    if (await userText.submit(trimComposedMessage(composed), { delivery }))
       return;
     returnText(sessionId, composed);
   }

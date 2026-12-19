@@ -1,6 +1,7 @@
 import {
   MAX_MENTIONS_PER_MESSAGE,
   type ComposedMention,
+  type ComposedMessage,
   type Mention,
   type PlacedMention,
 } from "@/lib/chat/types";
@@ -61,6 +62,25 @@ export function bareMention(mention: Mention): Mention {
         integration_id: mention.integration_id,
         name: mention.name,
       };
+}
+
+/** The message without the whitespace before and after its text. A mention's
+ * index counts from the start of the text, so each one moves with it. */
+export function trimComposedMessage<T extends ComposedMessage>(composed: T): T {
+  const message = composed.message.trim();
+  if (message === composed.message) return composed;
+  const removed = composed.message.length - composed.message.trimStart().length;
+  return {
+    ...composed,
+    message,
+    mentions: removed
+      ? composed.mentions.map((mention) =>
+          mention.index === undefined
+            ? mention
+            : { ...mention, index: mention.index - removed }
+        )
+      : composed.mentions,
+  };
 }
 
 function hasToken(text: string, name: string, index: number): boolean {
