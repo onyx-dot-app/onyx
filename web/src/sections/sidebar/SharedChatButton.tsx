@@ -12,7 +12,7 @@ import {
   Text,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
-import { useNowMinute } from "@opal/hooks";
+import { useContextMenuAnchor, useNowMinute } from "@opal/hooks";
 import { SvgCheck, SvgLink, SvgMail, SvgMoreHorizontal } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { useKeptPageShown } from "@opal/navigation";
@@ -97,10 +97,7 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
     focusOptionsOnOpen.current = false;
     optionsRef.current?.querySelector("button")?.focus();
   }, [menuOpen]);
-  const [contextPoint, setContextPoint] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
+  const contextAnchor = useContextMenuAnchor();
 
   const menuItems: DropdownMenuItem[] = [
     {
@@ -160,25 +157,17 @@ export default function SharedChatButton({ chat }: SharedChatButtonProps) {
       width={60}
       side="right"
       open={menuOpen && shown}
-      virtualAnchor={
-        contextPoint
-          ? {
-              getBoundingClientRect: () =>
-                new DOMRect(contextPoint.x, contextPoint.y, 0, 0),
-            }
-          : undefined
-      }
+      virtualAnchor={contextAnchor.virtualAnchor}
       onOpenChange={(open) => {
         setMenuOpen(open);
-        if (!open) setContextPoint(null);
+        if (!open) contextAnchor.clear();
       }}
     >
       <Hoverable.Root
         group="SharedChatButton"
         data-testid="SharedChatButton"
         onContextMenu={(event) => {
-          event.preventDefault();
-          setContextPoint({ x: event.clientX, y: event.clientY });
+          contextAnchor.openAt(event);
           setMenuOpen(true);
           focusOptionsOnOpen.current = true;
         }}

@@ -12,6 +12,12 @@
 
 export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
+export {
+  default as useContextMenuAnchor,
+  pointAnchor,
+  type AnchorPoint,
+  type UseContextMenuAnchorReturn,
+} from "@opal/hooks/useContextMenuAnchor";
 export { default as useDeadline } from "@opal/hooks/useDeadline";
 export { default as useDebouncedValue } from "@opal/hooks/useDebouncedValue";
 export {
