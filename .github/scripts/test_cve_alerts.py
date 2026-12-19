@@ -1,5 +1,6 @@
 """Exercise CVE image selection and the report boundary before issue sync."""
 
+import json
 import os
 import re
 import subprocess
@@ -45,7 +46,7 @@ class CVEAlertsTests(unittest.TestCase):
             resolver.chmod(0o755)
             scanner = root / "ods-audit"
             scanner.write_text("""#!/bin/bash
-echo "$*" > args
+echo "$*" >> args
 echo '{"blocking":[]}'
 # A completed scan can return a nonzero verdict.
 test "$1" = node-images
@@ -53,6 +54,7 @@ test "$1" = node-images
             scanner.chmod(0o755)
             for component in components:
                 with self.subTest(component=component):
+                    (root / "args").write_text("")
                     subprocess.run(
                         [
                             "bash",
@@ -75,6 +77,13 @@ test "$1" = node-images
                         "/opt/chrome/browser.cdx.json" in args,
                         component == "sandbox-container",
                     )
+                    self.assertEqual(
+                        "--sandbox-npm" in args, component == "sandbox-container"
+                    )
+                    if component == "sandbox-container":
+                        self.assertTrue((root / "image-sandbox-npm.json").is_file())
+                        self.assertEqual(args.count("--sandbox-npm"), 1)
+                        self.assertIn("--sbom-only", args)
                     self.assertNotIn("--update-policy", args)
                     if component == "craft-fc":
                         self.assertIn("craft-fc --fail-on=high", args)
@@ -84,6 +93,73 @@ test "$1" = node-images
                         )
                         self.assertIn(f"image fixture:{target} ", args)
                         self.assertIn("--strict", args)
+
+    def test_image_triage(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            gh = root / "gh"
+            gh.write_text("""#!/bin/bash
+echo '[{"number":1,"title":"Bump tar from 1 to 2","headRefName":"app"}]'
+""")
+            gh.chmod(0o755)
+            for branch, only in [("main", True), ("release/v1", True), ("main", False)]:
+                subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", commands("Pick the base branch")],
+                    cwd=root,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": folder,
+                        "GITHUB_OUTPUT": str(root / "out"),
+                        "PATH": folder + os.pathsep + os.environ["PATH"],
+                        "PACKAGE": "tar",
+                        "ECOSYSTEM": "npm",
+                        "GITHUB_REF_NAME": branch,
+                        "ALERT": json.dumps({"image_only": only}),
+                    },
+                    check=True,
+                )
+                self.assertEqual(
+                    json.loads((root / "triage/base.json").read_text()),
+                    {"ref": branch, "pr": None} if only else {"ref": "app", "pr": 1},
+                )
+
+    def test_independent_container_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            resolver = root / ".github/scripts/base-image-ref.sh"
+            resolver.parent.mkdir(parents=True)
+            resolver.write_text("#!/bin/bash\necho fixture\n")
+            resolver.chmod(0o755)
+            scanner = root / "ods-audit"
+            scanner.write_text("""#!/bin/bash
+if [[ "$*" == *"$FAIL"* ]]; then exit 1; fi
+echo '{"blocking":[]}'
+""")
+            scanner.chmod(0o755)
+            for flag, valid, invalid in [
+                ("--sandbox-npm", "container", "npm"),
+                ("/opt/chrome", "npm", "container"),
+            ]:
+                result = subprocess.run(
+                    [
+                        "bash",
+                        "-eo",
+                        "pipefail",
+                        "-c",
+                        commands("Scan the image or its pinned components"),
+                    ],
+                    cwd=root,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": folder,
+                        "COMPONENT": "sandbox-container",
+                        "FAIL": flag,
+                    },
+                    check=False,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertTrue((root / f"image-sandbox-{valid}.json").is_file())
+                self.assertFalse((root / f"image-sandbox-{invalid}.json").exists())
 
     def test_partial_sync_preserves_issues(self) -> None:
         workflow = WORKFLOW.read_text()
@@ -98,7 +174,11 @@ printf '%s\\n' "$@" > args
 echo '[{"key":"npm/example","advisories":[{"id":"test"}]}]' | tee failing.json
 """)
             scanner.chmod(0o755)
-            reports = ["deps.json", *(f"image-{name}.json" for name in sorted(IMAGES))]
+            reports = [
+                "deps.json",
+                "image-sandbox-npm.json",
+                *(f"image-{name}.json" for name in sorted(IMAGES)),
+            ]
             for name in reports:
                 (results / name).write_text('{"blocking":null}')
             (results / "extra.json").write_text('{"blocking":[]}')
