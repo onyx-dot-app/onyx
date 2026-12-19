@@ -26,7 +26,7 @@ from onyx.db.models import (
     User,
 )
 from onyx.db.scheduled_task import create_scheduled_task, insert_run
-from onyx.scheduled_tasks import executor
+from onyx.scheduled_tasks import executor, operations
 from onyx.scheduled_tasks.agent_choice import MODEL_UNAVAILABLE, agent_or_model_problem
 from onyx.scheduled_tasks.executor import run_scheduled_task_logic
 from onyx.server.manage.llm.models import (
@@ -177,6 +177,31 @@ def test_a_run_with_an_agent_or_model_the_owner_cannot_use_fails_and_pauses(
     assert run.error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
     assert run.error_detail is not None and "automation settings" in run.error_detail
     assert task.status == ScheduledTaskStatus.PAUSED
+
+
+def test_the_detail_names_only_a_model_that_the_owner_can_use(
+    db_session: Session, owner: User, cleanup: list[object]
+) -> None:
+    usable = _model(db_session, cleanup, is_public=True)
+    private = _model(db_session, cleanup, is_public=False)
+    names = []
+    for model_id in (usable, private):
+        task = create_scheduled_task(
+            db_session=db_session,
+            user_id=owner.id,
+            name="Daily digest",
+            prompt="Summarize my day",
+            rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+            timezone="UTC",
+            editor_mode="advanced",
+            model_configuration_id=model_id,
+        )
+        db_session.commit()
+        names.append(operations.get_task(db_session, owner, task.id).model_name)
+
+    # The editor shows a model without a name as unavailable.
+    assert names[0] is not None
+    assert names[1] is None
 
 
 def test_a_save_refuses_a_voice_model(
