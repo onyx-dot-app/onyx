@@ -58,6 +58,7 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_access import (
+    get_active_persona_ids_for_user,
     write_persona_preferences__no_commit,
 )
 from onyx.db.persona_sharing import (
@@ -2284,14 +2285,16 @@ def get_delegated_personas_for_user(
     *,
     called_in_chat: UUID | None = None,
 ) -> Sequence[Persona]:
-    """The agents with `allow_delegation` on that the user can use; with
-    `persona_id`, only that one; with `called_in_chat`, only those that Onyx
-    called in that chat."""
+    """The agents with `allow_delegation` on that are active for the user (the
+    user added them, or their setting turns them on); with `persona_id`, only
+    that one; with `called_in_chat`, only those that Onyx called in that
+    chat."""
     # A concurrent save can clear the description of an agent that has it on.
     stmt = select(Persona).where(
         Persona.allow_delegation.is_(True),
         Persona.deleted.is_(False),
         func.trim(Persona.description) != "",
+        Persona.id.in_(get_active_persona_ids_for_user(user.id, db_session)),
     )
     if persona_id is not None:
         stmt = stmt.where(Persona.id == persona_id)
