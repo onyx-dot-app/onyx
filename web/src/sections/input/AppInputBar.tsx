@@ -5,6 +5,7 @@ import { useManagesModels, useNoModelsTooltip } from "@/lib/common/hooks";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
+import { useHeldValue } from "@opal/hooks";
 import { IconLoader } from "@opal/loaders";
 import React, {
   useCallback,
@@ -476,7 +477,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  // A reload of the providers keeps the last answer.
+  const noModels = useHeldValue(
+    !llmManager.isLoadingProviders && !llmManager.hasAnyProvider,
+    llmManager.isLoadingProviders
+  );
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
