@@ -658,6 +658,38 @@
       "temperature": false,
       "tool_call": true
     },
+    "gpt-5-mini": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.025,
+        "input": 0.25,
+        "output": 2
+      },
+      "family": "gpt-mini",
+      "limit": {
+        "context": 264000,
+        "input": 128000,
+        "output": 64000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-5 Mini",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2025-08-07",
+      "status": "deprecated",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "gpt-5.3-codex": {
       "attachment": true,
       "cost": {

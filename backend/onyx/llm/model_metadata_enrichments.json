@@ -200,8 +200,43 @@
     "model_vendor": "azure",
     "model_version": "latest"
   },
+  "azure/eu/gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "azure/eu/gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "azure/eu/gpt-4o-mini-2024-07-18": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai",
+    "model_version": "2024-07-18"
+  },
+  "azure/eu/gpt-4o-mini-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/eu/gpt-4o-realtime-preview-2024-10-01": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-10-01"
+  },
+  "azure/eu/gpt-4o-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
   "azure/eu/gpt-5-2025-08-07": {
     "display_name": "GPT-5",
+    "model_vendor": "openai",
+    "model_version": "2025-08-07"
+  },
+  "azure/eu/gpt-5-mini-2025-08-07": {
+    "display_name": "GPT-5 Mini",
     "model_vendor": "openai",
     "model_version": "2025-08-07"
   },
@@ -245,6 +280,30 @@
     "display_name": "o3 Mini",
     "model_vendor": "openai",
     "model_version": "2025-01-31"
+  },
+  "azure/global-standard/gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "azure/global-standard/gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "azure/global-standard/gpt-4o-mini": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai"
+  },
+  "azure/global/gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "azure/global/gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
   },
   "azure/global/gpt-5.1": {
     "display_name": "GPT-5.1",
@@ -359,8 +418,104 @@
     "display_name": "GPT-4 Turbo Vision Preview",
     "model_vendor": "openai"
   },
+  "azure/gpt-4.1": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4.1-2025-04-14": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "azure/gpt-4.1-mini": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4.1-mini-2025-04-14": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "azure/gpt-4.1-nano": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4.1-nano-2025-04-14": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
   "azure/gpt-4.5-preview": {
     "display_name": "GPT-4.5 Preview",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o-2024-05-13": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-05-13"
+  },
+  "azure/gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "azure/gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "azure/gpt-4o-audio-preview-2024-12-17": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/gpt-4o-mini": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o-mini-2024-07-18": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai",
+    "model_version": "2024-07-18"
+  },
+  "azure/gpt-4o-mini-audio-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/gpt-4o-mini-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/gpt-4o-mini-transcribe": {
+    "display_name": "GPT-4o Mini Transcribe",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o-mini-tts": {
+    "display_name": "GPT-4o Mini TTS",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o-realtime-preview-2024-10-01": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-10-01"
+  },
+  "azure/gpt-4o-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/gpt-4o-transcribe": {
+    "display_name": "GPT-4o Transcribe",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-4o-transcribe-diarize": {
+    "display_name": "GPT-4o Transcribe Diarize",
     "model_vendor": "openai"
   },
   "azure/gpt-5": {
@@ -384,6 +539,15 @@
   "azure/gpt-5-codex": {
     "display_name": "GPT-5 Codex",
     "model_vendor": "openai"
+  },
+  "azure/gpt-5-mini": {
+    "display_name": "GPT-5 Mini",
+    "model_vendor": "openai"
+  },
+  "azure/gpt-5-mini-2025-08-07": {
+    "display_name": "GPT-5 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-08-07"
   },
   "azure/gpt-5-nano": {
     "display_name": "GPT-5 Nano",
@@ -539,8 +703,58 @@
     "model_vendor": "openai",
     "model_version": "2025-04-16"
   },
+  "azure/us/gpt-4.1-2025-04-14": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "azure/us/gpt-4.1-mini-2025-04-14": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "azure/us/gpt-4.1-nano-2025-04-14": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "azure/us/gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "azure/us/gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "azure/us/gpt-4o-mini-2024-07-18": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai",
+    "model_version": "2024-07-18"
+  },
+  "azure/us/gpt-4o-mini-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "azure/us/gpt-4o-realtime-preview-2024-10-01": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-10-01"
+  },
+  "azure/us/gpt-4o-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
   "azure/us/gpt-5-2025-08-07": {
     "display_name": "GPT-5",
+    "model_vendor": "openai",
+    "model_version": "2025-08-07"
+  },
+  "azure/us/gpt-5-mini-2025-08-07": {
+    "display_name": "GPT-5 Mini",
     "model_vendor": "openai",
     "model_version": "2025-08-07"
   },
@@ -1236,6 +1450,11 @@
     "model_vendor": "google",
     "model_version": "002"
   },
+  "chatgpt-4o-latest": {
+    "display_name": "ChatGPT 4o",
+    "model_vendor": "openai",
+    "model_version": "latest"
+  },
   "claude-3-5-sonnet-20240620": {
     "display_name": "Claude Sonnet 3.5",
     "model_vendor": "anthropic",
@@ -1516,6 +1735,21 @@
     "display_name": "GPT-4 (Fine-tuned)",
     "model_vendor": "openai",
     "model_version": "0613"
+  },
+  "ft:gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o (Fine-tuned)",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "ft:gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o (Fine-tuned)",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "ft:gpt-4o-mini-2024-07-18": {
+    "display_name": "GPT-4o Mini (Fine-tuned)",
+    "model_vendor": "openai",
+    "model_version": "2024-07-18"
   },
   "gemini-1.0-pro": {
     "display_name": "Gemini 1.0 Pro",
@@ -2113,6 +2347,33 @@
     "display_name": "GPT-4 Vision Preview",
     "model_vendor": "openai"
   },
+  "gpt-4.1": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai"
+  },
+  "gpt-4.1-2025-04-14": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "gpt-4.1-mini": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai"
+  },
+  "gpt-4.1-mini-2025-04-14": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "gpt-4.1-nano": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai"
+  },
+  "gpt-4.1-nano-2025-04-14": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
   "gpt-4.5-preview": {
     "display_name": "GPT-4.5 Preview",
     "model_vendor": "openai"
@@ -2121,6 +2382,108 @@
     "display_name": "GPT-4.5 Preview",
     "model_vendor": "openai",
     "model_version": "2025-02-27"
+  },
+  "gpt-4o": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-2024-05-13": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-05-13"
+  },
+  "gpt-4o-2024-08-06": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-08-06"
+  },
+  "gpt-4o-2024-11-20": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-11-20"
+  },
+  "gpt-4o-audio-preview": {
+    "display_name": "GPT-4o Audio Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-audio-preview-2024-10-01": {
+    "display_name": "GPT-4o Audio Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-10-01"
+  },
+  "gpt-4o-audio-preview-2024-12-17": {
+    "display_name": "GPT-4o Audio Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "gpt-4o-audio-preview-2025-06-03": {
+    "display_name": "GPT-4o Audio Preview",
+    "model_vendor": "openai",
+    "model_version": "2025-06-03"
+  },
+  "gpt-4o-mini": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-mini-2024-07-18": {
+    "display_name": "GPT-4o Mini",
+    "model_vendor": "openai",
+    "model_version": "2024-07-18"
+  },
+  "gpt-4o-mini-audio-preview": {
+    "display_name": "GPT-4o Mini Audio Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-mini-audio-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini Audio Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "gpt-4o-mini-realtime-preview": {
+    "display_name": "GPT-4o Mini Realtime Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-mini-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Mini Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "gpt-4o-mini-search-preview": {
+    "display_name": "GPT 4o Mini Search Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-mini-search-preview-2025-03-11": {
+    "display_name": "GPT 4o Mini Search Preview",
+    "model_vendor": "openai",
+    "model_version": "2025-03-11"
+  },
+  "gpt-4o-realtime-preview": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-realtime-preview-2024-10-01": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-10-01"
+  },
+  "gpt-4o-realtime-preview-2024-12-17": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2024-12-17"
+  },
+  "gpt-4o-realtime-preview-2025-06-03": {
+    "display_name": "GPT-4o Realtime Preview",
+    "model_vendor": "openai",
+    "model_version": "2025-06-03"
+  },
+  "gpt-4o-search-preview": {
+    "display_name": "GPT 4o Search Preview",
+    "model_vendor": "openai"
+  },
+  "gpt-4o-search-preview-2025-03-11": {
+    "display_name": "GPT 4o Search Preview",
+    "model_vendor": "openai",
+    "model_version": "2025-03-11"
   },
   "gpt-5": {
     "display_name": "GPT-5",
@@ -2142,6 +2505,15 @@
   "gpt-5-codex": {
     "display_name": "GPT-5 Codex",
     "model_vendor": "openai"
+  },
+  "gpt-5-mini": {
+    "display_name": "GPT-5 Mini",
+    "model_vendor": "openai"
+  },
+  "gpt-5-mini-2025-08-07": {
+    "display_name": "GPT-5 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-08-07"
   },
   "gpt-5-nano": {
     "display_name": "GPT 5 Nano",
@@ -3113,6 +3485,42 @@
     "display_name": "GPT-4 Vision Preview",
     "model_vendor": "openai"
   },
+  "openrouter/openai/gpt-4.1": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai"
+  },
+  "openrouter/openai/gpt-4.1-2025-04-14": {
+    "display_name": "GPT-4.1",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "openrouter/openai/gpt-4.1-mini": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai"
+  },
+  "openrouter/openai/gpt-4.1-mini-2025-04-14": {
+    "display_name": "GPT-4.1 Mini",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "openrouter/openai/gpt-4.1-nano": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai"
+  },
+  "openrouter/openai/gpt-4.1-nano-2025-04-14": {
+    "display_name": "GPT-4.1 Nano",
+    "model_vendor": "openai",
+    "model_version": "2025-04-14"
+  },
+  "openrouter/openai/gpt-4o": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai"
+  },
+  "openrouter/openai/gpt-4o-2024-05-13": {
+    "display_name": "GPT-4o",
+    "model_vendor": "openai",
+    "model_version": "2024-05-13"
+  },
   "openrouter/openai/gpt-5": {
     "display_name": "GPT-5",
     "model_vendor": "openai"
@@ -3123,6 +3531,10 @@
   },
   "openrouter/openai/gpt-5-codex": {
     "display_name": "GPT-5 Codex",
+    "model_vendor": "openai"
+  },
+  "openrouter/openai/gpt-5-mini": {
+    "display_name": "GPT-5 Mini",
     "model_vendor": "openai"
   },
   "openrouter/openai/gpt-5-nano": {

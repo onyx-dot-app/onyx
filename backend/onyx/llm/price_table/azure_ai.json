@@ -866,6 +866,32 @@
       "temperature": true,
       "tool_call": true
     },
+    "eu/gpt-4o-mini-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 0.33,
+        "input": 0.66,
+        "output": 2.64
+      },
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "eu/gpt-4o-mini-realtime-preview-2024-12-17"
+    },
+    "eu/gpt-4o-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 2.75,
+        "input": 5.5,
+        "output": 22.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "eu/gpt-4o-realtime-preview-2024-12-17"
+    },
     "eu/text-embedding-3-large": {
       "cost": {
         "input": 0.143
@@ -1223,6 +1249,232 @@
       "temperature": true,
       "tool_call": true
     },
+    "gpt-4.1": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.5,
+        "input": 2,
+        "output": 8
+      },
+      "family": "gpt",
+      "limit": {
+        "context": 1047576,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-4.1",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2025-04-14",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-4.1-mini": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "input": 0.4,
+        "output": 1.6
+      },
+      "family": "gpt-mini",
+      "limit": {
+        "context": 1047576,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-4.1 mini",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2025-04-14",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-4.1-nano": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.025,
+        "input": 0.1,
+        "output": 0.4
+      },
+      "family": "gpt-nano",
+      "limit": {
+        "context": 1047576,
+        "output": 32768
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-4.1 nano",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2025-04-14",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-4o": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 1.25,
+        "input": 2.5,
+        "output": 10
+      },
+      "family": "gpt",
+      "limit": {
+        "context": 128000,
+        "output": 16384
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-4o",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2024-05-13",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-4o-mini": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.075,
+        "input": 0.15,
+        "output": 0.6
+      },
+      "family": "gpt-mini",
+      "limit": {
+        "context": 128000,
+        "output": 16384
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-4o mini",
+      "open_weights": false,
+      "reasoning": false,
+      "release_date": "2024-07-18",
+      "status": "deprecated",
+      "temperature": true,
+      "tool_call": true
+    },
+    "gpt-4o-mini-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 0.3,
+        "input": 0.6,
+        "output": 2.4
+      },
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-4o-mini-realtime-preview-2024-12-17"
+    },
+    "gpt-4o-mini-transcribe": {
+      "cost": {
+        "input": 1.25,
+        "output": 5.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 2000
+      },
+      "mode": "audio_transcription",
+      "name": "gpt-4o-mini-transcribe"
+    },
+    "gpt-4o-mini-tts": {
+      "cost": {
+        "input": 0.6,
+        "output": 10.0,
+        "second": 0.00025
+      },
+      "mode": "audio_speech",
+      "name": "gpt-4o-mini-tts"
+    },
+    "gpt-4o-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 2.5,
+        "input": 5.0,
+        "output": 20.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "gpt-4o-realtime-preview-2024-12-17"
+    },
+    "gpt-4o-transcribe": {
+      "cost": {
+        "input": 2.5,
+        "output": 10.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 2000
+      },
+      "mode": "audio_transcription",
+      "name": "gpt-4o-transcribe"
+    },
+    "gpt-4o-transcribe-diarize": {
+      "cost": {
+        "input": 2.5,
+        "output": 10.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 2000
+      },
+      "mode": "audio_transcription",
+      "name": "gpt-4o-transcribe-diarize"
+    },
     "gpt-5": {
       "attachment": true,
       "cost": {
@@ -1282,6 +1534,37 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2025-09-15",
+      "temperature": false,
+      "tool_call": true
+    },
+    "gpt-5-mini": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.025,
+        "input": 0.25,
+        "output": 2
+      },
+      "family": "gpt-mini",
+      "limit": {
+        "context": 400000,
+        "input": 272000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "GPT-5 Mini",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2025-08-07",
       "temperature": false,
       "tool_call": true
     },
@@ -3836,6 +4119,32 @@
       },
       "mode": "embedding",
       "name": "us-gov/text-embedding-ada-002"
+    },
+    "us/gpt-4o-mini-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 0.33,
+        "input": 0.66,
+        "output": 2.64
+      },
+      "limit": {
+        "context": 128000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "us/gpt-4o-mini-realtime-preview-2024-12-17"
+    },
+    "us/gpt-4o-realtime-preview-2024-12-17": {
+      "cost": {
+        "cache_read": 2.75,
+        "input": 5.5,
+        "output": 22.0
+      },
+      "limit": {
+        "context": 16000,
+        "output": 4096
+      },
+      "mode": "realtime",
+      "name": "us/gpt-4o-realtime-preview-2024-12-17"
     },
     "us/gpt-realtime-1.5": {
       "cost": {
