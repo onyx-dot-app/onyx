@@ -897,6 +897,15 @@ const AppInputBar = React.memo(function AppInputBar({
   });
   const preferredToolId =
     preference?.type === "capability" ? preference.tool_id : null;
+  const preferredTool =
+    (preferredToolId !== null &&
+      activeAgent?.tools.find((tool) => tool.id === preferredToolId)) ||
+    null;
+  // The button of the preferred tool keeps its last tool while it leaves.
+  const [shownPreferredTool, setShownPreferredTool] = useState(preferredTool);
+  if (preferredTool && preferredTool.id !== shownPreferredTool?.id) {
+    setShownPreferredTool(preferredTool);
+  }
 
   // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
@@ -1256,25 +1265,28 @@ const AppInputBar = React.memo(function AppInputBar({
             />
           )}
 
-          {(() => {
-            if (!activeAgent || preferredToolId === null) return null;
-            const tool = activeAgent.tools.find(
-              (tool) => tool.id === preferredToolId
-            );
-            if (!tool) return null;
-            return (
-              <Disabled disabled={disabled}>
-                <SelectButton
-                  variant="select-light"
-                  icon={getIconForAction(tool)}
-                  onClick={clearPreferredTool}
-                  state="selected"
-                >
-                  {tool.display_name}
-                </SelectButton>
-              </Disabled>
-            );
-          })()}
+          <Presence
+            show={preferredTool !== null}
+            from="start"
+            width="fit"
+            appear={false}
+          >
+            {shownPreferredTool && (
+              // Another tool takes the place of the first through a swap.
+              <Presence.Swap swapKey={shownPreferredTool.id} axis="inline">
+                <Disabled disabled={disabled}>
+                  <SelectButton
+                    variant="select-light"
+                    icon={getIconForAction(shownPreferredTool)}
+                    onClick={clearPreferredTool}
+                    state="selected"
+                  >
+                    {shownPreferredTool.display_name}
+                  </SelectButton>
+                </Disabled>
+              </Presence.Swap>
+            )}
+          </Presence>
         </div>
       </div>
 

@@ -628,7 +628,7 @@ Group or user restriction needs EE.
   Allow (saved as Always allow). A user with manage:actions adds an
   integration from the Integrations Add menu.
 - **In chat**, the tools popover lists the current agent's connected integrations
-  (`sections/plugins/ChatIntegrationsPopover.tsx`). A chat has no switch of its
+  in a view of the same menu (`lib/integrations/hooks.tsx:useChatIntegrationsView`). A chat has no switch of its
   own. The default agent uses each integration that is on for the user (Customize). A custom
   agent uses each linked integration the user can access, whatever the Customize choice
   (`integrations/policy.py`). The approvals menu of the composer
