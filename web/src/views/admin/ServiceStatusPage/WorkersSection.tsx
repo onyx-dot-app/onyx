@@ -7,7 +7,7 @@ import type {
 } from "@onyx-ai/shared/api";
 import { useEffect } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, Card, MessageCard, Text } from "@opal/components";
+import { Badge, Card, Divider, MessageCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { CardLoader } from "@opal/loaders";
 import { FetchError } from "@/lib/fetcher";
@@ -35,6 +35,7 @@ function QueueRows({ queues, checkedAt, readersKnown }: QueueRowsProps) {
       <ColumnLabels
         title={t("waitingTitle")}
         labels={[t("waiting"), t("oldest")]}
+        emphasized
       />
       {queues.length === 0 ? (
         <Text as="p" font="secondary-body" color="text-03">
@@ -140,6 +141,7 @@ function WorkerRows({ workers, checkedAt }: WorkerRowsProps) {
       <ColumnLabels
         title={t("workersTitle")}
         labels={[t("running"), t("queues")]}
+        emphasized
       />
       <Section gap={2} alignItems="stretch" width="full">
         {workers.map((worker) => (
@@ -306,7 +308,10 @@ function WorkersBody({ status }: WorkersBodyProps) {
         readersKnown={readersKnown}
       />
       {status.workers.length > 0 && (
-        <WorkerRows workers={status.workers} checkedAt={status.checked_at} />
+        <>
+          <Divider paddingParallel={0} paddingPerpendicular={2} />
+          <WorkerRows workers={status.workers} checkedAt={status.checked_at} />
+        </>
       )}
     </Section>
   );
