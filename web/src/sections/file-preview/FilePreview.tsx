@@ -60,7 +60,7 @@ export function FilePreviewScope({ children }: { children: ReactNode }) {
 }
 
 /** Why a file shows a card in place of its preview. */
-export type FilePreviewFallbackReason =
+type FilePreviewFallbackReason =
   | "loadError"
   | "unavailable"
   | "renderError"
@@ -68,31 +68,15 @@ export type FilePreviewFallbackReason =
   | "unsupported"
   | "notReady";
 
-export interface FilePreviewFallback {
-  reason: FilePreviewFallbackReason;
-  fileName: string;
-  // Loads the file again; only for `loadError`
-  retry?: () => void;
-  // Has the server convert the file now; only for `notReady`
-  convert?: () => Promise<void>;
-}
-
 interface FilePreviewBodyProps {
   preview: ChatFilePreviewState;
   fileName: string;
-  /** The host shows its own Download, so the preview's actions leave it out. */
-  hideDownload?: boolean;
   /**
    * `panel`: the content fills the preview, with its actions in a footer.
    * `page`: each format's page form, with no footer, for a host that draws
    * the chrome around it.
    */
   variant?: "panel" | "page";
-  /**
-   * The previous file stays on screen while a new one loads. Use it with
-   * `useChatFilePreview(..., keepPreviousData = true)`.
-   */
-  keepPrevious?: boolean;
   /**
    * Wraps or replaces the rendering of a loaded file. `content` is the
    * default rendering; return it to keep it. `failRender` shows the render
@@ -103,8 +87,6 @@ interface FilePreviewBodyProps {
     content: ReactNode,
     failRender: () => void
   ) => ReactNode;
-  /** Replaces the card of a file that does not show. */
-  renderFallback?: (fallback: FilePreviewFallback) => ReactNode;
   /** More actions on the default card, after its download. */
   fallbackAction?: ReactNode;
 }
@@ -156,15 +138,12 @@ const FALLBACK_CARDS = {
 export const FilePreviewBody = memo(function FilePreviewBody({
   preview,
   fileName,
-  hideDownload = false,
   variant = "panel",
-  keepPrevious = false,
   renderContent,
-  renderFallback,
   fallbackAction,
 }: FilePreviewBodyProps) {
   const t = useTranslations("chat.filePreview");
-  const { data, error, isLoading, retry } = preview;
+  const { data, error, isLoading, retry, keepPrevious } = preview;
   const page = variant === "page";
   // Kept by the data they apply to, so a new version starts clean.
   const [failedData, setFailedData] = useState<ChatFilePreviewData | null>(
@@ -193,13 +172,6 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   }
 
   function fallback(reason: FilePreviewFallbackReason, name: string) {
-    const card: FilePreviewFallback = {
-      reason,
-      fileName: name,
-      retry: reason === "loadError" ? retry : undefined,
-      convert: reason === "notReady" ? preview.convert : undefined,
-    };
-    if (renderFallback) return renderFallback(card);
     const { illustration, title, description } = FALLBACK_CARDS[reason];
     return (
       <PreviewUnavailable
@@ -214,7 +186,7 @@ export const FilePreviewBody = memo(function FilePreviewBody({
                 size: data?.kind === "tooLarge" ? data.limitMB : 0,
               })
         }
-        onRetry={card.retry}
+        onRetry={reason === "loadError" ? retry : undefined}
         action={
           reason === "notReady" ? (
             <>
@@ -268,10 +240,9 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   ) {
     content = fallback(data.kind, data.name);
   } else {
-    const download =
-      hideDownload || page ? null : (
-        <DownloadButton fileUrl={preview.url} fileName={data.name} />
-      );
+    const download = page ? null : (
+      <DownloadButton fileUrl={preview.url} fileName={data.name} />
+    );
     const downloadFooter = download && <FloatingFooter right={download} />;
     switch (data.kind) {
       case "code": {
@@ -282,7 +253,8 @@ export const FilePreviewBody = memo(function FilePreviewBody({
               fileName={data.name}
               actions={download}
               variant={variant}
-              onError={() => setSourceData(data)}
+              // A page shows the error card, the panel the source
+              onError={page ? failRender : () => setSourceData(data)}
             />
           );
         } else if (data.render === "html") {

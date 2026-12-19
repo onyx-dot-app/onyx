@@ -49,23 +49,15 @@ function pdf(overrides: Partial<FileThumbnailFile> = {}): FileThumbnailFile {
   };
 }
 
-test("a host's kind draws what it loads once the frame nears the view", async () => {
+test("a lazy thumbnail draws what it loads once its frame nears the view", async () => {
   observeAllInView();
   const load = jest.fn(async () => "first page");
   render(
-    <FileThumbnail
-      file={pdf()}
+    <LazyFileThumbnail
+      swrKey="host-thumbnail:file-1"
+      load={load}
+      render={(text) => <p>{text}</p>}
       fallback={ICON}
-      renderKind={(file) =>
-        file.name.endsWith(".pdf") ? (
-          <LazyFileThumbnail
-            swrKey="host-thumbnail:file-1"
-            load={load}
-            render={(text) => <p>{text}</p>}
-            fallback={ICON}
-          />
-        ) : null
-      }
     />
   );
 
@@ -74,21 +66,16 @@ test("a host's kind draws what it loads once the frame nears the view", async ()
   expect(fetchChatFile).not.toHaveBeenCalled();
 });
 
-test("a stored thumbnail wins over a host's kind", () => {
-  const renderKind = jest.fn(() => <p>host</p>);
+test("a stored thumbnail shows in place of the file", () => {
   const view = render(
-    <FileThumbnail
-      file={pdf({ thumbnailFileId: "thumb-1" })}
-      fallback={ICON}
-      renderKind={renderKind}
-    />
+    <FileThumbnail file={pdf({ thumbnailFileId: "thumb-1" })} fallback={ICON} />
   );
 
   expect(view.container.querySelector("img")).toHaveAttribute(
     "src",
     "/api/chat/file/thumb-1"
   );
-  expect(renderKind).not.toHaveBeenCalled();
+  expect(fetchChatFile).not.toHaveBeenCalled();
 });
 
 test("a failed host load shows the fallback", async () => {
