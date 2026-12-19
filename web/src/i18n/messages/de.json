@@ -17806,6 +17806,7 @@
     "agents": {
       "description": "Assistenten mit eigenen Anweisungen, eigenem Wissen und eigenen Tools.",
       "search": "Agenten suchen",
+      "item": "Agenten",
       "loadFailed": "Agenten konnten nicht geladen werden.",
       "empty": {
         "title": "Noch keine Agenten",
@@ -17813,7 +17814,7 @@
       },
       "noMatches": {
         "title": "Keine passenden Agenten",
-        "description": "Versuchen Sie eine andere Suche oder einen anderen Filter.",
+        "description": "Versuchen Sie eine andere Suche.",
         "clear": "Suche löschen"
       },
       "adminSettings": "Agenten für Ihre Organisation verwalten"

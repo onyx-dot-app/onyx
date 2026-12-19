@@ -17806,6 +17806,7 @@
     "agents": {
       "description": "Assistants with their own instructions, knowledge and tools.",
       "search": "Search agents",
+      "item": "agents",
       "loadFailed": "Could not load agents.",
       "empty": {
         "title": "No agents yet",
@@ -17813,7 +17814,7 @@
       },
       "noMatches": {
         "title": "No matching agents",
-        "description": "Try another search or filter.",
+        "description": "Try another search.",
         "clear": "Clear search"
       },
       "adminSettings": "Manage agents for your organization"

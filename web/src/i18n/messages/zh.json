@@ -17806,6 +17806,7 @@
     "agents": {
       "description": "拥有自己的指令、知识和工具的助手。",
       "search": "搜索智能体",
+      "item": "智能体",
       "loadFailed": "无法加载智能体。",
       "empty": {
         "title": "还没有智能体",
@@ -17813,7 +17814,7 @@
       },
       "noMatches": {
         "title": "没有匹配的智能体",
-        "description": "请尝试其他搜索或筛选条件。",
+        "description": "请尝试其他搜索。",
         "clear": "清除搜索"
       },
       "adminSettings": "管理你组织的智能体"
