@@ -15,6 +15,7 @@ interface ResponseCursorAnchorProps {
    * two, and follows text at once.
    */
   kind?: "slot" | "text";
+  className?: string;
 }
 
 /**
@@ -23,12 +24,13 @@ interface ResponseCursorAnchorProps {
  */
 export function ResponseCursorAnchor({
   kind = "text",
+  className,
 }: ResponseCursorAnchorProps) {
   return (
     <span
       aria-hidden
       {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: kind }}
-      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible")}
+      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible", className)}
     />
   );
 }
@@ -39,11 +41,18 @@ export function ResponseCursorAnchor({
  * steps. It is one run header tall, so a run
  * card takes its place without a jump; text that takes its place carries the
  * cursor on.
+ *
+ * Inside `ResponseInset` (which aligns to the step row's icon box), the slot
+ * punches in past the icon box's padding plus the ~1px glyph inset so the
+ * cursor aligns with the visible step icon.
  */
 export function ResponseCursor() {
   return (
     <Section flexDirection="row" justifyContent="start" height={2.25} gap={0}>
-      <ResponseCursorAnchor kind="slot" />
+      <ResponseCursorAnchor
+        kind="slot"
+        className="ms-[calc(var(--padding-icon-2)+1px)]"
+      />
     </Section>
   );
 }
