@@ -268,6 +268,17 @@ def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
     return locked
 
 
+def _check_shown(db_session: Session, limit: TokenRateLimit) -> None:
+    """A card with enabled rows shows only those. A disabled row it hides is
+    not there for an edit or a reset: changing it would act on a budget the
+    caller never saw, and the next card write deletes it."""
+    if limit.enabled:
+        return
+    card = fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id)
+    if any(row.enabled for row in card):
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, f"Spending limit {limit.id} not found")
+
+
 def _visible_card(
     db_session: Session,
     card: Sequence[TokenRateLimit],
@@ -339,6 +350,7 @@ def update_token_rate_limit(
     reset. `expected`: the period and models the caller last saw; another
     change since is a conflict."""
     limit = _locked_limit(db_session, limit_id)
+    _check_shown(db_session, limit)
     _check_expected(limit, expected)
     card = _visible_card(
         db_session,
@@ -436,6 +448,7 @@ def reset_token_rate_limit_usage(
     taking the card lock, so the baselines count the models an edit that
     committed first set."""
     limit = _locked_limit(db_session, limit_id)
+    _check_shown(db_session, limit)
     _check_expected(limit, expected)
     if limit.threshold_percent is not None:
         # It counts the usage of its BLOCK limit, from that limit's reset.

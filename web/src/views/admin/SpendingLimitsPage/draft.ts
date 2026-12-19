@@ -100,7 +100,8 @@ function costCents(draft: DraftLimit): number | null {
   if (saved !== null && draft.costDollars === saved / CENTS_PER_DOLLAR) {
     return saved;
   }
-  return Math.round(draft.costDollars * CENTS_PER_DOLLAR);
+  // Keep the micro-cents the field accepts: a sub-cent budget stays exact.
+  return Math.round(draft.costDollars * CENTS_PER_DOLLAR * 1e6) / 1e6;
 }
 
 /** The draft's models that Onyx has no price for. A cost budget on them can

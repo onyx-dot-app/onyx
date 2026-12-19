@@ -575,6 +575,81 @@ def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
     ).all()
 
 
+def test_a_merge_keeps_the_enforcing_limit_and_hides_none(
+    db_session: Session, created: _Created
+) -> None:
+    """A disabled limit that merges into an enabled one must not keep its id:
+    an edit or reset still aimed at it would change the budget that enforces."""
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    hidden = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        10,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    )
+    hidden.enabled = False
+    hidden_id = hidden.id
+    enforcing_id = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        50,
+        group_id=group,
+        model_configuration_id=kept,
+    ).id
+    db_session.commit()
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    assert db_session.get(TokenRateLimit, hidden_id) is None
+    merged = db_session.get(TokenRateLimit, enforcing_id)
+    assert merged is not None
+    assert merged.enabled and merged.cost_budget_cents == 50
+    with pytest.raises(OnyxError) as exc_info:
+        reset_token_rate_limit_usage(db_session, hidden_id, datetime.now(timezone.utc))
+    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def test_a_disabled_limit_the_card_hides_cannot_change(
+    db_session: Session, created: _Created
+) -> None:
+    """A card with enabled limits shows only those, so a disabled one on it is
+    not there for an edit or a reset."""
+    group = _group(db_session, created)
+    hidden = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        10,
+        group_id=group,
+    )
+    hidden.enabled = False
+    hidden_id = hidden.id
+    db_session.commit()
+    _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        WEEKLY,
+        50,
+        group_id=group,
+    )
+
+    with pytest.raises(OnyxError) as exc_info:
+        reset_token_rate_limit_usage(db_session, hidden_id, datetime.now(timezone.utc))
+    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+    db_session.rollback()
+
+
 def test_a_model_removal_holds_the_card_lock_a_save_takes(
     db_session: Session, created: _Created
 ) -> None:
@@ -942,48 +1017,6 @@ def test_deactivated_group_manager_does_not_receive_alert(
     managers = set(fetch_group_manager_ids(db_session, group_id))
     assert active_mgr.id in managers
     assert inactive_mgr.id not in managers
-
-
-def test_removing_a_model_preserves_enabled_when_merging_into_disabled_row(
-    db_session: Session, created: _Created
-) -> None:
-    from onyx.db.token_limit import release_models_from_limits__no_commit
-
-    first = _model(db_session, created)
-    second = _model(db_session, created)
-    disabled_row = _limit(
-        db_session,
-        created,
-        TokenRateLimitScope.GLOBAL,
-        DAILY,
-        100,
-        model_configuration_id=first,
-    )
-    disabled_row.enabled = False
-    enabled_row = _limit(
-        db_session,
-        created,
-        TokenRateLimitScope.GLOBAL,
-        DAILY,
-        200,
-        model_configuration_id=first,
-    )
-    db_session.add(
-        TokenRateLimit__ModelConfiguration(
-            token_rate_limit_id=enabled_row.id,
-            model_configuration_id=second,
-        )
-    )
-    db_session.commit()
-
-    release_models_from_limits__no_commit(db_session, [second])
-    db_session.commit()
-    db_session.expire_all()
-    kept = db_session.get(TokenRateLimit, disabled_row.id)
-    assert kept is not None
-    assert kept.enabled is True
-    assert kept.cost_budget_cents == 200
-    assert db_session.get(TokenRateLimit, enabled_row.id) is None
 
 
 def test_reset_alert_only_limit_fires_again_in_same_period(

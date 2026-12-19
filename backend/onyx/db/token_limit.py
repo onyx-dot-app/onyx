@@ -222,8 +222,9 @@ def release_models_from_limits__no_commit(
     """Run before deleting models. A limit that loses every model is deleted.
     A limit that keeps some counts from the start of its period again, because
     its reset baselines include the removed models. Limits on one card that
-    are left with the same key merge into the lowest id, with the smallest of
-    their budgets, so no budget gets looser."""
+    are left with the same key merge into the lowest id among the enabled ones
+    (else the lowest id), with the smallest of the enabled budgets, so no
+    budget that enforces gets looser."""
     if not model_ids:
         return
     removed = set(model_ids)
@@ -293,12 +294,16 @@ def release_models_from_limits__no_commit(
             limit
         )
     shrunk = set(changed)
-    for kept, *duplicates in same_key.values():
-        group = [kept, *duplicates]
-        if not duplicates or not shrunk & {row.id for row in group}:
+    for group in same_key.values():
+        if len(group) < 2 or not shrunk & {row.id for row in group}:
             continue
         active = [row for row in group if row.enabled]
         source = active or group
+        # Keep an enforcing row's id: an edit or reset still aimed at a
+        # disabled row that merged into it then finds no row, instead of
+        # changing the budget that now enforces.
+        kept = source[0]
+        duplicates = [row for row in group if row is not kept]
         token_budget = _smallest(row.token_budget for row in source)
         kept.token_budget = None if token_budget is None else int(token_budget)
         kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in source)

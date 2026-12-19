@@ -70,9 +70,10 @@ test("a new limit covers all models on the first free period", () => {
 test("validation flags budgets the API would reject, and allows both budgets", () => {
   const draft = newDraft(card);
 
-  expect(draftError({ ...draft, costDollars: 0.004 }, card)).toBe(
+  expect(draftError({ ...draft, costDollars: 1e-9 }, card)).toBe(
     "costOutOfRange"
   );
+  expect(draftError({ ...draft, costDollars: 0.004 }, card)).toBeUndefined();
   expect(
     draftError(
       { ...draft, tokenThousands: MAX_TOKEN_BUDGET_THOUSANDS + 1 },
@@ -108,13 +109,19 @@ test("validation flags a reused model set and period, in any order, but not an a
   ).toBeUndefined();
 });
 
-test("an unedited cost goes back as stored; an edited one rounds to cents", () => {
+test("an edited cost keeps its sub-cent amount", () => {
   const draft = toDraft(limit({ cost_budget_cents: 12.345 }));
 
   expect(draftRequest(draft).cost_budget_cents).toBe(12.345);
   expect(draftRequest({ ...draft, costDollars: 0.126 }).cost_budget_cents).toBe(
-    13
+    12.6
   );
+  expect(draftRequest({ ...draft, costDollars: 0.085 }).cost_budget_cents).toBe(
+    8.5
+  );
+  expect(
+    draftRequest({ ...draft, costDollars: 0.00002 }).cost_budget_cents
+  ).toBe(0.002);
 });
 
 test("usage applies only while the models and period stay the same", () => {
