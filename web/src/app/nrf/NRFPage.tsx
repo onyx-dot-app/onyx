@@ -60,7 +60,7 @@ import { Spacer } from "@opal/components";
 import { SvgUser, SvgMenu, SvgAlertTriangle } from "@opal/icons";
 import { useAppBackground } from "@/providers/AppBackgroundProvider";
 import { MinimalOnyxDocument } from "@/lib/search/types";
-import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
+import { SidePanel } from "@/sections/side-panel/SidePanel";
 import { SourcesPanel } from "@/sections/chat/SourcesPanel";
 import { panelContentDomId } from "@/sections/output-panel/PanelTabStrip";
 import { RIGHT_PANEL_SOURCES_TAB } from "@/lib/chat/rightPanel";
@@ -661,7 +661,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
           )}
         </Dropzone>
 
-        <ChatSidePanel
+        <SidePanel
           open={sourcesPanelVisible}
           onEscape={handleDocumentSidebarClose}
           shows={sourcesNodeId === null ? undefined : String(sourcesNodeId)}
@@ -672,7 +672,7 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
             id={panelContentDomId(RIGHT_PANEL_SOURCES_TAB)}
             onClose={handleDocumentSidebarClose}
           />
-        </ChatSidePanel>
+        </SidePanel>
 
         {presentingDocument && (
           <PreviewModal
