@@ -172,6 +172,11 @@ export interface AppInputBarProps {
    */
   lockedTooltip?: string;
   /**
+   * The onboarding flow shows. It sets up the model, so the locked bar does
+   * not offer a second way to do it.
+   */
+  onboarding?: boolean;
+  /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
    */
@@ -255,6 +260,7 @@ const AppInputBar = React.memo(function AppInputBar({
   setPresentingDocument,
   disabled = false,
   lockedTooltip,
+  onboarding = false,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -481,8 +487,10 @@ const AppInputBar = React.memo(function AppInputBar({
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
       : noModelsTooltip("chat");
-  // Locked only for the missing model: the bar offers the way to set one up.
-  const offersSetUp = disabled && noModels && !lockedTooltip && !readOnly;
+  // Locked only for the missing model: the bar offers the way to set one up,
+  // unless the onboarding flow is that way.
+  const offersSetUp =
+    disabled && noModels && !lockedTooltip && !readOnly && !onboarding;
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
