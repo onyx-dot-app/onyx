@@ -24,6 +24,8 @@
               "overview/core_features/internal_search",
               "overview/core_features/connectors",
               "overview/core_features/chat",
+              "overview/core_features/library",
+              "overview/core_features/library_coediting",
               "overview/core_features/agents",
               "overview/core_features/plugins",
               "overview/core_features/skills",

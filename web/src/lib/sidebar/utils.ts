@@ -5,6 +5,8 @@ import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { LIBRARY_PATH } from "@/lib/library/paths";
+import { isUnder } from "@/lib/routes";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {
@@ -45,16 +47,13 @@ export const SIDEBAR_WINDOWS = [
   "chat",
   "agents",
   "scheduled",
+  "library",
   "customize",
   "settings",
   "admin",
 ] as const;
 
 export type SidebarWindow = (typeof SIDEBAR_WINDOWS)[number];
-
-function isUnder(pathname: string, base: string): boolean {
-  return pathname === base || pathname.startsWith(`${base}/`);
-}
 
 /** Whether a path is a page of the app or of the admin panel, which have the
  * rail and the sidebar beside them. */
@@ -72,6 +71,7 @@ export function sidebarWindow(pathname: string): SidebarWindow {
     return "admin";
   if (isUnder(pathname, "/app/agents")) return "agents";
   if (isUnder(pathname, SCHEDULED_TASKS_PATH)) return "scheduled";
+  if (isUnder(pathname, LIBRARY_PATH)) return "library";
   if (isUnder(pathname, "/app/customize")) return "customize";
   if (isUnder(pathname, "/app/settings")) return "settings";
   return "chat";

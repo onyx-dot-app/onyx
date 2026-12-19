@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> 将从 {appName} 中永久移除。其所有会话历史都将被删除。删除操作无法撤销。",
+        "description": "<strong>{email}</strong> 将从 {appName} 中永久移除。其所有会话历史都将被删除。其资料库文件也将被删除。删除操作无法撤销。",
         "submit": {
           "label": "删除"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "文件夹"
+      },
       "processing": {
         "description": "正在处理..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "无法发布文件"
+            },
+            "unchanged": {
+              "status": "没有需要保存的更改",
+              "named": {
+                "status": "**{name}** 未更改"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "自动化"
+      },
+      "library": {
+        "label": "资料库"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, other {# 个操作已被管理员阻止。}}",
     "taskPolicyCountsOffInChats": "允许 {allow} ·询问 {ask} · 已阻止 {blocked} · 在您的聊天中已关闭"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "名称",
+        "updated": "修改时间",
+        "location": "位置"
+      },
+      "open": "打开 {name}",
+      "menu": "{name} 的更多操作",
+      "details": "{modified} · {size}",
+      "units": "项",
+      "modified": {
+        "justNow": "刚刚",
+        "minutesAgo": "{count} 分钟前",
+        "today": "今天 {time}"
+      }
+    },
+    "sidebar": {
+      "title": "资料库",
+      "all": "全部",
+      "myFiles": "我的文件"
+    },
+    "folder": {
+      "loading": "资料库",
+      "loadError": "无法加载文件夹。",
+      "retry": "重试",
+      "childrenError": "无法加载此文件夹中的项目。",
+      "new": "新建",
+      "newFolder": "新建文件夹",
+      "empty": {
+        "myFilesTitle": "还没有文件",
+        "folderTitle": "此文件夹为空",
+        "editDescription": "上传文件、新建文件夹，或让 Onyx 创建内容。",
+        "folderDescription": "在此上传文件或新建文件夹。",
+        "askOnyx": "让 Onyx 创建内容",
+        "askOnyxPrompt": "创建一个文档并保存到我的资料库："
+      },
+      "notFound": {
+        "title": "找不到文件夹",
+        "description": "此文件夹不存在，或其链接不正确。",
+        "back": "返回我的文件"
+      }
+    },
+    "newFolder": {
+      "title": "新建文件夹",
+      "name": {
+        "title": "名称",
+        "placeholder": "为文件夹命名"
+      },
+      "cancel": "取消",
+      "create": "创建",
+      "error": "无法创建文件夹。"
+    },
+    "actions": {
+      "download": "下载",
+      "rename": "重命名",
+      "searchable": "可搜索",
+      "searchableDescription": "Onyx 搜索时可以找到它。",
+      "searchableOffByFolder": "已关闭，因为文件夹 {folder} 不可搜索。",
+      "searchableError": "无法更改搜索设置。",
+      "open": "打开",
+      "move": "移动",
+      "versionHistory": "版本历史",
+      "delete": "删除",
+      "deleted": "{count, plural, other {已删除 # 个项目}}",
+      "deleteError": "无法删除这些项目。",
+      "deleteOneTitle": "删除 {name}?",
+      "deleteFileDescription": "该文件及其所有版本将被永久删除。此操作无法撤消。",
+      "deleteFolderDescription": "该文件夹及其中的所有内容将被永久删除。此操作无法撤消。"
+    },
+    "rename": {
+      "title": "重命名 {name}",
+      "name": "名称",
+      "cancel": "取消",
+      "save": "重命名",
+      "error": "无法重命名该项目。"
+    },
+    "move": {
+      "titleOne": "移动 {name}",
+      "columns": {
+        "name": "名称"
+      },
+      "pick": "选择 {name}",
+      "open": "打开 {name}",
+      "moveHere": "移到此处",
+      "moveInto": "移到 {name}",
+      "cancel": "取消",
+      "moved": "已将 {count, plural, one {# 项} other {# 项}}移到 {folder}",
+      "error": "无法移动这些项目。",
+      "loadError": "无法加载文件夹。",
+      "empty": "此处没有文件夹",
+      "tableLabel": "文件夹",
+      "alreadyHere": "这些项目已在此文件夹中。",
+      "pickHint": "选择一个文件夹，或打开一个文件夹后选择“移到此处”。",
+      "movingFolder": "你正在移动此文件夹。",
+      "currentFolder": "当前文件夹",
+      "openFolder": "打开文件夹",
+      "undo": "撤销",
+      "movedBack": "已将 {count, plural, other {# 个项目}}移回原处",
+      "undoError": "无法将项目移回原处。"
+    },
+    "file": {
+      "loadError": "无法加载该文件。",
+      "askOnyx": "询问 Onyx",
+      "tabs": {
+        "details": "详细信息",
+        "versions": "版本"
+      },
+      "details": {
+        "location": "位置",
+        "modified": "修改时间",
+        "size": "大小",
+        "version": "版本",
+        "versionValue": "v{version}",
+        "searchable": "可搜索",
+        "yes": "是",
+        "no": "否",
+        "noByFolder": "否：文件夹 {folder} 不可搜索",
+        "openChat": "打开创建它的聊天",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "未找到版本",
+        "description": "该文件的此版本不存在，或您无法打开。",
+        "openNewest": "打开最新版本"
+      },
+      "versionLoadError": "无法加载该版本。",
+      "retry": "重试",
+      "openMyFiles": "打开我的文件",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "最新",
+        "onyx": "Onyx",
+        "unknownAuthor": "未知",
+        "byline": "{author} · {time}",
+        "open": "打开",
+        "openAriaLabel": "打开版本 {version}",
+        "loadError": "无法加载版本。",
+        "retry": "重试",
+        "restore": {
+          "label": "恢复",
+          "ariaLabel": "恢复版本 {version}",
+          "successToast": "已将 v{version} 恢复为 v{newVersion}。",
+          "failedToast": "无法恢复该版本。"
+        },
+        "stale": {
+          "title": "打开后已更改",
+          "description": "该文件有更新的版本。请重新加载查看，然后再次恢复。",
+          "reload": "重新加载"
+        },
+        "restoredFrom": "从 v{version} 恢复",
+        "onyxFor": "Onyx（{who, select, you {代表你} other {代表 {name}}}）",
+        "shown": "当前显示",
+        "shownTooltip": "页面显示的是此版本。",
+        "ownAuthor": "你",
+        "openChat": "打开聊天",
+        "openChatAriaLabel": "打开创建版本 {version} 的聊天",
+        "compare": {
+          "label": "比较",
+          "ariaLabel": "将版本 {version} 与版本 {other} 比较",
+          "title": "比较 v{from} 与 v{to}",
+          "description": "红色行只在 v{from} 中。绿色行只在 v{to} 中。",
+          "diffTitle": "v{from} → v{to}",
+          "same": "两个版本的文本相同。",
+          "notText": "这些版本无法作为文本比较。",
+          "loadError": "无法加载这些版本。",
+          "retry": "重试"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} / {newest}",
+        "tooltip": "版本历史"
+      },
+      "menu": {
+        "label": "更多操作",
+        "details": "详情"
+      },
+      "drawer": {
+        "close": "关闭"
+      },
+      "meta": {
+        "onyx": "<chat>由 Onyx {who, select, you {为你} other {为 {owner}}} 起草</chat> · {date}",
+        "person": "{who, select, you {你} other {{author}}} · {date}"
+      },
+      "view": {
+        "copy": "复制",
+        "slides": {
+          "label": "幻灯片",
+          "counter": "{current} / {total}",
+          "previous": "上一张幻灯片",
+          "next": "下一张幻灯片",
+          "thumbnail": "幻灯片 {number}",
+          "filmstrip": "所有幻灯片"
+        }
+      },
+      "live": {
+        "onyx": "Onyx 更改了此文件",
+        "onyxFor": "Onyx {who, select, you {为你} other {为 {name}}} 更改了此文件",
+        "person": "{author} 保存了新版本",
+        "ownSave": "你保存了新版本",
+        "ownRestore": "你恢复了 v{version}",
+        "personRestore": "{author} 恢复了 v{version}",
+        "unknown": "此文件有新版本",
+        "arrived": "{count, plural, other {已收到 # 个新版本。这是最新版本。}}",
+        "newer": "此文件有更新的版本",
+        "showChanges": "显示更改列表",
+        "hideChanges": "隐藏更改列表",
+        "dismiss": "关闭",
+        "removedMark": "此处删除了文本",
+        "changes": {
+          "title": "v{version} 中的更改",
+          "wholeFile": "文件已更改",
+          "kind": {
+            "added": "已添加",
+            "removed": "已删除",
+            "changed": "已更改"
+          },
+          "more": "{count, plural, other {以及另外 # 处更改}}",
+          "before": "更改前",
+          "after": "更改后"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "恢复 v{version}",
+        "restoreAriaLabel": "恢复版本 {version}，即此更改之前的版本",
+        "legend": "文件中的标记："
+      },
+      "olderVersion": {
+        "title": "你正在查看第 {version} 个版本（共 {newest} 个）",
+        "restore": "恢复此版本",
+        "openNewest": "打开最新版本"
+      }
+    },
+    "upload": {
+      "upload": "上传",
+      "inputLabel": "上传文件",
+      "pickerLabel": "选择要上传的文件",
+      "dropLabel": "拖放文件以上传到 {folder}",
+      "trayLabel": "上传",
+      "title": {
+        "running": "{count, plural, other {正在上传 # 个文件}}",
+        "uploaded": "{count, plural, other {已上传 # 个}}",
+        "refused": "{count, plural, other {已拒绝 # 个}}",
+        "failed": "{count, plural, other {失败 # 个}}",
+        "cancelled": "{count, plural, other {已取消 # 个}}"
+      },
+      "close": "关闭",
+      "cancel": "取消上传",
+      "cancelFile": "取消上传 {name}",
+      "collapse": "收起上传",
+      "expand": "展开上传",
+      "announce": "{name}：{status}",
+      "progress": "{name} 的上传进度",
+      "failed": "无法上传该文件。",
+      "status": {
+        "queued": "等待中",
+        "uploading": "正在上传",
+        "asking": "已有同名文件",
+        "uploaded": "已上传",
+        "uploadedAs": "已上传为 {name}",
+        "replaced": "已添加为新版本",
+        "stale": "自您打开后已更改：v{version}",
+        "cancelled": "已取消"
+      },
+      "clash": {
+        "title": "已存在同名文件",
+        "description": "此文件夹中已有名为“{name}”的文件。替换会将上传内容添加为该文件的新版本。保留两者会以新名称添加。",
+        "applyToAll": "全部应用",
+        "cancel": "取消",
+        "keepBoth": "保留两者",
+        "replace": "替换",
+        "changedTitle": "自您打开后已更改",
+        "changedDescription": "“{name}”自您打开后已更改，现在是 v{version}。替换会将上传内容添加为 v{version} 之后的新版本。保留两者会以新名称添加。",
+        "changedDescriptionBy": "“{name}”自您打开后已更改，现在是 {author} 的 v{version}。替换会将上传内容添加为 v{version} 之后的新版本。保留两者会以新名称添加。"
+      }
+    },
+    "views": {
+      "loadError": "无法加载列表。",
+      "all": {
+        "emptyTitle": "没有最近的文件",
+        "emptyDescription": "你打开、上传或更改的文件会显示在这里。"
+      }
+    },
+    "home": {
+      "searchPlaceholder": "在资料库中搜索名称",
+      "suggested": "推荐",
+      "suggestedError": "无法加载推荐文件。",
+      "location": "{drive} / {folder}",
+      "newIn": "{place} 中的新文件",
+      "updatedByIn": "{author} 在 {place} 中更新",
+      "updatedByYouIn": "你在 {place} 中更新",
+      "updatedIn": "在 {place} 中更新",
+      "onyx": "Onyx",
+      "resultsFor": "“{query}”的结果",
+      "noResultsTitle": "无匹配项",
+      "noResultsDescription": "资料库搜索只查找文件和文件夹的名称。没有文件或文件夹使用此名称。",
+      "openSuggested": "打开推荐文件 {name}",
+      "recent": "最近",
+      "askOnyxSearch": "让 Onyx 搜索内容",
+      "askOnyxSearchPrompt": "在我的资料库文件内容中搜索：{query}"
+    },
+    "tabs": {
+      "label": "已打开的文件",
+      "library": "资料库",
+      "close": "关闭 {name}",
+      "untitled": "文件",
+      "notFound": "未找到"
+    },
+    "notFound": {
+      "title": "此资料库页面不存在",
+      "description": "请确认链接正确。",
+      "openMyFiles": "打开我的文件"
+    }
   }
 }

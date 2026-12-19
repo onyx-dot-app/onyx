@@ -14,6 +14,10 @@ import type {
   IndexingConnectorsQuery,
   SyncEntityKind,
 } from "@/lib/connectors/types";
+import type {
+  LibraryChildrenQuery,
+  LibraryPageQuery,
+} from "@/lib/library/types";
 
 /** The query string a runs feed takes, for one pair or the fleet. */
 function runsQueryParams(
@@ -83,6 +87,15 @@ function resolvableCountParams(
   return params.toString();
 }
 
+function libraryPageParams(query: LibraryPageQuery): URLSearchParams {
+  return new URLSearchParams({
+    page: String(query.page),
+    page_size: String(query.pageSize),
+  });
+}
+
+const LIBRARY_PREFIX = "/api/library/";
+
 export const SWR_KEYS = {
   me: "/api/me",
 
@@ -109,11 +122,14 @@ export const SWR_KEYS = {
   chatFilePreview: (fileId: string, variant?: string) =>
     `chat-file-preview:${fileId}${variant ? `:${variant}` : ""}`,
   chatFileTileText: (fileId: string) => `chat-file-tile-text:${fileId}`,
+  libraryFileHero: (fileId: string) => `library-file-hero:${fileId}`,
   chatArtifact: (artifactId: string, version: number | null) =>
     `/api/chat/artifacts/${artifactId}${
       version === null ? "" : `?version=${version}`
     }`,
   chromeInstallations: "/api/chat/browser/chrome/installations",
+  chatLibraryFile: (sessionId: string, artifactId: string) =>
+    `/api/chat/sessions/${encodeURIComponent(sessionId)}/library-files/${artifactId}`,
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,
   sharedChatSession: (sessionId: string) =>
@@ -340,6 +356,36 @@ export const SWR_KEYS = {
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",
   marketplace: (marketplaceId: string) => `/api/marketplaces/${marketplaceId}`,
+
+  // ── Library ───────────────────────────────────────────────────────────────
+  libraryPrefix: LIBRARY_PREFIX,
+  libraryDrives: `${LIBRARY_PREFIX}drives`,
+  librarySuggested: `${LIBRARY_PREFIX}suggested`,
+  libraryFolder: (folderId: string) => `${LIBRARY_PREFIX}folders/${folderId}`,
+  libraryChildren: (folderId: string, query: LibraryChildrenQuery) => {
+    const params = libraryPageParams(query);
+    params.set("sort", query.sort);
+    params.set("order", query.order);
+    if (query.kind) params.set("kind", query.kind);
+    return `${LIBRARY_PREFIX}folders/${folderId}/children?${params.toString()}`;
+  },
+  libraryFile: (fileId: string) => `${LIBRARY_PREFIX}files/${fileId}`,
+  libraryVersions: (fileId: string) =>
+    `${LIBRARY_PREFIX}files/${fileId}/versions`,
+  libraryFeed: (fileId: string, after: number) =>
+    `${LIBRARY_PREFIX}files/${fileId}/feed?after=${after}`,
+  libraryRecent: (query: LibraryPageQuery) =>
+    `${LIBRARY_PREFIX}recent?${libraryPageParams(query).toString()}`,
+  librarySearch: (
+    q: string,
+    query: LibraryPageQuery,
+    sort: "name" | "relevance" = "name"
+  ) => {
+    const params = libraryPageParams(query);
+    params.set("q", q);
+    if (sort !== "name") params.set("sort", sort);
+    return `${LIBRARY_PREFIX}search?${params.toString()}`;
+  },
 
   tools: "/api/tool",
   adminOAuthTestClaims: "/api/admin/oauth-test/claims",

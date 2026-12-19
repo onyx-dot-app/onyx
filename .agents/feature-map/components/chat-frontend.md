@@ -1036,7 +1036,7 @@ section began (`buildSectionSegments` owns the placement)
 (`CHAT_FILES_PANEL`) and the shared view provide; without one, the card opens
 `PreviewModal` and every card shows). An artifact link in an answer
 (`{WEB_DOMAIN}/app/artifacts/<artifact_id>[/v<N>]`, which the artifact tools
-give the model; `lib/chat/publishedFiles.ts:parseArtifactLink`, any origin)
+give the model; `lib/chat/artifactLink.ts:parseArtifactLink`, any origin)
 calls the same `openFile` with the file that `GET
 /api/chat/artifacts/{artifact_id}?version=N` gives
 (`lib/timeline/chat/message/MemoizedTextComponents.tsx:MemoizedLink`), also a file of

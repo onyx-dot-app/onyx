@@ -83,6 +83,7 @@ packages:
   src/lib/imageGeneration: 95.9
   src/lib/integrations: 100
   src/lib/languageModels: 99.2
+  src/lib/library: 99.3
   src/lib/marketplaces: 100
   src/lib/mcp: 100
   src/lib/navigation: 100
@@ -144,6 +145,7 @@ packages:
   src/sections/input: 99.9
   src/sections/integrations: 100
   src/sections/knowledge: 99.6
+  src/sections/library: 100
   src/sections/marketplaces: 100
   src/sections/modals: 99.4
   src/sections/model-selector: 99.9

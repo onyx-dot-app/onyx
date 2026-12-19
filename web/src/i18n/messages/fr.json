@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> sera définitivement retiré de {appName}. Tout son historique de sessions sera supprimé. Cette suppression est irréversible.",
+        "description": "<strong>{email}</strong> sera définitivement retiré de {appName}. Tout son historique de sessions sera supprimé. Ses fichiers de la Bibliothèque seront aussi supprimés. Cette suppression est irréversible.",
         "submit": {
           "label": "Supprimer"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "Dossier"
+      },
       "processing": {
         "description": "Traitement..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "Impossible de publier les fichiers"
+            },
+            "unchanged": {
+              "status": "Rien de nouveau à enregistrer",
+              "named": {
+                "status": "**{name}** est inchangé"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "Automatisations"
+      },
+      "library": {
+        "label": "Bibliothèque"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, one {# action est bloquée par votre administrateur.} other {# actions sont bloquées par votre administrateur.}}",
     "taskPolicyCountsOffInChats": "{allow} autoriser · {ask} demander · {blocked} bloquées · désactivée dans vos chats"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "Nom",
+        "updated": "Modifié le",
+        "location": "Emplacement"
+      },
+      "open": "Ouvrir {name}",
+      "menu": "Plus pour {name}",
+      "details": "{modified} · {size}",
+      "units": "éléments",
+      "modified": {
+        "justNow": "À l’instant",
+        "minutesAgo": "il y a {count} min",
+        "today": "Aujourd’hui {time}"
+      }
+    },
+    "sidebar": {
+      "title": "Bibliothèque",
+      "all": "Tout",
+      "myFiles": "Mes fichiers"
+    },
+    "folder": {
+      "loading": "Bibliothèque",
+      "loadError": "Impossible de charger le dossier.",
+      "retry": "Réessayer",
+      "childrenError": "Impossible de charger les éléments de ce dossier.",
+      "new": "Nouveau",
+      "newFolder": "Nouveau dossier",
+      "empty": {
+        "myFilesTitle": "Aucun fichier pour l'instant",
+        "folderTitle": "Ce dossier est vide",
+        "editDescription": "Importez des fichiers, créez un dossier ou demandez à Onyx de créer quelque chose.",
+        "folderDescription": "Importez des fichiers ou créez un dossier ici.",
+        "askOnyx": "Demander à Onyx de créer quelque chose",
+        "askOnyxPrompt": "Crée un document et enregistre-le dans ma bibliothèque : "
+      },
+      "notFound": {
+        "title": "Dossier introuvable",
+        "description": "Ce dossier n'existe pas, ou son lien n'est pas correct.",
+        "back": "Retour à Mes fichiers"
+      }
+    },
+    "newFolder": {
+      "title": "Nouveau dossier",
+      "name": {
+        "title": "Nom",
+        "placeholder": "Nommez le dossier"
+      },
+      "cancel": "Annuler",
+      "create": "Créer",
+      "error": "Impossible de créer le dossier."
+    },
+    "actions": {
+      "download": "Télécharger",
+      "rename": "Renommer",
+      "searchable": "Recherchable",
+      "searchableDescription": "Onyx peut le trouver lors d'une recherche.",
+      "searchableOffByFolder": "Désactivé, car le dossier {folder} est exclu de la recherche.",
+      "searchableError": "Le paramètre de recherche n'a pas pu être modifié.",
+      "open": "Ouvrir",
+      "move": "Déplacer",
+      "versionHistory": "Historique des versions",
+      "delete": "Supprimer",
+      "deleted": "{count, plural, one {# élément supprimé} other {# éléments supprimés}}",
+      "deleteError": "Les éléments n’ont pas pu être supprimés.",
+      "deleteOneTitle": "Supprimer {name} ?",
+      "deleteFileDescription": "Le fichier et toutes ses versions sont supprimés définitivement. Cette action est irréversible.",
+      "deleteFolderDescription": "Le dossier et tout son contenu sont supprimés définitivement. Cette action est irréversible."
+    },
+    "rename": {
+      "title": "Renommer {name}",
+      "name": "Nom",
+      "cancel": "Annuler",
+      "save": "Renommer",
+      "error": "L'élément n'a pas pu être renommé."
+    },
+    "move": {
+      "titleOne": "Déplacer {name}",
+      "columns": {
+        "name": "Nom"
+      },
+      "pick": "Choisir {name}",
+      "open": "Ouvrir {name}",
+      "moveHere": "Déplacer ici",
+      "moveInto": "Déplacer dans {name}",
+      "cancel": "Annuler",
+      "moved": "{count, plural, one {# élément déplacé} other {# éléments déplacés}} vers {folder}",
+      "error": "Impossible de déplacer les éléments.",
+      "loadError": "Impossible de charger les dossiers.",
+      "empty": "Aucun dossier ici",
+      "tableLabel": "Dossiers",
+      "alreadyHere": "Les éléments sont déjà dans ce dossier.",
+      "pickHint": "Choisissez un dossier, ou ouvrez-en un et sélectionnez Déplacer ici.",
+      "movingFolder": "Vous déplacez ce dossier.",
+      "currentFolder": "Dossier actuel",
+      "openFolder": "Ouvrir le dossier",
+      "undo": "Annuler",
+      "movedBack": "{count, plural, one {# élément remis à sa place} other {# éléments remis à leur place}}",
+      "undoError": "Les éléments n’ont pas pu être remis à leur place."
+    },
+    "file": {
+      "loadError": "Le fichier n'a pas pu être chargé.",
+      "askOnyx": "Demander à Onyx",
+      "tabs": {
+        "details": "Détails",
+        "versions": "Versions"
+      },
+      "details": {
+        "location": "Emplacement",
+        "modified": "Modifié",
+        "size": "Taille",
+        "version": "Version",
+        "versionValue": "v{version}",
+        "searchable": "Recherchable",
+        "yes": "Oui",
+        "no": "Non",
+        "noByFolder": "Non : le dossier {folder} est exclu de la recherche",
+        "openChat": "Ouvrir le chat qui l'a créé",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "Version introuvable",
+        "description": "Cette version du fichier n'existe pas, ou vous ne pouvez pas l'ouvrir.",
+        "openNewest": "Ouvrir la version la plus récente"
+      },
+      "versionLoadError": "La version n'a pas pu être chargée.",
+      "retry": "Réessayer",
+      "openMyFiles": "Ouvrir Mes fichiers",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "Plus récente",
+        "onyx": "Onyx",
+        "unknownAuthor": "Inconnu",
+        "byline": "{author} · {time}",
+        "open": "Ouvrir",
+        "openAriaLabel": "Ouvrir la version {version}",
+        "loadError": "Impossible de charger les versions.",
+        "retry": "Réessayer",
+        "restore": {
+          "label": "Restaurer",
+          "ariaLabel": "Restaurer la version {version}",
+          "successToast": "v{version} restaurée en tant que v{newVersion}.",
+          "failedToast": "Impossible de restaurer la version."
+        },
+        "stale": {
+          "title": "Modifié depuis l'ouverture",
+          "description": "Le fichier a une version plus récente. Rechargez pour la voir, puis restaurez à nouveau.",
+          "reload": "Recharger"
+        },
+        "restoredFrom": "Restaurée depuis la v{version}",
+        "onyxFor": "Onyx {who, select, you {pour vous} other {pour {name}}}",
+        "shown": "Affichée",
+        "shownTooltip": "La page affiche cette version.",
+        "ownAuthor": "Vous",
+        "openChat": "Ouvrir le chat",
+        "openChatAriaLabel": "Ouvrir le chat qui a créé la version {version}",
+        "compare": {
+          "label": "Comparer",
+          "ariaLabel": "Comparer la version {version} avec la version {other}",
+          "title": "Comparer v{from} avec v{to}",
+          "description": "Les lignes rouges sont seulement dans v{from}. Les lignes vertes sont seulement dans v{to}.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "Les deux versions ont le même texte.",
+          "notText": "Ces versions ne peuvent pas être comparées comme du texte.",
+          "loadError": "Impossible de charger les versions.",
+          "retry": "Réessayer"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} sur {newest}",
+        "tooltip": "Historique des versions"
+      },
+      "menu": {
+        "label": "Plus d’actions",
+        "details": "Détails"
+      },
+      "drawer": {
+        "close": "Fermer"
+      },
+      "meta": {
+        "onyx": "<chat>Rédigé par Onyx {who, select, you {pour vous} other {pour {owner}}}</chat> · {date}",
+        "person": "{who, select, you {Par vous} other {Par {author}}} · {date}"
+      },
+      "view": {
+        "copy": "Copier",
+        "slides": {
+          "label": "Diapositives",
+          "counter": "{current} / {total}",
+          "previous": "Diapositive précédente",
+          "next": "Diapositive suivante",
+          "thumbnail": "Diapositive {number}",
+          "filmstrip": "Toutes les diapositives"
+        }
+      },
+      "live": {
+        "onyx": "Onyx a modifié ce fichier",
+        "onyxFor": "Onyx a modifié ce fichier {who, select, you {pour vous} other {pour {name}}}",
+        "person": "{author} a enregistré une nouvelle version",
+        "ownSave": "Vous avez enregistré une nouvelle version",
+        "ownRestore": "Vous avez restauré la v{version}",
+        "personRestore": "{author} a restauré la v{version}",
+        "unknown": "Ce fichier a une nouvelle version",
+        "arrived": "{count, plural, other {# nouvelles versions sont arrivées. Celle-ci est la plus récente.}}",
+        "newer": "Ce fichier a une version plus récente",
+        "showChanges": "Afficher la liste des modifications",
+        "hideChanges": "Masquer la liste des modifications",
+        "dismiss": "Ignorer",
+        "removedMark": "Du texte a été supprimé ici",
+        "changes": {
+          "title": "Modifications de la v{version}",
+          "wholeFile": "Le fichier a changé",
+          "kind": {
+            "added": "Ajouté",
+            "removed": "Supprimé",
+            "changed": "Modifié"
+          },
+          "more": "{count, plural, one {et # autre modification} other {et # autres modifications}}",
+          "before": "Avant",
+          "after": "Après"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "Restaurer v{version}",
+        "restoreAriaLabel": "Restaurer la version {version}, la version avant cette modification",
+        "legend": "Marques dans le fichier :"
+      },
+      "olderVersion": {
+        "title": "Vous consultez la version {version} sur {newest}",
+        "restore": "Restaurer cette version",
+        "openNewest": "Ouvrir la plus récente"
+      }
+    },
+    "upload": {
+      "upload": "Importer",
+      "inputLabel": "Importer des fichiers",
+      "pickerLabel": "Choisir des fichiers à importer",
+      "dropLabel": "Déposez des fichiers pour les importer dans {folder}",
+      "trayLabel": "Imports",
+      "title": {
+        "running": "{count, plural, one {Import de # fichier} other {Import de # fichiers}}",
+        "uploaded": "{count, plural, one {# importé} other {# importés}}",
+        "refused": "{count, plural, one {# refusé} other {# refusés}}",
+        "failed": "{count, plural, other {# en échec}}",
+        "cancelled": "{count, plural, one {# annulé} other {# annulés}}"
+      },
+      "close": "Fermer",
+      "cancel": "Annuler l'import",
+      "cancelFile": "Annuler l'import de {name}",
+      "collapse": "Réduire les téléversements",
+      "expand": "Développer les téléversements",
+      "announce": "{name} : {status}",
+      "progress": "Progression de l'import de {name}",
+      "failed": "Le fichier n'a pas pu être importé.",
+      "status": {
+        "queued": "En attente",
+        "uploading": "Import en cours",
+        "asking": "Un fichier porte ce nom",
+        "uploaded": "Importé",
+        "uploadedAs": "Importé sous le nom {name}",
+        "replaced": "Ajouté comme nouvelle version",
+        "stale": "Modifié depuis votre ouverture : v{version}",
+        "cancelled": "Annulé"
+      },
+      "clash": {
+        "title": "Un fichier porte déjà ce nom",
+        "description": "Ce dossier contient déjà un fichier nommé « {name} ». Remplacer ajoute l'import comme nouvelle version de ce fichier. Conserver les deux l'ajoute sous un nouveau nom.",
+        "applyToAll": "Appliquer à tous",
+        "cancel": "Annuler",
+        "keepBoth": "Conserver les deux",
+        "replace": "Remplacer",
+        "changedTitle": "Modifié depuis votre ouverture",
+        "changedDescription": "« {name} » a été modifié depuis votre ouverture. Il est maintenant en v{version}. Remplacer ajoute l’import comme nouvelle version après la v{version}. Conserver les deux l’ajoute sous un nouveau nom.",
+        "changedDescriptionBy": "« {name} » a été modifié depuis votre ouverture. Il est maintenant en v{version}, par {author}. Remplacer ajoute l’import comme nouvelle version après la v{version}. Conserver les deux l’ajoute sous un nouveau nom."
+      }
+    },
+    "views": {
+      "loadError": "La liste n'a pas pu être chargée.",
+      "all": {
+        "emptyTitle": "Aucun fichier récent",
+        "emptyDescription": "Les fichiers que vous ouvrez, importez ou modifiez s’affichent ici."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "Rechercher des noms dans la bibliothèque",
+      "suggested": "Suggestions",
+      "suggestedError": "Les fichiers suggérés n’ont pas pu être chargés.",
+      "location": "{drive} / {folder}",
+      "newIn": "Nouveau dans {place}",
+      "updatedByIn": "Mis à jour par {author} dans {place}",
+      "updatedByYouIn": "Mis à jour par vous dans {place}",
+      "updatedIn": "Mis à jour dans {place}",
+      "onyx": "Onyx",
+      "resultsFor": "Résultats pour « {query} »",
+      "noResultsTitle": "Aucun résultat",
+      "noResultsDescription": "La recherche de la bibliothèque porte uniquement sur les noms de fichiers et de dossiers. Aucun fichier ni dossier ne porte ce nom.",
+      "openSuggested": "Ouvrir le fichier suggéré {name}",
+      "recent": "Récents",
+      "askOnyxSearch": "Demander à Onyx de chercher dans le contenu",
+      "askOnyxSearchPrompt": "Cherche dans le contenu des fichiers de ma bibliothèque : {query}"
+    },
+    "tabs": {
+      "label": "Fichiers ouverts",
+      "library": "Bibliothèque",
+      "close": "Fermer {name}",
+      "untitled": "Fichier",
+      "notFound": "Introuvable"
+    },
+    "notFound": {
+      "title": "Cette page de la bibliothèque n'existe pas",
+      "description": "Vérifiez que le lien est correct.",
+      "openMyFiles": "Ouvrir Mes fichiers"
+    }
   }
 }

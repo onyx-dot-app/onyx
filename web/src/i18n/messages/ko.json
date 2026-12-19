@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong>은(는) {appName}에서 영구히 제거됩니다. 모든 세션 기록이 삭제됩니다. 삭제는 취소할 수 없습니다.",
+        "description": "<strong>{email}</strong>은(는) {appName}에서 영구히 제거됩니다. 모든 세션 기록이 삭제됩니다. 라이브러리 파일도 삭제됩니다. 삭제는 취소할 수 없습니다.",
         "submit": {
           "label": "삭제"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "폴더"
+      },
       "processing": {
         "description": "처리 중..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "파일을 게시할 수 없음"
+            },
+            "unchanged": {
+              "status": "저장할 변경 사항 없음",
+              "named": {
+                "status": "**{name}** 변경 없음"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "자동화"
+      },
+      "library": {
+        "label": "라이브러리"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, other {작업 #개가 관리자에 의해 차단되었습니다.}}",
     "taskPolicyCountsOffInChats": "허용 {allow} ·확인 {ask} · 차단 {blocked} · 채팅에서 꺼짐"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "이름",
+        "updated": "수정한 날짜",
+        "location": "위치"
+      },
+      "open": "{name} 열기",
+      "menu": "{name} 더보기",
+      "details": "{modified} · {size}",
+      "units": "개 항목",
+      "modified": {
+        "justNow": "방금",
+        "minutesAgo": "{count}분 전",
+        "today": "오늘 {time}"
+      }
+    },
+    "sidebar": {
+      "title": "라이브러리",
+      "all": "전체",
+      "myFiles": "내 파일"
+    },
+    "folder": {
+      "loading": "라이브러리",
+      "loadError": "폴더를 불러올 수 없습니다.",
+      "retry": "다시 시도",
+      "childrenError": "이 폴더의 항목을 불러올 수 없습니다.",
+      "new": "새로 만들기",
+      "newFolder": "새 폴더",
+      "empty": {
+        "myFilesTitle": "아직 파일이 없습니다",
+        "folderTitle": "이 폴더는 비어 있습니다",
+        "editDescription": "파일을 업로드하거나, 폴더를 만들거나, Onyx에게 무언가를 만들어 달라고 요청하세요.",
+        "folderDescription": "여기에 파일을 업로드하거나 폴더를 만드세요.",
+        "askOnyx": "Onyx에게 만들어 달라고 요청",
+        "askOnyxPrompt": "문서를 만들어 내 라이브러리에 저장해 주세요: "
+      },
+      "notFound": {
+        "title": "폴더를 찾을 수 없습니다",
+        "description": "이 폴더가 없거나 링크가 올바르지 않습니다.",
+        "back": "내 파일로 돌아가기"
+      }
+    },
+    "newFolder": {
+      "title": "새 폴더",
+      "name": {
+        "title": "이름",
+        "placeholder": "폴더 이름 입력"
+      },
+      "cancel": "취소",
+      "create": "만들기",
+      "error": "폴더를 만들 수 없습니다."
+    },
+    "actions": {
+      "download": "다운로드",
+      "rename": "이름 바꾸기",
+      "searchable": "검색 가능",
+      "searchableDescription": "Onyx가 검색할 때 찾을 수 있습니다.",
+      "searchableOffByFolder": "{folder} 폴더를 검색할 수 없으므로 꺼져 있습니다.",
+      "searchableError": "검색 설정을 변경할 수 없습니다.",
+      "open": "열기",
+      "move": "이동",
+      "versionHistory": "버전 기록",
+      "delete": "삭제",
+      "deleted": "{count, plural, other {항목 #개를 삭제했습니다}}",
+      "deleteError": "항목을 삭제할 수 없습니다.",
+      "deleteOneTitle": "{name}을(를) 삭제하시겠습니까?",
+      "deleteFileDescription": "파일과 모든 버전이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
+      "deleteFolderDescription": "폴더와 그 안의 모든 항목이 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다."
+    },
+    "rename": {
+      "title": "{name} 이름 바꾸기",
+      "name": "이름",
+      "cancel": "취소",
+      "save": "이름 바꾸기",
+      "error": "항목의 이름을 바꿀 수 없습니다."
+    },
+    "move": {
+      "titleOne": "{name} 이동",
+      "columns": {
+        "name": "이름"
+      },
+      "pick": "{name} 선택",
+      "open": "{name} 열기",
+      "moveHere": "여기로 이동",
+      "moveInto": "{name}(으)로 이동",
+      "cancel": "취소",
+      "moved": "{count, plural, one {#개 항목} other {#개 항목}}을 {folder}(으)로 이동했습니다",
+      "error": "항목을 이동할 수 없습니다.",
+      "loadError": "폴더를 불러올 수 없습니다.",
+      "empty": "여기에 폴더가 없습니다",
+      "tableLabel": "폴더",
+      "alreadyHere": "항목이 이미 이 폴더에 있습니다.",
+      "pickHint": "폴더를 선택하거나, 폴더를 열고 여기로 이동을 선택하세요.",
+      "movingFolder": "이 폴더를 이동하는 중입니다.",
+      "currentFolder": "현재 폴더",
+      "openFolder": "폴더 열기",
+      "undo": "실행 취소",
+      "movedBack": "{count, plural, other {항목 #개}}를 원래 위치로 옮겼습니다",
+      "undoError": "항목을 원래 위치로 옮기지 못했습니다."
+    },
+    "file": {
+      "loadError": "파일을 불러올 수 없습니다.",
+      "askOnyx": "Onyx에게 묻기",
+      "tabs": {
+        "details": "세부 정보",
+        "versions": "버전"
+      },
+      "details": {
+        "location": "위치",
+        "modified": "수정됨",
+        "size": "크기",
+        "version": "버전",
+        "versionValue": "v{version}",
+        "searchable": "검색 가능",
+        "yes": "예",
+        "no": "아니요",
+        "noByFolder": "아니요: {folder} 폴더는 검색할 수 없습니다",
+        "openChat": "이 파일을 만든 채팅 열기",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "버전을 찾을 수 없음",
+        "description": "이 파일 버전이 없거나 열 수 없습니다.",
+        "openNewest": "최신 버전 열기"
+      },
+      "versionLoadError": "버전을 불러올 수 없습니다.",
+      "retry": "다시 시도",
+      "openMyFiles": "내 파일 열기",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "최신",
+        "onyx": "Onyx",
+        "unknownAuthor": "알 수 없음",
+        "byline": "{author} · {time}",
+        "open": "열기",
+        "openAriaLabel": "버전 {version} 열기",
+        "loadError": "버전을 불러올 수 없습니다.",
+        "retry": "다시 시도",
+        "restore": {
+          "label": "복원",
+          "ariaLabel": "버전 {version} 복원",
+          "successToast": "v{version}을(를) v{newVersion}(으)로 복원했습니다.",
+          "failedToast": "버전을 복원할 수 없습니다."
+        },
+        "stale": {
+          "title": "연 이후 변경됨",
+          "description": "파일에 더 최신 버전이 있습니다. 새로고침하여 확인한 후 다시 복원하세요.",
+          "reload": "새로고침"
+        },
+        "restoredFrom": "v{version}에서 복원됨",
+        "onyxFor": "Onyx({who, select, you {회원님을 위해} other {{name}님을 위해}})",
+        "shown": "표시 중",
+        "shownTooltip": "페이지에 이 버전이 표시됩니다.",
+        "ownAuthor": "나",
+        "openChat": "채팅 열기",
+        "openChatAriaLabel": "버전 {version}을(를) 만든 채팅 열기",
+        "compare": {
+          "label": "비교",
+          "ariaLabel": "버전 {version}과(와) 버전 {other} 비교",
+          "title": "v{from}과(와) v{to} 비교",
+          "description": "빨간 줄은 v{from}에만 있습니다. 초록 줄은 v{to}에만 있습니다.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "두 버전의 텍스트가 같습니다.",
+          "notText": "이 버전들은 텍스트로 비교할 수 없습니다.",
+          "loadError": "버전을 불러올 수 없습니다.",
+          "retry": "다시 시도"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} / {newest}",
+        "tooltip": "버전 기록"
+      },
+      "menu": {
+        "label": "추가 작업",
+        "details": "세부 정보"
+      },
+      "drawer": {
+        "close": "닫기"
+      },
+      "meta": {
+        "onyx": "<chat>Onyx가 {who, select, you {회원님을 위해} other {{owner}님을 위해}} 작성</chat> · {date}",
+        "person": "{who, select, you {회원님} other {{author}}} · {date}"
+      },
+      "view": {
+        "copy": "복사",
+        "slides": {
+          "label": "슬라이드",
+          "counter": "{current} / {total}",
+          "previous": "이전 슬라이드",
+          "next": "다음 슬라이드",
+          "thumbnail": "슬라이드 {number}",
+          "filmstrip": "모든 슬라이드"
+        }
+      },
+      "live": {
+        "onyx": "Onyx가 이 파일을 변경했습니다",
+        "onyxFor": "Onyx가 {who, select, you {회원님을 위해} other {{name}님을 위해}} 이 파일을 변경했습니다",
+        "person": "{author}님이 새 버전을 저장했습니다",
+        "ownSave": "새 버전을 저장했습니다",
+        "ownRestore": "v{version}을(를) 복원했습니다",
+        "personRestore": "{author}님이 v{version}을(를) 복원했습니다",
+        "unknown": "이 파일에 새 버전이 있습니다",
+        "arrived": "{count, plural, other {새 버전 #개가 도착했으며 이 버전이 최신입니다.}}",
+        "newer": "이 파일에 더 최신 버전이 있습니다",
+        "showChanges": "변경 사항 목록 표시",
+        "hideChanges": "변경 사항 목록 숨기기",
+        "dismiss": "닫기",
+        "removedMark": "여기에서 텍스트가 삭제되었습니다",
+        "changes": {
+          "title": "v{version}의 변경 사항",
+          "wholeFile": "파일이 변경되었습니다",
+          "kind": {
+            "added": "추가됨",
+            "removed": "삭제됨",
+            "changed": "변경됨"
+          },
+          "more": "{count, plural, other {외 #개의 변경 사항}}",
+          "before": "변경 전",
+          "after": "변경 후"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "v{version} 복원",
+        "restoreAriaLabel": "이 변경 전 버전인 버전 {version} 복원",
+        "legend": "파일의 표시:"
+      },
+      "olderVersion": {
+        "title": "{newest}개 중 버전 {version}을(를) 보고 있습니다",
+        "restore": "이 버전 복원",
+        "openNewest": "최신 버전 열기"
+      }
+    },
+    "upload": {
+      "upload": "업로드",
+      "inputLabel": "파일 업로드",
+      "pickerLabel": "업로드할 파일 선택",
+      "dropLabel": "파일을 놓아 {folder}에 업로드",
+      "trayLabel": "업로드",
+      "title": {
+        "running": "{count, plural, other {파일 #개 업로드 중}}",
+        "uploaded": "{count, plural, other {#개 업로드됨}}",
+        "refused": "{count, plural, other {#개 거부됨}}",
+        "failed": "{count, plural, other {#개 실패}}",
+        "cancelled": "{count, plural, other {#개 취소됨}}"
+      },
+      "close": "닫기",
+      "cancel": "업로드 취소",
+      "cancelFile": "{name} 업로드 취소",
+      "collapse": "업로드 접기",
+      "expand": "업로드 펼치기",
+      "announce": "{name}: {status}",
+      "progress": "{name} 업로드 진행률",
+      "failed": "파일을 업로드할 수 없습니다.",
+      "status": {
+        "queued": "대기 중",
+        "uploading": "업로드 중",
+        "asking": "같은 이름의 파일이 있습니다",
+        "uploaded": "업로드됨",
+        "uploadedAs": "{name}(으)로 업로드됨",
+        "replaced": "새 버전으로 추가됨",
+        "stale": "연 이후에 변경되었습니다: v{version}",
+        "cancelled": "취소됨"
+      },
+      "clash": {
+        "title": "같은 이름의 파일이 있습니다",
+        "description": "이 폴더에는 이미 \"{name}\" 파일이 있습니다. 바꾸기는 업로드를 해당 파일의 새 버전으로 추가합니다. 모두 유지는 새 이름으로 추가합니다.",
+        "applyToAll": "모두에 적용",
+        "cancel": "취소",
+        "keepBoth": "모두 유지",
+        "replace": "바꾸기",
+        "changedTitle": "연 이후에 변경되었습니다",
+        "changedDescription": "\"{name}\"이(가) 연 이후에 변경되었습니다. 현재 v{version}입니다. 바꾸기는 업로드를 v{version} 다음의 새 버전으로 추가합니다. 둘 다 유지는 새 이름으로 추가합니다.",
+        "changedDescriptionBy": "\"{name}\"이(가) 연 이후에 변경되었습니다. 현재 {author}의 v{version}입니다. 바꾸기는 업로드를 v{version} 다음의 새 버전으로 추가합니다. 둘 다 유지는 새 이름으로 추가합니다."
+      }
+    },
+    "views": {
+      "loadError": "목록을 불러올 수 없습니다.",
+      "all": {
+        "emptyTitle": "최근 파일이 없습니다",
+        "emptyDescription": "열거나 업로드하거나 변경한 파일이 여기에 표시됩니다."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "라이브러리에서 이름 검색",
+      "suggested": "추천",
+      "suggestedError": "추천 파일을 불러올 수 없습니다.",
+      "location": "{drive} / {folder}",
+      "newIn": "{place}에 새로 추가됨",
+      "updatedByIn": "{author}님이 {place}에서 업데이트함",
+      "updatedByYouIn": "{place}에서 내가 업데이트함",
+      "updatedIn": "{place}에서 업데이트됨",
+      "onyx": "Onyx",
+      "resultsFor": "“{query}” 검색 결과",
+      "noResultsTitle": "일치 항목 없음",
+      "noResultsDescription": "라이브러리 검색은 파일 및 폴더 이름만 확인합니다. 이 이름을 가진 파일이나 폴더가 없습니다.",
+      "openSuggested": "추천 파일 {name} 열기",
+      "recent": "최근",
+      "askOnyxSearch": "Onyx에게 내용 검색 요청",
+      "askOnyxSearchPrompt": "내 라이브러리 파일의 내용에서 다음을 검색해 주세요: {query}"
+    },
+    "tabs": {
+      "label": "열린 파일",
+      "library": "라이브러리",
+      "close": "{name} 닫기",
+      "untitled": "파일",
+      "notFound": "찾을 수 없음"
+    },
+    "notFound": {
+      "title": "이 라이브러리 페이지가 없습니다",
+      "description": "링크가 올바른지 확인하세요.",
+      "openMyFiles": "내 파일 열기"
+    }
   }
 }

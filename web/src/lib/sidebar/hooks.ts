@@ -28,6 +28,7 @@ import {
 import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
+import { isLibraryListPage, LIBRARY_PATH } from "@/lib/library/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
@@ -105,6 +106,7 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
     chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
+    library: page(LIBRARY_PATH),
     // The first page of each, not the index route that redirects to it: the
     // sidebar selects the tab of the URL that the click wrote.
     customize: page(customizeTabHref("skills")),
@@ -114,12 +116,31 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
 }
 
 /**
+ * The pages that can be a window's place, for a window that keeps only some.
+ * The Library's place is its last list or folder page, where the Library tab
+ * of its tab strip returns; a file page has a tab of its own.
+ */
+const PLACE_PAGES: Partial<
+  Record<SidebarWindow, (pathname: string) => boolean>
+> = { library: isLibraryListPage };
+
+/** The page the user last had in a window in this browser tab, if any. */
+export function useWindowPlace(windowName: SidebarWindow): string | undefined {
+  return useSyncExternalStore(
+    subscribeWindowPlaces,
+    getWindowPlaces,
+    getServerWindowPlaces
+  )[windowName];
+}
+
+/**
  * Records the page shown now as its rail window's last page in this browser
  * tab, so the window's tab returns there. It skips an incognito chat, which
  * ends once left, and a shared chat, which is not the user's. A chat is
  * recorded once its load and run lookup tell its kind and window. The place
- * drops the page's one-shot params. The rail mounts it, so pages without the
- * rail record nothing.
+ * drops the page's one-shot params. A window in `PLACE_PAGES` keeps its place
+ * on its other pages. The rail mounts it, so pages without the rail record
+ * nothing.
  */
 export function useRecordWindowPlace(): void {
   const pathname = usePathname();
@@ -137,11 +158,12 @@ export function useRecordWindowPlace(): void {
   const href = search ? `${pathname}?${search}` : pathname;
   const known = incognito !== undefined && !runLoading;
   const kept = incognito === false && !appPosition.isSharedChat();
+  const placeable = PLACE_PAGES[activeWindow]?.(pathname) ?? true;
   useEffect(() => {
-    if (!known) return;
+    if (!known || !placeable) return;
     if (kept) rememberWindowPlace(activeWindow, href);
     else forgetWindowPlace(activeWindow, href);
-  }, [activeWindow, href, known, kept]);
+  }, [activeWindow, href, known, kept, placeable]);
 }
 
 /** While `gone` is true, the page shown is no place to come back to: a page
@@ -396,9 +418,14 @@ export default function useChatSearchOptimistic(
   };
 }
 
+/** Windows whose rail tab always opens their home, not the last page. The
+ * Library's place is for the Library tab of its tab strip. */
+const HOME_ONLY_WINDOWS: ReadonlySet<SidebarWindow> = new Set(["library"]);
+
 /**
  * Where a window's rail tab goes: the page the user last had in that window,
- * or the window's home while it is shown or has no such page.
+ * or the window's home while it is shown, has no such page, or always opens
+ * its home (`HOME_ONLY_WINDOWS`).
  */
 export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
   const navigation = useNavigation();
@@ -411,7 +438,10 @@ export function useRailLink(): (windowName: SidebarWindow) => LinkProps {
   );
   return (windowName) => {
     const place = places[windowName];
-    return activeWindow === windowName || !place || !isAppRoute(place)
+    return activeWindow === windowName ||
+      HOME_ONLY_WINDOWS.has(windowName) ||
+      !place ||
+      !isAppRoute(place)
       ? homes[windowName]
       : navigation.linkTo(place, { scroll: false });
   };

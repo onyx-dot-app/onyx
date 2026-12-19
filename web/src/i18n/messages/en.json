@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> will be permanently removed from {appName}. All of their session history will be deleted. Deletion cannot be undone.",
+        "description": "<strong>{email}</strong> will be permanently removed from {appName}. All of their session history will be deleted. Their Library files are deleted too. Deletion cannot be undone.",
         "submit": {
           "label": "Delete"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "Folder"
+      },
       "processing": {
         "description": "Processing..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "Could not publish files"
+            },
+            "unchanged": {
+              "status": "Nothing new to save",
+              "named": {
+                "status": "**{name}** is unchanged"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "Automations"
+      },
+      "library": {
+        "label": "Library"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, one {# action is blocked by your admin.} other {# actions are blocked by your admin.}}",
     "taskPolicyCountsOffInChats": "{allow} allow · {ask} ask · {blocked} blocked · off in your chats"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "Name",
+        "updated": "Modified",
+        "location": "Location"
+      },
+      "open": "Open {name}",
+      "menu": "More for {name}",
+      "details": "{modified} · {size}",
+      "units": "items",
+      "modified": {
+        "justNow": "Just now",
+        "minutesAgo": "{count} min ago",
+        "today": "Today {time}"
+      }
+    },
+    "sidebar": {
+      "title": "Library",
+      "all": "All",
+      "myFiles": "My files"
+    },
+    "folder": {
+      "loading": "Library",
+      "loadError": "The folder could not be loaded.",
+      "retry": "Try again",
+      "childrenError": "The items in this folder could not be loaded.",
+      "new": "New",
+      "newFolder": "New folder",
+      "empty": {
+        "myFilesTitle": "No files yet",
+        "folderTitle": "This folder is empty",
+        "editDescription": "Upload files, make a folder, or ask Onyx to make something.",
+        "folderDescription": "Upload files or make a folder here.",
+        "askOnyx": "Ask Onyx to make something",
+        "askOnyxPrompt": "Make a document and save it in my Library: "
+      },
+      "notFound": {
+        "title": "Folder not found",
+        "description": "This folder does not exist, or its link is not correct.",
+        "back": "Back to My files"
+      }
+    },
+    "newFolder": {
+      "title": "New folder",
+      "name": {
+        "title": "Name",
+        "placeholder": "Name the folder"
+      },
+      "cancel": "Cancel",
+      "create": "Create",
+      "error": "The folder could not be created."
+    },
+    "actions": {
+      "download": "Download",
+      "rename": "Rename",
+      "searchable": "Searchable",
+      "searchableDescription": "Onyx can find it when it searches.",
+      "searchableOffByFolder": "Off, because the folder {folder} is not searchable.",
+      "searchableError": "The search setting could not be changed.",
+      "open": "Open",
+      "move": "Move",
+      "versionHistory": "Version history",
+      "delete": "Delete",
+      "deleted": "{count, plural, one {Deleted # item} other {Deleted # items}}",
+      "deleteError": "The items could not be deleted.",
+      "deleteOneTitle": "Delete {name}?",
+      "deleteFileDescription": "The file and all its versions are deleted for good. You cannot undo this.",
+      "deleteFolderDescription": "The folder and everything in it are deleted for good. You cannot undo this."
+    },
+    "rename": {
+      "title": "Rename {name}",
+      "name": "Name",
+      "cancel": "Cancel",
+      "save": "Rename",
+      "error": "The item could not be renamed."
+    },
+    "move": {
+      "titleOne": "Move {name}",
+      "columns": {
+        "name": "Name"
+      },
+      "pick": "Pick {name}",
+      "open": "Open {name}",
+      "moveHere": "Move here",
+      "moveInto": "Move into {name}",
+      "cancel": "Cancel",
+      "moved": "Moved {count, plural, one {# item} other {# items}} to {folder}",
+      "error": "The items could not be moved.",
+      "loadError": "The folders could not be loaded.",
+      "empty": "No folders here",
+      "tableLabel": "Folders",
+      "alreadyHere": "The items are already in this folder.",
+      "pickHint": "Pick a folder, or open one and select Move here.",
+      "movingFolder": "You are moving this folder.",
+      "currentFolder": "Current folder",
+      "openFolder": "Open folder",
+      "undo": "Undo",
+      "movedBack": "Moved {count, plural, one {# item} other {# items}} back",
+      "undoError": "The items could not be moved back."
+    },
+    "file": {
+      "loadError": "The file could not be loaded.",
+      "askOnyx": "Ask Onyx",
+      "tabs": {
+        "details": "Details",
+        "versions": "Versions"
+      },
+      "details": {
+        "location": "Location",
+        "modified": "Modified",
+        "size": "Size",
+        "version": "Version",
+        "versionValue": "v{version}",
+        "searchable": "Searchable",
+        "yes": "Yes",
+        "no": "No",
+        "noByFolder": "No: the folder {folder} is not searchable",
+        "openChat": "Open the chat that made it",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "Version not found",
+        "description": "This version of the file does not exist, or you cannot open it.",
+        "openNewest": "Open the newest version"
+      },
+      "versionLoadError": "The version could not be loaded.",
+      "retry": "Try again",
+      "openMyFiles": "Open My files",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "Newest",
+        "onyx": "Onyx",
+        "unknownAuthor": "Unknown",
+        "byline": "{author} · {time}",
+        "open": "Open",
+        "openAriaLabel": "Open version {version}",
+        "loadError": "The versions could not be loaded.",
+        "retry": "Try again",
+        "restore": {
+          "label": "Restore",
+          "ariaLabel": "Restore version {version}",
+          "successToast": "Restored v{version} as v{newVersion}.",
+          "failedToast": "The version could not be restored."
+        },
+        "stale": {
+          "title": "Changed since you opened it",
+          "description": "The file has a newer version. Reload to see it, then restore again.",
+          "reload": "Reload"
+        },
+        "restoredFrom": "Restored from v{version}",
+        "onyxFor": "Onyx {who, select, you {for you} other {for {name}}}",
+        "shown": "Shown",
+        "shownTooltip": "The page shows this version.",
+        "ownAuthor": "You",
+        "openChat": "Open chat",
+        "openChatAriaLabel": "Open the chat that made version {version}",
+        "compare": {
+          "label": "Compare",
+          "ariaLabel": "Compare version {version} with version {other}",
+          "title": "Compare v{from} with v{to}",
+          "description": "Red lines are only in v{from}. Green lines are only in v{to}.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "The two versions have the same text.",
+          "notText": "These versions cannot be compared as text.",
+          "loadError": "The versions could not be loaded.",
+          "retry": "Try again"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} of {newest}",
+        "tooltip": "Version history"
+      },
+      "menu": {
+        "label": "More actions",
+        "details": "Details"
+      },
+      "drawer": {
+        "close": "Close"
+      },
+      "meta": {
+        "onyx": "<chat>Drafted by Onyx {who, select, you {for you} other {for {owner}}}</chat> · {date}",
+        "person": "{who, select, you {By you} other {By {author}}} · {date}"
+      },
+      "view": {
+        "copy": "Copy",
+        "slides": {
+          "label": "Slides",
+          "counter": "{current} / {total}",
+          "previous": "Previous slide",
+          "next": "Next slide",
+          "thumbnail": "Slide {number}",
+          "filmstrip": "All slides"
+        }
+      },
+      "live": {
+        "onyx": "Onyx changed this file",
+        "onyxFor": "Onyx changed this file {who, select, you {for you} other {for {name}}}",
+        "person": "{author} saved a new version",
+        "ownSave": "You saved a new version",
+        "ownRestore": "You restored v{version}",
+        "personRestore": "{author} restored v{version}",
+        "unknown": "This file has a new version",
+        "arrived": "{count, plural, other {# new versions arrived. This is the newest.}}",
+        "newer": "This file has a newer version",
+        "showChanges": "Show list of changes",
+        "hideChanges": "Hide list of changes",
+        "dismiss": "Dismiss",
+        "removedMark": "Text was removed here",
+        "changes": {
+          "title": "Changes in v{version}",
+          "wholeFile": "The file changed",
+          "kind": {
+            "added": "Added",
+            "removed": "Removed",
+            "changed": "Changed"
+          },
+          "more": "{count, plural, one {and # more change} other {and # more changes}}",
+          "before": "Before",
+          "after": "After"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "Restore v{version}",
+        "restoreAriaLabel": "Restore version {version}, the version before this change",
+        "legend": "Marks in the file:"
+      },
+      "olderVersion": {
+        "title": "You are viewing version {version} of {newest}",
+        "restore": "Restore this version",
+        "openNewest": "Open newest"
+      }
+    },
+    "upload": {
+      "upload": "Upload",
+      "inputLabel": "Upload files",
+      "pickerLabel": "Choose files to upload",
+      "dropLabel": "Drop files to upload to {folder}",
+      "trayLabel": "Uploads",
+      "title": {
+        "running": "{count, plural, one {Uploading # file} other {Uploading # files}}",
+        "uploaded": "{count, plural, other {# uploaded}}",
+        "refused": "{count, plural, other {# refused}}",
+        "failed": "{count, plural, other {# failed}}",
+        "cancelled": "{count, plural, other {# cancelled}}"
+      },
+      "close": "Close",
+      "cancel": "Cancel upload",
+      "cancelFile": "Cancel the upload of {name}",
+      "collapse": "Collapse uploads",
+      "expand": "Expand uploads",
+      "announce": "{name}: {status}",
+      "progress": "Upload progress of {name}",
+      "failed": "The file could not be uploaded.",
+      "status": {
+        "queued": "Waiting",
+        "uploading": "Uploading",
+        "asking": "A file has this name",
+        "uploaded": "Uploaded",
+        "uploadedAs": "Uploaded as {name}",
+        "replaced": "Added as a new version",
+        "stale": "Changed since you opened it: v{version}",
+        "cancelled": "Cancelled"
+      },
+      "clash": {
+        "title": "A file with this name exists",
+        "description": "This folder already has a file named \"{name}\". Replace adds the upload as a new version of that file. Keep both adds it with a new name.",
+        "applyToAll": "Apply to all",
+        "cancel": "Cancel",
+        "keepBoth": "Keep both",
+        "replace": "Replace",
+        "changedTitle": "Changed since you opened it",
+        "changedDescription": "\"{name}\" changed since you opened it. It is now v{version}. Replace adds the upload as a new version after v{version}. Keep both adds it with a new name.",
+        "changedDescriptionBy": "\"{name}\" changed since you opened it. It is now v{version} by {author}. Replace adds the upload as a new version after v{version}. Keep both adds it with a new name."
+      }
+    },
+    "views": {
+      "loadError": "The list could not be loaded.",
+      "all": {
+        "emptyTitle": "No recent files",
+        "emptyDescription": "Files you open, upload or change show here."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "Search names in Library",
+      "suggested": "Suggested",
+      "suggestedError": "Suggested files could not be loaded.",
+      "location": "{drive} / {folder}",
+      "newIn": "New in {place}",
+      "updatedByIn": "Updated by {author} in {place}",
+      "updatedByYouIn": "Updated by you in {place}",
+      "updatedIn": "Updated in {place}",
+      "onyx": "Onyx",
+      "resultsFor": "Results for “{query}”",
+      "noResultsTitle": "No matches",
+      "noResultsDescription": "Library search looks only at file and folder names. No file or folder has this name.",
+      "openSuggested": "Open suggested file {name}",
+      "recent": "Recent",
+      "askOnyxSearch": "Ask Onyx to search the content",
+      "askOnyxSearchPrompt": "Search the content of my Library files for: {query}"
+    },
+    "tabs": {
+      "label": "Open files",
+      "library": "Library",
+      "close": "Close {name}",
+      "untitled": "File",
+      "notFound": "Not found"
+    },
+    "notFound": {
+      "title": "This Library page does not exist",
+      "description": "Make sure that the link is correct.",
+      "openMyFiles": "Open My files"
+    }
   }
 }

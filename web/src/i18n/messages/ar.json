@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "سيُزال <strong>{email}</strong> نهائيًا من {appName}. سيُحذف كامل سجل جلساته. لا يمكن التراجع عن الحذف.",
+        "description": "سيُزال <strong>{email}</strong> نهائيًا من {appName}. سيُحذف كامل سجل جلساته. ستُحذف ملفاته في المكتبة أيضًا. لا يمكن التراجع عن الحذف.",
         "submit": {
           "label": "حذف"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "مجلد"
+      },
       "processing": {
         "description": "جارٍ المعالجة..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "تعذّر نشر الملفات"
+            },
+            "unchanged": {
+              "status": "لا جديد للحفظ",
+              "named": {
+                "status": "لم يتغير **{name}**"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "عمليات الأتمتة"
+      },
+      "library": {
+        "label": "المكتبة"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, one {حظر المسؤول إجراءً واحدًا.} other {حظر المسؤول # من الإجراءات.}}",
     "taskPolicyCountsOffInChats": "{allow} سماح · {ask} سؤال · {blocked} محظور · متوقف في محادثاتك"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "الاسم",
+        "updated": "تاريخ التعديل",
+        "location": "الموقع"
+      },
+      "open": "فتح {name}",
+      "menu": "المزيد لـ {name}",
+      "details": "{modified} · {size}",
+      "units": "عناصر",
+      "modified": {
+        "justNow": "الآن",
+        "minutesAgo": "منذ {count} دقيقة",
+        "today": "اليوم {time}"
+      }
+    },
+    "sidebar": {
+      "title": "المكتبة",
+      "all": "الكل",
+      "myFiles": "ملفاتي"
+    },
+    "folder": {
+      "loading": "المكتبة",
+      "loadError": "تعذّر تحميل المجلد.",
+      "retry": "إعادة المحاولة",
+      "childrenError": "تعذّر تحميل العناصر في هذا المجلد.",
+      "new": "جديد",
+      "newFolder": "مجلد جديد",
+      "empty": {
+        "myFilesTitle": "لا توجد ملفات بعد",
+        "folderTitle": "هذا المجلد فارغ",
+        "editDescription": "ارفع ملفات، أو أنشئ مجلدًا، أو اطلب من Onyx إنشاء شيء.",
+        "folderDescription": "ارفع ملفات أو أنشئ مجلدًا هنا.",
+        "askOnyx": "اطلب من Onyx إنشاء شيء",
+        "askOnyxPrompt": "أنشئ مستندًا واحفظه في مكتبتي: "
+      },
+      "notFound": {
+        "title": "المجلد غير موجود",
+        "description": "هذا المجلد غير موجود، أو رابطه غير صحيح.",
+        "back": "العودة إلى ملفاتي"
+      }
+    },
+    "newFolder": {
+      "title": "مجلد جديد",
+      "name": {
+        "title": "الاسم",
+        "placeholder": "سمِّ المجلد"
+      },
+      "cancel": "إلغاء",
+      "create": "إنشاء",
+      "error": "تعذّر إنشاء المجلد."
+    },
+    "actions": {
+      "download": "تنزيل",
+      "rename": "إعادة التسمية",
+      "searchable": "قابل للبحث",
+      "searchableDescription": "يمكن لـ Onyx العثور عليه عند البحث.",
+      "searchableOffByFolder": "متوقف، لأن المجلد {folder} غير قابل للبحث.",
+      "searchableError": "تعذر تغيير إعداد البحث.",
+      "open": "فتح",
+      "move": "نقل",
+      "versionHistory": "سجل الإصدارات",
+      "delete": "حذف",
+      "deleted": "{count, plural, one {تم حذف عنصر واحد} other {تم حذف # عناصر}}",
+      "deleteError": "تعذّر حذف العناصر.",
+      "deleteOneTitle": "حذف {name}؟",
+      "deleteFileDescription": "سيُحذف الملف وجميع إصداراته نهائيًا. لا يمكنك التراجع عن ذلك.",
+      "deleteFolderDescription": "سيُحذف المجلد وكل ما فيه نهائيًا. لا يمكنك التراجع عن ذلك."
+    },
+    "rename": {
+      "title": "إعادة تسمية {name}",
+      "name": "الاسم",
+      "cancel": "إلغاء",
+      "save": "إعادة التسمية",
+      "error": "تعذرت إعادة تسمية العنصر."
+    },
+    "move": {
+      "titleOne": "نقل {name}",
+      "columns": {
+        "name": "الاسم"
+      },
+      "pick": "اختيار {name}",
+      "open": "فتح {name}",
+      "moveHere": "النقل إلى هنا",
+      "moveInto": "النقل إلى {name}",
+      "cancel": "إلغاء",
+      "moved": "تم نقل {count, plural, one {عنصر واحد} other {# عناصر}} إلى {folder}",
+      "error": "تعذر نقل العناصر.",
+      "loadError": "تعذر تحميل المجلدات.",
+      "empty": "لا توجد مجلدات هنا",
+      "tableLabel": "المجلدات",
+      "alreadyHere": "العناصر موجودة بالفعل في هذا المجلد.",
+      "pickHint": "اختر مجلدًا، أو افتح مجلدًا ثم اختر النقل إلى هنا.",
+      "movingFolder": "أنت تنقل هذا المجلد.",
+      "currentFolder": "المجلد الحالي",
+      "openFolder": "فتح المجلد",
+      "undo": "تراجع",
+      "movedBack": "تمت إعادة {count, plural, one {عنصر واحد} other {# عناصر}} إلى مكانها",
+      "undoError": "تعذّر إعادة العناصر إلى مكانها."
+    },
+    "file": {
+      "loadError": "تعذّر تحميل الملف.",
+      "askOnyx": "اسأل Onyx",
+      "tabs": {
+        "details": "التفاصيل",
+        "versions": "الإصدارات"
+      },
+      "details": {
+        "location": "الموقع",
+        "modified": "تاريخ التعديل",
+        "size": "الحجم",
+        "version": "الإصدار",
+        "versionValue": "v{version}",
+        "searchable": "قابل للبحث",
+        "yes": "نعم",
+        "no": "لا",
+        "noByFolder": "لا: المجلد {folder} غير قابل للبحث",
+        "openChat": "فتح الدردشة التي أنشأته",
+        "locationSeparator": " ‹ "
+      },
+      "versionNotFound": {
+        "title": "الإصدار غير موجود",
+        "description": "هذا الإصدار من الملف غير موجود، أو لا يمكنك فتحه.",
+        "openNewest": "فتح أحدث إصدار"
+      },
+      "versionLoadError": "تعذّر تحميل الإصدار.",
+      "retry": "إعادة المحاولة",
+      "openMyFiles": "فتح ملفاتي",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "الأحدث",
+        "onyx": "Onyx",
+        "unknownAuthor": "غير معروف",
+        "byline": "{author} · {time}",
+        "open": "فتح",
+        "openAriaLabel": "فتح الإصدار {version}",
+        "loadError": "تعذّر تحميل الإصدارات.",
+        "retry": "إعادة المحاولة",
+        "restore": {
+          "label": "استعادة",
+          "ariaLabel": "استعادة الإصدار {version}",
+          "successToast": "تمت استعادة v{version} بصفته v{newVersion}.",
+          "failedToast": "تعذّرت استعادة الإصدار."
+        },
+        "stale": {
+          "title": "تغيّر منذ أن فتحته",
+          "description": "للملف إصدار أحدث. أعد التحميل لرؤيته، ثم استعد مرة أخرى.",
+          "reload": "إعادة التحميل"
+        },
+        "restoredFrom": "مستعاد من الإصدار {version}",
+        "onyxFor": "Onyx {who, select, you {لك} other {لـ {name}}}",
+        "shown": "معروض",
+        "shownTooltip": "تعرض الصفحة هذا الإصدار.",
+        "ownAuthor": "أنت",
+        "openChat": "فتح الدردشة",
+        "openChatAriaLabel": "فتح الدردشة التي أنشأت الإصدار {version}",
+        "compare": {
+          "label": "مقارنة",
+          "ariaLabel": "مقارنة الإصدار {version} بالإصدار {other}",
+          "title": "مقارنة v{from} بـ v{to}",
+          "description": "الأسطر الحمراء موجودة في v{from} فقط. الأسطر الخضراء موجودة في v{to} فقط.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "للإصدارين النص نفسه.",
+          "notText": "لا يمكن مقارنة هذه الإصدارات كنص.",
+          "loadError": "تعذر تحميل الإصدارات.",
+          "retry": "إعادة المحاولة"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} من {newest}",
+        "tooltip": "سجل الإصدارات"
+      },
+      "menu": {
+        "label": "إجراءات أخرى",
+        "details": "التفاصيل"
+      },
+      "drawer": {
+        "close": "إغلاق"
+      },
+      "meta": {
+        "onyx": "<chat>صاغه Onyx {who, select, you {لك} other {لـ {owner}}}</chat> · {date}",
+        "person": "{who, select, you {بواسطتك} other {بواسطة {author}}} · {date}"
+      },
+      "view": {
+        "copy": "نسخ",
+        "slides": {
+          "label": "الشرائح",
+          "counter": "{current} / {total}",
+          "previous": "الشريحة السابقة",
+          "next": "الشريحة التالية",
+          "thumbnail": "الشريحة {number}",
+          "filmstrip": "كل الشرائح"
+        }
+      },
+      "live": {
+        "onyx": "غيّر Onyx هذا الملف",
+        "onyxFor": "غيّر Onyx هذا الملف {who, select, you {لك} other {لـ {name}}}",
+        "person": "حفظ {author} إصدارًا جديدًا",
+        "ownSave": "حفظت إصدارًا جديدًا",
+        "ownRestore": "استعدت الإصدار v{version}",
+        "personRestore": "استعاد {author} الإصدار v{version}",
+        "unknown": "لهذا الملف إصدار جديد",
+        "arrived": "{count, plural, other {عدد الإصدارات الجديدة التي وصلت: #. هذا هو الأحدث.}}",
+        "newer": "لهذا الملف إصدار أحدث",
+        "showChanges": "عرض قائمة التغييرات",
+        "hideChanges": "إخفاء قائمة التغييرات",
+        "dismiss": "تجاهل",
+        "removedMark": "أُزيل نص هنا",
+        "changes": {
+          "title": "التغييرات في v{version}",
+          "wholeFile": "تغيّر الملف",
+          "kind": {
+            "added": "مضاف",
+            "removed": "محذوف",
+            "changed": "معدَّل"
+          },
+          "more": "{count, plural, one {وتغيير واحد آخر} two {وتغييران آخران} few {و# تغييرات أخرى} many {و# تغييرًا آخر} other {و# تغيير آخر}}",
+          "before": "قبل",
+          "after": "بعد"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "استعادة v{version}",
+        "restoreAriaLabel": "استعادة الإصدار {version}، وهو الإصدار الذي سبق هذا التغيير",
+        "legend": "العلامات في الملف:"
+      },
+      "olderVersion": {
+        "title": "أنت تعرض الإصدار {version} من {newest}",
+        "restore": "استعادة هذا الإصدار",
+        "openNewest": "فتح الأحدث"
+      }
+    },
+    "upload": {
+      "upload": "رفع",
+      "inputLabel": "رفع ملفات",
+      "pickerLabel": "اختر ملفات لرفعها",
+      "dropLabel": "أفلت الملفات لرفعها إلى {folder}",
+      "trayLabel": "عمليات الرفع",
+      "title": {
+        "running": "{count, plural, zero {جارٍ رفع # ملف} one {جارٍ رفع ملف واحد} two {جارٍ رفع ملفين} few {جارٍ رفع # ملفات} many {جارٍ رفع # ملفًا} other {جارٍ رفع # ملف}}",
+        "uploaded": "{count, plural, one {تم رفع ملف واحد} two {تم رفع ملفين} few {تم رفع # ملفات} many {تم رفع # ملفًا} other {تم رفع # ملف}}",
+        "refused": "{count, plural, one {تم رفض ملف واحد} two {تم رفض ملفين} few {تم رفض # ملفات} many {تم رفض # ملفًا} other {تم رفض # ملف}}",
+        "failed": "{count, plural, one {فشل ملف واحد} two {فشل ملفان} few {فشلت # ملفات} many {فشل # ملفًا} other {فشل # ملف}}",
+        "cancelled": "{count, plural, one {تم إلغاء ملف واحد} two {تم إلغاء ملفين} few {تم إلغاء # ملفات} many {تم إلغاء # ملفًا} other {تم إلغاء # ملف}}"
+      },
+      "close": "إغلاق",
+      "cancel": "إلغاء الرفع",
+      "cancelFile": "إلغاء رفع {name}",
+      "collapse": "طي التحميلات",
+      "expand": "توسيع التحميلات",
+      "announce": "{name}: {status}",
+      "progress": "تقدم رفع {name}",
+      "failed": "تعذر رفع الملف.",
+      "status": {
+        "queued": "في الانتظار",
+        "uploading": "جارٍ الرفع",
+        "asking": "يوجد ملف بهذا الاسم",
+        "uploaded": "تم الرفع",
+        "uploadedAs": "تم الرفع باسم {name}",
+        "replaced": "أُضيف كإصدار جديد",
+        "stale": "تغيّر منذ أن فتحته: الإصدار {version}",
+        "cancelled": "أُلغي"
+      },
+      "clash": {
+        "title": "يوجد ملف بهذا الاسم",
+        "description": "يحتوي هذا المجلد بالفعل على ملف باسم \"{name}\". يضيف الاستبدال الملف المرفوع كإصدار جديد من ذلك الملف. ويضيفه الاحتفاظ بكليهما باسم جديد.",
+        "applyToAll": "تطبيق على الكل",
+        "cancel": "إلغاء",
+        "keepBoth": "الاحتفاظ بكليهما",
+        "replace": "استبدال",
+        "changedTitle": "تغيّر منذ أن فتحته",
+        "changedDescription": "تغيّر \"{name}\" منذ أن فتحته. هو الآن الإصدار {version}. الاستبدال يضيف الملف المرفوع كإصدار جديد بعد الإصدار {version}. الاحتفاظ بالاثنين يضيفه باسم جديد.",
+        "changedDescriptionBy": "تغيّر \"{name}\" منذ أن فتحته. هو الآن الإصدار {version} من {author}. الاستبدال يضيف الملف المرفوع كإصدار جديد بعد الإصدار {version}. الاحتفاظ بالاثنين يضيفه باسم جديد."
+      }
+    },
+    "views": {
+      "loadError": "تعذّر تحميل القائمة.",
+      "all": {
+        "emptyTitle": "لا توجد ملفات حديثة",
+        "emptyDescription": "تظهر هنا الملفات التي تفتحها أو ترفعها أو تغيّرها."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "البحث في الأسماء في المكتبة",
+      "suggested": "مقترحة",
+      "suggestedError": "تعذّر تحميل الملفات المقترحة.",
+      "location": "{drive} / {folder}",
+      "newIn": "جديد في {place}",
+      "updatedByIn": "حدّثه {author} في {place}",
+      "updatedByYouIn": "حدّثته في {place}",
+      "updatedIn": "حُدّث في {place}",
+      "onyx": "Onyx",
+      "resultsFor": "نتائج «{query}»",
+      "noResultsTitle": "لا توجد نتائج",
+      "noResultsDescription": "يبحث بحث المكتبة في أسماء الملفات والمجلدات فقط. لا يوجد ملف أو مجلد بهذا الاسم.",
+      "openSuggested": "فتح الملف المقترح {name}",
+      "recent": "الأحدث",
+      "askOnyxSearch": "اطلب من Onyx البحث في المحتوى",
+      "askOnyxSearchPrompt": "ابحث في محتوى ملفات مكتبتي عن: {query}"
+    },
+    "tabs": {
+      "label": "الملفات المفتوحة",
+      "library": "المكتبة",
+      "close": "إغلاق {name}",
+      "untitled": "ملف",
+      "notFound": "غير موجود"
+    },
+    "notFound": {
+      "title": "صفحة المكتبة هذه غير موجودة",
+      "description": "تأكد من أن الرابط صحيح.",
+      "openMyFiles": "فتح ملفاتي"
+    }
   }
 }

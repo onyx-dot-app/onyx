@@ -45,7 +45,7 @@ export function MarkdownFilePreview({
     <ReactMarkdown
       className={cn(
         "prose prose-onyx max-w-none wrap-break-word",
-        page ? "document-text" : "text-sm"
+        thumbnail ? "text-sm" : "document-text"
       )}
       remarkPlugins={MARKDOWN_REMARK_PLUGINS}
       rehypePlugins={
@@ -78,5 +78,9 @@ export function MarkdownFilePreview({
     </ReactMarkdown>
   );
   if (thumbnail || page) return document;
-  return <div className="h-full overflow-auto p-6 pb-16">{document}</div>;
+  return (
+    <div className="h-full overflow-auto px-6 pb-16 pt-8">
+      <div className="mx-auto max-w-[45rem]">{document}</div>
+    </div>
+  );
 }
