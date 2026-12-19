@@ -554,6 +554,8 @@ func TestSync_closesIssuesOfCleanScannedPackages(t *testing.T) {
 
 func TestGroupAlertsKeepsBothImageAndLockfileOwners(t *testing.T) {
 	image := Finding{ID: "CVE-test", Package: "example", Ecosystem: "npm", Image: "dhi.io/node:24-dev@sha256:a", Severity: SeverityCritical}
+	named := image
+	named.Image = "sandbox-npm"
 	lockfile := image
 	lockfile.Image = ""
 	lockfile.Manifest = "web/bun.lock"
@@ -561,9 +563,16 @@ func TestGroupAlertsKeepsBothImageAndLockfileOwners(t *testing.T) {
 		findings []Finding
 		only     bool
 		pinned   bool
-	}{{[]Finding{image}, true, true}, {[]Finding{lockfile, image}, false, true}, {[]Finding{lockfile}, false, false}} {
+	}{
+		{[]Finding{named}, true, false},
+		{[]Finding{image}, true, true},
+		{[]Finding{named, image}, true, true},
+		{[]Finding{lockfile, named}, false, false},
+		{[]Finding{lockfile, image}, false, true},
+		{[]Finding{lockfile}, false, false},
+	} {
 		got := groupAlerts(tc.findings, nil, "main")[0]
-		if got.PinnedImagesOnly != tc.only || (len(got.PinnedImages) > 0) != tc.pinned || slices.Contains(got.ImageFamilies, "node") != tc.pinned {
+		if got.ImageOnly != tc.only || got.PinnedImagesOnly != (tc.only && tc.pinned) || (len(got.PinnedImages) > 0) != tc.pinned || slices.Contains(got.ImageFamilies, "node") != tc.pinned {
 			t.Fatalf("wrong repair owners: %+v", got)
 		}
 	}

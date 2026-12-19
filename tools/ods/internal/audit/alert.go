@@ -82,7 +82,8 @@ type Alert struct {
 	// ImageFamilies are the base families to refresh for this package.
 	ImageFamilies []string `json:"image_families,omitempty"`
 	PinnedImages  []string `json:"pinned_images,omitempty"`
-	// PinnedImagesOnly routes image-only findings involving a pinned image to image triage.
+	ImageOnly     bool     `json:"image_only,omitempty"`
+	// Older release workflows read pinned_images_only from the current scanner.
 	PinnedImagesOnly bool       `json:"pinned_images_only,omitempty"`
 	Key              string     `json:"key"`
 	Ecosystem        string     `json:"ecosystem"`
@@ -365,7 +366,7 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 		a := byKey[key]
 		if a == nil {
 			eco := canonicalEcosystem(f.Ecosystem)
-			a = &Alert{PinnedImagesOnly: true, Key: key, Ecosystem: eco, Package: canonicalPackage(eco, f.Package), Branch: alertBranch(scope, key)}
+			a = &Alert{ImageOnly: true, Key: key, Ecosystem: eco, Package: canonicalPackage(eco, f.Package), Branch: alertBranch(scope, key)}
 			byKey[key] = a
 			keys = append(keys, key)
 		}
@@ -376,7 +377,7 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 			a.ImageFamilies = appendUnique(a.ImageFamilies, name)
 		} else {
 			if f.Image == "" {
-				a.PinnedImagesOnly = false
+				a.ImageOnly = false
 			}
 			if strings.Contains(f.Ecosystem, ":") {
 				family := "python"
@@ -421,7 +422,7 @@ func groupAlerts(blocking, scanned []Finding, scope string) []Alert {
 				a.Advisories[i].FixedIn = strings.Join(versions, ", ")
 			}
 		}
-		a.PinnedImagesOnly = len(a.PinnedImages) > 0 && a.PinnedImagesOnly
+		a.PinnedImagesOnly = len(a.PinnedImages) > 0 && a.ImageOnly
 		a.Advisories = mergeLinked(a.Advisories)
 		sort.Strings(a.Versions)
 		sort.Strings(a.Manifests)
