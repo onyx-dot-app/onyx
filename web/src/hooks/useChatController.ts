@@ -79,7 +79,6 @@ import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
-  type ChatSessionData,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
@@ -584,15 +583,13 @@ export default function useChatController({
         const newChatPanel = stillOnComposer()
           ? useChatSessionStore.getState().takeNewChatRightPanel()
           : INITIAL_RIGHT_PANEL;
-        const initialData: Partial<ChatSessionData> = {
+        createSession(currChatSessionId, {
           incognito,
           isLoaded: true,
           abortController: controller,
           chatState: "loading",
-        };
-        if (newChatPanel.mode !== "closed")
-          initialData.rightPanel = newChatPanel;
-        createSession(currChatSessionId, initialData);
+          ...(newChatPanel.mode !== "closed" && { rightPanel: newChatPanel }),
+        });
       } else if (submissionSessionId !== currChatSessionId) {
         setAbortController(currChatSessionId, controller);
       }

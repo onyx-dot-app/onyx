@@ -143,7 +143,10 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { runStatus } from "@/lib/timeline/chat/transformers";
 import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
 import {
   type ChatRunStatus,
   endedRunStatus,
@@ -1484,6 +1487,26 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
     loaded,
     stopAgent,
   };
+}
+
+/**
+ * Closes the new-chat page's right panel when the user comes to the page,
+ * starts another new chat, or leaves the page, so that a file a link opened
+ * there does not follow the user to another composer.
+ */
+export function useNewChatRightPanelReset(onNewSession: boolean): void {
+  useEffect(() => {
+    if (!onNewSession) return;
+    const reset = () => {
+      useChatSessionStore.getState().takeNewChatRightPanel();
+    };
+    reset();
+    const unsubscribe = subscribeNewSessionNavigation(reset);
+    return () => {
+      unsubscribe();
+      reset();
+    };
+  }, [onNewSession]);
 }
 
 /**

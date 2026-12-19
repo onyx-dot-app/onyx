@@ -44,7 +44,7 @@ function reload() {
 
 beforeEach(() => {
   useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
-  useChatSessionStore.getState().resetNewChatRightPanel();
+  useChatSessionStore.getState().takeNewChatRightPanel();
   window.sessionStorage.clear();
 });
 
