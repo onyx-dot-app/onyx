@@ -143,6 +143,7 @@ export const SWR_KEYS = {
 
   agents: "/api/persona",
   agent: (agentId: number) => `/api/persona/${agentId}`,
+  agentStates: "/api/persona/states",
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,

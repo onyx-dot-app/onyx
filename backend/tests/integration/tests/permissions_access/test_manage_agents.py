@@ -31,7 +31,11 @@ PERMISSION = Permission.MANAGE_AGENTS.value
 
 ENDPOINTS: list[Endpoint] = [
     ("PATCH", "/admin/persona/999999/listed", {"is_listed": True}),
-    ("PATCH", "/admin/persona/999999/featured", {"is_featured": True}),
+    (
+        "PATCH",
+        "/admin/persona/999999/installation-policy",
+        {"installation_policy": "DEFAULT"},
+    ),
 ]
 
 

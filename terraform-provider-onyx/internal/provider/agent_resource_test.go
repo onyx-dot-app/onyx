@@ -82,7 +82,7 @@ resource "onyx_agent" "test" {
 					// A new agent is always listed, so this proves the
 					// follow-up call to the listed endpoint ran.
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "false"),
-					resource.TestCheckResourceAttr("onyx_agent.test", "is_featured", "false"),
+					resource.TestCheckResourceAttr("onyx_agent.test", "installation_policy", "AVAILABLE"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "5"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "builtin_agent", "false"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "tool_ids.#", "1"),
@@ -107,7 +107,7 @@ resource "onyx_agent" "test" {
   system_prompt = "You are a support agent. Be thorough."
   tool_ids      = []
   is_listed     = true
-  is_featured   = true
+  installation_policy = "DEFAULT"
   icon_name     = "user"
 
   display_priority = 2
@@ -121,7 +121,7 @@ resource "onyx_agent" "test" {
 					resource.TestCheckResourceAttr("onyx_agent.test", "is_listed", "true"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "display_priority", "2"),
 					// Featuring an agent needs agent-management permission.
-					resource.TestCheckResourceAttr("onyx_agent.test", "is_featured", "true"),
+					resource.TestCheckResourceAttr("onyx_agent.test", "installation_policy", "DEFAULT"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "icon_name", "user"),
 					resource.TestCheckResourceAttr("onyx_agent.test", "tool_ids.#", "0"),
 					// Dropped from the configuration rather than emptied, so

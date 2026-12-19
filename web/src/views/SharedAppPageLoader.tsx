@@ -34,7 +34,7 @@ function sharedChatAgent(name: string, id: number): Agent {
     user_permission: null,
     starter_messages: null,
     builtin_persona: false,
-    is_featured: false,
+    installation_policy: "AVAILABLE",
     users: [],
     groups: [],
     user_file_ids: [],

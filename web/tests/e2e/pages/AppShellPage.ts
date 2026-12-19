@@ -142,6 +142,33 @@ export class AppShellPage {
     await expect(this.page.getByTestId("AppRail/agents")).toHaveCount(0);
   }
 
+  private get pinnedAgents(): Locator {
+    return this.page.getByTestId("AppSidebar/pinned-agents");
+  }
+
+  async expectPinnedAgents(names: string[]): Promise<void> {
+    await expect(this.pinnedAgents.getByText("Pinned Agents")).toBeVisible();
+    const rows = this.pinnedAgents.getByTestId("PinnedAgentRow");
+    await expect(rows).toHaveCount(names.length);
+    await expect(rows).toContainText(names);
+  }
+
+  /** Drags a pinned agent above another and waits for the saved order. */
+  async dragPinnedAgentAbove(source: string, target: string): Promise<void> {
+    const row = (name: string) =>
+      this.pinnedAgents.getByTestId("PinnedAgentRow").filter({ hasText: name });
+    const saved = this.page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/user/pinned-assistants") &&
+        response.request().method() === "PATCH"
+    );
+    await row(source).dragTo(row(target), {
+      targetPosition: { x: 20, y: 2 },
+      steps: 20,
+    });
+    expect((await saved).ok()).toBe(true);
+  }
+
   async expectAdminSidebar(): Promise<void> {
     await expect(this.adminSearch).toBeVisible();
   }

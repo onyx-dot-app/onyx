@@ -100,6 +100,7 @@ import { formatHotkey } from "@/lib/shortcuts/utils";
 import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
+import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
 import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
@@ -558,6 +559,7 @@ export default function AppSidebar() {
 
             <SidebarLayouts.Body scrollKey="app-sidebar">
               <>
+                <PinnedAgentsSection sensors={sensors} />
                 <DndContext
                   sensors={sensors}
                   collisionDetection={chatCollisionDetection}

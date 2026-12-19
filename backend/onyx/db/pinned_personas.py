@@ -9,13 +9,17 @@ They are rows now, with the ordering the array carried by position moved into
 
 from uuid import UUID
 
-from sqlalchemy import Insert, delete, func, insert, literal, nulls_last, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.models import Persona, User, User__PinnedPersona
+from onyx.db.models import User, User__PinnedPersona, UserPersonaPreference
 from onyx.db.persona import user_can_access_persona
+from onyx.db.persona_access import (
+    load_user_persona_states,
+    lock_user_agent_choices__no_commit,
+    write_persona_preferences__no_commit,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -45,9 +49,12 @@ def set_pinned_personas(
     caller: both mean "that is not yours to pin". Duplicates collapse to their
     first position.
 
-    The built-in Assistant is dropped for the same reason seeding skips it: the
-    sidebar never renders id 0, so the row would be invisible to the user.
+    The built-in Assistant is dropped: the sidebar never renders id 0, so the
+    row would be invisible to the user.
+
+    A new pin also adds the agent, unless the user disabled it.
     """
+    lock_user_agent_choices__no_commit(user.id, db_session)
     seen: set[int] = set()
     accepted: list[int] = []
     for persona_id in persona_ids:
@@ -71,6 +78,34 @@ def set_pinned_personas(
             continue
         accepted.append(persona_id)
 
+    already_pinned = set(get_pinned_persona_ids(db_session, user.id))
+    new_pins = [p for p in accepted if p not in already_pinned]
+    # A list sent before a Disable must not bring the agent back; to pin a
+    # disabled agent, the client adds it first.
+    # Only an agent that is still off: a saved Disable stays when an admin
+    # later makes the agent Required.
+    turned_off = set(
+        db_session.scalars(
+            select(UserPersonaPreference.persona_id).where(
+                UserPersonaPreference.user_id == user.id,
+                UserPersonaPreference.persona_id.in_(new_pins),
+                UserPersonaPreference.enabled.is_(False),
+            )
+        )
+    )
+    disabled = (
+        {
+            state.persona_id
+            for state in load_user_persona_states(user.id, db_session, turned_off)
+            if not state.active
+        }
+        if turned_off
+        else set()
+    )
+    accepted = [p for p in accepted if p not in disabled]
+    write_persona_preferences__no_commit(
+        user.id, [p for p in new_pins if p not in disabled], True, db_session
+    )
     db_session.execute(
         delete(User__PinnedPersona).where(User__PinnedPersona.user_id == user.id)
     )
@@ -85,67 +120,3 @@ def set_pinned_personas(
         ]
     )
     db_session.commit()
-
-
-def build_seed_pinned_personas_stmt(user_id: UUID) -> Insert:
-    """Insert this user's starting pins, straight from the featured agents.
-
-    One statement, so a user is never half-seeded.
-
-    "Featured and viewable by this user" reduces exactly to `is_public` here:
-    seeding runs the instant the user row is created, so both share tables,
-    keyed on `user.id`, are still empty.
-
-    Do not substitute the shared persona access filter. Admins bypass it, and
-    would be seeded with featured agents private to other people.
-
-    Id 0 is excluded because the sidebar never renders it.
-    """
-    featured = (
-        select(
-            literal(user_id, User__PinnedPersona.user_id.type).label("user_id"),
-            Persona.id.label("persona_id"),
-            (
-                func.row_number().over(
-                    order_by=[
-                        nulls_last(Persona.display_priority.asc()),
-                        Persona.id.asc(),
-                    ]
-                )
-                - 1
-            ).label("display_order"),
-        )
-        .where(
-            Persona.id != DEFAULT_PERSONA_ID,
-            Persona.is_featured.is_(True),
-            Persona.is_public.is_(True),
-            Persona.is_listed.is_(True),
-            Persona.deleted.is_(False),
-        )
-        .subquery()
-    )
-
-    return insert(User__PinnedPersona).from_select(
-        ["user_id", "persona_id", "display_order"],
-        select(featured.c.user_id, featured.c.persona_id, featured.c.display_order),
-    )
-
-
-async def seed_pinned_personas_from_featured(
-    db_session: AsyncSession,
-    user: User,
-) -> None:
-    """Give a newly created user the admin's featured agents as their pins.
-
-    This runs once, when the account is created, and never again: an admin who
-    features an agent later is setting a starting point for future users, not
-    editing the sidebars of existing ones. A user who registers before anything
-    is featured therefore starts with nothing, which is the admin having curated
-    too late rather than a failure here.
-
-    The commit is this function's own: the user row is already committed by the
-    time this runs, and the session context manager the caller opened closes
-    without committing.
-    """
-    await db_session.execute(build_seed_pinned_personas_stmt(user.id))
-    await db_session.commit()

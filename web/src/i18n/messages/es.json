@@ -712,26 +712,6 @@
         "description": "Ningún agente coincide con la búsqueda actual.",
         "title": "No se encontraron agentes"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "Los agentes destacados aparecen al principio de la lista de explorar agentes y se fijan automáticamente en la barra lateral de los usuarios nuevos con acceso. Usa esta opción para resaltar los agentes recomendados en toda tu organización."
-        },
-        "addHeader": {
-          "title": "Destacar {name}"
-        },
-        "featureButton": {
-          "label": "Destacar"
-        },
-        "removeBody": {
-          "description": "Esto quitará a {name} de la sección de destacados que aparece al principio de la lista de explorar agentes. Los usuarios nuevos ya no lo verán fijado en su barra lateral, pero los agentes ya fijados no cambian."
-        },
-        "removeHeader": {
-          "title": "Quitar {name} de los destacados"
-        },
-        "unfeatureButton": {
-          "label": "Dejar de destacar"
-        }
-      },
       "header": {
         "description": "Personaliza el comportamiento y el conocimiento de la IA con agentes. Gestiona los agentes de tu organización.",
         "title": "Agentes"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "Volver a mostrar el agente en la lista"
         },
-        "removeFeaturedButton": {
-          "label": "Quitar de los destacados"
-        },
-        "setFeaturedButton": {
-          "label": "Marcar como destacado"
-        },
         "shareItem": {
           "title": "Compartir"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Destacado"
-          },
           "private": {
             "label": "Privado"
           },
@@ -1425,7 +1396,7 @@
         "title": "Idioma predeterminado"
       },
       "disableDefaultChat": {
-        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Define [agentes destacados](/admin/agents) para ayudar a los nuevos usuarios a empezar.",
+        "description": "Esto elimina el chat predeterminado. Los usuarios siempre empezarán en un agente, y los chats nuevos se crearán en su último agente activo. Configura [agentes](/admin/agents) como Activado por defecto para ayudar a los nuevos usuarios a empezar.",
         "title": "Empezar siempre con un agente"
       },
       "fileLimits": {
@@ -10981,16 +10952,6 @@
         "uploading": "Espera a que los archivos terminen de subirse."
       },
       "share": {
-        "feature": {
-          "description": "Muestra este agente en la parte superior de la lista de exploración de agentes y fíjalo automáticamente en la barra lateral para los nuevos usuarios con acceso.",
-          "privateNotice": {
-            "title": "Este agente es privado y solo se destacará para ti."
-          },
-          "title": "Destacar este agente",
-          "unlistedWarning": {
-            "title": "Este agente no está listado y no se mostrará en la lista de destacados."
-          }
-        },
         "labels": {
           "description": "Agrega etiquetas y categorías para ayudar a las personas a descubrir mejor este agente.",
           "placeholder": "Agregar etiquetas..."
@@ -11226,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "Acceso quitado.",
           "ownershipTransferred": "Propiedad transferida.",
+          "policyNotSaved": "Se actualizó el uso compartido, pero no se guardó la disponibilidad: {error}",
           "sharingUpdated": "Uso compartido actualizado."
         },
         "transfer": {
@@ -11237,6 +11199,12 @@
         },
         "ownerOption": {
           "disabledTooltip": "No se puede dejar de compartir con el propietario."
+        },
+        "policy": {
+          "title": "Disponibilidad",
+          "description": "Elige cómo reciben los miembros este agente.",
+          "groupSection": "Disponibilidad para {name}",
+          "sameAsEveryone": "Igual que para todos"
         }
       },
       "viewer": {
@@ -11249,9 +11217,6 @@
         "defaultModel": {
           "description": "{appName} usará este modelo de forma predeterminada en tus chats.",
           "title": "Modelo predeterminado"
-        },
-        "featured": {
-          "label": "Destacado"
         },
         "instructions": {
           "title": "Instrucciones"
@@ -16513,6 +16478,9 @@
       "newSession": {
         "label": "Nueva sesión"
       },
+      "pinnedAgents": {
+        "title": "Agentes fijados"
+      },
       "projects": {
         "title": "Proyectos"
       },
@@ -18018,7 +17986,6 @@
         },
         "notes": {
           "off": "Desactivado",
-          "notPinned": "Sin fijar",
           "shared": "Compartido",
           "waitingForReview": "Pendiente de revisión",
           "signInExpired": "Inicio de sesión caducado",
@@ -18029,7 +17996,6 @@
         },
         "actions": {
           "enableName": "Activar {name}",
-          "pinName": "Fijar {name}",
           "enable": "Activar",
           "connect": "Conectar {name}",
           "reconnect": "Volver a conectar",
@@ -18044,7 +18010,7 @@
           "managePlugin": "Gestionar plugin",
           "viewPlugin": "Ver plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} other {Tu organización requiere esta integración.}}"
+        "requiredByOrganization": "{kind, select, skill {Tu organización requiere este skill.} plugin {Tu organización requiere este plugin.} agent {Tu organización exige este agente.} other {Tu organización requiere esta integración.}}"
       }
     },
     "adminSource": {

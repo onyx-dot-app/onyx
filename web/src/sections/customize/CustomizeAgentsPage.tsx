@@ -7,7 +7,7 @@ import SvgNoResult from "@opal/illustrations/no-result";
 import { SvgPlus } from "@opal/icons";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
 import type { IconProps } from "@opal/types";
-import { useAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import { useAgent, useAgentStates, useAgents } from "@/lib/agents/hooks";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { checkUserOwnsAgent } from "@/lib/agents/utils";
 import { agentHref } from "@/lib/customize/paths";
@@ -52,16 +52,13 @@ export default function CustomizeAgentsPage() {
   const { user, isAdmin, permissions } = useUser();
   const canCreate = hasPermission(permissions, Permission.ADD_AGENTS);
   const { agents, isLoading, error } = useAgents({ includeExamples: true });
-  const { pinnedAgents } = usePinnedAgents();
+  const agentStates = useAgentStates();
   const [query, setQuery] = useCatalogQuery("agents");
-  // Featured agents lead their section; newer agents come first.
   const items = useMemo(
     () =>
       agents
         .filter((agent) => !agent.builtin_persona)
-        .sort(
-          (a, b) => Number(b.is_featured) - Number(a.is_featured) || b.id - a.id
-        ),
+        .sort((a, b) => b.id - a.id),
     [agents]
   );
 
@@ -72,13 +69,13 @@ export default function CustomizeAgentsPage() {
     return <AgentEditor key={openId} agentId={openId} />;
   if (params.id) return <CustomizeAgentPage key={openId} agentId={openId} />;
 
-  const pinnedIds = new Set(pinnedAgents.map((agent) => agent.id));
   const rows = items.flatMap((agent): PlacedCard[] => {
     const placement = placeItem({
       kind: "agent",
       agent,
       mine: checkUserOwnsAgent(user, agent),
-      pinned: pinnedIds.has(agent.id),
+      state: agentStates.stateOf(agent.id),
+      guest: agentStates.guest,
     });
     if (!placement) return [];
     return [
@@ -94,9 +91,6 @@ export default function CustomizeAgentsPage() {
           icon: (props: IconProps) => <AgentAvatar agent={agent} {...props} />,
           title: agent.name,
           description: agent.description,
-          badge: agent.is_featured
-            ? agentsCopy("modals.viewer.featured.label")
-            : undefined,
           href: agentHref(agent.id),
           control: <AgentRowControl agent={agent} placement={placement} />,
         },
@@ -145,9 +139,15 @@ export default function CustomizeAgentsPage() {
       }
       adminLink={isAdmin}
       controls={create}
-      loading={isLoading}
+      loading={isLoading || agentStates.isLoading}
       // A failed refresh keeps the agents already shown.
-      error={error && agents.length === 0 ? t("loadFailed") : false}
+      // Without the states, placement hides each agent not the user's.
+      error={
+        (error && agents.length === 0) ||
+        (agentStates.error && agentStates.states.size === 0)
+          ? t("loadFailed")
+          : false
+      }
     />
   );
 }

@@ -45,16 +45,17 @@ resource "onyx_agent" "hr_private" {
   users     = [var.hr_lead_user_id]
 }
 
-# Onyx promotes a featured agent to users. Ignoring documents from before a
+# An agent on by default is on for every user until they turn it off.
+# Ignoring documents from before a
 # migration keeps an agent off stale material.
 resource "onyx_agent" "onboarding" {
   name          = "Onboarding"
   description   = "Walks new starters through their first week"
   system_prompt = "You help new employees get set up."
 
-  document_set_ids  = [onyx_document_set.handbook.id]
-  is_featured       = true
-  display_priority  = 1
-  icon_name         = "user"
-  search_start_date = "2026-01-01"
+  document_set_ids    = [onyx_document_set.handbook.id]
+  installation_policy = "DEFAULT"
+  display_priority    = 1
+  icon_name           = "user"
+  search_start_date   = "2026-01-01"
 }

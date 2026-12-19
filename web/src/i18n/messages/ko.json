@@ -712,26 +712,6 @@
         "description": "현재 검색과 일치하는 에이전트가 없습니다.",
         "title": "에이전트를 찾을 수 없음"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "추천 에이전트는 에이전트 탐색 목록의 맨 위에 표시되며, 접근 권한이 있는 신규 사용자의 사이드바에 자동으로 고정됩니다. 조직 전체에 권장 에이전트를 강조할 때 사용하세요."
-        },
-        "addHeader": {
-          "title": "{name} 추천 설정"
-        },
-        "featureButton": {
-          "label": "추천 설정"
-        },
-        "removeBody": {
-          "description": "{name}이(가) 에이전트 탐색 목록 맨 위의 추천 섹션에서 제거됩니다. 신규 사용자의 사이드바에는 더 이상 고정되지 않지만, 기존 고정은 영향을 받지 않습니다."
-        },
-        "removeHeader": {
-          "title": "추천에서 {name} 제거"
-        },
-        "unfeatureButton": {
-          "label": "추천 해제"
-        }
-      },
       "header": {
         "description": "에이전트로 AI 동작과 지식을 사용자 지정하세요. 조직의 에이전트를 관리합니다.",
         "title": "에이전트"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "에이전트 다시 목록에 표시"
         },
-        "removeFeaturedButton": {
-          "label": "추천 해제"
-        },
-        "setFeaturedButton": {
-          "label": "추천으로 설정"
-        },
         "shareItem": {
           "title": "공유"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "추천"
-          },
           "private": {
             "label": "비공개"
           },
@@ -1425,7 +1396,7 @@
         "title": "기본 언어"
       },
       "disableDefaultChat": {
-        "description": "기본 채팅을 제거합니다. 사용자는 항상 에이전트에서 시작하며, 새 채팅은 마지막으로 사용한 에이전트에서 생성됩니다. 새 사용자가 쉽게 시작할 수 있도록 [추천 에이전트](/admin/agents)를 설정하세요.",
+        "description": "기본 채팅을 제거합니다. 사용자는 항상 에이전트에서 시작하며, 새 채팅은 마지막으로 사용한 에이전트에서 생성됩니다. 새 사용자가 쉽게 시작할 수 있도록 [에이전트](/admin/agents)를 '기본적으로 켜짐'으로 설정하세요.",
         "title": "항상 에이전트로 시작"
       },
       "fileLimits": {
@@ -10981,16 +10952,6 @@
         "uploading": "파일 업로드가 완료될 때까지 기다려 주세요."
       },
       "share": {
-        "feature": {
-          "description": "이 에이전트를 에이전트 탐색 목록 상단에 표시하고 액세스 권한이 있는 신규 사용자의 사이드바에 자동으로 고정합니다.",
-          "privateNotice": {
-            "title": "이 에이전트는 나에게만 비공개이며 나에게만 추천으로 표시됩니다."
-          },
-          "title": "이 에이전트 추천",
-          "unlistedWarning": {
-            "title": "이 에이전트는 목록에서 제외되어 추천 목록에 표시되지 않습니다."
-          }
-        },
         "labels": {
           "description": "레이블과 카테고리를 추가하여 사람들이 이 에이전트를 더 쉽게 찾을 수 있게 하세요.",
           "placeholder": "레이블 추가..."
@@ -11226,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "액세스 권한이 제거되었습니다.",
           "ownershipTransferred": "소유권이 이전되었습니다.",
+          "policyNotSaved": "공유가 업데이트되었지만 사용 가능 여부는 저장되지 않았습니다: {error}",
           "sharingUpdated": "공유 설정이 업데이트되었습니다."
         },
         "transfer": {
@@ -11237,6 +11199,12 @@
         },
         "ownerOption": {
           "disabledTooltip": "소유자의 공유는 해제할 수 없습니다."
+        },
+        "policy": {
+          "title": "사용 가능 여부",
+          "description": "멤버가 이 에이전트를 받는 방식을 선택하세요.",
+          "groupSection": "{name}의 사용 가능 여부",
+          "sameAsEveryone": "모든 사용자와 동일"
         }
       },
       "viewer": {
@@ -11249,9 +11217,6 @@
         "defaultModel": {
           "description": "{appName}는 기본적으로 이 모델을 채팅에 사용합니다.",
           "title": "기본 모델"
-        },
-        "featured": {
-          "label": "추천"
         },
         "instructions": {
           "title": "지침"
@@ -16513,6 +16478,9 @@
       "newSession": {
         "label": "새 세션"
       },
+      "pinnedAgents": {
+        "title": "고정된 에이전트"
+      },
       "projects": {
         "title": "프로젝트"
       },
@@ -18018,7 +17986,6 @@
         },
         "notes": {
           "off": "꺼짐",
-          "notPinned": "고정 안 됨",
           "shared": "공유됨",
           "waitingForReview": "검토 대기 중",
           "signInExpired": "로그인 만료됨",
@@ -18029,7 +17996,6 @@
         },
         "actions": {
           "enableName": "{name} 사용 설정",
-          "pinName": "{name} 고정",
           "enable": "사용 설정",
           "connect": "{name} 연결",
           "reconnect": "다시 연결",
@@ -18044,7 +18010,7 @@
           "managePlugin": "플러그인 관리",
           "viewPlugin": "플러그인 보기"
         },
-        "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
+        "requiredByOrganization": "{kind, select, skill {조직에서 이 스킬을 필수로 지정했습니다.} plugin {조직에서 이 플러그인을 필수로 지정했습니다.} agent {조직에서 이 에이전트를 필수로 지정했습니다.} other {조직에서 이 통합을 필수로 지정했습니다.}}"
       }
     },
     "adminSource": {

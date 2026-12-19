@@ -73,7 +73,6 @@ def create_slack_channel_persona(
         document_set_ids=document_set_ids,
         starter_messages=None,
         is_public=True,
-        is_featured=False,
         db_session=db_session,
         commit=False,
     )

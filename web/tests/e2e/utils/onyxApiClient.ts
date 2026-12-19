@@ -1548,6 +1548,25 @@ export class OnyxApiClient {
     );
   }
 
+  async setPinnedAgents(agentIds: number[]): Promise<void> {
+    const response = await this.patch("/user/pinned-assistants", {
+      ordered_assistant_ids: agentIds,
+    });
+    await this.handleResponse(response, "Failed to set pinned agents");
+  }
+
+  /** Sets an agent's organization setting. Agent managers only. */
+  async setAgentInstallationPolicy(
+    agentId: number,
+    installationPolicy: "REQUIRED" | "DEFAULT" | "AVAILABLE"
+  ): Promise<void> {
+    const response = await this.patch(
+      `/admin/persona/${agentId}/installation-policy`,
+      { installation_policy: installationPolicy }
+    );
+    await this.handleResponse(response, "Failed to set the agent policy");
+  }
+
   async findAgentByName(
     name: string,
     options?: { includeDeleted?: boolean; getEditable?: boolean }

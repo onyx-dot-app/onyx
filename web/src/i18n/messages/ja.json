@@ -712,26 +712,6 @@
         "description": "現在の検索条件に一致するエージェントはありません。",
         "title": "エージェントが見つかりません"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "注目のエージェントは、エージェント一覧の上部に表示され、アクセス権を持つ新規ユーザーのサイドバーに自動的にピン留めされます。組織全体におすすめのエージェントを紹介する場合に使用します。"
-        },
-        "addHeader": {
-          "title": "{name} を注目に設定"
-        },
-        "featureButton": {
-          "label": "注目に設定"
-        },
-        "removeBody": {
-          "description": "{name} をエージェント一覧上部の注目セクションから削除します。新規ユーザーのサイドバーには自動的にピン留めされなくなりますが、既存のピン留めには影響しません。"
-        },
-        "removeHeader": {
-          "title": "{name} を注目から削除"
-        },
-        "unfeatureButton": {
-          "label": "注目を解除"
-        }
-      },
       "header": {
         "description": "エージェントで AI の動作と知識をカスタマイズします。組織内のエージェントを管理します。",
         "title": "エージェント"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "エージェントを再表示"
         },
-        "removeFeaturedButton": {
-          "label": "注目を解除"
-        },
-        "setFeaturedButton": {
-          "label": "注目に設定"
-        },
         "shareItem": {
           "title": "共有"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "注目"
-          },
           "private": {
             "label": "プライベート"
           },
@@ -1425,7 +1396,7 @@
         "title": "既定の言語"
       },
       "disableDefaultChat": {
-        "description": "既定のチャットを削除します。ユーザーは常にエージェントで開始し、新しいチャットは最後に使用したエージェントで作成されます。新しいユーザーが始めやすいように[おすすめのエージェント](/admin/agents)を設定してください。",
+        "description": "既定のチャットを削除します。ユーザーは常にエージェントで開始し、新しいチャットは最後に使用したエージェントで作成されます。新しいユーザーが始めやすいように[エージェント](/admin/agents)を「デフォルトでオン」に設定してください。",
         "title": "常にエージェントから開始"
       },
       "fileLimits": {
@@ -10981,16 +10952,6 @@
         "uploading": "ファイルのアップロードが完了するまでお待ちください。"
       },
       "share": {
-        "feature": {
-          "description": "このエージェントをエージェント一覧の上部に表示し、アクセス権のある新規ユーザーのサイドバーに自動的にピン留めします。",
-          "privateNotice": {
-            "title": "このエージェントはあなた専用のため、あなたにのみ注目として表示されます。"
-          },
-          "title": "このエージェントを注目に設定",
-          "unlistedWarning": {
-            "title": "このエージェントは非掲載のため、注目リストには表示されません。"
-          }
-        },
         "labels": {
           "description": "ラベルとカテゴリを追加して、このエージェントを見つけやすくします。",
           "placeholder": "ラベルを追加..."
@@ -11226,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "アクセス権を削除しました。",
           "ownershipTransferred": "オーナー権限を譲渡しました。",
+          "policyNotSaved": "共有を更新しましたが、利用可否は保存されませんでした: {error}",
           "sharingUpdated": "共有設定を更新しました。"
         },
         "transfer": {
@@ -11237,6 +11199,12 @@
         },
         "ownerOption": {
           "disabledTooltip": "オーナーの共有は解除できません。"
+        },
+        "policy": {
+          "title": "利用可否",
+          "description": "メンバーがこのエージェントを利用する方法を選択します。",
+          "groupSection": "{name} の利用可否",
+          "sameAsEveryone": "全員と同じ"
         }
       },
       "viewer": {
@@ -11249,9 +11217,6 @@
         "defaultModel": {
           "description": "このモデルが、{appName} のチャットでデフォルトとして使用されます。",
           "title": "デフォルトモデル"
-        },
-        "featured": {
-          "label": "おすすめ"
         },
         "instructions": {
           "title": "指示"
@@ -16513,6 +16478,9 @@
       "newSession": {
         "label": "新しいセッション"
       },
+      "pinnedAgents": {
+        "title": "ピン留めしたエージェント"
+      },
       "projects": {
         "title": "プロジェクト"
       },
@@ -18018,7 +17986,6 @@
         },
         "notes": {
           "off": "オフ",
-          "notPinned": "ピン留めなし",
           "shared": "共有中",
           "waitingForReview": "レビュー待ち",
           "signInExpired": "サインインの期限切れ",
@@ -18029,7 +17996,6 @@
         },
         "actions": {
           "enableName": "{name} を有効にする",
-          "pinName": "{name} をピン留め",
           "enable": "有効にする",
           "connect": "{name} を接続",
           "reconnect": "再接続",
@@ -18044,7 +18010,7 @@
           "managePlugin": "プラグインを管理",
           "viewPlugin": "プラグインを表示"
         },
-        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} other {この連携は組織で必須です。}}"
+        "requiredByOrganization": "{kind, select, skill {このスキルは組織で必須です。} plugin {このプラグインは組織で必須です。} agent {このエージェントは組織で必須に設定されています。} other {この連携は組織で必須です。}}"
       }
     },
     "adminSource": {

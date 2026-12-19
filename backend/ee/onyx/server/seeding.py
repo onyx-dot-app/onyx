@@ -15,7 +15,7 @@ from ee.onyx.server.enterprise_settings.models import (
 from ee.onyx.server.enterprise_settings.store import store_analytics_script, upload_logo
 from ee.onyx.server.enterprise_settings.store import store_settings as store_ee_settings
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ModelRole
+from onyx.db.enums import ModelRole, PluginInstallationPolicy
 from onyx.db.llm import (
     fetch_existing_llm_provider_by_name_and_type,
     set_role_model,
@@ -23,6 +23,7 @@ from onyx.db.llm import (
 )
 from onyx.db.models import Tool
 from onyx.db.persona import upsert_persona
+from onyx.db.persona_access import check_agent_installation_policy
 from onyx.db.tools import add_tool__no_commit
 from onyx.server.features.persona.models import PersonaUpsertRequest
 from onyx.server.manage.llm.models import LLMProviderUpsertRequest, LLMProviderView
@@ -53,11 +54,16 @@ class NavigationItemSeed(BaseModel):
     svg_path: str
 
 
+class PersonaSeed(PersonaUpsertRequest):
+    # The API sets this through its own route; a seed sets it on the row.
+    installation_policy: PluginInstallationPolicy | None = None
+
+
 class SeedConfiguration(BaseModel):
     llms: list[LLMProviderUpsertRequest] | None = None
     admin_user_emails: list[str] | None = None
     seeded_logo_path: str | None = None
-    personas: list[PersonaUpsertRequest] | None = None
+    personas: list[PersonaSeed] | None = None
     settings: Settings | None = None
     enterprise_settings: EnterpriseSettings | None = None
 
@@ -166,11 +172,13 @@ def _seed_llms(
     )
 
 
-def _seed_personas(db_session: Session, personas: list[PersonaUpsertRequest]) -> None:
+def _seed_personas(db_session: Session, personas: list[PersonaSeed]) -> None:
     if personas:
         logger.notice("Seeding Personas")
         try:
             for persona in personas:
+                if persona.installation_policy is not None:
+                    check_agent_installation_policy(persona.installation_policy)
                 upsert_persona(
                     user=None,  # Seeding is done as admin
                     name=persona.name,
@@ -185,7 +193,7 @@ def _seed_personas(db_session: Session, personas: list[PersonaUpsertRequest]) ->
                     system_prompt=persona.system_prompt,
                     task_prompt=persona.task_prompt,
                     datetime_aware=persona.datetime_aware,
-                    is_featured=persona.is_featured,
+                    installation_policy=persona.installation_policy,
                     commit=False,
                 )
             db_session.commit()

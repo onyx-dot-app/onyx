@@ -712,26 +712,6 @@
         "description": "Aucun agent ne correspond à la recherche actuelle.",
         "title": "Aucun agent trouvé"
       },
-      "featuredModal": {
-        "addBody": {
-          "description": "Les agents mis en avant apparaissent en haut de la liste des agents à explorer et sont automatiquement épinglés dans la barre latérale des nouveaux utilisateurs qui y ont accès. Utilisez cette option pour recommander des agents dans toute votre organisation."
-        },
-        "addHeader": {
-          "title": "Mettre {name} en avant"
-        },
-        "featureButton": {
-          "label": "Mettre en avant"
-        },
-        "removeBody": {
-          "description": "Cette action retirera {name} de la section mise en avant, en haut de la liste des agents à explorer. Les nouveaux utilisateurs ne le verront plus épinglé dans leur barre latérale, mais les épinglages existants sont conservés."
-        },
-        "removeHeader": {
-          "title": "Retirer {name} de la mise en avant"
-        },
-        "unfeatureButton": {
-          "label": "Retirer de la mise en avant"
-        }
-      },
       "header": {
         "description": "Personnalisez le comportement et les connaissances de l'IA avec des agents. Gérez les agents de votre organisation.",
         "title": "Agents"
@@ -766,12 +746,6 @@
         "relistAgentButton": {
           "label": "Remettre l'agent dans la liste"
         },
-        "removeFeaturedButton": {
-          "label": "Retirer de la mise en avant"
-        },
-        "setFeaturedButton": {
-          "label": "Mettre en avant"
-        },
         "shareItem": {
           "title": "Partager"
         },
@@ -790,9 +764,6 @@
       },
       "table": {
         "access": {
-          "featured": {
-            "label": "Mis en avant"
-          },
           "private": {
             "label": "Privé"
           },
@@ -1425,7 +1396,7 @@
         "title": "Langue par défaut"
       },
       "disableDefaultChat": {
-        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Définissez des [agents mis en avant](/admin/agents) pour aider les nouveaux utilisateurs à démarrer.",
+        "description": "Cela supprime le chat par défaut. Les utilisateurs commenceront toujours dans un agent, et les nouveaux chats seront créés dans leur dernier agent actif. Réglez des [agents](/admin/agents) sur Activé par défaut pour aider les nouveaux utilisateurs à démarrer.",
         "title": "Toujours commencer avec un agent"
       },
       "fileLimits": {
@@ -10981,16 +10952,6 @@
         "uploading": "Veuillez attendre la fin du téléversement des fichiers."
       },
       "share": {
-        "feature": {
-          "description": "Affichez cet agent en haut de la liste d'exploration des agents et épinglez-le automatiquement dans la barre latérale pour les nouveaux utilisateurs y ayant accès.",
-          "privateNotice": {
-            "title": "Cet agent vous est privé et ne sera mis en avant que pour vous."
-          },
-          "title": "Mettre cet agent à la une",
-          "unlistedWarning": {
-            "title": "Cet agent est masqué et n'apparaîtra pas dans la liste à la une."
-          }
-        },
         "labels": {
           "description": "Ajoutez des étiquettes et des catégories pour aider les gens à mieux découvrir cet agent.",
           "placeholder": "Ajouter des étiquettes..."
@@ -11226,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "Accès retiré.",
           "ownershipTransferred": "Propriété transférée.",
+          "policyNotSaved": "Partage mis à jour, mais la disponibilité n’a pas été enregistrée : {error}",
           "sharingUpdated": "Partage mis à jour."
         },
         "transfer": {
@@ -11237,6 +11199,12 @@
         },
         "ownerOption": {
           "disabledTooltip": "Impossible de retirer le partage au propriétaire."
+        },
+        "policy": {
+          "title": "Disponibilité",
+          "description": "Choisissez comment les membres obtiennent cet agent.",
+          "groupSection": "Disponibilité pour {name}",
+          "sameAsEveryone": "Comme pour tout le monde"
         }
       },
       "viewer": {
@@ -11249,9 +11217,6 @@
         "defaultModel": {
           "description": "Ce modèle sera utilisé par défaut par {appName} dans vos discussions.",
           "title": "Modèle par défaut"
-        },
-        "featured": {
-          "label": "Mis en avant"
         },
         "instructions": {
           "title": "Instructions"
@@ -16513,6 +16478,9 @@
       "newSession": {
         "label": "Nouvelle session"
       },
+      "pinnedAgents": {
+        "title": "Agents épinglés"
+      },
       "projects": {
         "title": "Projets"
       },
@@ -18018,7 +17986,6 @@
         },
         "notes": {
           "off": "Désactivé",
-          "notPinned": "Non épinglé",
           "shared": "Partagé",
           "waitingForReview": "En attente de vérification",
           "signInExpired": "Connexion expirée",
@@ -18029,7 +17996,6 @@
         },
         "actions": {
           "enableName": "Activer {name}",
-          "pinName": "Épingler {name}",
           "enable": "Activer",
           "connect": "Connecter {name}",
           "reconnect": "Reconnecter",
@@ -18044,7 +18010,7 @@
           "managePlugin": "Gérer le plugin",
           "viewPlugin": "Voir le plugin"
         },
-        "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} other {Votre organisation exige cette intégration.}}"
+        "requiredByOrganization": "{kind, select, skill {Votre organisation exige ce skill.} plugin {Votre organisation exige ce plugin.} agent {Votre organisation exige cet agent.} other {Votre organisation exige cette intégration.}}"
       }
     },
     "adminSource": {

@@ -24,6 +24,7 @@ from onyx.db.enums import (
     Permission,
     PermissionAuthority,
     PersonaSharePermission,
+    PluginInstallationPolicy,
     UserFileStatus,
 )
 from onyx.db.hierarchy import filter_accessible_hierarchy_node_ids
@@ -55,6 +56,9 @@ from onyx.db.models import (
 )
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
+from onyx.db.persona_access import (
+    write_persona_preferences__no_commit,
+)
 from onyx.db.persona_sharing import (
     get_persona_access_level,
     get_user_group_ids_for_user,
@@ -631,13 +635,6 @@ def create_update_persona(
             else None
         )
 
-        # Featured persona validation
-        if create_persona_request.is_featured:
-            if not has_global_permission(user, Permission.MANAGE_AGENTS):
-                raise ValueError(
-                    "Only users with agent management permissions can make a featured persona"
-                )
-
         # Convert incoming string UUIDs to UUID objects for DB operations
         converted_user_file_ids = None
         if create_persona_request.user_file_ids is not None:
@@ -670,7 +667,6 @@ def create_update_persona(
             remove_image=create_persona_request.remove_image,
             search_start_date=create_persona_request.search_start_date,
             label_ids=create_persona_request.label_ids,
-            is_featured=create_persona_request.is_featured,
             user_file_ids=converted_user_file_ids,
             commit=False,
             hierarchy_node_ids=create_persona_request.hierarchy_node_ids,
@@ -690,6 +686,11 @@ def create_update_persona(
             group_ids=create_persona_request.groups,
             original_is_public=original_is_public,
         )
+        # A new agent is on for its creator.
+        if persona_id is None:
+            write_persona_preferences__no_commit(
+                user.id, [persona.id], True, db_session
+            )
         db_session.commit()
 
     except ValueError as e:
@@ -1566,7 +1567,7 @@ def upsert_persona(
     remove_image: bool | None = None,
     search_start_date: datetime | None = None,
     builtin_persona: bool = False,
-    is_featured: bool | None = None,
+    installation_policy: PluginInstallationPolicy | None = None,
     label_ids: list[int] | None = None,
     user_file_ids: list[UUID] | None = None,
     hierarchy_node_ids: list[int] | None = None,
@@ -1775,7 +1776,7 @@ def upsert_persona(
         existing_persona.deleted = False  # Un-delete if previously deleted
         # Publishing (org-wide public) is owner-or-admin — matches the share route and the
         # publish projection. An editor-shared user may edit content but not flip an agent
-        # they don't own to public; the change is silently dropped, like is_listed/is_featured.
+        # they don't own to public; the change is silently dropped, like is_listed.
         if is_public is not None and (
             user is None or can_delete_persona(user, existing_persona, db_session)
         ):
@@ -1787,7 +1788,7 @@ def upsert_persona(
         if label_ids is not None:
             existing_persona.labels.clear()
             existing_persona.labels = labels or []
-        # Featured/listed changes are curator/admin-only (ENG-4179): shared
+        # Policy/listed changes are curator/admin-only (ENG-4179): shared
         # editors saving the form must never flip them, so non-privileged
         # updates silently preserve the stored values.
         user_can_set_admin_flags = user is None or has_global_permission(
@@ -1795,8 +1796,8 @@ def upsert_persona(
         )
         if is_listed is not None and user_can_set_admin_flags:
             existing_persona.is_listed = is_listed
-        if is_featured is not None and user_can_set_admin_flags:
-            existing_persona.is_featured = is_featured
+        if installation_policy is not None and user_can_set_admin_flags:
+            existing_persona.installation_policy = installation_policy
         # Update embedded prompt fields if provided
         if system_prompt is not None:
             existing_persona.system_prompt = system_prompt
@@ -1862,7 +1863,9 @@ def upsert_persona(
             display_priority=display_priority,
             is_listed=(is_listed if is_listed is not None else True),
             search_start_date=search_start_date,
-            is_featured=(is_featured if is_featured is not None else False),
+            installation_policy=(
+                installation_policy or PluginInstallationPolicy.AVAILABLE
+            ),
             user_files=user_files or [],
             labels=labels or [],
             hierarchy_nodes=hierarchy_nodes or [],
@@ -1982,20 +1985,6 @@ def delete_old_default_personas(
     )
 
     db_session.execute(stmt)
-    db_session.commit()
-
-
-def update_persona_featured(
-    persona_id: int,
-    is_featured: bool,
-    db_session: Session,
-    user: User,
-) -> None:
-    persona = fetch_persona_by_id_for_user(
-        db_session=db_session, persona_id=persona_id, user=user, get_editable=True
-    )
-
-    persona.is_featured = is_featured
     db_session.commit()
 
 

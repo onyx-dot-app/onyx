@@ -157,7 +157,6 @@ from onyx.db.engine.tenant_utils import is_workspace_id, tenant_schema_exists
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
 from onyx.db.pat import resolve_pat, revoke_all_pats_for_user__no_commit
-from onyx.db.pinned_personas import seed_pinned_personas_from_featured
 from onyx.db.sandbox import (
     get_sandbox_purge_targets,
     get_user_sandbox_blob_prefixes,
@@ -1096,10 +1095,8 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                         lambda s: enforce_seat_limit_locked(s, seats_needed=1)
                     )
 
-                user_created = False
                 try:
                     user = await super().create(user_create, safe=safe, request=request)
-                    user_created = True
                 except IntegrityError as error:
                     # Race condition: another request created the same user after the
                     # pre-insert existence check but before our commit.
@@ -1175,10 +1172,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     self.user_db.session.expire(user)
                     user = await self.user_db.get(  # ty: ignore[invalid-assignment]
                         user_id
-                    )
-                if user_created:
-                    await seed_pinned_personas_from_featured(
-                        db_session=db_session, user=user
                     )
                 remove_user_from_invited_users(user_create.email)
         finally:
@@ -1496,9 +1489,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     )
                     await self._hold_sso_provider(sso_provider_id)
                     await self.user_db.add_oauth_account(user, oauth_account_dict)
-                    await seed_pinned_personas_from_featured(
-                        db_session=db_session, user=user
-                    )
                     await self.on_after_register(user, request)
 
             else:
@@ -1670,9 +1660,6 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     if user is None:
                         raise error
                 else:
-                    await seed_pinned_personas_from_featured(
-                        db_session=db_session, user=user
-                    )
                     await self.on_after_register(user, request)
 
             if user.oidc_expiry and user.oidc_expiry < datetime.now(timezone.utc):

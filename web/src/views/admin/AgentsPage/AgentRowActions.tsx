@@ -17,19 +17,13 @@ import {
   SvgEdit,
   SvgEye,
   SvgEyeOff,
-  SvgStar,
-  SvgStarOff,
   SvgShare,
   SvgBarChart,
   SvgTrash,
 } from "@opal/icons";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { toast } from "@opal/layouts";
-import {
-  deleteAgent,
-  toggleAgentFeatured,
-  toggleAgentListed,
-} from "@/lib/agents/svc";
+import { deleteAgent, toggleAgentListed } from "@/lib/agents/svc";
 import type { Agent } from "@/lib/agents/types";
 import { ShareAgentModal } from "@/lib/agents/components";
 import { useTierAtLeast } from "@/lib/tiers/hooks";
@@ -54,7 +48,6 @@ export default function AgentRowActions({
   // than waiting on a per-row fetch.
   const canEdit = can(agent, "edit");
   const canList = can(agent, "list");
-  const canUpdateFeaturedStatus = can(agent, "feature");
   const canShare = can(agent, "share");
   const canViewStats = can(agent, "view_stats");
   const canDeleteRow = !agent.builtin_persona && can(agent, "delete");
@@ -64,10 +57,6 @@ export default function AgentRowActions({
   const [menuOpen, setMenuOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const deleteModal = useCreateModal();
-  const featuredModal = useCreateModal();
-  // The featured state the confirm was opened for. The list refetches before
-  // the card finishes fading out, which would flip its copy mid-exit.
-  const [wasFeatured, setWasFeatured] = useState(agent.is_featured);
   const unlistModal = useCreateModal();
 
   async function handleAction(action: () => Promise<void>, close: () => void) {
@@ -194,35 +183,7 @@ export default function AgentRowActions({
                 }
               />
             )
-          : canUpdateFeaturedStatus && (
-              <div
-                className={cn(
-                  !agent.is_featured &&
-                    "opacity-0 group-hover/row:opacity-100 transition-opacity"
-                )}
-              >
-                <Button
-                  prominence="tertiary"
-                  icon={SvgStar}
-                  interaction={featuredModal.isOpen ? "hover" : "rest"}
-                  tooltip={
-                    agent.is_featured
-                      ? t("rowActions.removeFeaturedButton.label")
-                      : t("rowActions.setFeaturedButton.label")
-                  }
-                  aria-label={
-                    agent.is_featured
-                      ? t("rowActions.removeFeaturedButton.label")
-                      : t("rowActions.setFeaturedButton.label")
-                  }
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setWasFeatured(agent.is_featured);
-                    featuredModal.toggle(true);
-                  }}
-                />
-              </div>
-            )}
+          : null}
 
         {/* Overflow menu */}
         {hasOverflowItems && (
@@ -283,46 +244,6 @@ export default function AgentRowActions({
           </Text>
         </ConfirmationModalLayout>
       </deleteModal.Provider>
-
-      <featuredModal.Provider>
-        <ConfirmationModalLayout
-          icon={wasFeatured ? SvgStarOff : SvgStar}
-          title={
-            wasFeatured
-              ? t("featuredModal.removeHeader.title", { name: agent.name })
-              : t("featuredModal.addHeader.title", { name: agent.name })
-          }
-          onClose={isSubmitting ? undefined : () => featuredModal.toggle(false)}
-          submit={
-            <Button
-              disabled={isSubmitting}
-              onClick={() => {
-                handleAction(
-                  () => toggleAgentFeatured(agent.id, wasFeatured),
-                  () => featuredModal.toggle(false)
-                );
-              }}
-            >
-              {wasFeatured
-                ? t("featuredModal.unfeatureButton.label")
-                : t("featuredModal.featureButton.label")}
-            </Button>
-          }
-        >
-          <div className="flex flex-col gap-2">
-            <Text as="p" color="text-03">
-              {wasFeatured
-                ? t("featuredModal.removeBody.description", {
-                    name: agent.name,
-                  })
-                : t("featuredModal.addBody.description")}
-            </Text>
-            <Text as="p" color="text-03">
-              {t("modals.accessNote.description")}
-            </Text>
-          </div>
-        </ConfirmationModalLayout>
-      </featuredModal.Provider>
 
       <unlistModal.Provider>
         <ConfirmationModalLayout
