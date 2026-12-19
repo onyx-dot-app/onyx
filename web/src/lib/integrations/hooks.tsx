@@ -25,7 +25,6 @@ import {
   type ToastAction,
 } from "@opal/layouts";
 import {
-  SvgChevronLeft,
   SvgLink,
   SvgPlus,
   SvgSettings,
@@ -1052,16 +1051,7 @@ export function useChatIntegrationsView({
     };
   }
 
-  const items: DropdownMenuItem[] = [
-    {
-      kind: "action",
-      id: "back",
-      title: tCommon("backButton.label"),
-      icon: SvgChevronLeft,
-      pinned: true,
-      onSelect: (views) => views.pop(),
-    },
-  ];
+  const items: DropdownMenuItem[] = [];
   if (isLoading) {
     items.push({
       kind: "custom",
@@ -1156,7 +1146,11 @@ export function useChatIntegrationsView({
 
   return {
     key: CHAT_INTEGRATIONS_VIEW,
-    search: { placeholder: t("search.placeholder"), onChange: setSearch },
+    search: {
+      placeholder: t("search.placeholder"),
+      onChange: setSearch,
+      back: tCommon("backButton.label"),
+    },
     maxHeight: "20rem",
     items,
   };

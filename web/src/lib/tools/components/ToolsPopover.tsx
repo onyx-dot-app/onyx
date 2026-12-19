@@ -11,7 +11,6 @@ import {
 } from "@opal/components";
 import {
   SvgActions,
-  SvgChevronLeft,
   SvgChevronRight,
   SvgLink,
   SvgPlug,
@@ -103,17 +102,10 @@ function useSourcesView(): DropdownView {
     key: SOURCES_VIEW,
     search: {
       placeholder: t("toolsPopover.sourceFilters.searchPlaceholder"),
+      back: tCommon("backButton.label"),
     },
     maxHeight: "20rem",
     items: [
-      {
-        kind: "action",
-        id: "back",
-        title: tCommon("backButton.label"),
-        icon: SvgChevronLeft,
-        pinned: true,
-        onSelect: (views) => views.pop(),
-      },
       {
         kind: "action",
         id: "all-sources",

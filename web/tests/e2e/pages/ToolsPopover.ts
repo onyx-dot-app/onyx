@@ -63,8 +63,10 @@ export class ToolsPopover {
   }
 
   async closeSearchSources(): Promise<void> {
-    await this.searchSources
-      .getByRole("menuitem", { name: "Back", exact: true })
+    // The Back button is in the view's search field, outside the menu.
+    await this.page
+      .locator(".opal-dropdown-card")
+      .getByRole("button", { name: "Back", exact: true })
       .click();
     await expect(this.searchSources).toBeHidden();
   }
