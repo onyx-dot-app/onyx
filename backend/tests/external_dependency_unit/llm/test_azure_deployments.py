@@ -31,5 +31,5 @@ def test_azure_lists_chat_deployments(test_secrets: dict[TestSecret, str]) -> No
     print(f"azure deployments: chat={sorted(chat)} image={sorted(image)}")
 
     assert chat["gpt-5-api-version-test"] == "gpt-5"
-    assert {"gpt-4o", "claude-opus-5-5", "claude-haiku-5-5"} <= chat.keys()
+    assert {"gpt-6-luna", "claude-opus-5-5", "claude-haiku-5-5"} <= chat.keys()
     assert image == {"gpt-image-2"}

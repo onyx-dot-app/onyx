@@ -57,7 +57,7 @@ def test_final_preview_matches_chat_agent_request(code_mode: bool) -> None:
     )
     config = LLMConfig(
         model_provider="anthropic" if code_mode else "openai",
-        model_name="claude-haiku-4-5" if code_mode else "gpt-4.1",
+        model_name="claude-haiku-4-5" if code_mode else "gpt-6-luna",
         supports_images=True,
         max_input_tokens=128000,
         temperature=0,

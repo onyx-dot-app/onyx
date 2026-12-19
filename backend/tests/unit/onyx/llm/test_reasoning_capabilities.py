@@ -93,8 +93,7 @@ def test_is_openai_registry_model_name(model_name: str, expected: bool) -> None:
         ("gpt-5.6-sol", (5, 6)),
         ("gpt-5.4-mini", (5, 4)),
         ("gpt-5", (5, 0)),
-        ("gpt-4o", (4, 0)),
-        ("gpt-4.1-mini", (4, 1)),
+        ("gpt-6-luna", (6, 0)),
         # Gateway vendor prefixes and Azure deployment aliases
         ("azure/gpt-5.6-sol", (5, 6)),
         ("bedrock_mantle/openai.gpt-5.6-luna", (5, 6)),
@@ -103,7 +102,7 @@ def test_is_openai_registry_model_name(model_name: str, expected: bool) -> None:
         ("gpt-35-turbo", (3, 5)),
         ("gpt-35-turbo-16k", (3, 5)),
         # "gpt-" glued to another word, or with no version after it, is not GPT
-        ("chatgpt-4o-latest", None),
+        ("chatgpt-6-luna", None),
         ("gpt-oss-120b", None),
         ("claude-sonnet-5", None),
         ("o3", None),
@@ -127,7 +126,7 @@ def test_parse_openai_gpt_version(
         ("gpt-5.6-sol", True),
         ("gpt-5.2", False),
         ("gpt-5", False),
-        ("gpt-4.1", False),
+        ("gpt-6-luna", True),
         ("gpt-35-turbo", False),
         ("claude-sonnet-5", False),
     ],

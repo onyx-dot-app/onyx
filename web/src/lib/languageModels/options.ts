@@ -154,7 +154,7 @@ export function buildLlmOptions(
 
 /**
  * Model identifier → provider slug map for icon resolution. Indexes by both
- * raw model name ("gpt-4.1") and display name ("GPT-4.1") so it resolves for
+ * raw model name ("gpt-6-luna") and display name ("GPT-6 Luna") so it resolves for
  * both live streaming and history reload, where only one of the two is known.
  */
 export function buildModelProviderLookup(

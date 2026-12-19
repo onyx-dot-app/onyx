@@ -27,7 +27,7 @@ def test_reasoning_model_names_match_at_word_boundaries(model: str) -> None:
     "model",
     [
         "",
-        "openai/gpt-4o",
+        "openai/gpt-6-luna",
         "gpt-3.5-turbo",
         "o2",
         "o4-mini",

@@ -84,7 +84,7 @@ const provider = (overrides: Partial<LLMProviderView>): LLMProviderView => ({
   deployment_name: null,
   model_configurations: [
     {
-      name: "gpt-4o",
+      name: "gpt-6-luna",
       is_enabled: true,
       max_input_tokens: null,
       supports_image_input: true,
@@ -111,7 +111,7 @@ describe("Azure deployments listing", () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
-          deployment_name: "gpt-4o",
+          deployment_name: "gpt-6-luna",
           api_version: "2025-01-01-preview",
         })}
         onOpenChange={() => {}}
@@ -137,17 +137,17 @@ describe("Azure deployments listing", () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
-          deployment_name: "gpt-4o",
+          deployment_name: "gpt-6-luna",
           model_configurations: [
             { ...row, is_enabled: false },
             { ...row, name: "gpt-5" },
-            { ...row, name: "gpt-4.1" },
+            { ...row, name: "gpt-6-sol" },
           ],
         })}
         onOpenChange={() => {}}
       />
     );
-    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
     expect(screen.queryByText("gpt-5")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Add Model" })
@@ -166,7 +166,7 @@ describe("Azure deployments listing", () => {
         body.model_configurations.filter(
           (m: { is_enabled: boolean }) => m.is_enabled
         )
-      ).toEqual([expect.objectContaining({ name: "gpt-4o" })]);
+      ).toEqual([expect.objectContaining({ name: "gpt-6-luna" })]);
     });
   });
 
@@ -180,7 +180,7 @@ describe("Azure deployments listing", () => {
         onOpenChange={() => {}}
       />
     );
-    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
     const endpoint = screen.getByPlaceholderText(/your-resource/);
     await user.clear(endpoint);
     await user.paste("https://my-resource.services.ai.azure.com");
@@ -237,12 +237,12 @@ describe("Azure deployments listing", () => {
         return new Response(
           JSON.stringify([
             {
-              name: "gpt-4o",
-              display_name: "gpt-4o",
+              name: "gpt-6-luna",
+              display_name: "gpt-6-luna",
               max_input_tokens: null,
               supports_image_input: true,
               supports_reasoning: false,
-              base_model: "gpt-4o",
+              base_model: "gpt-6-luna",
               supports_image_generation: false,
             },
             {
@@ -491,7 +491,7 @@ describe("Azure deployments listing", () => {
     const nameInput = await screen.findByPlaceholderText("Enter model name");
     await user.type(nameInput, "gpt-image-1");
     await user.click(screen.getByRole("button", { name: "Add Model" }));
-    await user.type(nameInput, "gpt-4.1");
+    await user.type(nameInput, "gpt-6-luna");
     await user.click(screen.getByRole("button", { name: "Add Model" }));
 
     const imageRow = (await screen.findByText("gpt-image-1")).closest(
@@ -513,7 +513,7 @@ describe("Azure deployments listing", () => {
       const names = body.model_configurations.map(
         (m: { name: string }) => m.name
       );
-      expect(names).toContain("gpt-4.1");
+      expect(names).toContain("gpt-6-luna");
       expect(names).not.toContain("gpt-image-1");
     });
   });
@@ -542,7 +542,7 @@ describe("Azure deployments listing", () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
-          deployment_name: "gpt-4o",
+          deployment_name: "gpt-6-luna",
           api_version: "2025-01-01-preview",
           model_configurations: [],
         })}
@@ -550,7 +550,7 @@ describe("Azure deployments listing", () => {
       />
     );
 
-    expect(await screen.findByText("gpt-4o")).toBeInTheDocument();
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
     expect(
       screen.queryByText(NEEDS_CREDENTIALS_MESSAGE)
     ).not.toBeInTheDocument();
