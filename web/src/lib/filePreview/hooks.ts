@@ -48,11 +48,11 @@ export function prefetchChatFilePreview(
 function takePrefetched(
   fileId: string,
   displayName: string
-): Promise<ChatFilePreviewData> | null {
+): PrefetchedPreview | null {
   const entry = prefetched.get(fileId);
   if (!entry || entry.displayName !== displayName) return null;
   prefetched.delete(fileId);
-  return entry.load;
+  return entry;
 }
 
 export interface ChatFilePreviewState {
@@ -61,6 +61,8 @@ export interface ChatFilePreviewState {
   // True until the first load ends, and again while a retry runs
   isLoading: boolean;
   url: string;
+  /** The previous file's `data` stays while a new file loads. */
+  keepPrevious: boolean;
   retry: () => void;
   /**
    * For `notReady`: the server converts the file now and the preview shows
@@ -79,21 +81,26 @@ function optionsKey({
     : `${office}:${autoConvert}`;
 }
 
+export interface UseChatFilePreviewOptions extends ChatFilePreviewOptions {
+  /**
+   * While a new `fileId` loads, `data` stays the previous file's, so the old
+   * preview stays on screen; `isLoading` is true meanwhile.
+   */
+  keepPreviousData?: boolean;
+}
+
 /**
  * Loads a chat file for its preview. The caller scopes the SWR cache to the
  * preview (`FilePreviewScope`), so its bytes go when the preview closes, and
- * a download still running stops. A chat file never changes, so the data is
- * not revalidated; a failed load loads again on `retry`.
- *
- * `keepPreviousData`: while a new `fileId` loads, `data` stays the previous
- * file's, so the old preview stays on screen; `isLoading` is true meanwhile.
- * `options`: how a Word or PowerPoint file loads (`ChatFilePreviewOptions`).
+ * a download or conversion still running stops. A chat file never changes,
+ * so the data is not revalidated; a failed load loads again on `retry`.
+ * `options` also picks how a Word or PowerPoint file loads
+ * (`ChatFilePreviewOptions`).
  */
 export function useChatFilePreview(
   fileId: string,
   displayName: string,
-  keepPreviousData = false,
-  options: ChatFilePreviewOptions = {}
+  { keepPreviousData = false, ...options }: UseChatFilePreviewOptions = {}
 ): ChatFilePreviewState {
   const variant = optionsKey(options);
   const download = useRef<AbortController | null>(null);
@@ -110,7 +117,10 @@ export function useChatFilePreview(
     () => {
       const started =
         variant === undefined ? takePrefetched(fileId, displayName) : null;
-      if (started) return started;
+      if (started) {
+        download.current = started.download;
+        return started.load;
+      }
       download.current = new AbortController();
       return loadChatFilePreview(
         fileId,
@@ -133,13 +143,19 @@ export function useChatFilePreview(
       error,
       isLoading,
       url: buildImgUrl(fileId),
+      keepPrevious: keepPreviousData,
       retry: () => void mutate(),
       convert: async () => {
-        const converted = await convertChatFilePreview(fileId, displayName);
+        download.current = new AbortController();
+        const converted = await convertChatFilePreview(
+          fileId,
+          displayName,
+          download.current.signal
+        );
         await mutate(converted, { revalidate: false });
       },
     }),
-    [data, error, isLoading, fileId, displayName, mutate]
+    [data, error, isLoading, fileId, displayName, keepPreviousData, mutate]
   );
 }
 
