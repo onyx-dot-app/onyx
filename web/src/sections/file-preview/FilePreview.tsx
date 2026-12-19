@@ -4,9 +4,10 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { SWRConfig } from "swr";
 import { useTranslations } from "next-intl";
-import { Text } from "@opal/components";
+import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import {
+  SvgLongWait,
   SvgNoResult,
   SvgNotFound,
   SvgOverflow,
@@ -64,13 +65,16 @@ export type FilePreviewFallbackReason =
   | "unavailable"
   | "renderError"
   | "tooLarge"
-  | "unsupported";
+  | "unsupported"
+  | "notReady";
 
 export interface FilePreviewFallback {
   reason: FilePreviewFallbackReason;
   fileName: string;
   // Loads the file again; only for `loadError`
   retry?: () => void;
+  // Has the server convert the file now; only for `notReady`
+  convert?: () => Promise<void>;
 }
 
 interface FilePreviewBodyProps {
@@ -131,6 +135,11 @@ const FALLBACK_CARDS = {
     title: "unsupported.title",
     description: "unsupported.description",
   },
+  notReady: {
+    illustration: SvgLongWait,
+    title: "notReady.title",
+    description: "notReady.description",
+  },
 } as const satisfies Record<
   FilePreviewFallbackReason,
   { illustration: IconFunctionComponent; title: string; description: string }
@@ -168,12 +177,27 @@ export const FilePreviewBody = memo(function FilePreviewBody({
   const renderFailed = data !== undefined && failedData === data;
   const showSource = data !== undefined && sourceData === data;
   const failRender = useCallback(() => setFailedData(data ?? null), [data]);
+  const [converting, setConverting] = useState(false);
+  const [convertFailed, setConvertFailed] = useState(false);
+
+  async function convert() {
+    setConverting(true);
+    setConvertFailed(false);
+    try {
+      await preview.convert();
+    } catch {
+      setConvertFailed(true);
+    } finally {
+      setConverting(false);
+    }
+  }
 
   function fallback(reason: FilePreviewFallbackReason, name: string) {
     const card: FilePreviewFallback = {
       reason,
       fileName: name,
       retry: reason === "loadError" ? retry : undefined,
+      convert: reason === "notReady" ? preview.convert : undefined,
     };
     if (renderFallback) return renderFallback(card);
     const { illustration, title, description } = FALLBACK_CARDS[reason];
@@ -183,11 +207,31 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         fileUrl={preview.url}
         illustration={illustration}
         title={t(title)}
-        description={t(description, {
-          size: data?.kind === "tooLarge" ? data.limitMB : 0,
-        })}
+        description={
+          reason === "notReady" && convertFailed
+            ? t("notReady.error")
+            : t(description, {
+                size: data?.kind === "tooLarge" ? data.limitMB : 0,
+              })
+        }
         onRetry={card.retry}
-        action={fallbackAction}
+        action={
+          reason === "notReady" ? (
+            <>
+              <Button
+                prominence="secondary"
+                size="lg"
+                disabled={converting}
+                onClick={() => void convert()}
+              >
+                {t("makePreviewButton.label")}
+              </Button>
+              {fallbackAction}
+            </>
+          ) : (
+            fallbackAction
+          )
+        }
       />
     );
   }
@@ -217,7 +261,11 @@ export const FilePreviewBody = memo(function FilePreviewBody({
     content = fallback("unavailable", data.name);
   } else if (renderFailed) {
     content = fallback("renderError", data.name);
-  } else if (data.kind === "tooLarge" || data.kind === "unsupported") {
+  } else if (
+    data.kind === "tooLarge" ||
+    data.kind === "unsupported" ||
+    data.kind === "notReady"
+  ) {
     content = fallback(data.kind, data.name);
   } else {
     const download =
@@ -298,6 +346,11 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       case "pdf":
         content = <PdfViewer blob={data.blob} onError={failRender} />;
         footer = downloadFooter;
+        break;
+      case "docx":
+        // No shared renderer: a host that asks for a Word file's bytes
+        // renders them in `renderContent`.
+        content = fallback("unsupported", data.name);
         break;
       case "image":
         content = (

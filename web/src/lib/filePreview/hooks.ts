@@ -3,8 +3,10 @@ import useSWR from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import {
+  convertChatFilePreview,
   loadChatFilePreview,
   type ChatFilePreviewData,
+  type ChatFilePreviewOptions,
 } from "@/lib/filePreview/loadChatFilePreview";
 
 interface PrefetchedPreview {
@@ -60,6 +62,21 @@ export interface ChatFilePreviewState {
   isLoading: boolean;
   url: string;
   retry: () => void;
+  /**
+   * For `notReady`: the server converts the file now and the preview shows
+   * its PDF. Rejects when the conversion fails; the data stays.
+   */
+  convert: () => Promise<void>;
+}
+
+/** The part of a preview's SWR key that its options change. */
+function optionsKey({
+  office = "pdf",
+  autoConvert = true,
+}: ChatFilePreviewOptions) {
+  return office === "pdf" && autoConvert
+    ? undefined
+    : `${office}:${autoConvert}`;
 }
 
 /**
@@ -70,12 +87,15 @@ export interface ChatFilePreviewState {
  *
  * `keepPreviousData`: while a new `fileId` loads, `data` stays the previous
  * file's, so the old preview stays on screen; `isLoading` is true meanwhile.
+ * `options`: how a Word or PowerPoint file loads (`ChatFilePreviewOptions`).
  */
 export function useChatFilePreview(
   fileId: string,
   displayName: string,
-  keepPreviousData = false
+  keepPreviousData = false,
+  options: ChatFilePreviewOptions = {}
 ): ChatFilePreviewState {
+  const variant = optionsKey(options);
   const download = useRef<AbortController | null>(null);
   const pendingAbort = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => {
@@ -86,12 +106,18 @@ export function useChatFilePreview(
     };
   }, []);
   const { data, error, isLoading, mutate } = useSWR<ChatFilePreviewData, Error>(
-    SWR_KEYS.chatFilePreview(fileId),
+    SWR_KEYS.chatFilePreview(fileId, variant),
     () => {
-      const started = takePrefetched(fileId, displayName);
+      const started =
+        variant === undefined ? takePrefetched(fileId, displayName) : null;
       if (started) return started;
       download.current = new AbortController();
-      return loadChatFilePreview(fileId, displayName, download.current.signal);
+      return loadChatFilePreview(
+        fileId,
+        displayName,
+        download.current.signal,
+        options
+      );
     },
     {
       revalidateOnFocus: false,
@@ -108,8 +134,12 @@ export function useChatFilePreview(
       isLoading,
       url: buildImgUrl(fileId),
       retry: () => void mutate(),
+      convert: async () => {
+        const converted = await convertChatFilePreview(fileId, displayName);
+        await mutate(converted, { revalidate: false });
+      },
     }),
-    [data, error, isLoading, fileId, mutate]
+    [data, error, isLoading, fileId, displayName, mutate]
   );
 }
 
