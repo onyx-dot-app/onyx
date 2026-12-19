@@ -331,7 +331,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
-  const [baseChoice] = useState<AgentModelChoice>(
+  const [baseChoice, setBaseChoice] = useState<AgentModelChoice>(
     () =>
       draft?.choice ?? {
         personaId: task?.persona_id ?? null,
@@ -683,6 +683,13 @@ function TaskForm({ task, draft }: TaskFormProps) {
             savedModel={savedModel}
             onChange={(next) => {
               setSaveError(null);
+              setChoice(next);
+            }}
+            onUnavailable={(next) => {
+              // An unchanged choice moves its base too, so the form is not
+              // dirty. An edit then keeps the saved ids (its runs fall back);
+              // a new task saves the defaults that the form shows.
+              if (!choiceChanged) setBaseChoice(next);
               setChoice(next);
             }}
           />

@@ -51,6 +51,9 @@ jest.mock("@/lib/languageModels/components", () => ({
   ),
 }));
 
+const onUnavailable = jest.fn();
+beforeEach(() => onUnavailable.mockClear());
+
 function renderFields(
   personaId: number | null,
   modelConfigurationId: number | null = null,
@@ -62,6 +65,7 @@ function renderFields(
       modelConfigurationId={modelConfigurationId}
       savedModel={savedModel}
       onChange={jest.fn()}
+      onUnavailable={onUnavailable}
     />
   );
 }
@@ -70,6 +74,11 @@ it("shows a saved agent that is not in the list as the default agent", () => {
   renderFields(9);
 
   expect(screen.getByRole("combobox")).toHaveValue("Default agent");
+  // The choice takes the default, so a save or a pick of Default uses it.
+  expect(onUnavailable).toHaveBeenCalledWith({
+    personaId: null,
+    modelConfigurationId: null,
+  });
 });
 
 it("shows a saved model by its name before the list loads it", () => {
@@ -77,12 +86,17 @@ it("shows a saved model by its name before the list loads it", () => {
 
   expect(screen.getByTestId("model-value")).toHaveTextContent("7");
   expect(screen.getByTestId("selected-model")).toHaveTextContent("7: GPT-4.1");
+  expect(onUnavailable).not.toHaveBeenCalled();
 });
 
 it("shows a deleted saved model as the default", () => {
   renderFields(null, 77);
 
   expect(screen.getByTestId("model-value")).toHaveTextContent("null");
+  expect(onUnavailable).toHaveBeenCalledWith({
+    personaId: null,
+    modelConfigurationId: null,
+  });
 });
 
 it("shows the workspace model for the default agent", () => {

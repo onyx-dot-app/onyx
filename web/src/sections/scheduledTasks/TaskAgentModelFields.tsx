@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleSelect } from "@opal/components";
 import type { SelectOption } from "@opal/components/inputs/dropdowns/types";
@@ -33,6 +34,9 @@ interface TaskAgentModelFieldsProps extends AgentModelChoice {
   /** The saved model with its name, for a model list that has not loaded it. */
   savedModel: { id: number; name: string } | null;
   onChange: (next: AgentModelChoice) => void;
+  /** A saved agent or model is not in its list; `next` is the default that
+   *  the form shows instead. */
+  onUnavailable: (next: AgentModelChoice) => void;
 }
 
 /** The agent of each run, and a model from the agent's model list. */
@@ -41,6 +45,7 @@ export default function TaskAgentModelFields({
   modelConfigurationId,
   savedModel,
   onChange,
+  onUnavailable,
 }: TaskAgentModelFieldsProps) {
   const t = useTranslations("scheduledTasks.editor.fields");
   const { agents, isLoading: agentsLoading } = useAgents();
@@ -77,6 +82,22 @@ export default function TaskAgentModelFields({
     findLlmOptionById(agentProviders, modelConfigurationId)
       ? modelConfigurationId
       : null;
+  const agentGone =
+    !agentsLoading &&
+    personaId !== null &&
+    personaId !== DEFAULT_AGENT_ID &&
+    agent === undefined;
+  const modelGone =
+    !modelsLoading && modelConfigurationId !== null && shownModelId === null;
+  // The choice takes the default that the form shows, so a pick of Default
+  // and a save use it.
+  useEffect(() => {
+    if (agentGone) {
+      onUnavailable({ personaId: null, modelConfigurationId: null });
+    } else if (modelGone) {
+      onUnavailable({ personaId, modelConfigurationId: null });
+    }
+  }, [agentGone, modelGone, personaId, onUnavailable]);
 
   return (
     <>
