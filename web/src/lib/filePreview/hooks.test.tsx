@@ -66,7 +66,8 @@ describe("prefetchChatFilePreview", () => {
     expect(load).toHaveBeenLastCalledWith(
       "blob-renamed",
       "Plan.txt",
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      {}
     );
   });
 });

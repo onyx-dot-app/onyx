@@ -25,6 +25,26 @@ export const PREVIEW_BYTE_LIMITS = {
 export const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
 export const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
 
+// A larger Word file previews from its PDF, not in the browser
+const MAX_BROWSER_DOCX_BYTES = 20 * MB;
+const BROWSER_DOCX_NAME = /\.docx$/i;
+
+/** How a Word or PowerPoint file loads for its preview. */
+export interface ChatFilePreviewOptions {
+  /**
+   * `pdf` (default): the server's PDF of the file. `browser`: a Word file
+   * loads its own bytes (`docx`), for a host that renders it in the
+   * browser; a file that cannot render there loads its PDF.
+   */
+  office?: "pdf" | "browser";
+  /**
+   * True (default): without a stored PDF, the server converts the file,
+   * which starts a sandbox. False: the load returns `notReady`, and the
+   * host converts on request (`convertChatFilePreview`).
+   */
+  autoConvert?: boolean;
+}
+
 interface ChatFileIdentity {
   name: string;
   mimeType: string;
@@ -45,7 +65,8 @@ export type ChatFilePreviewData = ChatFileIdentity &
     | { kind: "csv"; sheets: [SpreadsheetSheet] }
     | { kind: "pdf"; blob: Blob }
     | { kind: "spreadsheet"; sheets: SpreadsheetSheet[] }
-    | { kind: "image" | "unsupported" | "unavailable" }
+    | { kind: "docx"; buffer: ArrayBuffer }
+    | { kind: "image" | "unsupported" | "unavailable" | "notReady" }
     | { kind: "tooLarge"; limitMB: number }
   );
 
@@ -54,15 +75,87 @@ type BodyFormat = Extract<
   { kind: "code" | "markdown" | "csv" | "pdf" }
 >;
 
+function isPreviewError(error: unknown, code: string): boolean {
+  return error instanceof FetchError && error.info?.error_code === code;
+}
+
+/**
+ * The PDF that the server makes of a Word or PowerPoint file. `stored`: the
+ * stored PDF only, else `notReady`. `auto`: the stored PDF, else the server
+ * converts the file first. `convert`: the server converts the file now.
+ */
+async function loadOfficePdf(
+  fileId: string,
+  identity: ChatFileIdentity,
+  mode: "stored" | "auto" | "convert",
+  signal?: AbortSignal
+): Promise<ChatFilePreviewData> {
+  try {
+    let response: Response;
+    if (mode === "convert") {
+      response = await fetchChatFile(fileId, "convertPdf", signal);
+    } else {
+      try {
+        response = await fetchChatFile(fileId, "pdf", signal);
+      } catch (error) {
+        if (!isPreviewError(error, PREVIEW_NOT_READY_ERROR_CODE)) throw error;
+        if (mode === "stored") return { ...identity, kind: "notReady" };
+        response = await fetchChatFile(fileId, "convertPdf", signal);
+      }
+    }
+    return await readBody(
+      response,
+      identity,
+      { kind: "pdf" },
+      PREVIEW_BYTE_LIMITS.pdf
+    );
+  } catch (error) {
+    if (isPreviewError(error, PREVIEW_UNAVAILABLE_ERROR_CODE))
+      return { ...identity, kind: "unavailable" };
+    throw error;
+  }
+}
+
+/**
+ * An Office file's own bytes, for a host that renders it in the browser, or
+ * null when the file loads as a PDF instead. Only Word files render in the
+ * browser here; another in-browser format, such as a deck, adds its branch.
+ */
+async function loadOfficeInBrowser(
+  fileId: string,
+  identity: ChatFileIdentity,
+  signal?: AbortSignal
+): Promise<ChatFilePreviewData | null> {
+  if (!BROWSER_DOCX_NAME.test(identity.name)) return null;
+  try {
+    const response = await fetchChatFile(fileId, "original", signal);
+    const body = await readBoundedResponseChunks(
+      response,
+      MAX_BROWSER_DOCX_BYTES
+    );
+    if (body.kind === "tooLarge") return null;
+    const bytes =
+      body.kind === "chunks"
+        ? joinChunks(body.chunks, body.size)
+        : new Uint8Array(0);
+    return { ...identity, kind: "docx", buffer: bytes.buffer };
+  } catch (error) {
+    // A failed read falls back to the PDF; a closed preview stops.
+    if (signal?.aborted) throw error;
+    return null;
+  }
+}
+
 /**
  * Loads the preview that the server makes of a file: a spreadsheet's parsed
- * sheets, or a Word or PowerPoint file as a PDF. The stored PDF loads when
- * there is one; otherwise the server converts the file first.
+ * sheets, or a Word or PowerPoint file as a PDF (or its own bytes, with
+ * `office: "browser"`).
  */
 async function loadServerPreview(
   fileId: string,
   kind: "spreadsheet" | "office",
   identity: ChatFileIdentity,
+  options: ChatFilePreviewOptions,
   signal?: AbortSignal
 ): Promise<ChatFilePreviewData> {
   if (kind === "spreadsheet") {
@@ -71,31 +164,35 @@ async function loadServerPreview(
     if (!preview) throw new Error("The spreadsheet preview is malformed");
     return { ...identity, kind: "spreadsheet", sheets: preview.sheets };
   }
-  try {
-    const response = await fetchChatFile(fileId, "pdf", signal).catch(
-      (error: unknown) => {
-        if (
-          error instanceof FetchError &&
-          error.info?.error_code === PREVIEW_NOT_READY_ERROR_CODE
-        )
-          return fetchChatFile(fileId, "convertPdf", signal);
-        throw error;
-      }
-    );
-    return await readBody(
-      response,
-      identity,
-      { kind: "pdf" },
-      PREVIEW_BYTE_LIMITS.pdf
-    );
-  } catch (error) {
-    if (
-      error instanceof FetchError &&
-      error.info?.error_code === PREVIEW_UNAVAILABLE_ERROR_CODE
-    )
-      return { ...identity, kind: "unavailable" };
-    throw error;
+  if (options.office === "browser") {
+    const inBrowser = await loadOfficeInBrowser(fileId, identity, signal);
+    if (inBrowser) return inBrowser;
   }
+  return loadOfficePdf(
+    fileId,
+    identity,
+    options.autoConvert === false ? "stored" : "auto",
+    signal
+  );
+}
+
+function identityOfName(displayName: string): ChatFileIdentity {
+  return {
+    name: displayName,
+    mimeType: mime.getType(displayName) ?? "application/octet-stream",
+  };
+}
+
+/**
+ * Asks the server to convert a Word or PowerPoint file to a PDF now, which
+ * starts a sandbox, and loads the PDF. For a host that loaded `notReady`.
+ */
+export function convertChatFilePreview(
+  fileId: string,
+  displayName: string,
+  signal?: AbortSignal
+): Promise<ChatFilePreviewData> {
+  return loadOfficePdf(fileId, identityOfName(displayName), "convert", signal);
 }
 
 /**
@@ -181,12 +278,14 @@ export function textFilePreview(
  * parsed sheets, and a Word or PowerPoint file from the PDF the server
  * converts it to; a name in one of these formats skips the original's
  * download. An image or an unsupported file reads no body. `signal` stops
- * the download when the preview closes.
+ * the download when the preview closes. `options` picks how a Word or
+ * PowerPoint file loads.
  */
 export async function loadChatFilePreview(
   fileId: string,
   displayName: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: ChatFilePreviewOptions = {}
 ): Promise<ChatFilePreviewData> {
   const named = resolveFilePreviewFormat(
     displayName,
@@ -196,10 +295,8 @@ export async function loadChatFilePreview(
     return loadServerPreview(
       fileId,
       named.kind,
-      {
-        name: displayName,
-        mimeType: mime.getType(displayName) ?? "application/octet-stream",
-      },
+      identityOfName(displayName),
+      options,
       signal
     );
   }
@@ -225,7 +322,7 @@ export async function loadChatFilePreview(
     case "spreadsheet":
     case "office":
       await response.body?.cancel();
-      return loadServerPreview(fileId, format.kind, identity, signal);
+      return loadServerPreview(fileId, format.kind, identity, options, signal);
     case "image":
     case "unsupported":
       await response.body?.cancel();

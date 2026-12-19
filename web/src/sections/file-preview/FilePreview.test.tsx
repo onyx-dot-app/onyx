@@ -1095,3 +1095,65 @@ describe("page variant and host slots", () => {
     expect(await screen.findByText("second")).toBeVisible();
   });
 });
+
+describe("office files loaded without a conversion", () => {
+  function StoredOnly({ name }: { name: string }) {
+    const preview = useChatFilePreview("file-1", name, false, {
+      autoConvert: false,
+    });
+    return <FilePreviewBody preview={preview} fileName={name} />;
+  }
+
+  const notReady = new FetchError("Failed to load document.", 409, {
+    error_code: "PREVIEW_NOT_READY",
+    detail: "No stored preview",
+  });
+
+  test("a file with no stored PDF offers to make one, which then shows", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(notReady)
+      .mockResolvedValueOnce(
+        fileResponse("%PDF-1.4", "application/pdf", "preview.pdf")
+      );
+    render(
+      <FilePreviewScope>
+        <StoredOnly name="deck.pptx" />
+      </FilePreviewScope>
+    );
+
+    expect(await screen.findByText("No preview yet")).toBeVisible();
+    expect(fetchChatFile).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Make a preview" }));
+    expect(await screen.findByText("1 / 3")).toBeVisible();
+    expect(fetchChatFile).toHaveBeenLastCalledWith(
+      "file-1",
+      "convertPdf",
+      undefined
+    );
+  });
+
+  test("a conversion that fails says so and keeps the button", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(notReady)
+      .mockRejectedValueOnce(
+        new FetchError("Failed to load document.", 503, null)
+      );
+    render(
+      <FilePreviewScope>
+        <StoredOnly name="deck.pptx" />
+      </FilePreviewScope>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Make a preview" })
+    );
+    expect(
+      await screen.findByText("The preview could not be made. Try again.")
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Make a preview" })
+    ).toBeEnabled();
+  });
+});
