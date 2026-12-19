@@ -41,18 +41,11 @@ export function ResponseCursorAnchor({
  * steps. It is one run header tall, so a run
  * card takes its place without a jump; text that takes its place carries the
  * cursor on.
- *
- * Inside `ResponseInset` (which aligns to the step row's icon box), the slot
- * punches in past the icon box's padding plus the ~1px glyph inset so the
- * cursor aligns with the visible step icon.
  */
 export function ResponseCursor() {
   return (
     <Section flexDirection="row" justifyContent="start" height={2.25} gap={0}>
-      <ResponseCursorAnchor
-        kind="slot"
-        className="ms-[calc(var(--padding-icon-2)+1px)]"
-      />
+      <ResponseCursorAnchor kind="slot" className="ms-1" />
     </Section>
   );
 }
