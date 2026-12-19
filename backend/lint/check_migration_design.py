@@ -177,6 +177,22 @@ def _upgrade_nodes(tree: ast.Module) -> Iterator[ast.AST]:
             yield node
 
 
+def _can_end_transaction(stmt: ast.stmt) -> bool:
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Call) and _call_name(node) in {
+            "commit",
+            "rollback",
+            "autocommit_block",
+        }:
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if re.search(
+                r"(?:^|;)\s*(?:COMMIT|END|ROLLBACK|ABORT)\b", node.value, re.IGNORECASE
+            ):
+                return True
+    return False
+
+
 def _temporary_drops(tree: ast.Module) -> set[int]:
     """Match only unconditional, unqualified scratch SQL in the upgrade body."""
     temporary: set[str] = set()
@@ -185,6 +201,11 @@ def _temporary_drops(tree: ast.Module) -> set[int]:
         if not isinstance(function, ast.FunctionDef) or function.name != "upgrade":
             continue
         for stmt in function.body:
+            # A transaction boundary can remove a temporary table and expose
+            # a permanent table with the same name to an unqualified DROP.
+            if _can_end_transaction(stmt):
+                temporary.clear()
+                continue
             if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
                 continue
             call = stmt.value

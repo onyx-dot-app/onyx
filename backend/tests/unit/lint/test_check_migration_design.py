@@ -461,3 +461,45 @@ def test_pending_parent_must_be_unset(tmp_path: Path) -> None:
     assert "down_revision = None" in next(
         check_migration_design.check_chain(versions, "base")
     )
+
+
+@pytest.mark.parametrize(
+    "boundary",
+    [
+        "op.get_bind().commit()",
+        "if ready: bind.commit()",
+        'op.execute("COMMIT")',
+        'bind.exec_driver_sql("COMMIT;")',
+        "bind.rollback()",
+    ],
+)
+def test_temporary_table_cannot_hide_a_permanent_drop_after_transaction(
+    boundary: str,
+) -> None:
+    tree = ast.parse(f"""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP")
+    {boundary}
+    op.execute("DROP TABLE IF EXISTS items")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5]
+
+
+def test_explicit_temp_cleanup_before_commit_is_safe() -> None:
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP")
+    op.execute("INSERT INTO items VALUES (1)")
+    op.execute("DROP TABLE IF EXISTS items")
+    op.get_bind().commit()
+""")
+    assert check_migration_design.destructive_lines(tree) == []
+
+
+def test_commit_in_create_batch_ends_temporary_table_lifetime() -> None:
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMP TABLE items (id int) ON COMMIT DROP; COMMIT")
+    op.execute("DROP TABLE items")
+""")
+    assert check_migration_design.destructive_lines(tree) == [4]
