@@ -32,6 +32,9 @@ export interface MinimalAgent {
   /** The organization's setting from `/persona`. `withUserPolicies` replaces
    * it with the signed-in user's own setting. */
   installation_policy: AgentInstallationPolicy;
+  /** On for the signed-in user (added, Required, or On by default and not
+   * turned off). Set by `withUserPolicies`; absent for a guest. */
+  active?: boolean;
   builtin_persona: boolean;
   display_priority: number | null;
   labels: AgentLabel[];
@@ -54,15 +57,15 @@ export function withUserPolicies(
   agents: MinimalAgent[],
   states: AgentUserState[],
 ): MinimalAgent[] {
-  const policies = new Map(
-    states.map((state) => [state.persona_id, state.installation_policy]),
-  );
+  const byId = new Map(states.map((state) => [state.persona_id, state]));
   return agents.map((a) => {
-    const policy = policies.get(a.id);
+    const state = byId.get(a.id);
+    const policy = state?.installation_policy;
     return {
       ...a,
       installation_policy:
         policy === "REQUIRED" || policy === "DEFAULT" ? policy : "AVAILABLE",
+      active: state?.active ?? false,
     };
   });
 }
@@ -117,8 +120,10 @@ export function resolveLiveAgent({
     }
   }
 
+  // An agent that is on for the user; a guest has no states, so the
+  // organization's recommendation stands in.
   const recommended = agents.find(
-    (a) => a.id !== DEFAULT_AGENT_ID && isRecommendedAgent(a),
+    (a) => a.id !== DEFAULT_AGENT_ID && (a.active ?? isRecommendedAgent(a)),
   );
 
   if (disableDefaultAssistant) {

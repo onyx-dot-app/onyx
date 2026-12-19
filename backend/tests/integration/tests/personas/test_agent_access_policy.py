@@ -154,6 +154,11 @@ def test_pin_adds_and_disable_unpins(
     assert _pins(user) == [second.id]
     assert _states(user)[first.id]["active"] is False
 
+    # A list sent before the Disable does not bring the agent back.
+    _pin(user, [first.id, second.id])
+    assert _pins(user) == [second.id]
+    assert _states(user)[first.id]["active"] is False
+
 
 def test_private_agent_is_on_for_its_creator_only(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]

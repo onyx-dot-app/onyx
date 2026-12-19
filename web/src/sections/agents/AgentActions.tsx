@@ -53,8 +53,14 @@ export function useAgentActions(
   const shareModal = useCreateModal();
 
   // A failed pin write reverts the pin; say so rather than fail silently.
+  // The pin list does not turn on an agent the user disabled, so pinning one
+  // that is off adds it first.
   async function setPinned(next: boolean) {
     try {
+      if (next && placement?.primary === "enable") {
+        await setAgentEnabled(agent.id, true);
+        await refreshStates();
+      }
       await togglePinnedAgent(agent, next);
     } catch {
       toast.error(t("card.pinFailed.message"));

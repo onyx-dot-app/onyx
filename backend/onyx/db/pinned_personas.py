@@ -13,7 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.models import User, User__PinnedPersona
+from onyx.db.models import User, User__PinnedPersona, UserPersonaPreference
 from onyx.db.persona import user_can_access_persona
 from onyx.db.persona_access import (
     lock_user_agent_choices__no_commit,
@@ -51,7 +51,7 @@ def set_pinned_personas(
     The built-in Assistant is dropped: the sidebar never renders id 0, so the
     row would be invisible to the user.
 
-    A new pin also adds the agent.
+    A new pin also adds the agent, unless the user disabled it.
     """
     lock_user_agent_choices__no_commit(user.id, db_session)
     seen: set[int] = set()
@@ -78,11 +78,21 @@ def set_pinned_personas(
         accepted.append(persona_id)
 
     already_pinned = set(get_pinned_persona_ids(db_session, user.id))
+    new_pins = [p for p in accepted if p not in already_pinned]
+    # A list sent before a Disable must not bring the agent back; to pin a
+    # disabled agent, the client adds it first.
+    disabled = set(
+        db_session.scalars(
+            select(UserPersonaPreference.persona_id).where(
+                UserPersonaPreference.user_id == user.id,
+                UserPersonaPreference.persona_id.in_(new_pins),
+                UserPersonaPreference.enabled.is_(False),
+            )
+        )
+    )
+    accepted = [p for p in accepted if p not in disabled]
     write_persona_preferences__no_commit(
-        user.id,
-        [persona_id for persona_id in accepted if persona_id not in already_pinned],
-        True,
-        db_session,
+        user.id, [p for p in new_pins if p not in disabled], True, db_session
     )
     db_session.execute(
         delete(User__PinnedPersona).where(User__PinnedPersona.user_id == user.id)
