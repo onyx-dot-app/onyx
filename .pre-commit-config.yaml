@@ -372,6 +372,13 @@ repos:
         always_run: true
         stages: [pre-commit]
         files: ^backend/alembic(_tenants)?/versions/.*\.py$
+      - id: migration-drops
+        name: ship compatible code before removing tables or columns
+        language: system
+        entry: python3 -m backend.lint.migration_drops
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^backend/alembic(_tenants)?/(versions|pending)/.*\.py$
       - id: celery-task-expires
         name: celery tasks are enqueued with an expiration
         description: "Fail a task send or beat schedule entry that has no expires"

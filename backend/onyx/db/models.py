@@ -70,7 +70,6 @@ from onyx.agents.models import (
     RunFailure,
     RunStatus,
 )
-from onyx.auth.schemas import UserRole
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
@@ -446,7 +445,6 @@ class User__UserGroup(Base):
 
     __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
 
-    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Group-manager role binding for this (user, group) edge.
     is_manager: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
@@ -516,12 +514,6 @@ class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
 class User(SQLAlchemyBaseUserTableUUID, Base):
     oauth_accounts: Mapped[list[OAuthAccount]] = relationship(
         "OAuthAccount", lazy="joined", cascade="all, delete-orphan"
-    )
-    # Legacy tombstone column: no longer read or written by application code.
-    # Kept nullable so a pure-code rollback keeps working.
-    role: Mapped[UserRole | None] = mapped_column(
-        Enum(UserRole, native_enum=False),
-        nullable=True,
     )
     account_type: Mapped[AccountType] = mapped_column(
         Enum(AccountType, native_enum=False),
@@ -7781,9 +7773,6 @@ class User__ExternalUserGroupId(Base):
     # deletes the rows of its cc-pair that it did not confirm. NULL for rows
     # from before this column existed.
     last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    # Unused. Workers of the previous release write it during a deploy; the
-    # next release drops it.
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(
@@ -7808,9 +7797,8 @@ class PublicExternalUserGroup(Base):
         ForeignKey("connector_credential_pair.id", ondelete="CASCADE"), primary_key=True
     )
 
-    # See User__ExternalUserGroupId.last_seen_attempt_id and .stale.
+    # See User__ExternalUserGroupId.last_seen_attempt_id.
     last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     __table_args__ = (
         Index(
