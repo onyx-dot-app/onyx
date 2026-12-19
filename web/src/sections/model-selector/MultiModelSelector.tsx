@@ -253,103 +253,107 @@ export default function MultiModelSelector({
       align="end"
       width={70}
     >
-      <Tooltip tooltip={selectorTooltip} side="top">
-        <Dropdown.Anchor asChild>
-          <div
-            ref={rowRef}
-            data-testid="model-selector"
-            aria-disabled={noModelsToSelect || disabled || undefined}
-            className={cn(
-              "flex items-center justify-end gap-1 p-1",
-              (noModelsToSelect || disabled) &&
-                "cursor-not-allowed select-none [&>*]:pointer-events-none",
-              noModelsToSelect && "opacity-50"
-            )}
-          >
-            {canAdd && (
-              <Button
-                disabled={disabled}
-                data-model-picker-open={
-                  isPresent && open && replacingIndex === null ? "" : undefined
-                }
-                prominence="tertiary"
-                icon={SvgPlusCircle}
-                interaction={
-                  isPresent && open && replacingIndex === null
-                    ? "hover"
-                    : undefined
-                }
-                tooltip={t("multiModel.addModelButton.label")}
-                aria-label={t("multiModel.addModelButton.label")}
-                onClick={(e: React.MouseEvent<HTMLElement>) =>
-                  openPicker(e.currentTarget, null)
-                }
-              />
-            )}
+      <Dropdown.Anchor asChild>
+        <div className="flex items-center">
+          <Tooltip tooltip={selectorTooltip} side="top">
+            <div
+              ref={rowRef}
+              data-testid="model-selector"
+              aria-disabled={noModelsToSelect || disabled || undefined}
+              className={cn(
+                "flex items-center justify-end gap-1 p-1",
+                (noModelsToSelect || disabled) &&
+                  "cursor-not-allowed select-none [&>*]:pointer-events-none",
+                noModelsToSelect && "opacity-50"
+              )}
+            >
+              {canAdd && (
+                <Button
+                  disabled={disabled}
+                  data-model-picker-open={
+                    isPresent && open && replacingIndex === null
+                      ? ""
+                      : undefined
+                  }
+                  prominence="tertiary"
+                  icon={SvgPlusCircle}
+                  interaction={
+                    isPresent && open && replacingIndex === null
+                      ? "hover"
+                      : undefined
+                  }
+                  tooltip={t("multiModel.addModelButton.label")}
+                  aria-label={t("multiModel.addModelButton.label")}
+                  onClick={(e: React.MouseEvent<HTMLElement>) =>
+                    openPicker(e.currentTarget, null)
+                  }
+                />
+              )}
 
-            {selectedModels.length > 0 && (
-              <>
-                {canAdd && (
-                  <Divider
-                    orientation="vertical"
-                    paddingParallel={2}
-                    paddingPerpendicular={0}
-                  />
-                )}
-                <div className="flex items-center gap-1 shrink-0">
-                  {selectedModels.map((model, index) => {
-                    const isAutoModel: boolean =
-                      routingEnabled &&
-                      model.modelConfigurationId === routingModelId;
-                    const ProviderIcon: IconFunctionComponent = isAutoModel
-                      ? SvgSparkle
-                      : getModelIcon(model.provider, model.modelName);
+              {selectedModels.length > 0 && (
+                <>
+                  {canAdd && (
+                    <Divider
+                      orientation="vertical"
+                      paddingParallel={2}
+                      paddingPerpendicular={0}
+                    />
+                  )}
+                  <div className="flex items-center gap-1 shrink-0">
+                    {selectedModels.map((model, index) => {
+                      const isAutoModel: boolean =
+                        routingEnabled &&
+                        model.modelConfigurationId === routingModelId;
+                      const ProviderIcon: IconFunctionComponent = isAutoModel
+                        ? SvgSparkle
+                        : getModelIcon(model.provider, model.modelName);
 
-                    return (
-                      <div
-                        key={llmOptionKey(model)}
-                        data-model-picker-open={
-                          isPresent && open && replacingIndex === index
-                            ? ""
-                            : undefined
-                        }
-                        data-model-picker-pill={
-                          isPresent && index === 0 ? "" : undefined
-                        }
-                        className="flex items-center gap-1"
-                      >
-                        <SelectButton
-                          disabled={disabled}
-                          state="empty"
-                          variant="select-light"
-                          icon={ProviderIcon}
-                          rightIcon={isMultiModel ? SvgX : undefined}
-                          interaction={
+                      return (
+                        <div
+                          key={llmOptionKey(model)}
+                          data-model-picker-open={
                             isPresent && open && replacingIndex === index
-                              ? "hover"
+                              ? ""
                               : undefined
                           }
-                          onClick={(e: React.MouseEvent<HTMLElement>) => {
-                            if (isRemoveIcon(e.currentTarget, e.target)) {
-                              removeModel(index);
-                              return;
-                            }
-                            openPicker(e.currentTarget, index);
-                          }}
+                          data-model-picker-pill={
+                            isPresent && index === 0 ? "" : undefined
+                          }
+                          className="flex items-center gap-1"
                         >
-                          {isAutoModel
-                            ? t("autoItem.label")
-                            : model.displayName}
-                        </SelectButton>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            )}
-          </div>
-        </Dropdown.Anchor>
-      </Tooltip>
+                          <SelectButton
+                            disabled={disabled}
+                            state="empty"
+                            variant="select-light"
+                            icon={ProviderIcon}
+                            rightIcon={isMultiModel ? SvgX : undefined}
+                            interaction={
+                              isPresent && open && replacingIndex === index
+                                ? "hover"
+                                : undefined
+                            }
+                            onClick={(e: React.MouseEvent<HTMLElement>) => {
+                              if (isRemoveIcon(e.currentTarget, e.target)) {
+                                removeModel(index);
+                                return;
+                              }
+                              openPicker(e.currentTarget, index);
+                            }}
+                          >
+                            {isAutoModel
+                              ? t("autoItem.label")
+                              : model.displayName}
+                          </SelectButton>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
+            </div>
+          </Tooltip>
+        </div>
+      </Dropdown.Anchor>
 
       {!closedByRemoval && (
         <ModelSelectorContent

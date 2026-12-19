@@ -195,7 +195,7 @@ async function getModelCountInChatSelector(
   page: Page,
   modelName: string
 ): Promise<number> {
-  const dialog = page.locator('[role="dialog"]').first();
+  const dialog = page.locator(".opal-dropdown").first();
 
   // When used in expect.poll retries, a previous attempt may leave the
   // popover open. Ensure a clean state before toggling it.
@@ -208,7 +208,7 @@ async function getModelCountInChatSelector(
   await dialog.waitFor({ state: "visible", timeout: 10000 });
 
   await dialog.getByPlaceholder("Search models...").fill(modelName);
-  const optionButtons = dialog.getByRole("button");
+  const optionButtons = dialog.getByRole("option");
   const optionTexts = await optionButtons.allTextContents();
   const uniqueOptionTexts = Array.from(
     new Set(optionTexts.map((text) => text.trim()))
