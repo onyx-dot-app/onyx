@@ -89,6 +89,10 @@ const [peek, setPeek] = useState<string | null>(null);
 </SidebarLayouts.RailPeek>;
 ```
 
+A tab that peeks only some of the time (for example, only the tab of the
+window shown) keeps the wrapper and sets `disabled`. A different wrapper for
+that tab would mount the tab again each time it changes.
+
 ### `SidebarLayouts.Rail`
 
 A thin column of window tabs, passed to `Root` as `rail`. Its top corner is

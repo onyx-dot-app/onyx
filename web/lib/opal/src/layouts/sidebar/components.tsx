@@ -975,6 +975,12 @@ type SidebarRailPeekProps = Omit<
 > & {
   /** The tab, passed back to `Root`'s `onPeekChange` while it peeks. */
   peekKey: string;
+  /**
+   * The tab does not peek and keeps its name tooltip. Use it, and not a
+   * different wrapper, for a tab that peeks only some of the time: the tab
+   * inside then stays mounted when that changes.
+   */
+  disabled?: boolean;
   children: React.ReactNode;
 };
 
@@ -985,6 +991,7 @@ type SidebarRailPeekProps = Omit<
  */
 function SidebarRailPeek({
   peekKey,
+  disabled = false,
   children,
   ...props
 }: SidebarRailPeekProps) {
@@ -996,22 +1003,24 @@ function SidebarRailPeek({
   return (
     // A tab whose peek cannot open keeps its name tooltip.
     <SidebarLabelTooltipOffContext.Provider
-      value={railPeek.enabled && hovered && !railPeek.isBlocked(peekKey)}
+      value={
+        !disabled && railPeek.enabled && hovered && !railPeek.isBlocked(peekKey)
+      }
     >
       <div
         {...props}
-        data-rail-peek={peekKey}
+        data-rail-peek={disabled ? undefined : peekKey}
         // The rail has the same peek key; Escape returns focus to the tab.
-        data-rail-peek-tab={peekKey}
+        data-rail-peek-tab={disabled ? undefined : peekKey}
         onPointerEnter={(event) => {
           setHovered(event.pointerType !== "touch");
-          handlers.onPointerEnter?.(event);
+          if (!disabled) handlers.onPointerEnter?.(event);
         }}
         onPointerLeave={() => {
           setHovered(false);
-          handlers.onPointerLeave?.();
+          if (!disabled) handlers.onPointerLeave?.();
         }}
-        onClickCapture={handlers.onClickCapture}
+        onClickCapture={disabled ? undefined : handlers.onClickCapture}
       >
         {children}
       </div>
