@@ -118,12 +118,16 @@ export function useAgentActions(
       startChat
     ),
     pin: canWritePins
-      ? action(
-          "pin",
-          SvgPinned,
-          pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip"),
-          () => void setPinned(!pinned)
-        )
+      ? {
+          ...action(
+            "pin",
+            SvgPinned,
+            pinned ? t("card.unpin.tooltip") : t("card.pin.tooltip"),
+            () => void setPinned(!pinned)
+          ),
+          // A pin during Disable would read the old placement.
+          disabled: pending,
+        }
       : null,
     edit: can(agent, "edit")
       ? (`/app/customize/agents/${agent.id}/edit` as const)

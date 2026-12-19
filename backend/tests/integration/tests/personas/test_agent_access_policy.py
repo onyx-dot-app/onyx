@@ -159,6 +159,11 @@ def test_pin_adds_and_disable_unpins(
     assert _pins(user) == [second.id]
     assert _states(user)[first.id]["active"] is False
 
+    # Once an admin makes it Required, the saved Disable no longer blocks a pin.
+    _set_policy(admin_user, first.id, REQUIRED)
+    _pin(user, [second.id, first.id])
+    assert _pins(user) == [second.id, first.id]
+
 
 def test_private_agent_is_on_for_its_creator_only(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
