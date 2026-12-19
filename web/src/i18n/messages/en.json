@@ -13480,6 +13480,9 @@
         },
         "actualSize": {
           "label": "Actual size"
+        },
+        "fit": {
+          "label": "Fit to window"
         }
       },
       "pdf": {

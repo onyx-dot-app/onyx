@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
@@ -16,6 +17,8 @@ type PreviewUnavailableProps = PreviewUnavailableDownload & {
   title: string | RichStr;
   description: string | RichStr;
   onRetry?: () => void;
+  // More ways on, after the download, such as a host's "Ask Onyx"
+  action?: ReactNode;
 };
 
 /** Stands in for a preview that cannot show: why, and a download. */
@@ -27,6 +30,7 @@ export function PreviewUnavailable({
   title,
   description,
   onRetry,
+  action,
 }: PreviewUnavailableProps) {
   const t = useTranslations("chat.filePreview");
   return (
@@ -60,6 +64,7 @@ export function PreviewUnavailable({
           >
             {t("downloadButton.label")}
           </Button>
+          {action}
         </Section>
       </Section>
     </Section>

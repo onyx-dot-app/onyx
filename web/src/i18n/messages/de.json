@@ -13480,6 +13480,9 @@
         },
         "actualSize": {
           "label": "Originalgröße"
+        },
+        "fit": {
+          "label": "An Fenster anpassen"
         }
       },
       "pdf": {

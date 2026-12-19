@@ -948,3 +948,150 @@ describe("images and other files", () => {
     expectDownloadLink("Download File", "huge.log");
   });
 });
+
+describe("page variant and host slots", () => {
+  type BodyProps = Omit<
+    React.ComponentProps<typeof FilePreviewBody>,
+    "preview" | "fileName"
+  >;
+
+  function PageOf({ name, ...props }: { name: string } & BodyProps) {
+    const preview = useChatFilePreview("file-1", name);
+    return (
+      <FilePreviewBody
+        preview={preview}
+        fileName={name}
+        variant="page"
+        {...props}
+      />
+    );
+  }
+
+  function renderPage(name: string, props: BodyProps = {}) {
+    return render(
+      <FilePreviewScope>
+        <PageOf name={name} {...props} />
+      </FilePreviewScope>
+    );
+  }
+
+  test("a page shows markdown at reading size, with no footer or download", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("# Q3\n\nText", "text/markdown", "q.md"));
+    const view = renderPage("q.md");
+
+    expect(await screen.findByRole("heading", { name: "Q3" })).toBeVisible();
+    expect(view.container.querySelector(".document-text")).not.toBeNull();
+    expect(screen.queryByRole("link", { name: "Download" })).toBeNull();
+  });
+
+  test("a host wraps the default rendering of a kind", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("hello", "text/plain", "notes.txt"));
+    renderPage("notes.txt", {
+      renderContent: (data, content) => (
+        <div data-testid="host-chrome" data-kind={data.kind}>
+          {content}
+        </div>
+      ),
+    });
+
+    const chrome = await screen.findByTestId("host-chrome");
+    expect(chrome).toHaveAttribute("data-kind", "code");
+    expect(within(chrome).getByText("hello")).toBeVisible();
+  });
+
+  test("a host replaces the fallback card, and its retry loads again", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(fileResponse("hello", "text/plain", "notes.txt"));
+    renderPage("notes.txt", {
+      renderFallback: ({ reason, retry }) => (
+        <button type="button" onClick={retry}>
+          {`Host card: ${reason}`}
+        </button>
+      ),
+    });
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Host card: loadError" })
+    );
+    expect(await screen.findByText("hello")).toBeVisible();
+  });
+
+  test("the default card shows the host's action after its download", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("zip", "application/zip", "archive.zip"));
+    renderPage("archive.zip", {
+      fallbackAction: <button type="button">Ask Onyx</button>,
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Ask Onyx" })
+    ).toBeVisible();
+    expectDownloadLink("Download File", "archive.zip");
+  });
+
+  test("a page image sits on a checkerboard and toggles fit and actual size", async () => {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse("png", "image/png", "chart.png"));
+    renderPage("chart.png");
+
+    const image = await screen.findByRole("img", { name: "chart.png" });
+    expect(screen.getByTestId("file-preview-image-page")).toHaveStyle({
+      backgroundSize: "1rem 1rem",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Actual size" }));
+    expect(image).toHaveClass("max-w-none");
+    const fit = screen.getByRole("button", { name: "Fit to window" });
+    expect(fit).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(image);
+    expect(image).toHaveClass("object-contain");
+  });
+
+  test("with keepPrevious, the old version stays on screen while the new one loads", async () => {
+    function Versioned({ fileId }: { fileId: string }) {
+      const preview = useChatFilePreview(fileId, "notes.txt", true);
+      return (
+        <FilePreviewBody
+          preview={preview}
+          fileName="notes.txt"
+          variant="page"
+          keepPrevious
+        />
+      );
+    }
+    let respond: (response: Response) => void = () => undefined;
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValueOnce(fileResponse("first", "text/plain", "notes.txt"))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          respond = resolve;
+        })
+      );
+    const view = render(
+      <FilePreviewScope>
+        <Versioned fileId="v1" />
+      </FilePreviewScope>
+    );
+    expect(await screen.findByText("first")).toBeVisible();
+
+    view.rerender(
+      <FilePreviewScope>
+        <Versioned fileId="v2" />
+      </FilePreviewScope>
+    );
+    expect(screen.getByText("first")).toBeVisible();
+    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
+    await act(async () =>
+      respond(fileResponse("second", "text/plain", "notes.txt"))
+    );
+    expect(await screen.findByText("second")).toBeVisible();
+  });
+});

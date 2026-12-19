@@ -8,13 +8,23 @@ import { SvgZoomIn, SvgZoomOut } from "@opal/icons";
 import { cn } from "@opal/utils";
 import FloatingFooter from "@/sections/file-preview/FloatingFooter";
 
+// Shows where an image is transparent
+const CHECKERBOARD = {
+  backgroundImage:
+    "conic-gradient(var(--background-neutral-02) 25%, var(--background-neutral-00) 0 50%, var(--background-neutral-02) 0 75%, var(--background-neutral-00) 0)",
+  backgroundSize: "1rem 1rem",
+};
+
 interface ImagePreviewProps {
   src: string;
   fileName: string;
-  // The footer's actions, after the size toggle
-  actions: ReactNode;
+  // The footer's actions, after the size toggle. A page has no footer.
+  actions?: ReactNode;
   // The browser cannot draw the image, as for HEIC or TIFF
   onError: () => void;
+  // `page`: a card on a checkerboard that fills its host, with the size
+  // toggle over its top corner and on a click of the image
+  variant?: "panel" | "page";
 }
 
 /** An image, fit to the preview or at its own size in a scrolling view. */
@@ -23,10 +33,51 @@ export function ImagePreview({
   fileName,
   actions,
   onError,
+  variant = "panel",
 }: ImagePreviewProps) {
   const t = useTranslations("chat.filePreview");
   const [loaded, setLoaded] = useState(false);
   const [actualSize, setActualSize] = useState(false);
+  const toggle = () => setActualSize((value) => !value);
+
+  if (variant === "page") {
+    const label = t(actualSize ? "image.fit.label" : "image.actualSize.label");
+    return (
+      <div
+        data-testid="file-preview-image-page"
+        className={cn(
+          "relative min-h-0 flex-1 rounded-12 shadow-02",
+          actualSize ? "overflow-auto" : "overflow-hidden"
+        )}
+        style={CHECKERBOARD}
+      >
+        <div className="absolute end-2 top-2 z-10">
+          <Button
+            prominence="secondary"
+            size="md"
+            aria-pressed={actualSize}
+            onClick={toggle}
+          >
+            {label}
+          </Button>
+        </div>
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- the Button above is the keyboard path */}
+        <img
+          src={src}
+          alt={fileName}
+          title={label}
+          onError={onError}
+          onClick={toggle}
+          className={cn(
+            "block",
+            actualSize
+              ? "m-auto max-w-none cursor-zoom-out"
+              : "h-full w-full cursor-zoom-in object-contain p-6"
+          )}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -69,7 +120,7 @@ export function ImagePreview({
                 size="md"
                 icon={actualSize ? SvgZoomOut : SvgZoomIn}
                 aria-pressed={actualSize}
-                onClick={() => setActualSize((value) => !value)}
+                onClick={toggle}
               >
                 {t("image.actualSize.label")}
               </Button>

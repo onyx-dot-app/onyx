@@ -13480,6 +13480,9 @@
         },
         "actualSize": {
           "label": "Tamanho real"
+        },
+        "fit": {
+          "label": "Ajustar à janela"
         }
       },
       "pdf": {
