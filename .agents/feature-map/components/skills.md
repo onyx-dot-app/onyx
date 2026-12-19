@@ -750,7 +750,10 @@ connected integrations (`useAgentChatIntegrations`), each matched by a word
 of its name. A click on a row of the input bar's Integrations menu
 (`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
-against any text. An edit sends the recorded mentions that its text still
+against any text. The menu stays where its trigger opened it. A host can let
+the query hold single spaces (`spaces`) and read the query on each input,
+also when nothing matches (`useEntryPicker`'s `onQueryChange`), to load its
+entries per query. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to
 the new chat in the `skills` URL parameter. Each stored skill message
 becomes a user-role `<skill>` message right after the message that picked

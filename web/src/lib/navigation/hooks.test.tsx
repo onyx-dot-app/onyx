@@ -104,6 +104,23 @@ describe("going to a new session while a sent chat's URL is not rendered yet", (
     expect(useChatSessionStore.getState().currentSessionId).toBeNull();
   });
 
+  test("a new-session link can open a file in the panel", () => {
+    const { result } = renderHook(() => useAppPosition());
+    expect(result.current.linkToNewSession(undefined, "art-1").href).toBe(
+      "/app?artifactId=art-1"
+    );
+    expect(result.current.linkToNewSession("Summarize it", "art-1").href).toBe(
+      "/app?user-prompt=Summarize+it&artifactId=art-1"
+    );
+  });
+
+  test("a chat link can open one of its files in the panel", () => {
+    const { result } = renderHook(() => useAppPosition());
+    expect(result.current.linkToChat("chat-1", "art-1").href).toBe(
+      "/app?chatId=chat-1&artifactId=art-1"
+    );
+  });
+
   test("leaves a rendered chat to the page", () => {
     mockParams = new URLSearchParams("chatId=sent-chat");
     const { result } = renderHook(() => useAppPosition());

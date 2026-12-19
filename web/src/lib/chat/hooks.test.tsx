@@ -13,6 +13,7 @@ import {
   useChatSessionStatus,
   useChatSubagents,
   useJumpToLatestReason,
+  useNewChatRightPanelReset,
   useOpenArtifactFromUrl,
   usePublishedFiles,
   useAwaitingUser,
@@ -33,6 +34,8 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { postQuestionAnswers } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
+import { openCardFileAction } from "@/lib/chat/rightPanel";
+import { useAppPosition } from "@/lib/navigation/hooks";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 jest.mock("@/lib/chat/svc", () => ({
@@ -1082,6 +1085,34 @@ describe("useOpenArtifactFromUrl", () => {
     await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, pinned));
   });
 
+  test("a new session opens a file of any chat", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
+    });
+    const openFile = jest.fn();
+    renderHook(() =>
+      useOpenArtifactFromUrl(null, openFile, { newSession: true })
+    );
+    await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, false));
+  });
+
+  test("a page that is not a new session waits for the file's chat", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
+    });
+    const openFile = jest.fn();
+    renderHook(() => useOpenArtifactFromUrl(null, openFile), {
+      wrapper: ({ children }) => (
+        <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+      ),
+    });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   test("a cached response of an earlier visit waits for the newest version", async () => {
     mockSearchParams = new URLSearchParams({
       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
@@ -1335,5 +1366,63 @@ describe("useSpawnedSubagents", () => {
       expect(result.current.agents[0]?.id).toBe("shared-only-agent-id")
     );
     expect(result.current.available).toBe(true);
+  });
+});
+
+describe("useNewChatRightPanelReset", () => {
+  const FILE: ChatArtifactFile = {
+    file_id: "linked-v1",
+    name: "linked.md",
+    title: null,
+    path: "/outputs/linked.md",
+    display_path: "linked.md",
+    size: 1,
+    mime_type: "text/markdown",
+    artifact_id: "linked-artifact",
+    version: 1,
+    thumbnail_file_id: null,
+    chat_id: "other-chat",
+    access: "owner",
+  };
+  const newChatPanelMode = () =>
+    useChatSessionStore.getState().newChatRightPanel.mode;
+
+  /** Opens `FILE` on the new-chat page, as a link to it does. */
+  function openLinkedFile() {
+    act(() =>
+      useChatSessionStore
+        .getState()
+        .updateCurrentRightPanel(openCardFileAction(FILE, []))
+    );
+    expect(newChatPanelMode()).not.toBe("closed");
+  }
+
+  beforeEach(() => {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    useChatSessionStore.getState().takeNewChatRightPanel();
+  });
+
+  test("a file opened on the new-chat page closes when the user leaves the page", () => {
+    const { rerender } = renderHook(
+      ({ onNewSession }) => useNewChatRightPanelReset(onNewSession),
+      { initialProps: { onNewSession: true } }
+    );
+    openLinkedFile();
+    // An agent or project page also has no session, and shows this panel.
+    rerender({ onNewSession: false });
+    expect(newChatPanelMode()).toBe("closed");
+  });
+
+  test("a file opened on the new-chat page closes on another New chat", () => {
+    const { result } = renderHook(() => {
+      useNewChatRightPanelReset(true);
+      return useAppPosition();
+    });
+    openLinkedFile();
+    act(() => result.current.openNewSession());
+    expect(newChatPanelMode()).toBe("closed");
   });
 });

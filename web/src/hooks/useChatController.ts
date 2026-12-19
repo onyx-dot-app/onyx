@@ -1,5 +1,6 @@
 "use client";
 
+import { INITIAL_RIGHT_PANEL } from "@/lib/chat/rightPanel";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import {
   buildChatUrl,
@@ -578,11 +579,16 @@ export default function useChatController({
       // Publish the first send as a live session before the URL or the
       // composer can observe it. There is no earlier history to load.
       if (isNewSession) {
+        // A file that a link opened on the new-chat page stays open.
+        const newChatPanel = stillOnComposer()
+          ? useChatSessionStore.getState().takeNewChatRightPanel()
+          : INITIAL_RIGHT_PANEL;
         createSession(currChatSessionId, {
           incognito,
           isLoaded: true,
           abortController: controller,
           chatState: "loading",
+          ...(newChatPanel.mode !== "closed" && { rightPanel: newChatPanel }),
         });
       } else if (submissionSessionId !== currChatSessionId) {
         setAbortController(currChatSessionId, controller);

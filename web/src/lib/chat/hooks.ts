@@ -143,7 +143,10 @@ import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { runStatus } from "@/lib/timeline/chat/transformers";
 import type { StepNote, TimelineEntryStatus } from "@/lib/timeline/types";
 import type { IconFunctionComponent } from "@opal/types";
-import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  subscribeNewSessionNavigation,
+  useAppPosition,
+} from "@/lib/navigation/hooks";
 import {
   type ChatRunStatus,
   endedRunStatus,
@@ -1487,15 +1490,37 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
 }
 
 /**
+ * Closes the new-chat page's right panel when the user comes to the page,
+ * starts another new chat, or leaves the page, so that a file a link opened
+ * there does not follow the user to another composer.
+ */
+export function useNewChatRightPanelReset(onNewSession: boolean): void {
+  useEffect(() => {
+    if (!onNewSession) return;
+    const reset = () => {
+      useChatSessionStore.getState().takeNewChatRightPanel();
+    };
+    reset();
+    const unsubscribe = subscribeNewSessionNavigation(reset);
+    return () => {
+      unsubscribe();
+      reset();
+    };
+  }, [onNewSession]);
+}
+
+/**
  * Opens, with `openFile`, the artifact version that the URL names
  * (SEARCH_PARAM_NAMES.ARTIFACT_ID and ARTIFACT_VERSION, which the artifact
  * link page sets) once its chat is `loadedChatId`, the chat that the page
  * shows and has loaded, then drops the parameters so a reload does not open
- * it again. A URL that names a version pins the file's tab to it.
+ * it again. On a new session (`newSession`), the file opens whatever its
+ * chat is. A URL that names a version pins the file's tab to it.
  */
 export function useOpenArtifactFromUrl(
   loadedChatId: string | null,
-  openFile: (file: PublishedFile, pinVersion: boolean) => void
+  openFile: (file: PublishedFile, pinVersion: boolean) => void,
+  { newSession = false }: { newSession?: boolean } = {}
 ): void {
   const t = useTranslations("chat.messages");
   const searchParams = useSearchParams();
@@ -1526,7 +1551,7 @@ export function useOpenArtifactFromUrl(
     // file that is gone, which SWR keeps when its reload fails
     if (error) {
       toast.error(t("memoizedLink.artifactError.message"));
-    } else if (!file || file.chat_id !== loadedChatId) {
+    } else if (!file || (!newSession && file.chat_id !== loadedChatId)) {
       return;
     } else {
       openFile(file, pinVersion);
@@ -1542,6 +1567,7 @@ export function useOpenArtifactFromUrl(
     isValidating,
     pinVersion,
     loadedChatId,
+    newSession,
     openFile,
     searchParams,
     navigation,

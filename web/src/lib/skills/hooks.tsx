@@ -16,10 +16,12 @@ import {
 } from "@/lib/fetcher";
 import { getTextAroundCursor, type CaretText } from "@/lib/contentEditable";
 import {
+  detectPickerTrigger,
   flattenSections,
   type PickerEntry,
   type PickerSections,
   type PickerSkill,
+  type PickerTrigger,
 } from "@/lib/skills/picker";
 import {
   INITIAL_PICKER_SESSION,
@@ -248,6 +250,14 @@ interface UseEntryPickerOptions {
    * trigger and its whole word, split at the caret) with the entry, e.g. as a
    * chip. The caret is still where the last input left it. */
   onSelect: (entry: PickerEntry, token: CaretText) => void;
+  /** The query can hold single spaces, as a file name can
+   * (`detectPickerTrigger`). */
+  spaces?: boolean;
+  /** Called with the query of the trigger at the caret when it changes: on
+   * each input, also when no entry matches, and with null when the caret's
+   * word holds no trigger or the session ends. A host that loads its
+   * entries per query fetches with it. Memoize it. */
+  onQueryChange?: (query: string | null) => void;
 }
 
 export interface UseEntryPickerResult {
@@ -298,6 +308,8 @@ export function useEntryPicker({
   entries,
   filter,
   onSelect,
+  spaces = false,
+  onQueryChange,
 }: UseEntryPickerOptions): UseEntryPickerResult {
   const [session, setSession] = useState<PickerSession>(INITIAL_PICKER_SESSION);
   // The latest session, which handlers read before React renders it.
@@ -320,53 +332,88 @@ export function useEntryPicker({
     sessionRef.current = next;
     setSession(next);
   }, []);
+  const reportedQueryRef = useRef<string | null>(null);
+  const reportQuery = useCallback(
+    (query: string | null) => {
+      if (!onQueryChange || reportedQueryRef.current === query) return;
+      reportedQueryRef.current = query;
+      onQueryChange(query);
+    },
+    [onQueryChange]
+  );
   const reset = useCallback(() => {
     pendingRef.current = false;
+    reportQuery(null);
     commit(INITIAL_PICKER_SESSION);
-  }, [commit]);
+  }, [commit, reportQuery]);
   const onEscape = useCallback(
     () => commit(reduceOnEscape(sessionRef.current)),
     [commit]
   );
 
-  // Matches the text at `caret`, where the last input in `input` left it.
-  const matchAtCaret = useCallback(
-    (input: HTMLElement, caret: { node: Node; offset: number } | null) => {
-      let text: CaretText | null;
+  // The text around `caret`, where the last input in `input` left it, or
+  // undefined when there is nothing to match.
+  const textAtCaret = useCallback(
+    (
+      input: HTMLElement,
+      caret: { node: Node; offset: number } | null
+    ): CaretText | null | undefined => {
       if (input instanceof HTMLTextAreaElement) {
         const index = input.selectionStart;
         const tail = input.value.slice(index);
-        text = {
+        return {
           before: input.value.slice(0, index),
           after: tail.slice(0, tail.search(/\s|$/)),
         };
-      } else {
-        // Reading the text around the caret clones the DOM. Without a
-        // session, skip it unless the caret's word can hold the trigger: the
-        // word before the caret in its text node holds it, or the word can
-        // start in an earlier node.
-        if (sessionRef.current.triggerIndex === null) {
-          if (!caret) return;
-          if (caret.node.nodeType === Node.TEXT_NODE) {
-            const before = (caret.node.textContent ?? "").slice(
-              0,
-              caret.offset
-            );
-            const wordStart = before.search(/\S*$/);
-            const startsEarlier =
-              wordStart === 0 &&
-              (caret.node.previousSibling !== null ||
-                caret.node.parentNode !== input);
-            if (!startsEarlier && !before.slice(wordStart).includes(trigger))
-              return;
-          }
-        }
-        text = getTextAroundCursor(input);
       }
-      const next = reduceOnInput(sessionRef.current, text, trigger, (query) =>
-        filter(entries, query)
+      // Reading the text around the caret clones the DOM. Without a
+      // session, skip it unless the caret's word can hold the trigger: the
+      // word before the caret in its text node holds it, or the word can
+      // start in an earlier node.
+      if (sessionRef.current.triggerIndex === null) {
+        if (!caret) return undefined;
+        if (caret.node.nodeType === Node.TEXT_NODE) {
+          const before = (caret.node.textContent ?? "").slice(0, caret.offset);
+          // A query with spaces can start words before the caret.
+          const wordStart = spaces ? 0 : before.search(/\S*$/);
+          const startsEarlier =
+            wordStart === 0 &&
+            (caret.node.previousSibling !== null ||
+              caret.node.parentNode !== input);
+          if (!startsEarlier && !before.slice(wordStart).includes(trigger))
+            return undefined;
+        }
+      }
+      return getTextAroundCursor(input);
+    },
+    [trigger, spaces]
+  );
+
+  const findTrigger = useCallback(
+    (text: CaretText | null): PickerTrigger | null =>
+      text && detectPickerTrigger(text, trigger, { spaces }),
+    [trigger, spaces]
+  );
+
+  // Matches `text` and its trigger `match`, read at `caret` in `input`.
+  const matchText = useCallback(
+    (
+      input: HTMLElement,
+      caret: { node: Node; offset: number } | null,
+      text: CaretText | null,
+      match: PickerTrigger | null
+    ) => {
+      const current = sessionRef.current;
+      const next = reduceOnInput(
+        current,
+        text,
+        trigger,
+        (query) => filter(entries, query),
+        match
       );
-      if (next.open) {
+      // The menu stays where its trigger opened it, not under the caret,
+      // also when the session closed in between.
+      if (next.open && current.triggerIndex !== next.triggerIndex) {
         // A textarea anchors at itself. A caret on an empty line has an
         // empty rect, so it anchors at the input too.
         let rect = input.getBoundingClientRect();
@@ -389,6 +436,14 @@ export function useEntryPicker({
     [trigger, filter, entries, commit]
   );
 
+  const matchAtCaret = useCallback(
+    (input: HTMLElement, caret: { node: Node; offset: number } | null) => {
+      const text = textAtCaret(input, caret);
+      if (text !== undefined) matchText(input, caret, text, findTrigger(text));
+    },
+    [matchText, textAtCaret, findTrigger]
+  );
+
   const onInput = useCallback(
     (event: SyntheticEvent<HTMLElement>) => {
       // A paste, yank or drop is not typing, so like a caret move it closes
@@ -398,17 +453,33 @@ export function useEntryPicker({
         /^insertFrom(Paste|Yank|Drop)/.test(event.nativeEvent.inputType)
       ) {
         pendingRef.current = false;
+        reportQuery(null);
         if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
         return;
       }
       const input = event.currentTarget;
       const caret = readCaret(input);
       caretRef.current = caret && { input, ...caret };
-      if (hasEntries) matchAtCaret(input, caret);
+      if (hasEntries || onQueryChange) {
+        const text = textAtCaret(input, caret);
+        if (text !== undefined) {
+          const match = findTrigger(text);
+          reportQuery(match?.query ?? null);
+          if (hasEntries) matchText(input, caret, text, match);
+        } else reportQuery(null);
+      }
       pendingRef.current =
         !sessionRef.current.open && !sessionRef.current.suppressed;
     },
-    [hasEntries, matchAtCaret, commit]
+    [
+      hasEntries,
+      onQueryChange,
+      textAtCaret,
+      findTrigger,
+      reportQuery,
+      matchText,
+      commit,
+    ]
   );
 
   // Entries can arrive after the user typed the trigger. New entries match
