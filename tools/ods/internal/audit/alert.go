@@ -551,7 +551,14 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string
 			log.Warnf("Keeping issue #%d for %s open: no scan covered this package or reported a %s finding", is.Number, is.Key, eco)
 			continue
 		}
-		if slices.ContainsFunc(is.Reports, func(image string) bool { return !reports[image] }) {
+		// The three final images replace the old sandbox OS scan. The OS
+		// scan alone cannot clear a finding from any of the final images.
+		if slices.ContainsFunc(is.Reports, func(image string) bool {
+			if image == "sandbox" && reports["sandbox-runtime"] && reports["sandbox-container"] && reports["sandbox-rootfs"] {
+				return false
+			}
+			return !reports[image]
+		}) {
 			log.Warnf("Keeping issue #%d for %s open: missing an affected image report", is.Number, is.Key)
 			continue
 		}

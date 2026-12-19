@@ -34,7 +34,8 @@ jobs:
 
       - name: Build ods-audit
         working-directory: tools/ods
-        run: go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
+        # The consumers run on both GitHub and RunsOn Linux images.
+        run: CGO_ENABLED=0 go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
 
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # ratchet:actions/upload-artifact@v4
         id: upload

@@ -630,7 +630,10 @@ func TestSync_requiresAffectedImageReportsBeforeClosing(t *testing.T) {
 	created := body("body-create")
 	f.ID = "GHSA-2"
 	other := writeResultFile(t, dir, "image-sandbox-runtime.json", f)
-	legacy := writeResultFile(t, dir, "image-sandbox.json")
+	legacy := writeResultFile(t, dir, "image-sandbox.json", f)
+	syncIssue("", legacy)
+	legacyIssue := body("body-create")
+	writeResultFile(t, dir, "image-sandbox.json")
 	syncIssue(created, other)
 	edited := body("body-edit-7")
 	// An existing issue also needs coverage recorded when a scan finds the
@@ -654,6 +657,10 @@ func TestSync_requiresAffectedImageReportsBeforeClosing(t *testing.T) {
 		files      []string
 		wantClosed bool
 	}{
+		{legacyIssue, []string{deps, other, rootfs}, false},
+		{legacyIssue, []string{deps, other, container}, false},
+		{legacyIssue, []string{deps, container, rootfs}, false},
+		{legacyIssue, []string{deps, other, container, rootfs}, true},
 		{created, []string{deps}, false},
 		{edited, []string{deps, other}, false},
 		{edited, []string{deps, rootfs, legacy}, false},

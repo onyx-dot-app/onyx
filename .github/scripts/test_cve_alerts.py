@@ -85,28 +85,73 @@ test "$1" = node-images
                         self.assertIn(f"image fixture:{target} ", args)
                         self.assertIn("--strict", args)
 
-    def test_sync_requires_every_report(self) -> None:
-        command = commands("Sync tracking issues").split('if [ "${DRY_RUN}"', 1)[0]
-        command += 'printf "%s\\n" "${args[@]}"'
+    def test_partial_sync_preserves_issues(self) -> None:
+        workflow = WORKFLOW.read_text()
+        command = commands("Sync tracking issues")
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             results = root / "results"
             results.mkdir()
+            scanner = root / "ods-audit"
+            scanner.write_text("""#!/bin/bash
+printf '%s\\n' "$@" > args
+echo '[{"key":"npm/example","advisories":[{"id":"test"}]}]' | tee failing.json
+""")
+            scanner.chmod(0o755)
             reports = ["deps.json", *(f"image-{name}.json" for name in sorted(IMAGES))]
             for name in reports:
-                (results / name).write_text('{"blocking":[]}')
-            # A stale artifact with the right shape must not replace a missing result.
+                (results / name).write_text('{"blocking":null}')
             (results / "extra.json").write_text('{"blocking":[]}')
-            run = ["bash", "-eo", "pipefail", "-c", command]
-            args = subprocess.check_output(run, cwd=root, text=True).splitlines()
-            self.assertCountEqual(args[1::2], [f"results/{name}" for name in reports])
+
+            def sync(complete: bool, missing: str = "") -> None:
+                output = root / "outputs"
+                output.write_text("")
+                subprocess.run(
+                    ["bash", "-eo", "pipefail", "-c", command],
+                    cwd=root,
+                    env={
+                        **os.environ,
+                        "GITHUB_REF_NAME": "main",
+                        "DRY_RUN": "true",
+                        "RUNNER_TEMP": folder,
+                        "GITHUB_OUTPUT": str(output),
+                        "GITHUB_STEP_SUMMARY": str(root / "summary"),
+                        "SCANS_PASSED": "true" if complete else "false",
+                    },
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+                args = (root / "args").read_text().splitlines()
+                self.assertCountEqual(
+                    [args[i + 1] for i, arg in enumerate(args) if arg == "--results"],
+                    [f"results/{name}" for name in reports if name != missing],
+                )
+                self.assertIn("--dry-run", args)
+                self.assertIn("npm/example", output.read_text())
+                self.assertEqual("--keep-open" in args, bool(missing) or not complete)
+                self.assertIn(
+                    f"incomplete={str(bool(missing) or not complete).lower()}",
+                    output.read_text(),
+                )
+
+            sync(True)
+            sync(False)
             for name in reports:
                 with self.subTest(name=name):
                     path = results / name
                     path.unlink()
-                    failed = subprocess.run(
-                        run, cwd=root, capture_output=True, text=True, check=False
-                    )
-                    self.assertNotEqual(failed.returncode, 0)
-                    self.assertIn(name, failed.stdout)
+                    sync(True, name)
                     path.write_text('{"blocking":[]}')
+            for bad in ("", "{}", "invalid", '{"blocking":false}'):
+                (results / "deps.json").write_text(bad)
+                sync(False, "deps.json")
+            for name in reports:
+                (results / name).unlink()
+            (root / "args").unlink()
+            with self.assertRaises(subprocess.CalledProcessError):
+                sync(False)
+            self.assertFalse((root / "args").exists())
+        self.assertNotIn("Closes #", workflow)
+        self.assertIn("!cancelled() && needs.build-audit.result == 'success'", workflow)
+        self.assertIn("steps.sync.outputs.incomplete == 'true'", workflow)

@@ -1340,9 +1340,11 @@ after a failed deploy audit, opens a fix PR when a pin applies, and posts each
 alert to Slack with the details in a thread.
 
 CVE Alerts builds the sandbox images from the branch it scans. It runs the
-browser vulnerability check without applying update deadlines. The issue sync
-requires all ten reports on main. Each release branch uses its own workflow
-and report list. The Go reachability check runs separately. A failure sends a
+browser vulnerability check without applying update deadlines. If a scan fails, CVE Alerts
+still processes valid reports and marks the run as failed. Only a complete
+scan can close issues or their fix PRs. The runtime, container and root drive
+reports together replace the old sandbox OS report. Each release branch uses
+its own workflow and report list. The Go reachability check runs separately. A failure sends a
 workflow alert and leaves the issue sync for the other scans running.
 
 ```shell
