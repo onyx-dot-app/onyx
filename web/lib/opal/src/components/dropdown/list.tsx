@@ -508,6 +508,7 @@ function Card({
     onChange = () => {},
     onKeyDown,
     back,
+    leftChildren,
     ...fieldProps
   } = searchField ?? {};
   const views = useContext(DropdownViewsContext);
@@ -548,7 +549,9 @@ function Card({
             icon={back === undefined ? "search" : undefined}
             type={back === undefined ? undefined : "search"}
             leftChildren={
-              back !== undefined && (
+              back === undefined ? (
+                leftChildren
+              ) : (
                 <div className="opal-dropdown-search-back">
                   <Button
                     icon={SvgChevronLeft}

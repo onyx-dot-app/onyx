@@ -171,7 +171,9 @@ export default function ChromeSwitchLineItem({
       padding={0}
       rounding={2}
       presentational
-      disabled={notConnected}
+      // A row of a dropdown is the control, so it stays active while it
+      // has a switch: an on switch can go off with no connected Chrome.
+      disabled={row ? showsLink : notConnected}
       rightChildren={
         showsLink ? (
           <Button
@@ -198,6 +200,10 @@ export default function ChromeSwitchLineItem({
         )
       }
       {...row?.props}
+      // The switch is inert in a dropdown, so the row has its state.
+      {...(row && !showsLink
+        ? { role: "menuitemcheckbox", "aria-checked": on }
+        : undefined)}
     />
   );
 }

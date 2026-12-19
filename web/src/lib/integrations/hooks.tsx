@@ -1031,8 +1031,10 @@ export function useChatIntegrationsView({
   const connected = integrations.filter(
     (integration) => integration.status.state === "connected"
   );
+  // As the dropdown reads its search text: trimmed, with no case.
+  const query = search.trim().toLocaleLowerCase();
   const matching = connected.filter((integration) =>
-    integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+    integration.name.toLocaleLowerCase().includes(query)
   );
 
   function note(id: string, text: string): DropdownMenuItem {
@@ -1043,7 +1045,7 @@ export function useChatIntegrationsView({
       disabled: true,
       render: ({ props }) => (
         <Section alignItems="start" height="auto" padding={2} {...props}>
-          <Text font="secondary-body" color="text-03">
+          <Text as="p" font="secondary-body" color="text-03">
             {text}
           </Text>
         </Section>
@@ -1068,7 +1070,7 @@ export function useChatIntegrationsView({
           {...props}
         >
           <IconLoader size={16} />
-          <Text font="secondary-body" color="text-03">
+          <Text as="p" font="secondary-body" color="text-03">
             {t("loading")}
           </Text>
         </Section>
@@ -1090,7 +1092,7 @@ export function useChatIntegrationsView({
           padding={2}
           {...props}
         >
-          <Text font="secondary-body" color="status-error-05">
+          <Text as="p" font="secondary-body" color="status-error-05">
             {t("loadError")}
           </Text>
           <Button
@@ -1118,7 +1120,7 @@ export function useChatIntegrationsView({
     });
   }
   if (!isLoading && !error && matching.length === 0) {
-    items.push(note("empty", t(search ? "searchEmpty" : "empty")));
+    items.push(note("empty", t(query ? "searchEmpty" : "empty")));
   }
   items.push({
     kind: "group",

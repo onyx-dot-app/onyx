@@ -139,8 +139,32 @@ function useToolRowState() {
  */
 export function useToolRows(tools: ToolSnapshot[]): DropdownMenuRow[] {
   const describe = useToolRowState();
+  const navigation = useNavigation();
   return tools.map((tool) => {
     const state = describe(tool);
+    // The settings link of a row that cannot be preferred. Such a row stays
+    // a keyboard stop, so ArrowRight reaches the link.
+    const settingsHref = state.needsConnectors
+      ? ADMIN_ROUTES.CONNECTORS.path
+      : state.rowDisabled
+        ? state.adminConfigure?.href
+        : undefined;
+    if (settingsHref !== undefined) {
+      return {
+        kind: "custom",
+        id: `tool-${tool.id}`,
+        keywords: [state.label, tool.display_name, tool.name].filter(
+          (keyword): keyword is string => !!keyword
+        ),
+        keepOpen: true,
+        onSecondary: (views) => {
+          views.close();
+          // SAFETY: an admin route from `ADMIN_ROUTES` or `getAdminConfigureInfo`.
+          navigation.go(settingsHref as Route);
+        },
+        render: (row) => <ToolLineItem tool={tool} row={row} />,
+      };
+    }
     return {
       kind: "custom",
       id: `tool-${tool.id}`,
