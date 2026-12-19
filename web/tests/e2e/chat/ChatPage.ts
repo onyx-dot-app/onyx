@@ -121,8 +121,10 @@ export class ChatPage {
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
+    // The listbox keeps its name in every view; the search field is gone in
+    // the settings view.
     this.modelPopover = page.locator(".opal-dropdown").filter({
-      has: page.getByTestId("model-selector-search"),
+      has: page.getByRole("listbox", { name: "Search models..." }),
     });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
