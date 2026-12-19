@@ -35,7 +35,7 @@ checks do not apply to a bot-only credential.
 
 from collections.abc import Iterator
 from itertools import chain, islice
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 
 from pydantic import BaseModel
 
@@ -53,6 +53,7 @@ from onyx.connectors.capability_checks.models import (
     CheckStep,
     CredentialCapability,
     OptionsFinding,
+    form_config,
     sign_in_timeout_text,
 )
 from onyx.connectors.exceptions import (
@@ -70,6 +71,7 @@ from onyx.connectors.exceptions import (
 from onyx.connectors.models import CheckRowText, counted
 from onyx.connectors.slack.config import SlackConnectorConfig
 from onyx.connectors.slack.connector import (
+    channel_in_scope,
     channel_keys,
     get_channels,
     get_channels_across_teams,
@@ -79,6 +81,7 @@ from onyx.connectors.slack.connector import (
 )
 from onyx.connectors.slack.models import (
     ChannelPattern,
+    ChannelType,
     GridTeam,
     HistoryRows,
     Rejection,
@@ -450,10 +453,10 @@ def _grid_teams(
         # point to a next page.
         pages = slack_client.list_teams(limit=limit)
         for page in islice(pages, _TEAM_COUNT_PAGE_LIMIT):
-            teams.extend(
-                GridTeam(id=str(team["id"]), name=team.get("name"))
-                for team in page.teams
-            )
+            for team in page.teams:
+                team_id = team.get("id")
+                if isinstance(team_id, str) and team_id.strip():
+                    teams.append(GridTeam(id=team_id, name=team.get("name")))
             if len(teams) >= limit:
                 break
     except SlackApiError as e:
@@ -471,17 +474,43 @@ def _first_grid_team(slack_client: SlackSourceOperations) -> GridTeam | None:
     return teams[0] if teams else None
 
 
+def _channel_matches_scope(
+    channel: dict[str, Any], scope: SlackConnectorConfig | None
+) -> bool:
+    if scope is None:
+        return True
+    # The connector strips a leading # from includes before matching regexes.
+    includes = (
+        [pattern.removeprefix("#") for pattern in scope.channels]
+        if scope.channels
+        else None
+    )
+    return channel_in_scope(
+        cast(ChannelType, channel),
+        channels_to_include=includes,
+        include_regex_enabled=scope.channel_regex_enabled,
+        channels_to_exclude=scope.exclude_channels,
+        exclude_regex_enabled=scope.exclude_channel_regex_enabled,
+    )
+
+
 def _find_channel(
     slack_client: SlackSourceOperations,
     variant: SlackChannelVariant,
     exclude_archived: bool | None,
+    *,
+    require_complete_sample: bool = False,
+    scope: SlackConnectorConfig | None = None,
 ) -> dict[str, Any] | None:
-    """Returns the first channel of the variant that the bot sees, None when
-    the bounded search finds none. Raises ``SlackApiError`` for the caller to
-    map."""
-    teams = _grid_teams(slack_client, limit=_GRID_SCAN_TEAM_LIMIT)
+    """Returns the first in-scope channel of the variant that the bot sees,
+    None when the bounded search finds none. Raises ``SlackApiError`` for the
+    caller to map."""
+    teams = _grid_teams(slack_client, limit=_GRID_SCAN_TEAM_LIMIT + 1)
+    truncated = teams is not None and len(teams) > _GRID_SCAN_TEAM_LIMIT
     team_ids: list[str | None] = (
-        [team.id for team in teams] if teams is not None else [None]
+        [team.id for team in teams[:_GRID_SCAN_TEAM_LIMIT]]
+        if teams is not None
+        else [None]
     )
     for team_id in team_ids:
         pages = slack_client.list_channels(
@@ -491,9 +520,22 @@ def _find_channel(
             team_id=team_id,
             limit=_CHANNEL_SCAN_PAGE_SIZE,
         )
+        has_more = False
         for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
-            if page.channels:
-                return page.channels[0]
+            has_more = bool(page.response_metadata.next_cursor)
+            for channel in page.channels:
+                if _channel_matches_scope(channel, scope):
+                    return channel
+        truncated = truncated or has_more
+    if require_complete_sample and truncated:
+        raise InconclusiveValidationError(
+            "The bounded check could not sample an in-scope private channel.",
+            summary="No in-scope private channel found in the sample",
+            description=(
+                "The bounded sample did not find a private channel in the configured "
+                "indexing scope. Access outside the sample was not verified."
+            ),
+        )
     return None
 
 
@@ -521,9 +563,14 @@ def _first_private_channel(
     bot sees a private channel only once someone invites it, or once indexing
     adds it with the Org Admin token. ``nothing_to_test`` says what the check
     would test."""
+    scope = form_config(context, SlackConnectorConfig)
     try:
         channel = _find_channel(
-            _slack_client(context), SlackChannelVariant.PRIVATE, exclude_archived=True
+            _slack_client(context),
+            SlackChannelVariant.PRIVATE,
+            exclude_archived=True,
+            require_complete_sample=True,
+            scope=scope,
         )
     except SlackApiError as e:
         _raise_for_slack_api_error(
@@ -531,7 +578,22 @@ def _first_private_channel(
             denied="The bot token cannot list private channels.",
             denied_row=_PRIVATE_LISTING_DENIED_ROW,
         )
+    except InconclusiveValidationError:
+        # With an Org Admin token, indexing adds the bot to private channels.
+        # The history check still verifies the read scope, and the member check
+        # has nothing to test until a private channel is in the sample.
+        if org_admin_token(context.credential_json) is None or (
+            scope.channels or scope.exclude_channels
+        ):
+            raise
+        channel = None
     if channel is None:
+        if scope.channels or scope.exclude_channels:
+            raise NothingToCheckError(
+                "The bounded sample found no private channel in the configured indexing scope.",
+                summary="No in-scope private channel found",
+                description=(f"{nothing_to_test}\n{_how_bot_gets_in(context)}"),
+            )
         raise NothingToCheckError(
             f"The check found no private channel for the bot in {_SCAN_SCOPE}.",
             summary="Bot is in no private channel",
@@ -1243,7 +1305,9 @@ class _PrivateChannelListingCheck(_SlackCheck):
         )
 
 
-def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, Any]:
+def _public_channel_to_sample(
+    slack_client: SlackSourceOperations, scope: SlackConnectorConfig
+) -> dict[str, Any]:
     """A public channel to read, preferring one the bot is in, from the
     bounded search. On Grid it scans the same workspaces as ``_find_channel``."""
     teams = _grid_teams(slack_client, limit=_GRID_SCAN_TEAM_LIMIT)
@@ -1261,8 +1325,13 @@ def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, 
                 limit=_CHANNEL_SCAN_PAGE_SIZE,
             )
             for page in islice(pages, _CHANNEL_SCAN_PAGE_LIMIT):
-                channels += page.channels
-                if any(channel.get("is_member") for channel in page.channels):
+                page_channels = [
+                    channel
+                    for channel in page.channels
+                    if _channel_matches_scope(channel, scope)
+                ]
+                channels += page_channels
+                if any(channel.get("is_member") for channel in page_channels):
                     break
             if any(channel.get("is_member") for channel in channels):
                 break
@@ -1272,11 +1341,12 @@ def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, 
         )
     if not channels:
         raise InconclusiveValidationError(
-            f"No public channels are visible to the bot in {_SCAN_SCOPE}, so "
-            "message-history access could not be probed.",
+            f"No public channels in scope are visible to the bot in {_SCAN_SCOPE}, "
+            "so message-history access could not be probed.",
             summary="No public channel found to test",
             description=(
-                f"Slack listed no public channel in {_SCAN_SCOPE}.\nRe-run the checks."
+                f"Slack listed no in-scope public channel in {_SCAN_SCOPE}."
+                "\nRe-run the checks."
             ),
         )
     # On a non-member channel the probe still proves the scope:
@@ -1288,6 +1358,8 @@ def _public_channel_to_sample(slack_client: SlackSourceOperations) -> dict[str, 
 
 class _MessageHistoryReadCheck(_SlackCheck):
     """Reads one message page and one thread from a public channel."""
+
+    config_class = SlackConnectorConfig
 
     def __init__(self) -> None:
         super().__init__(
@@ -1301,7 +1373,7 @@ class _MessageHistoryReadCheck(_SlackCheck):
         return _probe_channel_history(
             slack_client,
             SlackChannelVariant.PUBLIC,
-            _public_channel_to_sample(slack_client),
+            _public_channel_to_sample(slack_client, self.config(context)),
             HistoryRows(
                 history_denied=(
                     "The bot token cannot read channel messages "
@@ -1375,6 +1447,8 @@ class _PrivateMessageHistoryReadCheck(_SlackCheck):
     public probe while every private channel the bot is in fails mid-indexing.
     It runs after the private listing, which reports a listing failure.
     """
+
+    config_class = SlackConnectorConfig
 
     def __init__(self) -> None:
         super().__init__(
@@ -2027,6 +2101,8 @@ class _PrivateChannelMemberListingCheck(_SlackCheck):
     the workspace user list (external users). It runs after the private
     listing, which reports a listing failure.
     """
+
+    config_class = SlackConnectorConfig
 
     def __init__(self) -> None:
         super().__init__(
