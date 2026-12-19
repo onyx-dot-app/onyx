@@ -6,6 +6,7 @@ import pytest
 
 from onyx.db.enums import LLMModelFlowType, LLMProviderPurpose, ModelRole
 from onyx.db.llm import _model_protocol_flows, sync_model_configurations
+from onyx.llm.constants import LlmProviderNames
 from onyx.server.manage.llm.models import SyncModelEntry
 
 
@@ -391,6 +392,117 @@ class TestSyncModelConfigurations:
 
             assert result == 0
             mock_session.commit.assert_not_called()
+
+    def test_fills_missing_max_input_tokens_on_existing_model(self) -> None:
+        existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
+        existing.max_input_tokens = None
+        provider = MagicMock()
+        provider.id = 1
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                db_session=session,
+                provider_id=1,
+                models=[
+                    SyncModelEntry(
+                        name="vendor/chat",
+                        display_name="Chat",
+                        max_input_tokens=1048576,
+                    )
+                ],
+            )
+
+        assert existing.max_input_tokens == 1048576
+        session.commit.assert_called_once()
+
+    @pytest.mark.parametrize("listed", [-1, 0, 2**31])
+    def test_does_not_fill_unusable_max_input_tokens(self, listed: int) -> None:
+        existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
+        existing.max_input_tokens = None
+        provider = MagicMock()
+        provider.id = 1
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                db_session=session,
+                provider_id=1,
+                models=[
+                    SyncModelEntry(
+                        name="vendor/chat", display_name="Chat", max_input_tokens=listed
+                    )
+                ],
+            )
+
+        assert existing.max_input_tokens is None
+        session.commit.assert_not_called()
+
+    def test_keeps_stored_max_input_tokens_on_existing_model(self) -> None:
+        existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
+        existing.max_input_tokens = 200000
+        provider = MagicMock()
+        provider.id = 1
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                db_session=session,
+                provider_id=1,
+                models=[
+                    SyncModelEntry(
+                        name="vendor/chat",
+                        display_name="Chat",
+                        max_input_tokens=1048576,
+                    )
+                ],
+            )
+
+        assert existing.max_input_tokens == 200000
+        session.commit.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "provider_name", [LlmProviderNames.OLLAMA_CHAT, LlmProviderNames.BEDROCK]
+    )
+    def test_does_not_fill_max_input_tokens_on_existing_model_for(
+        self, provider_name: str
+    ) -> None:
+        existing = _make_existing_model("vendor/chat", [LLMModelFlowType.CHAT])
+        existing.max_input_tokens = None
+        provider = MagicMock()
+        provider.id = 1
+        provider.provider = provider_name
+        provider.model_configurations = [existing]
+        provider.purpose = LLMProviderPurpose.CHAT
+        session = MagicMock()
+
+        with patch(
+            "onyx.db.llm.fetch_existing_llm_provider_by_id", return_value=provider
+        ):
+            sync_model_configurations(
+                db_session=session,
+                provider_id=1,
+                models=[
+                    SyncModelEntry(
+                        name="vendor/chat", display_name="Chat", max_input_tokens=32000
+                    )
+                ],
+            )
+
+        assert existing.max_input_tokens is None
+        session.commit.assert_not_called()
 
     def test_raises_on_missing_provider(self) -> None:
         """Test that ValueError is raised when provider not found."""

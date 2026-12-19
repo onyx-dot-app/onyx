@@ -1717,6 +1717,63 @@ class TestGetOpenAICompatibleAvailableModels:
             assert by_name["gpt-4-turbo"] is False
             assert by_name["deepseek-r1"] is True
 
+    def test_reads_capabilities_from_listing_metadata(self) -> None:
+        """DeepInfra puts the context length and capability tags in a
+        `metadata` object, not at the top level of each entry."""
+        from onyx.server.manage.llm.api import (
+            get_openai_compatible_server_available_models,
+        )
+
+        response = {
+            "data": [
+                {
+                    "id": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+                    "object": "model",
+                    "owned_by": "deepinfra",
+                    "metadata": {
+                        "context_length": 1048576,
+                        "max_tokens": 1048576,
+                        "tags": ["chat", "vlm", "vision", "reasoning"],
+                    },
+                },
+                {
+                    "id": "acme/plain-chat",
+                    "object": "model",
+                    "metadata": {"context_length": 0, "tags": ["chat"]},
+                },
+                {"id": "acme/negative", "metadata": {"context_length": -1}},
+                {"id": "acme/boolean", "metadata": {"context_length": True}},
+                {"id": "acme/too-large", "metadata": {"context_length": 2**31}},
+            ]
+        }
+
+        with _guarded_get() as mock_get:
+            mock_response = MagicMock()
+            mock_response.json.return_value = response
+            mock_response.raise_for_status = MagicMock()
+            mock_get.return_value = mock_response
+
+            request = OpenAICompatibleModelsRequest(
+                api_base="https://api.deepinfra.com/v1/openai"
+            )
+            results = get_openai_compatible_server_available_models(
+                request, MagicMock(), MagicMock()
+            )
+
+        by_name = {r.name: r for r in results}
+        deepinfra = by_name["deepseek-ai/DeepSeek-V4.1-Flash-1214"]
+        assert deepinfra.max_input_tokens == 1048576
+        assert deepinfra.supports_image_input is True
+        assert deepinfra.supports_reasoning is True
+
+        plain = by_name["acme/plain-chat"]
+        assert plain.max_input_tokens is None
+        assert plain.supports_image_input is False
+        assert plain.supports_reasoning is False
+
+        for name in ("acme/negative", "acme/boolean", "acme/too-large"):
+            assert by_name[name].max_input_tokens is None
+
 
 class _StopBeforeSend(Exception):
     """Aborts a boto3 call right after signing so tests can inspect headers
