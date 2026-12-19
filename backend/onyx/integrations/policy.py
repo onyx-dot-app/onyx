@@ -530,8 +530,11 @@ def chat_session_integrations(
     `response_id`, or its latest response when None (a request from the
     chat's VM), narrowed by the chat's saved tool options as its tools are,
     or by `tool_options` for a turn that saves none (usage-only incognito).
-    None when the chat is not a chat of the user that is not deleted. Empty
-    when the user can no longer use that custom agent."""
+    The saved integration choices are the chat agent's, so another agent
+    keeps all of its integrations (`prepare_chat_turn` does the same); the
+    chat's approval mode applies to every agent. None when the chat is not a
+    chat of the user that is not deleted. Empty when the user can no longer
+    use that custom agent."""
     chat_session = get_chat_session_for_user(db_session, chat_session_id, user_id)
     if chat_session is None:
         return None
@@ -543,6 +546,7 @@ def chat_session_integrations(
     ):
         return {}
     options = tool_options if tool_options is not None else chat_session.tool_options
+    narrows = tool_options is not None or agent_id == chat_session.persona_id
     return with_chat_auto(
         apply_tool_options(
             chat_integrations(
@@ -552,7 +556,7 @@ def chat_session_integrations(
                 list_persona_link_settings(db_session, agent_id),
                 chat_session_id,
             ),
-            options.allowed_integrations() if options is not None else None,
+            options.allowed_integrations() if options is not None and narrows else None,
             keep_required=True,
         ),
         options.chat_auto() if options is not None else False,
