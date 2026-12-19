@@ -1,73 +1,62 @@
 ---
 title: "Quickstart"
-description: "Start chatting, using skills, and running automations in Onyx in 5 minutes"
+description: "Ask your first question in Onyx, check the sources, and chat with an Agent"
 icon: "bolt"
 ---
 
-This guide walks you through your first 5 minutes in Onyx as an end user.
+This guide shows you how to use Onyx for the first time. You need an account in an Onyx workspace.
 
 <Note>
-  Self-hosting Onyx on your own infrastructure? Follow the [Deployment Quickstart](/deployment/getting_started/quickstart). To start a hosted workspace instead, sign up for [Onyx Cloud](https://cloud.onyx.app).
+  To set up a new Onyx workspace, follow the [Deployment Quickstart](/deployment/getting_started/quickstart) or sign up for [Onyx Cloud](https://cloud.onyx.app).
 </Note>
 
 <Steps>
-  <Step title="Sign in and set up your profile">
-    Open your Onyx workspace and sign in. On your first visit, enter your **Full Name**, **Nickname**, and **Role** so Onyx can tailor responses to your work.
+  <Step title="Sign in">
+    Open your Onyx workspace and sign in. On your first visit, Onyx asks what to call you.
 
-    If you are the first admin setting up a new workspace, connect an LLM provider when prompted. You can also configure **Web Search**, **Image Generation**, or **Invite Your Team** before clicking **Finish Setup**.
-
-    You can update your profile, theme, and default model at any time in **Settings**. See [Personalization](/overview/getting_started/personalization).
+    If you are the first admin of a new workspace, Onyx also asks you to connect an LLM provider. You can then set up **Web Search** and **Image Generation**, or invite your team, before you select **Finish Setup**.
   </Step>
-  <Step title="Ask your first question">
-    Select **Chats** in the left rail (or press **Ctrl+Shift+O** / **Cmd+Shift+O** to start a new session). Type a question in the input bar and press **Enter**.
+  <Step title="Ask a question">
+    Select **New Session** in the sidebar. Type a question in the input bar and press **Enter**.
 
-    - When your admin has connected data sources, Onyx uses **Internal Search** to find relevant documents and cites each source inline.
-    - Select **Sources** under an answer to inspect cited documents in the right panel.
-    - Open the model selector above the input bar (or press **Ctrl+/** / **Cmd+/**) to switch models or adjust **Reasoning Level** and **Temperature**.
+    When your admin has added [Connectors](/overview/core_features/connectors), Onyx searches your organization's knowledge and cites each source in the answer. Select **Sources** below the answer to see the documents that Onyx used.
   </Step>
-  <Step title="Attach files and mention a skill">
-    Select **Attach Files** in the input bar, or drag files directly into the chat, to summarize documents, inspect spreadsheets, or ask questions about images.
-
-    Type **/** in the input bar to open the skills and integrations menu:
-
-    - Pick a skill to apply reusable instructions to your prompt. For example, type `/deep` and select `/onyx:deep-research:run` to run **Deep Research** for a detailed, multi-source report.
-    - Pick a connected integration, such as Google Calendar or Linear, to direct Onyx to that tool.
-
-    To browse or create skills, open **Customize → Skills** in the sidebar.
+  <Step title="Attach a file">
+    Select **Attach Files** in the input bar, or drag a file into the chat. Then ask Onyx to summarize the file or answer a question about it.
   </Step>
-  <Step title="Build artifacts in a sandbox and try Browser Use">
-    In deployments with chat sandboxes enabled, ask Onyx to analyze an attached spreadsheet, run Python scripts, or generate a deliverable (such as an XLSX workbook, PDF report, slide deck, or static HTML page). Onyx executes commands in your private sandbox, publishes versioned files to your **File Library**, and previews them natively in the right-hand **Output Panel** (**Cmd/Ctrl+Shift+E**). See [Code and Files](/overview/core_features/code_and_files).
-
-    When a task needs a live website, Onyx can browse for you in two modes:
-
-    - **Sandbox Browser**: Watch headless Chrome work live in the right panel and select **Take control** whenever a site needs a sign-in or manual step.
-    - **Your Chrome**: Install the [Chrome Extension](/overview/onyx_anywhere/chrome_extension) and turn on **Your Chrome** in the chat **Actions** menu to let Onyx work in your local browser with your existing SSO sign-ins and per-site approvals. See [Browser Agent](/overview/core_features/browser_agent).
+  <Step title="Choose a model">
+    Open the model selector above the input bar to change the model for the chat. To set your default model, go to **Settings → Chat Preferences**.
   </Step>
-  <Step title="Connect an integration and run an automation">
-    Open **Customize → Integrations** in the sidebar to turn on apps your admin has made available, such as Slack, Gmail, GitHub, or Linear, and sign in to your account.
+  <Step title="Chat with an Agent">
+    An Agent is a chat setup with its own instructions, knowledge, and actions. Select **Agents** in the left rail to see the Agents that you can use. Select an Agent to start a chat with it.
 
-    Then select **Automations** in the left rail and select **New → Start from scratch** (or pick a template under **Suggested Automations**, such as **Morning Briefing** or **Industry News**). Enter a **Name** and **Prompt**, choose a **Frequency**, keep on only the **Integrations** the automation needs, and select **Save and run now**.
-
-    Open the automation's **Runs** tab to read the result or continue the run as a chat.
+    To make your own Agent, see [Agents](/overview/core_features/agents).
+  </Step>
+  <Step title="Keep related work in a Project">
+    Select **New Project** under **Projects** in the sidebar. Add files and instructions to the Project. Each chat that you start in the Project uses them.
   </Step>
 </Steps>
 
-## Next Steps
+<Tip>
+  If Onyx does not find a document that you know exists, the Connector can still be indexing, or you do not have access to the document in its source application. Ask your admin.
+</Tip>
+
+## Next steps
 
 <Columns cols={2}>
-  <Card title="Browser Agent" icon="globe" href="/overview/core_features/browser_agent">
-    Use the isolated Sandbox Browser with live takeover or let chats work in Your Chrome.
+  <Card title="Chat" icon="comment" href="/overview/core_features/chat">
+    Learn the chat page, the input bar, and the sources panel.
   </Card>
 
-  <Card title="Code Sandboxes and Artifacts" icon="terminal" href="/overview/core_features/code_and_files">
-    Run Python data analysis in private sandboxes and preview versioned files in the Output Panel.
+  <Card title="Skills" icon="wand-magic-sparkles" href="/overview/core_features/skills">
+    Give Onyx reusable instructions for tasks that you do often.
   </Card>
 
-  <Card title="Memory and Personalization" icon="brain" href="/overview/core_features/memory">
-    Inspect Markdown memory documents, search past chats, and customize your workspace theme.
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
+    Connect your accounts in tools such as Slack, GitHub, and Linear.
   </Card>
 
   <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
-    Schedule recurring prompts, manage action approvals, and review run history.
+    Run a prompt on a schedule.
   </Card>
 </Columns>

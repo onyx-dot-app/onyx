@@ -1,86 +1,86 @@
 ---
 title: "Welcome to Onyx"
-description: "Open-source AI workspace for enterprise search, browser use, code sandboxes, artifacts, agents, and automations"
+description: "Open-source AI platform that connects to your team's knowledge and tools"
 icon: "house"
 ---
 
-Onyx is an open-source AI workspace for work. It connects to your team's applications, indexes your knowledge, and lets agents search documents, browse the web in a private sandbox or Your Chrome, run code to produce previewable artifacts, remember your context, and automate recurring work.
+Onyx is the open-source AI platform for your organization. Onyx connects to your team's applications, indexes their knowledge, and gives your team and its Agents cited answers from that knowledge.
 
-Every answer cites its sources, respects document permissions, and works with the language models you choose.
+Use Onyx to search your documents, chat with any LLM, build Agents for repeatable work, and act in the tools your team already uses. Self-host Onyx in your own infrastructure or use Onyx Cloud.
 
-<video className="rounded-image" src="/assets/overview/core_features/chat_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Onyx chat walkthrough showing internal search, skills, and citations" />
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/chat_ui.webp"
+  alt="The Onyx chat page with the sidebar, a chat, and the right panel"
+/>
 
-## Choose Your Path
+## Get started
 
 <Columns cols={2}>
   <Card title="Use Onyx" icon="comment" href="/overview/getting_started/quickstart">
-    Start chatting, build sandbox artifacts, try Browser Use, run Skills, and schedule your first Automation in 5 minutes.
+    Ask your first question, read the cited sources, and start a chat with an Agent.
   </Card>
 
   <Card title="Deploy Onyx" icon="server" href="/deployment/getting_started/quickstart">
-    Self-host Onyx with Docker, Kubernetes, or Terraform, or start a workspace on Onyx Cloud.
+    Self-host Onyx with Docker, Kubernetes, or Terraform.
   </Card>
 
   <Card title="Administer Onyx" icon="user-shield" href="/admins/overview">
-    Connect language models, add Connectors, manage permissions, and configure workspace settings.
+    Connect language models, add Connectors, and manage users and permissions.
   </Card>
 
-  <Card title="Developers" icon="square-terminal" href="/developers/overview">
-    Integrate with the Chat, Search, Ingestion, and LLM Gateway APIs, or connect external clients over MCP.
+  <Card title="Build with Onyx" icon="square-terminal" href="/developers/overview">
+    Use the Onyx APIs, or connect external clients through the MCP server.
   </Card>
 </Columns>
 
 <Tip>
-  Want to try Onyx without self-hosting? [Start a free trial on Onyx Cloud](https://cloud.onyx.app).
+  To try Onyx without self-hosting, [start a free trial on Onyx Cloud](https://cloud.onyx.app).
 </Tip>
 
-## Core Capabilities
+## Core features
 
 <Columns cols={2}>
-  <Card title="Browser Use" icon="globe" href="/overview/core_features/browser_agent">
-    Let agents browse in an isolated Sandbox Browser with live human takeover, or control tabs in Your Chrome using your existing SSO sign-ins and per-site approvals.
+  <Card title="Chat" icon="comment" href="/overview/core_features/chat">
+    Chat with the LLMs your admin connects, attach files, and switch models in a chat.
   </Card>
 
-  <Card title="Code Sandboxes and Artifacts" icon="terminal" href="/overview/core_features/code_and_files">
-    Run Python and shell commands in private Firecracker or container sandboxes, generate spreadsheets, PDFs, slides, and HTML files, and preview versioned artifacts in the Output Panel and File Library.
+  <Card title="Internal Search" icon="magnifying-glass" href="/overview/core_features/internal_search">
+    Get answers from your organization's knowledge, with a citation for each source.
   </Card>
 
-  <Card title="Chat, Visuals, and Projects" icon="messages" href="/overview/core_features/chat">
-    Chat with any configured LLM, render inline charts and Mermaid diagrams, organize ongoing work in Projects, and switch models mid-thread.
+  <Card title="Connectors" icon="plug" href="/overview/core_features/connectors">
+    Index documents from your team's applications and keep their permissions.
   </Card>
 
-  <Card title="Internal Search and Deep Research" icon="magnifying-glass" href="/overview/core_features/internal_search">
-    Search indexed documents across connected apps with OpenSearch hybrid retrieval and permission sync, or launch multi-source Deep Research reports.
+  <Card title="Agents" icon="robot" href="/overview/core_features/agents">
+    Package instructions, knowledge, and actions into an Agent that you share with your team.
+  </Card>
+
+  <Card title="Projects" icon="folder-open" href="/overview/core_features/projects">
+    Group related chats with shared files and instructions.
   </Card>
 
   <Card title="Automations" icon="calendar-clock" href="/overview/core_features/automations">
-    Run prompts on a recurring schedule, connect only the integrations needed, deliver outputs to your tools, and inspect run history.
-  </Card>
-
-  <Card title="Memory and Personalization" icon="brain" href="/overview/core_features/memory">
-    Inspect and edit Markdown memory documents in the Memory Explorer, search past chats, and customize themes, fonts, and model defaults.
-  </Card>
-
-  <Card title="Agents, Skills, and Plugins" icon="plug" href="/overview/core_features/plugins">
-    Build custom Agents, share reusable Skills, and connect MCP servers, OpenAPI tools, built-in apps, and plugin hooks.
-  </Card>
-
-  <Card title="Onyx Anywhere" icon="laptop" href="/overview/onyx_anywhere/desktop_app">
-    Use Onyx in the Desktop app, Chrome Extension, Mobile app, CLI, Slack, Discord, Website Widget, and MCP clients.
+    Run a prompt on a schedule and read the result of each run.
   </Card>
 </Columns>
 
+Onyx can also [search the web](/overview/core_features/web_search), write [Deep Research](/overview/core_features/deep_research) reports, run code and create files in a [sandbox](/overview/core_features/code_and_files), and use [Skills](/overview/core_features/skills) and [Integrations](/overview/core_features/integrations) to do work in your other tools. To use Onyx outside the web app, see [Onyx Anywhere](/overview/onyx_anywhere/desktop_app).
+
 ## Editions
 
-Onyx is available in four editions:
+Onyx is available in these editions:
 
-- **Community Edition**: Free and open source. Includes Chat, Internal Search, Web Search, Deep Research, Agents, Projects, Skills, Plugins, Image Generation, Automations, and a single SSO provider.
-- **Business**: Adds multiple SSO providers, permission sync, User Groups, Usage and Analytics, Search mode, LLM Gateway, Service Accounts, and basic white labeling.
-- **Enterprise**: Adds Spending Limits, SCIM, Custom Roles and Permissions, Hook Extensions, workspace and personal theme colors, Custom Analytics, and Log Export. See [Enterprise Edition](/admins/getting_started/enterprise_edition).
+- **Community Edition**: Free and open source. Includes Chat, Internal Search, Connectors, Agents, Projects, Skills, Integrations, and Automations.
+- **Business**: Adds features for growing teams, such as permission sync, multiple SSO providers, User Groups, usage analytics, and the LLM Gateway.
+- **Enterprise**: Adds features for large organizations, such as SCIM, Spending Limits, Hook Extensions, and Custom Analytics.
 - **Onyx Cloud**: Hosted by Onyx. Includes Business and Enterprise features based on your plan.
+
+See [Enterprise Edition](/admins/getting_started/enterprise_edition) for the full list.
 
 ## Why Onyx
 
-- **Cited answers from your knowledge**: Hybrid keyword and vector search retrieves relevant passages and cites each source so your team can verify every answer.
-- **Open source and private**: Self-host Onyx in your own infrastructure, including air-gapped environments with local models, or run on Onyx Cloud.
-- **Model and tool flexibility**: Connect any major LLM provider or local model, enable only the Connectors and Plugins your team needs, and switch models per chat.
+- **Cited answers from your knowledge**: Onyx indexes your knowledge with hybrid keyword and vector search and gives the LLM the most relevant context. Each answer cites its sources, so your team can check the facts.
+- **Open source and private**: Self-host Onyx in your own infrastructure, including air-gapped environments with local models.
+- **Configurable**: Connect any LLM provider or local model, connect only the data you need, and turn on only the features your team uses.

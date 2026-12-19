@@ -21,7 +21,7 @@ Use a custom Agent for repeatable work that needs a fixed set of instructions, a
 
 Scope each Agent to one task. A focused instruction set and a narrow document scope produce more consistent answers.
 
-- Use a [Project](/overview/core_features/chat#projects) instead when you want a private workspace for ongoing chats and files without sharing an Agent.
+- Use a [Project](/overview/core_features/projects) instead when you want a private workspace for ongoing chats and files without sharing an Agent.
 - Use a [Skill](/overview/core_features/skills) instead when you want reusable instructions or templates that any chat can apply on demand.
 
 ## Browse, pin, and run Agents
@@ -69,7 +69,7 @@ You can still invoke your enabled [Skills](/overview/core_features/skills) insid
   <Step title="Configure Actions and Integrations">
     Under **Actions**, turn on the built-in capabilities the Agent needs: **Web Search**, **Open URL**, and **Image Generation**.
 
-    Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/plugins). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
+    Under **Integrations**, select **Add an integration** to link connected MCP, OpenAPI, or GraphQL [integrations](/overview/core_features/integrations). Set **Default for Other Actions** and per-action policies (**Use the agent default**, **Use the integration setting**, **Allow**, **Ask**, or **Blocked**).
   </Step>
   <Step title="Set Advanced Options (optional)">
     Expand **Advanced Options** to pick a **Default Model**, set a **Knowledge Cutoff Date**, add **Reminders** appended to each turn, toggle **Overwrite System Prompt**, or add [Tool Argument Overrides](#tool-argument-overrides).
@@ -105,7 +105,7 @@ An Agent can search [Connectors](/overview/core_features/connectors), Document S
   **Web Search**, **Image Generation**, and **Voice** must be configured in the Admin Panel before Agents can use them. When your deployment runs chat sandboxes, Agents can also run shell commands and Python code in the user's sandbox.
 </Note>
 
-Built-in actions let an Agent search the web, fetch web pages, and generate images. Linked [Plugins and Integrations](/overview/core_features/plugins) let an Agent interact with external apps, such as updating tickets, querying live service status, or updating CRM records.
+Built-in actions let an Agent search the web, fetch web pages, and generate images. Linked [Integrations](/overview/core_features/integrations) let an Agent interact with external apps, such as updating tickets, querying live service status, or updating CRM records.
 
 Linking an integration to an Agent does not grant users access to that integration. Each user who runs the Agent must have permission and an active connection for the integration; otherwise the chat runs without it.
 
@@ -120,7 +120,7 @@ Open **Share Agent** in the Agent editor, or select **Share Agent** on an Agent 
 - **User Groups (Business, Enterprise, or Onyx Cloud)**: Admins and group managers can share an Agent with specific [User Groups](/admins/user_management/users_and_groups).
 
 <Warning>
-  Sharing an Agent never grants access to connector documents that a viewer does not already have permission to see — Internal Search always enforces each viewer's own source permissions. Files uploaded directly to an Agent follow the Agent's sharing permissions.
+  Sharing an Agent never grants access to connector documents that a viewer does not already have permission to see. Internal Search always enforces each viewer's own source permissions. Files uploaded directly to an Agent follow the Agent's sharing permissions.
 </Warning>
 
 Admins can also use **Share Agent** to **Feature This Agent** (pinning it to the top of **Featured** and auto-pinning it for new users) and add **Labels** for filtering. When editing an existing Agent, admins can select **Unlist Agent** in the **Unlist This Agent** card at the bottom of the editor (alongside **Delete This Agent**) to hide it from the catalog while keeping direct links working.
@@ -165,7 +165,7 @@ Commands that an Agent runs inside a chat sandbox cannot call an action that has
 </Warning>
 
 <CardGroup cols={3}>
-  <Card title={"Plugins & Integrations"} icon="plug" href="/overview/core_features/plugins">
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
     Connect external apps and configure action approval policies.
   </Card>
 

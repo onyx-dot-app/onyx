@@ -25,7 +25,7 @@ Use automations for work that has a predictable cadence and a clear definition o
 
 An automation runs as the user who created it. Each run executes one chat turn with the default Agent and its default model, using the owner's current Onyx permissions and company knowledge access.
 
-Each run can use only the [integrations](/overview/core_features/plugins) turned on for that automation: MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. If a sandbox command tries to call a custom API action set to **Ask**, Onyx blocks the request because commands cannot show an approval card. The Agent can call the integration action directly instead, which pauses for your approval.
+Each run can use only the [integrations](/overview/core_features/integrations) turned on for that automation: MCP servers, OpenAPI and GraphQL integrations, and [apps](/admins/plugins/apps) from the Onyx catalog. If a sandbox command tries to call a custom API action set to **Ask**, Onyx blocks the request because commands cannot show an approval card. The Agent can call the integration action directly instead, which pauses for your approval.
 
 Each run starts in a fresh chat and does not inherit messages or files from the chat where you tested the prompt. Put all required context in the prompt, or reference company knowledge or an integration.
 
@@ -40,9 +40,7 @@ Select **Automations** in the left rail (or **Explore Automations** in the sideb
 - **Your Automations**: Cards for each automation you own, showing its prompt preview, schedule, next run time, status badge (when paused or completed), and actions menu.
 - **Suggested Automations**: Ready-made templates (**Industry News**, **Competitor Watch**, **Morning Briefing**, **Weekly Team Update**, **Research Digest**, and **Customer Feedback**). Select **Add** on a template card to open the form pre-filled with a name, prompt, and schedule; replace bracketed placeholders such as `[your industry]` before saving. A line under **Prompt** names each bracketed phrase still in the prompt, and each run sends the phrase as written.
 
-To build an automation from scratch, select **New → Start from scratch**. To start from one of your existing automations, select **Duplicate** in its actions menu — the form opens with **Copy of** plus the original name, prompt, schedule, and integrations. The copy is a new automation whose schedule uses your browser's time zone and starts on the day you save it (even if the original starts later); if the form cannot represent the original schedule, the copy starts with the default schedule, so check the schedule before saving.
-
-The single-column **New Automation** form stacks **Name** and **Prompt**, then **Schedule**, then **Integrations**.
+To build an automation from scratch, select **New → Start from scratch**. To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, and integrations. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
 
 <Steps>
   <Step title="Name the automation and write a self-contained prompt">
@@ -80,8 +78,6 @@ To jump straight into a guided chat:
 - From the **Automations** page, select **New → Build with Onyx**.
 - From the **New Automation** form, select **Build with Onyx** under **Prompt**. Any prompt text you already typed carries over into the chat composer (other form fields do not).
 
-_(The button displays your custom logo and application name when configured by an admin.)_
-
 A new chat opens with `Create an automation that ` in the composer. Complete the request and send it. If the schedule, output format, or destination is unclear, Onyx asks follow-up questions first. You can also specify an end date or a maximum number of runs so a recurring automation stops automatically.
 
 Before creating a new automation or resuming a paused one from chat, Onyx shows an approval card above the composer:
@@ -116,7 +112,7 @@ Example prompt:
 
 - **Time zone**: Onyx saves your browser's time zone when you create an automation or edit its schedule. The automation page displays the active time zone.
 - **Daylight saving time**: Daily, weekday, weekly, and cron schedules keep their local wall-clock time across DST changes. **Every hour** and **Custom interval** schedules count elapsed time from when you set them, so their local clock time shifts with DST.
-- **Start jitter**: By default, Onyx queues each run up to five minutes after its scheduled time using a consistent per-automation offset so automations on the same schedule do not all start at once. **Next Run** shows the scheduled time; the run starts up to five minutes later (or waits briefly if all workers are busy).
+- **Start delay**: A run can start up to five minutes after the time that **Next Run** shows. Onyx spreads out the start times so automations on the same schedule do not all start at once.
 
 ## Configure automation action policies
 
@@ -242,7 +238,7 @@ On an automation's detail page, the header provides the gear icon (**Edit**), tr
 </AccordionGroup>
 
 <CardGroup cols={2}>
-  <Card title={"Plugins & Integrations"} icon="plug" href="/overview/core_features/plugins">
+  <Card title="Integrations" icon="link" href="/overview/core_features/integrations">
     Turn on integrations, connect accounts, and configure approval policies.
   </Card>
 

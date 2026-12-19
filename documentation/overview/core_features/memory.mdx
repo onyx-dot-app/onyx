@@ -1,6 +1,6 @@
 ---
 title: "Memory and Past Chats"
-description: "Manage named Markdown memory files, inspect sources in Memory Explorer, search past chats, and understand daily memory tidying"
+description: "Let Onyx remember facts about you across chats and search your earlier chats"
 icon: "brain"
 ---
 
@@ -17,11 +17,9 @@ Your memory is stored as private Markdown files owned by your account:
 
 When Onyx saves or updates a fact during a conversation, it applies the edit automatically without an approval prompt. The chat timeline shows an **Updated memory** step (or **Checking memory** when reading). Select **View memory** on the step to open the file that Onyx touched.
 
-Onyx checks a content version token on every write so concurrent chats never overwrite each other's memory updates.
-
 ## View and Edit Your Memories
 
-Onyx keeps Memory Explorer read-only so your files stay structured. You inspect files in Settings and request changes through chat.
+Memory Explorer is read-only. You inspect your memory files in Settings and ask for changes in chat.
 
 <Steps>
   <Step title="Open Memory Explorer">
@@ -53,9 +51,7 @@ An admin can turn Memory on or off for the entire workspace at **Admin Panel →
 
 ## Daily Memory Tidying
 
-Once a day, Onyx runs a background tidying pass for each user who chatted in the past 25 hours with **Update Memories** enabled (while workspace Memory is enabled).
-
-During this daily pass, Onyx reviews your recent chats alongside `MEMORY.md` and your newest topic files to:
+Once a day, Onyx tidies the memory of each user who chatted recently with **Update Memories** on. Onyx reviews your recent chats, `MEMORY.md`, and your newest topic files to:
 
 - Add useful facts that individual chats missed.
 - Rewrite entries that newer chats made outdated.
@@ -63,21 +59,6 @@ During this daily pass, Onyx reviews your recent chats alongside `MEMORY.md` and
 - Remove stale or transient notes so your memory stays compact.
 
 Each daily run adds at most 3 new entries to `MEMORY.md` and skips any file you edited while the pass was running. Daily tidying has no separate toggle; turn off **Update Memories** to stop it. Admins can assign a dedicated small **Memory Model** for memory tidying at **Admin Panel → Default Models**.
-
-## Model-Family Memory and Past-Chat Functions
-
-Onyx adapts its memory and past-chat functions to match each model family:
-
-<Tabs>
-  <Tab title="Claude models">
-    - **Memory functions**: `memory_list`, `memory_read`, `memory_write`, `memory_str_replace`, `memory_append`, and `memory_delete`.
-    - **Past-chat functions**: `conversation_search` (ranked excerpts across earlier chats), `recent_chats` (list recent sessions), and `read_conversation` (read turns of an earlier chat or earlier parts of the current chat).
-  </Tab>
-  <Tab title="OpenAI and other models">
-    - **Memory function**: `bio`, which plans structured file updates from new information in one step.
-    - **Past-chat function**: `personal_context_search`, which searches your earlier chats and (when **Reference Stored Memories** is on) your saved memories together.
-  </Tab>
-</Tabs>
 
 ## Privacy and Limits
 

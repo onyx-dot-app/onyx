@@ -8,16 +8,17 @@ icon: "comments-question"
 
 <AccordionGroup>
   <Accordion title="What can Onyx do in a chat?">
-    You can ask Onyx about indexed knowledge from [connected applications](/overview/core_features/internal_search), general knowledge from your configured LLM, or live web pages (when your admin configures [Web Search](/overview/core_features/web_search)). Onyx can also run **Deep Research** (`/onyx:deep-research:run`), generate images, draw inline charts and diagrams, execute Python in chat sandboxes, browse pages with the Browser Agent, and act in external apps through [Plugins](/overview/core_features/plugins).
+    You can ask Onyx about indexed knowledge from [connected applications](/overview/core_features/internal_search), general knowledge from your configured LLM, or live web pages (when your admin configures [Web Search](/overview/core_features/web_search)). Onyx can also write [Deep Research](/overview/core_features/deep_research) reports, generate images, draw charts and diagrams, run code in a [sandbox](/overview/core_features/code_and_files), and act in external apps through [Integrations](/overview/core_features/integrations).
   </Accordion>
 
   <Accordion title="What is the difference between Chat and Search?">
     Use the **Chat / Search** toggle at the top of the page. **Chat** gives you a conversation with an AI Agent that answers with citations. **Search** returns a ranked list of documents from your connected sources without an AI answer. Search requires a Business or Enterprise plan and appears only after your admin connects at least one source.
   </Accordion>
 
-  <Accordion title="What is the difference between Skills, Plugins, and Automations?">
+  <Accordion title="What is the difference between Skills, Integrations, Plugins, and Automations?">
     - **Skills** (**Customize → Skills**) give an Agent reusable instructions, templates, and supporting files for how to perform a task.
-    - **Plugins and Integrations** (**Customize → Plugins** and **Customize → Integrations**) package skills or connect external apps, MCP servers, and OpenAPI tools so an Agent can read live data or take actions.
+    - **Integrations** (**Customize → Integrations**) connect external apps, MCP servers, and APIs so an Agent can read live data or take actions.
+    - **Plugins** (**Customize → Plugins**) bundle skills and integrations that you turn on together.
     - **Automations** (**Automations** in the left rail) run a chat prompt automatically on a recurring schedule and save each run in history.
   </Accordion>
 
