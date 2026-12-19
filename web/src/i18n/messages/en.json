@@ -1646,6 +1646,13 @@
           "tooltip": {
             "syncing": "A permission sync is already queued or running"
           }
+        },
+        "prune": {
+          "label": "Prune Docs Now",
+          "description": "{state, select, running {Remove indexed docs that are gone from the source or out of the connector's scope (already running).} scheduled {Remove indexed docs that are gone from the source or out of the connector's scope. This also runs automatically on the connector's pruning schedule.} other {Remove indexed docs that are gone from the source or out of the connector's scope.}}",
+          "tooltip": {
+            "pruning": "A prune is already running"
+          }
         }
       },
       "reEnableModal": {
@@ -1846,7 +1853,9 @@
         "runResolveFailed": "Could not resolve: {message}",
         "runsResolved": "Marked {count, plural, one {# run} other {# runs}} resolved.",
         "permissionSyncStarted": "Permission sync started",
-        "permissionSyncFailed": "Failed to start the permission sync"
+        "permissionSyncFailed": "Failed to start the permission sync",
+        "pruneQueued": "Prune queued. It starts when a background worker is free.",
+        "pruneFailed": "Failed to start the prune"
       },
       "backButton": {
         "label": "All Connectors"

@@ -1646,6 +1646,13 @@
           "tooltip": {
             "syncing": "Ya hay una sincronización de permisos en cola o en curso"
           }
+        },
+        "prune": {
+          "label": "Depurar documentos ahora",
+          "description": "{state, select, running {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector (ya en curso).} scheduled {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector. Esto también se ejecuta automáticamente según la programación de depuración del conector.} other {Elimina los documentos indexados que ya no están en la fuente o quedaron fuera del alcance del conector.}}",
+          "tooltip": {
+            "pruning": "Ya hay una depuración en curso"
+          }
         }
       },
       "reEnableModal": {
@@ -1846,7 +1853,9 @@
         "runResolveFailed": "No se pudo resolver: {message}",
         "runsResolved": "{count, plural, one {# ejecución marcada como resuelta} other {# ejecuciones marcadas como resueltas}}.",
         "permissionSyncStarted": "Sincronización de permisos iniciada",
-        "permissionSyncFailed": "No se pudo iniciar la sincronización de permisos"
+        "permissionSyncFailed": "No se pudo iniciar la sincronización de permisos",
+        "pruneQueued": "Depuración en cola. Empezará cuando haya un worker en segundo plano libre.",
+        "pruneFailed": "No se pudo iniciar la depuración"
       },
       "backButton": {
         "label": "Todos los conectores"

@@ -1646,6 +1646,13 @@
           "tooltip": {
             "syncing": "Eine Berechtigungssynchronisierung ist bereits geplant oder läuft"
           }
+        },
+        "prune": {
+          "label": "Dokumente jetzt bereinigen",
+          "description": "{state, select, running {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind (läuft bereits).} scheduled {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind. Dies läuft auch automatisch nach dem Bereinigungsplan des Connectors.} other {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind.}}",
+          "tooltip": {
+            "pruning": "Eine Bereinigung läuft bereits"
+          }
         }
       },
       "reEnableModal": {
@@ -1846,7 +1853,9 @@
         "runResolveFailed": "Konnte nicht als behoben markiert werden: {message}",
         "runsResolved": "{count, plural, one {# Lauf} other {# Läufe}} als behoben markiert.",
         "permissionSyncStarted": "Berechtigungssynchronisierung gestartet",
-        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden"
+        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden",
+        "pruneQueued": "Bereinigung eingereiht. Sie startet, sobald ein Hintergrund-Worker frei ist.",
+        "pruneFailed": "Die Bereinigung konnte nicht gestartet werden"
       },
       "backButton": {
         "label": "Alle Konnektoren"
