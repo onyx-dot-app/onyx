@@ -64,13 +64,22 @@ export function usePinnedAgents() {
       if (pinnedAgents.some((a) => a.id === agent.id)) return;
       const orderedIds = [...pinnedAgents.map((a) => a.id), agent.id];
       try {
+        // The pin list does not turn on an agent the user disabled; picking
+        // it adds it first. An agent the user cannot add answers 404.
+        await apiFetch<void>(`/persona/${agent.id}/preference`, {
+          method: "PUT",
+          body: { enabled: true },
+        }).catch(() => undefined);
         await apiFetch<void>("/user/pinned-assistants", {
           method: "PATCH",
           body: { ordered_assistant_ids: orderedIds },
         });
-        await queryClient.invalidateQueries({
-          queryKey: QUERY_KEYS.me(serverUrl),
-        });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: QUERY_KEYS.me(serverUrl) }),
+          queryClient.invalidateQueries({
+            queryKey: QUERY_KEYS.agentStates(serverUrl),
+          }),
+        ]);
       } catch {}
     },
     [pinnedAgents, queryClient, serverUrl],

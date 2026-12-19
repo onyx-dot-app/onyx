@@ -16,6 +16,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User, User__PinnedPersona, UserPersonaPreference
 from onyx.db.persona import user_can_access_persona
 from onyx.db.persona_access import (
+    load_user_persona_states,
     lock_user_agent_choices__no_commit,
     write_persona_preferences__no_commit,
 )
@@ -81,7 +82,9 @@ def set_pinned_personas(
     new_pins = [p for p in accepted if p not in already_pinned]
     # A list sent before a Disable must not bring the agent back; to pin a
     # disabled agent, the client adds it first.
-    disabled = set(
+    # Only an agent that is still off: a saved Disable stays when an admin
+    # later makes the agent Required.
+    turned_off = set(
         db_session.scalars(
             select(UserPersonaPreference.persona_id).where(
                 UserPersonaPreference.user_id == user.id,
@@ -89,6 +92,15 @@ def set_pinned_personas(
                 UserPersonaPreference.enabled.is_(False),
             )
         )
+    )
+    disabled = (
+        {
+            state.persona_id
+            for state in load_user_persona_states(user.id, db_session, turned_off)
+            if not state.active
+        }
+        if turned_off
+        else set()
     )
     accepted = [p for p in accepted if p not in disabled]
     write_persona_preferences__no_commit(
