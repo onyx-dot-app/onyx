@@ -18,8 +18,7 @@
             "group": "Getting Started",
             "pages": [
               "welcome",
-              "overview/getting_started/quickstart",
-              "overview/getting_started/personalization"
+              "overview/getting_started/quickstart"
             ]
           },
           {
@@ -31,7 +30,8 @@
               "overview/core_features/agents",
               "overview/core_features/projects",
               "overview/core_features/memory",
-              "overview/core_features/automations"
+              "overview/core_features/automations",
+              "overview/getting_started/personalization"
             ]
           },
           {
