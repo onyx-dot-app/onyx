@@ -1077,13 +1077,14 @@ file tab keys the scope by the shown file, so a tab that moves to another
 version starts a new preview with fresh controls.
 `FilePreviewBody` owns the card for a file that cannot show; a renderer only
 reports that it failed. A host can show it as a page (`variant="page"`: each
-format's page form, no footer), keep the previous version on screen while a
-new one loads (`keepPrevious`), wrap or replace a loaded file's rendering
-(`renderContent`), replace the card (`renderFallback`) or add a button to it
-(`fallbackAction`). Tiles draw a file through
+format's page form, no footer, and a drawing that fails shows the card, not
+its source), keep the previous version on screen while a new one loads
+(`useChatFilePreview`'s `keepPreviousData`), wrap or replace a loaded file's
+rendering (`renderContent`) or add a button to the card (`fallbackAction`).
+Tiles draw a file through
 `sections/file-preview/FileThumbnail.tsx:FileThumbnail` (the stored
 thumbnail, an image, else the start of a text, markdown or CSV file, or an
-SVG); a host adds its own kinds with `renderKind` and `LazyFileThumbnail`. Its loader,
+SVG); a host draws its own kinds with `LazyFileThumbnail`. Its loader,
 `lib/filePreview/loadChatFilePreview.ts:loadChatFilePreview`, reads
 `/api/chat/file/{id}` once with the default cache mode. The response's name
 and type pick the format (`lib/filePreview/format.ts:resolveFilePreviewFormat`).

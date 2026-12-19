@@ -54,3 +54,18 @@ export function joinChunks(
   }
   return bytes;
 }
+
+/** Reads a whole response up to `maxBytes`; null when it is larger. */
+export async function readBoundedBytes(
+  response: Response,
+  maxBytes: number
+): Promise<Uint8Array<ArrayBuffer> | null> {
+  const body = await readBoundedResponseChunks(response, maxBytes);
+  if (body.kind === "tooLarge") return null;
+  if (body.kind === "noBody") {
+    // A response without a stream reads whole
+    const whole = new Uint8Array(await response.arrayBuffer());
+    return whole.byteLength > maxBytes ? null : whole;
+  }
+  return joinChunks(body.chunks, body.size);
+}
