@@ -37,6 +37,8 @@ test.describe("Scheduled tasks in chat", () => {
     const tasks = new AppScheduledTasksPage(page);
 
     await tasks.gotoList();
+    // Industry News is in a category that is not selected first.
+    await page.getByRole("button", { name: "Research and Reporting" }).click();
     await tasks.openSuggestion("industryNews");
     await tasks.expectForm("Industry News", /\[your industry\]/);
   });
