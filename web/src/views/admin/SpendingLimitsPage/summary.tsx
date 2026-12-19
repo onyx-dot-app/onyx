@@ -1,5 +1,6 @@
 "use client";
 
+import { COST_PRECISION } from "@/views/admin/SpendingLimitsPage/draft";
 import type { SelectOption } from "@opal/components";
 import { useFormatter, useTranslations } from "next-intl";
 import {
@@ -66,7 +67,7 @@ export function formatUsdCents(
     style: "currency",
     currency: "USD",
     minimumFractionDigits: stripWholeZeroCents && wholeDollars ? 0 : 2,
-    maximumFractionDigits: wholeCents ? 2 : 6,
+    maximumFractionDigits: wholeCents ? 2 : COST_PRECISION,
   });
 }
 
