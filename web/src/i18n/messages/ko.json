@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "반복 간격",
-        "unitLabel": "단위"
+        "unitLabel": "단위",
+        "minimum": "자동화는 최대 {unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}}에 한 번 실행됩니다."
       },
       "intervalUnits": {
         "days": "일",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "간격은 1 이상의 정수여야 합니다.",
+        "intervalBelowMinimum": "{unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}} 이상의 간격을 선택하세요.",
         "dayIntervalTimeRequired": "실행이 시작되는 시간을 선택하세요.",
         "timeRequired": "시간을 선택하세요.",
         "weekdayOutOfRange": "일요일부터 토요일까지의 요일을 선택하세요.",

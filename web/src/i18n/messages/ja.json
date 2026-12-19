@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "繰り返し間隔",
-        "unitLabel": "単位"
+        "unitLabel": "単位",
+        "minimum": "自動化は最短でも {unit, select, hours {{count, plural, other {# 時間}}} other {{count, plural, other {# 分}}}} に 1 回だけ実行されます。"
       },
       "intervalUnits": {
         "days": "日",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "間隔は 1 以上の整数である必要があります。",
+        "intervalBelowMinimum": "{unit, select, hours {{count, plural, other {# 時間}}} other {{count, plural, other {# 分}}}} 以上の間隔を選択してください。",
         "dayIntervalTimeRequired": "実行を始める時刻を選んでください。",
         "timeRequired": "時刻を選択してください。",
         "weekdayOutOfRange": "日曜日から土曜日までの曜日を選んでください。",

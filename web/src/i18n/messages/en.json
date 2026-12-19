@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "Repeat every",
-        "unitLabel": "Unit"
+        "unitLabel": "Unit",
+        "minimum": "Automations run at most once every {unit, select, hours {{count, plural, one {hour} other {# hours}}} other {{count, plural, one {minute} other {# minutes}}}}."
       },
       "intervalUnits": {
         "days": "days",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
+        "intervalBelowMinimum": "Choose an interval of at least {unit, select, hours {{count, plural, one {# hour} other {# hours}}} other {{count, plural, one {# minute} other {# minutes}}}}.",
         "dayIntervalTimeRequired": "Pick the time of day when the run starts.",
         "timeRequired": "Pick a time of day.",
         "weekdayOutOfRange": "Pick days from Sunday to Saturday.",

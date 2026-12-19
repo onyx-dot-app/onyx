@@ -8,11 +8,21 @@ import {
 } from "@tests/setup/test-utils";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import { previewSchedule } from "@/lib/scheduledTasks/svc";
+import { useSchedulePreview } from "@/lib/scheduledTasks/hooks";
 import type { EditorMode, EditorPayload } from "@/lib/scheduledTasks/taskTypes";
 
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   previewSchedule: jest.fn(),
 }));
+
+function runs(next_runs: string[]) {
+  return {
+    human_readable_schedule: null,
+    next_runs,
+    error: null,
+    min_interval_minutes: 0,
+  };
+}
 
 beforeEach(() => {
   // No answer yet: the summary words the schedule.
@@ -31,6 +41,12 @@ function Editor({
 }) {
   const [mode, setMode] = useState(startMode);
   const [payload, setPayload] = useState(startPayload);
+  // The form checks the schedule as it is, as `TaskForm` does.
+  const preview = useSchedulePreview({
+    editor_mode: mode,
+    editor_payload: payload,
+    timezone: "America/Los_Angeles",
+  });
   return (
     <>
       <ScheduleEditor
@@ -42,6 +58,7 @@ function Editor({
         }}
         allowAdvanced
         timeZone="America/Los_Angeles"
+        preview={preview}
       />
       <output data-testid="schedule">
         {JSON.stringify({ mode, payload })}
@@ -77,7 +94,7 @@ it("shows the preset of a stored schedule and sums it up with its time zone", as
 it("shows the next runs that the server gives for the schedule", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-21T17:00:00Z"]);
+    .mockResolvedValue(runs(["2099-12-18T17:00:00Z", "2099-12-21T17:00:00Z"]));
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
 
   expect(
@@ -216,7 +233,7 @@ it("shows the saved next runs, not a preview, while the schedule is unchanged", 
 it("says that the runs of a new interval hold for a save now", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValue(["2099-12-18T17:00:00Z", "2099-12-18T19:00:00Z"]);
+    .mockResolvedValue(runs(["2099-12-18T17:00:00Z", "2099-12-18T19:00:00Z"]));
   render(<Editor mode="interval" payload={{ every: 2, unit: "hours" }} />);
 
   expect(
@@ -236,7 +253,7 @@ it("hides the runs of the earlier schedule while the new one loads", async () =>
   const user = setupUser();
   jest
     .mocked(previewSchedule)
-    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockResolvedValueOnce(runs(["2099-12-18T17:00:00Z"]))
     .mockReturnValue(new Promise(() => {}));
   // The app's SWR deduplicates requests for two seconds.
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
@@ -255,7 +272,7 @@ it("does not show cached runs again until a new answer comes", async () => {
   const user = setupUser();
   jest
     .mocked(previewSchedule)
-    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockResolvedValueOnce(runs(["2099-12-18T17:00:00Z"]))
     .mockReturnValue(new Promise(() => {}));
   // The app's SWR deduplicates requests for two seconds.
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />, {
@@ -296,7 +313,7 @@ it("shows no next runs for a paused task", () => {
 it("does not show a cached answer from before the editor opened", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValueOnce(["2099-12-18T17:00:00Z"])
+    .mockResolvedValueOnce(runs(["2099-12-18T17:00:00Z"]))
     .mockReturnValue(new Promise(() => {}));
   // The two editors share one SWR cache, as in the app.
   const cache = new Map();
@@ -335,7 +352,7 @@ it("shows a saved schedule in words when its runs are not known", () => {
 it("asks again when the first previewed run passes", async () => {
   jest
     .mocked(previewSchedule)
-    .mockResolvedValueOnce([new Date(Date.now() + 500).toISOString()])
+    .mockResolvedValueOnce(runs([new Date(Date.now() + 500).toISOString()]))
     .mockReturnValue(new Promise(() => {}));
   render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
   await screen.findByText(/^Next runs: /);
@@ -350,7 +367,7 @@ it("waits before asking again when the server returns a run already in the past 
   jest.useFakeTimers();
   try {
     const pastRun = new Date(Date.now() - 5000).toISOString();
-    jest.mocked(previewSchedule).mockResolvedValue([pastRun]);
+    jest.mocked(previewSchedule).mockResolvedValue(runs([pastRun]));
     render(<Editor mode="daily_weekly" payload={WEEKDAYS} />);
 
     // Flush the initial preview promise without advancing the retry delay.
@@ -378,4 +395,75 @@ it("waits before asking again when the server returns a run already in the past 
   } finally {
     jest.useRealTimers();
   }
+});
+
+it("offers no interval under the server's minimum", async () => {
+  const user = setupUser();
+  render(
+    <ScheduleEditor
+      mode="interval"
+      payload={{ unit: "hours", every: 3 }}
+      onChange={() => {}}
+      timeZone="UTC"
+      minIntervalMinutes={120}
+    />
+  );
+
+  expect(screen.getByTestId("interval-minimum")).toHaveTextContent(
+    "Automations run at most once every 2 hours."
+  );
+  expect(screen.getByTestId("interval-every")).toHaveAttribute("min", "2");
+  await user.click(frequency());
+  expect(
+    screen.queryByRole("option", { name: "Every hour" })
+  ).not.toBeInTheDocument();
+  await user.keyboard("{Escape}");
+  await user.click(screen.getByRole("combobox", { name: "Unit" }));
+  expect(
+    screen.queryByRole("option", { name: "minutes" })
+  ).not.toBeInTheDocument();
+});
+
+it("shows the reason that the server refuses the schedule", () => {
+  const reason = "The day of week field '8' is not valid. Use 0-7 or SUN-SAT.";
+  render(
+    <ScheduleEditor
+      mode="advanced"
+      payload={{ cron: "0 9 * * 8" }}
+      onChange={() => {}}
+      allowAdvanced
+      timeZone="UTC"
+      preview={{
+        human_readable_schedule: null,
+        next_runs: [],
+        error: reason,
+        min_interval_minutes: 60,
+      }}
+    />
+  );
+
+  expect(screen.getByRole("alert")).toHaveTextContent(reason);
+  expect(screen.queryByText("Times are in UTC.")).not.toBeInTheDocument();
+});
+
+it("shows a cron in the server's words", () => {
+  render(
+    <ScheduleEditor
+      mode="advanced"
+      payload={{ cron: "30 8 1 * *" }}
+      onChange={() => {}}
+      allowAdvanced
+      timeZone="UTC"
+      preview={{
+        human_readable_schedule: "Every month on day 1 at 8:30 AM",
+        next_runs: [],
+        error: null,
+        min_interval_minutes: 60,
+      }}
+    />
+  );
+
+  expect(screen.getByTestId("schedule-summary")).toHaveTextContent(
+    "Every month on day 1 at 8:30 AM"
+  );
 });

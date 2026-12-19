@@ -12,11 +12,14 @@ import {
 import { Section } from "@opal/layouts";
 import { SvgAlertTriangle, SvgClock } from "@opal/icons";
 import type { RichStr } from "@opal/types";
-import { scheduleError } from "@/lib/scheduledTasks/schedule";
+import type { SchedulePreview } from "@onyx-ai/shared/api";
 import {
-  useSchedulePreview,
-  useScheduledTaskFormat,
-} from "@/lib/scheduledTasks/hooks";
+  intervalMinutes,
+  minimumIntervalArgs,
+  scheduleError,
+} from "@/lib/scheduledTasks/schedule";
+import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
+import { WEEKDAYS } from "@/lib/scheduledTasks/templates";
 import type {
   DailyWeeklyPayload,
   EditorMode,
@@ -36,10 +39,17 @@ const WEEKDAY_LABELS = [
 ] as const;
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
-const WEEKDAYS = [1, 2, 3, 4, 5];
 const DEFAULT_TIME = "09:00";
 const HOURLY: IntervalPayload = { unit: "hours", every: 1 };
-const DEFAULT_INTERVAL: IntervalPayload = { unit: "hours", every: 2 };
+
+/** The interval that "Custom interval" starts with: 2 hours, or the minimum
+ * when that is longer. */
+function defaultInterval(minIntervalMinutes: number): IntervalPayload {
+  return {
+    unit: "hours",
+    every: Math.max(2, Math.ceil(minIntervalMinutes / 60)),
+  };
+}
 
 const FREQUENCIES = [
   "hourly",
@@ -100,6 +110,11 @@ interface ScheduleEditorProps {
   savedRuns?: string[] | null;
   /** A paused task runs at none of its times until the user resumes it. */
   paused?: boolean;
+  /** The server's check of the schedule in the editor (`useSchedulePreview`);
+   * null while it is pending or when it failed. */
+  preview?: SchedulePreview | null;
+  /** The server's shortest time between two runs; 0 means no limit. */
+  minIntervalMinutes?: number;
 }
 
 export default function ScheduleEditor({
@@ -111,6 +126,8 @@ export default function ScheduleEditor({
   timeZone,
   savedRuns,
   paused = false,
+  preview = null,
+  minIntervalMinutes = 0,
 }: ScheduleEditorProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -146,7 +163,10 @@ export default function ScheduleEditor({
         onChange("interval", HOURLY);
         return;
       case "interval":
-        onChange("interval", remembered.current.interval ?? DEFAULT_INTERVAL);
+        onChange(
+          "interval",
+          remembered.current.interval ?? defaultInterval(minIntervalMinutes)
+        );
         return;
       case "daily":
         onChange("daily_weekly", { time_of_day: time, weekdays: EVERY_DAY });
@@ -177,16 +197,14 @@ export default function ScheduleEditor({
   }
 
   const saved = savedRuns !== undefined;
-  const preview = useSchedulePreview(
-    error || saved || paused
-      ? null
-      : { editor_mode: mode, editor_payload: payload, timezone: timeZone }
-  );
-  const nextRuns = paused ? null : saved ? savedRuns : preview;
+  // A task saved before a longer minimum interval keeps its rule, so the
+  // server can refuse a schedule that the user did not change.
+  const shownError = error || preview?.error || null;
+  const nextRuns = paused ? null : saved ? savedRuns : preview?.next_runs;
   // The error takes the place of the summary, so the card keeps its height
   // while the user types. The next runs show once the server gives them.
   const status =
-    error ||
+    shownError ||
     (nextRuns && nextRuns.length > 0
       ? // An interval counts from the save, so its times hold for a save now.
         t(mode === "interval" && !saved ? "nextRunsIfSavedNow" : "nextRuns", {
@@ -196,10 +214,13 @@ export default function ScheduleEditor({
         })
       : timeFormat.schedule({
           editor_state: { mode, payload },
-          // A cron that has no words shows as typed.
-          human_readable_schedule: "cron" in payload ? payload.cron : "",
+          // A cron shows in the server's words, or as typed until they come.
+          human_readable_schedule:
+            "cron" in payload
+              ? (preview?.human_readable_schedule ?? payload.cron)
+              : "",
         }));
-  const StatusIcon = error ? SvgAlertTriangle : SvgClock;
+  const StatusIcon = shownError ? SvgAlertTriangle : SvgClock;
 
   return (
     <Section height="auto" alignItems="stretch" gap={4}>
@@ -220,7 +241,12 @@ export default function ScheduleEditor({
             }}
             placeholder={tInputSelect("placeholder.fallback")}
             options={FREQUENCIES.filter(
-              (option) => option !== "cron" || allowAdvanced
+              (option) =>
+                (option !== "cron" || allowAdvanced) &&
+                // A stored hourly task keeps its option, so it shows.
+                (option !== "hourly" ||
+                  frequency === "hourly" ||
+                  intervalMinutes(HOURLY) >= minIntervalMinutes)
             ).map((option) => ({
               value: option,
               title: t(`frequency.options.${option}`),
@@ -231,6 +257,7 @@ export default function ScheduleEditor({
         {frequency === "interval" && "unit" in payload && (
           <IntervalFields
             payload={payload}
+            minIntervalMinutes={minIntervalMinutes}
             onChange={(next) => change("interval", next)}
           />
         )}
@@ -262,30 +289,42 @@ export default function ScheduleEditor({
           />
         )}
       </Section>
+      {frequency === "interval" && minIntervalMinutes > 0 && (
+        <Text
+          as="p"
+          font="secondary-body"
+          color="text-03"
+          data-testid="interval-minimum"
+        >
+          {t("interval.minimum", minimumIntervalArgs(minIntervalMinutes))}
+        </Text>
+      )}
       <Card padding={3} rounding={3} color="background-tint-01">
         <Section
           height="auto"
           flexDirection="row"
           justifyContent="start"
           gap={2}
-          role={error ? "alert" : undefined}
+          role={shownError ? "alert" : undefined}
         >
           <StatusIcon
             size={16}
             className={
-              error ? "shrink-0 text-status-error-05" : "shrink-0 text-text-03"
+              shownError
+                ? "shrink-0 text-status-error-05"
+                : "shrink-0 text-text-03"
             }
           />
           <Section height="auto" alignItems="start" gap={0}>
             <Text
               as="p"
               font="secondary-body"
-              color={error ? "status-error-05" : "text-03"}
+              color={shownError ? "status-error-05" : "text-03"}
               data-testid="schedule-summary"
             >
               {status}
             </Text>
-            {!error && (
+            {!shownError && (
               <Text as="p" font="secondary-body" color="text-03">
                 {t("timeZoneNote", { timeZone })}
               </Text>
@@ -325,24 +364,39 @@ function Field({ label, width, grow, children }: FieldProps) {
 
 interface IntervalFieldsProps {
   payload: IntervalPayload;
+  minIntervalMinutes: number;
   onChange: (payload: IntervalPayload) => void;
 }
 
-function IntervalFields({ payload, onChange }: IntervalFieldsProps) {
+function IntervalFields({
+  payload,
+  minIntervalMinutes,
+  onChange,
+}: IntervalFieldsProps) {
   const t = useTranslations("scheduledTasks.scheduleEditor");
   const tInputSelect = useTranslations("common.inputSelect");
   // Days take a time of day; the editor offers them only to a task that
-  // already has them.
-  const units: IntervalUnit[] =
-    payload.unit === "days"
-      ? ["minutes", "hours", "days"]
-      : ["minutes", "hours"];
+  // already has them. Minutes show only while some number of minutes under
+  // an hour is allowed, or when the task already counts in minutes.
+  const units: IntervalUnit[] = [
+    ...(minIntervalMinutes < 60 || payload.unit === "minutes"
+      ? (["minutes"] as const)
+      : []),
+    "hours",
+    ...(payload.unit === "days" ? (["days"] as const) : []),
+  ];
+  const minEvery = Math.max(
+    1,
+    Math.ceil(
+      minIntervalMinutes / intervalMinutes({ unit: payload.unit, every: 1 })
+    )
+  );
   return (
     <>
       <Field label={t("interval.everyLabel")} width={6}>
         <InputTypeIn
           type="number"
-          min={1}
+          min={minEvery}
           aria-label={t("interval.everyLabel")}
           value={String(payload.every ?? 1)}
           onChange={(e) =>

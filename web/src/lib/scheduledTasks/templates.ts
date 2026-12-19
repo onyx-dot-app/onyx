@@ -68,7 +68,7 @@ interface ScheduledTaskTemplate {
 
 const MONDAY = 1;
 const FRIDAY = 5;
-const WEEKDAYS = [1, 2, 3, 4, 5];
+export const WEEKDAYS = [1, 2, 3, 4, 5];
 
 const SLACK: TemplateIntegration = { catalogKey: "slack", name: "Slack" };
 const GITHUB: TemplateIntegration = { catalogKey: "github", name: "GitHub" };

@@ -18324,7 +18324,8 @@
       },
       "interval": {
         "everyLabel": "التكرار كل",
-        "unitLabel": "الوحدة"
+        "unitLabel": "الوحدة",
+        "minimum": "تعمل عمليات الأتمتة مرة واحدة على الأكثر كل {unit, select, hours {{count, plural, one {ساعة} other {# ساعة}}} other {{count, plural, one {دقيقة} other {# دقيقة}}}}."
       },
       "intervalUnits": {
         "days": "أيام",
@@ -18346,6 +18347,7 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "يجب أن يكون الفاصل الزمني عددًا صحيحًا لا يقل عن 1.",
+        "intervalBelowMinimum": "اختر فاصلًا زمنيًا لا يقل عن {unit, select, hours {{count, plural, one {ساعة واحدة} other {# ساعة}}} other {{count, plural, one {دقيقة واحدة} other {# دقيقة}}}}.",
         "dayIntervalTimeRequired": "اختر الوقت الذي يبدأ فيه التشغيل.",
         "timeRequired": "اختر وقتًا من اليوم.",
         "weekdayOutOfRange": "اختر أيامًا من الأحد إلى السبت.",
