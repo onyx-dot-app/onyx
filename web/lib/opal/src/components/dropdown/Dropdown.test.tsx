@@ -1202,6 +1202,12 @@ describe("Dropdown custom rows and view maxHeight", () => {
     await user.click(screen.getByRole("menuitem", { name: "Back" }));
     expect(screen.getByRole("menuitem", { name: "Open detail" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    // A new search starts the groups afresh: open, to show their matches.
+    const search = screen.getByRole("searchbox", { name: "Search menu" });
+    await user.clear(search);
+    await user.type(search, "s");
+    expect(screen.getByRole("menuitem", { name: "Second item" })).toBeVisible();
   });
 
   test("a close by the parent returns focus from the search field to the trigger", async () => {
