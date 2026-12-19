@@ -152,6 +152,44 @@ echo '[{"key":"npm/example","advisories":[{"id":"test"}]}]' | tee failing.json
             with self.assertRaises(subprocess.CalledProcessError):
                 sync(False)
             self.assertFalse((root / "args").exists())
-        self.assertNotIn("Closes #", workflow)
+        self.assertNotIn('ISSUE_REFERENCE: "Closes #', workflow)
         self.assertIn("!cancelled() && needs.build-audit.result == 'success'", workflow)
         self.assertIn("steps.sync.outputs.incomplete == 'true'", workflow)
+
+    def test_reused_cherry_pick(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "triage").mkdir()
+            (root / "triage/note.md").write_text("New note\n")
+            pr = root / "body"
+            pr.write_text("Original\nCloses #123\nCloses #12\n")
+            script = commands("Cherry-pick the fix from main")
+            script = script[script.index('test -n "${url}"') :]
+            for _ in range(2):
+                subprocess.run(
+                    [
+                        "bash",
+                        "-eo",
+                        "pipefail",
+                        "-c",
+                        """gh() {
+  if [[ "$2" == view ]]; then cat body; else cp cp-body.md body; fi
+}
+"""
+                        + script,
+                    ],
+                    cwd=root,
+                    env={
+                        **os.environ,
+                        "RUNNER_TEMP": folder,
+                        "url": "test",
+                        "ISSUE": "12",
+                        "ISSUE_REFERENCE": "Tracking issue #12.",
+                        "REVIEWER": "test",
+                        "GITHUB_OUTPUT": str(root / "out"),
+                    },
+                    check=True,
+                )
+            self.assertIn("Original\nCloses #123\n", pr.read_text())
+            self.assertNotIn("Closes #12\n", pr.read_text())
+            self.assertEqual(pr.read_text().count("New note"), 1)

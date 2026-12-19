@@ -1341,8 +1341,9 @@ alert to Slack with the details in a thread.
 
 CVE Alerts builds the sandbox images from the branch it scans. It runs the
 browser vulnerability check without applying update deadlines. If a scan fails, CVE Alerts
-still processes valid reports and marks the run as failed. Only a complete
-scan can close issues or their fix PRs. The runtime, container and root drive
+still opens issues for new packages and marks the run as failed. It records
+additional reports on existing issues. Only a complete scan can replace a
+fix, retry pending work or close an issue. The runtime, container and root drive
 reports together replace the old sandbox OS report. Each release branch uses
 its own workflow and report list. The Go reachability check runs separately. A failure sends a
 workflow alert and leaves the issue sync for the other scans running.
@@ -1355,7 +1356,7 @@ ods audit alert --results deps.json --results backend.json --dry-run
 
 Pass the results of every scan: a package missing from all of them counts as
 resolved and has its issue closed. When a scan was skipped, pass `--keep-open`
-so no issue closes. `--scope <branch>` (default `main`) labels
+to defer changes to existing fixes and prevent closures. `--scope <branch>` (default `main`) labels
 the issues with the branch the results came from, so a package's issues on
 `main` and on a release branch stay apart.
 

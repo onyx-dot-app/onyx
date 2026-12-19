@@ -45,7 +45,7 @@ const alertIssueLimit = 500
 // alertMarker is the hidden line ending a tracking issue body that ties it to
 // a package and records the advisory ids it has already alerted on. Keys can
 // hold spaces ("GitHub Actions/..."), so the key match is lazy.
-var alertMarker = regexp.MustCompile(`<!-- cve-alert:(.+?) ids=(\S*)(?: images=(\S+))?(?: reports=(\S+))? -->`)
+var alertMarker = regexp.MustCompile(`<!-- cve-alert:(.+?) ids=(\S*)(?: images=(\S+))? -->(?:\n<!-- cve-reports:(\S+) -->)?`)
 
 // branchUnsafe matches runs of characters a fix branch name leaves out.
 var branchUnsafe = regexp.MustCompile(`[^A-Za-z0-9._/-]+`)
@@ -90,7 +90,7 @@ type Alert struct {
 	Advisories       []Advisory `json:"advisories"`
 	Versions         []string   `json:"versions,omitempty"`
 	Manifests        []string   `json:"manifests,omitempty"`
-	// reports tracks the named image reports needed to close this issue.
+	// reports lists the sources needed to replace or close existing work.
 	reports []string
 	// Branch is where the workflow pushes the fix when Dependabot has no open
 	// PR for the package, and whose PR a sync closes with the issue.
@@ -118,7 +118,7 @@ type alertPlan struct {
 	// announcement. All three get announced.
 	Create []Alert
 	Update []Alert
-	// Refresh records additional image coverage without announcing a known advisory.
+	// Refresh records additional report coverage without announcing a known advisory.
 	Refresh []trackedIssue
 	// Known holds alerts with an open issue and nothing new to announce.
 	Known []Alert
@@ -141,8 +141,7 @@ type SyncAlertsOptions struct {
 	// release/v4.8, and defaults to main. Issues, labels, and fix branches
 	// are keyed by it.
 	Scope string
-	// KeepOpen closes no issue, for a run that skipped a scan and so cannot
-	// tell a fixed package from an unscanned one.
+	// KeepOpen defers existing fixes and closures after a skipped scan.
 	KeepOpen bool
 	DryRun   bool
 }
@@ -163,17 +162,25 @@ func Sync(opts SyncAlertsOptions) (SyncResult, error) {
 	var blocking, scanned []Finding
 	var packages []ScannedPackage
 	reports := map[string]bool{}
+	sources := map[string][]string{}
 	for _, path := range opts.ResultFiles {
 		res, err := readResult(path)
 		if err != nil {
 			return SyncResult{}, err
 		}
 		image := resultImage(path)
-		if image != "" {
-			reports[image] = true
+		// The report is the unit of coverage. Its findings can name different
+		// images, such as the individual digests in the node-images report.
+		report := image
+		if filepath.Base(path) == "deps.json" {
+			report = "deps"
+		}
+		if report != "" {
+			reports[report] = true
 		}
 		for _, f := range res.Blocking {
 			f.Image = cmp.Or(f.Image, image)
+			sources[alertKey(f)] = appendUnique(sources[alertKey(f)], report)
 			blocking = append(blocking, f)
 		}
 		scanned = append(scanned, res.Findings...)
@@ -191,14 +198,14 @@ func Sync(opts SyncAlertsOptions) (SyncResult, error) {
 	if err != nil {
 		return SyncResult{}, err
 	}
-	covered := map[string]bool{}
-	if !opts.KeepOpen {
-		covered = coveredEcosystems(scanned)
-		for _, p := range packages {
-			covered[alertKey(Finding{Ecosystem: p.Ecosystem, Package: p.Package})] = true
-		}
+	for i := range alerts {
+		alerts[i].reports = sources[alerts[i].Key]
 	}
-	plan := planAlerts(alerts, open, covered, reports)
+	covered := coveredEcosystems(scanned)
+	for _, p := range packages {
+		covered[alertKey(Finding{Ecosystem: p.Ecosystem, Package: p.Package})] = true
+	}
+	plan := planAlerts(alerts, open, scanCoverage{packages: covered, reports: reports, partial: opts.KeepOpen})
 
 	if opts.DryRun {
 		logPlan(plan)
@@ -294,7 +301,7 @@ func applyPlan(plan alertPlan, scope string) ([]Alert, error) {
 	}
 	for _, is := range plan.Refresh {
 		if _, err := ghOutput(is.Body, "issue", "edit", strconv.Itoa(is.Number), "--body-file", "-"); err != nil {
-			errs = append(errs, fmt.Errorf("failed to record image reports on issue #%d: %w", is.Number, err))
+			errs = append(errs, fmt.Errorf("failed to record scan reports on issue #%d: %w", is.Number, err))
 		}
 	}
 	announced = append(announced, plan.Retry...)
@@ -489,10 +496,30 @@ func unionAdvisory(a, b Advisory) Advisory {
 	return a
 }
 
-// planAlerts decides the issue changes that bring the open issues in line with
-// the current alerts. Closing an issue requires coverage of its package or
-// ecosystem and every image report that found the blocker.
-func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string]bool) alertPlan {
+type scanCoverage struct {
+	packages map[string]bool
+	reports  map[string]bool
+	partial  bool
+}
+
+// A partial snapshot may add evidence, but cannot replace an existing
+// issue or fix. The three final images supersede the legacy OS-only scan.
+func (c scanCoverage) completeFor(is trackedIssue) bool {
+	if c.partial {
+		return false
+	}
+	for _, report := range is.Reports {
+		if report == "sandbox" && c.reports["sandbox-runtime"] && c.reports["sandbox-container"] && c.reports["sandbox-rootfs"] {
+			continue
+		}
+		if !c.reports[report] {
+			return false
+		}
+	}
+	return true
+}
+
+func planAlerts(alerts []Alert, open []trackedIssue, coverage scanCoverage) alertPlan {
 	byKey := make(map[string]trackedIssue, len(open))
 	for _, is := range open {
 		byKey[is.Key] = is
@@ -505,14 +532,7 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string
 		is, ok := byKey[a.Key]
 		// An older workflow can rerun on this branch with fewer reports.
 		// Preserve past evidence even if it updates the issue with new findings.
-		a.reports = slices.Clone(is.Reports)
-		for _, adv := range a.Advisories {
-			for _, image := range adv.Images {
-				if reports[image] {
-					a.reports = appendUnique(a.reports, image)
-				}
-			}
-		}
+		a.reports = appendUnique(slices.Clone(is.Reports), a.reports...)
 		sort.Strings(a.reports)
 		if !ok {
 			a.Reason = AlertNew
@@ -521,6 +541,8 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string
 		}
 		a.Issue, a.IssueURL = is.Number, is.URL
 		switch {
+		case !coverage.completeFor(is):
+			plan.Known = append(plan.Known, a)
 		case hasNewAdvisory(a, is.IDs) || slices.ContainsFunc(a.PinnedImages, func(ref string) bool {
 			image, _, _ := strings.Cut(ref, "@")
 			return !slices.Contains(is.Images, image)
@@ -535,11 +557,7 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string
 		}
 		if a.Reason != AlertGrown && len(a.reports) > len(is.Reports) {
 			// A partial scan must not replace the existing advisory list.
-			is.Body = alertMarker.ReplaceAllStringFunc(is.Body, func(marker string) string {
-				prefix := strings.TrimSuffix(marker, " -->")
-				prefix = strings.TrimSuffix(prefix, " reports="+strings.Join(is.Reports, ","))
-				return prefix + " reports=" + strings.Join(a.reports, ",") + " -->"
-			})
+			is.Body = withReports(is.Body, a.reports)
 			plan.Refresh = append(plan.Refresh, is)
 		}
 	}
@@ -547,19 +565,11 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string
 		if seen[is.Key] {
 			continue
 		}
-		if eco, _, _ := strings.Cut(is.Key, "/"); !covered[eco] && !covered[is.Key] {
+		if eco, _, _ := strings.Cut(is.Key, "/"); !coverage.packages[eco] && !coverage.packages[is.Key] {
 			log.Warnf("Keeping issue #%d for %s open: no scan covered this package or reported a %s finding", is.Number, is.Key, eco)
 			continue
 		}
-		// The three final images replace the old sandbox OS scan. The OS
-		// scan alone cannot clear a finding from any of the final images.
-		if slices.ContainsFunc(is.Reports, func(image string) bool {
-			if image == "sandbox" && reports["sandbox-runtime"] && reports["sandbox-container"] && reports["sandbox-rootfs"] {
-				return false
-			}
-			return !reports[image]
-		}) {
-			log.Warnf("Keeping issue #%d for %s open: missing an affected image report", is.Number, is.Key)
+		if !coverage.completeFor(is) {
 			continue
 		}
 		plan.Close = append(plan.Close, is)
@@ -598,7 +608,7 @@ func logPlan(plan alertPlan) {
 		log.Infof("[dry run] would update issue #%d for %s (%s)", a.Issue, a.Key, advisoryIDs(a))
 	}
 	for _, is := range plan.Refresh {
-		log.Infof("[dry run] would record image reports on issue #%d for %s", is.Number, is.Key)
+		log.Infof("[dry run] would record scan reports on issue #%d for %s", is.Number, is.Key)
 	}
 	for _, a := range plan.Retry {
 		log.Infof("[dry run] would announce pending issue #%d for %s again", a.Issue, a.Key)
@@ -658,11 +668,24 @@ func renderAlertBody(a Alert) string {
 		}
 		fmt.Fprintf(&b, " images=%s", strings.Join(names, ","))
 	}
-	if len(a.reports) > 0 {
-		fmt.Fprintf(&b, " reports=%s", strings.Join(a.reports, ","))
-	}
 	b.WriteString(" -->\n")
-	return b.String()
+	return withReports(b.String(), a.reports)
+}
+
+// Keep the identity marker readable by the previous scanner. Only touch
+// the last marker, the one parseTrackedIssue reads.
+func withReports(body string, reports []string) string {
+	if len(reports) == 0 {
+		return body
+	}
+	matches := alertMarker.FindAllStringIndex(body, -1)
+	if len(matches) == 0 {
+		return body
+	}
+	last := matches[len(matches)-1]
+	start, end := last[0], last[1]
+	identity, _, _ := strings.Cut(body[start:end], "\n")
+	return body[:start] + identity + "\n<!-- cve-reports:" + strings.Join(reports, ",") + " -->" + body[end:]
 }
 
 // tableCell fits advisory text into a table cell. Escaping "<" keeps the text
