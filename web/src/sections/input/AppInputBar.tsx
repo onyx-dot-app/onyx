@@ -897,6 +897,15 @@ const AppInputBar = React.memo(function AppInputBar({
   });
   const preferredToolId =
     preference?.type === "capability" ? preference.tool_id : null;
+  const preferredTool =
+    (preferredToolId !== null &&
+      activeAgent?.tools.find((tool) => tool.id === preferredToolId)) ||
+    null;
+  // The button of the preferred tool keeps its last tool while it leaves.
+  const [shownPreferredTool, setShownPreferredTool] = useState(preferredTool);
+  if (preferredTool && preferredTool.id !== shownPreferredTool?.id) {
+    setShownPreferredTool(preferredTool);
+  }
 
   // A file isn't queryable until processing completes, so gate send on it.
   const hasPendingFiles = useMemo(
@@ -1256,25 +1265,25 @@ const AppInputBar = React.memo(function AppInputBar({
             />
           )}
 
-          {(() => {
-            if (!activeAgent || preferredToolId === null) return null;
-            const tool = activeAgent.tools.find(
-              (tool) => tool.id === preferredToolId
-            );
-            if (!tool) return null;
-            return (
+          <Presence
+            show={preferredTool !== null}
+            from="start"
+            width="fit"
+            appear={false}
+          >
+            {shownPreferredTool && (
               <Disabled disabled={disabled}>
                 <SelectButton
                   variant="select-light"
-                  icon={getIconForAction(tool)}
+                  icon={getIconForAction(shownPreferredTool)}
                   onClick={clearPreferredTool}
                   state="selected"
                 >
-                  {tool.display_name}
+                  {shownPreferredTool.display_name}
                 </SelectButton>
               </Disabled>
-            );
-          })()}
+            )}
+          </Presence>
         </div>
       </div>
 

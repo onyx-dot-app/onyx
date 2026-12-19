@@ -292,8 +292,9 @@ export default function ToolLineItem({ tool, row }: ToolLineItemProps) {
             size="sm"
             tooltip={action.tooltip}
             onClick={noProp(() => {
-              navigation.go(action.href as Route);
+              // First, so the menu is not on show over the next page.
               views.close();
+              navigation.go(action.href as Route);
             })}
           />
         );
@@ -306,8 +307,12 @@ export default function ToolLineItem({ tool, row }: ToolLineItemProps) {
             aria-label={connectorsLabel}
             tooltip={needsConnectors ? connectorsLabel : undefined}
             onClick={noProp(() => {
-              if (needsConnectors) navigation.go(ADMIN_ROUTES.CONNECTORS.path);
-              else views.push(SOURCES_VIEW);
+              if (needsConnectors) {
+                views.close();
+                navigation.go(ADMIN_ROUTES.CONNECTORS.path);
+              } else {
+                views.push(SOURCES_VIEW);
+              }
             })}
           />
         );
