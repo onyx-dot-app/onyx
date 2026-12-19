@@ -1569,8 +1569,12 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
  * there does not follow the user to another composer.
  */
 export function useNewChatRightPanelReset(onNewSession: boolean): void {
+  // A `KeptPage` that hides the page keeps its URL, so `onNewSession` stays
+  // true while another page shows.
+  const shown = useKeptPageShown();
+  const active = onNewSession && shown;
   useEffect(() => {
-    if (!onNewSession) return;
+    if (!active) return;
     const reset = () => {
       useChatSessionStore.getState().takeNewChatRightPanel();
     };
@@ -1580,7 +1584,7 @@ export function useNewChatRightPanelReset(onNewSession: boolean): void {
       unsubscribe();
       reset();
     };
-  }, [onNewSession]);
+  }, [active]);
 }
 
 /**
