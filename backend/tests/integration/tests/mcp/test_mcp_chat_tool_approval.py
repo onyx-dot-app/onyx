@@ -2584,16 +2584,27 @@ def handoff_chat(
         PersonaManager.delete(chat_agent, admin_user)
 
 
+@pytest.mark.parametrize("chat_allows_no_integration", [False, True])
 def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
     connected_mcp_server: ConnectedMCPServer,
     handoff_chat: HandoffChat,
     admin_user: DATestUser,
     mock_llm: MockLLMScript,
     streaming_api: str,
+    chat_allows_no_integration: bool,
 ) -> None:
     """The approval of a mentioned agent's call checks that agent's
-    integrations, not those of the chat's agent."""
+    integrations, not those of the chat's agent. The chat's saved tool
+    choices are its own agent's, so an allow list without the integration
+    does not refuse the mentioned agent's call."""
     chat_session_id, mentioned = handoff_chat
+    if chat_allows_no_integration:
+        client.patch(
+            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/tool-options",
+            json={"allowed": []},
+            headers=admin_user.headers,
+            cookies=admin_user.cookies,
+        ).raise_for_status()
     nonce = uuid4().hex
     hello = _hello(connected_mcp_server, CALL_ID, "team")
     mock_llm.conversation(

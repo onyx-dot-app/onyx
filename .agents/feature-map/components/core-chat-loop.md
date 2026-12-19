@@ -472,7 +472,9 @@ termination grace period is much shorter, so it ends running turns first
     of `prepare_chat_turn`). The chat's saved tool choices
     (`ChatSession.tool_options`) belong to the chat's agent: a turn that the
     server starts for another agent keeps all of its own tools, while a
-    parked run keeps its checkpoint's options. A restricted API key's agent list also checks a
+    parked run keeps its checkpoint's options. Approval rechecks follow the
+    same rule (`integrations/policy.py:chat_session_integrations`); the
+    chat's approval mode applies to every agent. A restricted API key's agent list also checks a
     saved agent that a regeneration, resume or results turn takes.
 
 
