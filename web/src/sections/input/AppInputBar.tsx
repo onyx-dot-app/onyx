@@ -1272,16 +1272,19 @@ const AppInputBar = React.memo(function AppInputBar({
             appear={false}
           >
             {shownPreferredTool && (
-              <Disabled disabled={disabled}>
-                <SelectButton
-                  variant="select-light"
-                  icon={getIconForAction(shownPreferredTool)}
-                  onClick={clearPreferredTool}
-                  state="selected"
-                >
-                  {shownPreferredTool.display_name}
-                </SelectButton>
-              </Disabled>
+              // Another tool takes the place of the first through a swap.
+              <Presence.Swap swapKey={shownPreferredTool.id} axis="inline">
+                <Disabled disabled={disabled}>
+                  <SelectButton
+                    variant="select-light"
+                    icon={getIconForAction(shownPreferredTool)}
+                    onClick={clearPreferredTool}
+                    state="selected"
+                  >
+                    {shownPreferredTool.display_name}
+                  </SelectButton>
+                </Disabled>
+              </Presence.Swap>
             )}
           </Presence>
         </div>
