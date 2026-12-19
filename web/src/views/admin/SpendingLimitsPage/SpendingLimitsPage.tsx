@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Dropdown, EmptyMessageCard, Tabs } from "@opal/components";
+import { useScreenSize } from "@opal/hooks";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { SvgOrganization, SvgPlus, SvgUser, SvgUsers } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
@@ -44,6 +45,7 @@ export default function SpendingLimitsPage() {
   const t = useTranslations("admin.spendingLimits");
   const adminRouteTitle = useAdminRouteTitle();
   const { data, error, mutate } = useSpendingLimits();
+  const { isMobile } = useScreenSize();
   const { data: groups = [] } = useGroups(false, false);
   const modelOptions = useModelOptions();
   const [section, setSection] = useState<SectionId>("workspace");
@@ -92,11 +94,21 @@ export default function SpendingLimitsPage() {
           onValueChange={(value) => setSection(value as SectionId)}
         >
           <Tabs.List>
-            {SECTIONS.map(({ id, icon }) => (
-              <Tabs.Trigger key={id} value={id} icon={icon}>
-                {t(`${id}.title`)}
-              </Tabs.Trigger>
-            ))}
+            {SECTIONS.map(({ id, icon }) => {
+              const title = t(`${id}.title`);
+              const iconOnly = isMobile && id !== section;
+              return (
+                <Tabs.Trigger
+                  key={id}
+                  value={id}
+                  icon={icon}
+                  aria-label={title}
+                  tooltip={iconOnly ? title : undefined}
+                >
+                  {iconOnly ? "" : title}
+                </Tabs.Trigger>
+              );
+            })}
           </Tabs.List>
         </Tabs>
       )}
@@ -107,6 +119,7 @@ export default function SpendingLimitsPage() {
     return (
       <SettingsLayouts.Root
         width="lg"
+        narrowGutters
         loading={!error}
         error={error ? t("page.loadFailed") : false}
       >
@@ -193,7 +206,7 @@ export default function SpendingLimitsPage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg">
+    <SettingsLayouts.Root width="lg" narrowGutters>
       {header}
       <SettingsLayouts.Body paddingTop={2}>
         {SECTIONS.map(({ id, icon }) => {

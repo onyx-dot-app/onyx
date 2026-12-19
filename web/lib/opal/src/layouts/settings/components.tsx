@@ -406,66 +406,19 @@ function SettingsHeader({
       {topSpace && back && <Spacer rem={BACK_GAP_REM} />}
 
       <div className="flex flex-col gap-6 px-4 @max-[51rem]/settings-page:px-2">
-        <div
-          className={cn(
-            "flex w-full items-start justify-between gap-4",
-            stackActionsOnMobile && "flex-col sm:flex-row"
-          )}
-        >
-          <div aria-label="admin-page-title" className="min-w-0">
-            {trail ? (
-              <>
-                {/* The h1 is the open page; the pages above lead into it.
-                    Every part is the title as `Content` draws it: the same
-                    font, breaking a long name to fit. */}
-                <div className="flex flex-wrap items-center gap-x-1">
-                  {trail.map((item, index) => (
-                    <Fragment key={index}>
-                      <TextButton
-                        font="heading-headline"
-                        wordWrap="wrap-anywhere"
-                        href={item.href}
-                        scroll={false}
-                        onClick={item.onClick}
-                      >
-                        {item.label}
-                      </TextButton>
-                      {/* The headline's icon size: one line less 4px. */}
-                      <SvgChevronRight
-                        size={32}
-                        className="shrink-0 stroke-text-03 rtl:rotate-180"
-                      />
-                    </Fragment>
-                  ))}
-                  {editable ? (
-                    <Content
-                      font="heading-headline"
-                      headingLevel={1}
-                      width="fit"
-                      title={title}
-                      editable
-                      onTitleChange={onTitleChange}
-                      onTitleSave={onTitleSave}
-                    />
-                  ) : (
-                    <Text
-                      as="h1"
-                      font="heading-headline"
-                      color="text-04"
-                      wordWrap="wrap-anywhere"
-                    >
-                      {title}
-                    </Text>
-                  )}
-                  {badge && <Badge {...badge} />}
-                </div>
-                {description && (
-                  <Text as="p" font="secondary-body" color="text-03">
-                    {description}
-                  </Text>
+        {!trail && Icon && !stackActionsOnMobile ? (
+          <div className="relative w-full">
+            {hasActions && (
+              <div className="absolute top-0 end-0 flex shrink-0 items-start justify-end gap-2">
+                {onCancel && (
+                  <Button prominence="secondary" onClick={onCancel}>
+                    {strings.settingsHeaderCancel}
+                  </Button>
                 )}
-              </>
-            ) : (
+                {actions}
+              </div>
+            )}
+            <div aria-label="admin-page-title" className="min-w-0 w-full">
               <div className="flex items-end gap-2">
                 <Content
                   font="heading-headline"
@@ -482,24 +435,104 @@ function SettingsHeader({
                 />
                 {badge && <Badge {...badge} />}
               </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "flex w-full items-start justify-between gap-4",
+              stackActionsOnMobile && "flex-col sm:flex-row"
+            )}
+          >
+            <div aria-label="admin-page-title" className="min-w-0">
+              {trail ? (
+                <>
+                  {/* The h1 is the open page; the pages above lead into it.
+                      Every part is the title as `Content` draws it: the same
+                      font, breaking a long name to fit. */}
+                  <div className="flex flex-wrap items-center gap-x-1">
+                    {trail.map((item, index) => (
+                      <Fragment key={index}>
+                        <TextButton
+                          font="heading-headline"
+                          wordWrap="wrap-anywhere"
+                          href={item.href}
+                          scroll={false}
+                          onClick={item.onClick}
+                        >
+                          {item.label}
+                        </TextButton>
+                        {/* The headline's icon size: one line less 4px. */}
+                        <SvgChevronRight
+                          size={32}
+                          className="shrink-0 stroke-text-03 rtl:rotate-180"
+                        />
+                      </Fragment>
+                    ))}
+                    {editable ? (
+                      <Content
+                        font="heading-headline"
+                        headingLevel={1}
+                        width="fit"
+                        title={title}
+                        editable
+                        onTitleChange={onTitleChange}
+                        onTitleSave={onTitleSave}
+                      />
+                    ) : (
+                      <Text
+                        as="h1"
+                        font="heading-headline"
+                        color="text-04"
+                        wordWrap="wrap-anywhere"
+                      >
+                        {title}
+                      </Text>
+                    )}
+                    {badge && <Badge {...badge} />}
+                  </div>
+                  {description && (
+                    <Text as="p" font="secondary-body" color="text-03">
+                      {description}
+                    </Text>
+                  )}
+                </>
+              ) : (
+                <div className="flex items-end gap-2">
+                  <Content
+                    font="heading-headline"
+                    orientation="stacked"
+                    headingLevel={1}
+                    icon={Icon}
+                    moreIcon1={moreIcon1}
+                    moreIcon2={moreIcon2}
+                    title={title}
+                    description={description}
+                    editable={editable}
+                    onTitleChange={onTitleChange}
+                    onTitleSave={onTitleSave}
+                  />
+                  {badge && <Badge {...badge} />}
+                </div>
+              )}
+            </div>
+            {hasActions && (
+              <div
+                className={cn(
+                  "flex shrink-0 items-start justify-end gap-2",
+                  stackActionsOnMobile && "w-full sm:w-auto"
+                )}
+              >
+                {onCancel && (
+                  <Button prominence="secondary" onClick={onCancel}>
+                    {strings.settingsHeaderCancel}
+                  </Button>
+                )}
+                {actions}
+              </div>
             )}
           </div>
-          {hasActions && (
-            <div
-              className={cn(
-                "flex shrink-0 items-start justify-end gap-2",
-                stackActionsOnMobile && "w-full sm:w-auto"
-              )}
-            >
-              {onCancel && (
-                <Button prominence="secondary" onClick={onCancel}>
-                  {strings.settingsHeaderCancel}
-                </Button>
-              )}
-              {actions}
-            </div>
-          )}
-        </div>
+        )}
 
         {children}
       </div>

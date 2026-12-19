@@ -199,6 +199,13 @@ function TabsList({
     />
   );
 
+  const childList = React.Children.toArray(children);
+  const hasIconOnly = childList.some(
+    (child) =>
+      React.isValidElement<{ children?: unknown }>(child) &&
+      child.props.children === ""
+  );
+
   return (
     <TabsPrimitive.List
       ref={mergeRefs(listRef, ref)}
@@ -208,7 +215,16 @@ function TabsList({
       style={
         variant === "contained"
           ? {
-              gridTemplateColumns: `repeat(${React.Children.toArray(children).length}, minmax(0, 1fr))`,
+              gridTemplateColumns: hasIconOnly
+                ? childList
+                    .map((child) =>
+                      React.isValidElement<{ children?: unknown }>(child) &&
+                      child.props.children === ""
+                        ? "auto"
+                        : "minmax(0, 1fr)"
+                    )
+                    .join(" ")
+                : `repeat(${childList.length}, minmax(0, 1fr))`,
             }
           : undefined
       }
