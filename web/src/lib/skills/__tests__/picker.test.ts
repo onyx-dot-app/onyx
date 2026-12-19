@@ -56,6 +56,29 @@ describe("detectPickerTrigger", () => {
     expect(detectPickerTrigger(atEnd("/foo bar"), "/")).toBeNull();
   });
 
+  it("with `spaces`, queries through single spaces up to the caret", () => {
+    const spaces = { spaces: true };
+    expect(
+      detectPickerTrigger(
+        { before: "read @launch pl", after: "an.md rest" },
+        "@",
+        spaces
+      )
+    ).toEqual({
+      triggerIndex: 5,
+      query: "launch plan.md",
+      token: { before: "@launch pl", after: "an.md" },
+    });
+    // Two spaces in a row or a line break end it.
+    expect(detectPickerTrigger(atEnd("@launch  pl"), "@", spaces)).toBeNull();
+    expect(detectPickerTrigger(atEnd("@launch\npl"), "@", spaces)).toBeNull();
+    expect(
+      detectPickerTrigger(atEnd(`@${"a ".repeat(31)}`), "@", spaces)
+    ).toBeNull();
+    // Without `spaces`, a space ends the query.
+    expect(detectPickerTrigger(atEnd("@launch pl"), "@")).toBeNull();
+  });
+
   describe("with a `@` trigger", () => {
     it("matches a leading or space-preceded `@`", () => {
       expect(detectPickerTrigger(atEnd("@"), "@")).toEqual({
