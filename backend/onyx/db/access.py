@@ -1,6 +1,5 @@
 """Queries behind the access decisions in `onyx.access.access`."""
 
-from typing import NamedTuple
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -96,7 +95,7 @@ def user_can_access_chat_message_file(
     return db_session.execute(chat_file_stmt).first() is not None
 
 
-class ChatOutputFileOwner(NamedTuple):
+class ChatOutputFileOwner(BaseModel):
     """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
     `chat_session_id` is None for a file without one: a generated image from
     before the session stamp (`unstamped_image`), a published file without
@@ -121,7 +120,7 @@ class ChatOutputFileRow(BaseModel):
         artifact's chat; any other output file belongs to the chat of its
         session stamp."""
         if self.origin in CHAT_ARTIFACT_FILE_ORIGINS:
-            return ChatOutputFileOwner(self.artifact_chat_session_id)
+            return ChatOutputFileOwner(chat_session_id=self.artifact_chat_session_id)
         stamp = (
             self.file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
             if isinstance(self.file_metadata, dict)
@@ -129,12 +128,13 @@ class ChatOutputFileRow(BaseModel):
         )
         if stamp is None:
             return ChatOutputFileOwner(
-                None, unstamped_image=self.origin == FileOrigin.CHAT_IMAGE_GEN
+                chat_session_id=None,
+                unstamped_image=self.origin == FileOrigin.CHAT_IMAGE_GEN,
             )
         try:
-            return ChatOutputFileOwner(UUID(str(stamp)))
+            return ChatOutputFileOwner(chat_session_id=UUID(str(stamp)))
         except ValueError:
-            return ChatOutputFileOwner(None)
+            return ChatOutputFileOwner(chat_session_id=None)
 
 
 def get_chat_output_file_row(
@@ -176,22 +176,14 @@ def get_chat_output_file_row(
     )
 
 
-def get_chat_output_file_owner(
-    db_session: Session, file_id: str
-) -> ChatOutputFileOwner | None:
-    """The owner of a chat output file; None for any other file."""
-    row = get_chat_output_file_row(db_session, file_id)
-    return None if row is None else row.owner()
-
-
 def is_chat_output_file_of_session(
     db_session: Session, file_id: str, chat_session_id: UUID
 ) -> bool:
     """Whether `file_id` is an output file of exactly this chat session (a
     stamped tool output file or a published file), also before the turn's
     message is saved."""
-    owner = get_chat_output_file_owner(db_session, file_id)
-    return owner is not None and owner.chat_session_id == chat_session_id
+    row = get_chat_output_file_row(db_session, file_id)
+    return row is not None and row.owner().chat_session_id == chat_session_id
 
 
 def user_can_read_chat_session(
