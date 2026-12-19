@@ -36,6 +36,7 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
+import { useScrollEdges } from "@opal/hooks";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgX } from "@opal/icons";
 import type { IconFunctionComponent, RichNodes } from "@opal/types";
@@ -183,43 +184,17 @@ export function PanelTabStrip({
   );
   const [menu, setMenu] = useState({ mode: menuResetKey, open: false });
   if (menu.mode !== menuResetKey) setMenu({ mode: menuResetKey, open: false });
-  const [edges, setEdges] = useState({ start: false, end: false });
   const [announcement, setAnnouncement] = useState("");
 
-  function updateEdges() {
-    const element = strip.current;
-    if (!element) return;
-    const left = element.scrollLeft > 1;
-    const right =
-      element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
-    setEdges(
-      direction === "rtl"
-        ? { start: right, end: left }
-        : { start: left, end: right }
-    );
-  }
+  // The strip is an LTR scroller around content in the UI direction.
+  const {
+    edges,
+    update: updateEdges,
+    reveal,
+  } = useScrollEdges(strip, { direction });
   useEffect(() => {
-    const element = strip.current;
-    if (!element) return;
-    const observer = new ResizeObserver(updateEdges);
-    observer.observe(element);
-    if (element.firstElementChild) observer.observe(element.firstElementChild);
-    if (direction === "rtl") element.scrollLeft = element.scrollWidth;
-    updateEdges();
-    return () => observer.disconnect();
-  }, [direction]);
-  useEffect(() => {
-    const element = nodes.current.get(activeTabId ?? "");
-    const scroller = strip.current;
-    if (!element || !scroller) return;
-    const bounds = scroller.getBoundingClientRect();
-    const tabBounds = element.getBoundingClientRect();
-    if (tabBounds.left < bounds.left)
-      scroller.scrollLeft += tabBounds.left - bounds.left;
-    else if (tabBounds.right > bounds.right)
-      scroller.scrollLeft += tabBounds.right - bounds.right;
-    updateEdges();
-  }, [activeTabId, direction]);
+    reveal(nodes.current.get(activeTabId ?? ""));
+  }, [activeTabId, reveal]);
   return (
     <DndContext
       sensors={sensors}
