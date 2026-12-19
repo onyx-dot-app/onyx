@@ -53,15 +53,26 @@ class DelegatedChild(NamedTuple):
 DelegateBuilder = Callable[[str | None], DelegatedChild]
 
 
+# The creator writes the description, so Onyx reads only this much of it.
+MAX_DELEGATED_DESCRIPTION_CHARS = 300
+
+
 def _definition(persona: Persona) -> AgentDefinition:
     return AgentDefinition(
         address=f"{DELEGATED_AGENT_PREFIX}{persona.id}",
         name=f"agent-{persona.id}",
         # A name right after the address made models send "agent:3: Name" as
         # the type.
-        description=f"{persona.description.strip()} (The {persona.name} agent.)",
+        description=f"{_capped(persona.description)} (The {persona.name} agent.)",
         prompt=SUBAGENT_SPAWN_LINE,
     )
+
+
+def _capped(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) <= MAX_DELEGATED_DESCRIPTION_CHARS:
+        return text
+    return text[: MAX_DELEGATED_DESCRIPTION_CHARS - 1].rstrip() + "…"
 
 
 def delegated_agents_reminder(definitions: Sequence[AgentDefinition]) -> str | None:
