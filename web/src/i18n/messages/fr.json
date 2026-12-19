@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "Une synchronisation des autorisations est déjà en file d'attente ou en cours"
           }
+        },
+        "prune": {
+          "label": "Élaguer les documents",
+          "description": "Supprime les documents indexés qui n'existent plus dans la source ou qui ne font plus partie du périmètre du connecteur.",
+          "tooltip": {
+            "pruning": "Un élagage est déjà en cours"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "Impossible de résoudre : {message}",
         "runsResolved": "{count, plural, one {# exécution marquée comme résolue} other {# exécutions marquées comme résolues}}.",
         "permissionSyncStarted": "Synchronisation des autorisations lancée",
-        "permissionSyncFailed": "Impossible de lancer la synchronisation des autorisations"
+        "permissionSyncFailed": "Impossible de lancer la synchronisation des autorisations",
+        "pruneQueued": "Élagage en file d'attente. Il démarre dès qu'un worker en arrière-plan est libre.",
+        "pruneFailed": "Impossible de lancer l'élagage"
       },
       "backButton": {
         "label": "Tous les connecteurs"

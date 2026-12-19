@@ -92,6 +92,14 @@ export function triggerPermissionSync(
   );
 }
 
+/** Asks for a prune of the pair, which removes indexed docs that the source no longer has. Resolves to `null` or the error message. */
+export function triggerPrune(
+  ccPairId: number,
+  fallback: string
+): Promise<string | null> {
+  return postForError(`/api/manage/admin/cc-pair/${ccPairId}/prune`, fallback);
+}
+
 /** A created connector's pair, `null` on a failed create. */
 export type CreatedConnector = { ccPairId: number | null } | null;
 
