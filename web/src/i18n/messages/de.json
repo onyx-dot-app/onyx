@@ -13616,10 +13616,13 @@
         "description": "Dateien bis {size, number} MB können hier angezeigt werden. Laden Sie die Datei herunter, um sie zu öffnen."
       },
       "spreadsheet": {
+        "cellAddress": "Zelladresse",
+        "cellValue": "Zellwert",
         "headerDescription": "Tabelle - {count, plural, one {# Blatt} other {# Blätter}}",
         "truncated": "Vorschau auf {rows, number} Zeilen, {columns, number} Spalten und {cells, number} Zellen begrenzt. Laden Sie das Original für alle Daten herunter.",
         "malformed": "Diese CSV-Datei enthält ein ungültiges Feld in Anführungszeichen. Laden Sie das Original zur Prüfung herunter.",
-        "empty": "Kein Inhalt"
+        "empty": "Kein Inhalt",
+        "counts": "{rows, plural, one {# Zeile} other {# Zeilen}} · {columns, plural, one {# Spalte} other {# Spalten}}"
       },
       "image": {
         "loading": {

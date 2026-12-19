@@ -13616,10 +13616,13 @@
         "description": "يمكن معاينة الملفات حتى {size, number} ميغابايت هنا. نزّل الملف لفتحه."
       },
       "spreadsheet": {
+        "cellAddress": "عنوان الخلية",
+        "cellValue": "قيمة الخلية",
         "headerDescription": "جدول بيانات - {count, plural, one {# ورقة} other {# أوراق}}",
         "truncated": "المعاينة محدودة بـ {rows, number} صف و{columns, number} عمود و{cells, number} خلية. نزّل الملف الأصلي للحصول على جميع البيانات.",
         "malformed": "يحتوي ملف CSV هذا على حقل غير صالح بين علامتي اقتباس. نزّل الملف الأصلي لفحصه.",
-        "empty": "لا يوجد محتوى"
+        "empty": "لا يوجد محتوى",
+        "counts": "{rows, plural, zero {# صف} one {صف واحد} two {صفان} few {# صفوف} many {# صفًا} other {# صف}} · {columns, plural, zero {# عمود} one {عمود واحد} two {عمودان} few {# أعمدة} many {# عمودًا} other {# عمود}}"
       },
       "image": {
         "loading": {

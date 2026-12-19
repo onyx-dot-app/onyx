@@ -14,11 +14,15 @@ interface TableQualifierProps {
   /** Why the row cannot be selected. Given, the checkbox is disabled but
    * focusable, and the qualifier shows the reason on hover and focus. */
   disabledReason?: string;
-  /** Whether to show a selection checkbox overlay */
+  /** Whether to show a selection control overlay */
   selectable?: boolean;
+  /** `"radio"` picks one row of the table; `"checkbox"` toggles each row. */
+  selectMode?: "checkbox" | "radio";
+  /** The name that groups the radios of one table. */
+  radioName?: string;
   /** Whether the row is currently selected */
   selected?: boolean;
-  /** Called when the checkbox is toggled */
+  /** Called when the control is toggled */
   onSelectChange?: (selected: boolean) => void;
   /** The selection checkbox label. @default "Select row" */
   selectLabel?: string;
@@ -56,6 +60,8 @@ function TableQualifier({
   content,
   disabledReason,
   selectable = false,
+  selectMode = "checkbox",
+  radioName,
   selected = false,
   onSelectChange,
   selectLabel,
@@ -138,15 +144,34 @@ function TableQualifier({
             content === "checkbox" ? "flex" : overlayStyles
           )}
         >
-          <InputCheckbox
-            aria-label={selectLabel ?? strings.selectRow}
-            aria-describedby={disabled ? reasonId : undefined}
-            checked={selected}
-            onCheckedChange={onSelectChange}
-            disabled={disabled}
-            focusableWhenDisabled
-          />
-          {/* Hidden, so it is read only as the checkbox's description. */}
+          {selectMode === "radio" ? (
+            // A native radio: the radios of one table form a group, and the
+            // arrow keys move the pick. aria-disabled, not disabled, keeps a
+            // row that cannot be picked in reach, so focus reads its reason.
+            <input
+              type="radio"
+              name={radioName}
+              className="tbl-radio"
+              aria-label={selectLabel ?? strings.selectRow}
+              aria-describedby={disabled ? reasonId : undefined}
+              aria-disabled={disabled || undefined}
+              data-disabled={disabled || undefined}
+              checked={selected}
+              onChange={() => {
+                if (!disabled) onSelectChange?.(true);
+              }}
+            />
+          ) : (
+            <InputCheckbox
+              aria-label={selectLabel ?? strings.selectRow}
+              aria-describedby={disabled ? reasonId : undefined}
+              checked={selected}
+              onCheckedChange={onSelectChange}
+              disabled={disabled}
+              focusableWhenDisabled
+            />
+          )}
+          {/* Hidden, so it is read only as the control's description. */}
           {disabled && (
             <span id={reasonId} hidden>
               {disabledReason}

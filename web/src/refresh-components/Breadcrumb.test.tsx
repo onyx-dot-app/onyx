@@ -1,0 +1,76 @@
+import { render, screen } from "@tests/setup/test-utils";
+import userEvent from "@testing-library/user-event";
+import Breadcrumb, { BreadcrumbItem } from "@/refresh-components/Breadcrumb";
+
+function makeItems(count: number): BreadcrumbItem[] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: i,
+    label: `Item ${i}`,
+  }));
+}
+
+test("a root-only path shows the root as plain text", () => {
+  render(<Breadcrumb items={makeItems(1)} onNavigate={jest.fn()} />);
+  expect(screen.getByText("Item 0")).toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
+test("every segment but the last is a link that reports its index", async () => {
+  const onNavigate = jest.fn();
+  render(<Breadcrumb items={makeItems(3)} onNavigate={onNavigate} />);
+
+  expect(screen.getAllByRole("button")).toHaveLength(2);
+  expect(
+    screen.queryByRole("button", { name: "Item 2" })
+  ).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Item 1" }));
+  expect(onNavigate).toHaveBeenLastCalledWith(1);
+  await userEvent.click(screen.getByRole("button", { name: "Item 0" }));
+  expect(onNavigate).toHaveBeenLastCalledWith(0);
+});
+
+test("three segments below the root do not collapse", () => {
+  render(<Breadcrumb items={makeItems(4)} onNavigate={jest.fn()} />);
+  expect(screen.queryByText("...")).not.toBeInTheDocument();
+  for (let i = 0; i < 4; i++) {
+    expect(screen.getByText(`Item ${i}`)).toBeInTheDocument();
+  }
+});
+
+test("a long path keeps the root and last two segments", async () => {
+  const onNavigate = jest.fn();
+  render(<Breadcrumb items={makeItems(6)} onNavigate={onNavigate} />);
+
+  expect(screen.getByText("...")).toBeInTheDocument();
+  expect(screen.getByText("Item 0")).toBeInTheDocument();
+  for (let i = 1; i <= 3; i++) {
+    expect(screen.queryByText(`Item ${i}`)).not.toBeInTheDocument();
+  }
+  expect(screen.getByText("Item 5")).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("button", { name: "Item 4" }));
+  expect(onNavigate).toHaveBeenCalledWith(4);
+});
+
+test("an empty path renders nothing", () => {
+  const { container } = render(
+    <Breadcrumb items={[]} onNavigate={jest.fn()} />
+  );
+  expect(container).toBeEmptyDOMElement();
+});
+
+test("maxVisibleSegments collapses sooner and keeps the last segment", () => {
+  render(
+    <Breadcrumb
+      items={makeItems(4)}
+      onNavigate={jest.fn()}
+      maxVisibleSegments={2}
+    />
+  );
+  expect(screen.getByText("...")).toBeInTheDocument();
+  expect(screen.getByText("Item 0")).toBeInTheDocument();
+  expect(screen.queryByText("Item 1")).not.toBeInTheDocument();
+  expect(screen.queryByText("Item 2")).not.toBeInTheDocument();
+  expect(screen.getByText("Item 3")).toBeInTheDocument();
+});
