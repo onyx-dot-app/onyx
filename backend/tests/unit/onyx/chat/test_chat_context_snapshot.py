@@ -510,6 +510,7 @@ def test_a_cold_turn_starts_from_a_fresh_prefix_that_the_next_turn_replays() -> 
 
 _CONFIG = LLMConfig(
     model_provider="openai",
+    api_base="https://api.openai.com/v1",
     model_name="gpt-6-luna",
     max_input_tokens=1000,
     temperature=0,

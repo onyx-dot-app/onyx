@@ -485,7 +485,10 @@ describe("Azure deployments listing", () => {
     );
 
     render(
-      <AzureModal existingLlmProvider={provider({})} onOpenChange={() => {}} />
+      <AzureModal
+        existingLlmProvider={provider({ model_configurations: [] })}
+        onOpenChange={() => {}}
+      />
     );
 
     const nameInput = await screen.findByPlaceholderText("Enter model name");
