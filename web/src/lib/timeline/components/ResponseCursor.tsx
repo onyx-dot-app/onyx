@@ -42,7 +42,13 @@ export function ResponseCursorAnchor({
  */
 export function ResponseCursor() {
   return (
-    <Section flexDirection="row" justifyContent="start" height={2.25} gap={0}>
+    <Section
+      flexDirection="row"
+      justifyContent="start"
+      height={2.25}
+      padding={[0, 1]}
+      gap={0}
+    >
       <ResponseCursorAnchor kind="slot" />
     </Section>
   );
