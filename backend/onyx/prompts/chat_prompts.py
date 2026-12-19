@@ -126,6 +126,10 @@ This chat has {file_count} files, too many to list here. Use the list_files tool
 
 SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
 
+# After the file list of an agent that Onyx called, when the chat has a
+# sandbox.
+DELEGATED_AGENT_FILES_LINE = "In the VM, your agent's files are in {directory}/."
+
 
 TOOL_PREFERENCE_REMINDER = (
     "The user selected these operations for this request: {operations}. "

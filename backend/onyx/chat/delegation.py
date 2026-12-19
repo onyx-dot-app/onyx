@@ -1,7 +1,8 @@
 """Agents that Onyx calls as subagents: the agents that turn on
 `allow_delegation`. A child runs with its own agent's prompt, model, tools,
 search filter and files, and with the user's document access. Each start and
-restore checks the agent again."""
+restore checks the agent again. The agent's files go into the chat's sandbox
+in attachments/agents/<agent ID>/ for the rest of the turn."""
 
 from collections.abc import Callable, Sequence
 from functools import partial
@@ -10,6 +11,7 @@ from typing import NamedTuple
 from sqlalchemy.orm import Session
 
 from onyx.chat.files import (
+    build_session_files_prompt,
     determine_search_params,
     extract_context_files,
     resolve_context_user_files,
@@ -25,20 +27,38 @@ from onyx.db.persona import get_delegated_personas_for_user, get_persona_for_cha
 from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
+from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
 from onyx.llm.interfaces import LLM
-from onyx.prompts.chat_prompts import DELEGATED_AGENTS_PROMPT, SUBAGENT_SPAWN_LINE
+from onyx.prompts.chat_prompts import (
+    DELEGATED_AGENT_FILES_LINE,
+    DELEGATED_AGENTS_PROMPT,
+    SUBAGENT_SPAWN_LINE,
+)
+from onyx.server.features.sandbox.harness_base import (
+    chat_file_name,
+    delegated_agent_files_dir,
+)
 from onyx.server.query_and_chat.token_limit import check_model_spend_limits
 from onyx.server.usage_limits import check_llm_cost_limit_for_provider
 from onyx.skills.models import AgentDefinition
 from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
 from onyx.tools.interface import Tool
 from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import VmChatFile
 from shared_configs.contextvars import get_current_tenant_id
 
 
 class DelegatedAgentUnavailableError(ValueError):
     """Its message is written for the user and the model."""
+
+
+class DelegatedSetup(NamedTuple):
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    # The agent's files for the chat's sandbox.
+    vm_chat_files: list[VmChatFile]
 
 
 class DelegatedChild(NamedTuple):
@@ -111,8 +131,9 @@ def check_delegated_access(
 
 def delegated_child_setup(
     setup: ChatTurnSetup, user: User, address: str | None
-) -> tuple[AgentDefinition, ChatTurnSetup, LLM]:
-    """The root's `setup` with the agent's own configuration."""
+) -> DelegatedSetup:
+    """The root's `setup` with the agent's own configuration. The child's file
+    list adds the agent's files to the chat's."""
     persona_id = delegated_persona_id(address) or 0
     with get_session_with_current_tenant() as db_session:
         check_delegated_access(db_session, user, address)
@@ -139,6 +160,27 @@ def delegated_child_setup(
         )
         tool_configuration = capture_persona_tool_configuration(persona, db_session)
         definition = _definition(persona)
+        listed = {file.file_id for file in setup.session_files}
+        session_files = [
+            *setup.session_files,
+            *(
+                SessionFile(
+                    file_id=str(file.id),
+                    filename=file.name,
+                    source=SessionFileSource.AGENT,
+                )
+                for file in agent_files
+                if str(file.id) not in listed
+            ),
+        ]
+        files_dir = delegated_agent_files_dir(persona_id)
+        session_files_prompt = build_session_files_prompt(
+            setup.chat_session_id, session_files
+        )
+        if session_files_prompt and agent_files and setup.sandbox_tools:
+            session_files_prompt += "\n" + DELEGATED_AGENT_FILES_LINE.format(
+                directory=files_dir
+            )
         prompt = PersonaPromptConfig(
             system_prompt=persona.system_prompt,
             task_prompt=persona.task_prompt,
@@ -156,7 +198,8 @@ def delegated_child_setup(
                 if prompt.replace_base_system_prompt
                 else ""
             )
-            + (custom_prompt or ""),
+            + (custom_prompt or "")
+            + (session_files_prompt or ""),
             base_system_prompt=setup.base_system_prompt,
             token_counter=get_llm_token_counter(llm),
             tool_family=llm.config.tool_family,
@@ -195,6 +238,8 @@ def delegated_child_setup(
                 )
             ],
             "extracted_context_files": files,
+            "session_files": session_files,
+            "session_files_prompt": session_files_prompt,
             "search_params": determine_search_params(
                 persona_id, None, files, code_mode=CODE_MODE_ENABLED
             ),
@@ -206,4 +251,11 @@ def delegated_child_setup(
             ),
         }
     )
-    return definition, child_setup, llm
+    vm_chat_files = [
+        VmChatFile(
+            file_id=file.file_id,
+            path=f"{files_dir}/{chat_file_name(file.file_id, file.name)}",
+        )
+        for file in agent_files
+    ]
+    return DelegatedSetup(definition, child_setup, llm, vm_chat_files)

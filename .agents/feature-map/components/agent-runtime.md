@@ -62,10 +62,16 @@ document does not repeat it.
   (`skills/built_in.py:built_in_agent_definition`).
 - **Delegated agents.** An Onyx root turn outside a project also offers, as
   type `agent:<persona id>`, the agents that turn on `allow_delegation` and
-  that the user can use (`chat/delegation.py`). Only the root gets the
+  that are active for the user (`chat/delegation.py`,
+  `db/persona_access.py:get_active_persona_ids_for_user`). A reminder lists
+  them, with each description capped and framed as data. Only the root gets the
   `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
   agent again on each start, restore and inbox start, and builds the child's
   turn setup, model and tools from that agent, on the root's sandbox turn.
+  The builder adds the agent's files to that turn
+  (`SandboxTurn.add_vm_chat_files`, in attachments/agents/<persona id>/), and
+  the child's session file list names them. The next turn's copy deletes
+  them.
   The run store gates the child's tools too. The agent's own children use
   its resources: `db/chat_subagents.py:delegated_owners` finds the owner of
   a restored agent. A failed check raises `DelegatedAgentUnavailableError`,

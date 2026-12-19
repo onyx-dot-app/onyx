@@ -125,8 +125,10 @@ An Agent's action policies cannot override stricter admin rules. If an admin blo
 
 When this option is on, Onyx can start the Agent as a subagent to do part of a task. The option is off by default. It needs a description, because Onyx reads the description to decide when to call the Agent. To have the Agent answer a message yourself, type **@** and pick it.
 
-- Only Onyx calls the Agent, only in a chat that is not in a project, and only for users who can use the Agent.
+- Only Onyx calls the Agent, only in a chat that is not in a project, and only for users who added the Agent or for whom it is on by default.
 - The Agent gets the task from Onyx, not the chat. It uses its own instructions, model, knowledge, and actions.
+- Onyx reads only the start of the description, on one line.
+- If the chat has a sandbox, Onyx copies the Agent's files into it for that turn. Onyx can also open these files.
 - Search uses the permissions of the user who sent the message. The Agent's knowledge limits the search.
 - If the Agent is deleted, the option is turned off, or the user can no longer use the Agent, Onyx gets a message that the Agent is not available.
 
