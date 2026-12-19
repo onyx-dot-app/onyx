@@ -40,3 +40,17 @@ export async function readBoundedResponseChunks(
     reader.releaseLock();
   }
 }
+
+/** Joins the chunks that `readBoundedResponseChunks` read into one array. */
+export function joinChunks(
+  chunks: Uint8Array<ArrayBuffer>[],
+  size: number
+): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
