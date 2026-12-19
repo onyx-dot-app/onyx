@@ -1646,6 +1646,13 @@
           "tooltip": {
             "syncing": "権限の同期はすでに待機中または実行中です"
           }
+        },
+        "prune": {
+          "label": "今すぐドキュメントを整理",
+          "description": "{state, select, running {ソースから削除された、またはコネクタの範囲外になったインデックス済みドキュメントを削除します（実行中）。} scheduled {ソースから削除された、またはコネクタの範囲外になったインデックス済みドキュメントを削除します。これはコネクタの整理スケジュールに従って自動でも実行されます。} other {ソースから削除された、またはコネクタの範囲外になったインデックス済みドキュメントを削除します。}}",
+          "tooltip": {
+            "pruning": "整理はすでに実行中です"
+          }
         }
       },
       "reEnableModal": {
@@ -1846,7 +1853,9 @@
         "runResolveFailed": "解決できませんでした: {message}",
         "runsResolved": "{count, plural, other {# 件の実行}}を解決済みにしました。",
         "permissionSyncStarted": "権限の同期を開始しました",
-        "permissionSyncFailed": "権限の同期を開始できませんでした"
+        "permissionSyncFailed": "権限の同期を開始できませんでした",
+        "pruneQueued": "整理をキューに追加しました。バックグラウンドワーカーが空き次第開始します。",
+        "pruneFailed": "整理を開始できませんでした"
       },
       "backButton": {
         "label": "すべてのコネクタ"

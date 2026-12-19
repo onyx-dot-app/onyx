@@ -41,6 +41,7 @@ import {
   SvgPlay,
   SvgPlayCircle,
   SvgRefreshCw,
+  SvgScissors,
   SvgSettings,
   SvgSlowMotion,
   SvgTrash,
@@ -56,6 +57,7 @@ import {
   releaseIndexingHold,
   triggerIndexing,
   triggerPermissionSync,
+  triggerPrune,
 } from "@/lib/connectors/svc";
 import {
   ConnectorCredentialPairStatus,
@@ -170,6 +172,12 @@ function Main({ ccPairId }: { ccPairId: number }) {
     ccPairId,
     "group_sync",
     ccPair !== undefined && isPermSynced(ccPair.access_type),
+    CC_PAIR_STATUS_POLL_MS
+  );
+  const { data: latestPrune, mutate: refreshLatestPrune } = useLatestCCPairRun(
+    ccPairId,
+    "pruning",
+    ccPair !== undefined,
     CC_PAIR_STATUS_POLL_MS
   );
 
@@ -325,6 +333,21 @@ function Main({ ccPairId }: { ccPairId: number }) {
     }
     toast.success(t("toasts.permissionSyncStarted"));
     refresh();
+  };
+
+  const prune = async () => {
+    if (!ccPair) return;
+    setBusy(true);
+    const failure = await triggerPrune(ccPair.id, t("toasts.pruneFailed"));
+    setBusy(false);
+    if (failure !== null) {
+      toast.error(failure);
+      return;
+    }
+    toast.success(t("toasts.pruneQueued"));
+    refresh();
+    // A prune the route sent at once has its run already, so the item disables now and not at the next poll.
+    void refreshLatestPrune();
   };
 
   useEffect(() => {
@@ -485,6 +508,36 @@ function Main({ ccPairId }: { ccPairId: number }) {
           },
         ]
       : [];
+  const latestPruneRun = latestPrune?.items[0];
+  const pruneOpen =
+    latestPruneRun?.kind === "pruning" &&
+    latestPruneRun.attempt.status === "in_progress";
+  // Until the first read, a running prune would look startable.
+  const pruneUnknown = latestPrune === undefined;
+  // A pair with no indexed docs has nothing to prune.
+  const pruneItems: DropdownMenuItem[] =
+    !isDeleting && hasIndexed(ccPair)
+      ? [
+          {
+            kind: "action",
+            id: "prune",
+            icon: SvgScissors,
+            title: t("manageMenu.prune.label"),
+            description: t("manageMenu.prune.description", {
+              state: pruneOpen
+                ? "running"
+                : ccPair.connector.prune_freq
+                  ? "scheduled"
+                  : "other",
+            }),
+            tooltip: pruneOpen
+              ? t("manageMenu.prune.tooltip.pruning")
+              : undefined,
+            disabled: busy || pruneOpen || pruneUnknown,
+            onSelect: () => void prune(),
+          },
+        ]
+      : [];
   const toggleItems: DropdownMenuItem[] = isDeleting
     ? []
     : [
@@ -536,6 +589,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
         ...startItems,
         ...reIndexItems(false),
         ...syncItems,
+        ...pruneItems,
         ...reIndexItems(true),
         ...toggleItems,
         ...dangerItems,

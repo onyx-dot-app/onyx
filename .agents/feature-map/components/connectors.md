@@ -430,8 +430,8 @@ downloaded file with
   ([[#slim-listing-raises-on-auth-failure]]), a slim pass that differs from the
   index pass ([[#slim-and-index-same-ids]]), or a listing that honors the
   indexing start ([[#honor-time-window]]). To reproduce, delete one document at
-  the source and run `POST /api/manage/admin/cc-pair/{id}/prune` through the
-  frontend. Only that document must leave the index.
+  the source and select **Manage Index > Prune Docs Now** on the connector page
+  (`POST /api/manage/admin/cc-pair/{id}/prune`). Only that document must leave the index.
 - `investigate-unrepaired-failure` **Investigate a failed document that re-index never repairs.** Compare the
   failure's `document_id` with the indexed `Document.id`
   ([[#failure-id-is-document-id]]). A source-native id never matches.
