@@ -12,9 +12,14 @@ import {
   SvgOverflow,
   SvgPlugBroken,
 } from "@opal/illustrations";
-import type { RichStr } from "@opal/types";
+import type { IconFunctionComponent, RichStr } from "@opal/types";
 import type { ChatFilePreviewState } from "@/lib/filePreview/hooks";
-import { resolveFilePreviewFormat, svgDataUrl } from "@/lib/filePreview/format";
+import {
+  MAX_RENDERED_MARKDOWN_CHARACTERS,
+  resolveFilePreviewFormat,
+  svgDataUrl,
+} from "@/lib/filePreview/format";
+import type { ChatFilePreviewData } from "@/lib/filePreview/loadChatFilePreview";
 import FloatingFooter from "@/sections/file-preview/FloatingFooter";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
 import { PreviewUnavailable } from "@/sections/file-preview/PreviewUnavailable";
@@ -38,8 +43,6 @@ const HTML_PREVIEW_POLICY =
 // file is ignored.
 const HTML_PREVIEW_PROLOGUE = `<!DOCTYPE html><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_POLICY}">`;
 
-const MAX_RENDERED_MARKDOWN_CHARACTERS = 200_000;
-
 // PDF.js loads only when a PDF opens
 const PdfViewer = dynamic(() => import("@/sections/file-preview/PdfViewer"), {
   ssr: false,
@@ -55,35 +58,147 @@ export function FilePreviewScope({ children }: { children: ReactNode }) {
   return <SWRConfig value={value}>{children}</SWRConfig>;
 }
 
+/** Why a file shows a card in place of its preview. */
+export type FilePreviewFallbackReason =
+  | "loadError"
+  | "unavailable"
+  | "renderError"
+  | "tooLarge"
+  | "unsupported";
+
+export interface FilePreviewFallback {
+  reason: FilePreviewFallbackReason;
+  fileName: string;
+  // Loads the file again; only for `loadError`
+  retry?: () => void;
+}
+
 interface FilePreviewBodyProps {
   preview: ChatFilePreviewState;
   fileName: string;
   /** The host shows its own Download, so the preview's actions leave it out. */
   hideDownload?: boolean;
+  /**
+   * `panel`: the content fills the preview, with its actions in a footer.
+   * `page`: each format's page form, with no footer, for a host that draws
+   * the chrome around it.
+   */
+  variant?: "panel" | "page";
+  /**
+   * The previous file stays on screen while a new one loads. Use it with
+   * `useChatFilePreview(..., keepPreviousData = true)`.
+   */
+  keepPrevious?: boolean;
+  /**
+   * Wraps or replaces the rendering of a loaded file. `content` is the
+   * default rendering; return it to keep it. `failRender` shows the render
+   * error card, as the default PDF and image views do when they fail.
+   */
+  renderContent?: (
+    data: ChatFilePreviewData,
+    content: ReactNode,
+    failRender: () => void
+  ) => ReactNode;
+  /** Replaces the card of a file that does not show. */
+  renderFallback?: (fallback: FilePreviewFallback) => ReactNode;
+  /** More actions on the default card, after its download. */
+  fallbackAction?: ReactNode;
 }
+
+const FALLBACK_CARDS = {
+  loadError: {
+    illustration: SvgPlugBroken,
+    title: "error.title",
+    description: "error.description",
+  },
+  unavailable: {
+    illustration: SvgNotFound,
+    title: "unavailable.title",
+    description: "unavailable.description",
+  },
+  renderError: {
+    illustration: SvgPlugBroken,
+    title: "renderError.title",
+    description: "renderError.description",
+  },
+  tooLarge: {
+    illustration: SvgOverflow,
+    title: "tooLarge.title",
+    description: "tooLarge.description",
+  },
+  unsupported: {
+    illustration: SvgNoResult,
+    title: "unsupported.title",
+    description: "unsupported.description",
+  },
+} as const satisfies Record<
+  FilePreviewFallbackReason,
+  { illustration: IconFunctionComponent; title: string; description: string }
+>;
 
 /**
  * A chat file's preview, below a header that the host draws: the content for
  * its format, with its download over its bottom or in a slot the host gives
- * (`PreviewActionsSlotContext`). Markdown, CSV, HTML and SVG show rendered. The chat's right panel and
- * the preview modal both show files through it. A file that does not load or
+ * (`PreviewActionsSlotContext`). Markdown, CSV, HTML and SVG show rendered.
+ * The chat's right panel and the preview modal both show files through it,
+ * and a page host through `variant="page"`. A file that does not load or
  * render shows one card with its download instead.
  */
 export const FilePreviewBody = memo(function FilePreviewBody({
   preview,
   fileName,
   hideDownload = false,
+  variant = "panel",
+  keepPrevious = false,
+  renderContent,
+  renderFallback,
+  fallbackAction,
 }: FilePreviewBodyProps) {
   const t = useTranslations("chat.filePreview");
   const { data, error, isLoading, retry } = preview;
-  const [renderFailed, setRenderFailed] = useState(false);
+  const page = variant === "page";
+  // Kept by the data they apply to, so a new version starts clean.
+  const [failedData, setFailedData] = useState<ChatFilePreviewData | null>(
+    null
+  );
   // A drawing that the browser cannot render shows its source instead.
-  const [showSource, setShowSource] = useState(false);
-  const failRender = useCallback(() => setRenderFailed(true), []);
+  const [sourceData, setSourceData] = useState<ChatFilePreviewData | null>(
+    null
+  );
+  const renderFailed = data !== undefined && failedData === data;
+  const showSource = data !== undefined && sourceData === data;
+  const failRender = useCallback(() => setFailedData(data ?? null), [data]);
 
+  function fallback(reason: FilePreviewFallbackReason, name: string) {
+    const card: FilePreviewFallback = {
+      reason,
+      fileName: name,
+      retry: reason === "loadError" ? retry : undefined,
+    };
+    if (renderFallback) return renderFallback(card);
+    const { illustration, title, description } = FALLBACK_CARDS[reason];
+    return (
+      <PreviewUnavailable
+        fileName={name}
+        fileUrl={preview.url}
+        illustration={illustration}
+        title={t(title)}
+        description={t(description, {
+          size: data?.kind === "tooLarge" ? data.limitMB : 0,
+        })}
+        onRetry={card.retry}
+        action={fallbackAction}
+      />
+    );
+  }
+
+  // With `keepPrevious`, `data` is the old file's while the new one loads.
+  const loading = keepPrevious
+    ? !data && !error
+    : isLoading || (!data && !error);
   let content: ReactNode;
   let footer: ReactNode = null;
-  if (isLoading || (!data && !error)) {
+  if (loading) {
     // The server converts a Word or PowerPoint file on its first preview,
     // which can take much longer than a download
     content = (
@@ -96,41 +211,20 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         }
       />
     );
-  } else if (!data) {
-    content = (
-      <PreviewUnavailable
-        fileName={fileName}
-        fileUrl={preview.url}
-        illustration={SvgPlugBroken}
-        title={t("error.title")}
-        description={t("error.description")}
-        onRetry={retry}
-      />
-    );
+  } else if (!data || (keepPrevious && error && !isLoading)) {
+    content = fallback("loadError", fileName);
   } else if (data.kind === "unavailable") {
-    content = (
-      <PreviewUnavailable
-        fileName={data.name}
-        fileUrl={preview.url}
-        illustration={SvgNotFound}
-        title={t("unavailable.title")}
-        description={t("unavailable.description")}
-      />
-    );
+    content = fallback("unavailable", data.name);
   } else if (renderFailed) {
-    content = (
-      <PreviewUnavailable
-        fileName={data.name}
-        fileUrl={preview.url}
-        illustration={SvgPlugBroken}
-        title={t("renderError.title")}
-        description={t("renderError.description")}
-      />
-    );
+    content = fallback("renderError", data.name);
+  } else if (data.kind === "tooLarge" || data.kind === "unsupported") {
+    content = fallback(data.kind, data.name);
   } else {
-    const download = hideDownload ? null : (
-      <DownloadButton fileUrl={preview.url} fileName={data.name} />
-    );
+    const download =
+      hideDownload || page ? null : (
+        <DownloadButton fileUrl={preview.url} fileName={data.name} />
+      );
+    const downloadFooter = download && <FloatingFooter right={download} />;
     switch (data.kind) {
       case "code": {
         if (data.render === "svg" && !showSource) {
@@ -139,8 +233,8 @@ export const FilePreviewBody = memo(function FilePreviewBody({
               src={svgDataUrl(data.text)}
               fileName={data.name}
               actions={download}
-              // A drawing the browser cannot render still shows its source
-              onError={() => setShowSource(true)}
+              variant={variant}
+              onError={() => setSourceData(data)}
             />
           );
         } else if (data.render === "html") {
@@ -155,47 +249,55 @@ export const FilePreviewBody = memo(function FilePreviewBody({
               className="h-full w-full border-0 bg-background-neutral-00"
             />
           );
-          footer = download && <FloatingFooter right={download} />;
+          footer = downloadFooter;
         } else {
           content = (
-            <CodeFilePreview text={data.text} language={data.language} />
-          );
-          footer = (
-            <FloatingFooter
-              codeBackground={data.language !== "plaintext"}
-              left={
-                <Text as="p" font="main-ui-body" color="text-03">
-                  {t("lineCount.label", { count: data.lineCount })}
-                </Text>
-              }
-              right={download}
+            <CodeFilePreview
+              text={data.text}
+              language={data.language}
+              variant={page ? "page" : "frame"}
             />
           );
+          if (!page)
+            footer = (
+              <FloatingFooter
+                codeBackground={data.language !== "plaintext"}
+                left={
+                  <Text as="p" font="main-ui-body" color="text-03">
+                    {t("lineCount.label", { count: data.lineCount })}
+                  </Text>
+                }
+                right={download}
+              />
+            );
         }
         break;
       }
       case "markdown": {
         const tooLong = data.text.length > MAX_RENDERED_MARKDOWN_CHARACTERS;
         content = tooLong ? (
-          <CodeFilePreview text={data.text} language="plaintext" />
+          <CodeFilePreview
+            text={data.text}
+            language="plaintext"
+            variant={page ? "page" : "frame"}
+          />
         ) : (
-          <MarkdownFilePreview text={data.text} />
+          <MarkdownFilePreview
+            text={data.text}
+            variant={page ? "page" : "frame"}
+          />
         );
-        footer = download && <FloatingFooter right={download} />;
+        footer = downloadFooter;
         break;
       }
-      case "csv": {
-        content = <SpreadsheetPreview sheets={data.sheets} />;
-        footer = download && <FloatingFooter right={download} />;
-        break;
-      }
+      case "csv":
       case "spreadsheet":
         content = <SpreadsheetPreview sheets={data.sheets} />;
-        footer = download && <FloatingFooter right={download} />;
+        footer = downloadFooter;
         break;
       case "pdf":
         content = <PdfViewer blob={data.blob} onError={failRender} />;
-        footer = download && <FloatingFooter right={download} />;
+        footer = downloadFooter;
         break;
       case "image":
         content = (
@@ -203,35 +305,16 @@ export const FilePreviewBody = memo(function FilePreviewBody({
             src={preview.url}
             fileName={data.name}
             actions={download}
+            variant={variant}
             onError={failRender}
           />
         );
         break;
-      case "tooLarge":
-        content = (
-          <PreviewUnavailable
-            fileName={data.name}
-            fileUrl={preview.url}
-            illustration={SvgOverflow}
-            title={t("tooLarge.title")}
-            description={t("tooLarge.description", { size: data.limitMB })}
-          />
-        );
-        break;
-      case "unsupported":
-        content = (
-          <PreviewUnavailable
-            fileName={data.name}
-            fileUrl={preview.url}
-            illustration={SvgNoResult}
-            title={t("unsupported.title")}
-            description={t("unsupported.description")}
-          />
-        );
-        break;
     }
+    if (renderContent) content = renderContent(data, content, failRender);
   }
 
+  if (page) return <>{content}</>;
   return (
     <Section
       gap={0}
