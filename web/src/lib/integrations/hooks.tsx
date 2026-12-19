@@ -994,9 +994,6 @@ export function useMyAccountConnection(
   };
 }
 
-/** The key of the integrations view in the tools dropdown's `views`. */
-export const CHAT_INTEGRATIONS_VIEW = "integrations";
-
 export interface ChatIntegrationsViewOptions {
   agentId: number;
   toolConfiguration: ToolConfigurationHandle;
@@ -1147,7 +1144,6 @@ export function useChatIntegrationsView({
   });
 
   return {
-    key: CHAT_INTEGRATIONS_VIEW,
     search: {
       placeholder: t("search.placeholder"),
       onChange: setSearch,

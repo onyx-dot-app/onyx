@@ -107,14 +107,13 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   return (side === "start") !== isRtl() ? "left" : "right";
 }
 
-/** Whether the browser shows focus on the element: keyboard focus, not a
- *  pointer's. A browser without the selector counts as the keyboard. */
-function showsFocus(element: Element): boolean {
-  try {
-    return element.matches(":focus-visible");
-  } catch {
-    return true;
-  }
+// Whether the last input was a pointer's. Focus that comes after it is not
+// the keyboard's: a menu that closes on a click gives focus back to its
+// trigger. `:focus-visible` is not used, because jsdom never matches it.
+let pointerInput = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => (pointerInput = true), true);
+  document.addEventListener("keydown", () => (pointerInput = false), true);
 }
 
 /**
@@ -214,7 +213,7 @@ function Tooltip({
         // gives back after a pointer action, such as a closed menu to its
         // trigger, must not open it.
         onFocus={(event) => {
-          if (suppressed || !showsFocus(event.currentTarget)) {
+          if (suppressed || pointerInput) {
             event.preventDefault();
           }
         }}

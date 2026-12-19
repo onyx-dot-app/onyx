@@ -34,7 +34,6 @@ import ChromeSwitchLineItem, {
   type ChromeSwitchHandle,
 } from "@/sections/chat/browser/ChromeSwitchLineItem";
 import {
-  CHAT_INTEGRATIONS_VIEW,
   useAgentChatIntegrations,
   useChatIntegrationsView,
 } from "@/lib/integrations/hooks";
@@ -82,6 +81,9 @@ export default function ToolsPopover({
     </ToolsPopoverProvider>
   );
 }
+
+/** The key of the integrations view in the dropdown's `views`. */
+const INTEGRATIONS_VIEW = "integrations";
 
 /** The sources view: one switch per source that the agent can search. */
 function useSourcesView(): DropdownView {
@@ -161,10 +163,14 @@ function ToolsDropdown({
   );
   // A view change shows two cards for a moment, each with a Your Chrome row.
   // The row of the card that leaves must not clear the handle of the other,
-  // so only a handle is kept.
-  function attachChromeSwitch(handle: ChromeSwitchHandle | null) {
-    if (handle) setChromeSwitch(handle);
-  }
+  // so only a handle is kept. Stable: React attaches a ref again when the
+  // callback changes, and each attach here sets state.
+  const attachChromeSwitch = useCallback(
+    (handle: ChromeSwitchHandle | null) => {
+      if (handle) setChromeSwitch(handle);
+    },
+    []
+  );
 
   const canManageConnectors = hasPermission(
     permissions,
@@ -210,8 +216,8 @@ function ToolsDropdown({
     id: "integrations",
     keywords: [tIntegrations("trigger.label")],
     disabled,
-    onActivate: (views) => views.push(CHAT_INTEGRATIONS_VIEW),
-    onSecondary: (views) => views.push(CHAT_INTEGRATIONS_VIEW),
+    onActivate: (views) => views.push(INTEGRATIONS_VIEW),
+    onSecondary: (views) => views.push(INTEGRATIONS_VIEW),
     render: ({ highlighted, props }) => (
       <LineItemButton
         presentational
@@ -261,7 +267,7 @@ function ToolsDropdown({
         items={items}
         views={{
           [SOURCES_VIEW]: sourcesView,
-          [CHAT_INTEGRATIONS_VIEW]: integrationsView,
+          [INTEGRATIONS_VIEW]: integrationsView,
         }}
       />
     </Dropdown>
