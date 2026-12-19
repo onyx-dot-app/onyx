@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from datetime import datetime, timedelta
 from itertools import pairwise
 from typing import Any
@@ -24,6 +24,8 @@ from onyx.db.scheduled_task import insert_run, mark_run_status
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import action_ids
+from tests.integration.common_utils.managers.llm_provider import LLMProviderManager
+from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.test_models import DATestUser
 
 _created_task_ids: list[UUID] = []
@@ -61,6 +63,7 @@ def _create_task(
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
     timezone: str | None = None,
+    choices: Mapping[str, int | None] | None = None,
 ) -> httpx2.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
@@ -74,6 +77,7 @@ def _create_task(
         body["integrations"] = integrations
     if timezone is not None:
         body["timezone"] = timezone
+    body.update(choices or {})
     response = client.post(
         _url(),
         json=body,
@@ -968,4 +972,50 @@ def test_a_schedule_preview_rejects_an_unknown_mode_or_timezone(
             admin_user, "advanced", {"cron": "0 9 * * *"}, "Mars/Olympus_Mons"
         ).status_code
         == 422
+    )
+
+
+def test_a_task_saves_only_an_agent_and_a_model_that_its_owner_can_use(
+    admin_user: DATestUser, basic_user: DATestUser
+) -> None:
+    shared_agent = PersonaManager.create(admin_user, is_public=True)
+    private_agent = PersonaManager.create(admin_user, is_public=False)
+    shared_model = LLMProviderManager.create(
+        admin_user, set_as_default=False, is_public=True
+    ).model_configuration_ids[0]
+    private_model = LLMProviderManager.create(
+        admin_user, set_as_default=False, is_public=False
+    ).model_configuration_ids[0]
+
+    for choices in (
+        {"persona_id": private_agent.id},
+        {"model_configuration_id": private_model},
+    ):
+        refused = _create_task(basic_user, choices=choices)
+        assert refused.status_code == 400, choices
+
+    created = _create_task(
+        basic_user,
+        choices={"persona_id": shared_agent.id, "model_configuration_id": shared_model},
+    )
+    assert created.status_code == 200, created.text
+    task = created.json()
+    assert (task["persona_id"], task["model_configuration_id"]) == (
+        shared_agent.id,
+        shared_model,
+    )
+    task_id = UUID(task["id"])
+
+    # A patch without the fields keeps them; a field set to null is the default.
+    renamed = _patch_task(basic_user, task_id, {"name": "Renamed"})
+    assert renamed.json()["persona_id"] == shared_agent.id
+    cleared = _patch_task(basic_user, task_id, {"model_configuration_id": None})
+    assert cleared.status_code == 200, cleared.text
+    assert (cleared.json()["persona_id"], cleared.json()["model_configuration_id"]) == (
+        shared_agent.id,
+        None,
+    )
+    assert (
+        _patch_task(basic_user, task_id, {"persona_id": private_agent.id}).status_code
+        == 400
     )

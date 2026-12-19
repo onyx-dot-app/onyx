@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import BackgroundTasks, Request
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -36,15 +36,24 @@ from onyx.db.chat import (
     delete_messages_and_files_from_chat_session,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.enums import (
+    ChatSessionSharedStatus,
+    ScheduledTaskErrorClass,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
+)
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
     ChatResponseCheckpoint,
     ChatSession,
     Integration,
+    Persona,
+    ScheduledTask,
     User,
 )
+from onyx.db.scheduled_task import create_scheduled_task, insert_run
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.models import (
     AssistantMessage,
@@ -54,6 +63,7 @@ from onyx.llm.models import (
     ToolResultMessage,
 )
 from onyx.llm.override_models import LLMOverride
+from onyx.scheduled_tasks.agent_choice import AGENT_UNAVAILABLE
 from onyx.server.features.action_policies.models import ApprovalChoice
 from onyx.server.query_and_chat.chat_backend import (
     decide_approval,
@@ -83,6 +93,7 @@ from tests.external_dependency_unit.chat.test_wait_agent import (
     _wait_until,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
+from tests.external_dependency_unit.db.agent_sharing_helpers import create_test_persona
 from tests.external_dependency_unit.integration_helpers import (
     delete_integrations,
     give_access,
@@ -553,3 +564,63 @@ def test_two_decided_roots_are_not_agents(
     turns.decide(second)
 
     assert not turns.status().has_active_subagents
+
+
+def test_a_scheduled_run_whose_agent_is_gone_fails_on_resume(
+    turns: ApprovalTurns, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run checks its agent at start. The agent can go while the run waits
+    for approval; the approval then fails the response and the run with the
+    reason, pauses the task, and the run does not continue with another
+    agent."""
+    agent = create_test_persona(db_session, owner=turns.user)
+    chat = db_session.get_one(ChatSession, turns.chat_session_id)
+    chat.persona_id = agent.id
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=turns.user.id,
+        name="Daily digest",
+        prompt="Email the team",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
+        editor_mode="advanced",
+        persona_id=agent.id,
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    run.chat_session_id = turns.chat_session_id
+    run.status = ScheduledTaskRunStatus.RUNNING
+    db_session.commit()
+    try:
+        stops = turns.start(monkeypatch, Script(turns.tool))
+        assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+        [request] = turns.requests()
+        agent.deleted = True
+        db_session.commit()
+
+        turns.decide(request)
+
+        _wait_until(
+            lambda: turns.response_status(request.chat_message_id) == RunStatus.ERROR,
+            "the response fails",
+        )
+        assert turns.sent == []
+        db_session.expire_all()
+        assert run.status == ScheduledTaskRunStatus.FAILED
+        assert run.error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
+        assert run.error_detail == AGENT_UNAVAILABLE
+        assert task.status == ScheduledTaskStatus.PAUSED
+    finally:
+        assert chat_turn_work.wait_idle(timeout=30)
+        db_session.rollback()
+        db_session.execute(delete(ScheduledTask).where(ScheduledTask.id == task.id))
+        db_session.execute(
+            update(ChatSession)
+            .where(ChatSession.id == turns.chat_session_id)
+            .values(persona_id=DEFAULT_PERSONA_ID)
+        )
+        db_session.execute(delete(Persona).where(Persona.id == agent.id))
+        db_session.commit()

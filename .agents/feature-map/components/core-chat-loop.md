@@ -162,7 +162,7 @@ dropped that column. The chat's model is `current_alternate_model`,
 which the web writes through `PUT /chat/update-chat-session-model` on each
 send. A turn that resumes a suspended response, and an agent host that
 resumes parked agent runs, use the model, tools and search filters that the
-parked run's checkpoint saved instead (`db/chat_checkpoint.py:parked_response_settings`). Pending human submissions run the same hook before queue storage;
+parked run's checkpoint saved instead (`db/chat_checkpoint.py:parked_response_settings`). Each turn of an in-flight scheduled run's chat checks its agent and model again before model selection (`scheduled_tasks/agent_choice.py:check_run_agent_and_model`); a failed check fails the run, pauses the task and refuses the turn instead of a fall back ([[craft-scheduled-tasks]]). Pending human submissions run the same hook before queue storage;
 setup reuses that processed text without rewriting it again. Then setup resolves the custom agent prompt, memories, the
 reserved tokens, the tool configuration and the branch summary, and copies the
 history out of the ORM rows. It closes the DB session before slow file loading,

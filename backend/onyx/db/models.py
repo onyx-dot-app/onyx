@@ -9461,6 +9461,14 @@ class ScheduledTask(Base):
     # UI hint for which editor mode produced this schedule; the rule is the
     # source of truth for execution.
     editor_mode: Mapped[str] = mapped_column(String, nullable=False)
+    # The agent and the model of each run. NULL uses the default agent, and
+    # the agent's model, else the default model.
+    persona_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("persona.id", ondelete="SET NULL"), nullable=True
+    )
+    # No foreign key: a provider sync deletes retired models, and the id of a
+    # deleted model must stay, so the task's runs fail and do not change model.
+    model_configuration_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     status: Mapped[ScheduledTaskStatus] = mapped_column(
         Enum(ScheduledTaskStatus, native_enum=False, name="scheduledtaskstatus"),

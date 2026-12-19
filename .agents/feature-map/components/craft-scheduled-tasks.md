@@ -1,8 +1,8 @@
 # Scheduled Tasks
 
 > A user schedules a prompt to run on a timer. Each fire creates a new hidden
-> chat owned by the user, runs one chat turn of the default agent with nobody
-> watching, and records a run row that the user opens later as a chat.
+> chat owned by the user, runs one chat turn of the task's agent and model
+> with nobody watching, and records a run row that the user opens later as a chat.
 
 **Verified against:** `0135795fdf` (2026-11-20)
 **Edition:** CE
@@ -30,8 +30,11 @@ such as Slack or Gmail, that the form shows as a row of the integration list
 with Connect, or as not available, when the task list does not show it:
 `TaskActionPolicies` `suggested`) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
 new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
-cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
-prompt, picks a
+cannot show it (the default when there is no cron form of at most 256 characters), the integration links, and the agent and the model; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
+prompt, picks an agent and a model
+(`sections/scheduledTasks/TaskAgentModelFields.tsx`: the Discord bot's agent
+select over `useAgents`, and the agent editor's `SimpleModelSelector` over the
+agent's models, with a Default row; a new agent resets the model), picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -215,10 +218,15 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
     one notification
-  2 create the chat (default agent), link run.chat_session_id, RUNNING:
+  2 the owner must still be able to use the task's agent and model
+    (`agent_choice.agent_or_model_problem`), else FAILED
+    (agent_or_model_unavailable), the task PAUSED, one notification
+    (`fail_and_pause_run__no_commit`); each turn checks them again
+  3 create the chat with the task's agent and `llm_override` and
+    `current_alternate_model` (its model), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
-  3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
-  4 sync_chat_run__no_commit: the response status gives the run status
+  4 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
+  5 sync_chat_run__no_commit: the response status gives the run status
   any exception -> FAILED + notification; executor.py:_error_class maps
     OnyxError codes to error classes, and only an OnyxError detail is kept
     (other errors keep no error_detail). ScheduledRunHistory.tsx:runDetail
@@ -496,7 +504,31 @@ desktop launcher's Ask send none (UTC).
   to the chat executor. Runs have no link to Craft build sessions, and Craft
   sessions have no scheduled-task authority. The migration that moved runs to
   chat failed the Craft runs that were still in flight.
-- **Default agent only.** A task has no agent column yet.
+- **Agent and model per task.** `scheduled_task.persona_id` and
+  `model_configuration_id` (NULL: the default agent; the agent's model, else
+  the default model). The chat of a run stores them as `persona_id` and
+  `llm_override`, and the model also as `current_alternate_model`, which the
+  web composer restores, so follow-ups use them too. The create and the update
+  check them for the owner (`scheduled_tasks/agent_choice.py`, the checks of
+  a chat send, and the model must be enabled and able to chat; with no
+  model, the agent's own model gets these checks); an update checks them only
+  when it changes them. The task detail returns `model_name`, so the editor
+  shows a saved model that the model list has not loaded yet. A run checks
+  them again and fails (`AGENT_OR_MODEL_UNAVAILABLE`) and pauses the task.
+  Each turn of an in-flight run's chat (the first turn, an approval resume, a
+  Connect follow-up) checks them again before model selection
+  (`agent_choice.check_run_agent_and_model` in `prepare_chat_turn`): a failed
+  check fails the run with the same class and pauses the task in its own
+  transaction, then refuses the turn. Other chats keep the fall back. These
+  checks are instead of the silent
+  fall back to the default model of a chat send: the owner chose them, and
+  a run with others can look right and be wrong. `model_configuration_id`
+  has no foreign key, so a model that a provider sync or an admin deletes
+  stays as a dangling id and its runs fail with this class. A hard delete of
+  the agent sets `persona_id` to NULL (the default agent). The agent gives instructions, knowledge and built-in tools; the
+  task's integration links stay the only integrations of the run
+  (`chat_integrations`), with the agent's argument overrides of the ones
+  the task links. The agent tools do not set an agent or a model.
 - **The chat time cap.** A run has no cap of its own: it ends with its
   response, which stops itself at the chat deadline (`CHAT_EXECUTION_TIMEOUT_S`,
   one hour). The run then ends FAILED with `timeout`. A response whose worker
