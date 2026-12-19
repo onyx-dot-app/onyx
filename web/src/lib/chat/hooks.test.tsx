@@ -1082,6 +1082,34 @@ describe("useOpenArtifactFromUrl", () => {
     await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, pinned));
   });
 
+  test("a new session opens a file of any chat", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
+    });
+    const openFile = jest.fn();
+    renderHook(() =>
+      useOpenArtifactFromUrl(null, openFile, { newSession: true })
+    );
+    await waitFor(() => expect(openFile).toHaveBeenCalledWith(FILE, false));
+  });
+
+  test("a page that is not a new session waits for the file's chat", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
+    });
+    const openFile = jest.fn();
+    renderHook(() => useOpenArtifactFromUrl(null, openFile), {
+      wrapper: ({ children }) => (
+        <SWRConfig value={{ provider: () => new Map() }}>{children}</SWRConfig>
+      ),
+    });
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   test("a cached response of an earlier visit waits for the newest version", async () => {
     mockSearchParams = new URLSearchParams({
       [SEARCH_PARAM_NAMES.ARTIFACT_ID]: ARTIFACT_ID,
