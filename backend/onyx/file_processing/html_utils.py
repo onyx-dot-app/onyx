@@ -123,7 +123,7 @@ def format_document_soup(
             if element_text:
                 content_to_add = (
                     element_text
-                    if in_pre
+                    if in_pre and not in_table
                     else format_element_text(
                         element_text, _get_ancestor_link_href(e, in_table)
                     )
