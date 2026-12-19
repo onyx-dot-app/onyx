@@ -11989,6 +11989,9 @@
         },
         "manageSkills": {
           "label": "إدارة المهارات"
+        },
+        "agentsGroup": {
+          "label": "الوكلاء"
         }
       },
       "microphoneButton": {
@@ -14135,6 +14138,11 @@
       "questionName": "سؤال",
       "previous": "الطلب السابق ({position} من {count})",
       "next": "الطلب التالي ({position} من {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "لا يمكنك استخدام هذا الوكيل. أزِل شريحة الوكيل، أو اطلب من مالكه مشاركته معك.",
+      "projectChat": "لا يمكن لمحادثة المشروع إرسال رسالة إلى وكيل. أزِل شريحة الوكيل لتسأل Onyx.",
+      "oneAgent": "يمكن للرسالة أن تسمّي وكيلًا واحدًا فقط."
     }
   },
   "common": {

@@ -95,6 +95,12 @@ export interface MinimalAgent {
   user_permission: PersonaAccessLevel | null;
 }
 
+/** The fields of an agent that its avatar and name need. */
+export type AnswerAgent = Pick<
+  MinimalAgent,
+  "id" | "name" | "icon_name" | "uploaded_image_id"
+>;
+
 export interface Agent extends MinimalAgent {
   user_file_ids: string[];
   users: MinimalUserSnapshot[];

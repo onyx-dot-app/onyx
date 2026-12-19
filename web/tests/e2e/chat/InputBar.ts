@@ -32,6 +32,8 @@ export class InputBar {
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
   readonly skillPicker: Locator;
+  /** The agent that answers the next messages. */
+  readonly agentChip: Locator;
 
   readonly tile: Locator;
   readonly tileRemoveButton: Locator;
@@ -53,6 +55,7 @@ export class InputBar {
     );
 
     this.skillPicker = page.getByTestId("skill-picker-popover");
+    this.agentChip = page.getByTestId("agent-chip");
 
     this.tile = this.container.locator("[data-rich-tile]");
     this.tileRemoveButton = this.container.locator(
@@ -68,6 +71,17 @@ export class InputBar {
     this.tilePopoverSize = this.tilePopover.getByText(
       /\d+ (lines|characters?)/
     );
+  }
+
+  /** Types `@query` and picks agent `agentId` from the `@` menu. */
+  async pickAgent(query: string, agentId: number): Promise<void> {
+    await this.textbox.click();
+    await this.textbox.pressSequentially(`@${query}`);
+    await this.page.getByTestId(`agent-picker-row-${agentId}`).click();
+  }
+
+  async removeAgentChip(): Promise<void> {
+    await this.agentChip.getByRole("button", { name: /^Remove / }).click();
   }
 
   async fill(text: string): Promise<void> {

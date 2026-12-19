@@ -748,8 +748,8 @@ the chips of a sent question place each recorded mention on the first
 without an index, restore by that rule too. Placement also takes `@name`,
 because messages sent before the `/` trigger hold their mentions that way;
 the composer writes only `/name`. A mention is identified by
-`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration by id; an
-integration's `/name` is its display name and can hold spaces. The `/` menu
+`lib/chat/mentions.ts:mentionKey`: a skill by name, an integration or agent by
+id; an integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
 connected integrations (`useAgentChatIntegrations`), each matched by a word
 of its name. A click on a row of the input bar's Integrations menu

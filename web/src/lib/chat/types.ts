@@ -3,6 +3,7 @@ import type { ChatStream, FileDescriptor, Message } from "@/app/app/types";
 import type { LLMOverride } from "@/app/app/services/lib";
 import type { ProjectFile } from "@/lib/projects/types";
 import type { IntegrationKind } from "@/lib/integrations/types";
+import type { AgentMention, RecordedAgentMention } from "@onyx-ai/shared/api";
 
 /** An integration of the agent the user picked with `/`. The server reads
  * only `integration_id`; `name` is the `/name` text in the message. */
@@ -16,6 +17,10 @@ export interface IntegrationMention {
  * `backend/onyx/chat/mention_models.py`: each kind is one member of the union
  * on `type`. */
 export type Mention = SkillMention | IntegrationMention;
+
+/** A mention that a message sends: a `/` tag, or the agent that answers it,
+ * which the composer shows as a chip and not as a tile. */
+export type MessageMention = Mention | AgentMention;
 
 /** The most distinct mentions one message can send. Mirrors
  * `MAX_MENTIONS_PER_MESSAGE` in `backend/onyx/chat/mention_models.py`. */
@@ -39,13 +44,16 @@ export interface RecordedIntegrationMention extends IntegrationMention {
 
 /** A mention as its question's turn resolved it. Mirrors `RecordedMention`
  * in `backend/onyx/chat/mention_models.py`. */
-export type RecordedMention = RecordedSkillMention | RecordedIntegrationMention;
+export type RecordedMention =
+  | RecordedSkillMention
+  | RecordedIntegrationMention
+  | RecordedAgentMention;
 
 /** A mention as a question holds it: one per picked tile, with `index`, where
  * its `/name` starts in the message. A mention known only from the server,
  * such as a recorded or queued one, has no `index`. The server gets each
  * mention once, without `index` (`lib/chat/mentions.ts:requestMentions`). */
-export type ComposedMention = Mention & { index?: number };
+export type ComposedMention = MessageMention & { index?: number };
 
 /** A mention at a known place in its message. */
 export type PlacedMention = Mention & { index: number };
@@ -83,7 +91,7 @@ export interface PendingChatMessage {
   delivery: "send" | "queue" | "interrupt";
   target_response_id: number | null;
   llm_override: LLMOverride | null;
-  mentions: Mention[];
+  mentions: MessageMention[];
 }
 
 export interface ChatHistoryPage {

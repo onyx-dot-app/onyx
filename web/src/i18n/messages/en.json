@@ -11989,6 +11989,9 @@
         },
         "manageSkills": {
           "label": "Manage skills"
+        },
+        "agentsGroup": {
+          "label": "Agents"
         }
       },
       "microphoneButton": {
@@ -14135,6 +14138,11 @@
       "questionName": "A question",
       "previous": "Previous request ({position} of {count})",
       "next": "Next request ({position} of {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "You cannot use this agent. Remove the agent chip, or ask its owner to share it with you.",
+      "projectChat": "A project chat cannot send a message to an agent. Remove the agent chip to ask Onyx.",
+      "oneAgent": "A message can name only one agent."
     }
   },
   "common": {

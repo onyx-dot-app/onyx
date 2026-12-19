@@ -76,7 +76,11 @@ import {
 } from "@/lib/chat/browser/chromeChoice";
 import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
-import { usePinnedAgents } from "@/lib/agents/hooks";
+import {
+  agentChipChoice,
+  setAgentChip,
+  usePinnedAgents,
+} from "@/lib/agents/hooks";
 import {
   useChatSessionStore,
   useCurrentMessageTree,
@@ -102,6 +106,7 @@ import {
   settleChatSession,
 } from "@/lib/chat/settleChatSession";
 import type { ComposedMessage, UnsentMessage } from "@/lib/chat/types";
+import { agentMentionOf, withAgentMention } from "@/lib/chat/mentions";
 import {
   stopChatSession,
   STOP_BEFORE_DISPATCH,
@@ -144,6 +149,8 @@ interface UseChatControllerProps {
   /** Owned by the surface, so the input bar and this read the same one. */
   toolConfiguration: ToolConfigurationHandle;
   activeAgent: MinimalAgent | undefined;
+  /** The agent a new chat is created with. Defaults to `activeAgent`. */
+  sessionAgent?: MinimalAgent;
   availableAgents: MinimalAgent[];
   existingChatSessionId: string | null;
   searchParams: URLSearchParams;
@@ -157,12 +164,14 @@ export default function useChatController({
   toolConfiguration,
   availableAgents,
   activeAgent,
+  sessionAgent = activeAgent,
   existingChatSessionId,
   resetInputBar,
   restoreInputBar,
 }: UseChatControllerProps) {
   const t = useTranslations("chat.app");
   const tDev = useTranslations("devMode");
+  const tHandoff = useTranslations("chat.agentHandoff");
   const searchFilters = useChatSearchFiltersRequest(
     activeAgent,
     toolConfiguration.filters
@@ -387,6 +396,7 @@ export default function useChatController({
       }
       onAccepted?.();
       const newSessionAtSubmit = getNewSessionNavigation();
+      const chipAtSubmit = agentChipChoice();
       const stillOnComposer = () =>
         getNewSessionNavigation() === newSessionAtSubmit;
       const controller = new AbortController();
@@ -396,6 +406,21 @@ export default function useChatController({
       }
       // Read at submit time so no caller can capture a stale value.
       const incognito = incognitoEnabledRef.current ?? false;
+      // A new message names the chip's agent; an edit or a regeneration
+      // resends its question's own.
+      const turnAgentId =
+        activeAgent?.id !== sessionAgent?.id && !incognito
+          ? activeAgent?.id
+          : null;
+      const resent = messageIdToResend !== undefined || !!regenerationRequest;
+      const sentMentions = resent
+        ? mentions
+        : withAgentMention(mentions, turnAgentId);
+      const requestAgentId =
+        (resent ? agentMentionOf(mentions)?.persona_id : turnAgentId) ??
+        sessionAgent?.id;
+      const ownToolChoices =
+        !!activeAgent && toolConfiguration.agentId === requestAgentId;
       const restoreSubmittedInput = () => {
         if ((incognitoEnabledRef.current ?? false) !== incognito) return;
         const unsent: UnsentMessage = {
@@ -467,7 +492,7 @@ export default function useChatController({
         // give the message back instead of dropping it.
         try {
           currChatSessionId = await createChatSession(
-            incognito ? 0 : activeAgent?.id || 0,
+            incognito ? 0 : sessionAgent?.id || 0,
             searchParamBasedChatSessionName,
             projectId ? parseInt(projectId) : null,
             incognito,
@@ -537,9 +562,14 @@ export default function useChatController({
         // "New Chat" appears immediately. Incognito sessions are excluded: they
         // must never show in the sidebar, and the server filters them out too.
         if (!incognito) {
+          // The chip is one shared choice: a pick made since this send
+          // belongs to another composer.
+          if (agentChipChoice() === chipAtSubmit) {
+            setAgentChip(currChatSessionId, turnAgentId ?? null);
+          }
           addPendingChatSession({
             chatSessionId: currChatSessionId,
-            personaId: activeAgent?.id || 0,
+            personaId: sessionAgent?.id || 0,
             projectId: projectId ? parseInt(projectId) : null,
           });
         }
@@ -563,8 +593,19 @@ export default function useChatController({
       // message with it. If the user switches models and then starts a new
       // chat session, it is unexpected for that model to be used when they
       // return to this session the next day.
+      // A model that the chip's agent brought stays off the chat, so removing
+      // the chip returns to the chat's model. This covers an edit sent while
+      // the chip shows.
       const finalLLM = llmManager.currentLlm;
-      if (isLive)
+      // The composer's model is for the chip's agent. A resent question of
+      // another agent names no model, so the chat's model or that agent's
+      // own default answers it.
+      const noModel =
+        isMultiModel ||
+        (resent &&
+          llmManager.activeAgent !== null &&
+          llmManager.activeAgent.id !== requestAgentId);
+      if (isLive && !agentMentionOf(sentMentions) && turnAgentId == null)
         updateLlmOverrideForChatSession(
           currChatSessionId,
           structureValue(
@@ -759,7 +800,10 @@ export default function useChatController({
           messageToResend
         );
         // The chips show at once; the server's record replaces them.
-        initialUserNode = { ...result.initialUserNode, mentions };
+        initialUserNode = {
+          ...result.initialUserNode,
+          mentions: sentMentions,
+        };
         initialAgentNode = result.initialAgentNode;
 
         // In multi-model mode, create N assistant placeholder nodes (one per model).
@@ -1131,12 +1175,12 @@ export default function useChatController({
           },
           () => {}
         );
-        const singleModel = isMultiModel ? undefined : finalLLM;
+        const singleModel = noModel ? undefined : finalLLM;
         updateCurrentMessageFIFO(stack, {
           signal: controller.signal,
           message: currMessage,
           fileDescriptors: effectiveFileDescriptors,
-          mentions,
+          mentions: sentMentions,
           parentMessageId: (() => {
             const parentId =
               regenerationRequest?.parentMessage.messageId ??
@@ -1149,10 +1193,15 @@ export default function useChatController({
           chatSessionId: currChatSessionId,
           ...(isLive
             ? {
+                // Tool choices are made for one agent. Another agent answers
+                // with its own defaults, or it would lose tools and get
+                // foreign filters.
                 toolOptions: {
-                  allowed: activeAgent ? toolConfiguration.allowed : null,
-                  preferred: effectivePreference,
-                  internal_search_filters: searchFilters,
+                  allowed: ownToolChoices ? toolConfiguration.allowed : null,
+                  preferred: ownToolChoices ? effectivePreference : null,
+                  internal_search_filters: ownToolChoices
+                    ? searchFilters
+                    : null,
                   approval_mode: toolConfiguration.approvalMode,
                 },
                 modelProvider: singleModel?.name || undefined,
@@ -1480,7 +1529,11 @@ export default function useChatController({
           // Surface FIFO errors (e.g. 429 before any packets arrive) so the
           // catch block replaces the thinking placeholder with an error message.
           if (stack.error) {
-            throw new Error(stack.error);
+            throw new Error(
+              stack.agentRejection
+                ? tHandoff(stack.agentRejection)
+                : stack.error
+            );
           }
           streamSucceeded = true;
         }
@@ -1612,6 +1665,7 @@ export default function useChatController({
       llmManager.hasTemperatureOverride,
       llmManager.persistOverrides,
       activeAgent,
+      sessionAgent,
       availableAgents,
       existingChatSessionId,
       incognitoSessionId,

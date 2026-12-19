@@ -172,7 +172,13 @@ jest.mock("@/lib/integrations/hooks", () => ({
     refresh: jest.fn(),
   }),
 }));
-jest.mock("@/lib/agents/hooks", () => ({ useActiveAgent: () => undefined }));
+jest.mock("@/lib/agents/hooks", () => ({
+  useActiveAgent: () => undefined,
+  useSessionAgent: () => undefined,
+  useAgentChip: () => ({ key: "new:null", agent: undefined }),
+  useAgents: () => ({ agents: [] }),
+  setAgentChip: jest.fn(),
+}));
 const mockProjectsContext: {
   currentMessageFiles: ProjectFile[];
   setCurrentMessageFiles: jest.Mock;
@@ -932,6 +938,27 @@ describe("edit a sent message in the composer", () => {
     expect(
       screen.queryByText("Editing in the composer")
     ).not.toBeInTheDocument();
+  });
+
+  test("an edit names the agent that its question named, also after a remount", async () => {
+    const inputBarRef = createRef<AppInputBarHandle>();
+    const agent = { type: "agent", persona_id: 5, name: "Budget" } as const;
+    mockProjectsContext.currentMessageFiles = [];
+    const first = render(<Composer inputBarRef={inputBarRef} />);
+    act(() => inputBarRef.current?.editMessage({ ...edit, mentions: [agent] }));
+    first.unmount();
+    const onSubmit = jest.fn();
+    const second = createRef<AppInputBarHandle>();
+    render(<Composer inputBarRef={second} onSubmit={onSubmit} />);
+    act(() => second.current?.focus());
+
+    await setupUser().keyboard("{End} again{Enter}");
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      message: "sent question again",
+      mentions: [{ type: "agent", persona_id: 5 }],
+      messageIdToResend: 5,
+    });
   });
 
   test("a rejected edit comes back as the same edit", async () => {

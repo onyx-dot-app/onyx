@@ -1,8 +1,9 @@
 import { OnyxDocument, StreamStopReason } from "@/lib/search/types";
 import { Packet, type PublishedFile } from "./services/streamingModels";
+import type { AnswerAgent } from "@/lib/agents/types";
+import type { ChatMessageDetail } from "@onyx-ai/shared/api";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
-import type { ChatMessageDetail } from "@onyx-ai/shared/api";
 import type {
   ComposedMention,
   RecordedMention,
@@ -153,6 +154,8 @@ export interface Message {
 
   preferredResponseId?: number | null;
   modelDisplayName?: string | null;
+  /** The agent that wrote a saved answer, also one the viewer cannot load. */
+  agent?: AnswerAgent | null;
   /** One answer of a multi-model turn. A regeneration is never one. */
   isMultiModelResponse?: boolean;
 
@@ -235,8 +238,14 @@ export function toChatSession(backend: BackendChatSession): ChatSession {
   };
 }
 
-export interface BackendMessage extends Partial<
-  Pick<ChatMessageDetail, "context_compacted">
+export interface BackendMessage
+  extends Partial<Pick<ChatMessageDetail, "context_compacted">>,
+    Pick<
+      ChatMessageDetail,
+      | "persona_id"
+      | "persona_name"
+      | "persona_icon_name"
+      | "persona_uploaded_image_id"
 > {
   response_status?: Message["responseStatus"];
   message_id: number;
