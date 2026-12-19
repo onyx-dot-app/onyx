@@ -13585,12 +13585,6 @@
       "copyButton": {
         "tooltip": "Inhalt kopieren"
       },
-      "sourceButton": {
-        "tooltip": "Quelltext anzeigen"
-      },
-      "previewButton": {
-        "tooltip": "Vorschau anzeigen"
-      },
       "downloadButton": {
         "label": "Datei herunterladen",
         "tooltip": "Herunterladen"

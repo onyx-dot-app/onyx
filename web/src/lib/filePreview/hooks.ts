@@ -7,6 +7,52 @@ import {
   type ChatFilePreviewData,
 } from "@/lib/filePreview/loadChatFilePreview";
 
+interface PrefetchedPreview {
+  displayName: string;
+  load: Promise<ChatFilePreviewData>;
+  download: AbortController;
+}
+
+// Few: a live page keeps only the newest version it was told of.
+const MAX_PREFETCHED = 2;
+const prefetched = new Map<string, PrefetchedPreview>();
+
+/**
+ * Starts the load of a chat file before its preview mounts. The next
+ * `useChatFilePreview` for the file takes the load, so the bytes download
+ * once. The preview's SWR cache is scoped (`FilePreviewScope`), so a write
+ * from outside it does not reach the preview.
+ */
+export function prefetchChatFilePreview(
+  fileId: string,
+  displayName: string
+): void {
+  if (prefetched.get(fileId)?.displayName === displayName) return;
+  const download = new AbortController();
+  const load = loadChatFilePreview(fileId, displayName, download.signal);
+  // A failed prefetch is dropped; the preview then loads again.
+  load.catch(() => {
+    if (prefetched.get(fileId)?.load === load) prefetched.delete(fileId);
+  });
+  prefetched.delete(fileId);
+  prefetched.set(fileId, { displayName, load, download });
+  for (const [oldId, old] of prefetched) {
+    if (prefetched.size <= MAX_PREFETCHED) break;
+    prefetched.delete(oldId);
+    old.download.abort();
+  }
+}
+
+function takePrefetched(
+  fileId: string,
+  displayName: string
+): Promise<ChatFilePreviewData> | null {
+  const entry = prefetched.get(fileId);
+  if (!entry || entry.displayName !== displayName) return null;
+  prefetched.delete(fileId);
+  return entry.load;
+}
+
 export interface ChatFilePreviewState {
   data: ChatFilePreviewData | undefined;
   error: Error | undefined;
@@ -21,10 +67,14 @@ export interface ChatFilePreviewState {
  * preview (`FilePreviewScope`), so its bytes go when the preview closes, and
  * a download still running stops. A chat file never changes, so the data is
  * not revalidated; a failed load loads again on `retry`.
+ *
+ * `keepPreviousData`: while a new `fileId` loads, `data` stays the previous
+ * file's, so the old preview stays on screen; `isLoading` is true meanwhile.
  */
 export function useChatFilePreview(
   fileId: string,
-  displayName: string
+  displayName: string,
+  keepPreviousData = false
 ): ChatFilePreviewState {
   const download = useRef<AbortController | null>(null);
   const pendingAbort = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -38,6 +88,8 @@ export function useChatFilePreview(
   const { data, error, isLoading, mutate } = useSWR<ChatFilePreviewData, Error>(
     SWR_KEYS.chatFilePreview(fileId),
     () => {
+      const started = takePrefetched(fileId, displayName);
+      if (started) return started;
       download.current = new AbortController();
       return loadChatFilePreview(fileId, displayName, download.current.signal);
     },
@@ -46,6 +98,7 @@ export function useChatFilePreview(
       revalidateOnReconnect: false,
       revalidateIfStale: false,
       shouldRetryOnError: false,
+      keepPreviousData,
     }
   );
   return useMemo(

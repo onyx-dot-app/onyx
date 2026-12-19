@@ -295,6 +295,83 @@
   line-height: var(--height-line-h3-section);
 }
 
+/* A document's reading scale, apart from a chat answer's: a file shown as a
+   page (`MarkdownFilePreview variant="page"`). Two classes beat the
+   typography plugin's `.prose :where(...)` rules. */
+.document-text.prose {
+  /* The list gutter: the bullets and numbers sit inside the text column. */
+  --chat-indent: 1.5rem;
+  font-size: var(--height-font-label);
+  line-height: 1.7;
+}
+
+.document-text.prose > :first-child {
+  margin-block-start: 0;
+}
+
+.document-text.prose :where(p) {
+  margin-block: 0 0.75rem;
+}
+
+.document-text.prose :where(h1) {
+  margin-block: 0 1rem;
+  font-size: var(--height-font-h1-hero);
+  font-weight: 500;
+  line-height: var(--height-line-h1-hero);
+  color: var(--text-05);
+}
+
+/* A heading sits with the text it starts: more space above than below. */
+.document-text.prose :where(h2) {
+  margin-block: 2rem 0.5rem;
+  font-size: var(--height-font-h2-sub-headline);
+  font-weight: 600;
+  line-height: var(--height-line-h3-section);
+  color: var(--text-05);
+}
+
+.document-text.prose :where(h3) {
+  margin-block: 1.5rem 0.25rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--text-05);
+}
+
+.document-text.prose :where(h4, h5, h6) {
+  margin-block: 1.25rem 0.25rem;
+  font-size: var(--height-font-label);
+  font-weight: 600;
+  color: var(--text-05);
+}
+
+.document-text.prose :where(ul, ol) {
+  margin-block: 0 0.75rem;
+}
+
+/* A round disc from the browser, not chat's drawn bullet, which reads as a
+   small square in the UI font. */
+.document-text.prose ul > li:not(.list-none) {
+  list-style-type: disc;
+}
+
+.document-text.prose ul > li:not(.list-none)::before {
+  content: none;
+}
+
+.document-text.prose :where(li) {
+  margin-block: 0.375rem;
+  padding-inline-start: 0.25rem;
+}
+
+.document-text.prose :where(li)::marker {
+  color: var(--text-03);
+}
+
+.document-text.prose :where(li > ul, li > ol) {
+  margin-block: 0.25rem 0;
+}
+
 /* A quote's bar sits on the content rail and its text is indented past it:
    the 2px bar and 12px of padding, as a callout's. No added quote marks. */
 .prose-onyx
