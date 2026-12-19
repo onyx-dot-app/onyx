@@ -103,6 +103,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactPublished,
     ArtifactsFound,
     ArtifactsRead,
+    ArtifactTarget,
     ArtifactVersionConflict,
     DeleteOperation,
     FoundText,
@@ -261,6 +262,40 @@ def _checked_name(new_name: str, current: str) -> str:
     return new_name
 
 
+def _workspace_path(chat_session_id: UUID, path: str) -> str:
+    """`path`, relative to the chat's workspace or absolute, as the normalized
+    absolute path that keys the chat's artifact at that path."""
+    return posixpath.normpath(posixpath.join(session_workspace(chat_session_id), path))
+
+
+def _save_version(
+    data: bytes,
+    *,
+    name: str,
+    title: str | None | KeptTitle,
+    target: ArtifactTarget,
+    rendered: RenderedPreview | None = None,
+    expected_version: int | None = None,
+    version_reason: str | None = None,
+) -> PublishedFile:
+    """Save `data` as the next version of `target` (`save_chat_artifact`),
+    with the type of `name` and the thumbnail and preview PDF of `rendered`.
+    The caller sends the indexing task."""
+    return save_chat_artifact(
+        data,
+        name=name,
+        mime_type=chat_output_file_type(name),
+        title=title,
+        thumbnail=None if rendered is None else rendered.first_page,
+        preview_pdf=None
+        if rendered is None or rendered.pdf is None
+        else BytesIO(rendered.pdf),
+        target=target,
+        expected_version=expected_version,
+        version_reason=_short_text(version_reason, VERSION_REASON_MAX_CHARS),
+    )
+
+
 def publish(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -302,9 +337,7 @@ def publish(
                 )
                 if render_until is None:
                     render_until = time.monotonic() + RENDER_PREVIEW_BUDGET_SECONDS
-                path = posixpath.normpath(
-                    posixpath.join(session_workspace(ref.session_id), requested.path)
-                )
+                path = _workspace_path(ref.session_id, requested.path)
                 name = (
                     posixpath.basename(path) if artifact is None else artifact.file_name
                 )
@@ -332,22 +365,16 @@ def publish(
                             exc_info=True,
                         )
                 published.append(
-                    save_chat_artifact(
+                    _save_version(
                         data,
                         name=name,
-                        mime_type=chat_output_file_type(name),
                         title=title,
-                        thumbnail=None if rendered is None else rendered.first_page,
-                        preview_pdf=None
-                        if rendered is None or rendered.pdf is None
-                        else BytesIO(rendered.pdf),
                         target=ArtifactAtPath(chat_session_id=ref.session_id, path=path)
                         if artifact is None
                         else ArtifactById(artifact_id=artifact.library_file_id),
+                        rendered=rendered,
                         expected_version=expected_version,
-                        version_reason=_short_text(
-                            version_reason, VERSION_REASON_MAX_CHARS
-                        ),
+                        version_reason=version_reason,
                     )
                 )
             cancellation.check()
