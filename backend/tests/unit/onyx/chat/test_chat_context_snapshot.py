@@ -662,6 +662,17 @@ def test_a_first_step_is_warm_only_on_the_same_model_within_its_lifetime(
     assert (context.change is not None and context.change.baseline) is baseline
 
 
+@pytest.mark.parametrize(("minutes", "baseline"), [(4, False), (6, True)])
+def test_a_first_step_uses_the_default_cache_lifetime(
+    minutes: int, baseline: bool
+) -> None:
+    config = _CONFIG.model_copy(update={"api_base": "https://proxy.example.com/v1"})
+    assert cache_lifetime_seconds(config) == 5 * 60
+    history = [_assistant("call-1", _baseline(_ALPHA), age=timedelta(minutes=minutes))]
+    context = _step_context(history, _ALPHA, config=config)
+    assert (context.change is not None and context.change.baseline) is baseline
+
+
 def test_a_reminder_follows_the_base_when_its_step_was_compacted() -> None:
     history = [
         _assistant("call-1", _baseline(_ALPHA)),
