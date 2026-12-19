@@ -218,15 +218,12 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
     one notification
-  2 the owner must still be able to use the task's agent and model
-    (`agent_choice.agent_or_model_problem`), else FAILED
-    (agent_or_model_unavailable), the task PAUSED, one notification
-    (`fail_and_pause_run__no_commit`); each turn checks them again
-  3 create the chat with the task's agent and `llm_override` and
+  2 create the chat with the task's agent (the default agent when the owner
+    cannot use it: `agent_choice.task_run_persona_id`) and `llm_override` and
     `current_alternate_model` (its model), link run.chat_session_id, RUNNING:
     one commit, under the run's row lock
-  4 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
-  5 sync_chat_run__no_commit: the response status gives the run status
+  3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
+  4 sync_chat_run__no_commit: the response status gives the run status
   any exception -> FAILED + notification; executor.py:_error_class maps
     OnyxError codes to error classes, and only an OnyxError detail is kept
     (other errors keep no error_detail). ScheduledRunHistory.tsx:runDetail
@@ -507,17 +504,18 @@ desktop launcher's Ask send none (UTC).
 - **Agent and model per task.** `scheduled_task.persona_id` and
   `model_configuration_id` (NULL: the default agent; the agent's model, else
   the default). A run chat stores them as `persona_id`, `llm_override` and
-  `current_alternate_model`, so follow-ups keep them. Save, run start and
-  each turn of an in-flight run chat (`check_run_agent_and_model` in
-  `prepare_chat_turn`) call `agent_choice.agent_or_model_problem`; a run
-  fails (`AGENT_OR_MODEL_UNAVAILABLE`) and pauses instead of the chat fall
-  back to the default model, because nobody watches a run. The turn check
-  locks the task before the run: the pause skips a held task and nothing
-  retries it. `model_configuration_id` has no foreign key, so a deleted model
-  fails runs instead of changing model. The detail's `model_name` is null for
-  a model the owner cannot use, so the editor shows it as unavailable (the
-  model list is paged). The task's integration links stay the only
-  integrations of a run. The agent tools do not set an agent or a model.
+  `current_alternate_model`, so follow-ups keep them. A save calls
+  `agent_choice.agent_or_model_problem` and refuses an agent or a model that
+  the owner cannot use, or a model that cannot chat. A run does not check
+  them again: an agent that the owner cannot use runs as the default agent,
+  and a model that is gone or that the owner cannot use falls back to the
+  default model in chat model selection (owner decision: keep it simple).
+  `model_configuration_id` has no foreign key, so a deleted model keeps its
+  id. The detail's `model_name` lets the editor show the saved model before
+  the paged model list loads it; it is null for a model the owner cannot
+  use. The form shows a saved agent or model that is not in its lists as
+  the default. The task's integration links stay the only integrations of
+  a run. The agent tools do not set an agent or a model.
 - **The chat time cap.** A run has no cap of its own: it ends with its
   response, which stops itself at the chat deadline (`CHAT_EXECUTION_TIMEOUT_S`,
   one hour). The run then ends FAILED with `timeout`. A response whose worker

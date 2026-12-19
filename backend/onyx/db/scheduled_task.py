@@ -866,7 +866,7 @@ def list_chat_runs_in_flight(
     runs that started and made their latest approval request before it."""
     stmt = select(ScheduledTaskRun).where(
         ScheduledTaskRun.chat_session_id.is_not(None),
-        ScheduledTaskRun.status.in_(CHAT_IN_FLIGHT),
+        ScheduledTaskRun.status.in_(_CHAT_IN_FLIGHT),
     )
     if task_id is not None:
         stmt = stmt.where(ScheduledTaskRun.task_id == task_id)
@@ -916,7 +916,7 @@ def list_parked_runs_of_stopped_tasks(
     )
 
 
-CHAT_IN_FLIGHT = (
+_CHAT_IN_FLIGHT = (
     ScheduledTaskRunStatus.RUNNING,
     ScheduledTaskRunStatus.AWAITING_APPROVAL,
 )
@@ -1054,27 +1054,6 @@ def record_removed_task_integration__no_commit(
             )
 
 
-def fail_and_pause_run__no_commit(
-    db_session: Session,
-    run: ScheduledTaskRun,
-    error_class: ScheduledTaskErrorClass,
-    error_detail: str,
-) -> bool:
-    """Fail a run whose cause fails every later fire too: the task pauses
-    and the owner gets one notification. Returns whether the task paused
-    now."""
-    paused = pause_scheduled_task__no_commit(db_session, run.task_id)
-    mark_run_status(
-        db_session=db_session,
-        run_id=run.id,
-        status=ScheduledTaskRunStatus.FAILED,
-        error_class=error_class,
-        error_detail=error_detail,
-    )
-    notify_run_owner__no_commit(db_session, run, NotificationType.SCHEDULED_TASK_FAILED)
-    return paused
-
-
 def notify_run_owner__no_commit(
     db_session: Session, run: ScheduledTaskRun, notif_type: NotificationType
 ) -> None:
@@ -1156,7 +1135,7 @@ def sync_chat_run__no_commit(
     run = get_run(db_session=db_session, run_id=run.id, for_update=True)
     if (
         run.chat_session_id is None
-        or run.status not in CHAT_IN_FLIGHT
+        or run.status not in _CHAT_IN_FLIGHT
         or (response := get_run_response(db_session, run.chat_session_id)) is None
         or response.response_status is None
     ):
@@ -1320,7 +1299,7 @@ def resume_needs_integration_run__no_commit(
             exists().where(
                 ScheduledTaskRun.task_id == run.task_id,
                 ScheduledTaskRun.status.in_(
-                    (ScheduledTaskRunStatus.QUEUED, *CHAT_IN_FLIGHT)
+                    (ScheduledTaskRunStatus.QUEUED, *_CHAT_IN_FLIGHT)
                 ),
             )
         )

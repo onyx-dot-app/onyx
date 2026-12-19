@@ -1,50 +1,34 @@
-"""A run uses the agent and the model of its task, and fails when the owner
-can no longer use them."""
+"""A run uses the agent and the model of its task, and the defaults when the
+owner can no longer use them."""
 
-import contextvars
 from collections.abc import Generator
-from datetime import datetime
-from threading import Thread
 from unittest.mock import patch
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import create_chat_session__no_commit
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import (
-    ScheduledTaskErrorClass,
-    ScheduledTaskRunStatus,
-    ScheduledTaskStatus,
-    ScheduledTaskTriggerSource,
-)
+from onyx.db.enums import ScheduledTaskRunStatus, ScheduledTaskTriggerSource
 from onyx.db.llm import remove_llm_provider, upsert_llm_provider
 from onyx.db.models import (
     ChatSession,
     ModelConfiguration,
-    Notification,
     Persona,
     ScheduledTask,
     ScheduledTaskRun,
     User,
 )
-from onyx.db.scheduled_task import create_scheduled_task, get_run, insert_run
-from onyx.error_handling.exceptions import OnyxError
+from onyx.db.scheduled_task import create_scheduled_task, insert_run
+from onyx.llm.factory import get_llm_for_persona
 from onyx.scheduled_tasks import executor, operations
-from onyx.scheduled_tasks.agent_choice import (
-    AGENT_UNAVAILABLE,
-    MODEL_UNAVAILABLE,
-    agent_or_model_problem,
-    check_run_agent_and_model,
-    task_llm_override,
-)
+from onyx.scheduled_tasks.agent_choice import MODEL_UNAVAILABLE, agent_or_model_problem
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
     ModelConfigurationUpsertRequest,
 )
+from tests.common.models import CI_OPENAI_MODEL
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.db.agent_sharing_helpers import create_test_persona
 
@@ -68,7 +52,6 @@ def cleanup(db_session: Session, owner: User) -> Generator[list[object], None, N
         db_session.execute(
             delete(ScheduledTask).where(ScheduledTask.user_id == owner.id)
         )
-        db_session.execute(delete(Notification).where(Notification.user_id == owner.id))
         db_session.execute(delete(ChatSession).where(ChatSession.user_id == owner.id))
         db_session.commit()
         for row in made:
@@ -167,52 +150,37 @@ def test_a_run_chats_with_the_agent_and_the_model_of_its_task(
     assert chat.current_alternate_model.endswith(f"__claude-haiku-4-5__mc:{model_id}")
 
 
-@pytest.mark.parametrize(
-    "lost",
-    [
-        "agent",
-        "model",
-        "model_off",
-        # A provider sync deletes a retired model; the task keeps its id.
-        "model_deleted",
-        # With no task model, a run uses the agent's model; a chat falls back
-        # to the default model, a run fails.
-        "agent_model",
-        "agent_model_off",
-    ],
-)
-def test_a_run_with_an_agent_or_model_the_owner_cannot_use_fails_and_pauses(
+@pytest.mark.usefixtures("default_llm_provider")
+@pytest.mark.parametrize("lost", ["agent", "model_deleted"])
+def test_a_run_whose_agent_or_model_is_gone_runs_with_the_defaults(
     db_session: Session, owner: User, cleanup: list[object], lost: str
 ) -> None:
-    model_id = _model(
-        db_session, cleanup, is_public=lost not in ("model", "agent_model")
-    )
-    db_session.get_one(ModelConfiguration, model_id).is_enabled = not lost.endswith(
-        "_off"
-    )
+    """A run does not fail for a lost agent or a deleted model: it chats with
+    the default agent, and model selection gives the default model."""
+    model_id = _model(db_session, cleanup)
     agent = create_test_persona(db_session, owner=None if lost == "agent" else owner)
     cleanup.append(agent)
-    if lost.startswith("agent_model"):
-        agent.default_model_configuration_id = model_id
-    task_model = model_id if lost.startswith("model") else None
-    task, run = _task_and_run(
-        db_session, owner, agent.id if lost.startswith("agent") else None, task_model
-    )
+    _, run = _task_and_run(db_session, owner, agent.id, model_id)
     if lost == "model_deleted":
         db_session.execute(
             delete(ModelConfiguration).where(ModelConfiguration.id == model_id)
         )
         db_session.commit()
 
-    assert _execute(db_session, run) == []
-    assert run.status == ScheduledTaskRunStatus.FAILED
-    assert run.chat_session_id is None
-    assert run.error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
-    assert run.error_detail == (
-        AGENT_UNAVAILABLE if lost == "agent" else MODEL_UNAVAILABLE
-    )
-    assert task.status == ScheduledTaskStatus.PAUSED
-    assert task.model_configuration_id == task_model
+    assert len(_execute(db_session, run)) == 1
+    assert run.status == ScheduledTaskRunStatus.RUNNING
+    chat = db_session.get_one(ChatSession, run.chat_session_id)
+    if lost == "agent":
+        assert chat.persona_id == DEFAULT_PERSONA_ID
+    else:
+        assert chat.persona_id == agent.id
+        llm = get_llm_for_persona(
+            persona=chat.persona,
+            user=owner,
+            user_defaults=None,
+            llm_override=chat.llm_override,
+        )
+        assert llm.config.model_name == CI_OPENAI_MODEL
 
 
 @pytest.mark.parametrize(
@@ -253,7 +221,7 @@ def test_a_save_refuses_a_model_that_cannot_chat(
 def test_the_detail_names_only_a_model_that_the_owner_can_use(
     db_session: Session, owner: User, cleanup: list[object]
 ) -> None:
-    """The editor shows a model without a name as unavailable."""
+    """The detail gives no name of a model that the owner cannot use."""
     names = [
         operations.get_task(
             db_session,
@@ -267,90 +235,3 @@ def test_the_detail_names_only_a_model_that_the_owner_can_use(
 
     assert names[0] is not None
     assert names[1] is None
-
-
-def test_a_model_deleted_after_the_run_starts_fails_the_turn(
-    db_session: Session, owner: User, cleanup: list[object]
-) -> None:
-    """The start checks the model, then the turn selects it. A model deleted
-    between the two fails the run; the turn does not fall back."""
-    model_id = _model(db_session, cleanup)
-    task, run = _task_and_run(db_session, owner, None, model_id)
-    start_run = executor._start_run
-
-    def start_then_delete_model(
-        run_id: UUID, fire_at: datetime | None = None
-    ) -> tuple[User, UUID, str, str] | None:
-        started = start_run(run_id, fire_at)
-        db_session.execute(
-            delete(ModelConfiguration).where(ModelConfiguration.id == model_id)
-        )
-        db_session.commit()
-        return started
-
-    with (
-        patch.object(executor, "_start_run", start_then_delete_model),
-        patch("onyx.chat.process_message._select_models") as select_models,
-    ):
-        executor.run_scheduled_task_logic(run.id)
-    db_session.expire_all()
-
-    select_models.assert_not_called()
-    assert run.status == ScheduledTaskRunStatus.FAILED
-    assert run.chat_session_id is not None
-    assert run.error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
-    assert run.error_detail == MODEL_UNAVAILABLE
-    assert task.status == ScheduledTaskStatus.PAUSED
-
-
-def test_a_turn_check_waits_for_an_edit_and_pauses_the_task(
-    db_session: Session, owner: User, cleanup: list[object]
-) -> None:
-    """The pause skips a task that another transaction holds, and nothing
-    retries it after the run fails, so the turn check waits for the task."""
-    private_model = _model(db_session, cleanup, is_public=False)
-    task, run = _task_and_run(db_session, owner, None, private_model)
-    chat = create_chat_session__no_commit(
-        db_session,
-        description=task.name,
-        user_id=owner.id,
-        persona_id=DEFAULT_PERSONA_ID,
-        llm_override=task_llm_override(private_model),
-    )
-    db_session.flush()
-    run.chat_session_id = chat.id
-    run.status = ScheduledTaskRunStatus.RUNNING
-    db_session.commit()
-    run_id, chat_id = run.id, chat.id
-
-    def turn() -> None:
-        with (
-            get_session_with_current_tenant() as turn_session,
-            pytest.raises(OnyxError),
-        ):
-            check_run_agent_and_model(
-                turn_session,
-                turn_session.get_one(User, owner.id),
-                turn_session.get_one(ChatSession, chat_id),
-                get_run(db_session=turn_session, run_id=run_id),
-                None,
-            )
-
-    with get_session_with_current_tenant() as edit_session:
-        # An edit holds the task row as `get_scheduled_task(lock=True)` does.
-        edit_session.execute(
-            select(ScheduledTask)
-            .where(ScheduledTask.id == task.id)
-            .with_for_update(key_share=True)
-        )
-        thread = Thread(target=contextvars.copy_context().run, args=(turn,))
-        thread.start()
-        # The check waits for the edit; without the task lock it ends now.
-        thread.join(timeout=1)
-        edit_session.commit()
-    thread.join(timeout=10)
-    db_session.expire_all()
-
-    assert not thread.is_alive()
-    assert run.status == ScheduledTaskRunStatus.FAILED
-    assert task.status == ScheduledTaskStatus.PAUSED

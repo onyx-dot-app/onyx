@@ -134,8 +134,8 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
     )
     next_run: datetime | None = fields["next_run_at"]
-    # The editor shows a model with a name as usable, so a model that the
-    # owner cannot use has none and shows as unavailable.
+    # The editor shows the saved model by this name until its model list
+    # loads that model. A model that the owner cannot use gets no name.
     model = (
         fetch_model_configuration_by_id(db_session, task.model_configuration_id)
         if agent_or_model_problem(

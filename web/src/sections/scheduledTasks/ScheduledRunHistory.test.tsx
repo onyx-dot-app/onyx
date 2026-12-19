@@ -120,8 +120,6 @@ const RETIRED =
   "This run is no longer available. Runs from before automations moved to chat cannot be opened.";
 const NO_CHAT =
   "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.";
-const UNAVAILABLE =
-  "Failed: you cannot use the agent or model of the automation, so it is paused. Edit the automation, select another agent or model, then resume it.";
 const DELETED = "This run's chat was deleted, so there is no chat to open.";
 const RETIRED_DETAIL =
   "This run is from before automations moved to chat, so it cannot open.";
@@ -161,25 +159,6 @@ it.each([
     expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
   }
 );
-
-it("shows the full failure of a run that failed before its chat started", async () => {
-  const user = setupUser();
-  serverRuns = [
-    run("closed", {
-      status: "FAILED",
-      chat_session_id: null,
-      error_class: "agent_or_model_unavailable",
-    }),
-  ];
-  render(<ScheduledRunHistory taskId="task" />);
-
-  // The detail cell can cut the failure off, so the tooltip shows it all.
-  await user.hover(await screen.findByText(UNAVAILABLE));
-  await waitFor(() =>
-    expect(screen.getAllByText(UNAVAILABLE).length).toBeGreaterThan(1)
-  );
-  expect(screen.queryByText(NO_CHAT)).not.toBeInTheDocument();
-});
 
 it("shows why a run cannot open on a tap and over its cells", async () => {
   const user = setupUser();

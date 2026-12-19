@@ -638,8 +638,6 @@ class ScheduledTaskErrorClass(str, PyEnum):
     CHAT_DELETED = "chat_deleted"
     # The owner is inactive or lost chat access; the task is paused.
     OWNER_CANNOT_CHAT = "owner_cannot_chat"
-    # The owner can no longer use the task's agent or model; the task is paused.
-    AGENT_OR_MODEL_UNAVAILABLE = "agent_or_model_unavailable"
     RATE_LIMITED = "rate_limited"
     # The model provider failed with a passing error (a rate limit or an
     # outage) after the retries of the LLM layer.

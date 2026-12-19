@@ -69,7 +69,7 @@ If the integration is connected and turned on in **Customize → Integrations**,
     Enter a **Name**. In **Prompt**, describe what to inspect, the time window, what qualifies for inclusion, the output, and where to deliver it.
   </Step>
   <Step title="Choose an agent and a model">
-    Select an **Agent**. **Default agent** is the agent of a new chat. Then select a **Model**. **Default** uses the default model of the agent, else the default model of your workspace. The list shows the models that you can use with the selected agent. When you change the agent, the model goes back to **Default**.
+    Select an **Agent**. **Default agent** is the agent of a new chat. Then select a **Model**. **Default** uses the default model of the agent, else the default model of your workspace. The list shows the models that you can use with the selected agent. When you change the agent, the model goes back to **Default**. If you later cannot use the agent, runs use the default agent. If you later cannot use the model, or an admin removes it, runs use the default model.
   </Step>
   <Step title="Choose a schedule">
     Select a **Frequency**: **Every hour**, **Every day**, **Every weekday**, **On chosen days**, **Custom interval**, or **Cron expression**. The form then shows only the fields that the frequency needs: a time, the days of the week, a number of hours, or a five-field cron expression. A line under the fields shows the next three runs and the time zone that the times are in. If Onyx cannot run the schedule, for example a cron expression with a day of week of `8`, the line shows the reason, and **Save** stays off until you correct it. A new automation starts with **Every weekday** at 09:00.
@@ -193,7 +193,7 @@ You can send follow-up messages in a run chat. Follow-up messages use the integr
 | **Awaiting approval** | The run reached an action set to **Ask** and waits for you in the run chat. |
 | **Succeeded** | The run completed normally. |
 | **Stopped early** | The agent used all its steps before it finished. The result can be incomplete. Open the run chat to read it and send a follow-up message to continue. |
-| **Failed** | The run had an error, used an integration that does not work, could not use the agent or model of the automation, or reached the one-hour limit of a chat turn. Open its chat to investigate. When a run cannot use the agent or model, Onyx pauses the automation. If the run could not start, it has no chat. To continue, edit the automation, select another **Agent** or **Model**, save, then select **Resume**. |
+| **Failed** | The run had an error, used an integration that does not work, or reached the one-hour limit of a chat turn. Open its chat to investigate. |
 | **Dropped** | A worker problem stopped the run. The run history gives the reason: no worker started the run in 3 hours, or the run got no response in 15 minutes. |
 | **Cancelled** | You stopped the run, you paused or deleted the automation before the run ended, or nobody answered an approval in time. |
 | **Skipped** | The run did not start because the previous run of the automation was still running. |
@@ -247,7 +247,6 @@ The header of an automation page has the gear icon, which edits the automation, 
 
     - **The last 5 runs failed.** Read the error of each failed run in the run history, and open its chat if it has one. A run that stopped before it started, for example at a usage limit, has no chat. Correct the cause, then select **Resume**.
     - **You can no longer chat.** Ask your admin to restore your chat access, then select **Resume**.
-    - **You cannot use the agent or model of the automation.** The agent was deleted in Onyx or is no longer shared with you, or an admin turned off the model or removed your access to it. When the **Model** is **Default**, this also applies to the default model of the agent. Edit the automation, select another **Agent** or **Model**, save, then select **Resume**. Onyx does not run the automation with a different agent or model by itself. There is one exception: when an agent is removed from the database, and not only deleted in Onyx, the automation changes to the default agent.
   </Accordion>
 
   <Accordion title="A run failed">

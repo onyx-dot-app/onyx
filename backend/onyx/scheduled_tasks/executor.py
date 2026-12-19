@@ -11,7 +11,7 @@ from uuid import UUID
 
 from onyx.auth.permissions import has_global_permission
 from onyx.chat.process_message import run_chat_turn
-from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
+from onyx.configs.constants import NotificationType
 from onyx.db.chat import create_chat_session__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -24,20 +24,20 @@ from onyx.db.enums import (
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
-    fail_and_pause_run__no_commit,
     get_run,
     lock_task_of_run,
     mark_run_status,
     notify_run_owner__no_commit,
+    pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
 from onyx.scheduled_tasks.agent_choice import (
-    agent_or_model_problem,
     task_llm_override,
     task_picker_model,
+    task_run_persona_id,
 )
 from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
@@ -118,26 +118,16 @@ def _start_run(
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
             # Every later fire would fail the same way, so the task pauses
             # and the owner gets one notification.
-            fail_and_pause_run__no_commit(
-                db_session,
-                run,
-                ScheduledTaskErrorClass.OWNER_CANNOT_CHAT,
-                "The automation owner can no longer chat.",
+            pause_scheduled_task__no_commit(db_session, task.id)
+            mark_run_status(
+                db_session=db_session,
+                run_id=run_id,
+                status=ScheduledTaskRunStatus.FAILED,
+                error_class=ScheduledTaskErrorClass.OWNER_CANNOT_CHAT,
+                error_detail="The automation owner can no longer chat.",
             )
-            db_session.commit()
-            return None
-        # A run never falls back to another agent or model: the owner chose
-        # them for this task, and a run with others can look right and be
-        # wrong. Every later fire would fail the same way.
-        choice_problem = agent_or_model_problem(
-            db_session, user, task.persona_id, task.model_configuration_id
-        )
-        if choice_problem is not None:
-            fail_and_pause_run__no_commit(
-                db_session,
-                run,
-                ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE,
-                choice_problem,
+            notify_run_owner__no_commit(
+                db_session, run, NotificationType.SCHEDULED_TASK_FAILED
             )
             db_session.commit()
             return None
@@ -147,9 +137,7 @@ def _start_run(
             db_session,
             description=task.name,
             user_id=user.id,
-            persona_id=task.persona_id
-            if task.persona_id is not None
-            else DEFAULT_PERSONA_ID,
+            persona_id=task_run_persona_id(db_session, user, task.persona_id),
             llm_override=task_llm_override(task.model_configuration_id),
         )
         chat_session.current_alternate_model = task_picker_model(

@@ -189,9 +189,6 @@ export interface SimpleModelSelectorProps<Nullable extends boolean = false> {
    * of an invalid value. Ignored once the model loads.
    */
   selectedFallback?: SelectOption;
-  /** The text when no model is listed. Defaults to "No models support this
-   *  feature." */
-  emptyText?: string;
 }
 
 /**
@@ -219,7 +216,6 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
   modelPaging,
   id,
   selectedFallback,
-  emptyText,
 }: SimpleModelSelectorProps<Nullable>) {
   const t = useTranslations("common.modelSelectors");
   const providerNames = useProviderNames();
@@ -323,7 +319,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         : [
             {
               value: NO_MODELS_SELECT_VALUE,
-              title: emptyText ?? t("noSupportedModels"),
+              title: t("noSupportedModels"),
               disabled: true,
             },
           ];
@@ -353,15 +349,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
         ? [{ options: looseModels }]
         : modelRows),
     ];
-  }, [
-    models,
-    shownModelRows,
-    globalDefault,
-    autoOption,
-    t,
-    fallbackRow,
-    emptyText,
-  ]);
+  }, [models, shownModelRows, globalDefault, autoOption, t, fallbackRow]);
 
   // Server search only when nothing loaded matches. The query is remembered
   // so a merged page, which changes `modelPaging`, does not re-run it.
@@ -494,7 +482,7 @@ export default function SimpleModelSelector<Nullable extends boolean = false>({
       placeholder={placeholder ?? t("placeholder")}
       aria-label={ariaLabel}
       options={options}
-      emptyText={emptyText ?? t("noSupportedModels")}
+      emptyText={t("noSupportedModels")}
       onSearchChange={modelPaging ? setQuery : undefined}
       onReachEnd={modelPaging ? loadNextWindow : undefined}
       id={id}
