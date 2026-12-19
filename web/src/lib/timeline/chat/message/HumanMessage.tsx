@@ -320,6 +320,15 @@ const HumanMessage = React.memo(function HumanMessage({
   };
 
   const hasText = Boolean(content.trim()) || !files?.length;
+  const canSwitch =
+    siblingIndex >= 0 &&
+    !shared &&
+    !!onMessageSelection &&
+    !!otherMessagesCanSwitchTo &&
+    otherMessagesCanSwitchTo.length > 1;
+  const canEdit = !!onEdit && !shared && messageId != null;
+  // No jump to the actions when the message has none.
+  const hasActions = hasText || canSwitch || canEdit;
 
   return (
     <Hoverable.Root group="message">
@@ -331,7 +340,10 @@ const HumanMessage = React.memo(function HumanMessage({
         gap={0}
         className="relative"
       >
-        <MessageNavigation speaker="user" actionsId={actionsId} />
+        <MessageNavigation
+          speaker="user"
+          actionsId={hasActions ? actionsId : undefined}
+        />
         <FileDisplay
           files={files || []}
           setPresentingDocument={setPresentingDocument}
@@ -354,19 +366,15 @@ const HumanMessage = React.memo(function HumanMessage({
           // on the chat flow rail, where a step's fold chevron does.
           className="me-2 translate-y-1"
         >
-          {siblingIndex >= 0 &&
-            !shared &&
-            onMessageSelection &&
-            otherMessagesCanSwitchTo &&
-            otherMessagesCanSwitchTo.length > 1 && (
-              <MessageSwitcher
-                disableForStreaming={disableSwitchingForStreaming}
-                currentPage={siblingIndex + 1}
-                totalPages={otherMessagesCanSwitchTo.length}
-                handlePrevious={() => selectSibling(siblingIndex - 1)}
-                handleNext={() => selectSibling(siblingIndex + 1)}
-              />
-            )}
+          {canSwitch && (
+            <MessageSwitcher
+              disableForStreaming={disableSwitchingForStreaming}
+              currentPage={siblingIndex + 1}
+              totalPages={otherMessagesCanSwitchTo.length}
+              handlePrevious={() => selectSibling(siblingIndex - 1)}
+              handleNext={() => selectSibling(siblingIndex + 1)}
+            />
+          )}
           {hasText && (
             <CopyButton
               getCopyText={() => content}
@@ -375,7 +383,7 @@ const HumanMessage = React.memo(function HumanMessage({
               data-testid="HumanMessage/copy-button"
             />
           )}
-          {onEdit && !shared && messageId != null && (
+          {canEdit && (
             <Button
               icon={SvgEdit}
               prominence="tertiary"
