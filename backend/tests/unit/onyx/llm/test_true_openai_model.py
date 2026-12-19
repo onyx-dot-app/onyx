@@ -17,11 +17,11 @@ class TestIsTrueOpenAIModel:
         """Test that real OpenAI GPT-3.5-turbo model is correctly identified."""
         assert is_true_openai_model(LlmProviderNames.OPENAI, "gpt-3.5-turbo") is True
 
-    def test_real_openai_gpt4o(self) -> None:
+    def test_real_openai_gpt6_sol(self) -> None:
         """Test that real OpenAI GPT-6 Sol model is correctly identified."""
         assert is_true_openai_model(LlmProviderNames.OPENAI, "gpt-6-sol") is True
 
-    def test_real_openai_gpt4o_mini(self) -> None:
+    def test_real_openai_gpt6_luna(self) -> None:
         """Test that real OpenAI GPT-6 Luna model is correctly identified."""
         assert is_true_openai_model(LlmProviderNames.OPENAI, "gpt-6-luna") is True
 

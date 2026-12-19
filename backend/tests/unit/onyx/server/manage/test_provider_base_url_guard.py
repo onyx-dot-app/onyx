@@ -178,7 +178,7 @@ def test_openai_compatible_models_from_an_internal_server_are_refused(
 def _llm_test_request(api_base: str) -> LLMTestRequest:
     return LLMTestRequest(
         provider="openai",
-        model="gpt-4o",
+        model="gpt-6-luna",
         api_key="sk-test",
         api_base=api_base,
         api_key_changed=True,

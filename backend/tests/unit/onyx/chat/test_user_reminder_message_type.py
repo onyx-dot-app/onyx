@@ -31,7 +31,7 @@ def mock_llm_config() -> LLMConfig:
     """Create a minimal LLMConfig for testing."""
     return LLMConfig(
         model_provider="openai",
-        model_name="gpt-4o-mini",
+        model_name="gpt-6-luna",
         temperature=0.7,
         api_key="test-key",
         api_base=None,
@@ -190,9 +190,9 @@ class TestCodeBlockMarkdownFormatting:
         assert isinstance(msg.content, str)
         assert msg.content.startswith(CODE_BLOCK_MARKDOWN)
 
-    def test_gpt4o_does_not_prepend(self) -> None:
-        """Test that gpt-4o model does NOT prepend CODE_BLOCK_MARKDOWN."""
-        llm_config = _create_llm_config("gpt-4o")
+    def test_gpt6_luna_does_not_prepend(self) -> None:
+        """Test that gpt-6-luna model does NOT prepend CODE_BLOCK_MARKDOWN."""
+        llm_config = _create_llm_config("gpt-6-luna")
         history = [
             CanonicalSystemMessage(
                 content="You are a helpful assistant.",

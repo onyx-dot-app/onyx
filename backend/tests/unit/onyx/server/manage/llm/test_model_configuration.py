@@ -670,8 +670,8 @@ class TestModelConfigurationViewTrueFoundry:
 
     def test_stored_label_kept_and_missing_limit_stays_unset(self) -> None:
         mc = _make_model_config(
-            name="openai-backup/gpt-4o-mini",
-            display_name="openai-backup/gpt-4o-mini",
+            name="openai-backup/gpt-6-luna",
+            display_name="openai-backup/gpt-6-luna",
             max_input_tokens=None,
         )
         with patch(
@@ -680,7 +680,7 @@ class TestModelConfigurationViewTrueFoundry:
         ) as catalog_lookup:
             view = ModelConfigurationView.from_model(mc, "truefoundry")
 
-        assert view.display_name == "openai-backup/gpt-4o-mini"
+        assert view.display_name == "openai-backup/gpt-6-luna"
         assert view.max_input_tokens is None
         assert view.configured_max_input_tokens is None
         catalog_lookup.assert_not_called()

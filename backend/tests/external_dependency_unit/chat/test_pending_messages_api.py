@@ -480,7 +480,7 @@ class QueueTestLLM(FakeModelClient):
     def config(self) -> LLMConfig:
         return LLMConfig(
             model_provider="openai",
-            model_name="gpt-4o-mini",
+            model_name="gpt-6-luna",
             max_input_tokens=32768,
             temperature=0,
         )

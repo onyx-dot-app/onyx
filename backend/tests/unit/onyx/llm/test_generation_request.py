@@ -327,7 +327,7 @@ def test_invoke_skips_prompt_cache_without_a_cacheable_prefix() -> None:
     "model_provider,model_name,expected_system_contents",
     [
         ("hosted_vllm", "Pro", ["shared head\n\nuser info"]),
-        ("openai", "gpt-4o", ["shared head\n\nuser info"]),
+        ("openai", "gpt-6-luna", ["shared head\n\nuser info"]),
         ("anthropic", "claude-sonnet-4-5", ["shared head", "user info"]),
     ],
 )
@@ -366,7 +366,7 @@ def test_serialize_request_reenables_formatting_for_openai_reasoning_models() ->
     assert cacheable_prefix == 0
     assert messages[0] == ProviderSystemMessage(content=CODE_BLOCK_MARKDOWN + "first")
     assert messages[1] == ProviderSystemMessage(content="second")
-    unchanged, _ = serialize_request(request, _config(model_name="gpt-4o"))
+    unchanged, _ = serialize_request(request, _config(model_name="gpt-6-luna"))
     assert unchanged[0] == ProviderSystemMessage(content="first")
 
 

@@ -33,7 +33,7 @@ def test_a_model_get_llm_refuses_is_left_out_of_the_listing() -> None:
     served, so it is skipped; the other providers' models are still priced."""
     providers = [
         _provider(1, "azure", "claude-haiku-5-5", None),
-        _provider(2, "openai", "gpt-4o", "sk-test"),
+        _provider(2, "openai", "gpt-6-luna", "sk-test"),
     ]
     with (
         patch(
@@ -50,4 +50,4 @@ def test_a_model_get_llm_refuses_is_left_out_of_the_listing() -> None:
             _=cast(User, None), db_session=cast(Session, None)
         )
 
-    assert [(c.model_name, c.cost) for c in costs] == [("gpt-4o", 1.5)]
+    assert [(c.model_name, c.cost) for c in costs] == [("gpt-6-luna", 1.5)]
