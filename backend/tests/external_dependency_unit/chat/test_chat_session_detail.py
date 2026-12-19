@@ -326,7 +326,9 @@ def test_concurrent_publishes_of_one_path_number_their_versions_without_gaps(
                     text(
                         "SELECT count(*) FROM pg_stat_activity "
                         "WHERE wait_event_type = 'Lock' "
-                        "AND query ILIKE '%chat_artifact%'"
+                        # The first publish holds the My files root lock.
+                        "AND (query ILIKE '%chat_artifact%' "
+                        "OR query ILIKE '%library_folder%')"
                     )
                 )
                 db_session.rollback()
@@ -533,3 +535,40 @@ def test_only_a_latest_page_or_shared_load_lists_the_files(
         ),
     ):
         assert [file.path for file in detail.published_files or []] == ["/w/a.md"]
+
+
+@pytest.mark.usefixtures("initialize_file_store")
+def test_the_owners_latest_page_gives_each_files_artifact_read(
+    db_session: Session, owner: User
+) -> None:
+    """The owner's file cards read their Library file from the load, not with
+    one request per card: each listed file's read is the artifact route's."""
+    chat = _new_chat(db_session, owner)
+    question = _add(
+        db_session, get_or_create_root_message(chat.id, db_session), MessageType.USER
+    )
+    _add(db_session, question, MessageType.ASSISTANT)
+    first = _publish(db_session, chat, "/w/a.md")
+    _publish(db_session, chat, "/w/b.md")
+    _publish(db_session, chat, "/w/a.md", "Second")
+
+    detail = chat_backend.get_chat_session(
+        chat.id, limit=1, user=owner, db_session=db_session
+    )
+
+    assert detail.published_files is not None
+    assert first.artifact_id is not None
+    assert detail.artifact_files == [
+        chat_backend.get_chat_artifact(
+            file.artifact_id, version=None, user=owner, db_session=db_session
+        )
+        for file in detail.published_files
+        if file.artifact_id is not None
+    ]
+    assert [file.version for file in detail.artifact_files or []] == [2, 1]
+    chat.shared_status = ChatSessionSharedStatus.PUBLIC
+    db_session.commit()
+    shared = chat_backend.get_chat_session(
+        chat.id, is_shared=True, user=owner, db_session=db_session
+    )
+    assert shared.artifact_files == detail.artifact_files

@@ -124,7 +124,35 @@ Chat session ID: {chat_session_id}
 This chat has {file_count} files, too many to list here. Use the list_files tool to find them and their file IDs. When a tool asks for a chat session ID, use this value.
 """.strip()
 
+# When each file of the chat is in its Library files section.
+SESSION_ID_PROMPT = """
+# Files in this chat
+Chat session ID: {chat_session_id}
+The chat's files are its Library files below. When a tool asks for a chat session ID, use this value.
+""".strip()
+
 SESSION_FILE_LINE = "- {file_id}: {filename} ({source})"
+
+LIBRARY_PATH_NEWER = "; the Library has version {newest}"
+
+# The Library files that the chat made or copied, so a
+# change request goes to the same file. A document from library_write has
+# no VM copy, and only this section names it in later turns.
+LIBRARY_FILES_PROMPT = """
+# Library files of this chat
+This chat works with these Library files: the files that it made, read or copied, and the files that the user attached or opened beside the chat. Each line gives the file's name, its library_file_id, the version that you read or wrote last{copy_field}. When the user talks about a document or a part of one, such as a section, without naming it, they mean one of these files, the first one when in doubt.
+To change one of these files, save a new version of it: use library_edit for a part of the text or to add text at the end, or library_write with the whole new text; neither needs a version number. Read a file that you did not read yet, or one that the Library has a newer version of, before you change it.{copy_rule} A new version merges the changes that other people and chats saved after your version. Make a new file only when the user asks for a separate file.
+{lines}
+""".strip()
+LIBRARY_FILE_LINE = "- {name} (library_file_id {file_id}, {version}{newer}){copy}"
+LIBRARY_FILE_NOT_READ = "not read yet"
+LIBRARY_FILE_COPY = ": copy in the VM at {path}"
+# With a VM only.
+LIBRARY_FILES_COPY_FIELD = ", and the VM path of its copy when it has one"
+LIBRARY_FILES_COPY_RULE = (
+    " For a file with a VM copy, you can also change the copy and publish its"
+    " path again."
+)
 
 
 TOOL_PREFERENCE_REMINDER = (

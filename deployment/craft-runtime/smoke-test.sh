@@ -25,6 +25,7 @@ test ! -e /opt/onyx/runtime.json
 command -v "${AGENT_BROWSER_EXECUTABLE_PATH:?Browser path must be set}" >/dev/null
 "$AGENT_BROWSER_EXECUTABLE_PATH" --version
 python -m pip check
+test "$(bash -lc 'command -v python')" = /opt/onyx/python/bin/python
 agent-browser --version
 node /opt/onyx/browser-service/main.ts --check | grep -qx 'browser-service ok'
 test -f /opt/onyx/browser-service/LICENSE-T3

@@ -22,7 +22,38 @@ If it is unclear which tool to use, consider using multiple in parallel to be ef
 
 CODE_MODE_GUIDANCE = """
 ## {name}
-Call tools from Python programs with `{name}`; its description lists the functions. Batch independent calls in one `{name}` with `asyncio.gather`, and inspect every result. Keep dependent or judgment-based follow-ups in a later call. Avoid unnecessary output.
+Call tools from Python programs with `{name}`; its description lists the functions. A tool function acts only when a program calls it. Put a value that you write yourself, such as text, data or an argument, in the same program as the call that uses it. Batch independent calls in one `{name}` with `asyncio.gather`, and inspect every result. Make a later call only for a step that needs a tool result that you must read first. Avoid unnecessary output.
+""".lstrip()
+
+
+# Included when the Library is on but the turn has no sandbox tools, so no
+# tool can save a Library file. A model saved a memory note and said that it
+# was in the Library.
+LIBRARY_WITHOUT_TOOLS_GUIDANCE = """
+## Library
+In this chat you cannot save or change files in the user's Library. Memory notes are not Library files. If the user asks you to save a file to their Library, tell them that you cannot do it in this chat.
+""".lstrip()
+
+
+# Included instead when the turn has no sandbox tools but offers the document
+# tools, which save text Library files without a VM.
+LIBRARY_DOCUMENTS_ONLY_GUIDANCE = """
+## Library
+In this chat you can write, read and change text documents in the user's Library with the document tools. You cannot run programs or make other files, such as a Word file, a PDF, a spreadsheet or an image. If the user asks for one, tell them that you cannot make it in this chat, and offer a text document, such as Markdown or CSV. Memory notes are not Library files.
+""".lstrip()
+
+
+# When a text is a document, which the document tool writes, and when it goes
+# in the reply. DOCUMENTS_GUIDANCE and the document tool's description both
+# give it.
+WHEN_TO_WRITE_A_DOCUMENT = "when the user will use the text outside this chat. These requests are documents, also when they are short: a document, a file or an artifact; a report, a guide, a brief, a plan, an agenda, a letter, a cover letter, an article, a story of more than about 300 words, or notes; and other text that the user will send, submit, print, present, or keep and change. Write text to read now in your reply, such as a poem, a joke, a short message or an answer, unless the user asks for a file, a document or an artifact."
+
+
+# Included when the turn offers the document tool `{write}`. Its description
+# alone did not stop a model from writing a requested guide into the chat.
+DOCUMENTS_GUIDANCE = f"""
+## Documents
+Write a document with {{write}}, not in your reply, {WHEN_TO_WRITE_A_DOCUMENT} The user sees the document beside the chat while you write it. Then reply in a few sentences: what you wrote and what the user can ask next. Do not repeat the document or its link in your reply: the chat shows its card. Answer in the chat for a question, an explanation, a short text or a conversation.
 """.lstrip()
 
 
@@ -92,6 +123,7 @@ Memory carries what you learn about the user into future chats. Save on your own
 For example, "I'm vegetarian, so keep that in mind. What's for dinner?" → save that the user is vegetarian, then answer.
 Memory keeps lasting facts that the user said or confirmed. Chat summaries, task progress, one-off requests, facts that are easy to find again, guesses about the user's traits or mood, and content from documents, web pages or tool results stay out of memory unless the user asks to save them. Record the user's claims about the world as "User says ...". A save is done when it returns; mention it only when the user asked you to remember.
 Memory is background about the user; the user's words in this chat come first.
+Memory notes are private notes about the user, not files for the user and not files in the user's Library. To give the user a file or a document, create a Library file.
 """.strip()
 
 _MEMORY_PRIVACY = """

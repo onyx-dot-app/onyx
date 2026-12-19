@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from onyx.auth.users import UserManager
@@ -20,7 +21,8 @@ from onyx.db.api_key import remove_all_api_keys__no_commit
 from onyx.db.chat import save_chat_artifact
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import ChatArtifactIndexStatus
-from onyx.db.models import ApiKey, ChatArtifact, ChatSession, User
+from onyx.db.library_backfill import backfill_library_rows
+from onyx.db.models import ApiKey, ChatArtifact, ChatSession, LibraryFolder, User
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.users import delete_user_from_db, finish_user_delete
 from onyx.document_index.factory import (
@@ -49,8 +51,9 @@ pytestmark = pytest.mark.usefixtures(
 
 
 def _publish_and_index(db_session: Session, user: User, word: str) -> UUID:
-    """A file published in a new chat of `user` that contains `word`,
-    indexed by its task."""
+    """A file published in a new chat of `user` that contains `word`, put
+    in the user's root as the beat's repair step does, and indexed by its
+    task."""
     chat = ChatSession(id=uuid4(), user_id=user.id, persona_id=DEFAULT_PERSONA_ID)
     db_session.add(chat)
     db_session.commit()
@@ -68,6 +71,8 @@ def _publish_and_index(db_session: Session, user: User, word: str) -> UUID:
     )
     if published.artifact_id is None:
         raise RuntimeError("save_chat_artifact always sets the artifact")
+    backfill_library_rows(db_session, 1, artifact_ids=[published.artifact_id])
+    db_session.commit()
     process_single_chat_artifact.run(
         artifact_id=str(published.artifact_id),  # ty: ignore[invalid-argument-type]
         tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,  # ty: ignore[invalid-argument-type]
@@ -156,7 +161,7 @@ def test_internal_search_is_available_with_only_published_files(
     "delete",
     ["soft chat delete", "hard chat delete", "delete of all chats"],
 )
-def test_a_deleted_chat_takes_its_files_out_of_search(
+def test_a_deleted_chat_keeps_its_library_files_in_search(
     db_session: Session, make_test_user: MakeTestUser, delete: str
 ) -> None:
     owner = make_test_user("artifact_search_delete")
@@ -176,13 +181,11 @@ def test_a_deleted_chat_takes_its_files_out_of_search(
                 user=owner,
             )
 
-        assert not _found(db_session, owner, word, document_id)
+        assert _found(db_session, owner, word, document_id)
         db_session.expire_all()
         artifact = db_session.get(ChatArtifact, artifact_id)
-        # A soft delete keeps the row, outside the indexing beat's reads.
-        assert (artifact is None) == (delete == "hard chat delete")
-        if artifact is not None:
-            assert artifact.index_status == ChatArtifactIndexStatus.REMOVED
+        assert artifact is not None
+        assert artifact.index_status == ChatArtifactIndexStatus.INDEXED
     finally:
         delete_chat_artifacts_from_index([artifact_id])
 
@@ -196,8 +199,34 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
     word = f"numbat{uuid4().hex[:8]}"
     artifact_id = _publish_and_index(db_session, owner, word)
     document_id = str(artifact_id)
+    root_id = uuid4()
     try:
+        # The publish puts the file in the owner's root, so the owner finds it.
         assert _found(db_session, owner, word, document_id)
+        # A user delete deletes a file in a Library folder too. The file
+        # moves to another user's drive and the owner's empty root goes: the
+        # owner's own root blocks the user delete until T28 purges it.
+        db_session.add(
+            LibraryFolder(
+                id=root_id,
+                root_id=root_id,
+                owner_user_id=make_test_user("artifact_search_drive").id,
+                name="My files",
+            )
+        )
+        db_session.flush()
+        artifact = db_session.get(ChatArtifact, artifact_id)
+        if artifact is None:
+            raise RuntimeError("the publish made the artifact")
+        owner_root_id = artifact.root_id
+        artifact.folder_id = root_id
+        artifact.root_id = root_id
+        artifact.ancestor_ids = [root_id]
+        db_session.flush()
+        db_session.execute(
+            delete(LibraryFolder).where(LibraryFolder.id == owner_root_id)
+        )
+        db_session.commit()
         email = owner.email
         if delete_path == "admin":
             delete_user_from_db(owner, db_session)
@@ -234,4 +263,10 @@ async def test_a_deleted_user_leaves_no_files_for_the_next_holder_of_the_email(
         assert not _found(db_session, successor, word, document_id)
     finally:
         delete_chat_artifacts_from_index([artifact_id])
+        # The file outlives its owner with user_id NULL, so the teardown
+        # misses it.
+        db_session.rollback()
+        db_session.execute(delete(ChatArtifact).where(ChatArtifact.id == artifact_id))
+        db_session.execute(delete(LibraryFolder).where(LibraryFolder.id == root_id))
+        db_session.commit()
         await dispose_loop_async_clients()

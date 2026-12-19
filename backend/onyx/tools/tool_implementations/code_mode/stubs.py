@@ -2,6 +2,7 @@
 of the `tools` namespace."""
 
 import builtins
+import difflib
 import json
 import keyword
 import re
@@ -21,6 +22,7 @@ from onyx.tools.models import (
     CodeModeResultKind,
     CodeModeResultSpec,
     CustomToolCallSummary,
+    ToolCallStyle,
 )
 from onyx.tools.ordering import tool_order
 from onyx.tools.tool_implementations.code_mode.models import (
@@ -181,6 +183,9 @@ class ToolStubs(BaseModel):
     listed_text: str
     # The search over the deferred functions.
     tool_index: ToolIndex
+    # The names of the DIRECT tools beside the run tool. Programs cannot
+    # call them.
+    direct_tools: frozenset[str] = frozenset()
 
     def program_text(self, code: str) -> str:
         """The stub module that types one program: the listed functions, the
@@ -250,6 +255,44 @@ class ToolStubs(BaseModel):
             "description": function.description,
             "stub": function.full_stub,
         }
+
+    def missing_function_hint(self, name: str) -> str | None:
+        """What to call for `tools.<name>`, which is not a function: a DIRECT
+        tool of that name (also as `<namespace>__<function>`), else the
+        function of the tool named `name`, else the function name closest to
+        it; None when no name is close. A deferred function is not in the
+        Functions list, so the hint tells how to read its stub."""
+        direct = next(
+            (
+                candidate
+                for candidate in (name, name.replace("__", "_"))
+                if candidate in self.direct_tools
+            ),
+            None,
+        )
+        if direct is not None:
+            # A close function name, such as library__edit for library_list,
+            # sent a model to the wrong function.
+            return (
+                f"{direct} is a tool of its own, not a function of programs: "
+                "call it as a tool, outside the program."
+            )
+        function = next(
+            (f for f in self.functions.values() if f.tool.name == name), None
+        )
+        if function is None:
+            closest = difflib.get_close_matches(name, self.functions, n=1)
+            if not closest:
+                return None
+            function = self.functions[closest[0]]
+        hint = f"Did you mean: {function.called_name}?"
+        if function.deferred:
+            hint += (
+                " It is not in the Functions list: read its stub with "
+                f'`await {self.shape.search.name}("{function.function_name}")` '
+                "before you call it."
+            )
+        return hint
 
     @cached_property
     def deferred_namespaces(self) -> tuple[DeferredNamespace, ...]:
@@ -649,8 +692,11 @@ def _render_function(
         rendered.append(f"**{kwargs_name}: {extra}")
     signature = ", ".join(rendered)
     doc_lines = [description or "No description."]
-    if tool_name != function_name:
-        doc_lines.append(f"Tool name: {tool_name}")
+    # A tool name that is a Python name reads as a function of `tools`, and
+    # models call it; only a name that cannot be called links the function to
+    # its tool.
+    if tool_name != function_name and not tool_name.isidentifier():
+        doc_lines.append(f"Onyx tool name, not a function name: {tool_name}")
     if usage:
         doc_lines.extend(["", usage])
     documented = [p for p in parameters if p.description]
@@ -832,7 +878,9 @@ def tool_function(
     """
     definition = tool.model_tool_definition()
     description = _clip(
-        tool.describe(called_name) or definition.description or tool.description,
+        tool.describe(ToolCallStyle(called_name=called_name, in_program=True))
+        or definition.description
+        or tool.description,
         MAX_TOOL_DESCRIPTION_CHARS,
     )
     spec = tool.code_mode_result
@@ -874,7 +922,8 @@ def tool_function(
 
 
 def _searchable(function: ToolFunction) -> SearchableFunction:
-    namespace = function.tool.code_mode_function_name.namespace or ""
+    function_name = function.tool.code_mode_function_name
+    namespace = function_name.namespace or ""
     # Property names and descriptions at every depth of the argument schema,
     # outer ones first; each distinct text once, within a fixed size.
     parameter_texts: dict[str, None] = {}
@@ -912,8 +961,10 @@ def _searchable(function: ToolFunction) -> SearchableFunction:
         description=function.description,
         stub=function.full_stub,
         # The name counts twice, so a match on it ranks above a match in prose.
+        # The namespace's line says what the group is for in the words of a
+        # request, such as "the user's Library".
         text=f"{function.function_name} {function.function_name} {namespace} "
-        f"{function.description}",
+        f"{function_name.namespace_description or ''} {function.description}",
         parameter_text=_clip(" ".join(parameter_texts), MAX_TOOL_DESCRIPTION_CHARS),
     )
 
@@ -927,9 +978,15 @@ def _module(header: str, functions: Iterable[ToolFunction]) -> str:
     return "\n\n\n".join([header, *declarations, tools_class]) + "\n"
 
 
-def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
+def build_tool_stubs(
+    shape: CodeModeShape,
+    tools: Sequence[Tool],
+    direct_tools: frozenset[str] = frozenset(),
+) -> ToolStubs:
     """Build the function map and the stub modules for a set of tools, with
-    the search and describe functions of `shape`."""
+    the search and describe functions of `shape`. `direct_tools` names the
+    DIRECT tools beside the run tool, for the hint of a program that calls
+    one."""
     model_types = {
         id(tool): _model_result_type(tool.code_mode_result) for tool in tools
     }
@@ -998,6 +1055,7 @@ def build_tool_stubs(shape: CodeModeShape, tools: Sequence[Tool]) -> ToolStubs:
                 if function.deferred
             ]
         ),
+        direct_tools=direct_tools,
     )
 
 

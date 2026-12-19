@@ -1924,10 +1924,12 @@ def test_a_suspended_response_without_its_checkpoint_is_repaired(
 
 
 BUILTIN_ACTION = "onyx:library.delete"
+PUBLISH_ACTION = "onyx:library.publish"
 
 
 class _LibraryTool(FakeTool):
-    """A built-in tool whose `delete` operation asks the user."""
+    """A built-in tool whose `delete` operation asks the user, and whose
+    `publish` operation asks under its own action."""
 
     def approval_details(
         self,
@@ -1937,7 +1939,15 @@ class _LibraryTool(FakeTool):
         call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         name = arguments.get("name")
-        if arguments.get("operation") != "delete" or not isinstance(name, str):
+        if not isinstance(name, str):
+            return None
+        if arguments.get("operation") == "publish":
+            return ToolApprovalDetails(
+                display_name=f"Publish {name}",
+                payload={"Publish": [name]},
+                scope=ToolApprovalScope(builtin_action=PUBLISH_ACTION),
+            )
+        if arguments.get("operation") != "delete":
             return None
         return ToolApprovalDetails(
             display_name=f"Delete {name}", payload={"Delete": [name]}
@@ -2453,6 +2463,36 @@ def test_the_hook_decides_on_the_arguments_that_the_call_runs_with(
             )
             is None
         )
+
+
+def test_a_call_asks_under_its_cards_scope_and_another_scopes_grant_skips_nothing(
+    db_session: Session, chat: ApprovalChat
+) -> None:
+    """A card's scope replaces the tool's action: the request keys on it, and
+    a chat grant of the tool's action does not approve it."""
+    library = _library([])
+    store = _store(chat, [library])
+    run = MagicMock(spec=Run, id=str(chat.response_id))
+    assert isinstance(
+        store.request_approval(run, _library_call("first", "delete"), None, library),
+        PendingToolInput,
+    )
+    [first] = chat.rows(db_session)
+    assert first.builtin_action == BUILTIN_ACTION
+    chat.decide(db_session, first.id, ApprovalChoice.APPROVE_SESSION)
+
+    assert (
+        store.request_approval(run, _library_call("second", "delete"), None, library)
+        is None
+    )
+    assert isinstance(
+        store.request_approval(run, _library_call("third", "publish"), None, library),
+        PendingToolInput,
+    )
+    assert {row.tool_call_id: row.builtin_action for row in chat.rows(db_session)} == {
+        "first": BUILTIN_ACTION,
+        "third": PUBLISH_ACTION,
+    }
 
 
 def test_a_chat_grant_covers_later_calls_of_the_same_action_id_only(

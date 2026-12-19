@@ -13029,7 +13029,7 @@ export interface components {
             /** Content */
             content: string;
             /** Mentions */
-            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions?: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedLibraryFileMention"] | components["schemas"]["RecordedLibraryFolderMention"])[];
         };
         /**
          * AccessType
@@ -15214,7 +15214,7 @@ export interface components {
             /** Files */
             files: components["schemas"]["FileDescriptor"][];
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedLibraryFileMention"] | components["schemas"]["RecordedLibraryFolderMention"])[];
             /** Error */
             error?: string | null;
             error_info?: components["schemas"]["StreamingError"] | null;
@@ -20292,6 +20292,25 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["LibraryFeedEntryView"][];
         };
+        /**
+         * LibraryFileMention
+         * @description A Library file the user attached to a message, by its id. `name` is
+         *     the name the client shows; acceptance records the file's own name.
+         */
+        LibraryFileMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "library_file";
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name?: string | null;
+        };
         /** LibraryFileView */
         LibraryFileView: {
             /**
@@ -20331,6 +20350,24 @@ export interface components {
              * @default false
              */
             origin_chat_owned: boolean;
+        };
+        /**
+         * LibraryFolderMention
+         * @description A Library folder the user attached to a message, by its id.
+         */
+        LibraryFolderMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "library_folder";
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name?: string | null;
         };
         /** LibraryFolderView */
         LibraryFolderView: {
@@ -22466,7 +22503,7 @@ export interface components {
             deep_research: boolean;
             llm_override?: components["schemas"]["LLMOverride"] | null;
             /** Mentions */
-            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["LibraryFileMention"] | components["schemas"]["LibraryFolderMention"])[];
         };
         /** PendingChatMessageRequest */
         PendingChatMessageRequest: {
@@ -22491,7 +22528,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the message is accepted, goes to the model after the message, both when a turn starts with it and when a running response accepts a send. Skills the user cannot use are ignored.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["LibraryFileMention"] | components["schemas"]["LibraryFolderMention"])[];
         };
         /**
          * PendingCheck
@@ -23409,6 +23446,12 @@ export interface components {
             files: components["schemas"]["PublishFileArgument"][];
             /** Description */
             description?: string | null;
+            /**
+             * Action
+             * @default publish
+             * @enum {string}
+             */
+            action: "publish" | "write" | "edit";
         };
         /**
          * PublishedFile
@@ -23668,6 +23711,57 @@ export interface components {
              * @default []
              */
             server_names: string[];
+        };
+        /**
+         * RecordedLibraryFileMention
+         * @description A Library file the user attached to a message, with its name when the
+         *     message was accepted. The model reads the file's current version through
+         *     the Library tools. Clients see this record.
+         */
+        RecordedLibraryFileMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "library_file";
+            /**
+             * Artifact Id
+             * Format: uuid
+             */
+            artifact_id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * RecordedLibraryFolderMention
+         * @description A Library folder the user attached to a message, with its name and the
+         *     files under it when the message was accepted: at most
+         *     `MAX_FOLDER_MENTION_FILES`, newest first. `more` counts the rest. Clients
+         *     see this record.
+         */
+        RecordedLibraryFolderMention: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "library_folder";
+            /**
+             * Folder Id
+             * Format: uuid
+             */
+            folder_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Files
+             * @default []
+             */
+            files: components["schemas"]["RecordedLibraryFileMention"][];
+            /**
+             * More
+             * @default 0
+             */
+            more: number;
         };
         /**
          * RecordedSkillMention
@@ -25296,7 +25390,7 @@ export interface components {
              * Mentions
              * @description What the user tagged in this message with `/`. A `skill` mention names a chat skill; its SKILL.md, as it is when the question is accepted, goes to the model after the question in this turn and later ones. Skills the user cannot use are ignored, and the message text never tags anything.
              */
-            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"])[];
+            mentions?: (components["schemas"]["SkillMention"] | components["schemas"]["IntegrationMention"] | components["schemas"]["LibraryFileMention"] | components["schemas"]["LibraryFolderMention"])[];
             /**
              * Deep Research
              * @default false
@@ -28212,7 +28306,7 @@ export interface components {
             /** Message */
             message: string;
             /** Mentions */
-            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"])[];
+            mentions: (components["schemas"]["RecordedSkillMention"] | components["schemas"]["RecordedIntegrationMention"] | components["schemas"]["RecordedLibraryFileMention"] | components["schemas"]["RecordedLibraryFolderMention"])[];
         };
         /**
          * UserOAuthStatus
@@ -30086,7 +30180,9 @@ export type LibraryCrumb = components['schemas']['LibraryCrumb'];
 export type LibraryFeedEntryView = components['schemas']['LibraryFeedEntryView'];
 export type LibraryFileChangeView = components['schemas']['LibraryFileChangeView'];
 export type LibraryFileFeedView = components['schemas']['LibraryFileFeedView'];
+export type LibraryFileMention = components['schemas']['LibraryFileMention'];
 export type LibraryFileView = components['schemas']['LibraryFileView'];
+export type LibraryFolderMention = components['schemas']['LibraryFolderMention'];
 export type LibraryFolderView = components['schemas']['LibraryFolderView'];
 export type LibraryItemRef = components['schemas']['LibraryItemRef'];
 export type LibraryOwner = components['schemas']['LibraryOwner'];
@@ -30323,6 +30419,8 @@ export type ReasoningStart = components['schemas']['ReasoningStart'];
 export type ReconciliationChoice = components['schemas']['ReconciliationChoice'];
 export type ReconciliationOption = components['schemas']['ReconciliationOption'];
 export type RecordedIntegrationMention = components['schemas']['RecordedIntegrationMention'];
+export type RecordedLibraryFileMention = components['schemas']['RecordedLibraryFileMention'];
+export type RecordedLibraryFolderMention = components['schemas']['RecordedLibraryFolderMention'];
 export type RecordedSkillMention = components['schemas']['RecordedSkillMention'];
 export type ReferenceImagePayload = components['schemas']['ReferenceImagePayload'];
 export type RefreshTokenData = components['schemas']['RefreshTokenData'];

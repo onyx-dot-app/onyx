@@ -370,14 +370,19 @@ class ChatFeature(AgentFeature):
         self.chat_files = list(chat_files or [])
         # Restored agents and subagents receive the configured tools, so the
         # sandbox tools give each of them the chat's sandbox turn.
+        # The document tools of a turn with no VM have a turn that is not
+        # the sandbox turn (SandboxTurn.vm).
         self.sandbox_turn = next(
             (
                 tool.turn
                 for tool in self.configured_tools
-                if isinstance(tool, SandboxTool)
+                if isinstance(tool, SandboxTool) and tool.turn.vm
             ),
             None,
         )
+        # Without sandbox tools, the prompt says that no Library file can be
+        # saved, unless the turn has the document tools.
+        self.library_without_sandbox = self.sandbox_turn is None
         # The plugin hooks of a new root's turn (chat/plugin_hook_events.py),
         # for its Stop hooks. None for subagents and restored roots.
         self.plugin_hooks: TurnPluginHooks | None = None
@@ -927,6 +932,7 @@ class ChatFeature(AgentFeature):
             code_mode_run_name=self.code_mode_run_name,
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
+            library_without_sandbox=self.library_without_sandbox,
         )
         request_context_message = (
             UserMessage(

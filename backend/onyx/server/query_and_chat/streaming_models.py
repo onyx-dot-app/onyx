@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, Field, JsonValue, PrivateAttr
+from pydantic import BaseModel, Field, JsonValue, PrivateAttr, field_validator
 
 from onyx.chat.mention_models import RecordedMention
 from onyx.context.search.models import SearchDoc
@@ -10,6 +10,7 @@ from onyx.db.enums import IntegrationKind
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
 from onyx.tools.models import (
+    APPROVAL_BOUND_KEY,
     CustomToolErrorInfo,
     GeneratedImage,
     LegacyMemoryResult,
@@ -579,6 +580,8 @@ class PublishFilesStart(BaseObj):
     # Empty when the arguments are not valid, for example cut off.
     files: list[PublishFileArgument] = []
     description: str | None = None
+    # write and edit: a document tool call, which the chat words as such.
+    action: Literal["publish", "write", "edit"] = "publish"
 
 
 class PublishFilesEnd(BaseObj):
@@ -611,6 +614,11 @@ class ToolApprovalRequest(BaseObj):
     expires_at: datetime | None = None
     # Why a plugin hook asked to confirm the call. None when no hook asked.
     reason: str | None = None
+
+    @field_validator("arguments")
+    @classmethod
+    def _without_bound(cls, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        return {k: v for k, v in arguments.items() if k != APPROVAL_BOUND_KEY}
 
 
 # How a tool approval request ended: the user's decision, an approval of the
