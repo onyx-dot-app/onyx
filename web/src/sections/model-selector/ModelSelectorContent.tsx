@@ -516,6 +516,7 @@ export default function ModelSelectorContent({
   const [detailState, setDetailState] = useState<{
     option: LLMOption;
     instanceId: number;
+    onClose: () => void;
   } | null>(null);
   const detailOption = detailState?.option ?? null;
   const {
@@ -668,7 +669,11 @@ export default function ModelSelectorContent({
               ),
             ];
             if (expandedProviderIds.length > 0) {
-              providerIds = expandedProviderIds;
+              const expandedSet = new Set(expandedProviderIds);
+              providerIds = [
+                ...expandedProviderIds,
+                ...pageableProviderIds.filter((id) => !expandedSet.has(id)),
+              ];
             }
           }
         }
@@ -717,24 +722,20 @@ export default function ModelSelectorContent({
     baseOptions.length,
   ]);
 
-  const makeDetailClose = useCallback(
-    (instanceId: number) => () => {
-      setDetailState((prev) => (prev?.instanceId === instanceId ? null : prev));
-    },
-    []
-  );
-
   const openDetail = useCallback(
     (option: LLMOption, views: DropdownViews) => {
       if (!modelDetail) return;
       onDetailSelect?.(option);
       const instanceId = ++nextDetailInstanceId;
-      setDetailState({ option, instanceId });
-      views.push(
-        buildDetailView(option, modelDetail, makeDetailClose(instanceId))
-      );
+      const onClose = () => {
+        setDetailState((prev) =>
+          prev?.instanceId === instanceId ? null : prev
+        );
+      };
+      setDetailState({ option, instanceId, onClose });
+      views.push(buildDetailView(option, modelDetail, onClose));
     },
-    [modelDetail, onDetailSelect, makeDetailClose]
+    [modelDetail, onDetailSelect]
   );
 
   const buildModelRow = (option: LLMOption): DropdownCustom => {
@@ -878,10 +879,10 @@ export default function ModelSelectorContent({
       detail: buildDetailView(
         detailState.option,
         modelDetail,
-        makeDetailClose(detailState.instanceId)
+        detailState.onClose
       ),
     };
-  }, [detailState, modelDetail, makeDetailClose]);
+  }, [detailState, modelDetail]);
 
   return (
     <Dropdown.Data
