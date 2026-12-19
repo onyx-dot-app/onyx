@@ -372,11 +372,9 @@ function Header({ titleSlotRef }: HeaderProps) {
             )}
 
             {/* Without center content, the left side takes the free room */}
-            {/* A group that renders nothing takes no gap, so the last button
-                ends 2px from the panel toggle. */}
             <div
               className={cn(
-                "self-stretch flex justify-end items-center gap-0.5 [&>*:has(>.relative:empty)]:hidden",
+                "self-stretch flex justify-end items-center gap-0.5",
                 showHeaderContent ? "flex-1" : "shrink-0"
               )}
             >
@@ -487,24 +485,22 @@ function Header({ titleSlotRef }: HeaderProps) {
               {sharedChatId !== null &&
                 sharedChatTitle !== undefined && (
                   // A reader sees the shared chat's agents, and opens each
-                  <FrostedDiv className="flex shrink flex-row items-center">
-                    <ChatActivity
-                      key={sharedChatId}
-                      sessionId={sharedChatId}
-                      shared
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={sharedChatId}
+                    sessionId={sharedChatId}
+                    shared
+                    frosted
+                  />
                 )}
               {appPosition.isChat() &&
                 storeSessionId !== null &&
                 storeSessionId === appPosition.chat() &&
                 !incognitoEnabled && (
-                  <FrostedDiv className="flex shrink flex-row items-center gap-0.5">
-                    <ChatActivity
-                      key={storeSessionId}
-                      sessionId={storeSessionId}
-                    />
-                  </FrostedDiv>
+                  <ChatActivity
+                    key={storeSessionId}
+                    sessionId={storeSessionId}
+                    frosted
+                  />
                 )}
             </div>
           </div>

@@ -66,6 +66,7 @@ import {
   ChromeActivityRow,
   ChromeMissingRow,
 } from "@/sections/chat/browser/ChromeActivityRow";
+import FrostedDiv from "@/refresh-components/FrostedDiv";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -219,6 +220,7 @@ interface ChatActivityProps {
   // panel; a page without that panel, such as the extension's, leaves them out
   showFiles?: boolean;
   isSidePanel?: boolean;
+  frosted?: boolean;
   // A shared chat, for a reader: its agents only. The requests, files and
   // Chrome that the card reads otherwise are the reader's own chat's.
   shared?: boolean;
@@ -240,6 +242,7 @@ export default function ChatActivity({
   sessionId,
   showFiles = true,
   isSidePanel = false,
+  frosted = false,
   shared = false,
 }: ChatActivityProps) {
   const t = useTranslations("chat.activity");
@@ -498,7 +501,7 @@ export default function ChatActivity({
     </Dropdown.Trigger>
   );
 
-  return (
+  const menu = (
     <Dropdown
       open={open && pageShown}
       onOpenChange={setOpen}
@@ -518,5 +521,15 @@ export default function ChatActivity({
         items={items}
       />
     </Dropdown>
+  );
+
+  // Mount the header group with its trigger. WebKit can keep a group hidden
+  // by :has(> .relative:empty) after the button appears, leaving no anchor.
+  return frosted ? (
+    <FrostedDiv className="flex shrink flex-row items-center">
+      {menu}
+    </FrostedDiv>
+  ) : (
+    menu
   );
 }

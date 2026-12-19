@@ -606,15 +606,19 @@ describe("the user's Chrome", () => {
   test("Chrome access that starts while the chat shows opens the card", async () => {
     grant = null;
     act(() => useChatSessionStore.getState().updateChatState("s", "loading"));
-    renderActivity();
+    const { container } = render(<ChatActivity sessionId="s" frosted />);
     await waitFor(() => expect(calls.length).toBeGreaterThan(0));
-    expect(screen.queryByRole("button", { name: "Activity" })).toBeNull();
+    expect(container).toBeEmptyDOMElement();
 
     // A reply binds Chrome; the card reads it again while the reply runs
     grant = GRANT;
     expect(
       await screen.findByText("Wiki", {}, { timeout: 5000 })
     ).toBeVisible();
+    const trigger = screen.getByRole("button", { name: "Activity" });
+    expect(trigger).toBeVisible();
+    expect(container.firstElementChild).toHaveClass("relative");
+    expect(container.firstElementChild).toContainElement(trigger);
   });
 
   test("a reply that ends before the next poll still shows the Chrome access it started", async () => {
