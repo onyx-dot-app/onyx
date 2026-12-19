@@ -11,7 +11,10 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("base-image-ref.sh")
-DOCKER_STUB = '[ "$1" = build ] || [ "$*" = "buildx bake -f deployment/craft-runtime/docker-bake.hcl --load os" ] || exit 99'
+DOCKER_STUB = """case "$*" in
+  "build "*|"buildx bake -f deployment/craft-runtime/docker-bake.hcl --load "*"runtime"|"pull "*) ;;
+  *) exit 99 ;;
+esac"""
 
 
 def resolve_image(
@@ -131,24 +134,18 @@ class ImageResolverTests(unittest.TestCase):
         runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
             "  publish-sandbox-host-agent:\n", 1
         )[0]
-        isolation = runtime.index(
-            "run: bash deployment/craft-runtime/check-container.sh "
-            "onyxdotapp/craft-runtime:release-check-container"
+        self.assertEqual(
+            workflow.count("uses: ./.github/workflows/build-ods-audit.yml"), 1
         )
-        self.assertLess(runtime.index("id: sandbox-audit"), isolation)
-        self.assertLess(isolation, runtime.index("publish_runtime "))
-        dispatch = workflow.split("  dispatch-cve-alerts:\n", 1)[1].split(
-            "    runs-on:", 1
-        )[0]
-        for phase in ("build", "audit"):
-            self.assertIn(
-                f"{phase}-status: ${{{{ steps.sandbox-{phase}.outcome }}}}", runtime
-            )
-            self.assertIn(
-                f"needs.publish-sandbox-runtime.outputs.{phase}-status == 'failure'",
-                dispatch,
-            )
-        self.assertNotIn("needs.publish-sandbox-runtime.result", dispatch)
+        self.assertIn("uses: ./.github/actions/audit-sandbox-host-agent", workflow)
+        self.assertIn("uses: ./.github/actions/audit-sandbox-rootfs", workflow)
+        self.assertNotIn("ods-audit", runtime)
+        self.assertLess(
+            runtime.index("check-container.sh"), runtime.index("publish_runtime ")
+        )
+        self.assertIn("needs.audit-gate.result == 'failure'", workflow)
+        runtime_ref = "onyxdotapp/craft-runtime@sha256:" + "a" * 64
+        container_ref = "onyxdotapp/craft-runtime@sha256:" + "b" * 64
         for step, images in (
             (
                 "Run base image audit",
@@ -157,8 +154,8 @@ class ImageResolverTests(unittest.TestCase):
             (
                 "Audit sandbox images",
                 [
-                    "onyxdotapp/craft-runtime:release-check",
-                    "onyxdotapp/craft-runtime:release-check-container",
+                    runtime_ref,
+                    container_ref,
                 ],
             ),
         ):
@@ -177,12 +174,13 @@ class ImageResolverTests(unittest.TestCase):
                     root = Path(directory)
                     scripts = root / ".github/scripts"
                     scripts.mkdir(parents=True)
+                    shutil.copy(SCRIPT.with_name("runtime-tags.sh"), scripts)
                     shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
                     (scripts / SCRIPT.name).chmod(0o755)
                     for name, body in {
                         "docker": DOCKER_STUB,
                         "ods-audit": """echo "$*" >> calls
-if [ "$FAIL_IMAGE" = empty-report ] && [ "$2" = onyxdotapp/craft-runtime:release-check-container ]; then exit 2; fi
+if [ "$FAIL_IMAGE" = empty-report ] && [ "$2" = "$CONTAINER_IMAGE" ]; then exit 2; fi
 echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{"artifactLocation":{"uri":"image"}}}]}]}]}'
 [ "$2" != "$FAIL_IMAGE" ]""",
                     }.items():
@@ -195,7 +193,12 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
                         env={
                             **os.environ,
                             "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "RUNNER_TEMP": directory,
                             "FAIL_IMAGE": failure,
+                            "TEST_RUN": "false",
+                            "RUNTIME_DIGEST": runtime_ref.split("@")[1],
+                            "CONTAINER_DIGEST": container_ref.split("@")[1],
+                            "CONTAINER_IMAGE": container_ref,
                             "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
                             "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
                         },
@@ -234,7 +237,7 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
     def test_resolver_only_resolves_the_image(self) -> None:
         result = resolve_image("sandbox", 1)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "onyx-sandbox-os:audit")
+        self.assertEqual(result.stdout.strip(), "onyx-sandbox:audit")
         self.assertNotIn("browser audit ran", result.stderr)
 
     def test_craft_fc_host_agent_resolves_to_the_built_image(self) -> None:

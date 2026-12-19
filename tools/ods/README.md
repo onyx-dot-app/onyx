@@ -1307,15 +1307,20 @@ ods audit craft-fc --fail-on=high
 
 #### Checking a release branch before a tag
 
-`ods audit gate` runs the deploy gate on the checked-out tree: the lockfiles,
-Dependabot alerts, pinned Actions, and the OS layer each shipped image carries
-(the pinned runtime base for web and model-server, the apt stages of backend
-and the sandbox built from their Dockerfiles, with the browser each of them carries).
-A critical here is the one that would fail the tag
-build, so run it on the release branch at the commit you are about to tag. It
-scans the same hardened bases CI ships, so it needs Docker, `docker login
-dhi.io`, and a signed-in `gh` for the Dependabot alerts; every scan is strict,
-so a source it cannot read fails the gate.
+`ods audit gate` scans the checked-out branch before a release. It checks
+the lockfiles, Dependabot alerts, pinned Actions, web and model server bases,
+and the backend OS stage with Playwright Chromium.
+
+The sandbox checks cover the runtime, container, host agent and guest filesystem.
+The container supplies the shared Chrome inventory for the vulnerability and
+update checks. Older branches use the inventory on their sandbox OS stage.
+Critical image findings block the gate. The guest kernel and Firecracker pins
+also block on high severity findings. The Go check fails on a reachable
+vulnerability in the Linux amd64 build of the sandbox module.
+
+Run the gate from the repository root. Use Docker with Buildx and access to
+the hardened images, Go, an authenticated GitHub CLI and AWS credentials that
+can read the update policy. A failed scan stops the gate.
 
 ```shell
 git switch release/v4.7
@@ -1334,6 +1339,15 @@ still labelled `cve-alert-pending` from a run that never announced them. The
 after a failed deploy audit, opens a fix PR when a pin applies, and posts each
 alert to Slack with the details in a thread.
 
+CVE Alerts builds the sandbox images from the branch it scans. It runs the
+browser vulnerability check without applying update deadlines. If a scan fails, CVE Alerts
+still opens issues for new packages and marks the run as failed. It records
+additional reports on existing issues. Only a complete scan can replace a
+fix, retry pending work or close an issue. The runtime, container and root drive
+reports together replace the old sandbox OS report. Each release branch uses
+its own workflow and report list. The Go reachability check runs separately. A failure sends a
+workflow alert and leaves the issue sync for the other scans running.
+
 ```shell
 ods audit --web --python --ignore-url "" --format=json > deps.json
 ods audit image docker.io/onyxdotapp/onyx-backend:edge --ignore-url "" --format=json > backend.json
@@ -1342,7 +1356,7 @@ ods audit alert --results deps.json --results backend.json --dry-run
 
 Pass the results of every scan: a package missing from all of them counts as
 resolved and has its issue closed. When a scan was skipped, pass `--keep-open`
-so no issue closes. `--scope <branch>` (default `main`) labels
+to defer changes to existing fixes and prevent closures. `--scope <branch>` (default `main`) labels
 the issues with the branch the results came from, so a package's issues on
 `main` and on a release branch stay apart.
 

@@ -491,9 +491,15 @@ Every file is root-owned, mode 0644, with one link.
 The agent takes the build output as files: `--rootfs-dir` is a directory with `rootfs.ext4` and
 `manifest.json`. Put it on the data dir file system, so the copy into the template is a reflink.
 
+CI checks the Firecracker and kernel version pins and runs `govulncheck` for Linux x86-64.
+The host agent build checks the pins and stages an untagged image.
+The release audit pulls it by digest, checks for reachable Go vulnerabilities and scans the image and the pins.
+The publisher pulls that digest, checks the agent and disk tools, then tags the checked image.
+Manual runs of `.github/workflows/sandbox-host-agent.yml` use the same audit.
+
 Delivery (`deployment/craft-fc/rootfs/README.md`):
 
-- CI converts `onyxdotapp/craft-runtime:<tag>` with no egress CA and publishes the output as
+- CI converts the runtime by digest without an egress CA and publishes the output as
   `onyxdotapp/craft-fc-artifacts:rootfs-<version>` (files only). An init container of the agent DaemonSet
   copies the two files into `<data-dir>/rootfs/` (Helm `craft.hostAgent.rootfs`). An air-gapped install
   mirrors the image like every other image. The nodes need no Docker and no network.

@@ -90,7 +90,7 @@ func TestPlanAlerts(t *testing.T) {
 		{Number: 6, URL: "u6", Key: "Debian:13/libc6", IDs: []string{"DEBIAN-1"}},
 	}
 
-	plan := planAlerts(alerts, open, map[string]bool{"npm": true})
+	plan := planAlerts(alerts, open, scanCoverage{packages: map[string]bool{"npm": true}})
 
 	if len(plan.Create) != 1 || plan.Create[0].Key != "npm/new" {
 		t.Fatalf("expected to open npm/new, got %+v", plan.Create)
@@ -117,7 +117,7 @@ func TestRenderAlertBody_markerRoundTripsAndResistsAdvisoryText(t *testing.T) {
 	body := renderAlertBody(a)
 	is, ok := parseTrackedIssue(7, "u7", body, true)
 
-	want := trackedIssue{Number: 7, URL: "u7", Key: a.Key, IDs: []string{"GHSA-1", "CVE-2026-1"}, Pending: true}
+	want := trackedIssue{Number: 7, URL: "u7", Key: a.Key, Body: body, IDs: []string{"GHSA-1", "CVE-2026-1"}, Pending: true}
 	if !ok || !reflect.DeepEqual(is, want) {
 		t.Fatalf("expected %+v, got %+v (ok=%v)", want, is, ok)
 	}
@@ -496,11 +496,13 @@ func TestSync_failingListsEveryBlockingAlertWithItsImages(t *testing.T) {
 	fakeIssueGH(t, bin, []map[string]any{{"number": 5, "url": "u5", "body": known}})
 	dir := t.TempDir()
 	chromium := Finding{ID: "DEBIAN-CVE-1", Ecosystem: "Debian:13", Package: "chromium", Severity: SeverityCritical}
-	sandbox := writeResultFile(t, dir, "image-sandbox.json", chromium)
+	sandbox := writeResultFile(t, dir, "image-sandbox-runtime.json", chromium)
+	container := writeResultFile(t, dir, "image-sandbox-container.json", chromium)
+	rootfs := writeResultFile(t, dir, "image-sandbox-rootfs.json", chromium)
 	backend := writeResultFile(t, dir, "image-backend.json", chromium)
 	deps := writeResultFile(t, dir, "deps.json", Finding{ID: "GHSA-n", Ecosystem: "npm", Package: "next", Severity: SeverityCritical})
 
-	res, err := Sync(SyncAlertsOptions{ResultFiles: []string{deps, sandbox, backend}, DryRun: true})
+	res, err := Sync(SyncAlertsOptions{ResultFiles: []string{deps, sandbox, container, rootfs, backend}, DryRun: true})
 	if err != nil {
 		t.Fatalf("Sync: %v", err)
 	}
@@ -511,8 +513,8 @@ func TestSync_failingListsEveryBlockingAlertWithItsImages(t *testing.T) {
 		t.Fatalf("expected both blocking packages failing, got %+v", res.Failing)
 	}
 	got := res.Failing[0]
-	if got.Key != "Debian:13/chromium" || got.Issue != 5 || !reflect.DeepEqual(got.Advisories[0].Images, []string{"backend", "sandbox"}) {
-		t.Fatalf("expected the known alert with its issue and both images, got %+v", got)
+	if got.Key != "Debian:13/chromium" || got.Issue != 5 || !reflect.DeepEqual(got.Advisories[0].Images, []string{"backend", "sandbox-container", "sandbox-rootfs", "sandbox-runtime"}) {
+		t.Fatalf("expected the known alert with its issue and all images, got %+v", got)
 	}
 	if res.Failing[1].Advisories[0].Images != nil {
 		t.Fatalf("a lockfile finding names no image, got %+v", res.Failing[1].Advisories[0].Images)
@@ -529,7 +531,7 @@ func TestSync_closesIssuesOfCleanScannedPackages(t *testing.T) {
 				{"number": 9, "url": "u9", "body": renderAlertBody(Alert{Key: "UnknownPackage/unscanned"})},
 				{"number": 10, "url": "u10", "body": renderAlertBody(Alert{Key: "PyPI/pillow"})},
 			})
-			file := writeResult(t, t.TempDir(), "image-sandbox.json", Result{ScannedPackages: []ScannedPackage{{Ecosystem: "UnknownPackage", Package: "example"}, {Ecosystem: "pip", Package: "Pillow"}}})
+			file := writeResult(t, t.TempDir(), "image-sandbox-runtime.json", Result{ScannedPackages: []ScannedPackage{{Ecosystem: "UnknownPackage", Package: "example"}, {Ecosystem: "pip", Package: "Pillow"}}})
 			if _, err := Sync(SyncAlertsOptions{ResultFiles: []string{file}, KeepOpen: keepOpen}); err != nil {
 				t.Fatal(err)
 			}
@@ -576,13 +578,13 @@ func TestTrackingIssueGrowsWhenAnotherImageShipsTheSameAdvisory(t *testing.T) {
 	}
 	finding.Image = "node:24@sha256:bbb"
 	rotated := groupAlerts([]Finding{finding}, nil, "main")
-	if got := planAlerts(rotated, []trackedIssue{issue}, nil); len(got.Known) != 1 {
+	if got := planAlerts(rotated, []trackedIssue{issue}, scanCoverage{}); len(got.Known) != 1 {
 		t.Fatalf("digest rotation generated an update: %+v", got)
 	}
 	other := finding
 	other.Image = "dhi.io/node:24-dev@sha256:ccc"
 	grown := groupAlerts([]Finding{finding, other}, nil, "main")
-	if got := planAlerts(grown, []trackedIssue{issue}, nil); len(got.Update) != 1 {
+	if got := planAlerts(grown, []trackedIssue{issue}, scanCoverage{}); len(got.Update) != 1 {
 		t.Fatalf("new affected image went unreported: %+v", got)
 	}
 	body := renderAlertBody(grown[0])
@@ -590,7 +592,151 @@ func TestTrackingIssueGrowsWhenAnotherImageShipsTheSameAdvisory(t *testing.T) {
 		t.Fatalf("image missing from issue: %s", body)
 	}
 	updated, ok := parseTrackedIssue(1, "url", body, false)
-	if !ok || len(planAlerts(grown, []trackedIssue{updated}, nil).Known) != 1 {
+	if !ok || len(planAlerts(grown, []trackedIssue{updated}, scanCoverage{}).Known) != 1 {
 		t.Fatal("updated issue did not settle")
+	}
+}
+
+func TestSync_requiresAffectedImageReportsBeforeClosing(t *testing.T) {
+	bin := fakeBinDir(t)
+	chdirNewRepo(t)
+	dir := t.TempDir()
+	f := Finding{ID: "GHSA-1", Ecosystem: "PyPI", Package: "requests", Severity: SeverityCritical}
+	rootfs := writeResultFile(t, dir, "image-sandbox-rootfs.json", f)
+	container := writeResultFile(t, dir, "image-sandbox-container.json", f)
+	syncIssue := func(body string, files ...string) (SyncResult, [][]string) {
+		t.Helper()
+		var issues []map[string]any
+		if body != "" {
+			issues = append(issues, map[string]any{"number": 7, "url": "u7", "body": body})
+		}
+		calls := fakeIssueGH(t, bin, issues)
+		prior := len(calls())
+		result, err := Sync(SyncAlertsOptions{ResultFiles: files})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result, calls()[prior:]
+	}
+	body := func(name string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(bin, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	syncIssue("", rootfs)
+	created := body("body-create")
+	f.ID = "GHSA-2"
+	other := writeResultFile(t, dir, "image-sandbox-runtime.json", f)
+	legacy := writeResultFile(t, dir, "image-sandbox.json", f)
+	syncIssue("", legacy)
+	legacyIssue := body("body-create")
+	writeResultFile(t, dir, "image-sandbox.json")
+	syncIssue(created, other)
+	edited := body("body-edit-7")
+	// An existing issue also needs coverage recorded when a scan finds the
+	// same advisory in another image. This must not trigger a second alert.
+	res, _ := syncIssue("Existing issue\n<!-- cve-alert:PyPI/requests ids=GHSA-1,GHSA-old -->", container)
+	if len(res.Announce) != 0 {
+		t.Fatalf("unexpected second announcement: %+v", res.Announce)
+	}
+	upgraded := body("body-edit-7")
+	if !strings.HasPrefix(upgraded, "Existing issue\n<!-- cve-alert:PyPI/requests ids=GHSA-1,GHSA-old -->\n<!-- cve-reports:") {
+		t.Fatalf("refresh lost previous evidence: %s", upgraded)
+	}
+
+	// The older workflow can still report another PyPI package.
+	deps := writeResult(t, dir, "deps.json", Result{Findings: []Finding{{Ecosystem: "PyPI", Package: "flask"}}})
+	for _, file := range []string{container, rootfs, other} {
+		writeResultFile(t, dir, filepath.Base(file))
+	}
+	for _, tc := range []struct {
+		body       string
+		files      []string
+		wantClosed bool
+	}{
+		{legacyIssue, []string{deps, other, rootfs}, false},
+		{legacyIssue, []string{deps, other, container}, false},
+		{legacyIssue, []string{deps, container, rootfs}, false},
+		{legacyIssue, []string{deps, other, container, rootfs}, true},
+		{created, []string{deps}, false},
+		{edited, []string{deps, other}, false},
+		{edited, []string{deps, rootfs, legacy}, false},
+		{edited, []string{deps, rootfs, other}, true},
+		{upgraded, []string{deps}, false},
+		{upgraded, []string{deps, container}, true},
+	} {
+		_, calls := syncIssue(tc.body, tc.files...)
+		for _, kind := range []string{"issue", "pr"} {
+			closed := slices.ContainsFunc(calls, func(call []string) bool { return call[0] == kind && call[1] == "close" })
+			if closed != tc.wantClosed {
+				t.Errorf("%s closed=%t, want %t with files %v", kind, closed, tc.wantClosed, tc.files)
+			}
+		}
+	}
+}
+
+func TestSyncPartialGrowthKeepsEarlierEvidence(t *testing.T) {
+	bin := fakeBinDir(t)
+	chdirNewRepo(t)
+	dir := t.TempDir()
+	f := Finding{ID: "GHSA-1", Ecosystem: "npm", Package: "example", Image: "node:24@sha256:abc", Severity: SeverityCritical}
+	node := writeResultFile(t, dir, "image-node-images.json", f)
+	f.ID = "GHSA-2"
+	f.Image = ""
+	app := writeResultFile(t, dir, "deps.json", f)
+	read := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(bin, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	fakeIssueGH(t, bin, nil)
+	if _, err := Sync(SyncAlertsOptions{ResultFiles: []string{node}}); err != nil {
+		t.Fatal(err)
+	}
+	original := read("body-create")
+	syncIssue := func(body string, partial bool, files ...string) SyncResult {
+		t.Helper()
+		fakeIssueGH(t, bin, []map[string]any{{"number": 7, "url": "u7", "body": body, "labels": []map[string]string{{"name": AlertPendingLabel}}}})
+		res, err := Sync(SyncAlertsOptions{ResultFiles: files, KeepOpen: partial})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	for _, partial := range []bool{false, true} {
+		if res := syncIssue(original, partial, app); len(res.Announce) != 0 || len(res.Failing) != 1 {
+			t.Errorf("incomplete scan scheduled a replacement: %+v", res)
+		}
+	}
+	refreshed := read("body-edit-7")
+	is, ok := parseTrackedIssue(7, "u7", refreshed, true)
+	if !ok || !slices.Equal(is.IDs, []string{"GHSA-1"}) || !slices.Equal(is.Reports, []string{"deps", "node-images"}) || !strings.Contains(refreshed, "node:24@sha256:abc") {
+		t.Errorf("lost evidence: %s", refreshed)
+	}
+	if res := syncIssue(refreshed, true, node, app); len(res.Announce) != 0 {
+		t.Error("failed job retried an existing fix")
+	}
+	if res := syncIssue(refreshed, false, node, app); len(res.Announce) != 1 || len(res.Announce[0].Advisories) != 2 {
+		t.Fatalf("complete scan did not recover both findings: %+v", res)
+	}
+	final := read("body-edit-7")
+	if !strings.Contains(final, "<!-- cve-alert:npm/example ids=GHSA-1,GHSA-2 images=node:24 -->") {
+		t.Fatalf("old scanner cannot identify issue: %s", final)
+	}
+	clean := writeResult(t, dir, "deps.json", Result{Findings: []Finding{{Ecosystem: "npm", Package: "other"}}})
+	calls := fakeIssueGH(t, bin, []map[string]any{{"number": 7, "body": final}})
+	before := len(calls())
+	if _, err := Sync(SyncAlertsOptions{ResultFiles: []string{clean}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, call := range calls()[before:] {
+		if call[1] == "close" {
+			t.Fatalf("closed without node report: %v", call)
+		}
 	}
 }
