@@ -1,9 +1,9 @@
 "use client";
 
 import { modelTitle } from "@/lib/languageModels/names";
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Popover, SelectButton } from "@opal/components";
+import { Dropdown, SelectButton } from "@opal/components";
 import { getModelIcon } from "@/lib/languageModels/utils";
 import { SvgSparkle } from "@opal/icons";
 import { GLOBAL_DEFAULT_LLM_OPTION } from "@/lib/languageModels/options";
@@ -61,7 +61,7 @@ export interface ModelSelectorProps {
    * (modelConfigurationId === null), which callers should treat as "clear."
    */
   includeGlobalDefault?: boolean;
-  /** Which side of the trigger the popover prefers to open on. */
+  /** Which side of the trigger the dropdown prefers to open on. */
   side?: "top" | "bottom" | "left" | "right";
 }
 
@@ -102,7 +102,6 @@ export default function ModelSelector({
   const llmProviders = providerOptions ?? fetchedProviderOptions ?? [];
   const isLoading = providerOptions === undefined && providersLoading;
   const [open, setOpen] = useState(false);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   function resolveCurrentOption() {
     if (value == null || !llmProviders) return null;
@@ -181,9 +180,16 @@ export default function ModelSelector({
       : getModelIcon("", "");
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Dropdown
+      open={open}
+      onOpenChange={setOpen}
+      disabled={disabled}
+      side={side === "left" ? "bottom" : side}
+      align="end"
+      width={70}
+    >
       <div data-testid="llm-popover-trigger">
-        <Popover.Trigger asChild disabled={disabled}>
+        <Dropdown.Trigger asChild>
           {renderTrigger ? (
             renderTrigger()
           ) : (
@@ -191,35 +197,25 @@ export default function ModelSelector({
               {currentDisplayName}
             </SelectButton>
           )}
-        </Popover.Trigger>
+        </Dropdown.Trigger>
       </div>
 
-      <Popover.Content
-        side={side}
-        align="end"
-        // Reaches past the trigger so the row content lines up with its own.
-        alignOffset={-4}
-        width={70}
-        sticky="partial"
-      >
-        <ModelSelectorContent
-          currentModelName={currentOption?.modelName}
-          providerOptions={llmProviders}
-          modelPaging={
-            providerOptions === undefined ? fetchedModelPaging : modelPagingProp
-          }
-          isLoading={isLoading}
-          includeDisabledModels={includeDisabledModels}
-          requiresImageInput={requiresImageInput}
-          onSelect={handleSelect}
-          isSelected={isSelected}
-          includeGlobalDefault={includeGlobalDefault}
-          globalDefaultDisplayName={globalDefaultDisplayName}
-          scrollContainerRef={scrollContainerRef}
-          modelDetail={modelDetail}
-          onDetailSelect={onChange}
-        />
-      </Popover.Content>
-    </Popover>
+      <ModelSelectorContent
+        currentModelName={currentOption?.modelName}
+        providerOptions={llmProviders}
+        modelPaging={
+          providerOptions === undefined ? fetchedModelPaging : modelPagingProp
+        }
+        isLoading={isLoading}
+        includeDisabledModels={includeDisabledModels}
+        requiresImageInput={requiresImageInput}
+        onSelect={handleSelect}
+        isSelected={isSelected}
+        includeGlobalDefault={includeGlobalDefault}
+        globalDefaultDisplayName={globalDefaultDisplayName}
+        modelDetail={modelDetail}
+        onDetailSelect={onChange}
+      />
+    </Dropdown>
   );
 }
