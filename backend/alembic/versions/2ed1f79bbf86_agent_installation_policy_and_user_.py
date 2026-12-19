@@ -1,5 +1,8 @@
 """agent installation policy and user persona preference
 
+persona.is_featured stays for the old pods of a rolling deploy;
+alembic/pending/f3c1d2b4a5e6 drops it.
+
 Revision ID: 2ed1f79bbf86
 Revises: 129539374fe2
 Create Date: 2026-12-18 11:10:27.244180
@@ -34,7 +37,6 @@ def upgrade() -> None:
             "UPDATE persona SET installation_policy = 'DEFAULT' "
             "WHERE is_featured IS TRUE"
         )
-        op.drop_column("persona", "is_featured")
         op.add_column(
             "persona__user_group",
             sa.Column("installation_policy", sa.String(), nullable=True),
@@ -80,15 +82,6 @@ def downgrade() -> None:
 
     def restore_persona() -> None:
         op.drop_column("persona__user_group", "installation_policy")
-        op.add_column(
-            "persona",
-            sa.Column(
-                "is_featured",
-                sa.Boolean(),
-                nullable=False,
-                server_default=sa.false(),
-            ),
-        )
         op.execute(
             "UPDATE persona SET is_featured = TRUE "
             "WHERE installation_policy IN ('DEFAULT', 'REQUIRED')"
