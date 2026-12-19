@@ -1606,7 +1606,16 @@ const AppInputBar = React.memo(function AppInputBar({
                 scrollContainerRef={inputWrapperRef}
                 variant={{ top: "shadow", bottom: "mask" }}
                 shadowHeight={4}
-                containerClassName="flex-1 min-w-0"
+                containerClassName={cn(
+                  "flex-1 min-w-0 transition-[margin] duration-150",
+                  // The chat bar has controls under the text, so the text has
+                  // 0.75rem above it and 0.5rem below. The search bar has
+                  // nothing under the text: 0.25rem of the top padding goes
+                  // under the row's edge, which leaves 0.5rem at each side.
+                  // The input sets its height from its padding, so the
+                  // padding itself stays.
+                  isSearchMode && "-mt-1"
+                )}
                 className="relative px-3.5 pb-2 pt-3 flex h-11"
                 style={{
                   scrollbarWidth: "thin",
