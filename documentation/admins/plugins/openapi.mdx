@@ -1,0 +1,224 @@
+---
+title: "OpenAPI"
+description: "Turn a REST API with an OpenAPI schema into tools for Chat and custom agents"
+icon: "code"
+---
+
+An OpenAPI plugin connects Onyx to a REST API. You import an [OpenAPI](https://swagger.io/specification/) schema, or you type one line for each endpoint, and Onyx turns each operation into a tool. Agents read the operation descriptions and parameters to decide when and how to call the API.
+
+OpenAPI plugins work in default Chat and in custom agents.
+
+Users with the **Manage Actions** permission can add and edit OpenAPI plugins. Only full admins can change default Chat availability.
+
+Use an OpenAPI plugin for internal services, such as a ticket system or an inventory API, when no MCP server exists.
+
+## Add an OpenAPI plugin
+
+<Steps>
+  <Step title="Select a custom API">
+    Go to **Admin Panel → Integrations**, click **Add**, then select **Custom API**.
+  </Step>
+  <Step title="Enter the URL">
+    Enter a **URL**, then click **Continue** or press Enter. After Onyx checks the URL, the **Name** and **Description** show. Check the name, then click **Continue** or press Enter in the name. The **Endpoints**, **Sign-in** and access sections then show below. To change the URL after the check, click the URL, edit it, then press Enter or click outside the field. Press Escape to keep the checked URL. The name, the description and the sign-in stay. A different API clears the endpoints and the API key, so check them again before you click **Add**. When the URL is a schema, the endpoints card shows it under **OpenAPI Spec**. Click **Replace** to import another schema. The URL can be one of these:
+
+    - The URL of an OpenAPI schema in JSON or YAML. Onyx imports it. A relative server URL in the schema starts from the schema URL.
+    - A base URL with a schema at `/openapi.json`, `/swagger.json`, `/openapi.yaml` or `/v3/api-docs`, tried in order.
+    - A GraphQL endpoint. See [GraphQL APIs](#graphql-apis).
+    - The base URL of a REST API with no schema.
+
+    Onyx loads a schema URL or a GraphQL schema at the [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) level: by default it blocks private, loopback, and link-local addresses. For an API on a private host, upload the schema file or select **Allow Private Network**.
+
+    To use a schema file, click **Upload a spec file** and select a JSON or YAML file. Onyx checks it at once. The server URL of the schema is the base URL. A relative server URL starts from the **URL**. If the schema does not give one full server URL, enter the URL of the API in **URL** before you upload the file. If you do not, Onyx stays on this step and shows "Add the URL of the API. The spec does not give one."
+
+    The **Endpoints** section shows the **Base URL** and one row for each endpoint of the schema. Make sure that the base URL is the URL that Onyx must call, or enter a different one. If Onyx made the base URL itself, the field shows "Onyx guessed this URL. Check it." If the server URL has a variable with no default, such as `{port}`, the field shows "Replace {port} with a real value." Onyx does not add the API until you replace it.
+
+    An imported schema must be OpenAPI 3. Onyx skips each operation that a tool cannot call:
+
+    - An operation with no `operationId`. Onyx uses it as the tool name.
+    - An operation with no `summary` or `description`. The agent reads it to know when to use the tool.
+    - An operation with a request body that is not `application/json`, for example a file upload.
+    - An operation with a method other than `GET`, `POST`, `PUT`, `PATCH` or `DELETE`.
+
+    Onyx shows the number of skipped operations, for example "1 skipped." Open **Skipped endpoints** to see each one and the reason. If the schema is not OpenAPI 3, or no operation is left, Onyx shows the error under the URL. If the URL is not an OpenAPI schema or a GraphQL endpoint, Onyx treats it as a REST API with no schema. If the URL answers 404 Not Found, Onyx stays on this step and shows "Onyx found no API at this URL." Correct the URL, or click **Add the endpoints by hand** to add it as a REST API with no schema. If Onyx cannot reach the URL, Onyx stays on this step and shows "Onyx cannot reach this URL. Check it." For example, the server does not answer, times out or fails to connect, or SSRF Protection blocks the URL. Correct the URL, or click **Add the endpoints by hand**. Onyx then shows "Onyx cannot reach this URL. Add the endpoints below." If SSRF Protection blocks the URL, Onyx shows that reason above the endpoints. When you add the endpoints by hand after a 404, **Base URL** starts as the origin of the URL, for example `https://api.example.com`. If the URL answers the OpenAPI check with more than 5 MB, Onyx cannot check it for a schema and shows a warning. Continue and add the API as a REST API with no schema, or upload a smaller schema file. If the URL is a schema file, enter the base URL of the API in **Base URL**. If a GraphQL endpoint answers with a schema larger than 5 MB, Onyx shows an error. Upload a smaller SDL file instead.
+
+    For an API with no schema, add each endpoint in **Endpoints** by choosing the **Method** (`GET`, `POST`, `PUT`, `PATCH`, or `DELETE`), entering the **Path**, and giving it an **Action Name**. Click **Add endpoint** to add more rows, or click **Edit as text** to edit one endpoint per line (`METHOD /path Name`).
+
+    | Field part | Effect |
+    | --- | --- |
+    | `{name}` in the path | A required string parameter |
+    | `?a&b` after the path | Optional string query parameters `a` and `b`. Write a space in a name as `%20` |
+    | `POST`, `PUT` or `PATCH` | A JSON body that accepts any object |
+    | **Action Name** | The name of the action |
+
+    Onyx makes the action key from the method and the path, and adds an eight-character suffix, for example `get_tickets_id_c8e55555`. If an endpoint is not valid, Onyx shows the error under that row. The Onyx API server must be able to reach the base URL. For a schema with more than 30 operations, select the operations to add. Onyx selects the `GET` operations first.
+  </Step>
+  <Step title="Set the sign-in">
+    Check the **Name**, which Onyx fills in from the schema, and enter an optional **Description**. In the **Sign-in** section, select the **Sign-in Method**. Onyx selects the API key or OAuth method that the schema declares, and marks it **Recommended**. If the schema declares none, Onyx selects **No sign-in**. Then select **Connect As**. For **Organization**, paste the key. See [Sign-in](#sign-in).
+  </Step>
+  <Step title="Add the plugin">
+    Under **Access**, choose who gets the integration. See [Access](/admins/plugins/overview#access). Click **Add**. Onyx opens the integration. The agent reads the operations in the schema. To turn the integration on for each user, so that default Chat uses it, set its **Access** to **Required** on **Admin Panel → Integrations**. Only users with the organization-wide **Manage Actions** permission can change the **Access**.
+  </Step>
+</Steps>
+
+## GraphQL APIs
+
+For a GraphQL API, enter the endpoint URL as the **URL**. Onyx sends an introspection query with no credentials and shows the schema under **Schema**. If the endpoint does not allow introspection without sign-in and looks like GraphQL (its path has `graphql`, or it answers with GraphQL errors), Onyx shows "This looks like a GraphQL API that needs a key. Add the key, or upload the schema." Do one of these:
+
+- For **Organization**, paste the key and click **Add**. Onyx loads the schema with the key. If the endpoint refuses the key, Onyx shows the error under the key field and does not add the API.
+- Under **Schema**, upload the schema as a `.graphql` file in GraphQL SDL.
+
+If you select **API key** and **Each User**, Onyx cannot read the schema when you add the API. Upload the schema, or select **Organization** and paste one key.
+
+If the endpoint answers the introspection query with a GraphQL error, Onyx shows the error, for example "The API answered with an error: Ticket service unavailable." Click **Try again**, or upload the schema under **Schema**. **Load from Endpoint** on the **Overview** tab shows the same error. If the URL answers but is not a GraphQL endpoint, it shows "Could not load the schema. This URL is not a GraphQL endpoint."
+
+You can also click **Upload a spec file** on the first step and select the `.graphql` file.
+
+Each query and mutation root field becomes an action, with the key `query.<field>` or `mutation.<field>`. A query starts at **Allow** and a mutation starts at **Ask**. Subscriptions are not actions.
+
+The tool of an action takes the arguments of its root field. It also takes an optional `selection`, a GraphQL selection set such as `{ id title }`. Without a selection, the tool returns the scalar and enum fields of the result, one level deep. Onyx writes and sends a document for one root field only. The agent cannot send a document of its own.
+
+To change the schema, edit the **Schema** field on the **Overview** tab and click **Save**. Onyx syncs the actions again when you save.
+
+## Sign-in
+
+| Sign-in Method | Connect As | Effect |
+| --- | --- | --- |
+| **No sign-in** | None | Onyx sends requests without credentials. |
+| **API key** | **Organization** | Onyx adds the headers that you set, such as `Authorization: Bearer {api_key}`, to every request. An admin enters the values. All users share these credentials. |
+| **API key** | **Each User** | Each user enters a key in [Customize → Integrations](/overview/core_features/plugins) before the agent can call the API for them. |
+| **OAuth** | **Each User** | Each user connects their own account in [Customize → Integrations](/overview/core_features/plugins) before the agent can call the API for them. |
+| **OAuth** | **Organization** | An admin connects one account in the **Sign-in** section of the **Configuration** tab. |
+| **Pass-through (Onyx login)** | None | Onyx sends the user's Onyx sign-in token to the API. It needs Google or OIDC login. Only an admin who manages actions for the whole organization can select it. |
+
+For **API key**, put each credential in braces in the **Header Value**. Each placeholder becomes a credential field. Click **Add Header** to send more headers.
+
+When an admin or a user saves an API key, Onyx calls the first read-only action that needs no input with that key. If the API refuses the key with HTTP 401, Onyx does not save it and shows **refused the key. Check it and try again.** If the API has no such action, or does not answer, Onyx saves the key without a check. If the API answers HTTP 403, Onyx saves the key. The key can be correct but have no permission for that one action.
+
+For **OAuth**, create an OAuth client in the provider with this redirect URI:
+
+```text
+https://<your-onyx-domain>/oauth-config/callback
+```
+
+Then enter the **Authorization URL**, **Token URL**, **Client ID**, and **Client Secret**. Under **Advanced**, at the end of the page, optionally enter **Scopes**. **Client Authentication** under **Advanced** sets how Onyx sends the client ID and the secret to the token endpoint. **Request body**, the default, sends them in the body of the token request. Select **HTTP Basic** if the provider requires the `Authorization` header.
+
+## Request placeholders
+
+Use these placeholders anywhere in the schema, for example in the server URL, a path, or a parameter default. Onyx replaces them with the values of the current request at call time.
+
+| Placeholder | Value |
+| --- | --- |
+| `CHAT_SESSION_ID` | The ID of the current chat session |
+| `MESSAGE_ID` | The ID of the current message |
+| `USER_ID` | The ID of the current user |
+| `USER_EMAIL` | The email address of the current user |
+
+## Manage the plugin
+
+| Tab | Contents |
+| --- | --- |
+| **Overview** | The description, then the endpoints (**Import a Spec**, the base URL and the endpoints) or the endpoint URL and schema of a GraphQL API, each with its own **Save**. Beside them, the type, the sign-in, the state of the **Organization Connection** for one organization account, a summary of the **Access**, and **Added by**. Point to the description and click the pencil to change it. **Cancel** beside **Save** puts back the saved endpoints. The trash icon in the page header deletes the integration. |
+| **Configuration** | **Sign-in** and **Access**. Each section has its own **Save**, and **Cancel** while it has changes. |
+| **Actions** | **Default for New Actions** and **Users Can Save Always Allow**, then a table of the operations that Onyx found in the schema, each with **Allow**, **Ask**, or **Blocked**. To set one policy for many operations, select them, then click **Set Permission**. |
+
+<img
+  className="rounded-image"
+  src="/assets/admins/plugins/integration_openapi_actions_tab.webp"
+  alt="The Actions tab with the operations from an OpenAPI schema"
+/>
+
+To add, remove, rename, or change an operation, edit the endpoints on the **Overview** tab. Onyx applies the changed lines to the stored schema. An operation whose line did not change keeps its parameter types, body and description, and its action keeps its policy. A changed method or path makes a new action. For a schema that the lines cannot show, such as shared components, upload or import the changed schema in **Import a Spec**. Onyx fills in the base URL and the endpoints from it. Onyx syncs the actions again when you save. A schema can be at most 5 MB.
+
+Changing the **Access** of the integration does not remove it from custom agents. To remove the integration from all agents, click **Delete** in the page header.
+
+<Note>
+  In Terraform, `onyx_custom_tool.enabled` sets default Chat availability. It does not change custom-agent attachments.
+</Note>
+
+## Use the plugin in custom agents
+
+Open the agent editor and select **Add an integration** under **Actions**. See [Agents](/admins/agents/overview).
+
+## Example
+
+Use this schema to add a plugin that creates and gets agents in Onyx. Replace the server URL with your Onyx API URL.
+
+```json OpenAPI expandable
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Agents API",
+    "version": "1.0.0",
+    "description": "Minimal OpenAPI schema for creating and fetching agents in Onyx"
+  },
+  "servers": [
+    {
+      "url": "https://cloud.onyx.app/api"
+    }
+  ],
+  "paths": {
+    "/persona": {
+      "post": {
+        "summary": "Create Agent (Persona)",
+        "operationId": "create_persona",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string" },
+                  "description": { "type": "string" },
+                  "document_set_ids": {
+                    "type": "array",
+                    "items": { "type": "integer" }
+                  },
+                  "is_public": { "type": "boolean" },
+                  "tool_ids": {
+                    "type": "array",
+                    "items": { "type": "integer" }
+                  },
+                  "system_prompt": { "type": "string" },
+                  "task_prompt": { "type": "string" },
+                  "datetime_aware": { "type": "boolean" }
+                },
+                "required": [
+                  "name",
+                  "description",
+                  "document_set_ids",
+                  "is_public",
+                  "tool_ids",
+                  "system_prompt",
+                  "task_prompt",
+                  "datetime_aware"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "Created" }
+        }
+      }
+    },
+    "/persona/{persona_id}": {
+      "get": {
+        "summary": "Get Agent (Persona) By ID",
+        "operationId": "get_persona",
+        "parameters": [
+          {
+            "name": "persona_id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "integer" }
+          }
+        ],
+        "responses": {
+          "200": { "description": "OK" }
+        }
+      }
+    }
+  }
+}
+```
