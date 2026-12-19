@@ -12185,6 +12185,9 @@
         },
         "manageSkills": {
           "label": "Gérer les compétences"
+        },
+        "agentsGroup": {
+          "label": "Agents"
         }
       },
       "microphoneButton": {
@@ -14340,6 +14343,11 @@
       "questionName": "Une question",
       "previous": "Demande précédente ({position} sur {count})",
       "next": "Demande suivante ({position} sur {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "Vous ne pouvez pas utiliser cet agent. Retirez la puce de l’agent ou demandez à son propriétaire de le partager avec vous.",
+      "projectChat": "Un chat de projet ne peut pas envoyer de message à un agent. Retirez la puce de l’agent pour demander à Onyx.",
+      "oneAgent": "Un message ne peut nommer qu’un seul agent."
     }
   },
   "common": {

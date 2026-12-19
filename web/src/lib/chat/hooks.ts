@@ -69,7 +69,7 @@ import {
 } from "@/lib/chat/sessionReadiness";
 import { postChatApprovalDecision, postQuestionAnswers } from "@/lib/chat/svc";
 import type { ApprovalSubmitDecision } from "@/lib/approvals/types";
-import { requestMentions } from "@/lib/chat/mentions";
+import { agentRejection, requestMentions } from "@/lib/chat/mentions";
 import type {
   ChatSessionQueue,
   ChatSessionStatus,
@@ -873,6 +873,7 @@ export function useChatSessionQueue(
   onMessageSaved?: () => void
 ): ChatSessionQueue {
   const t = useTranslations("chat.input.pendingMessages");
+  const tHandoff = useTranslations("chat.agentHandoff");
   const tReadiness = useTranslations("chat.readiness");
   // Primitives only: the message tree changes on every streamed frame.
   const {
@@ -1039,7 +1040,11 @@ export function useChatSessionQueue(
             onMessageSaved?.();
             return true;
           } catch (failure) {
+            const rejection =
+              failure instanceof FetchError &&
+              agentRejection(failure.info?.error_code);
             if (isApprovalPendingError(failure)) showPendingRequest();
+            else if (rejection) toast.error(tHandoff(rejection));
             else toast.error(fetchErrorDetail(failure) ?? t("submitFailed"));
             return false;
           }

@@ -148,6 +148,27 @@ export class ChatPage {
     return this.aiMessages.nth(index);
   }
 
+  /** The Onyx logo of the empty chat's welcome screen. */
+  get onyxWelcome(): Locator {
+    return this.page.getByTestId("onyx-logo");
+  }
+
+  /** The agent name of an agent's welcome screen. */
+  get agentWelcome(): Locator {
+    return this.page.getByTestId("agent-name-display");
+  }
+
+  starterPrompt(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  answerAgent(index = 0): Locator {
+    return this.messageRows
+      .filter({ has: this.aiMessages })
+      .nth(index)
+      .getByTestId("answer-agent");
+  }
+
   private firstRunStep(): Locator {
     return this.messageRows.last().locator("[data-run-step-id]").first();
   }

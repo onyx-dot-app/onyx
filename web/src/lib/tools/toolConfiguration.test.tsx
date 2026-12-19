@@ -25,19 +25,22 @@ import {
 // Mutable so a test can move the composer between chats; the hook re-keys
 // from what useAppPosition reports on each render.
 let mockChatId: string | null = "abc";
+let mockAgentPage: number | null = null;
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 jest.mock("@/lib/navigation/hooks", () => ({
   useAppPosition: () => ({
     chat: () => mockChatId,
-    agent: () => null,
+    agent: () => mockAgentPage,
     project: () => null,
   }),
 }));
 
 let mockActiveAgent: MinimalAgent | undefined;
+let mockSessionAgent: MinimalAgent | undefined;
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => mockActiveAgent,
+  useSessionAgent: () => mockSessionAgent ?? mockActiveAgent,
 }));
 
 const SIGNED_IN: Pick<User, "id" | "email" | "is_anonymous_user"> = {
@@ -67,7 +70,9 @@ beforeEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   mockChatId = "abc";
+  mockAgentPage = null;
   mockActiveAgent = undefined;
+  mockSessionAgent = undefined;
   mockUser = SIGNED_IN;
   mockIntegrationIds = [];
   mockReadAgentIds = [];
@@ -304,6 +309,20 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
   });
 });
 
+test("a bookmark's tool choices stay with its agent when the chip changes", () => {
+  mockChatId = null;
+  mockAgentPage = AGENT.id;
+  mockActiveAgent = AGENT;
+  const { result, rerender } = renderHook(() => useToolConfiguration());
+  act(() => result.current.setToolState(2, () => "disabled"));
+  expect(result.current.disabledToolIds).toEqual([2]);
+
+  mockActiveAgent = { ...AGENT, id: 8 };
+  rerender();
+  expect(result.current.agentId).toBe(8);
+  expect(result.current.disabledToolIds).toEqual([]);
+});
+
 describe("useToolConfiguration: an existing chat", () => {
   test("reads its selection from the chat's details, not from storage", () => {
     sessionStorage.setItem(
@@ -333,6 +352,37 @@ describe("useToolConfiguration: an existing chat", () => {
       tags: [{ tag_key: "team", tag_value: "sales" }],
       timeRange: { from: "2026-01-01T00:00:00Z" },
     });
+  });
+
+  test("a chip agent does not read the chat's saved list made for the chat's own agent", () => {
+    openSavedChats({
+      abc: {
+        allowed: [{ type: "capability", tool_id: 1 }],
+        preferred: null,
+        internal_search_filters: NO_FILTERS,
+      },
+    });
+    mockSessionAgent = { ...AGENT, id: 0, tools: [AGENT.tools[0]!] };
+    const { result } = renderHook(() => useToolConfiguration());
+
+    expect(result.current.disabledToolIds).toEqual([]);
+    expect(result.current.agentId).toBe(AGENT.id);
+    expect(result.current.allowed).toBeNull();
+  });
+
+  test("a chip agent's tool choices come back after another chip", () => {
+    openSavedChats();
+    mockSessionAgent = { ...AGENT, id: 0, tools: [AGENT.tools[0]!] };
+    const { result, rerender } = renderHook(() => useToolConfiguration());
+    act(() => result.current.setToolState(2, () => "disabled"));
+    expect(result.current.disabledToolIds).toEqual([2]);
+
+    mockActiveAgent = { ...AGENT, id: 8 };
+    rerender();
+    expect(result.current.disabledToolIds).toEqual([]);
+    mockActiveAgent = AGENT;
+    rerender();
+    expect(result.current.disabledToolIds).toEqual([2]);
   });
 
   test("keeps the saved selection for a send while the integration catalogs load", () => {
