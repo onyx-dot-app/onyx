@@ -48,11 +48,12 @@ export default function TaskAgentModelFields({
   onUnavailable,
 }: TaskAgentModelFieldsProps) {
   const t = useTranslations("scheduledTasks.editor.fields");
-  const { agents, isLoading: agentsLoading } = useAgents();
+  const { agents, isLoading: agentsLoading, error: agentsError } = useAgents();
   const { hide_provider_grouping: hideProviderGrouping } = useSettings();
   const {
     llmProviders: agentProviders,
     isLoading: modelsLoading,
+    error: modelsError,
     modelPaging,
   } = useLanguageModelsForAgent(personaId ?? DEFAULT_AGENT_ID);
   const { llmProviders: globalProviders, defaultText } = useLanguageModels();
@@ -75,20 +76,26 @@ export default function TaskAgentModelFields({
       agentProviders,
       agent?.default_model_configuration_id ?? null
     )?.displayName ?? findDefaultModelDisplayName(globalProviders, defaultText);
-  // A saved model that the list does not have and that has no name shows
-  // as the default.
+  // Only a full list shows that a saved model is gone; a model past the
+  // loaded pages keeps its id.
+  const modelListComplete =
+    !modelsLoading &&
+    !modelsError &&
+    agentProviders !== undefined &&
+    !modelPaging?.hasMore;
   const shownModelId =
+    !modelListComplete ||
     savedModel?.id === modelConfigurationId ||
     findLlmOptionById(agentProviders, modelConfigurationId)
       ? modelConfigurationId
       : null;
   const agentGone =
     !agentsLoading &&
+    !agentsError &&
     personaId !== null &&
     personaId !== DEFAULT_AGENT_ID &&
     agent === undefined;
-  const modelGone =
-    !modelsLoading && modelConfigurationId !== null && shownModelId === null;
+  const modelGone = modelConfigurationId !== null && shownModelId === null;
   // The choice takes the default that the form shows, so a pick of Default
   // and a save use it.
   useEffect(() => {

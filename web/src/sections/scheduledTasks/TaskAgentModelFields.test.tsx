@@ -6,17 +6,24 @@ const mockAgents = [
   { id: 5, name: "Research", default_model_configuration_id: 42 },
 ];
 let mockAgentModel: { displayName: string } | null = null;
+let mockAgentsError: Error | undefined;
+let mockModelPaging: { hasMore: boolean } | undefined;
 beforeEach(() => {
   mockAgentModel = null;
+  mockAgentsError = undefined;
+  mockModelPaging = undefined;
 });
 jest.mock("@/lib/agents/hooks", () => ({
-  useAgents: () => ({ agents: mockAgents, isLoading: false }),
+  useAgents: () =>
+    mockAgentsError
+      ? { agents: [], isLoading: false, error: mockAgentsError }
+      : { agents: mockAgents, isLoading: false },
 }));
 jest.mock("@/lib/languageModels/hooks", () => ({
   useLanguageModelsForAgent: () => ({
     llmProviders: [],
     isLoading: false,
-    modelPaging: undefined,
+    modelPaging: mockModelPaging,
   }),
   useLanguageModels: () => ({ llmProviders: [], defaultText: null }),
 }));
@@ -97,6 +104,21 @@ it("shows a deleted saved model as the default", () => {
     personaId: null,
     modelConfigurationId: null,
   });
+});
+
+it("keeps a saved agent when the agent list fails to load", () => {
+  mockAgentsError = new Error("failed");
+  renderFields(5);
+
+  expect(onUnavailable).not.toHaveBeenCalled();
+});
+
+it("keeps a saved model that a later page of the list can have", () => {
+  mockModelPaging = { hasMore: true };
+  renderFields(null, 77);
+
+  expect(screen.getByTestId("model-value")).toHaveTextContent("77");
+  expect(onUnavailable).not.toHaveBeenCalled();
 });
 
 it("shows the workspace model for the default agent", () => {
