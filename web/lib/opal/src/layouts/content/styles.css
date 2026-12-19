@@ -174,8 +174,55 @@
   @apply flex min-w-0 max-w-full items-center gap-2;
 }
 
+.opal-content-editor[data-fill],
+.opal-content-editor[data-fill] > .opal-content-field {
+  flex: 1 1 auto;
+}
+
+/* The surface sits under the icon and the text of this content only. */
+.opal-content[data-editing] {
+  isolation: isolate;
+}
+
+.opal-content-field {
+  @apply relative flex min-w-0 max-w-full;
+}
+
+/* The states of an Opal input (`.opal-input`, inputs/shared.css): its border
+   at rest, on hover and on focus, its focus ring and its error border. */
+.opal-content-field-surface {
+  @apply absolute rounded-08 bg-background-neutral-00 transition-all duration-100 ease-(--interactive-easing);
+  z-index: -1;
+  inset-block: -0.125rem;
+  inset-inline: -0.25rem;
+  border: 1px solid var(--border-01);
+  pointer-events: none;
+}
+
+.opal-content-field:hover > .opal-content-field-surface {
+  border-color: var(--border-02);
+}
+
+.opal-content-field:focus-within > .opal-content-field-surface {
+  border-color: var(--border-05);
+  box-shadow: inset 0px 0px 0px 2px var(--background-tint-04);
+}
+
+.opal-content-field:has([aria-invalid="true"]) > .opal-content-field-surface {
+  border-color: var(--status-error-05);
+}
+
+/* Beside the title, the surface starts before the icon: one icon box (a
+   title line) and the gap to the text. */
+.opal-content-field-surface[data-covers-icon] {
+  inset-inline-start: calc(-1lh - 0.5rem);
+}
+
+.opal-content[data-flush] .opal-content-field-surface[data-covers-icon] {
+  inset-inline-start: calc(-1lh - 0.25rem);
+}
+
 .opal-content-input-sizer {
-  @apply rounded-04;
   display: inline-grid;
   align-items: stretch;
   min-width: 0;
@@ -183,9 +230,15 @@
   /* A long title's hidden mirror is wider than the field; clipped, it cannot
      make a clipping ancestor (a card) scroll sideways. */
   overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--border-02);
 }
 
+.opal-content-editor[data-fill] .opal-content-input-sizer {
+  display: grid;
+  flex: 1 1 auto;
+}
+
+/* The title's own inline padding, so the typed text starts where the
+   title's text does. */
 .opal-content-input-sizer > * {
   grid-area: 1 / 1;
   padding: 0 0.125rem;
@@ -210,4 +263,8 @@
 [data-hover-group]:hover .opal-content-edit-button,
 .opal-content-edit-button:focus-within {
   @apply opacity-100;
+}
+
+.opal-content-edit-button[data-editing] {
+  visibility: hidden;
 }

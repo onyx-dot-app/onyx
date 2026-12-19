@@ -71,7 +71,7 @@ type AttachmentItemButtonContentProps = {
   editable?: boolean;
 
   /** Called when the user commits a title edit. */
-  onTitleChange?: (newTitle: string) => void;
+  onTitleChange?: (newTitle: string) => void | Promise<void>;
 };
 
 /**
