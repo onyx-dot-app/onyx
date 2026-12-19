@@ -84,31 +84,31 @@ describe("closePanelTab", () => {
     expect(closePanelTab(state, "b", idOf).activeId).toBe("a");
   });
 
-  test('next: "neighbour" activates the tab after the closed one', () => {
-    const closed = closePanelTab(state, "b", idOf, { next: "neighbour" });
+  test("toNeighbor activates the tab after the closed one", () => {
+    const closed = closePanelTab(state, "b", idOf, { toNeighbor: true });
     expect(closed.activeId).toBe("c");
     expect(closed.history).toEqual(["c", "a"]);
   });
 
-  test('next: "neighbour" activates the tab before the last tab', () => {
+  test("toNeighbor activates the tab before the last tab", () => {
     const closed = closePanelTab({ ...state, activeId: "c" }, "c", idOf, {
-      next: "neighbour",
+      toNeighbor: true,
     });
     expect(closed.activeId).toBe("b");
   });
 
-  test('next: "neighbour" leaves no active tab when none is left', () => {
+  test("toNeighbor leaves no active tab when none is left", () => {
     const closed = closePanelTab(
       { tabs: [tab("a")], activeId: "a", history: ["a"] },
       "a",
       idOf,
-      { next: "neighbour" }
+      { toNeighbor: true }
     );
     expect(closed).toEqual({ tabs: [], activeId: null, history: [] });
   });
 
   test("closing a tab that is not active keeps the active tab", () => {
-    const closed = closePanelTab(state, "a", idOf, { next: "neighbour" });
+    const closed = closePanelTab(state, "a", idOf, { toNeighbor: true });
     expect(closed.activeId).toBe("b");
   });
 });

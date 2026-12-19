@@ -297,4 +297,22 @@ describe("useEntryPicker", () => {
     expect(result.current.open).toBe(true);
     expect(result.current.anchorRect).toBe(anchor);
   });
+
+  test("the menu keeps its anchor when its trigger's session closes and opens again", () => {
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "/",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+      })
+    );
+    type(result, "/p");
+    const anchor = result.current.anchorRect;
+    type(result, "/p ");
+    expect(result.current.open).toBe(false);
+    type(result, "/p");
+    expect(result.current.open).toBe(true);
+    expect(result.current.anchorRect).toBe(anchor);
+  });
 });

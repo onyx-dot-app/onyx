@@ -20,6 +20,7 @@ import {
   detectPickerTrigger,
   flattenSections,
   type PickerSections,
+  type PickerTrigger,
 } from "@/lib/skills/picker";
 
 export interface PickerSession {
@@ -50,17 +51,19 @@ function hidden(state: PickerSession): PickerSession {
   return state.open ? { ...state, open: false } : state;
 }
 
-/** Input: the only event that can open the picker. */
+/**
+ * Input: the only event that can open the picker. A host that already found
+ * the trigger in `text` passes it as `match`.
+ */
 export function reduceOnInput(
   state: PickerSession,
   text: CaretText | null,
   trigger: string,
   search: (query: string) => PickerSections,
-  spaces = false
+  match: PickerTrigger | null = text === null
+    ? null
+    : detectPickerTrigger(text, trigger)
 ): PickerSession {
-  const match =
-    text === null ? null : detectPickerTrigger(text, trigger, { spaces });
-
   if (!match) {
     // No active trigger. Keep a dismissed session alive while its trigger
     // character survives (so deleting back into the token doesn't reopen it);
