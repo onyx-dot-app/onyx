@@ -20,6 +20,14 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
+    - kind: changed
+      description: global.version defaults to empty, which uses the chart
+        appVersion. A default install runs the Onyx release of the chart, not
+        the moving "latest" image tag. Values that set global.version are not
+        affected. Set it to "latest" to keep the old behavior.
+    - kind: added
+      description: The install notes warn when global.version is a moving tag
+        such as latest, edge or beta.
     - kind: added
       description: New configMap keys EMAIL_PROVIDER, SES_REGION and
         SES_CONFIGURATION_SET. Set EMAIL_PROVIDER to ses to send email through

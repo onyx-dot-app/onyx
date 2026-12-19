@@ -326,6 +326,15 @@ or an api or celery_shared image tag that overrides it. A "latest" or
 {{- end }}
 
 {{/*
+The Onyx image tag: global.version, else the chart appVersion. A published
+chart carries a release tag as its appVersion, so a default install runs
+that release and does not follow the moving "latest" image tag.
+*/}}
+{{- define "onyx.appVersion" -}}
+{{- toString (.Values.global.version | default .Chart.AppVersion) -}}
+{{- end }}
+
+{{/*
 "true" when global.version is unset, empty, "latest" or "latest-dev". A published
 chart carries the newest stable Onyx tag as its appVersion
 (helm-chart-releases.yml), the release that "latest" points at. It says
@@ -427,7 +436,7 @@ otherwise.
 {{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
 {{- define "onyx.harnessSandboxImage" -}}
 {{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
-{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
+{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (include "onyx.appVersion" .))) -}}
 {{- end }}
 
 {{- define "onyx.harnessSandboxDaemonPort" -}}
@@ -1272,7 +1281,7 @@ legacy copy pod, so any edit here reruns the copy.
 {{- define "onyx.objectStore.waitInitContainer" -}}
 {{- $ctx := .ctx -}}
 - name: wait-for-object-store
-  image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default $ctx.Values.global.version }}"
+  image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default (include "onyx.appVersion" $ctx) }}"
   imagePullPolicy: {{ $ctx.Values.global.pullPolicy }}
   command:
     - python
@@ -1349,7 +1358,7 @@ spec:
     {{- include "onyx.objectStore.waitInitContainer" (dict "ctx" $ctx "resources" $copy.resources "securityContext" $ctx.Values.api.securityContext) | nindent 4 }}
   containers:
     - name: legacy-minio-copy
-      image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default $ctx.Values.global.version }}"
+      image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default (include "onyx.appVersion" $ctx) }}"
       imagePullPolicy: {{ $ctx.Values.global.pullPolicy }}
       command: ["python", "-m", "onyx.file_store.legacy_copy"]
       {{- /* The same config and secrets as the app, so the copy reaches both stores as it does. */}}
@@ -1405,7 +1414,7 @@ chart deploys none for them. A "latest" tag is the chart appVersion
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default .Values.global.version | default "latest") -}}
+{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default (include "onyx.appVersion" .)) -}}
 {{- if eq (trimSuffix "-dev" $tag) "latest" -}}{{- $tag = toString .Chart.AppVersion -}}{{- end -}}
 {{- if and .Values.vectorDB.enabled (not (include "onyx.craftPreV6Version" $tag)) (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true
