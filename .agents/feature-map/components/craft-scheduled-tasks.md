@@ -184,7 +184,7 @@ Beat (per tenant, every 30 s, primary queue)
               else                      -> QUEUED run row
               always advance next_run_at (rule fire + per-task offset;
                 no next fire -> task COMPLETED)
-    commit, send run_scheduled_task(run_id)
+    commit, send run_scheduled_task(run_id), fire time (old next_run_at) in a header
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   1 lock the task, then the run; the run must still be QUEUED (Celery may
@@ -477,6 +477,23 @@ desktop launcher's Ask send none (UTC).
   never starts means the `scheduled_tasks` worker is not running or the
   message expired. No row means the dispatcher did not claim the task: check
   `next_run_at` and the tenant's Beat.
+- `run-metrics` **Run metrics and the run-end log.**
+  `onyx/server/metrics/scheduled_task_metrics.py`. `mark_run_status` and
+  `insert_run` call `record_run_end_after_commit` when a run first reaches a
+  terminal status. The end is kept in the session with the transaction or
+  savepoint that was open, and Session listeners record it only when the
+  outermost transaction commits: a released savepoint passes its ends to its
+  parent, and a rolled-back one drops only its own. It counts the run
+  (status, error class, trigger), observes its duration when it started, and
+  writes one `scheduled_task_run_end` log line with the task, run and tenant
+  ids. Ids are never labels. A run that resumes after an integration reconnect
+  ends again and is counted at each end, so the counts are approximate. `_start_run`
+  observes the dispatch lag from the fire time (the old `next_run_at`, so the
+  task's spread offset is not lag), which the dispatcher sends in the
+  `FIRE_AT_HEADER` Celery message header (a header, so a worker of the
+  previous release ignores it); a run without it (Run now) uses its queue
+  time. Each dispatch tick samples the tenant's oldest QUEUED run for the
+  `onyx_scheduled_task_oldest_queued_age_seconds` gauge.
 - `investigate-silent-failure` **Investigate "my run failed and I got no
   notification".** `STUCK` is silent by design. For other
   classes, search the logs for `Failed to create scheduled-task notification`.

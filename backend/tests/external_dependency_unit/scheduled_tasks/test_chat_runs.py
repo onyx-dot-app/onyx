@@ -29,6 +29,7 @@ from onyx.background.celery.tasks.scheduled_tasks.tasks import (
     _sync_chat_runs,
     cleanup_stuck_scheduled_runs,
     dispatch_due_scheduled_tasks,
+    run_scheduled_task,
 )
 from onyx.cache.factory import get_cache_backend
 from onyx.chat.execution import chat_turn_work
@@ -123,7 +124,7 @@ from onyx.llm.models import (
 )
 from onyx.scheduled_tasks import operations
 from onyx.scheduled_tasks.cancel import cancel_parked_runs__no_commit
-from onyx.scheduled_tasks.enqueue import send_scheduled_run
+from onyx.scheduled_tasks.enqueue import FIRE_AT_HEADER, send_scheduled_run
 from onyx.scheduled_tasks.executor import _fail, _start_run, run_scheduled_task_logic
 from onyx.scheduled_tasks.models import TaskUpdate
 from onyx.server.query_and_chat.chat_backend import answer_questions
@@ -1233,6 +1234,8 @@ def test_a_fire_sends_its_run_to_the_executor(
     cleanup: list[int],  # noqa: ARG001
 ) -> None:
     task = _task(db_session, owner, due=True)
+    fire_at = task.next_run_at
+    assert fire_at is not None
 
     sent = _dispatch_with_fake_broker()
 
@@ -1245,6 +1248,7 @@ def test_a_fire_sends_its_run_to_the_executor(
                 "run_id": str(run.id),
                 "tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
             },
+            "headers": {FIRE_AT_HEADER: fire_at.isoformat()},
             "queue": OnyxCeleryQueues.SCHEDULED_TASKS,
             "priority": OnyxCeleryPriority.MEDIUM,
             "expires": SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS,
@@ -2725,3 +2729,183 @@ def test_a_stop_that_fails_does_not_block_the_delete(
     db_session.expire_all()
     assert task.deleted
     assert run.status == ScheduledTaskRunStatus.RUNNING
+
+
+def test_a_run_end_is_recorded_once(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    with patch("onyx.db.scheduled_task.record_run_end_after_commit") as record_run_end:
+        run = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+        for status in (
+            ScheduledTaskRunStatus.RUNNING,
+            ScheduledTaskRunStatus.AWAITING_APPROVAL,
+            ScheduledTaskRunStatus.SUCCEEDED,
+            ScheduledTaskRunStatus.SUCCEEDED,
+        ):
+            mark_run_status(db_session=db_session, run_id=run.id, status=status)
+        skipped = insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            status=ScheduledTaskRunStatus.SKIPPED,
+        )
+        db_session.commit()
+
+    assert [call.args for call in record_run_end.call_args_list] == [
+        (
+            db_session,
+            run,
+            ScheduledTaskRunStatus.AWAITING_APPROVAL,
+            POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+        ),
+        (db_session, skipped, None, POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE),
+    ]
+
+
+def test_a_run_end_is_recorded_after_commit_and_not_after_rollback(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    db_session.commit()
+    with patch(
+        "onyx.server.metrics.scheduled_task_metrics.record_run_end"
+    ) as record_run_end:
+        mark_run_status(
+            db_session=db_session, run_id=run.id, status=ScheduledTaskRunStatus.FAILED
+        )
+        assert not record_run_end.called
+        db_session.rollback()
+        db_session.commit()
+        assert not record_run_end.called
+
+        mark_run_status(
+            db_session=db_session,
+            run_id=run.id,
+            status=ScheduledTaskRunStatus.CANCELLED,
+        )
+        db_session.commit()
+
+    [call] = record_run_end.call_args_list
+    assert call.args[0].run_id == run.id
+    assert call.args[0].status == ScheduledTaskRunStatus.CANCELLED
+
+
+def test_a_savepoint_passes_its_run_ends_to_the_outer_commit(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    kept, dropped, outer = (
+        insert_run(
+            db_session=db_session,
+            task_id=task.id,
+            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+        )
+        for _ in range(3)
+    )
+    db_session.commit()
+
+    def _fail(run: ScheduledTaskRun) -> None:
+        mark_run_status(
+            db_session=db_session, run_id=run.id, status=ScheduledTaskRunStatus.FAILED
+        )
+
+    with patch(
+        "onyx.server.metrics.scheduled_task_metrics.record_run_end"
+    ) as record_run_end:
+        _fail(outer)
+        with db_session.begin_nested():
+            _fail(kept)
+        with pytest.raises(RuntimeError), db_session.begin_nested():
+            _fail(dropped)
+            raise RuntimeError("roll back the savepoint")
+        assert not record_run_end.called
+        db_session.commit()
+
+    assert {call.args[0].run_id for call in record_run_end.call_args_list} == {
+        outer.id,
+        kept.id,
+    }
+
+
+def test_a_run_start_observes_the_lag_from_its_fire_time(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    db_session.commit()
+    fire_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+
+    with patch("onyx.scheduled_tasks.executor.observe_dispatch_lag") as observe:
+        assert _start_run(run.id, fire_at) is not None
+
+    [(observed_run, observed_fire_at, started_at)] = [
+        call.args for call in observe.call_args_list
+    ]
+    assert observed_run.id == run.id
+    assert observed_fire_at == fire_at
+    assert started_at - fire_at >= timedelta(minutes=10)
+
+
+@pytest.mark.parametrize("with_header", [True, False])
+def test_the_executor_task_reads_the_fire_time_from_a_header(
+    with_header: bool,
+) -> None:
+    run_id = uuid4()
+    fire_at = datetime.now(timezone.utc) - timedelta(minutes=10)
+
+    with patch("onyx.scheduled_tasks.executor.run_scheduled_task_logic") as run_logic:
+        run_scheduled_task.apply(
+            kwargs={
+                "run_id": str(run_id),
+                "tenant_id": POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE,
+            },
+            headers={FIRE_AT_HEADER: fire_at.isoformat()} if with_header else None,
+        )
+
+    run_logic.assert_called_once_with(run_id, fire_at if with_header else None)
+
+
+def test_the_dispatcher_samples_the_oldest_queued_run(
+    db_session: Session,
+    owner: User,
+    cleanup: list[int],  # noqa: ARG001
+) -> None:
+    task = _task(db_session, owner)
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+    )
+    run.started_at = datetime(2000, 1, 1, tzinfo=timezone.utc)
+    db_session.commit()
+
+    with patch(
+        "onyx.background.celery.tasks.scheduled_tasks.tasks.record_oldest_queued"
+    ) as record:
+        _dispatch_with_fake_broker()
+
+    record.assert_called_once_with(
+        POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE, run.started_at
+    )

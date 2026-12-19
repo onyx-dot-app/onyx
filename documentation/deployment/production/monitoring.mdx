@@ -89,6 +89,7 @@ All Onyx-specific metrics start with `onyx_`. Each scrape returns a help string 
 | Background tasks | `onyx_celery_task_*`, `onyx_celery_tasks_active` | Workers | Tasks started, completed, retried, and in progress, task duration, and time in the queue. |
 | Indexing | `onyx_indexing_task_*`, `onyx_index_attempt_transitions_total`, `onyx_connector_docs_indexed_total` | `docfetching`, `docprocessing` | Indexing tasks and attempts, and documents indexed for each connector. |
 | Connector jobs | `onyx_pruning_*`, `onyx_deletion_*`, `onyx_doc_perm_sync_*`, `onyx_group_sync_*` | Workers | Duration, volume, and errors of pruning, connector deletion, and permission sync. |
+| Automations | `onyx_scheduled_task_*` | API server, `primary`, `scheduled_tasks` | Automation runs that ended, by status, error class, and trigger. Run duration, time from the planned dispatch time to the run start, and the age of the oldest queued run. The planned dispatch time is the schedule time plus a fixed offset per automation that spreads the load, so the offset is not lag. Each run end also writes one `scheduled_task_run_end` log line with the task, run, and tenant IDs. A run that continues after the owner connects an integration ends again, and each end is counted and logged, so the counts are approximate. |
 | Queues and workers | `onyx_queue_*`, `onyx_celery_worker_up`, `onyx_celery_active_worker_count` | `monitoring` | Queue length, unacknowledged and oldest tasks, and which workers send heartbeats. |
 | Redis | `onyx_redis_*` | `monitoring` | Redis memory and connected clients. |
 
@@ -116,6 +117,11 @@ increase(onyx_celery_task_completed_total{outcome="failure"}[5m]) > 0
     onyx_celery_task_completed_total{outcome="failure"} > 0
       and time() - onyx_celery_task_completed_created{outcome="failure"} < 300
   )
+
+# An automation run waits more than 10 minutes for the scheduled_tasks worker.
+# The dispatcher writes this gauge. If the dispatcher stops, the series goes away
+# after 5 minutes and this alert stays silent, so also alert when the primary worker is down (onyx_celery_worker_up).
+max(onyx_scheduled_task_oldest_queued_age_seconds) > 600
 
 # The worker and queue alerts below need the monitoring worker.
 # Onyx Lite runs no background workers, so skip them there.
