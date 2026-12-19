@@ -325,7 +325,7 @@ own id, so `/chat/file/{preview id}` is a 404.
    `ChatMessage.files` lists it; readers of the session of a chat output file
    (`configs/constants.py:CHAT_OUTPUT_FILE_ORIGINS`: the session stamped on a
    generated image, the artifact's session of a published file and of its
-   thumbnail, which `db/access.py:get_chat_output_file_owner` decides for
+   thumbnail, which `db/access.py:ChatOutputFileRow.owner` decides for
    every caller, matching either version column);
    and the document ACL for connector files. A new kind of file must fit
    one of these branches, or nobody can read it.
