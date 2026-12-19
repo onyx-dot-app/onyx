@@ -420,6 +420,7 @@ export default function LimitModal({
                 e.key === "Enter" &&
                 !e.nativeEvent.isComposing &&
                 e.target instanceof HTMLInputElement &&
+                document.activeElement === e.target &&
                 path !== null &&
                 error === undefined &&
                 !busy
