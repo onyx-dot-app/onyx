@@ -132,7 +132,7 @@ group limit's managers, once per recipient, limit, period and usage reset
 (`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
 Every recipient gets one payload: the limit, its models, the user for a
 per-user limit (so each user who reaches it alerts once), the period and its
-start, the limit's usage reset (so a reset in the period can alert again), and a link (the group page for a group limit, else Spending Limits), so
+start, the limit's usage reset when it has one (so a reset in the period can alert again), and a link (the group page for a group limit, else Spending Limits), so
 the notification's unique index dedupes concurrent sends, also when a manager
 becomes an admin. A process-local cache skips the whole check for
 5 minutes, so a recipient added during the period gets the alert soon after. A
