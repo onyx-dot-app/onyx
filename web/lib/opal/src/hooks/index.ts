@@ -51,6 +51,13 @@ export { default as useNowMinute } from "@opal/hooks/useNowMinute";
 export { default as useOnMount } from "@opal/hooks/useOnMount";
 export { default as useOverflow } from "@opal/hooks/useOverflow";
 export {
+  default as useScrollEdges,
+  scrollEdgeFadeClass,
+  type ScrollEdges,
+  type UseScrollEdgesOptions,
+  type UseScrollEdgesReturn,
+} from "@opal/hooks/useScrollEdges";
+export {
   default as useScreenSize,
   type ScreenSize,
 } from "@opal/hooks/useScreenSize";
