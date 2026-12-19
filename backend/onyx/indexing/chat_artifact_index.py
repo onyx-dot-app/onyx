@@ -22,6 +22,7 @@ from onyx.configs.constants import (
     OnyxRedisLocks,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_types import SearchableChange
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.utils.logger import setup_logger
@@ -102,3 +103,18 @@ def delete_chat_artifacts_from_index(artifact_ids: Sequence[UUID]) -> None:
             "chat_artifact_index_delete_failed artifacts=%s",
             [str(artifact_id) for artifact_id in artifact_ids],
         )
+
+
+def apply_searchable_change(
+    change: SearchableChange | None = None, *, renamed_file_id: UUID | None = None
+) -> None:
+    """The index work after the commit of a Library item change: delete the
+    documents of the files that left search, and send the indexing tasks of
+    the files that came back and of a renamed file that is still in search
+    (its documents carry the name)."""
+    change = change or SearchableChange()
+    delete_chat_artifacts_from_index(change.removed_ids)
+    pending = list(change.pending_ids)
+    if renamed_file_id is not None and renamed_file_id not in change.removed_ids:
+        pending.append(renamed_file_id)
+    send_chat_artifact_index_tasks(list(dict.fromkeys(pending)))

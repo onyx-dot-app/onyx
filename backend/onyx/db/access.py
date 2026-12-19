@@ -1,5 +1,6 @@
 """Queries behind the access decisions in `onyx.access.access`."""
 
+from collections.abc import Iterable
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -99,7 +100,8 @@ class ChatOutputFileOwner(BaseModel):
     """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
     `chat_session_id` is None for a file without one: a generated image from
     before the session stamp (`unstamped_image`), a published file without
-    an artifact, or a stamp that is not a UUID."""
+    an artifact or of a Library file without a chat, or a stamp that is not a
+    UUID."""
 
     chat_session_id: UUID | None
     unstamped_image: bool = False
@@ -192,9 +194,20 @@ def user_can_read_chat_session(
     """Return True if the session is not deleted and the user owns it or it
     is shared as `ChatSessionSharedStatus.PUBLIC`.
     """
+    return bool(readable_chat_session_ids(db_session, [chat_session_id], user_id))
+
+
+def readable_chat_session_ids(
+    db_session: Session, chat_session_ids: Iterable[UUID], user_id: UUID
+) -> set[UUID]:
+    """The sessions of `chat_session_ids` that `user_can_read_chat_session`
+    allows, in one query."""
+    ids = set(chat_session_ids)
+    if not ids:
+        return set()
     stmt = (
         select(ChatSession.id)
-        .where(ChatSession.id == chat_session_id)
+        .where(ChatSession.id.in_(ids))
         .where(ChatSession.deleted.is_(False))
         .where(
             or_(
@@ -202,9 +215,8 @@ def user_can_read_chat_session(
                 ChatSession.shared_status == ChatSessionSharedStatus.PUBLIC,
             )
         )
-        .limit(1)
     )
-    return db_session.execute(stmt).first() is not None
+    return set(db_session.scalars(stmt))
 
 
 def get_document_ids_for_file(db_session: Session, file_id: str) -> list[str]:

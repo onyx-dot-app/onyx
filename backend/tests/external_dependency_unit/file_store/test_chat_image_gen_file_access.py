@@ -13,17 +13,20 @@ from typing import NamedTuple
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.configs.constants import CHAT_SESSION_ID_FILE_METADATA_KEY, FileOrigin
 from onyx.db.chat import create_chat_session
 from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.library_roots import ensure_my_files_root
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
     ChatSession,
     FileRecord,
+    LibraryFolder,
     User,
 )
 from tests.external_dependency_unit.conftest import create_test_user, delete_test_user
@@ -45,6 +48,11 @@ def users(db_session: Session) -> Generator[_Users, None, None]:
     db_session.query(FileRecord).filter(
         FileRecord.file_id.in_(created.created_file_ids)
     ).delete(synchronize_session=False)
+    user_ids = [owner.id, intruder.id]
+    db_session.execute(delete(ChatArtifact).where(ChatArtifact.user_id.in_(user_ids)))
+    db_session.execute(
+        delete(LibraryFolder).where(LibraryFolder.owner_user_id.in_(user_ids))
+    )
     db_session.query(ChatSession).filter(
         ChatSession.user_id.in_([owner.id, intruder.id])
     ).delete(synchronize_session=False)
@@ -178,13 +186,25 @@ def test_a_published_file_follows_its_artifacts_chat(
     # Unlike an unstamped generated image, a published file without an
     # artifact is denied.
     assert not user_can_access_chat_file(file_id, users.owner, db_session)
+    # A publish puts the file in the chat owner's My files; the version
+    # names the chat that made it.
+    root_id = ensure_my_files_root(db_session, users.owner.id)
     artifact = ChatArtifact(
-        chat_session_id=session.id, user_id=users.owner.id, path="/w/a.md"
+        user_id=users.owner.id,
+        path="/w/a.md",
+        folder_id=root_id,
+        root_id=root_id,
+        ancestor_ids=[root_id],
     )
     db_session.add(artifact)
     db_session.flush()
     db_session.add(
-        ChatArtifactVersion(artifact_id=artifact.id, version=1, file_id=file_id)
+        ChatArtifactVersion(
+            artifact_id=artifact.id,
+            version=1,
+            file_id=file_id,
+            chat_session_id=session.id,
+        )
     )
     db_session.commit()
 

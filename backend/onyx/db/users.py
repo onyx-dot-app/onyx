@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, lazyload, selectinload
 from sqlalchemy.sql import expression
 from sqlalchemy.sql.elements import ColumnElement, KeyedColumnElement
-from sqlalchemy.sql.expression import or_
+from sqlalchemy.sql.expression import and_, or_
 
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.configs.constants import (
@@ -33,6 +33,7 @@ from onyx.db.models import (
     ChatSession,
     DocumentSet,
     DocumentSet__User,
+    LibraryFolder,
     Marketplace,
     MCPServer,
     OAuthAccount,
@@ -713,13 +714,21 @@ def reconcile_user_email__no_commit(
         .where(MCPServer.owner == old_email)
         .values(owner=normalized_new_email)
     )
-    # The search documents of the user's published files carry the old email
-    # as their ACL; the indexing beat writes them again with the new one. The
-    # files of deleted chats (REMOVED) have no document.
+    # The search documents of the files in the user's roots carry the old
+    # email as their ACL; the indexing beat writes them again with the new
+    # one. The user's own files not in the Library yet go too, since the
+    # repair puts them in the user's root. REMOVED files have no document.
+    owned_roots = select(LibraryFolder.id).where(
+        LibraryFolder.owner_user_id == user_id,
+        LibraryFolder.parent_id.is_(None),
+    )
     db_session.execute(
         update(ChatArtifact)
         .where(
-            ChatArtifact.user_id == user_id,
+            or_(
+                ChatArtifact.root_id.in_(owned_roots),
+                and_(ChatArtifact.root_id.is_(None), ChatArtifact.user_id == user_id),
+            ),
             ChatArtifact.index_status != ChatArtifactIndexStatus.REMOVED,
         )
         .values(index_status=ChatArtifactIndexStatus.PENDING, index_attempts=0)
@@ -1077,6 +1086,9 @@ def release_personas_owned_by_user__no_commit(
 _PRIVATE_SKILLS_BLOCK_DELETE = (
     "Transfer or delete this user's private skills before deleting the user."
 )
+_LIBRARY_CHANGED_DURING_DELETE = (
+    "The user's Library changed while the user was being deleted. Try again."
+)
 
 
 class UserDeleteCleanup(BaseModel):
@@ -1099,8 +1111,13 @@ def delete_user_from_db__no_commit(
 ) -> UserDeleteCleanup:
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
-    commit."""
+    commit. Deletes the user's Library drives too (D4)."""
     from onyx.db.chat import lock_chat_artifact_version_files
+    from onyx.db.library_delete import (
+        delete_user_drives__no_commit,
+        lock_user_drives,
+    )
+    from onyx.db.library_roots import ensure_my_files_root
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
 
@@ -1121,22 +1138,36 @@ def delete_user_from_db__no_commit(
                 ],
             },
         )
-    # Lock order, as in every artifact delete: the artifact rows, then their
-    # version rows (db/chat.py:delete_chat_artifact). The cascade removes them
-    # in this transaction, which keeps them locked until then; the files go
-    # after the commit.
+    # The user's drives (their roots' owner_user_id has no ON DELETE action)
+    # and their unplaced chat files go. Files the user made in other drives
+    # stay, with user_id NULL.
+    # Lock order: the drives' roots and folders, then the artifact rows, then
+    # their version rows (db/chat.py:delete_chat_artifact). The deletes below
+    # keep them locked until the commit; the blobs and search documents go
+    # after it.
+    # Make the My files root first: a concurrent root create then waits on
+    # it, and fails on the owner key after this delete commits.
+    ensure_my_files_root(db_session, user_to_delete.id)
+    root_ids = lock_user_drives(db_session, user_to_delete.id)
+    unplaced = and_(
+        ChatArtifact.user_id == user_to_delete.id,
+        ChatArtifact.folder_id.is_(None),
+    )
+    deleted_files = (
+        or_(unplaced, ChatArtifact.root_id.in_(root_ids)) if root_ids else unplaced
+    )
     cleanup = UserDeleteCleanup(
         chat_artifact_ids=list(
             db_session.scalars(
                 select(ChatArtifact.id)
-                .where(ChatArtifact.user_id == user_to_delete.id)
+                .where(deleted_files)
                 .order_by(ChatArtifact.id)
                 .with_for_update()
             )
         )
     )
     for file_id, thumbnail_file_id, preview_file_id in lock_chat_artifact_version_files(
-        db_session, ChatArtifact.user_id == user_to_delete.id
+        db_session, deleted_files
     ):
         cleanup.file_ids.extend(
             version_file_id
@@ -1148,6 +1179,8 @@ def delete_user_from_db__no_commit(
             )
             if version_file_id is not None
         )
+    delete_user_drives__no_commit(db_session, root_ids)
+    db_session.execute(delete(ChatArtifact).where(unplaced))
     if user_to_delete.profile_image_file_id:
         cleanup.file_ids.append(user_to_delete.profile_image_file_id)
     # A personal marketplace holds only copies of its repository.
@@ -1205,6 +1238,12 @@ def delete_user_from_db__no_commit(
     try:
         db_session.flush()
     except IntegrityError as exc:
+        # A drive made after the lock above. The My files root is made
+        # before the lock, so this is only a fallback.
+        if is_fk_violation(exc, "library_folder_owner_user_id_fkey"):
+            raise OnyxError(
+                OnyxErrorCode.CONFLICT, _LIBRARY_CHANGED_DURING_DELETE
+            ) from exc
         # A private plugin added after the check above.
         if not (
             is_check_violation(exc, "ck_private_plugin_has_owner")

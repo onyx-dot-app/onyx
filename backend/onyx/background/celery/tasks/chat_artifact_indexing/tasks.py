@@ -1,7 +1,8 @@
 """Indexing published files (chat artifacts) for search, on the user file
 processing queue. A publish sends the task of each artifact it made PENDING
 (indexing/chat_artifact_index.py); the beat sends the rest: lost sends,
-retries, and every artifact after an embedding model swap."""
+retries, and every artifact after an embedding model swap. The beat also
+places the files that are not in the Library yet."""
 
 from uuid import UUID
 
@@ -26,6 +27,7 @@ from onyx.configs.constants import (
 from onyx.connectors.models import Document, TextSection
 from onyx.db.chat import fetch_pending_chat_artifact_ids, start_chat_artifact_indexing
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_backfill import backfill_library_rows
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import get_default_document_index
 from onyx.file_store.utils import get_or_extract_artifact_text
@@ -41,6 +43,32 @@ from onyx.indexing.chat_artifact_index import (
 from onyx.indexing.embedder import DefaultIndexingEmbedder
 from onyx.indexing.indexing_pipeline import run_indexing_pipeline
 
+# Never-placed files that one beat tick puts in My files.
+LIBRARY_REPAIR_BATCH_SIZE = 100
+
+
+def _place_never_placed_files(tenant_id: str) -> None:
+    """Put the chat files that are not in the Library into their owner's My
+    files: the files that a pod from before the Library publishes during a
+    rolling deploy, and the files that the migration's backfill skipped
+    because another transaction held them."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            placed = backfill_library_rows(db_session, LIBRARY_REPAIR_BATCH_SIZE)
+            db_session.commit()
+    except Exception:
+        task_logger.exception(
+            "check_for_chat_artifact_indexing - Library repair failed tenant=%s",
+            tenant_id,
+        )
+        return
+    if placed:
+        task_logger.info(
+            "check_for_chat_artifact_indexing - placed %s files tenant=%s",
+            placed,
+            tenant_id,
+        )
+
 
 @shared_task(  # ty: ignore[invalid-argument-type]
     name=OnyxCeleryTask.CHECK_FOR_CHAT_ARTIFACT_INDEXING,
@@ -49,7 +77,8 @@ from onyx.indexing.indexing_pipeline import run_indexing_pipeline
     ignore_result=True,
 )
 def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
-    """Send the indexing task of each PENDING artifact at LOW priority, so a
+    """Place the files that are not in the Library yet, then send the
+    indexing task of each PENDING artifact at LOW priority, so a
     rebuild after a model swap never delays fresh publishes or uploads. Sends
     at most the queue's room below USER_FILE_PROCESSING_MAX_QUEUE_DEPTH, and
     skips an artifact whose task is still queued."""
@@ -61,6 +90,7 @@ def check_for_chat_artifact_indexing(self: Task, *, tenant_id: str) -> None:
     if not lock.acquire(blocking=False):
         return
     try:
+        _place_never_placed_files(tenant_id)
         queue_length = celery_get_queue_length(
             OnyxCeleryQueues.USER_FILE_PROCESSING, celery_get_broker_client(self.app)
         )

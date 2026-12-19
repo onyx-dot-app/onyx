@@ -30,8 +30,16 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.exc import MultipleResultsFound
-from sqlalchemy.orm import Session, aliased, joinedload, load_only, selectinload
+from sqlalchemy.orm import (
+    InstrumentedAttribute,
+    Session,
+    aliased,
+    joinedload,
+    load_only,
+    selectinload,
+)
 from sqlalchemy.sql.expression import ColumnElement
 from sqlalchemy.sql.selectable import CTE, LateralFromClause, Select
 
@@ -62,6 +70,13 @@ from onyx.configs.constants import (
 )
 from onyx.context.search.models import InferenceSection, SavedSearchDoc
 from onyx.context.search.models import SearchDoc as ServerSearchDoc
+from onyx.db.chat_artifact_sql import (
+    artifact_has_version,
+    artifact_in_my_files,
+    holds_terms,
+    newest_available_version,
+    select_newest_version,
+)
 from onyx.db.document_set import require_document_set_access
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -70,6 +85,21 @@ from onyx.db.enums import (
     UserFileStatus,
     record_mode_persists_content,
 )
+from onyx.db.library_access import (
+    hidden_from_search,
+    owns_library_item,
+)
+from onyx.db.library_changes import add_file_change
+from onyx.db.library_checkouts import move_checkout_after_submit
+from onyx.db.library_names import next_free_name
+from onyx.db.library_on_behalf import OnBehalfSave, OnBehalfSaved
+from onyx.db.library_placement import (
+    lock_folder_for_rename,
+    lock_root_for_new_chat_file,
+    place_in_folder,
+    require_owner_under_lock,
+)
+from onyx.db.library_types import ItemKind, LibraryVersion
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -79,6 +109,7 @@ from onyx.db.models import (
     ChatSession,
     ChatSessionSharedStatus,
     FileRecord,
+    LibraryFolder,
     Persona,
     ScheduledTaskRun,
     ToolCall,
@@ -96,7 +127,6 @@ from onyx.file_store.constants import (
     ARTIFACT_TEXT_FILE_PREFIX,
 )
 from onyx.file_store.file_store import (
-    FILE_SIZE_MISSING_SENTINEL,
     get_default_file_store,
 )
 from onyx.file_store.models import FileDescriptor
@@ -117,6 +147,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactAtPath,
     ArtifactById,
     ArtifactCursor,
+    ArtifactInFolder,
     ArtifactNotFound,
     ArtifactSort,
     ArtifactTarget,
@@ -266,6 +297,14 @@ def get_owned_chat_session(
 ) -> ChatSession | None:
     """Read a root session with this exact owner, including deleted sessions."""
     return db_session.scalar(_owned_chat_query(chat_session_id, user_id))
+
+
+def is_live_chat_of_user(
+    db_session: Session, *, chat_session_id: UUID, user_id: UUID
+) -> bool:
+    """True for a root chat of the user that is not deleted."""
+    chat = get_owned_chat_session(chat_session_id, user_id, db_session)
+    return chat is not None and not chat.deleted
 
 
 def set_chat_session_use_chrome(
@@ -589,15 +628,22 @@ def _tool_result_file_ids(sessions: CTE, db_session: Session) -> list[str]:
 def delete_messages_and_files_from_chat_session(
     chat_session_id: UUID, db_session: Session
 ) -> None:
+    # The index module imports this one.
+    from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+
     # The chat's published files, thumbnails and previews go before the
     # message files: a saved message lists a published file, whose delete
     # would drop the links to its thumbnail and preview. A failure stops the
-    # delete, so the next hard delete finds what is left.
+    # delete, so the next hard delete finds what is left. A file in a Library
+    # folder outlives its chat, so its blobs stay.
     delete_chat_artifact_files(
         db_session.scalars(
             select(ChatArtifactVersion.file_id)
             .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-            .where(ChatArtifact.chat_session_id == chat_session_id)
+            .where(
+                ChatArtifact.chat_session_id == chat_session_id,
+                ChatArtifact.folder_id.is_(None),
+            )
         ).all()
     )
 
@@ -620,18 +666,22 @@ def delete_messages_and_files_from_chat_session(
             for file_info in files or []
             if not file_info.get("user_file_id")
         ]
-        # This chat's artifacts are gone, so a file that is still a version
-        # or thumbnail belongs to another chat's artifact, which a replace
-        # from this chat versioned; that chat's delete deletes it.
+        # A file that is still a version, thumbnail or preview belongs to a
+        # Library file of this chat, which keeps it, or to another chat's
+        # artifact, which a replace from this chat versioned; that chat's
+        # delete deletes it.
         kept = {
             file_id
             for row in db_session.execute(
                 select(
-                    ChatArtifactVersion.file_id, ChatArtifactVersion.thumbnail_file_id
+                    ChatArtifactVersion.file_id,
+                    ChatArtifactVersion.thumbnail_file_id,
+                    ChatArtifactVersion.preview_file_id,
                 ).where(
                     or_(
                         ChatArtifactVersion.file_id.in_(file_ids),
                         ChatArtifactVersion.thumbnail_file_id.in_(file_ids),
+                        ChatArtifactVersion.preview_file_id.in_(file_ids),
                     )
                 )
             )
@@ -658,6 +708,21 @@ def delete_messages_and_files_from_chat_session(
     for file_id in checkpoint_files:
         file_store.delete_file(file_id=file_id, error_on_missing=False)
 
+    # The chat's artifact rows, whose versions went with their files. The
+    # chat's delete only sets chat_session_id NULL, so a Library file (in a
+    # folder) outlives its chat. The delete waits for an indexing task that
+    # holds a row, so the index delete below comes after that write.
+    removed_artifact_ids = list(
+        db_session.scalars(
+            delete(ChatArtifact)
+            .where(
+                ChatArtifact.chat_session_id.in_(select(descendants.c.id)),
+                ChatArtifact.folder_id.is_(None),
+            )
+            .returning(ChatArtifact.id)
+        )
+    )
+
     # Delete ChatMessage records - CASCADE constraints will automatically handle:
     # - ChatMessage__StandardAnswer relationship records
     db_session.execute(
@@ -667,6 +732,7 @@ def delete_messages_and_files_from_chat_session(
     )
     db_session.commit()
 
+    delete_chat_artifacts_from_index(removed_artifact_ids)
     delete_orphaned_search_docs(db_session)
 
 
@@ -851,10 +917,10 @@ def save_generated_chat_session_name(
 
 def delete_all_chat_sessions_for_user(
     user: User, db_session: Session, hard_delete: bool = HARD_DELETE_CHATS
-) -> tuple[list[UUID], list[UUID]]:
-    """Returns the ids of the chat sessions that were not deleted before, and
-    the ids of the artifacts of every deleted chat, which the caller deletes
-    from the search index after this commits."""
+) -> list[UUID]:
+    """Returns the ids of the chat sessions that were not deleted before. The
+    chats' Library files stay with their index documents; a hard delete
+    removes the rest (delete_messages_and_files_from_chat_session)."""
     user_id = user.id
 
     chat_sessions = (
@@ -875,21 +941,12 @@ def delete_all_chat_sessions_for_user(
     # Only the sessions read above: one that a concurrent request creates now
     # stays, instead of going without its cleanup.
     if hard_delete:
-        artifact_ids: list[UUID] = []
         for chat_session_id in chat_session_ids:
-            # Each cleanup commits, so a chat's artifacts stop indexing with
-            # its own cleanup: a failed cleanup leaves the later chats indexed.
-            artifact_ids += stop_indexing_chat_artifacts__no_commit(
-                db_session, [chat_session_id]
-            )
             delete_messages_and_files_from_chat_session(chat_session_id, db_session)
         db_session.execute(
             delete(ChatSession).where(ChatSession.id.in_(chat_session_ids))
         )
     else:
-        artifact_ids = stop_indexing_chat_artifacts__no_commit(
-            db_session, chat_session_ids
-        )
         db_session.execute(
             update(ChatSession)
             .where(ChatSession.id.in_(chat_session_ids))
@@ -897,7 +954,7 @@ def delete_all_chat_sessions_for_user(
         )
 
     db_session.commit()
-    return newly_deleted_ids, artifact_ids
+    return newly_deleted_ids
 
 
 def delete_chat_session(
@@ -906,9 +963,9 @@ def delete_chat_session(
     db_session: Session,
     include_deleted: bool = False,
     hard_delete: bool = HARD_DELETE_CHATS,
-) -> list[UUID]:
-    """Returns the ids of the chat's artifacts, which the caller deletes from
-    the search index after this commits."""
+) -> None:
+    """The chat's Library files stay with their index documents; a hard
+    delete removes the rest (delete_messages_and_files_from_chat_session)."""
     chat_session = get_chat_session_by_id(
         chat_session_id=chat_session_id,
         user_id=user_id,
@@ -919,39 +976,13 @@ def delete_chat_session(
     if chat_session.deleted and not include_deleted:
         raise ValueError("Cannot delete an already deleted chat session")
 
-    artifact_ids = stop_indexing_chat_artifacts__no_commit(
-        db_session, [chat_session_id]
-    )
     if hard_delete:
         delete_messages_and_files_from_chat_session(chat_session_id, db_session)
         db_session.execute(delete(ChatSession).where(ChatSession.id == chat_session_id))
     else:
-        chat_session = get_chat_session_by_id(
-            chat_session_id=chat_session_id, user_id=user_id, db_session=db_session
-        )
         chat_session.deleted = True
 
     db_session.commit()
-    return artifact_ids
-
-
-def stop_indexing_chat_artifacts__no_commit(
-    db_session: Session, chat_session_ids: Sequence[UUID]
-) -> list[UUID]:
-    """Mark the artifacts of chats being deleted REMOVED, since the caller
-    deletes their documents from the index after the commit, and return their
-    ids. The update waits for an indexing task that is writing one of them
-    (it holds the row), so the index delete comes after that write."""
-    if not chat_session_ids:
-        return []
-    return list(
-        db_session.scalars(
-            update(ChatArtifact)
-            .where(ChatArtifact.chat_session_id.in_(chat_session_ids))
-            .values(index_status=ChatArtifactIndexStatus.REMOVED, index_attempts=0)
-            .returning(ChatArtifact.id)
-        )
-    )
 
 
 def get_chat_sessions_older_than(
@@ -1341,10 +1372,6 @@ def get_chat_message_page_ids(
     return page_ids, start > 0
 
 
-# The artifacts that a write may change: those whose chat is not deleted.
-_ARTIFACT_CHAT_NOT_DELETED = ChatArtifact.chat_session_id.in_(
-    select(ChatSession.id).where(ChatSession.deleted.is_(False))
-)
 # An artifact's updated_at after a change: a change that waited on the row
 # lock can have started before the one it waited for, so it never moves the
 # time back.
@@ -1369,13 +1396,99 @@ def _delete_versionless_artifacts(
             delete(ChatArtifact)
             .where(
                 *where,
-                ~select(ChatArtifactVersion.artifact_id)
-                .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
-                .exists(),
+                ~artifact_has_version(),
             )
             .returning(ChatArtifact.id)
         )
     )
+
+
+def _claim_chat_path(
+    db_session: Session, target: ArtifactInFolder, stale_ids: list[UUID]
+) -> dict[str, object]:
+    """The chat columns of a new folder file that a chat publishes at
+    `target.path`; none for an upload. A versionless row there (a stopped
+    delete) is deleted, and its id goes in `stale_ids`."""
+    chat_session_id = target.chat_session_id
+    path = target.path
+    if chat_session_id is None or path is None:
+        return {}
+    stale_ids.extend(
+        _delete_versionless_artifacts(
+            db_session,
+            ChatArtifact.chat_session_id == chat_session_id,
+            ChatArtifact.path == path,
+        )
+    )
+    if db_session.scalar(
+        select(
+            select(ChatArtifact.id)
+            .where(
+                ChatArtifact.chat_session_id == chat_session_id,
+                ChatArtifact.path == path,
+            )
+            .exists()
+        )
+    ):
+        raise OnyxError(
+            OnyxErrorCode.CONFLICT,
+            f"This chat already published {published_display_path(path)} as "
+            "another file; replace that file, or publish another path",
+        )
+    return {
+        "chat_session_id": chat_session_id,
+        "user_id": select(ChatSession.user_id)
+        .where(ChatSession.id == chat_session_id)
+        .scalar_subquery(),
+        "path": path,
+    }
+
+
+def _check_user_save(
+    target: ArtifactTarget,
+    *,
+    rename: bool,
+    actor_user_id: UUID | None,
+    on_behalf: OnBehalfSave | None,
+) -> None:
+    """ValueError unless the arguments fit a save by a user or for a user.
+    Runs before the save writes a byte."""
+    if actor_user_id is None and on_behalf is None:
+        return
+    if actor_user_id is not None and on_behalf is not None:
+        raise ValueError("A save takes actor_user_id or on_behalf, not both")
+    # A user renames a Library file through rename_item, which checks the
+    # name; a user cannot save to a chat path.
+    if rename or isinstance(target, ArtifactAtPath):
+        raise ValueError("A user's save takes no rename or chat path")
+    if on_behalf is not None and not isinstance(target, ArtifactById):
+        raise ValueError("A save for a user takes a file by its ID")
+
+
+def _checked_user(
+    db_session: Session, actor_user_id: UUID | None, on_behalf: OnBehalfSave | None
+) -> User | None:
+    """The user who must own the file that a save changes: the user who
+    saves, or the user that Onyx saves for; None when Onyx saves from a
+    chat. ValueError when
+    the chat of `on_behalf` is not a live root chat of its user."""
+    user_id = actor_user_id if on_behalf is None else on_behalf.user_id
+    if user_id is None:
+        return None
+    user = db_session.get(User, user_id)
+    if user is None:
+        raise ValueError(f"No user {user_id}")
+    # The version tag lets the readers of the chat read the version, and the
+    # feed gives the chat of the change row.
+    if (
+        on_behalf is not None
+        and on_behalf.chat_session_id is not None
+        and not is_live_chat_of_user(
+            db_session, chat_session_id=on_behalf.chat_session_id, user_id=user_id
+        )
+    ):
+        raise ValueError(f"No chat {on_behalf.chat_session_id} of the user")
+    return user
 
 
 def save_chat_artifact(
@@ -1390,29 +1503,29 @@ def save_chat_artifact(
     expected_version: int | None = None,
     version_reason: str | None = None,
     rename: bool = False,
+    actor_user_id: UUID | None = None,
+    restored_from_version: int | None = None,
+    on_behalf: OnBehalfSave | None = None,
 ) -> PublishedFile:
-    """Save a file that the model published as the next version of the
-    artifact `target`: the root chat's artifact at a path, or an existing
-    artifact, whose path stays, and which `rename` gives the name `name`.
-    With `expected_version`, the save raises ArtifactVersionConflict, and
-    keeps nothing, unless that is the artifact's newest available version
-    (`_newest_available_version`) when the save holds the artifact's row
-    lock; the new version is still the highest number plus one.
-    An artifact that is gone, or whose chat is deleted, raises
-    ArtifactNotFound. KeptTitle.NEWEST takes the title of that newest
-    available version. `thumbnail` is a JPEG of the file's first page, and
-    `preview_pdf` the PDF of a PowerPoint or Word file, which its preview
-    serves. The file and its thumbnail get the artifact chat's access and
-    file list, and its hard delete, as does the preview, which is served only
-    through the file; a new artifact gets the chat's owner. An artifact row without a
-    version is a deleted one: a save at its path replaces it with a new
-    artifact and deletes its document from the search index after the
-    commit, and a save by its ID raises ArtifactNotFound. A thumbnail or a
-    preview that fails to save is left out. `name` is the file's name; the result has the
-    artifact's name, which a rename sets. The artifact becomes PENDING for
-    the search index; the caller sends its indexing task after this returns
-    (indexing/chat_artifact_index.py:send_chat_artifact_index_tasks)."""
+    """Save `content` as the next version of the artifact `target`: the root
+    chat's artifact at a path, an existing artifact (whose path stays; with
+    `rename`, it takes `name`), or a new Library file in a folder
+    (`library_placement.place_in_folder`). `actor_user_id` is the user who saves (None: Onyx);
+    `on_behalf` is the save mode "Onyx for a user" (OnBehalfSave), whose
+    change row goes in the same transaction; its save gives OnBehalfSaved. A user's save needs EDIT, which
+    is checked under the file's row lock.
+
+    With `expected_version`, raises ArtifactVersionConflict and keeps nothing
+    unless that is the newest available version under the row lock (0: a new
+    file). A gone artifact raises ArtifactNotFound. A versionless row is a stopped delete: a save at its path
+    replaces it with a new artifact. A thumbnail or preview that fails to save
+    is left out. The artifact becomes PENDING; the caller sends its indexing
+    task after this returns."""
     from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
+
+    _check_user_save(
+        target, rename=rename, actor_user_id=actor_user_id, on_behalf=on_behalf
+    )
 
     file_store = get_default_file_store()
     file_id = str(uuid4())
@@ -1447,15 +1560,93 @@ def save_chat_artifact(
         if preview_pdf is None
         else save_rendered("preview", lambda: save_chat_file_preview(preview_pdf, name))
     )
-    saved: list[tuple[UUID, UUID, str, str | None, int, str | None]] = []
+    saved: list[tuple[UUID, UUID | None, str | None, str | None, int, str | None]] = []
+    # The generation of the checkout that the save moved (`copy_of_save`).
+    moved_generations: list[int | None] = []
     stale_ids: list[UUID] = []
 
+    def lock_existing(
+        db_session: Session,
+        artifact_id: UUID,
+        *,
+        library: bool,
+        in_folder: UUID | None = None,
+    ) -> Row[tuple[UUID, UUID | None, str | None, str | None]]:
+        # A user saves to a Library file; Onyx saves to a file also when its
+        # chat is deleted. Either stays in `in_folder`, the folder that the
+        # save locked.
+        where_place: list[ColumnElement[bool]] = [
+            ChatArtifact.folder_id == in_folder
+            if in_folder is not None
+            else ChatArtifact.folder_id.is_not(None)
+            if library
+            else true(),
+        ]
+        locked = db_session.execute(
+            update(ChatArtifact)
+            .where(
+                ChatArtifact.id == artifact_id,
+                *where_place,
+                # A row without a version is a deleted artifact (as above).
+                artifact_has_version(),
+            )
+            .values(
+                updated_at=_ARTIFACT_CHANGED_AT,
+                **_INDEX_PENDING,
+                **({"name": name} if rename else {}),
+            )
+            .returning(
+                ChatArtifact.id,
+                ChatArtifact.chat_session_id,
+                ChatArtifact.path,
+                ChatArtifact.name,
+            )
+        ).one_or_none()
+        if locked is None:
+            raise ArtifactNotFound(artifact_id)
+        return locked
+
     def add_version(db_session: Session) -> None:
+        checked_user = _checked_user(db_session, actor_user_id, on_behalf)
         # The upsert or update locks the artifact's row until the commit, so
         # concurrent publishes of one artifact take turns, and the next
         # statements read the versions they committed.
-        locked: Row[tuple[UUID, UUID, str, str | None]] | None
-        if isinstance(target, ArtifactAtPath):
+        locked: Row[tuple[UUID, UUID | None, str | None, str | None]]
+        version_chat_id: UUID | None
+        if isinstance(target, ArtifactInFolder):
+            if checked_user is None:
+                raise ValueError("A save into a folder needs an actor")
+            placement = place_in_folder(db_session, checked_user, target)
+            if placement.existing_file_id is not None:
+                locked = lock_existing(
+                    db_session,
+                    placement.existing_file_id,
+                    library=True,
+                    in_folder=placement.folder_id,
+                )
+            else:
+                chat_path = _claim_chat_path(db_session, target, stale_ids)
+                locked = db_session.execute(
+                    postgresql.insert(ChatArtifact)
+                    .values(
+                        folder_id=placement.folder_id,
+                        root_id=placement.root_id,
+                        ancestor_ids=[*placement.ancestor_ids, placement.folder_id],
+                        searchable=placement.searchable,
+                        name=placement.name,
+                        **chat_path,
+                    )
+                    .returning(
+                        ChatArtifact.id,
+                        ChatArtifact.chat_session_id,
+                        ChatArtifact.path,
+                        ChatArtifact.name,
+                    )
+                ).one()
+            version_chat_id = target.chat_session_id
+        elif isinstance(target, ArtifactAtPath):
+            # Before the file row: the lock order is root, then file.
+            root = lock_root_for_new_chat_file(db_session, target)
             # A row without a version is what a delete that stopped after its
             # files leaves (delete_chat_artifact). The publish takes a new
             # artifact ID, so no link of the deleted artifact opens the new
@@ -1475,6 +1666,24 @@ def save_chat_artifact(
                     .where(ChatSession.id == target.chat_session_id)
                     .scalar_subquery(),
                     path=target.path,
+                    # A concurrent publish that inserts first keeps its place.
+                    **(
+                        {}
+                        if root is None
+                        else {
+                            "folder_id": root.folder_id,
+                            "root_id": root.folder_id,
+                            "ancestor_ids": [root.folder_id],
+                            "searchable": root.searchable,
+                            # After the stale rows go, which can hold it.
+                            "name": next_free_name(
+                                db_session,
+                                root.folder_id,
+                                name,
+                                kind=ItemKind.FILE,
+                            ),
+                        }
+                    ),
                 )
                 .on_conflict_do_update(
                     index_elements=[ChatArtifact.chat_session_id, ChatArtifact.path],
@@ -1487,40 +1696,46 @@ def save_chat_artifact(
                     ChatArtifact.name,
                 )
             ).one()
+            version_chat_id = locked.chat_session_id
         else:
-            locked = db_session.execute(
-                update(ChatArtifact)
-                .where(
-                    ChatArtifact.id == target.artifact_id,
-                    _ARTIFACT_CHAT_NOT_DELETED,
-                    # A row without a version is a deleted artifact (as above).
-                    select(ChatArtifactVersion.artifact_id)
-                    .where(ChatArtifactVersion.artifact_id == ChatArtifact.id)
-                    .exists(),
+            if checked_user is not None:
+                require_owner_under_lock(
+                    db_session,
+                    checked_user,
+                    target.artifact_id,
+                    for_model=on_behalf is not None,
                 )
-                .values(
-                    updated_at=_ARTIFACT_CHANGED_AT,
-                    **_INDEX_PENDING,
-                    **({"name": name} if rename else {}),
-                )
-                .returning(
-                    ChatArtifact.id,
-                    ChatArtifact.chat_session_id,
-                    ChatArtifact.path,
-                    ChatArtifact.name,
-                )
-            ).one_or_none()
-            if locked is None:
-                raise ArtifactNotFound(target.artifact_id)
-        newest = _newest_available_version()
-        if expected_version is not None:
-            current = db_session.scalar(
-                select(newest.c.version)
-                .select_from(ChatArtifact)
-                .join(newest, true())
-                .where(ChatArtifact.id == locked.id)
+            locked = lock_existing(
+                db_session,
+                target.artifact_id,
+                library=checked_user is not None,
+                in_folder=lock_folder_for_rename(
+                    db_session, target.artifact_id, name, rename=rename
+                ),
             )
-            if current != expected_version:
+            # A version by a user or for a user did not come from the file's
+            # chat, so the readers of that chat do not get it. A save for a
+            # user names the chat whose readers get it, or none.
+            version_chat_id = (
+                locked.chat_session_id
+                if checked_user is None
+                else None
+                if on_behalf is None
+                else on_behalf.version_chat_id
+            )
+        chat_session_id = locked.chat_session_id
+        path = locked.path
+        # Onyx publishes from a chat: a file without a chat or a path (an
+        # upload) has no chat publish target.
+        if (
+            checked_user is None
+            and not isinstance(target, ArtifactInFolder)
+            and (chat_session_id is None or path is None)
+        ):
+            raise ArtifactNotFound(locked.id)
+        if expected_version is not None:
+            current = db_session.scalar(select_newest_version(locked.id, "version"))
+            if (current or 0) != expected_version:
                 raise ArtifactVersionConflict(current or 0)
         version = db_session.execute(
             postgresql.insert(ChatArtifactVersion)
@@ -1533,30 +1748,61 @@ def save_chat_artifact(
                     "thumbnail_file_id",
                     "preview_file_id",
                     "version_reason",
+                    "chat_session_id",
+                    "created_by_user_id",
+                    "restored_from_version",
+                    "on_behalf_of_user_id",
                 ],
                 select(
                     literal(locked.id),
                     func.coalesce(func.max(ChatArtifactVersion.version), 0) + 1,
                     literal(file_id),
-                    select(newest.c.title)
-                    .select_from(ChatArtifact)
-                    .join(newest, true())
-                    .where(ChatArtifact.id == locked.id)
-                    .scalar_subquery()
+                    select_newest_version(locked.id, "title").scalar_subquery()
                     if title is KeptTitle.NEWEST
                     else literal(title, Text()),
                     literal(thumbnail_file_id, String()),
                     literal(preview_file_id, String()),
                     literal(version_reason, Text()),
+                    literal(version_chat_id, PGUUID(as_uuid=True)),
+                    literal(actor_user_id, PGUUID(as_uuid=True)),
+                    literal(restored_from_version, Integer()),
+                    literal(
+                        None if on_behalf is None else on_behalf.user_id,
+                        PGUUID(as_uuid=True),
+                    ),
                 ).where(ChatArtifactVersion.artifact_id == locked.id),
             )
             .returning(ChatArtifactVersion.version, ChatArtifactVersion.title)
         ).one()
+        if on_behalf is not None and on_behalf.change is not None:
+            # The commit that runs this listener flushes the row.
+            add_file_change(
+                db_session,
+                file_id=locked.id,
+                version=version.version,
+                chat_session_id=on_behalf.chat_session_id,
+                change=on_behalf.change,
+            )
+        copy_of_save = None if on_behalf is None else on_behalf.copy_of_save
+        if (
+            on_behalf is not None
+            and copy_of_save is not None
+            and on_behalf.chat_session_id is not None
+        ):
+            moved_generations.append(
+                move_checkout_after_submit(
+                    db_session,
+                    chat_session_id=on_behalf.chat_session_id,
+                    file_id=locked.id,
+                    copy=copy_of_save,
+                    new_base_version=version.version,
+                )
+            )
         saved.append(
             (
                 locked.id,
-                locked.chat_session_id,
-                locked.path,
+                chat_session_id,
+                path,
                 locked.name,
                 version.version,
                 version.title,
@@ -1593,7 +1839,7 @@ def save_chat_artifact(
         raise
     delete_chat_artifacts_from_index(stale_ids)
     [(saved_artifact_id, chat_id, saved_path, saved_name, version, saved_title)] = saved
-    return PublishedFile(
+    published = PublishedFile(
         file_id=file_id,
         artifact_id=saved_artifact_id,
         version=version,
@@ -1605,33 +1851,27 @@ def save_chat_artifact(
         mime_type=mime_type,
         thumbnail_file_id=thumbnail_file_id,
     )
+    if on_behalf is None:
+        return published
+    return OnBehalfSaved(
+        **published.model_dump(),
+        checkout_generation=next(iter(moved_generations), None),
+    )
 
 
-def append_copied_artifact_version(
-    source: ListedArtifact,
-    *,
-    artifact_id: UUID,
-    name: str,
-    rename: bool,
-    title: str | None | KeptTitle,
-    expected_version: int | None,
-    version_reason: str | None,
-) -> PublishedFile:
-    """Copy the published file `source`, and its thumbnail and preview when
-    it has them, into new file records, saved as the next version of the
-    artifact `artifact_id` (save_chat_artifact, with its version check and
-    its clean-up when the save fails). The file store has no copy, so the
-    copy holds the file and its thumbnail in memory, as a publish does, and
-    reads the preview through a temporary file. A thumbnail or a preview
-    that fails to read is left out. The caller checks the user's access to
-    the file."""
+def _read_version_renders(
+    stored_file_id: str,
+) -> tuple[IO[bytes] | None, IO[bytes] | None]:
+    """The thumbnail and the preview PDF of the version whose file is
+    `stored_file_id`, open for a read; the caller closes them. A render that
+    the version lacks or that fails to read is None."""
     file_store = get_default_file_store()
     with get_session_with_current_tenant() as db_session:
         rendered_file_ids = db_session.execute(
             select(
                 ChatArtifactVersion.thumbnail_file_id,
                 ChatArtifactVersion.preview_file_id,
-            ).where(ChatArtifactVersion.file_id == source.file_id)
+            ).where(ChatArtifactVersion.file_id == stored_file_id)
         ).one_or_none()
 
     def read_rendered(rendered_file_id: str | None) -> IO[bytes] | None:
@@ -1643,14 +1883,37 @@ def append_copied_artifact_version(
             logger.warning(
                 "Could not read the file %s rendered from published file %s",
                 rendered_file_id,
-                source.file_id,
+                stored_file_id,
                 exc_info=True,
             )
             return None
 
     thumbnail_file_id, preview_file_id = rendered_file_ids or (None, None)
-    thumbnail = read_rendered(thumbnail_file_id)
-    preview = read_rendered(preview_file_id)
+    return read_rendered(thumbnail_file_id), read_rendered(preview_file_id)
+
+
+def append_copied_artifact_version(
+    source: ListedArtifact | LibraryVersion,
+    *,
+    artifact_id: UUID,
+    name: str,
+    rename: bool,
+    title: str | None | KeptTitle,
+    expected_version: int | None,
+    version_reason: str | None,
+    actor_user_id: UUID | None = None,
+    restored_from_version: int | None = None,
+) -> PublishedFile:
+    """Copy the published file `source`, and its thumbnail and preview when
+    it has them, into new file records, saved as the next version of the
+    artifact `artifact_id` (save_chat_artifact, with its version check and
+    its clean-up when the save fails). The file store has no copy, so the
+    copy holds the file and its thumbnail in memory, as a publish does, and
+    reads the preview through a temporary file. A thumbnail or a preview
+    that fails to read is left out. The caller checks the user's access to
+    the file; `actor_user_id` is the saving user (save_chat_artifact)."""
+    file_store = get_default_file_store()
+    thumbnail, preview = _read_version_renders(source.file_id)
     try:
         return save_chat_artifact(
             file_store.read_file(source.file_id).read(),
@@ -1663,6 +1926,8 @@ def append_copied_artifact_version(
             expected_version=expected_version,
             version_reason=version_reason,
             rename=rename,
+            actor_user_id=actor_user_id,
+            restored_from_version=restored_from_version,
         )
     finally:
         for rendered in (thumbnail, preview):
@@ -1722,7 +1987,7 @@ def delete_chat_artifact(artifact_id: UUID) -> int:
             db_session.scalar(
                 select(ChatArtifact.id)
                 .where(ChatArtifact.id == artifact_id)
-                .with_for_update()
+                .with_for_update(of=ChatArtifact)
             )
             is None
         ):
@@ -1762,7 +2027,10 @@ def get_chat_file_preview_row(
     version = db_session.execute(
         select(ChatArtifactVersion, ChatArtifact.user_id)
         .join(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-        .where(ChatArtifactVersion.file_id == file_id)
+        .where(
+            ChatArtifactVersion.file_id == file_id,
+            ChatArtifact.user_id.is_not(None),
+        )
     ).first()
     if version is not None:
         return version[0], version[1]
@@ -1818,20 +2086,128 @@ def link_chat_file_preview(
     return linked
 
 
-def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> None:
-    """Give the artifact `artifact_id` the name `name`, which every read of
-    its name uses (_newest_available_version), and bump its updated_at as a
-    publish does, which makes it PENDING for the search index. Its file
-    records keep their names. An artifact that is gone, or whose chat is
-    deleted, raises ArtifactNotFound. The caller checks the user's access
-    and the name, commits, and sends its indexing task.
+def attach_chat_artifact_renders(
+    *,
+    artifact_id: UUID,
+    version: int,
+    stored_file_id: str,
+    name: str,
+    thumbnail: bytes | None,
+    preview_pdf: IO[bytes] | None,
+) -> str | None:
+    """Save the thumbnail and the preview PDF of a version that a save stored
+    without them, and link each one that the version does not have yet.
+    Gives the ID of the thumbnail that it linked. A render that fails to
+    save or to link is deleted. The version's delete holds its row lock, for
+    which this waits."""
+    file_store = get_default_file_store()
+    thumbnail_column = ChatArtifactVersion.thumbnail_file_id
+    saved: list[tuple[InstrumentedAttribute[str | None], str]] = []
+    try:
+        if thumbnail is not None:
+            saved.append(
+                (
+                    thumbnail_column,
+                    file_store.save_file(
+                        content=BytesIO(thumbnail),
+                        display_name=f"{name} thumbnail",
+                        file_origin=FileOrigin.CHAT_ARTIFACT_THUMBNAIL,
+                        file_type="image/jpeg",
+                    ),
+                )
+            )
+        if preview_pdf is not None:
+            saved.append(
+                (
+                    ChatArtifactVersion.preview_file_id,
+                    save_chat_file_preview(preview_pdf, name),
+                )
+            )
+    except Exception:
+        logger.warning(
+            "Could not save the renders of published file %s",
+            stored_file_id,
+            exc_info=True,
+        )
+    linked: list[str] = []
+    try:
+        with get_session_with_current_tenant() as db_session:
+            for column, rendered_file_id in saved:
+                if (
+                    db_session.execute(
+                        update(ChatArtifactVersion)
+                        .where(
+                            ChatArtifactVersion.artifact_id == artifact_id,
+                            ChatArtifactVersion.version == version,
+                            ChatArtifactVersion.file_id == stored_file_id,
+                            column.is_(None),
+                        )
+                        .values({column: rendered_file_id})
+                        .returning(ChatArtifactVersion.file_id)
+                    ).first()
+                    is not None
+                ):
+                    linked.append(rendered_file_id)
+            db_session.commit()
+    except Exception:
+        linked.clear()
+        logger.warning(
+            "Could not link the renders of published file %s",
+            stored_file_id,
+            exc_info=True,
+        )
+    delete_files_best_effort(
+        [file_id for _column, file_id in saved if file_id not in linked],
+        "unlinked thumbnail and preview",
+    )
+    return next(
+        (
+            file_id
+            for column, file_id in saved
+            if column is thumbnail_column and file_id in linked
+        ),
+        None,
+    )
 
-    A version title that is the artifact's old effective name only repeats
-    the file name, so the rename clears it and the label shows the new
-    name. It locks the artifact before its versions, as a delete does."""
+
+def copy_chat_artifact_renders(
+    *,
+    source_stored_file_id: str,
+    artifact_id: UUID,
+    version: int,
+    stored_file_id: str,
+    name: str,
+) -> str | None:
+    """Give a version that a save stored without renders the thumbnail and
+    the preview PDF of the version whose file is `source_stored_file_id`, as
+    copies (attach_chat_artifact_renders). Gives the ID of the thumbnail
+    that it linked."""
+    thumbnail, preview = _read_version_renders(source_stored_file_id)
+    try:
+        if thumbnail is None and preview is None:
+            return None
+        return attach_chat_artifact_renders(
+            artifact_id=artifact_id,
+            version=version,
+            stored_file_id=stored_file_id,
+            name=name,
+            thumbnail=None if thumbnail is None else thumbnail.read(),
+            preview_pdf=preview,
+        )
+    finally:
+        for rendered in (thumbnail, preview):
+            if rendered is not None:
+                rendered.close()
+
+
+def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> None:
+    """Rename the artifact and make it PENDING, as a publish does. The caller
+    checks access and the name, commits, and sends its indexing task. A
+    version title equal to the old name only repeated it, so it is cleared.
+    Locks the artifact before its versions, as a delete does."""
     old = db_session.execute(
         select(ChatArtifact.name)
-        .where(ChatArtifact.id == artifact_id, _ARTIFACT_CHAT_NOT_DELETED)
+        .where(ChatArtifact.id == artifact_id)
         .with_for_update()
     ).one_or_none()
     if old is None:
@@ -1859,58 +2235,65 @@ def rename_chat_artifact(db_session: Session, artifact_id: UUID, name: str) -> N
     )
 
 
-def _newest_available_version(
-    version: int | None = None, *, file_id: str | None = None, alias: str = "newest"
-) -> LateralFromClause:
-    """The newest version of the ChatArtifact row in the enclosing query
-    whose object is not missing and whose record is a published file, or
-    the version `version` or `file_id` when it is one, with its file record,
-    as a LATERAL subquery named `alias` (one row, or none). Its `name` is
-    the artifact's effective name, which every read of an artifact's name
-    uses: the name that a rename gave the artifact, else the version's file
-    name."""
-    return (
-        select(
-            ChatArtifactVersion.version,
-            ChatArtifactVersion.file_id,
-            ChatArtifactVersion.title,
-            ChatArtifactVersion.thumbnail_file_id,
-            func.coalesce(
-                ChatArtifact.name, FileRecord.display_name, ChatArtifactVersion.file_id
-            ).label("name"),
-            FileRecord.file_type,
-            FileRecord.file_size,
-        )
-        .join(FileRecord, FileRecord.file_id == ChatArtifactVersion.file_id)
-        .where(
-            ChatArtifactVersion.artifact_id == ChatArtifact.id,
-            FileRecord.file_origin == FileOrigin.CHAT_ARTIFACT,
-            FileRecord.file_size.is_distinct_from(FILE_SIZE_MISSING_SENTINEL),
-            true() if version is None else ChatArtifactVersion.version == version,
-            true() if file_id is None else ChatArtifactVersion.file_id == file_id,
-        )
-        .order_by(ChatArtifactVersion.version.desc())
-        .limit(1)
-        .lateral(alias)
-    )
-
-
 def get_chat_published_files(
-    chat_session_id: UUID, db_session: Session
+    chat_session_id: UUID, db_session: Session, *, owner_files_only: bool = False
 ) -> list[PublishedFileView]:
-    """The artifacts that a chat owns, its subagents' artifacts included: the
-    latest version of each, by the artifact's first publish. The list follows
-    the owning chat, so it holds the versions that other chats add to these
-    artifacts and leaves out the versions that this chat adds to other chats'
-    artifacts. Versions whose object is missing are left out."""
-    newest = _newest_available_version()
+    """The newest version that the chat made of each file it made versions
+    of, by the file's first publish; files without a path are left out. `owner_files_only` keeps the files in the chat owner's My files,
+    which the version rule lets a reader of the chat open."""
+    newest = newest_available_version(made_in_chat=chat_session_id)
+    made_here = ChatArtifact.id.in_(
+        select(ChatArtifactVersion.artifact_id).where(
+            ChatArtifactVersion.chat_session_id == chat_session_id
+        )
+    )
+    in_owner_files = (
+        artifact_in_my_files(
+            select(ChatSession.user_id)
+            .where(ChatSession.id == chat_session_id)
+            .scalar_subquery()
+        )
+        if owner_files_only
+        else true()
+    )
     rows = db_session.execute(
         select(ChatArtifact.id, ChatArtifact.chat_session_id, ChatArtifact.path, newest)
         .join(newest, true())
-        .where(ChatArtifact.chat_session_id == chat_session_id)
+        .where(made_here, ChatArtifact.path.is_not(None), in_owner_files)
         .order_by(ChatArtifact.created_at, ChatArtifact.id)
     ).all()
     return [_published_file_view(row) for row in rows]
+
+
+def get_version_stored_file_ids(
+    db_session: Session, artifact_ids: Collection[UUID]
+) -> set[str]:
+    """The stored file ID of each version of the files of `artifact_ids`."""
+    if not artifact_ids:
+        return set()
+    return set(
+        db_session.scalars(
+            select(ChatArtifactVersion.file_id).where(
+                ChatArtifactVersion.artifact_id.in_(artifact_ids)
+            )
+        )
+    )
+
+
+def get_newest_published_files(
+    db_session: Session, artifact_ids: Collection[UUID]
+) -> dict[UUID, PublishedFileView]:
+    """The newest available version of each file of `artifact_ids`, by
+    file."""
+    if not artifact_ids:
+        return {}
+    newest = newest_available_version()
+    rows = db_session.execute(
+        select(ChatArtifact.id, ChatArtifact.chat_session_id, ChatArtifact.path, newest)
+        .join(newest, true())
+        .where(ChatArtifact.id.in_(artifact_ids))
+    ).all()
+    return {row.id: _published_file_view(row) for row in rows}
 
 
 def _published_file_view(row: Row) -> PublishedFileView:
@@ -1930,30 +2313,43 @@ def _published_file_view(row: Row) -> PublishedFileView:
 
 
 def get_chat_artifact_file(
-    db_session: Session, artifact_id: UUID, version: int | None
-) -> tuple[ChatSession, PublishedFileView] | None:
-    """The chat that owns the artifact `artifact_id`, and the artifact's
-    `version`, by default its newest available one, when the chat is not
-    deleted and the version's object is not missing; else None. The caller
-    checks that the user may open it."""
-    newest = _newest_available_version(version)
+    db_session: Session,
+    artifact_id: UUID,
+    version: int | None,
+    *,
+    made_in_chat: UUID | None = None,
+) -> tuple[ChatSession | None, PublishedFileView] | None:
+    """The chat that owns the artifact `artifact_id`, None when it has none
+    or the chat is deleted (the file outlives it), and the artifact's
+    `version`, by default its newest available one (that `made_in_chat`
+    made, when given), when the version's object is not missing; else None.
+    Without a chat, the view has no chat_id. The caller checks that the user
+    may open it."""
+    newest = newest_available_version(version, made_in_chat=made_in_chat)
     row = db_session.execute(
         select(
             ChatSession,
             ChatArtifact.id,
-            ChatArtifact.chat_session_id,
+            _LIVE_CHAT_ID,
             ChatArtifact.path,
             newest,
         )
-        .join(ChatArtifact, ChatArtifact.chat_session_id == ChatSession.id)
+        .select_from(ChatArtifact)
+        .outerjoin(
+            ChatSession,
+            and_(
+                ChatSession.id == ChatArtifact.chat_session_id,
+                ChatSession.deleted.is_(False),
+            ),
+        )
         .join(newest, true())
-        .where(ChatArtifact.id == artifact_id, ChatSession.deleted.is_(False))
+        .where(ChatArtifact.id == artifact_id)
     ).one_or_none()
     return None if row is None else (row.ChatSession, _published_file_view(row))
 
 
 def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
-    """The chats whose published files the artifact tools reach: the user's
+    """The chats whose files the artifact tools can list by chat: the user's
     own root chats that are not deleted. Never another user's chat, also not
     a public one; the owner's exact match leaves out chats without one."""
     return and_(
@@ -1963,7 +2359,42 @@ def _listable_chat(user_id: UUID) -> ColumnElement[bool]:
     )
 
 
-def _listed_artifact(row: Row) -> ListedArtifact:
+def _tool_reachable_file(
+    user_id: UUID,
+    *,
+    library_owner: User | None = None,
+) -> ColumnElement[bool]:
+    """The enclosing query's ChatArtifact, outer-joined to its ChatSession,
+    is a file that the user's artifact tools reach: one the user published
+    in a root chat, at a chat path, in the user's My files, also after its
+    chat is deleted. With `library_owner` (the same user), also each live
+    Library file that the user owns. The anonymous user reaches none: all
+    anonymous visitors share its id."""
+    if str(user_id) == ANONYMOUS_USER_UUID:
+        return false()
+    if library_owner is not None:
+        # A file of the chat rule is in My files too, so it is one of these.
+        return owns_library_item(library_owner, ItemKind.FILE)
+    return and_(
+        ChatArtifact.user_id == user_id,
+        ChatArtifact.path.is_not(None),
+        ChatSession.spawned_by_message_id.is_(None),
+        artifact_in_my_files(user_id),
+    )
+
+
+# A deleted chat's id and title are not shown.
+_LIVE_CHAT_ID = case(
+    (ChatSession.deleted.is_(False), ChatArtifact.chat_session_id), else_=None
+).label("chat_session_id")
+_LISTED_CHAT_TITLE = case(
+    (ChatSession.deleted.is_(False), ChatSession.description), else_=None
+).label("description")
+
+
+def _listed_artifact(row: Row, *, own: bool = True) -> ListedArtifact:
+    """`own` is False for a file that the user reaches only as a Library
+    file: it shows no chat, and its name in place of its chat path."""
     return ListedArtifact(
         library_file_id=row.id,
         file_id=row.file_id,
@@ -1976,10 +2407,11 @@ def _listed_artifact(row: Row) -> ListedArtifact:
         file_size_bytes=row.file_size or 0,
         created_at=row.created_at,
         modified_at=row.updated_at,
-        chat_id=row.chat_session_id,
-        chat_title=row.description,
-        path=published_display_path(row.path),
+        chat_id=row.chat_session_id if own else None,
+        chat_title=row.description if own else None,
+        path=published_display_path(row.path) if own else row.name,
         url=artifact_url(row.id, row.version),
+        own=own,
     )
 
 
@@ -1989,23 +2421,27 @@ def _user_published_files(
     *,
     chat_session_id: UUID | None,
     filters: LibraryListFilters,
+    library_owner: User | None = None,
 ) -> tuple[Select, LateralFromClause] | None:
-    """The files that the model published in the user's listable chats
-    (`_listable_chat`), only `chat_session_id`'s when set, that pass
+    """The files that the model published for the user that the tools reach
+    (`_tool_reachable_file`), only `chat_session_id`'s when set, that pass
     `filters`: one row for each artifact with its chat's title and its
     newest available version, the lateral `newest`, whose name (the
-    artifact's effective name) the type filters use. None when
-    `chat_session_id` is not a listable chat of the user."""
-    listable = _listable_chat(user_id)
+    artifact's effective name) the type filters use. With `library_owner` (the
+    same user), also each Library file that the user owns, and the
+    column `own` says which rule reached the row. None when
+    `chat_session_id` is not a listable chat of the user (`_listable_chat`)."""
     if (
         chat_session_id is not None
         and db_session.scalar(
-            select(ChatSession.id).where(ChatSession.id == chat_session_id, listable)
+            select(ChatSession.id).where(
+                ChatSession.id == chat_session_id, _listable_chat(user_id)
+            )
         )
         is None
     ):
         return None
-    newest = _newest_available_version()
+    newest = newest_available_version()
     # The text after the last dot of the name, as artifact_type reads it;
     # NULL without one.
     extension = func.lower(func.substring(newest.c.name, r"\.([^.]*)$"))
@@ -2015,14 +2451,15 @@ def _user_published_files(
             ChatArtifact.path,
             ChatArtifact.created_at,
             ChatArtifact.updated_at,
-            ChatArtifact.chat_session_id,
+            _LIVE_CHAT_ID,
             ChatArtifact.index_status,
-            ChatSession.description,
+            _LISTED_CHAT_TITLE,
             newest,
+            _tool_reachable_file(user_id).label("own"),
         )
-        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .join(newest, true())
-        .where(ChatArtifact.user_id == user_id, listable)
+        .where(_tool_reachable_file(user_id, library_owner=library_owner))
     )
     if chat_session_id is not None:
         statement = statement.where(ChatArtifact.chat_session_id == chat_session_id)
@@ -2066,6 +2503,7 @@ def get_user_published_files(
     sort_order: SortOrder,
     limit: int,
     cursor: ArtifactCursor | None,
+    library_owner: User | None = None,
 ) -> list[tuple[ListedArtifact, ArtifactCursor]] | None:
     """Up to `limit` + 1 of the user's published files
     (`_user_published_files`), as a page shows them (`shown_artifact`), each
@@ -2076,9 +2514,13 @@ def get_user_published_files(
     artifact that changes its sort key while the caller pages can move past
     the cursor or behind it. `name` and `size` use the newest available
     version. None when `chat_session_id` is not a listable chat of the
-    user."""
+    user. `library_owner` adds the Library files that the user owns."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        library_owner=library_owner,
     )
     if found is None:
         return None
@@ -2109,7 +2551,7 @@ def get_user_published_files(
         )
     return [
         (
-            shown_artifact(_listed_artifact(row)),
+            shown_artifact(_listed_artifact(row, own=bool(row.own))),
             ARTIFACT_CURSOR.validate_python(
                 {
                     "sort": sort,
@@ -2132,15 +2574,22 @@ def get_user_artifact_search_candidates(
     artifact_ids: Collection[UUID] | None,
     term_sets: Sequence[Sequence[str]],
     limit: int,
+    library_owner: User | None = None,
 ) -> list[tuple[UUID, tuple[bool, ...]]] | None:
     """Up to `limit` of the user's published files that a search reaches
     (`_user_published_files`), only `artifact_ids` when set, latest change
     (publish or rename) first from ix_chat_artifact_user_id_updated_at: the ID of each, and for
     each of `term_sets` whether every term is in the file's name, its title
     or its chat's title, in any case; an empty term set matches no file.
+    Only files that the chat rule reaches match by chat title, because a
+    result shows the chat only for them (`_listed_artifact`).
     None when `chat_session_id` is not a listable chat of the user."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        library_owner=library_owner,
     )
     if found is None:
         return None
@@ -2153,10 +2602,11 @@ def get_user_artifact_search_candidates(
                     and_(
                         *(
                             or_(
-                                newest.c.name.icontains(term, autoescape=True),
-                                newest.c.title.icontains(term, autoescape=True),
-                                ChatSession.description.icontains(
-                                    term, autoescape=True
+                                holds_terms(newest.c.name, [term]),
+                                holds_terms(newest.c.title, [term]),
+                                and_(
+                                    _tool_reachable_file(user_id),
+                                    holds_terms(ChatSession.description, [term]),
                                 ),
                             )
                             for term in terms
@@ -2186,20 +2636,26 @@ def get_user_published_files_by_id(
     *,
     chat_session_id: UUID | None,
     filters: LibraryListFilters,
+    library_owner: User | None = None,
 ) -> dict[UUID, tuple[ListedArtifact, bool]]:
     """The files of `artifact_ids` that are still among the user's
     published files (`_user_published_files`), as a page shows them
     (`shown_artifact`), each with whether its newest version is in the
-    search index (`ChatArtifactIndexStatus.INDEXED`)."""
+    search index (`ChatArtifactIndexStatus.INDEXED`). `library_owner` adds the
+    Library files that the user owns."""
     found = _user_published_files(
-        db_session, user_id, chat_session_id=chat_session_id, filters=filters
+        db_session,
+        user_id,
+        chat_session_id=chat_session_id,
+        filters=filters,
+        library_owner=library_owner,
     )
     if found is None or not artifact_ids:
         return {}
     statement, _ = found
     return {
         row.id: (
-            shown_artifact(_listed_artifact(row)),
+            shown_artifact(_listed_artifact(row, own=bool(row.own))),
             row.index_status == ChatArtifactIndexStatus.INDEXED,
         )
         for row in db_session.execute(
@@ -2215,30 +2671,38 @@ def get_user_published_file(
     file_id: str | None = None,
     artifact_id: UUID | None = None,
     version: int | None = None,
+    library_owner: User | None = None,
 ) -> ListedArtifact | None:
     """The published file `file_id`, any version of its artifact, or else
     the artifact `artifact_id`'s `version`, by default its newest available
-    one, when it is in a listable chat of the user (`_listable_chat`) and its
-    object is not missing; else None. Any other file, such as a thumbnail or
-    an upload, is None. Its name, path and chat title are not cut
+    one, when the user's tools reach it (`_tool_reachable_file`) and its
+    object is not missing; else None. Any other file, such as a thumbnail,
+    is None, and so is an upload without `library_owner`. With `library_owner`
+    (the same user), a Library file that the user owns reaches it too, and
+    `own` says which rule did. Its name, path and chat title are not cut
     (shown_artifact cuts them for a result). It has
     the artifact's latest_version_number, its newest available version."""
-    newest = _newest_available_version(
+    newest = newest_available_version(
         version, file_id=file_id if artifact_id is None else None
     )
-    latest = _newest_available_version(alias="latest")
+    latest = newest_available_version(alias="latest")
     row = db_session.execute(
         select(
             ChatArtifact.id,
             ChatArtifact.path,
             ChatArtifact.created_at,
             ChatArtifact.updated_at,
-            ChatArtifact.chat_session_id,
-            ChatSession.description,
+            _LIVE_CHAT_ID,
+            _LISTED_CHAT_TITLE,
             newest,
             latest.c.version.label("latest_version"),
+            *(
+                ()
+                if library_owner is None
+                else (_tool_reachable_file(user_id).label("own"),)
+            ),
         )
-        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
+        .outerjoin(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
         .join(newest, true())
         .join(latest, true())
         .where(
@@ -2250,13 +2714,12 @@ def get_user_published_file(
                 if artifact_id is None
                 else artifact_id
             ),
-            ChatArtifact.user_id == user_id,
-            _listable_chat(user_id),
+            _tool_reachable_file(user_id, library_owner=library_owner),
         )
     ).one_or_none()
     if row is None:
         return None
-    artifact = _listed_artifact(row)
+    artifact = _listed_artifact(row, own=library_owner is None or row.own)
     artifact.latest_version_number = row.latest_version
     return artifact
 
@@ -2268,11 +2731,15 @@ def start_chat_artifact_indexing(
     work, as consume_user_file_processing_attempt counts a user file's:
     - "skip": it is not PENDING, or this pickup is past
       CHAT_ARTIFACT_INDEX_MAX_ATTEMPTS and marked it FAILED.
-    - "remove": it is gone, or it has nothing to index: its chat is deleted
-      (a publish raced the delete; it becomes REMOVED), or no version is
-      available (the beat retries it until it is FAILED). The pickup stays
-      counted, and the caller deletes it from the index.
-    - Otherwise one pickup is counted, and the input to index comes back."""
+    - "remove": it is gone, or it has nothing to index: it is not searchable, or it has no root and no user, so nothing can place it
+      (each becomes REMOVED with its pickups reset); it has no root yet (the
+      beat places it, then sends it again); or
+      its root has no owner, or no version is available (the beat retries
+      it until it is FAILED). In
+      these last two cases the pickup stays counted. The caller deletes it
+      from the index.
+    - Otherwise one pickup is counted, and the input to index comes back.
+    The owner is the owner of the file's root; its chat does not count."""
     # The update locks the row first, so the read below and the pickup see
     # the same publish.
     picked = db_session.execute(
@@ -2306,27 +2773,35 @@ def start_chat_artifact_indexing(
     if picked.index_status == ChatArtifactIndexStatus.FAILED:
         db_session.commit()
         return "skip"
-    newest = _newest_available_version()
+    newest = newest_available_version()
     row = db_session.execute(
         select(
             ChatArtifact.created_at,
-            ChatSession.deleted,
+            hidden_from_search().label("hidden"),
+            # No root and no user: nothing can place it.
+            and_(ChatArtifact.root_id.is_(None), ChatArtifact.user_id.is_(None)).label(
+                "unplaceable"
+            ),
             User.__table__.c.email,
             newest,
         )
-        .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
-        .join(User, ChatArtifact.user_id == User.id)
+        .outerjoin(LibraryFolder, LibraryFolder.id == ChatArtifact.root_id)
+        .outerjoin(User, LibraryFolder.owner_user_id == User.id)
         .outerjoin(newest, true())
         .where(ChatArtifact.id == artifact_id)
     ).one()
-    if row.deleted:
+    removed = bool(row.hidden or row.unplaceable)
+    if removed:
+        # Attempts reset as on every move to REMOVED, so a later return to
+        # PENDING starts with a full set of pickups.
         db_session.execute(
             update(ChatArtifact)
             .where(ChatArtifact.id == artifact_id)
-            .values(index_status=ChatArtifactIndexStatus.REMOVED)
+            .values(index_status=ChatArtifactIndexStatus.REMOVED, index_attempts=0)
         )
     db_session.commit()
-    if row.deleted or row.file_id is None:
+    # The outer joins give NULL for a root that is missing or has no owner.
+    if removed or row.email is None or row.file_id is None:
         return "remove"
     return ChatArtifactIndexInput(
         artifact_id=artifact_id,
@@ -2346,19 +2821,18 @@ def lock_chat_artifact_for_indexing_nowait(
     db_session: Session, indexed: ChatArtifactIndexInput
 ) -> bool:
     """Lock the artifact's row while the indexing task writes its document,
-    so a delete of the artifact or its chat waits for the write. False when
-    the artifact is gone, its chat is deleted, or a publish or a newer pickup
-    changed it since this pickup (the newer one writes). Raises
+    so a delete of the artifact waits for the write. False when the
+    artifact is gone or not searchable, or a publish or a newer
+    pickup changed it since this pickup (the newer one writes). Raises
     OperationalError when another transaction holds the row."""
     return (
         db_session.execute(
             select(ChatArtifact.id)
-            .join(ChatSession, ChatSession.id == ChatArtifact.chat_session_id)
             .where(
                 ChatArtifact.id == indexed.artifact_id,
                 ChatArtifact.updated_at == indexed.updated_at,
                 ChatArtifact.index_attempts == indexed.index_attempts,
-                ChatSession.deleted.is_(False),
+                ~hidden_from_search(),
             )
             .with_for_update(of=ChatArtifact, nowait=True)
         ).first()
@@ -2380,11 +2854,17 @@ def mark_chat_artifact_indexed__no_commit(
 
 
 def fetch_pending_chat_artifact_ids(db_session: Session, limit: int) -> list[UUID]:
-    """At most `limit` PENDING artifacts, from ix_chat_artifact_index_pending."""
+    """At most `limit` PENDING artifacts, from ix_chat_artifact_index_pending,
+    that are in the Library (have a root) and are searchable. The beat
+    places the others first (library_backfill.backfill_library_rows)."""
     return list(
         db_session.scalars(
             select(ChatArtifact.id)
-            .where(ChatArtifact.index_status == ChatArtifactIndexStatus.PENDING)
+            .where(
+                ChatArtifact.index_status == ChatArtifactIndexStatus.PENDING,
+                ChatArtifact.root_id.isnot(None),
+                ~hidden_from_search(),
+            )
             .order_by(ChatArtifact.id)
             .limit(limit)
         )
