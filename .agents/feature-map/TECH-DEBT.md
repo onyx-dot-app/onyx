@@ -106,3 +106,17 @@ link here from **Known issues** and do not restate the entry.
 - **Ends when:** Onyx moves its own httpx use to httpx2. Then delete the httpx
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
+
+
+## Agents keep their own copies of knowledge files
+
+- **What:** An agent stores its own uploaded files (`Persona.user_files`).
+  They are copies, separate from the user's Library and chat attachments.
+- **Why:** Agent knowledge was built before the Library. Two places to keep
+  files means two sources of truth.
+- **Where:** `Persona.user_files`, the agent editor's file upload,
+  `backend/onyx/chat/files.py:resolve_context_user_files`.
+- **Ends when:** My Library ships and agents link to Library files or folders
+  (Linear ENG-4896). Move each agent's files into its owner's Library and link
+  them in one migration, then remove the agent file upload.
+- **Owner:** rohoswagger. **Added:** 2026-12-18.
