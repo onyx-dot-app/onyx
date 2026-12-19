@@ -53,6 +53,8 @@ def _task(run_status: ScheduledTaskRunStatus | None) -> ScheduledTaskListItem:
         cron_expression="0 9 * * *",
         editor_mode="advanced",
         editor_state=None,
+        persona_id=None,
+        model_configuration_id=None,
         status=ScheduledTaskStatus.ACTIVE,
         next_run_at=NOW,
         last_run=None

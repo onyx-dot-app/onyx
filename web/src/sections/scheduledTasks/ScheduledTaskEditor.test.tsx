@@ -30,6 +30,9 @@ function savedTask(fields: Partial<ScheduledTaskDetail>): ScheduledTaskDetail {
     cron_expression: null,
     editor_mode: "interval",
     editor_state: { mode: "interval", payload: { unit: "hours", every: 1 } },
+    persona_id: null,
+    model_configuration_id: null,
+    model_name: null,
     status: "ACTIVE",
     next_run_at: null,
     next_runs: [],
@@ -137,6 +140,37 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     );
   },
 }));
+jest.mock("@/sections/scheduledTasks/TaskAgentModelFields", () => ({
+  __esModule: true,
+  default: function MockAgentModel({
+    personaId,
+    modelConfigurationId,
+    savedModel,
+    onChange,
+  }: {
+    personaId: number | null;
+    modelConfigurationId: number | null;
+    savedModel: { id: number; name: string } | null;
+    onChange: (next: {
+      personaId: number | null;
+      modelConfigurationId: number | null;
+    }) => void;
+  }) {
+    return (
+      <>
+        <output data-testid="agent-model">
+          {JSON.stringify([personaId, modelConfigurationId])}
+        </output>
+        <output data-testid="saved-model">{JSON.stringify(savedModel)}</output>
+        <button
+          onClick={() => onChange({ personaId: 4, modelConfigurationId: 7 })}
+        >
+          pick agent 4 and model 7
+        </button>
+      </>
+    );
+  },
+}));
 const mockPolicyUrls: string[] = [];
 let mockRedirect: ((integrationId: number) => boolean | void) | undefined;
 jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
@@ -203,6 +237,8 @@ it("creates a task in the browser time zone and runs it", async () => {
       editor_payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       timezone: mockBrowserZone,
       integrations: [],
+      persona_id: null,
+      model_configuration_id: null,
       run_immediately: true,
     })
   );
@@ -249,6 +285,13 @@ it("shows the reason for a refused save in the form until the next edit", async 
 
   // Undoing the edit does not bring back the old error.
   await user.type(screen.getByTestId("scheduled-task-name"), "{Backspace}");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  await user.click(
+    screen.getByRole("button", { name: "pick agent 4 and model 7" })
+  );
   expect(screen.queryByText(reason)).not.toBeInTheDocument();
 });
 
@@ -358,6 +401,37 @@ it("keeps the edit and says so when a run is already in progress", async () => {
     })
   );
   expect(updateScheduledTask).toHaveBeenCalled();
+});
+
+it("sends the agent and the model of a task only when the user changes them", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    persona_id: 2,
+    model_configuration_id: 3,
+    model_name: "Claude Opus",
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  expect(screen.getByTestId("agent-model")).toHaveTextContent("[2,3]");
+  // The select shows the saved model before the model list loads it.
+  expect(screen.getByTestId("saved-model")).toHaveTextContent(
+    JSON.stringify({ id: 3, name: "Claude Opus" })
+  );
+  await user.click(
+    screen.getByRole("button", { name: "pick agent 4 and model 7" })
+  );
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      name: "Digest",
+      prompt: "Summarize",
+      integrations: [],
+      persona_id: 4,
+      model_configuration_id: 7,
+    })
+  );
 });
 
 it("gives the schedule editor the task's zone, then the browser's after a change", async () => {
@@ -492,6 +566,7 @@ const DRAFT = {
   prompt: "",
   mode: "interval",
   payload: { unit: "minutes", every: 15 },
+  choice: { personaId: null, modelConfigurationId: null },
   integrations: { links: [], connectingId: 9 },
 };
 
@@ -720,7 +795,7 @@ const LINKS: TaskIntegrationLink[] = [
   },
 ];
 
-it("copies a task into a new task with its name, prompt, schedule and integrations", async () => {
+it("copies a task into a new task with its name, prompt, schedule, integrations, agent and model", async () => {
   const user = setupUser();
   mockTask = savedTask({
     id: "source",
@@ -733,6 +808,9 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
       payload: { time_of_day: "08:00", weekdays: [1, 3] },
     },
     integrations: LINKS,
+    persona_id: 2,
+    model_configuration_id: 5,
+    model_name: "Claude Opus",
   });
   jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
   window.history.replaceState(null, "", duplicateScheduledTaskHref("source"));
@@ -745,6 +823,10 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
   expect(screen.getByTestId("save-and-run-scheduled-task")).toBeInTheDocument();
   expect(mockPolicyUrls.at(-1)).toBe("/api/scheduled-tasks/action-policies");
   expect(leaveIsBlocked()).toBe(false);
+  expect(screen.getByTestId("agent-model")).toHaveTextContent("[2,5]");
+  expect(screen.getByTestId("saved-model")).toHaveTextContent(
+    JSON.stringify({ id: 5, name: "Claude Opus" })
+  );
   await user.click(screen.getByTestId("save-scheduled-task"));
 
   await waitFor(() =>
@@ -755,6 +837,8 @@ it("copies a task into a new task with its name, prompt, schedule and integratio
       editor_payload: { time_of_day: "08:00", weekdays: [1, 3] },
       timezone: mockBrowserZone,
       integrations: LINKS,
+      persona_id: 2,
+      model_configuration_id: 5,
       run_immediately: false,
     })
   );

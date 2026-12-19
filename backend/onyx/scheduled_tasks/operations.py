@@ -25,6 +25,7 @@ from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
     list_task_link_settings,
 )
+from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     clip_summary,
@@ -50,6 +51,7 @@ from onyx.integrations.craft import (
 )
 from onyx.integrations.models import ActionSettings
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.scheduled_tasks.agent_choice import agent_or_model_problem
 from onyx.scheduled_tasks.cancel import (
     TASK_PAUSED_FAILURE,
     cancel_parked_runs__no_commit,
@@ -116,6 +118,8 @@ def _base_fields(
         "cron_expression": rrule_to_cron(task.rrule),
         "editor_mode": task.editor_mode,
         "editor_state": decode_editor_state(task.rrule, task.editor_mode),
+        "persona_id": task.persona_id,
+        "model_configuration_id": task.model_configuration_id,
         "prompt": task.prompt,
         "status": task.status,
         "next_run_at": next_run,
@@ -130,8 +134,10 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
         task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
     )
     next_run: datetime | None = fields["next_run_at"]
+    model = fetch_model_configuration_by_id(db_session, task.model_configuration_id)
     return ScheduledTaskDetail(
         **fields,
+        model_name=(model.display_name or model.name) if model else None,
         integration_problems=task_integration_problems(
             db_session, task.user, [task.id]
         )[task.id],
@@ -155,6 +161,19 @@ def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
     )
 
 
+def _check_agent_and_model(
+    db_session: Session,
+    user: User,
+    persona_id: int | None,
+    model_configuration_id: int | None,
+) -> None:
+    problem = agent_or_model_problem(
+        db_session, user, persona_id, model_configuration_id
+    )
+    if problem is not None:
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, problem)
+
+
 def _new_task_integrations(
     db_session: Session, user: User
 ) -> list[tuple[TaskIntegrationView, ActionSettings]]:
@@ -173,6 +192,9 @@ def create_task(
     """Create a task of `user`. A request with no integrations gets the
     integrations of a new task. `run_immediately` also starts a run; it
     does not change the next fire."""
+    _check_agent_and_model(
+        db_session, user, request.persona_id, request.model_configuration_id
+    )
     task = create_scheduled_task(
         db_session=db_session,
         user_id=user.id,
@@ -182,6 +204,8 @@ def create_task(
         timezone=request.timezone,
         editor_mode=request.editor_mode,
         status=request.status,
+        persona_id=request.persona_id,
+        model_configuration_id=request.model_configuration_id,
         integrations=(
             request.integrations
             if request.integrations is not None
@@ -281,6 +305,17 @@ def update_task(
         rrule, timezone, editor_mode = _updated_schedule(task, request, now)
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
+    choice = request.model_fields_set & {"persona_id", "model_configuration_id"}
+    if choice:
+        persona_id = request.persona_id if "persona_id" in choice else task.persona_id
+        model_configuration_id = (
+            request.model_configuration_id
+            if "model_configuration_id" in choice
+            else task.model_configuration_id
+        )
+        _check_agent_and_model(db_session, user, persona_id, model_configuration_id)
+        task.persona_id = persona_id
+        task.model_configuration_id = model_configuration_id
     task = update_scheduled_task(
         db_session=db_session,
         task=task,
