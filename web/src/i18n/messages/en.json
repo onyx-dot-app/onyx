@@ -10699,6 +10699,43 @@
           "description": "The status leaves out what those nodes did not report, such as their disk and memory. Check that every data node is running, then refresh."
         },
         "dismiss": "Dismiss"
+      },
+      "workers": {
+        "title": "Background Workers",
+        "summary": "{workers, plural, one {# worker answered} other {# workers answered}} · {queues, plural, =0 {no tasks wait} one {tasks wait in # queue} other {tasks wait in # queues}}",
+        "loadFailed": "Could not read the background workers. Check that Redis is reachable.",
+        "stale": {
+          "title": "Showing the last good read",
+          "description": "The latest read of the workers failed. These numbers are from {time}."
+        },
+        "noWorkers": {
+          "title": "No worker answered",
+          "description": "Tasks wait in their queues until a worker starts. Check that the background worker containers run."
+        },
+        "unread": {
+          "title": "No worker reads some queues",
+          "description": "Tasks in {queues} wait until you start a worker that reads these queues."
+        },
+        "late": {
+          "title": "Some workers did not list their queues",
+          "description": "{workers} did not list their queues in time, so a queue can show no worker by mistake. The next read checks again."
+        },
+        "waitingTitle": "Waiting Tasks",
+        "waiting": "Waiting",
+        "oldest": "Oldest",
+        "noReader": "No worker",
+        "noneWaiting": "No tasks wait in a queue.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expired)",
+        "readNote": "Counted from {count} tasks, highest priority first",
+        "workersTitle": "Workers",
+        "running": "Running",
+        "queues": "Queues",
+        "queuesUnknown": "Queues not known",
+        "concurrency": "Runs up to {count, plural, one {# task} other {# tasks}} at a time",
+        "runningCount": "{running} of {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} taken, not started"
       }
     },
     "sandboxStatus": {

@@ -10699,6 +10699,43 @@
           "description": "L'état omet ce que ces nœuds n'ont pas signalé, comme leur disque et leur mémoire. Vérifiez que chaque nœud de données fonctionne, puis actualisez."
         },
         "dismiss": "Ignorer"
+      },
+      "workers": {
+        "title": "Workers en arrière-plan",
+        "summary": "{workers, plural, one {# worker a répondu} other {# workers ont répondu}} · {queues, plural, =0 {aucune tâche en attente} one {des tâches attendent dans # file} other {des tâches attendent dans # files}}",
+        "loadFailed": "Impossible de lire les workers en arrière-plan. Vérifiez que Redis est accessible.",
+        "stale": {
+          "title": "Dernière lecture réussie",
+          "description": "La dernière lecture des workers a échoué. Ces chiffres datent de {time}."
+        },
+        "noWorkers": {
+          "title": "Aucun worker n'a répondu",
+          "description": "Les tâches attendent dans leurs files jusqu'au démarrage d'un worker. Vérifiez que les conteneurs des workers en arrière-plan fonctionnent."
+        },
+        "unread": {
+          "title": "Aucun worker ne lit certaines files",
+          "description": "Les tâches de {queues} attendent que vous démarriez un worker qui lit ces files."
+        },
+        "late": {
+          "title": "Certains workers n'ont pas listé leurs files",
+          "description": "{workers} n'a pas listé ses files à temps : une file peut donc apparaître sans worker par erreur. La prochaine lecture vérifie de nouveau."
+        },
+        "waitingTitle": "Tâches en attente",
+        "waiting": "En attente",
+        "oldest": "Plus ancienne",
+        "noReader": "Aucun worker",
+        "noneWaiting": "Aucune tâche n'attend dans une file.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expirées)",
+        "readNote": "Compté sur {count} tâches, priorité la plus haute d'abord",
+        "workersTitle": "Workers",
+        "running": "En cours",
+        "queues": "Files",
+        "queuesUnknown": "Files inconnues",
+        "concurrency": "Exécute jusqu'à {count, plural, one {# tâche} other {# tâches}} à la fois",
+        "runningCount": "{running} sur {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} prises, non démarrées"
       }
     },
     "sandboxStatus": {

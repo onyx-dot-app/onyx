@@ -10699,6 +10699,43 @@
           "description": "状態には、これらのノードが報告しなかったディスクやメモリなどの情報が含まれていません。すべてのデータノードが動作していることを確認してから、更新してください。"
         },
         "dismiss": "閉じる"
+      },
+      "workers": {
+        "title": "バックグラウンドワーカー",
+        "summary": "{workers, plural, other {#個のワーカーが応答}} · {queues, plural, =0 {待機中のタスクはありません} other {#個のキューでタスクが待機中}}",
+        "loadFailed": "バックグラウンドワーカーを読み取れませんでした。Redis に接続できることを確認してください。",
+        "stale": {
+          "title": "最後に成功した読み取りを表示中",
+          "description": "ワーカーの最新の読み取りに失敗しました。この数値は {time} 時点のものです。"
+        },
+        "noWorkers": {
+          "title": "応答したワーカーはありません",
+          "description": "ワーカーが起動するまで、タスクはキューで待機します。バックグラウンドワーカーのコンテナが動作していることを確認してください。"
+        },
+        "unread": {
+          "title": "どのワーカーも読み取らないキューがあります",
+          "description": "{queues} のタスクは、これらのキューを読み取るワーカーを起動するまで待機します。"
+        },
+        "late": {
+          "title": "一部のワーカーがキューを報告しませんでした",
+          "description": "{workers} が時間内にキューを報告しなかったため、キューが誤ってワーカーなしと表示される場合があります。次回の読み取りで再確認します。"
+        },
+        "waitingTitle": "待機中のタスク",
+        "waiting": "待機中",
+        "oldest": "最古",
+        "noReader": "ワーカーなし",
+        "noneWaiting": "待機中のタスクがあるキューはありません。",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}（期限切れ {expired}）",
+        "readNote": "{count} 件のタスクから集計（優先度の高い順）",
+        "workersTitle": "ワーカー",
+        "running": "実行中",
+        "queues": "キュー",
+        "queuesUnknown": "キュー不明",
+        "concurrency": "同時に最大 {count, plural, other {# 件のタスク}}を実行",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} 件を受け取り済み、未開始"
       }
     },
     "sandboxStatus": {

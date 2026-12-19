@@ -10699,6 +10699,43 @@
           "description": "O status deixa de fora o que esses nós não informaram, como disco e memória. Verifique se todos os nós de dados estão em execução e atualize."
         },
         "dismiss": "Dispensar"
+      },
+      "workers": {
+        "title": "Workers em segundo plano",
+        "summary": "{workers, plural, one {# worker respondeu} other {# workers responderam}} · {queues, plural, =0 {nenhuma tarefa em espera} one {há tarefas em espera em # fila} other {há tarefas em espera em # filas}}",
+        "loadFailed": "Não foi possível ler os workers em segundo plano. Verifique se o Redis está acessível.",
+        "stale": {
+          "title": "Mostrando a última leitura bem-sucedida",
+          "description": "A última leitura dos workers falhou. Estes números são de {time}."
+        },
+        "noWorkers": {
+          "title": "Nenhum worker respondeu",
+          "description": "As tarefas esperam nas filas até que um worker seja iniciado. Verifique se os contêineres dos workers em segundo plano estão em execução."
+        },
+        "unread": {
+          "title": "Nenhum worker lê algumas filas",
+          "description": "As tarefas em {queues} esperam até que você inicie um worker que leia essas filas."
+        },
+        "late": {
+          "title": "Alguns workers não listaram suas filas",
+          "description": "{workers} não listou suas filas a tempo, então uma fila pode aparecer sem worker por engano. A próxima leitura verifica de novo."
+        },
+        "waitingTitle": "Tarefas em espera",
+        "waiting": "Em espera",
+        "oldest": "Mais antiga",
+        "noReader": "Sem worker",
+        "noneWaiting": "Nenhuma tarefa espera em uma fila.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expiradas)",
+        "readNote": "Contado a partir de {count} tarefas, maior prioridade primeiro",
+        "workersTitle": "Workers",
+        "running": "Em execução",
+        "queues": "Filas",
+        "queuesUnknown": "Filas desconhecidas",
+        "concurrency": "Executa até {count, plural, one {# tarefa} other {# tarefas}} ao mesmo tempo",
+        "runningCount": "{running} de {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} recebidas, não iniciadas"
       }
     },
     "sandboxStatus": {

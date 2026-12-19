@@ -45,6 +45,8 @@ different shard settings on AWS-managed OpenSearch.
   successful searches, the window's p90, the slow p90 threshold (700 ms), each
   slow or failed search, and up to 20 random other searches per minute. The
   current minute reports its elapsed seconds, so its rate is not understated.
+  A third route (`/admin/service-status/workers`) reads the Celery workers
+  for the same page ([[background-jobs]]).
   The admin **Service Status** page (Usage section, hidden on Cloud) shows
   both: a cluster card, the search rate with failed searches, the search
   latency (one faint dot per listed search in its minute's column, the p10 to
