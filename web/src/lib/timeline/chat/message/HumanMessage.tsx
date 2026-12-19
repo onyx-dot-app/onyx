@@ -319,6 +319,8 @@ const HumanMessage = React.memo(function HumanMessage({
     onMessageSelection?.(sibling);
   };
 
+  const hasText = Boolean(content.trim()) || !files?.length;
+
   return (
     <Hoverable.Root group="message">
       <Section
@@ -334,11 +336,14 @@ const HumanMessage = React.memo(function HumanMessage({
           files={files || []}
           setPresentingDocument={setPresentingDocument}
         />
-        <HumanMessageBubble
-          content={content}
-          mentions={mentions}
-          findKey={chatFindTextKey("user", nodeId)}
-        />
+        {/* Files sent with no text have no bubble. */}
+        {hasText && (
+          <HumanMessageBubble
+            content={content}
+            mentions={mentions}
+            findKey={chatFindTextKey("user", nodeId)}
+          />
+        )}
         <MessageFooter
           align="end"
           timeSent={timeSent}
@@ -362,12 +367,14 @@ const HumanMessage = React.memo(function HumanMessage({
                 handleNext={() => selectSibling(siblingIndex + 1)}
               />
             )}
-          <CopyButton
-            getCopyText={() => content}
-            prominence="tertiary"
-            size="md"
-            data-testid="HumanMessage/copy-button"
-          />
+          {hasText && (
+            <CopyButton
+              getCopyText={() => content}
+              prominence="tertiary"
+              size="md"
+              data-testid="HumanMessage/copy-button"
+            />
+          )}
           {onEdit && !shared && messageId != null && (
             <Button
               icon={SvgEdit}

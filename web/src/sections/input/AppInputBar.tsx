@@ -783,7 +783,7 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [editedMessageShown]);
 
   function submitMessage(composed: ComposedMessage) {
-    if (!composed.message.trim()) return;
+    if (!composed.message.trim() && !sendsFilesAlone) return;
     const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
@@ -925,6 +925,15 @@ const AppInputBar = React.memo(function AppInputBar({
     hasPendingFiles,
     disabled,
   ]);
+
+  // Attached files are a message by themselves: the user does not have to
+  // type text to send them. An answer, a queued message and a search take no
+  // files, so only a normal send does this.
+  const sendsFilesAlone =
+    chatState === "input" &&
+    !isSearchMode &&
+    !questionWaits &&
+    currentMessageFiles.length > 0;
 
   // Text typed while Onyx responds becomes pending input, unless it
   // answers the agent's questions.
@@ -1399,7 +1408,8 @@ const AppInputBar = React.memo(function AppInputBar({
             ((chatState === "input" || responding) &&
               !canStopGeneration &&
               !isVoicePlaybackControllable &&
-              !message) ||
+              !message &&
+              !sendsFilesAlone) ||
             hasPendingFiles ||
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
@@ -1472,7 +1482,7 @@ const AppInputBar = React.memo(function AppInputBar({
               stopGenerating();
             } else if (isVoicePlaybackControllable) {
               stopTTS({ manual: true });
-            } else if (message) {
+            } else if (message || sendsFilesAlone) {
               submitMessage(composed);
             }
           }}
@@ -1687,7 +1697,7 @@ const AppInputBar = React.memo(function AppInputBar({
                       if (questionWaits && !editing) {
                         submitMessage(composed);
                       } else if (chatState === "input") {
-                        if (message && acceptsSend) {
+                        if ((message || sendsFilesAlone) && acceptsSend) {
                           submitMessage(composed);
                         }
                       } else if (canSubmitPending) {

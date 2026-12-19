@@ -785,6 +785,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
+          // Files with no text: there is no query to search for.
+          !composed.message ||
           (composed.message === prefilledPrompt &&
             !("appMode" in state && state.appMode === "search")),
       });
