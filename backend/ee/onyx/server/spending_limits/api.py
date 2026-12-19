@@ -55,6 +55,11 @@ from onyx.configs.constants import (
 )
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.enums import Permission
+from onyx.db.llm import (
+    can_user_access_llm_provider,
+    fetch_existing_llm_providers,
+    fetch_user_group_ids,
+)
 from onyx.db.models import TokenRateLimit, User
 from onyx.db.token_limit import (
     fetch_model_configuration_labels,
@@ -161,15 +166,16 @@ def _card(
     names = _model_labels(db_session, limits)
     now = datetime.now(timezone.utc)
     is_pool = scope in (TokenRateLimitScope.GLOBAL, TokenRateLimitScope.USER_GROUP)
-    blocks = (
-        {
-            (limit.model_ids, limit.period): limit
-            for limit in limits
-            if limit.action == TokenRateLimitAction.BLOCK
-        }
-        if is_pool
-        else {}
-    )
+    # A percentage alert counts its BLOCK limit's usage, from that limit's
+    # reset, as enforcement does.
+    # A model row whose last model a removal just deleted has no models; it
+    # is not the all-models row, as in enforcement.
+    blocks = {
+        (limit.model_ids, limit.period): limit
+        for limit in limits
+        if limit.action == TokenRateLimitAction.BLOCK
+        and not (limit.all_models is False and not limit.model_ids)
+    }
     views: list[SpendingLimitView] = []
     for limit in limits:
         view = SpendingLimitView(
@@ -183,16 +189,15 @@ def _card(
             threshold_percent=limit.threshold_percent,
             reset_at=get_period_window_reset(now, limit.period),
         )
-        if is_pool:
-            source = (
-                blocks.get((limit.model_ids, limit.period))
-                if limit.threshold_percent is not None
-                else limit
+        source = (
+            limit
+            if limit.threshold_percent is None
+            else blocks.get((limit.model_ids, limit.period))
+        )
+        if is_pool and source is not None:
+            view.used_tokens, view.used_cost_cents = _pool_usage(
+                db_session, source, now
             )
-            if source is not None:
-                view.used_tokens, view.used_cost_cents = _pool_usage(
-                    db_session, source, now
-                )
         views.append(view)
     return SpendingLimitCard(enabled=enabled, limits=views)
 
@@ -253,8 +258,26 @@ def get_group_spending_limits(
     return GroupSpendingLimitsResponse(
         pool=_card(db_session, TokenRateLimitScope.USER_GROUP, group_id),
         per_member=_card(db_session, TokenRateLimitScope.USER_GROUP_MEMBER, group_id),
-        unpriced_model_configuration_ids=fetch_unpriced_model_ids(db_session),
+        unpriced_model_configuration_ids=fetch_unpriced_model_ids(
+            db_session, _visible_provider_ids(user, db_session)
+        ),
     )
+
+
+def _visible_provider_ids(user: User, db_session: Session) -> list[int]:
+    """The providers the caller can use, as the model list the page shows:
+    a group manager learns nothing about other providers' models."""
+    can_manage_llms = has_global_permission(user, Permission.MANAGE_LLMS)
+    group_ids = set() if can_manage_llms else fetch_user_group_ids(db_session, user)
+    return [
+        provider.id
+        for provider in fetch_existing_llm_providers(
+            db_session, [], include_model_configurations=False
+        )
+        if can_user_access_llm_provider(
+            provider, group_ids, persona=None, can_manage_llms=can_manage_llms
+        )
+    ]
 
 
 """

@@ -7,8 +7,10 @@ import {
   createScheduledTask,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
+import { duplicateScheduledTaskHref } from "@/lib/scheduledTasks/paths";
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import { mutate } from "swr";
+import type { TaskIntegrationLink } from "@/lib/scheduledTasks/taskTypes";
 
 // A fixed browser zone that is not UTC, so a test on a UTC machine sees a
 // value that only the browser zone can give.
@@ -49,12 +51,14 @@ jest.mock("@/providers/UserProvider", () => ({
 
 // The task that the editor loads; undefined for a new task.
 let mockTask: ScheduledTaskDetail | undefined;
+let mockValidating = false;
 
 jest.mock("next/navigation", () => ({
   ...jest.requireActual<typeof import("@tests/setup/mocks/nextNavigation")>(
     "@tests/setup/mocks/nextNavigation"
   ).nextNavigationMock,
   useRouter: () => ({ replace: jest.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   createScheduledTask: jest.fn(),
@@ -68,11 +72,20 @@ jest.mock("@/lib/scheduledTasks/hooks", () => ({
 jest.mock("swr", () => ({
   ...jest.requireActual("swr"),
   __esModule: true,
-  default: (key: string | null) => ({
-    data: key ? mockTask : undefined,
-    error: undefined,
-    isLoading: false,
-  }),
+  default: (
+    key: string | [string, string] | null,
+    _fetcher: unknown,
+    config?: { onSuccess?: (data: ScheduledTaskDetail) => void }
+  ) => {
+    const { useEffect } = jest.requireActual<typeof import("react")>("react");
+    const task = key ? mockTask : undefined;
+    // A fetch that ends calls onSuccess; a cached value alone does not.
+    const fetched = task && !mockValidating ? task : undefined;
+    useEffect(() => {
+      if (fetched) config?.onSuccess?.(fetched);
+    }, [fetched]);
+    return { data: task, error: undefined, isLoading: false };
+  },
   mutate: jest.fn().mockResolvedValue(undefined),
 }));
 jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
@@ -114,21 +127,25 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
     onChange,
     onRedirect,
     url,
+    restored,
   }: {
     onChange: (value: unknown[]) => void;
     onRedirect?: (integrationId: number) => boolean | void;
     url: string;
+    restored?: { links: unknown[] | null } | null;
   }) {
     const { useEffect } = jest.requireActual("react");
     mockPolicyUrls.push(url);
     mockRedirect = onRedirect;
-    useEffect(() => onChange([]), [onChange]);
+    const links = restored?.links ?? [];
+    useEffect(() => onChange(links), [onChange]);
     return <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>;
   },
 }));
 
 beforeEach(() => {
   mockTask = undefined;
+  mockValidating = false;
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
   window.history.replaceState(null, "", "/app/automations/new");
@@ -580,4 +597,146 @@ it("fetches the task again when the server's pending run starts", async () => {
   await waitFor(() =>
     expect(mutate).toHaveBeenCalledWith("/api/scheduled-tasks/task")
   );
+});
+
+const LINKS: TaskIntegrationLink[] = [
+  {
+    integration_id: 4,
+    action_settings: { default: "allow", actions: { "7": "blocked" } },
+  },
+];
+
+it("copies a task into a new task with its name, prompt, schedule and integrations", async () => {
+  const user = setupUser();
+  mockTask = savedTask({
+    id: "source",
+    name: "Digest",
+    prompt: "Summarize the week",
+    timezone: OTHER_ZONE,
+    editor_mode: "daily_weekly",
+    editor_state: {
+      mode: "daily_weekly",
+      payload: { time_of_day: "08:00", weekdays: [1, 3] },
+    },
+    integrations: LINKS,
+  });
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("source"));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
+    "Copy of Digest"
+  );
+  // A copy is a new task: the form saves with a create, not an update.
+  expect(screen.getByTestId("save-and-run-scheduled-task")).toBeInTheDocument();
+  expect(mockPolicyUrls.at(-1)).toBe("/api/scheduled-tasks/action-policies");
+  expect(leaveIsBlocked()).toBe(false);
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  await waitFor(() =>
+    expect(createScheduledTask).toHaveBeenCalledWith({
+      name: "Copy of Digest",
+      prompt: "Summarize the week",
+      editor_mode: "daily_weekly",
+      editor_payload: { time_of_day: "08:00", weekdays: [1, 3] },
+      timezone: mockBrowserZone,
+      integrations: LINKS,
+      run_immediately: false,
+    })
+  );
+  expect(updateScheduledTask).not.toHaveBeenCalled();
+});
+
+it("copies the fresh source, not a cached one, and keeps it when the source changes again", () => {
+  mockTask = savedTask({ name: "Cached" });
+  mockValidating = true;
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("task"));
+  const { rerender } = render(<ScheduledTaskEditor />);
+  expect(screen.queryByTestId("scheduled-task-name")).not.toBeInTheDocument();
+
+  mockTask = savedTask({ name: "Fresh" });
+  mockValidating = false;
+  rerender(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
+    "Copy of Fresh"
+  );
+
+  mockTask = savedTask({ name: "Later" });
+  rerender(<ScheduledTaskEditor />);
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
+    "Copy of Fresh"
+  );
+});
+
+it("copies a rule that the editor cannot show as its cron form", () => {
+  mockTask = savedTask({
+    editor_state: null,
+    cron_expression: "0 9 * * 1",
+  });
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("task"));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("schedule-payload")).toHaveTextContent(
+    JSON.stringify({ cron: "0 9 * * 1" })
+  );
+});
+
+it("copies a cron longer than a create accepts as the default schedule", () => {
+  mockTask = savedTask({
+    editor_state: { mode: "advanced", payload: { cron: "1 ".repeat(200) } },
+  });
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("task"));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("schedule-payload")).not.toHaveTextContent("1 1 1");
+});
+
+it("keeps the name of a copy within the limit", () => {
+  mockTask = savedTask({ name: "x".repeat(200) });
+  window.history.replaceState(null, "", duplicateScheduledTaskHref("task"));
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-name")).toHaveValue(
+    `Copy of ${"x".repeat(192)}`
+  );
+});
+
+it("points out the placeholders of a suggestion and saves without a confirmation", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  window.history.replaceState(
+    null,
+    "",
+    "/app/automations/new?template=competitorWatch"
+  );
+  render(<ScheduledTaskEditor />);
+
+  expect(screen.getByTestId("scheduled-task-placeholders")).toHaveTextContent(
+    "Replace [competitor names] with your own words."
+  );
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+  await waitFor(() =>
+    expect(createScheduledTask).toHaveBeenCalledWith(
+      expect.objectContaining({ run_immediately: true })
+    )
+  );
+});
+
+it("drops the placeholder hint when no placeholder is left", async () => {
+  const user = setupUser();
+  jest.mocked(createScheduledTask).mockResolvedValue(savedTask({}));
+  window.history.replaceState(
+    null,
+    "",
+    "/app/automations/new?template=researchDigest"
+  );
+  render(<ScheduledTaskEditor />);
+
+  const prompt = screen.getByTestId("scheduled-task-prompt");
+  await user.clear(prompt);
+  await user.click(prompt);
+  await user.paste("Find papers about robotics, see [the list](https://x.y)");
+  expect(
+    screen.queryByTestId("scheduled-task-placeholders")
+  ).not.toBeInTheDocument();
 });

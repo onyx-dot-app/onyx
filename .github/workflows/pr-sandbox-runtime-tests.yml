@@ -1,22 +1,14 @@
-name: Craft Runtime Image
+name: Sandbox Runtime Tests
 
 on:
   pull_request:
     paths:
       - "deployment/craft-runtime/**"
       - "deployment/craft-fc/**"
-      - "microvm/go.mod"
-      - "microvm/go.sum"
-      - "microvm/cmd/guest-daemon/**"
-      - "microvm/cmd/egress-relay/**"
-      - "microvm/internal/guestd/**"
-      - "microvm/internal/egressca/**"
-      - "microvm/internal/egressrelay/**"
-      - "microvm/internal/testcerts/**"
-      - "microvm/proto/sandboxd/**"
+      - "microvm/**"
       - "tools/ods/internal/audit/**"
       - "tools/ods/internal/auditcmd/**"
-      - ".github/workflows/craft-runtime.yml"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
       - ".github/workflows/deployment.yml"
       - "!**/*.md"
   push:
@@ -27,7 +19,7 @@ on:
       - "microvm/**"
       - "tools/ods/internal/audit/**"
       - "tools/ods/internal/auditcmd/**"
-      - ".github/workflows/craft-runtime.yml"
+      - ".github/workflows/pr-sandbox-runtime-tests.yml"
       - ".github/workflows/deployment.yml"
   workflow_dispatch:
 
@@ -35,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: Craft-Runtime-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.head_ref || github.ref }}
+  group: Sandbox-Runtime-Tests-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.run_id) || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -47,7 +39,8 @@ jobs:
       contents: read
     uses: ./.github/workflows/reusable-cancel-superseded-runs.yml
 
-  build:
+  sandbox-runtime-tests:
+    name: Sandbox Runtime Tests
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -56,7 +49,7 @@ jobs:
       - nested-virt=true
       - spot=false
       - volume=80gb
-      - run-id=${{ github.run_id }}-craft-runtime
+      - run-id=${{ github.run_id }}-sandbox-runtime
       - extras=ecr-cache
     timeout-minutes: 45
     steps:
@@ -68,7 +61,7 @@ jobs:
         with:
           ecr-registry: ${{ vars.ECR_REGISTRY }}
       - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
-      - name: Build runtime and container images
+      - name: Build runtime, container and Firecracker test artifacts
         uses: docker/bake-action@d3418bd7d0e9324001bca92fa8ba175ea7e6dc9b
         env:
           IMAGE_VERSION: ${{ github.sha }}
@@ -76,18 +69,22 @@ jobs:
         with:
           source: .
           files: deployment/craft-runtime/docker-bake.hcl
-          targets: runtime,container
-          load: true
+          targets: runtime,container,firecracker
+          allow: fs.write=${{ runner.temp }}/sandbox-runtime-artifacts
           set: |
-            runtime.cache-from=type=gha,scope=craft-runtime
-            runtime.cache-to=type=gha,scope=craft-runtime,mode=max
-            container.cache-from=type=gha,scope=craft-runtime
-            container.cache-from+=type=gha,scope=craft-runtime-container
-            container.cache-to=type=gha,scope=craft-runtime-container,mode=max
+            runtime.output=type=docker
+            container.output=type=docker
+            firecracker.output=type=local,dest=${{ runner.temp }}/sandbox-runtime-artifacts
+            firecracker.cache-from=type=gha,scope=sandbox-artifacts
+            runtime.cache-from=type=gha,scope=sandbox-runtime
+            ${{ github.event_name != 'pull_request' && 'runtime.cache-to=type=gha,scope=sandbox-runtime,mode=max' || '' }}
+            container.cache-from=type=gha,scope=sandbox-runtime
+            container.cache-from+=type=gha,scope=sandbox-runtime-container
+            ${{ github.event_name != 'pull_request' && 'container.cache-to=type=gha,scope=sandbox-runtime-container,mode=max' || '' }}
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
         with:
           go-version-file: tools/ods/go.mod
-          cache: false
+          cache-dependency-path: tools/ods/go.sum
       - name: Audit runtime and supplemental inventory
         working-directory: tools/ods
         run: go run ./odsaudit image onyxdotapp/craft-runtime:ci --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
@@ -120,20 +117,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3
-      - name: Build pinned Firecracker test artifacts
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
-        with:
-          context: deployment/craft-fc
-          file: deployment/craft-fc/Dockerfile.artifacts
-          target: artifacts
-          platforms: linux/amd64
-          build-args: |
-            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
-          outputs: type=local,dest=${{ runner.temp }}/craft-runtime-artifacts
       - name: Check runtime in Firecracker KVM
         run: |
           sudo modprobe kvm_intel
           sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
             "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" \
             bash deployment/craft-runtime/check-kvm.sh onyxdotapp/craft-runtime:ci \
-              "${RUNNER_TEMP}/craft-runtime-artifacts/craft-fc"
+              "${RUNNER_TEMP}/sandbox-runtime-artifacts/craft-fc"

@@ -775,6 +775,35 @@ def test_an_alert_edited_to_other_models_alerts_again_in_the_period(
     assert len(rows) == 3
 
 
+def test_a_per_user_alert_notifies_once_for_each_user_who_reaches_it(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    alice, bob = _user(db_session, created), _user(db_session, created)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER,
+        DAILY,
+        50,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    for user in (alice, bob, alice):
+        _spend(db_session, user, 60)
+        assert _blocked_scope(user) is None
+    rows = db_session.scalars(
+        select(Notification).where(
+            Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+            Notification.additional_data["limit_id"].as_integer() == alert.id,
+            Notification.user_id == admin.id,
+        )
+    ).all()
+    assert sorted((row.additional_data or {})["user_id"] for row in rows) == sorted(
+        [str(alice.id), str(bob.id)]
+    )
+    assert all("Reached by" in (row.description or "") for row in rows)
+
+
 def test_a_percent_alert_fires_before_its_limit_blocks(
     db_session: Session, created: _Created
 ) -> None:

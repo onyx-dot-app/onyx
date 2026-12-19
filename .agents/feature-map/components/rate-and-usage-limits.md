@@ -130,7 +130,8 @@ Each check reads every enabled row. A `BLOCK` row stops usage. An
 `ALERT_ONLY` row never blocks: when reached, it notifies active admins, and a
 group limit's managers, once per recipient, limit and period
 (`backend/onyx/server/query_and_chat/token_limit.py:notify_reached_alerts`).
-Every recipient gets one payload: the limit, its models, the period and its
+Every recipient gets one payload: the limit, its models, the user for a
+per-user limit (so each user who reaches it alerts once), the period and its
 start, and a link (the group page for a group limit, else Spending Limits), so
 the notification's unique index dedupes concurrent sends, also when a manager
 becomes an admin. A process-local cache skips the whole check for
@@ -138,9 +139,9 @@ becomes an admin. A process-local cache skips the whole check for
 percentage alert (`threshold_percent`) takes its budgets from the card's
 `BLOCK` row for the same models and period, and has none without one. Its
 reset is that row's reset, so the reset route refuses it. Its budget is in whole micro-cents, rounded up, so a share
-of a tiny budget stays above zero. A check with only alert windows logs a
-failed usage read and goes on (`read_usage_for_windows`); a check with a
-`BLOCK` window raises. In the per-user allowance
+of a tiny budget stays above zero. A check with no `BLOCK` limit (`alert_only`) logs a
+failed baseline or usage read and skips its alerts; a check with one raises.
+The card reports a percentage alert's usage from its `BLOCK` row's reset. In the per-user allowance
 (`resolve_member_allowance`), blocks and alerts each take the most specific
 row per slot, so an alert never replaces a block, and a percentage alert
 applies only while its `BLOCK` row is the one in effect. A threshold is part of

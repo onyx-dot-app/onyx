@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
@@ -30,6 +31,7 @@ from onyx.db.scheduled_task import (
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
+    list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
     soft_delete_scheduled_task,
     unread_run_counts_for_user,
@@ -46,6 +48,11 @@ from onyx.integrations.craft import (
 )
 from onyx.integrations.models import ActionSettings
 from onyx.microvm.availability import sandbox_tools_available
+from onyx.scheduled_tasks.cancel import (
+    TASK_PAUSED_FAILURE,
+    cancel_parked_runs__no_commit,
+    stop_runs_of_deleted_task__no_commit,
+)
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
     TASK_PROMPT_MAX_CHARS,
@@ -283,8 +290,35 @@ def update_task(
         now=now,
     )
     db_session.commit()
+    if request.status == ScheduledTaskStatus.PAUSED:
+        _cancel_parked_fires(db_session, user, task_id)
     db_session.refresh(task)
     return _detail(db_session, task)
+
+
+def _cancel_parked_fires(db_session: Session, user: User, task_id: UUID) -> None:
+    """Cancel the parked runs of fires of a paused task. A Pause that a
+    retry repeats cancels again. The task lock makes a Resume wait, so a
+    fire after the Resume is not cancelled. A run whose response runs, or
+    that an approval resumed, goes on to its end (`cancel_parked_response`).
+    A run whose status still says RUNNING is checked too: its response can
+    park before its status follows."""
+    task = get_scheduled_task(
+        db_session=db_session, task_id=task_id, user_id=user.id, lock=True
+    )
+    if task.status == ScheduledTaskStatus.PAUSED:
+        cancel_parked_runs__no_commit(
+            db_session,
+            get_current_tenant_id(),
+            list_chat_runs_in_flight(
+                db_session=db_session,
+                task_id=task.id,
+                trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+            ),
+            ScheduledTaskErrorClass.USER_CANCELLED,
+            TASK_PAUSED_FAILURE,
+        )
+    db_session.commit()
 
 
 def remove_deleted_integration(
@@ -297,9 +331,12 @@ def remove_deleted_integration(
 
 
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
-    """Soft-delete a task; the task keeps its runs. A task that is deleted
-    already stays deleted."""
+    """Soft-delete a task and end its pending runs; the task keeps its runs.
+    A task that is deleted already stays deleted. The Stop requests go
+    before the commit: a delete that fails after them leaves the task, and
+    the owner can delete it again."""
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
+    stop_runs_of_deleted_task__no_commit(db_session, get_current_tenant_id(), task_id)
     db_session.commit()
 
 

@@ -96,3 +96,13 @@ target "container" {
   target   = "container"
   tags     = ["${REGISTRY_IMAGE}:${TAG}-container"]
 }
+
+target "firecracker" {
+  context    = "deployment/craft-fc"
+  dockerfile = "Dockerfile.artifacts"
+  target     = "artifacts"
+  platforms  = ["linux/amd64"]
+  args = {
+    BASE_IMAGE_REGISTRY = BASE_IMAGE_REGISTRY
+  }
+}

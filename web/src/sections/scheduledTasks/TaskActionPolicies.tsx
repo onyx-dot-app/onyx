@@ -48,8 +48,11 @@ function fitSettings(
 export interface RestoredIntegrations {
   /** Null: the list had not loaded, so the task's links start as usual. */
   links: TaskIntegrationLink[] | null;
-  /** The integration whose sign-in left the page. */
-  connectingId: number;
+  /** The integration whose sign-in left the page; null for links that a
+   * copied task starts with. */
+  connectingId: number | null;
+  /** The links of the task that the form copies. */
+  copied?: TaskIntegrationLink[];
 }
 
 interface TaskActionPoliciesProps {
@@ -61,7 +64,8 @@ interface TaskActionPoliciesProps {
   /** The task's integrations that a run cannot use; those without a row in
    * the list (no access, removed) show as their own rows. */
   problems?: readonly TaskIntegrationProblem[];
-  /** Replaces the starting value after a sign-in redirect. */
+  /** Replaces the starting value after a sign-in redirect, or with the
+   * links of a copied task. */
   restored?: RestoredIntegrations | null;
   /** Called before a blocked sign-in tab moves a sign-in to this page. */
   onRedirect?: (integrationId: number) => boolean | void;
@@ -164,6 +168,15 @@ export default function TaskActionPolicies({
           return;
         }
         setSeeded(true);
+        // A link whose integration is not in the list, such as one whose
+        // connection expired, comes back with its settings if the user
+        // connects it before a save.
+        for (const link of [
+          ...(restored?.copied ?? []),
+          ...(restored?.links ?? []),
+        ])
+          if (!listed.has(link.integration_id))
+            pruned.current.set(link.integration_id, link);
         const defaults = catalog
           .filter((integration) => integration.enabled)
           .map(linkOf);
@@ -186,7 +199,16 @@ export default function TaskActionPolicies({
         );
         for (const integration of catalog)
           readied.current.delete(integration.id);
-        onChange([...links, ...added.map(linkOf)]);
+        const joined = added.map((integration) => {
+          const held =
+            pruned.current.get(integration.id) ??
+            restored?.copied?.find(
+              (link) => link.integration_id === integration.id
+            );
+          pruned.current.delete(integration.id);
+          return held ? fit(held) : linkOf(integration);
+        });
+        onChange([...links, ...joined]);
       },
     }
   );

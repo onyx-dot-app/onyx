@@ -21,7 +21,10 @@ A user opens the Automations window of the app rail (`/app/automations`; the old
 `ScheduledTasksPage` lists them with search), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
-in), writes a prompt, picks a
+in) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
+new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
+cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
+prompt, picks a
 schedule (an interval, a daily or weekly time, or a cron expression), and
 chooses which integrations the task may use. The list shows only the
 integrations that are on for the user and connected, plus any integration the
@@ -34,13 +37,25 @@ user sets Allow, Ask or Blocked per action, or for all actions at once
 (`sections/scheduledTasks/TaskAppActionsModal.tsx`, in Read and Write groups
 when the integration marks read-only actions; Customize lists the actions in
 the shared actions table with its type filter instead), or resets them to the integration settings, within the
-limits the admin set. "Run once"
+limits the admin set. While the prompt holds bracketed placeholders
+(`lib/scheduledTasks/templates.ts:promptPlaceholders`, such as `[your industry]` in a suggestion), the form names them
+under the prompt; a save does not ask, and the server does not check them. "Run once"
 fires the task at once, even when it is paused. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
 COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
-or rescheduled. Delete hides the task but keeps its runs. A run that is still
-queued is cancelled when the worker picks it up.
+or rescheduled. Delete hides the task but keeps its runs. It cancels the
+task's QUEUED runs, and stops each run in flight
+(`scheduled_tasks/cancel.py:stop_runs_of_deleted_task__no_commit`, also the
+work that an approval resumed); a run that has no chat response yet, or whose
+Connect follow-up turn has not started, runs to its end. Pause cancels the
+QUEUED and parked runs of fires (`SCHEDULED`), also a run whose response parked
+before its status followed; a running response, and a Run once run, go on. A
+repeated Pause cancels again. The executor does not start a run of a deleted
+task, nor a fire of a paused task. The hourly stuck-run sweep cancels a parked
+run of a deleted task, and a parked fire of a paused task, that the delete or
+the pause missed
+(`scheduled_tasks/cancel.py:cancel_parked_runs_of_stopped_tasks__no_commit`).
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
@@ -71,7 +86,9 @@ marks the run viewed. "Mark all viewed" marks every run of the task.
 A failed run sends an INFO notification. A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
-notifies the owner (`_pause_after_failures__no_commit`; no Celery task).
+notifies the owner (`_pause_after_failures__no_commit`; no Celery task). A
+task that another transaction holds then is not paused; the next failure
+checks again.
 
 A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
@@ -170,7 +187,8 @@ Beat (per tenant, every 30 s, primary queue)
     commit, send run_scheduled_task(run_id)
 
 run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
-  1 run must still be QUEUED (Celery may redeliver)
+  1 lock the task, then the run; the run must still be QUEUED (Celery may
+    redeliver); a deleted task, or a paused task for a fire -> CANCELLED
     owner must be active, hold WRITE_CHAT and be in budget, as a chat send;
     an owner who cannot chat -> FAILED (owner_cannot_chat), an ACTIVE task
     PAUSED (a COMPLETED task stays COMPLETED),
@@ -189,6 +207,9 @@ Beat (per tenant, hourly, primary queue)
   cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
+                                AWAITING_APPROVAL of a deleted task, or a
+                                fire of a paused task -> CANCELLED
+                                (user_cancelled)
 ```
 
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
@@ -381,12 +402,24 @@ desktop launcher's Ask send none (UTC).
     cancels nothing and returns 409 while a run is QUEUED or RUNNING. An approval can resume the
     response before the run status follows, so cancel only through
     `chat/run_store.py:cancel_parked_response`, which leaves an owned
-    response alone; `stop_response` would stop the approved work.
+    response alone; `stop_response` would stop the approved work. A pause
+    cancels parked fires the same way. Only a delete uses `stop_response`,
+    because it must stop all work of the task.
 11. `run-viewed-revision` **Run read state mirrors Outputs artifacts.**
     `mark_run_status` increments `version` when a run moves into a status
     with results (`has_results()`: terminal or AWAITING_APPROVAL). SKIPPED
     rows stay at version 0. `viewed_revision` only moves forward. A run is
     unviewed while `(viewed_revision ?? 0) < version`.
+12. `task-lock-first` **Lock the task row before a run row.** A fire, a
+    pause, a delete and `executor._start_run` (`lock_task_of_run`) lock the
+    task first, so a pause or a delete and the start of a run serialize: the
+    pause cancels the QUEUED run, or the start sees the paused task. A path
+    that holds a run row and then pauses the task (the fifth failure in a
+    row) uses `pause_scheduled_task__no_commit`, which skips a task that
+    another transaction holds, so the two lock orders cannot deadlock. A
+    task lock is `FOR NO KEY UPDATE`: the foreign key check of a run update
+    does not wait for it. A Connect answer that resumes a failed run
+    (`resume_needs_integration_run__no_commit`) locks the task first too.
 
 ---
 
