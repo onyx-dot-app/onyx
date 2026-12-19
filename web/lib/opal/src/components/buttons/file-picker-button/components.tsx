@@ -1,6 +1,6 @@
 "use client";
 
-import { useDropzone } from "react-dropzone";
+import useFilePicker from "@opal/hooks/useFilePicker";
 import type { DistributiveOmit } from "@opal/types";
 import {
   Button,
@@ -29,24 +29,21 @@ function FilePickerButton({
   disabled,
   ...buttonProps
 }: FilePickerButtonProps) {
-  const { getRootProps, getInputProps, open } = useDropzone({
+  const { getRootProps, fileInput, openFilePicker } = useFilePicker({
+    onFiles,
+    inputLabel,
     multiple,
     disabled,
-    noClick: true,
-    noKeyboard: true,
-    onDropAccepted: (files) => {
-      if (files.length > 0) onFiles(files);
-    },
   });
 
   return (
     <div {...getRootProps({ className: "inline-flex" })}>
-      <input {...getInputProps({ "aria-label": inputLabel })} />
+      {fileInput}
       <Button
         {...buttonProps}
         type="button"
         disabled={disabled}
-        onClick={open}
+        onClick={openFilePicker}
       />
     </div>
   );
