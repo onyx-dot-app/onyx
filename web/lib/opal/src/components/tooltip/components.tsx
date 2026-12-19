@@ -107,6 +107,16 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   return (side === "start") !== isRtl() ? "left" : "right";
 }
 
+/** Whether the browser shows focus on the element: keyboard focus, not a
+ *  pointer's. A browser without the selector counts as the keyboard. */
+function showsFocus(element: Element): boolean {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return true;
+  }
+}
+
 /**
  * A minimal tooltip wrapper that shows content on hover.
  *
@@ -200,7 +210,14 @@ function Tooltip({
               ? trackPointer
               : undefined
         }
-        onFocus={suppressed ? (event) => event.preventDefault() : undefined}
+        // Focus opens the tooltip only for the keyboard. Focus that code
+        // gives back after a pointer action, such as a closed menu to its
+        // trigger, must not open it.
+        onFocus={(event) => {
+          if (suppressed || !showsFocus(event.currentTarget)) {
+            event.preventDefault();
+          }
+        }}
         onPointerDown={keepOpenOnDisabledPress}
         onClick={keepOpenOnDisabledPress}
       >
