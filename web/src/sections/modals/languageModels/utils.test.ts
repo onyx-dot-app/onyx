@@ -58,7 +58,9 @@ describe("withFetchedModels", () => {
     const next = withFetchedModels<typeof prev>([chatModel])(prev);
 
     expect(next.image_model_candidates).toEqual([]);
-    expect(next.model_configurations.map((m) => m.name)).toEqual(["gpt-6-luna"]);
+    expect(next.model_configurations.map((m) => m.name)).toEqual([
+      "gpt-6-luna",
+    ]);
   });
 
   it("drops a staged connection of a candidate the fetch no longer lists", () => {
