@@ -364,7 +364,11 @@ def _fetch_email_ids_in_mailbox(
     if status != _IMAP_OKAY_STATUS or not email_ids_byte_array:
         raise RuntimeError(f"Failed to fetch email ids; {status=}")
 
-    email_ids: bytes = email_ids_byte_array[0]
+    # A server that sends no SEARCH response for a mailbox with no match gives
+    # `[None]` through imaplib. That mailbox has no mail in the window.
+    email_ids: bytes | None = email_ids_byte_array[0]
+    if not email_ids:
+        return []
     candidate_ids = [email_id.decode() for email_id in email_ids.split()]
 
     internal_dates = _fetch_internal_dates(
