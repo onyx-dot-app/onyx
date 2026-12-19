@@ -36,11 +36,11 @@ from onyx.configs.app_configs import (
     VERTEXAI_DEFAULT_CREDENTIALS,
 )
 from onyx.configs.constants import (
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     DocumentSource,
     MilestoneRecordType,
 )
 from onyx.db import usage as tenant_usage_db
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.auth import get_live_user_emails
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ProcessingMode
@@ -477,7 +477,7 @@ def limited_user_id(user: User) -> UUID | None:
     a service account (an API key, the Discord bot) and the anonymous user,
     the one row the Slack bot uses for a Slack user with no Onyx account.
     Their usage falls under the tenant's limits only."""
-    if user.is_anonymous or user.email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN):
+    if user.is_anonymous or is_api_key_email_address(user.email):
         return None
     return user.id
 

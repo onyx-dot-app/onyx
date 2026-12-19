@@ -246,21 +246,6 @@ def _api_key_descriptor(
     )
 
 
-def get_api_key_email_pattern() -> str:
-    return DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN
-
-
-def is_api_key_email_address(email: str) -> bool:
-    """The address an API key's user gets (`get_api_key_fake_email`): the
-    `API_KEY__` name before the last @, and the dummy domain after it. The
-    domain alone also matches a person's address such as
-    user@notonyxapikey.ai. Stored emails are lowercase."""
-    name, _, domain = email.lower().rpartition("@")
-    return name.startswith(DANSWER_API_KEY_PREFIX.lower()) and domain.endswith(
-        get_api_key_email_pattern()
-    )
-
-
 def fetch_api_keys(db_session: Session) -> list[ApiKeyDescriptor]:
     api_keys = db_session.scalars(select(ApiKey)).unique().all()
     groups_by_user = batch_get_user_groups(

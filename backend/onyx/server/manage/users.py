@@ -62,7 +62,8 @@ from onyx.configs.constants import (
     PUBLIC_API_TAGS,
     FileOrigin,
 )
-from onyx.db.api_key import fetch_api_key_chat_scope, is_api_key_email_address
+from onyx.db.api_key import fetch_api_key_chat_scope
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.auth import get_live_users_count
 from onyx.db.engine.sql_engine import get_session, get_session_with_shared_schema
 from onyx.db.enums import AccountType, Permission, PermissionAuthority

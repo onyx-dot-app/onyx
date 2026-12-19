@@ -59,6 +59,8 @@ All periods use UTC.
   <Step title="Set the budget">
     Select the **Reset Period**. Enter a **Cost Limit** in USD, a **Token Limit** in thousands of tokens, or both.
 
+    For a new limit, **Reset Period** starts at the first period that the card has no limit for with the same models and **When Reached**. If you change the group or the card type before you select a period, the dialog selects the first free period again. A cost limit can be less than one cent.
+
     A cost limit on selected models needs a price for each model. Onyx uses the price from its model catalog, or a cost override that you set on the [Default Models](/admins/ai_models/overview#default-models) page. If a model has no price, its usage never reaches a cost limit, so Onyx does not save the limit. Set a cost override for the model, or use a token limit.
   </Step>
   <Step title="Check which models share the budget">

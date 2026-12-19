@@ -11,7 +11,7 @@ from sqlalchemy.future import select
 from sqlalchemy.orm import Session
 
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL, NO_AUTH_PLACEHOLDER_USER_EMAIL
-from onyx.db.api_key import get_api_key_email_pattern
+from onyx.db.api_key_email import api_key_email_clause
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.enums import AccountType, Permission
 from onyx.db.models import AccessToken, OAuthAccount, User
@@ -63,9 +63,7 @@ def _add_live_user_count_where_clause(
     - System users (anonymous user, no-auth placeholder)
     - External permission users (unless only_admin_users is True)
     """
-    select_stmt = select_stmt.where(
-        ~User.email.endswith(get_api_key_email_pattern())  # ty: ignore[invalid-argument-type]
-    )
+    select_stmt = select_stmt.where(~api_key_email_clause(User.__table__.c.email))
 
     select_stmt = select_stmt.where(
         User.email != ANONYMOUS_USER_EMAIL  # ty: ignore[invalid-argument-type]

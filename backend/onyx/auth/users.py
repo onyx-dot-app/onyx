@@ -128,7 +128,6 @@ from onyx.configs.constants import (
     ANONYMOUS_USER_COOKIE_NAME,
     ANONYMOUS_USER_EMAIL,
     ANONYMOUS_USER_UUID,
-    DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN,
     DANSWER_API_KEY_PREFIX,
     FASTAPI_USERS_AUTH_COOKIE_NAME,
     PASSWORD_SPECIAL_CHARS,
@@ -138,7 +137,8 @@ from onyx.configs.constants import (
     MilestoneRecordType,
     OnyxRedisLocks,
 )
-from onyx.db.api_key import fetch_api_key_auth_result, is_api_key_email_address
+from onyx.db.api_key import fetch_api_key_auth_result
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.auth import (
     delete_access_tokens_for_user,
     get_access_token_db,
@@ -308,7 +308,7 @@ def verify_user_auth_secret() -> None:
 
 
 def get_display_email(email: str | None, space_less: bool = False) -> str:
-    if email and email.endswith(DANSWER_API_KEY_DUMMY_EMAIL_DOMAIN):
+    if email and is_api_key_email_address(email):
         name = email.split("@")[0]
         if name == DANSWER_API_KEY_PREFIX + UNNAMED_KEY_PLACEHOLDER:
             return "Unnamed API Key"
