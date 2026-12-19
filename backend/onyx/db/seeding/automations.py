@@ -161,6 +161,7 @@ def _run(
         started_at=started,
         finished_at=started + timedelta(seconds=42) if status.is_terminal() else None,
         chat_session_id=str(report) if success and report else None,
+        earlier_owner_chat=False,
         summary=AUTOMATIONS[task_id].answer
         if success
         else "The source could not be reached."
@@ -184,6 +185,7 @@ def _manual(run: MockRun) -> RunSummary:
         started_at=run.started_at,
         finished_at=run.finished_at,
         chat_session_id=str(run.chat_session_id),
+        earlier_owner_chat=False,
         summary=run.summary,
         skip_reason=None,
         error_class=None,

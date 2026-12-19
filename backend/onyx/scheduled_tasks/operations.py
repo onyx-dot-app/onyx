@@ -1,7 +1,7 @@
-"""Scheduled task operations of a task owner. The HTTP API
-(server/features/scheduled_tasks/api.py) and the agent tools
-(tools/tool_implementations/scheduled_tasks) call them. Each operation
-commits its own change and raises OnyxError."""
+"""Scheduled task operations of a task owner, and the operations of an admin
+on the tasks of all owners. The HTTP API (server/features/scheduled_tasks/)
+and the agent tools (tools/tool_implementations/scheduled_tasks) call them.
+Each operation commits its own change and raises OnyxError."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from onyx.auth.permissions import has_global_permission
 from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
+    Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
@@ -23,22 +25,27 @@ from onyx.db.integration_policy import (
     delete_removed_integration__no_commit,
     list_task_link_settings,
 )
-from onyx.db.models import ScheduledTask, ScheduledTaskRun, User
+from onyx.db.models import ScheduledTask, User
 from onyx.db.scheduled_task import (
     clip_summary,
     create_scheduled_task,
     get_scheduled_task,
+    get_scheduled_task_of_any_owner,
     has_in_flight_run_for_task,
     insert_run,
     latest_runs_for_tasks,
     list_chat_runs_in_flight,
     list_scheduled_tasks_for_user,
+    list_scheduled_tasks_of_all_owners,
+    notify_new_owner__no_commit,
+    run_chat_access,
     soft_delete_scheduled_task,
+    transfer_scheduled_task__no_commit,
     unread_run_counts_for_user,
     update_scheduled_task,
 )
 from onyx.db.skill import list_chat_skills
-from onyx.db.users import fetch_user_by_id
+from onyx.db.users import fetch_new_owner, fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.connection_models import ConnectionState
@@ -51,11 +58,13 @@ from onyx.microvm.availability import sandbox_tools_available
 from onyx.scheduled_tasks.cancel import (
     TASK_PAUSED_FAILURE,
     cancel_parked_runs__no_commit,
-    stop_runs_of_deleted_task__no_commit,
+    stop_runs__no_commit,
 )
 from onyx.scheduled_tasks.enqueue import send_scheduled_run
 from onyx.scheduled_tasks.models import (
     TASK_PROMPT_MAX_CHARS,
+    AdminScheduledTaskItem,
+    AdminScheduledTaskTransfer,
     ApprovalIntegration,
     ApprovalSkill,
     CalendarSchedule,
@@ -91,9 +100,20 @@ logger = setup_logger()
 NEXT_RUNS_PREVIEW_COUNT = 3
 
 
-def _base_fields(
-    task: ScheduledTask, last_run: ScheduledTaskRun | None
-) -> dict[str, Any]:
+def _last_runs(
+    db_session: Session, task_ids: list[UUID], viewer_id: UUID | None = None
+) -> dict[UUID, RunSummary]:
+    """The newest run of each task, as ``viewer_id`` (by default the owner of
+    each task) sees it."""
+    runs = latest_runs_for_tasks(db_session, task_ids)
+    chat_access = run_chat_access(db_session, runs.values(), viewer_id)
+    return {
+        task_id: RunSummary.from_model(run, chat_access)
+        for task_id, run in runs.items()
+    }
+
+
+def _base_fields(task: ScheduledTask, last_run: RunSummary | None) -> dict[str, Any]:
     # Users see the fire of the next run: the fire that the stored dispatch
     # time stands for, or for a paused task the next fire after now.
     next_run: datetime | None = None
@@ -115,15 +135,17 @@ def _base_fields(
         "prompt": task.prompt,
         "status": task.status,
         "next_run_at": next_run,
-        "last_run": RunSummary.from_model(last_run) if last_run is not None else None,
+        "last_run": last_run,
         "created_at": task.created_at,
         "updated_at": task.updated_at,
     }
 
 
-def _detail(db_session: Session, task: ScheduledTask) -> ScheduledTaskDetail:
+def _detail(
+    db_session: Session, task: ScheduledTask, viewer_id: UUID
+) -> ScheduledTaskDetail:
     fields = _base_fields(
-        task, latest_runs_for_tasks(db_session, [task.id]).get(task.id)
+        task, _last_runs(db_session, [task.id], viewer_id).get(task.id)
     )
     next_run: datetime | None = fields["next_run_at"]
     return ScheduledTaskDetail(
@@ -201,7 +223,7 @@ def create_task(
     else:
         db_session.commit()
     db_session.refresh(task)
-    return _detail(db_session, task)
+    return _detail(db_session, task, user.id)
 
 
 def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
@@ -209,7 +231,7 @@ def list_tasks(db_session: Session, user: User) -> list[ScheduledTaskListItem]:
     tasks = list_scheduled_tasks_for_user(db_session=db_session, user_id=user.id)
     unviewed = unread_run_counts_for_user(db_session=db_session, user_id=user.id)
     task_ids = [task.id for task in tasks]
-    last_runs = latest_runs_for_tasks(db_session, task_ids)
+    last_runs = _last_runs(db_session, task_ids, user.id)
     return [
         ScheduledTaskListItem(
             **_base_fields(task, last_runs.get(task.id)),
@@ -224,6 +246,7 @@ def get_task(db_session: Session, user: User, task_id: UUID) -> ScheduledTaskDet
     return _detail(
         db_session,
         get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id),
+        user.id,
     )
 
 
@@ -291,21 +314,19 @@ def update_task(
     )
     db_session.commit()
     if request.status == ScheduledTaskStatus.PAUSED:
-        _cancel_parked_fires(db_session, user, task_id)
+        _cancel_parked_fires(db_session, task_id)
     db_session.refresh(task)
-    return _detail(db_session, task)
+    return _detail(db_session, task, user.id)
 
 
-def _cancel_parked_fires(db_session: Session, user: User, task_id: UUID) -> None:
+def _cancel_parked_fires(db_session: Session, task_id: UUID) -> None:
     """Cancel the parked runs of fires of a paused task. A Pause that a
     retry repeats cancels again. The task lock makes a Resume wait, so a
     fire after the Resume is not cancelled. A run whose response runs, or
     that an approval resumed, goes on to its end (`cancel_parked_response`).
     A run whose status still says RUNNING is checked too: its response can
     park before its status follows."""
-    task = get_scheduled_task(
-        db_session=db_session, task_id=task_id, user_id=user.id, lock=True
-    )
+    task = get_scheduled_task_of_any_owner(db_session, task_id, lock=True)
     if task.status == ScheduledTaskStatus.PAUSED:
         cancel_parked_runs__no_commit(
             db_session,
@@ -327,7 +348,7 @@ def remove_deleted_integration(
     task = get_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
     delete_removed_integration__no_commit(db_session, task.id, removed_id)
     db_session.commit()
-    return _detail(db_session, task)
+    return _detail(db_session, task, user.id)
 
 
 def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
@@ -336,7 +357,11 @@ def delete_task(db_session: Session, user: User, task_id: UUID) -> None:
     before the commit: a delete that fails after them leaves the task, and
     the owner can delete it again."""
     soft_delete_scheduled_task(db_session=db_session, task_id=task_id, user_id=user.id)
-    stop_runs_of_deleted_task__no_commit(db_session, get_current_tenant_id(), task_id)
+    stop_runs__no_commit(
+        db_session,
+        get_current_tenant_id(),
+        list_chat_runs_in_flight(db_session=db_session, task_id=task_id),
+    )
     db_session.commit()
 
 
@@ -498,3 +523,80 @@ def resume_approval(
             integrations=integrations,
             skills=skills,
         )
+
+
+def _admin_fields(task: ScheduledTask, last_run: RunSummary | None) -> dict[str, Any]:
+    # An admin sees the status and the time of the last run. The chat and
+    # the summary, which quotes it, stay private to the owner.
+    if last_run is not None:
+        last_run = last_run.model_copy(
+            update={"chat_session_id": None, "summary": None}
+        )
+    return {
+        **_base_fields(task, last_run),
+        "owner_id": str(task.user_id),
+        "owner_email": task.user.email,
+        "owner_is_active": task.user.is_active,
+    }
+
+
+def list_tasks_of_all_owners(db_session: Session) -> list[AdminScheduledTaskItem]:
+    """The tasks of every owner, newest first, each with its latest run."""
+    tasks = list_scheduled_tasks_of_all_owners(db_session)
+    last_runs = _last_runs(db_session, [task.id for task in tasks])
+    return [
+        AdminScheduledTaskItem(**_admin_fields(task, last_runs.get(task.id)))
+        for task in tasks
+    ]
+
+
+def pause_task_as_admin(db_session: Session, task_id: UUID) -> AdminScheduledTaskItem:
+    """Pause a task of any owner. Only its owner can resume it."""
+    task = get_scheduled_task_of_any_owner(db_session, task_id, lock=True)
+    update_scheduled_task(
+        db_session=db_session, task=task, status=ScheduledTaskStatus.PAUSED
+    )
+    db_session.commit()
+    _cancel_parked_fires(db_session, task_id)
+    db_session.refresh(task)
+    return AdminScheduledTaskItem(
+        **_admin_fields(task, _last_runs(db_session, [task.id]).get(task.id))
+    )
+
+
+def transfer_task(
+    db_session: Session, task_id: UUID, new_owner_user_id: UUID
+) -> AdminScheduledTaskTransfer:
+    """Make another user the owner of a task. The task keeps its status and
+    its integrations; the response names the integrations that the new owner
+    cannot use now, as the task form shows them to the new owner."""
+    task = get_scheduled_task_of_any_owner(db_session, task_id, lock=True)
+    if task.user_id == new_owner_user_id:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "The new owner must be a different user."
+        )
+    new_owner = fetch_new_owner(new_owner_user_id, db_session)
+    # A run starts only for an owner who can chat (executor.py).
+    if not has_global_permission(new_owner, Permission.WRITE_CHAT):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "The new owner must be able to chat to run the automation.",
+        )
+    # Taken under the task lock, so a run of the new owner does not stop.
+    runs_of_earlier_owner = list_chat_runs_in_flight(
+        db_session=db_session, task_id=task.id
+    )
+    transfer_scheduled_task__no_commit(db_session, task, new_owner)
+    notify_new_owner__no_commit(db_session, task)
+    # A run that started runs in the chat and with the access of the earlier
+    # owner, and only that owner can answer it, so it ends. A run with no
+    # response yet meets the owner check of the executor instead.
+    stop_runs__no_commit(db_session, get_current_tenant_id(), runs_of_earlier_owner)
+    result = AdminScheduledTaskTransfer(
+        **_admin_fields(task, _last_runs(db_session, [task.id]).get(task.id)),
+        integration_problems=task_integration_problems(
+            db_session, new_owner, [task.id]
+        )[task.id],
+    )
+    db_session.commit()
+    return result

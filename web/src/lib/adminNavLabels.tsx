@@ -26,6 +26,7 @@ export function useAdminNavLabels(): Record<AdminNavItemId, string> {
       agents: t("adminNav.items.agents.label"),
       integrations: t("adminNav.items.integrations.label"),
       plugins: t("adminNav.items.plugins.label"),
+      automations: t("adminNav.items.automations.label"),
       indexingStatus: t("adminNav.items.indexingStatus.label"),
       connectors: t("adminNav.items.connectors.label"),
       documentSets: t("adminNav.items.documentSets.label"),

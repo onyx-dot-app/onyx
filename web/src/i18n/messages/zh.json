@@ -836,6 +836,73 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "所有用户的自动化。暂停某个自动化,或将其转移给其他用户。只有所有者可以编辑、运行或恢复自动化。",
+        "error": {
+          "description": "无法加载自动化。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "搜索自动化或所有者"
+        },
+        "empty": {
+          "description": "还没有用户创建自动化。"
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "名称"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "status": {
+            "header": "状态"
+          },
+          "lastRun": {
+            "header": "上次运行"
+          }
+        },
+        "owner": {
+          "inactive": "未激活"
+        },
+        "lastRun": {
+          "none": "从未"
+        },
+        "moreButton": {
+          "tooltip": "更多"
+        },
+        "actions": {
+          "pause": {
+            "label": "暂停"
+          },
+          "transfer": {
+            "label": "转移"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "转移自动化",
+        "description": "将 **{name}** 的所有者改为其他用户。当前所有者:{owner}。自动化保留其状态和集成。运行将使用新所有者的访问权限。",
+        "submit": {
+          "label": "转移"
+        },
+        "cancel": {
+          "label": "取消"
+        },
+        "ownersLoadFailed": "无法加载用户。"
+      },
+      "toasts": {
+        "paused": "自动化已暂停",
+        "pauseFailed": "无法暂停自动化",
+        "transferred": "自动化已转移",
+        "transferredWithProblems": "自动化已转移。新所有者暂时无法使用以下集成:",
+        "transferFailed": "无法转移自动化"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "所选智能体每天的消息数和独立用户数",
@@ -16433,6 +16500,9 @@
         "plugins": {
           "label": "插件"
         },
+        "automations": {
+          "label": "自动化"
+        },
         "slackBot": {
           "label": "Slack 机器人"
         },
@@ -18138,7 +18208,8 @@
         "skipped": "此运行已被跳过，因此没有可打开的聊天。",
         "noChat": "此运行没有可打开的聊天。它在聊天开始前结束，或者是自动化迁移到聊天之前的运行。",
         "deleted": "此运行的聊天已被删除，因此没有可打开的聊天。",
-        "retired": "此运行已不可用。自动化迁移到聊天之前的运行无法打开。"
+        "retired": "此运行已不可用。自动化迁移到聊天之前的运行无法打开。",
+        "earlierOwner": "此运行属于该自动化的前一位所有者，因此您无法打开其聊天。"
       },
       "empty": {
         "title": "尚无运行",

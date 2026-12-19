@@ -31,6 +31,7 @@ from onyx.db.scheduled_task import (
     get_scheduled_task,
     list_runs_for_task,
     mark_runs_viewed,
+    run_chat_access,
     unread_run_counts_for_user,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -410,8 +411,9 @@ def list_task_runs(
         unviewed_only=unviewed,
     )
     # A full page may be the last one; the client stops at an empty page.
+    chat_access = run_chat_access(db_session, runs, user.id)
     return RunListResponse(
-        items=[RunSummary.from_model(run) for run in runs],
+        items=[RunSummary.from_model(run, chat_access) for run in runs],
         next_cursor=_encode_cursor(runs[-1]) if len(runs) == limit else None,
     )
 
@@ -432,8 +434,10 @@ def view_task_runs(
         )
     except ValueError as error:
         raise OnyxError(OnyxErrorCode.CONFLICT, str(error)) from error
+    chat_access = run_chat_access(db_session, runs, user.id)
     response = RunListResponse(
-        items=[RunSummary.from_model(run) for run in runs], next_cursor=None
+        items=[RunSummary.from_model(run, chat_access) for run in runs],
+        next_cursor=None,
     )
     db_session.commit()
     return response

@@ -3,11 +3,12 @@ tools share (operations.py)."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from onyx.db.enums import (
     ScheduledTaskRunStatus,
@@ -101,6 +102,11 @@ class RunSummary(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     chat_session_id: str | None
+    # The chat belongs to an earlier owner of a transferred task, so the
+    # owner cannot open it: ``chat_session_id`` and the ``summary`` that
+    # quotes the chat are None. A chat that no longer exists has neither
+    # either, because no owner of it can be confirmed.
+    earlier_owner_chat: bool
     summary: str | None
     skip_reason: str | None
     error_class: str | None
@@ -109,22 +115,34 @@ class RunSummary(BaseModel):
     viewed_revision: int | None
 
     @classmethod
-    def from_model(cls, run: ScheduledTaskRun) -> RunSummary:
+    def from_model(
+        cls, run: ScheduledTaskRun, chat_access: Mapping[UUID, bool]
+    ) -> RunSummary:
+        """``chat_access``: for each run chat that exists, whether the viewer
+        owns it (``run_chat_access``)."""
+        owns_chat = (
+            chat_access.get(run.chat_session_id)
+            if run.chat_session_id is not None
+            else None
+        )
+        earlier_owner_chat = owns_chat is False
+        chat_not_openable = run.chat_session_id is not None and not owns_chat
         return cls(
             id=str(run.id),
             status=run.status,
             trigger_source=run.trigger_source,
             started_at=run.started_at,
             finished_at=run.finished_at,
-            chat_session_id=(
-                str(run.chat_session_id) if run.chat_session_id is not None else None
-            ),
-            summary=run.summary,
+            chat_session_id=(str(run.chat_session_id) if owns_chat else None),
+            earlier_owner_chat=earlier_owner_chat,
+            summary=None if chat_not_openable else run.summary,
             skip_reason=run.skip_reason,
             error_class=run.error_class,
             error_detail=run.error_detail,
             revision=run.version,
-            viewed_revision=run.viewed_revision,
+            # A run whose chat the viewer cannot open (a chat of an earlier
+            # owner, or a deleted chat) has nothing to view.
+            viewed_revision=run.version if chat_not_openable else run.viewed_revision,
         )
 
 
@@ -163,6 +181,31 @@ class ScheduledTaskDetail(_ScheduledTaskBase):
     # The integrations of the task that a run cannot use now, for the editor.
     integration_problems: list[TaskIntegrationProblem]
     integrations: list[IntegrationLinkConfiguration]
+
+
+class AdminScheduledTaskItem(_ScheduledTaskBase):
+    """Row in ``GET /admin/scheduled-tasks``: a task of any owner."""
+
+    owner_id: str
+    owner_email: str
+    owner_is_active: bool
+
+
+class AdminScheduledTaskTransfer(AdminScheduledTaskItem):
+    """A transferred task, with the integrations that the new owner cannot
+    use now."""
+
+    integration_problems: list[TaskIntegrationProblem]
+
+
+class AdminScheduledTaskListResponse(BaseModel):
+    items: list[AdminScheduledTaskItem]
+
+
+class TransferScheduledTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    new_owner_user_id: UUID
 
 
 class RunNowResponse(BaseModel):

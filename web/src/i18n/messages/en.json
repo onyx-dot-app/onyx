@@ -836,6 +836,73 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "The automations of every user. Pause an automation, or transfer it to another user. Only the owner can edit, run or resume an automation.",
+        "error": {
+          "description": "Could not load the automations."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Search automations or owners"
+        },
+        "empty": {
+          "description": "No user has made an automation."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Name"
+          },
+          "owner": {
+            "header": "Owner"
+          },
+          "status": {
+            "header": "Status"
+          },
+          "lastRun": {
+            "header": "Last Run"
+          }
+        },
+        "owner": {
+          "inactive": "Inactive"
+        },
+        "lastRun": {
+          "none": "Never"
+        },
+        "moreButton": {
+          "tooltip": "More"
+        },
+        "actions": {
+          "pause": {
+            "label": "Pause"
+          },
+          "transfer": {
+            "label": "Transfer"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Transfer Automation",
+        "description": "Make another user the owner of **{name}**. It is now owned by {owner}. The automation keeps its status and integrations. Runs use the access of the new owner.",
+        "submit": {
+          "label": "Transfer"
+        },
+        "cancel": {
+          "label": "Cancel"
+        },
+        "ownersLoadFailed": "Could not load the users."
+      },
+      "toasts": {
+        "paused": "Automation paused",
+        "pauseFailed": "Could not pause the automation",
+        "transferred": "Automation transferred",
+        "transferredWithProblems": "Automation transferred. The new owner cannot use these integrations yet:",
+        "transferFailed": "Could not transfer the automation"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Messages and unique users per day for the selected agent",
@@ -16433,6 +16500,9 @@
         "plugins": {
           "label": "Plugins"
         },
+        "automations": {
+          "label": "Automations"
+        },
         "slackBot": {
           "label": "Slack Bot"
         },
@@ -18138,7 +18208,8 @@
         "skipped": "This run was skipped, so there is no chat to open.",
         "noChat": "This run has no chat to open. It ended before its chat started, or it is from before automations moved to chat.",
         "deleted": "This run's chat was deleted, so there is no chat to open.",
-        "retired": "This run is no longer available. Runs from before automations moved to chat cannot be opened."
+        "retired": "This run is no longer available. Runs from before automations moved to chat cannot be opened.",
+        "earlierOwner": "This run belongs to the earlier owner of the automation, so you cannot open its chat."
       },
       "empty": {
         "title": "No runs yet",

@@ -836,6 +836,73 @@
         }
       }
     },
+    "automations": {
+      "page": {
+        "description": "Die Automatisierungen aller Benutzer. Pausieren Sie eine Automatisierung oder übertragen Sie sie an einen anderen Benutzer. Nur der Besitzer kann eine Automatisierung bearbeiten, ausführen oder fortsetzen.",
+        "error": {
+          "description": "Die Automatisierungen konnten nicht geladen werden."
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "Automatisierungen oder Besitzer suchen"
+        },
+        "empty": {
+          "description": "Kein Benutzer hat eine Automatisierung erstellt."
+        }
+      },
+      "table": {
+        "columns": {
+          "name": {
+            "header": "Name"
+          },
+          "owner": {
+            "header": "Besitzer"
+          },
+          "status": {
+            "header": "Status"
+          },
+          "lastRun": {
+            "header": "Letzte Ausführung"
+          }
+        },
+        "owner": {
+          "inactive": "Inaktiv"
+        },
+        "lastRun": {
+          "none": "Nie"
+        },
+        "moreButton": {
+          "tooltip": "Mehr"
+        },
+        "actions": {
+          "pause": {
+            "label": "Pausieren"
+          },
+          "transfer": {
+            "label": "Übertragen"
+          }
+        }
+      },
+      "transferModal": {
+        "title": "Automatisierung übertragen",
+        "description": "Machen Sie einen anderen Benutzer zum Besitzer von **{name}**. Aktueller Besitzer: {owner}. Die Automatisierung behält ihren Status und ihre Integrationen. Ausführungen nutzen den Zugriff des neuen Besitzers.",
+        "submit": {
+          "label": "Übertragen"
+        },
+        "cancel": {
+          "label": "Abbrechen"
+        },
+        "ownersLoadFailed": "Die Benutzer konnten nicht geladen werden."
+      },
+      "toasts": {
+        "paused": "Automatisierung pausiert",
+        "pauseFailed": "Die Automatisierung konnte nicht pausiert werden",
+        "transferred": "Automatisierung übertragen",
+        "transferredWithProblems": "Automatisierung übertragen. Der neue Besitzer kann diese Integrationen noch nicht nutzen:",
+        "transferFailed": "Die Automatisierung konnte nicht übertragen werden"
+      }
+    },
     "analytics": {
       "agentChart": {
         "description": "Nachrichten und eindeutige Benutzer pro Tag für den ausgewählten Agenten",
@@ -16433,6 +16500,9 @@
         "plugins": {
           "label": "Plugins"
         },
+        "automations": {
+          "label": "Automatisierungen"
+        },
         "slackBot": {
           "label": "Slack-Bot"
         },
@@ -18138,7 +18208,8 @@
         "skipped": "Diese Ausführung wurde übersprungen, daher gibt es keinen Chat zum Öffnen.",
         "noChat": "Diese Ausführung hat keinen Chat zum Öffnen. Sie endete, bevor ihr Chat begann, oder sie stammt aus der Zeit vor dem Wechsel der Automatisierungen in den Chat.",
         "deleted": "Der Chat dieser Ausführung wurde gelöscht, daher gibt es keinen Chat zum Öffnen.",
-        "retired": "Diese Ausführung ist nicht mehr verfügbar. Ausführungen aus der Zeit vor dem Wechsel der Automatisierungen in den Chat lassen sich nicht öffnen."
+        "retired": "Diese Ausführung ist nicht mehr verfügbar. Ausführungen aus der Zeit vor dem Wechsel der Automatisierungen in den Chat lassen sich nicht öffnen.",
+        "earlierOwner": "Dieser Lauf gehört dem früheren Besitzer der Automatisierung, daher können Sie seinen Chat nicht öffnen."
       },
       "empty": {
         "title": "Noch keine Ausführungen",

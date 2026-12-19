@@ -88,7 +88,7 @@ test("marks no entry as beta", () => {
   expect(betaLinks).toEqual([]);
 });
 
-test("Agents & Plugins holds Agents, Skills, Integrations and Plugins", () => {
+test("Agents & Plugins holds Agents, Skills, Integrations, Plugins and Automations", () => {
   const links = buildItems([Permission.FULL_ADMIN_PANEL_ACCESS], flags, null)
     .filter((item) => item.sectionId === "agentsAndPlugins")
     .map((item) => item.link);
@@ -97,6 +97,7 @@ test("Agents & Plugins holds Agents, Skills, Integrations and Plugins", () => {
     "/admin/skills",
     "/admin/integrations",
     "/admin/plugins",
+    "/admin/automations",
   ]);
 });
 

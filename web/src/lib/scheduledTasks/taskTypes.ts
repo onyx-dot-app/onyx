@@ -62,6 +62,7 @@ export interface ScheduledRunSummary {
   started_at: string;
   finished_at: string | null;
   chat_session_id: string | null;
+  earlier_owner_chat: boolean;
   summary: string | null;
   skip_reason: string | null;
   error_class: string | null;

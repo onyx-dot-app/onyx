@@ -1,8 +1,7 @@
 """End scheduled runs whose chat response is in flight: a run that waits for
 approval when a fire replaces it, when its wait expires or when its task
-pauses or is deleted, and each in-flight run of a deleted task."""
-
-from uuid import UUID
+pauses or is deleted, and each in-flight run of a deleted or transferred
+task."""
 
 from sqlalchemy.orm import Session
 
@@ -13,7 +12,6 @@ from onyx.db.enums import ScheduledTaskErrorClass, ScheduledTaskRunStatus
 from onyx.db.models import ScheduledTaskRun
 from onyx.db.scheduled_task import (
     get_run_response,
-    list_chat_runs_in_flight,
     list_parked_runs_of_stopped_tasks,
     mark_run_status,
     sync_chat_run__no_commit,
@@ -62,18 +60,19 @@ def cancel_parked_runs__no_commit(
             sync_chat_run__no_commit(db_session, run)
 
 
-def stop_runs_of_deleted_task__no_commit(
-    db_session: Session, tenant_id: str, task_id: UUID
+def stop_runs__no_commit(
+    db_session: Session, tenant_id: str, runs: list[ScheduledTaskRun]
 ) -> None:
-    """Stop each in-flight run of a deleted task, also the work that an
-    approval resumed. A parked response ends now and its run is CANCELLED;
-    a running response stops, and its executor records the end. A run whose
-    response does not exist yet runs to its end. A response that parks while
-    this runs keeps the Stop request, and the hourly sweep ends it
-    (`cancel_parked_runs_of_stopped_tasks__no_commit`). A Stop that fails is
-    logged and does not stop the delete; the sweep ends the run if it parks."""
+    """Stop each in-flight run of a task that is deleted or that has a new
+    owner, also the work that an approval resumed. A parked response ends
+    now and its run is CANCELLED; a running response stops, and its executor
+    records the end. A run whose response does not exist yet runs to its end
+    (the executor's owner check stops it after a transfer). A response that
+    parks while this runs keeps the Stop request, and the hourly sweep ends
+    it for a deleted task (`cancel_parked_runs_of_stopped_tasks__no_commit`).
+    A Stop that fails is logged and does not stop the caller."""
     cache = get_cache_backend()
-    for run in list_chat_runs_in_flight(db_session=db_session, task_id=task_id):
+    for run in runs:
         if run.chat_session_id is None:
             continue
         try:
@@ -85,7 +84,7 @@ def stop_runs_of_deleted_task__no_commit(
                 db_session.refresh(response)
                 sync_chat_run__no_commit(db_session, run)
         except Exception:
-            logger.exception("Could not stop run %s of a deleted task", run.id)
+            logger.exception("Could not stop scheduled run %s", run.id)
 
 
 def cancel_parked_runs_of_stopped_tasks__no_commit(

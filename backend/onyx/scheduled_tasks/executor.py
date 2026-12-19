@@ -27,6 +27,7 @@ from onyx.db.scheduled_task import (
     get_run,
     lock_task_of_run,
     mark_run_status,
+    notify_admins_of_owner_cannot_chat__no_commit,
     notify_run_owner__no_commit,
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
@@ -52,6 +53,8 @@ def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> N
         if started is None:
             return
         user, chat_session_id, prompt, task_timezone = started
+        if not _owner_still_runs(run_id, user.id):
+            return
         token = CURRENT_USER_ID_CONTEXTVAR.set(str(user.id))
         try:
             run_chat_turn(
@@ -111,9 +114,11 @@ def _start_run(
         # The checks of a chat send: an owner who can no longer chat, or who
         # is over budget, fails the run before its chat exists.
         if not user.is_active or not has_global_permission(user, Permission.WRITE_CHAT):
-            # Every later fire would fail the same way, so the task pauses
-            # and the owner gets one notification.
-            pause_scheduled_task__no_commit(db_session, task.id)
+            # Every later fire would fail the same way, so the task pauses,
+            # the owner gets one notification, and the admins, who can
+            # transfer the task, get one too.
+            if pause_scheduled_task__no_commit(db_session, task.id):
+                notify_admins_of_owner_cannot_chat__no_commit(db_session, task)
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
@@ -145,6 +150,30 @@ def _start_run(
         db_session.commit()
         observe_dispatch_lag(run, fire_at or queued_at, started_at)
         return user, chat_session.id, task.prompt, task.timezone
+
+
+def _owner_still_runs(run_id: UUID, user_id: UUID) -> bool:
+    """Check again just before the turn. A transfer stops the runs that have
+    a chat response; a run that the transfer saw before its response is
+    cancelled here, so it does not run for the earlier owner."""
+    with get_session_with_current_tenant() as db_session:
+        task = lock_task_of_run(db_session, run_id)
+        if task.user_id == user_id and not task.deleted:
+            return True
+        mark_run_status(
+            db_session=db_session,
+            run_id=run_id,
+            status=ScheduledTaskRunStatus.CANCELLED,
+            error_class=ScheduledTaskErrorClass.USER_CANCELLED,
+            error_detail=(
+                "The automation was deleted before the run started"
+                if task.deleted
+                else "The automation was transferred to another owner before "
+                "the run started"
+            ),
+        )
+        db_session.commit()
+        return False
 
 
 _ERROR_CLASS_BY_CODE = {

@@ -56,7 +56,6 @@ from onyx.db.skill import (
     enable_new_skill__no_commit,
     ensure_can_edit_org_visibility,
     fetch_editable_skill,
-    fetch_new_skill_owner,
     fetch_skill,
     find_chat_skill,
     list_chat_skills,
@@ -72,7 +71,7 @@ from onyx.db.skill import (
     transfer_skill_ownership,
 )
 from onyx.db.skill_limit import lock_user_skill_preferences, users_past_write_limit
-from onyx.db.users import fetch_user_by_id
+from onyx.db.users import fetch_new_owner, fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
@@ -1520,7 +1519,7 @@ def transfer_current_user_skill_ownership(
             "Only the owner can transfer ownership of this skill.",
         )
 
-    target = fetch_new_skill_owner(transfer_req.new_owner_user_id, db_session)
+    target = fetch_new_owner(transfer_req.new_owner_user_id, db_session)
     if target.id == skill.author_user_id:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,

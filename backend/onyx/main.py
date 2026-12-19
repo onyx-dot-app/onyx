@@ -127,6 +127,9 @@ from onyx.server.features.playground_trial.api import (
     router as playground_trial_router,
 )
 from onyx.server.features.projects.api import router as projects_router
+from onyx.server.features.scheduled_tasks.admin_api import (
+    router as scheduled_tasks_admin_router,
+)
 from onyx.server.features.scheduled_tasks.api import (
     router as scheduled_tasks_router,
 )
@@ -695,6 +698,9 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, chat_browser_router)
     include_router_with_global_prefix_prepended(application, chrome_browser_router)
     include_router_with_global_prefix_prepended(application, scheduled_tasks_router)
+    include_router_with_global_prefix_prepended(
+        application, scheduled_tasks_admin_router
+    )
     include_router_with_global_prefix_prepended(application, query_router)
     include_router_with_global_prefix_prepended(application, document_router)
     include_router_with_global_prefix_prepended(application, user_router)

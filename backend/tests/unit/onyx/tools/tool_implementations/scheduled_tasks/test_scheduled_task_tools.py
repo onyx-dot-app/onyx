@@ -64,6 +64,7 @@ def _task(run_status: ScheduledTaskRunStatus | None) -> ScheduledTaskListItem:
             started_at=NOW,
             finished_at=NOW if run_status.is_terminal() else None,
             chat_session_id=None,
+            earlier_owner_chat=False,
             summary="Done." if run_status == ScheduledTaskRunStatus.SUCCEEDED else None,
             skip_reason=None,
             error_class=None,

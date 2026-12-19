@@ -66,6 +66,7 @@ function run(
     started_at: "2026-10-30T10:00:00Z",
     finished_at: "2026-10-30T10:01:00Z",
     chat_session_id: `chat-${id}`,
+    earlier_owner_chat: false,
     summary: null,
     skip_reason: null,
     error_class: null,
@@ -159,6 +160,31 @@ it.each([
     expect((await screen.findAllByText(reason)).length).toBeGreaterThan(0);
   }
 );
+
+it("explains that a run of the earlier owner of a transferred automation cannot open", async () => {
+  const user = setupUser();
+  serverRuns = [
+    run("earlier", {
+      status: "FAILED",
+      chat_session_id: null,
+      earlier_owner_chat: true,
+      summary: "Old result",
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findByText("Old result")).toBeInTheDocument();
+  const [row] = screen.getAllByRole("row").slice(1);
+  expect(row).not.toHaveAttribute("tabindex");
+  await user.hover(document.querySelector("[data-run-closed]")!);
+  expect(
+    (
+      await screen.findAllByText(
+        "This run belongs to the earlier owner of the automation, so you cannot open its chat."
+      )
+    ).length
+  ).toBeGreaterThan(0);
+});
 
 it("shows why a run cannot open on a tap and over its cells", async () => {
   const user = setupUser();

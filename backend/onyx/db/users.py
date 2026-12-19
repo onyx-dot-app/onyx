@@ -774,6 +774,25 @@ async def get_user_from_async_session(
     return await db_session.get(User, user_id)
 
 
+def fetch_new_owner(new_owner_user_id: UUID, db_session: Session) -> User:
+    """The user that can receive ownership of a skill or an automation, or an
+    OnyxError: an active standard user."""
+    target = fetch_user_by_id(db_session, new_owner_user_id)
+    if target is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "New owner not found.")
+    if not target.is_active:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Ownership can only be transferred to an active user.",
+        )
+    if target.account_type is not None and target.account_type != AccountType.STANDARD:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Ownership cannot be transferred to bots or service accounts.",
+        )
+    return target
+
+
 def _generate_password_hash() -> str:
     password_helper = PasswordHelper()
     return password_helper.hash(password_helper.generate())
@@ -1098,13 +1117,18 @@ def finish_user_delete(cleanup: UserDeleteCleanup) -> None:
 def delete_user_from_db__no_commit(
     user_to_delete: User,
     db_session: Session,
+    automations_to_user_id: UUID | None = None,
 ) -> UserDeleteCleanup:
     """Removes the user's personal marketplaces too, and queues their profile
     photo for deletion. The caller runs `finish_user_delete` after the
-    commit."""
+    commit.
+
+    With ``automations_to_user_id``, that user gets the automations of the
+    deleted user, paused. Without it, they are deleted with the user."""
     from onyx.db.chat import lock_chat_artifact_version_files
     from onyx.db.marketplace import delete_github_marketplace__no_commit
     from onyx.db.plugin import private_plugins_blocking_user_delete
+    from onyx.db.scheduled_task import hand_over_tasks_of_deleted_user__no_commit
 
     # A private plugin lives in its owner's "My uploads". Published plugins stay
     # in the Organization library with no author.
@@ -1183,6 +1207,10 @@ def delete_user_from_db__no_commit(
         DocumentSet.user_id == user_to_delete.id
     ).update({DocumentSet.user_id: None})
     release_personas_owned_by_user__no_commit(db_session, user_to_delete.id)
+    if automations_to_user_id is not None:
+        hand_over_tasks_of_deleted_user__no_commit(
+            db_session, user_to_delete, automations_to_user_id
+        )
     # The task delete cascades, but these records have no foreign key.
     db_session.execute(
         delete(ScheduledTask__RemovedIntegration).where(
@@ -1220,13 +1248,16 @@ def delete_user_from_db__no_commit(
 def delete_user_from_db(
     user_to_delete: User,
     db_session: Session,
+    automations_to_user_id: UUID | None = None,
 ) -> None:
     # Collect before the cascade removes the rows; delete only after commit.
     sandbox_blob_prefixes = get_user_sandbox_blob_prefixes(
         db_session, user_to_delete.id
     )
     purge_targets = get_sandbox_purge_targets(db_session, user_to_delete.id)
-    cleanup = delete_user_from_db__no_commit(user_to_delete, db_session)
+    cleanup = delete_user_from_db__no_commit(
+        user_to_delete, db_session, automations_to_user_id
+    )
     db_session.commit()
     finish_user_delete(cleanup)
     delete_sandbox_blobs_best_effort(sandbox_blob_prefixes)

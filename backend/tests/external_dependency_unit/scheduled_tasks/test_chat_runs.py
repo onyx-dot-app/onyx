@@ -2714,7 +2714,7 @@ def test_a_late_pause_of_a_resumed_task_cancels_nothing(
     sync_chat_run__no_commit(db_session, run)
     db_session.commit()
 
-    operations._cancel_parked_fires(db_session, owner, task.id)
+    operations._cancel_parked_fires(db_session, task.id)
 
     db_session.expire_all()
     assert run.status == ScheduledTaskRunStatus.AWAITING_APPROVAL
