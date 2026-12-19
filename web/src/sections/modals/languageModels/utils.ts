@@ -118,7 +118,6 @@ function buildModelConfigurations(
 /** Shared initial values for all LLM provider forms (both onboarding and
  *  admin). `purpose` picks the section whose models the form lists. */
 export function useInitialValues(
-  isOnboarding: boolean,
   providerName: LLMProviderName,
   existingLlmProvider?: LLMProviderView,
   purpose: LLMProviderPurpose = "chat"
@@ -137,9 +136,7 @@ export function useInitialValues(
   return {
     id: existingLlmProvider?.id,
     provider: existingLlmProvider?.provider ?? providerName,
-    // Editing keeps the saved name; a new onboarding provider takes the type.
-    name:
-      existingLlmProvider?.name ?? (isOnboarding ? providerName : undefined),
+    name: existingLlmProvider?.name ?? undefined,
     api_key: existingLlmProvider?.api_key ?? undefined,
     api_base: existingLlmProvider?.api_base ?? undefined,
     is_public: existingLlmProvider?.is_public ?? true,

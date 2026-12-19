@@ -35,12 +35,10 @@ interface OpenAICompatibleModalValues extends BaseLLMFormValues {
 
 interface OpenAICompatibleModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function OpenAICompatibleModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: OpenAICompatibleModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
@@ -77,12 +75,8 @@ function OpenAICompatibleModalInternals({
         subDescription={t("openAiCompatible.apiKeyField.description")}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -90,12 +84,8 @@ function OpenAICompatibleModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -115,7 +105,6 @@ export default function OpenAICompatibleModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = useInitialValues(
-    isOnboarding,
     LLMProviderName.OPENAI_COMPATIBLE,
     existingLlmProvider
   ) as OpenAICompatibleModalValues;
@@ -160,7 +149,6 @@ export default function OpenAICompatibleModal({
     >
       <OpenAICompatibleModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
       />
     </ModalWrapper>
   );
