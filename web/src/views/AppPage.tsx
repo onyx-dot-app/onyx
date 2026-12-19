@@ -22,6 +22,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
   useJumpToLatestReason,
+  useNewChatRightPanelReset,
   useOpenArtifactFromUrl,
   useSendChatMessageFromURL,
 } from "@/lib/chat/hooks";
@@ -576,12 +577,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       ? state.currentSessionId
       : null
   );
-  // The new-chat page opens with its panel closed; a link can open a file
-  // there (`useOpenArtifactFromUrl`), and the first send keeps it.
+  // A link can open a file in the new-chat page's panel
+  // (`useOpenArtifactFromUrl`), and the first send keeps it.
   const onNewSession = appPosition.isNewSession();
-  useEffect(() => {
-    if (onNewSession) useChatSessionStore.getState().resetNewChatRightPanel();
-  }, [onNewSession]);
+  useNewChatRightPanelReset(onNewSession);
   // A chat left for the new-chat page is still current for a moment.
   useOpenArtifactFromUrl(
     onNewSession ? null : loadedChatId,
