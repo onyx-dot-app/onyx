@@ -1,6 +1,5 @@
 "use client";
 
-import { useMemo } from "react";
 import { useTranslations } from "next-intl";
 import { InputSingleSelect } from "@opal/components";
 import type { SelectOption } from "@opal/components/inputs/dropdowns/types";
@@ -23,25 +22,20 @@ import { useSettings } from "@/lib/settings/hooks";
 /** The select value of the default agent. */
 const DEFAULT_AGENT_VALUE = "default";
 
-interface TaskAgentModelFieldsProps {
+export interface AgentModelChoice {
   /** Null: the default agent. */
   personaId: number | null;
   /** Null: the agent's model, else the default model. */
   modelConfigurationId: number | null;
-  /** The model that the task has saved, with its name, so the select
-   *  shows it while the model list has not loaded that model. */
-  savedModel: { id: number; name: string } | null;
-  onChange: (next: {
-    personaId: number | null;
-    modelConfigurationId: number | null;
-  }) => void;
 }
 
-/**
- * The agent and the model of each run of a task, with the pickers that
- * chat and the agent editor use. The model list is the one of the chosen
- * agent, so a model that the agent cannot use does not show.
- */
+interface TaskAgentModelFieldsProps extends AgentModelChoice {
+  /** The saved model with its name, for a model list that has not loaded it. */
+  savedModel: { id: number; name: string } | null;
+  onChange: (next: AgentModelChoice) => void;
+}
+
+/** The agent of each run, and a model from the agent's model list. */
 export default function TaskAgentModelFields({
   personaId,
   modelConfigurationId,
@@ -60,70 +54,57 @@ export default function TaskAgentModelFields({
   const agent = agents.find(
     (candidate) => candidate.id === (personaId ?? DEFAULT_AGENT_ID)
   );
-  // A lost share or a deleted agent leaves a saved agent that the owner cannot
-  // use: its runs fail, so the form says so and shows no fallback model.
+  // A lost share or a deleted agent leaves a saved agent that the owner
+  // cannot use: its runs fail, so the form says so.
   const agentUnavailable =
     personaId !== null &&
     personaId !== DEFAULT_AGENT_ID &&
     !agentsLoading &&
     agent === undefined;
+  const agentOptions: SelectOption[] = [
+    { value: DEFAULT_AGENT_VALUE, title: t("agent.default") },
+    ...agents
+      .filter((candidate) => candidate.id !== DEFAULT_AGENT_ID)
+      .map((candidate) => ({
+        value: String(candidate.id),
+        title: candidate.name,
+      })),
+    ...(agentUnavailable
+      ? [
+          {
+            value: String(personaId),
+            title: t("agent.unavailable"),
+            disabled: true,
+          },
+        ]
+      : []),
+  ];
 
-  const agentOptions = useMemo(
-    () => [
-      { value: DEFAULT_AGENT_VALUE, title: t("agent.default") },
-      ...agents
-        .filter((candidate) => candidate.id !== DEFAULT_AGENT_ID)
-        .map((candidate) => ({
-          value: String(candidate.id),
-          title: candidate.name,
-        })),
-      ...(agentUnavailable
-        ? [
-            {
-              value: String(personaId),
-              title: t("agent.unavailable"),
-              disabled: true,
-            },
-          ]
-        : []),
-    ],
-    [agents, agentUnavailable, personaId, t]
-  );
-
-  // The model that no choice runs: the agent's own, else the default.
-  const agentModel = findLlmOptionById(
-    agentProviders,
-    agent?.default_model_configuration_id ?? null
-  );
-  // A run checks the agent's model and fails when the owner cannot use it,
-  // so only an agent with no model of its own runs the workspace default.
-  // The lookup also finds a model that an admin turned off; a run refuses it.
-  const agentModelEnabled = (agentProviders ?? []).some((provider) =>
-    provider.model_configurations.some(
-      (model) =>
-        model.id === agent?.default_model_configuration_id && model.is_enabled
+  // A run refuses a model that an admin turned off, though the agent's
+  // list still has it, so the form shows it as unavailable.
+  const enabledById = new Map(
+    (agentProviders ?? []).flatMap((provider) =>
+      provider.model_configurations.map(
+        (model) => [model.id, model.is_enabled] as const
+      )
     )
   );
+  // With no task model, a run uses the agent's model, else the default.
+  const agentModelId = agent?.default_model_configuration_id ?? null;
+  const agentModel = findLlmOptionById(agentProviders, agentModelId);
   const agentModelUnavailable =
-    agent?.default_model_configuration_id != null &&
+    agentModelId !== null &&
     !modelsLoading &&
-    (agentModel === null || !agentModelEnabled);
+    (agentModel === null || !enabledById.get(agentModelId));
   const defaultModelName = agentUnavailable
     ? t("model.agentUnavailable")
     : agentModelUnavailable
       ? t("model.agentModelUnavailable")
       : (agentModel?.displayName ??
         findDefaultModelDisplayName(globalProviders, defaultText));
-
-  // A model that an admin turned off stays in the agent's list, but a run
-  // refuses it, so it shows as unavailable, as a deleted model does.
   const selectedModelOff =
     modelConfigurationId !== null &&
-    (agentProviders ?? []).some((provider) =>
-      provider.model_configurations.some(
-        (model) => model.id === modelConfigurationId && !model.is_enabled
-      )
-    );
+    enabledById.get(modelConfigurationId) === false;
   // A deleted model keeps its id on the task, with no name.
   const selectedFallback: SelectOption | undefined =
     savedModel && !selectedModelOff

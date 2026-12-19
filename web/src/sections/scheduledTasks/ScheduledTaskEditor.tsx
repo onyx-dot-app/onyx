@@ -17,7 +17,9 @@ import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import DetailSection from "@/sections/customize/DetailSection";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
-import TaskAgentModelFields from "@/sections/scheduledTasks/TaskAgentModelFields";
+import TaskAgentModelFields, {
+  type AgentModelChoice,
+} from "@/sections/scheduledTasks/TaskAgentModelFields";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
@@ -93,11 +95,6 @@ interface RedirectDraft {
   payload: EditorPayload;
   choice: AgentModelChoice;
   integrations: RestoredIntegrations;
-}
-
-interface AgentModelChoice {
-  personaId: number | null;
-  modelConfigurationId: number | null;
 }
 
 interface TaskDraft {
@@ -334,15 +331,14 @@ function TaskForm({ task, draft }: TaskFormProps) {
   const [prompt, setPrompt] = useState(restored?.prompt ?? basePrompt);
   const [mode, setMode] = useState<EditorMode>(start.mode);
   const [payload, setPayload] = useState<EditorPayload>(start.payload);
-  const [baseChoice] = useState<AgentModelChoice>(() =>
-    task
-      ? {
-          personaId: task.persona_id ?? null,
-          modelConfigurationId: task.model_configuration_id ?? null,
-        }
-      : (draft?.choice ?? { personaId: null, modelConfigurationId: null })
+  const [baseChoice] = useState<AgentModelChoice>(
+    () =>
+      draft?.choice ?? {
+        personaId: task?.persona_id ?? null,
+        modelConfigurationId: task?.model_configuration_id ?? null,
+      }
   );
-  const savedModelName = task ? task.model_name : draft?.modelName;
+  const savedModelName = task?.model_name ?? draft?.modelName;
   const savedModel =
     baseChoice.modelConfigurationId !== null && savedModelName
       ? { id: baseChoice.modelConfigurationId, name: savedModelName }
