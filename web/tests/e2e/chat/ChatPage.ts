@@ -1110,6 +1110,10 @@ export class ChatPage {
 
   async expectCompleteAnswers(count: number): Promise<void> {
     await expect(this.aiMessages).toHaveCount(count);
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-accepts-send",
+      "true"
+    );
     await expect(this.inputBar.sendButton).toBeDisabled();
   }
 
