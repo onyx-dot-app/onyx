@@ -28,38 +28,38 @@ Every chat started in a Project, or moved into it, inherits the Project's files 
   </Step>
 </Steps>
 
-## Organize Projects and Chats
+## Organize Projects and chats
 
-### Reorder Projects in the Sidebar
+### Reorder Projects in the sidebar
 
 Drag a Project row in the sidebar to place it where you want it. Onyx saves your exact order across sessions.
 
 - Chat activity never reorders your Projects list.
 - Each new Project appends to the end of the list until you drag it elsewhere.
 
-### Move, Rename, or Delete
+### Move, rename, or delete
 
 - **Move an existing chat into a Project**: open the chat's menu in the sidebar and select **Move to Project**.
 - **Rename or delete a Project**: open the Project's options menu in the sidebar and select **Rename Project** or **Delete Project**.
 - Deleting a Project removes the Project container only. Its files remain available in your recent files.
 
-## Add Instructions and Choose a Model
+## Add instructions and choose a model
 
-### Project Instructions
+### Project instructions
 
 Select **Set Instructions** on the Project page to define tone, output format, domain context, or standing rules. Onyx applies these instructions on every turn in every chat inside the Project.
 
 If you select a custom [Agent](/overview/core_features/agents) inside a Project chat, Onyx provides both the Project instructions and the Agent instructions. When the two conflict, the Agent's instructions take precedence.
 
-### Project Model Selector
+### Project model selector
 
 The [Model Selector](/overview/core_features/chat#model-selector) sits directly above the input bar on the Project page, matching the new-session view. Pick the model, reasoning level, temperature, or multi-model comparison you want before sending your first message.
 
-## Manage Project Files
+## Manage Project files
 
 Select **Add Files** on the Project page to attach documents, spreadsheets, PDFs, images, or code files. Select **View All** to inspect the files linked to the Project.
 
-### Inline Context vs. Search Retrieval
+### Inline context vs. search retrieval
 
 Onyx indexes each Project file when you upload it. On every chat turn, Onyx checks whether the Project's non-metadata files fit within 60% of the model's available context window (using the smallest window in a multi-model turn):
 
@@ -72,7 +72,7 @@ Onyx indexes each Project file when you upload it. On every chat turn, Onyx chec
 - A custom Agent inside a Project keeps its own search setting; when Project files overflow context, Onyx adds the Project files to the Agent's search scope.
 - The Project panel displays an estimated token warning when files approach the limit. Because the panel estimate includes all files, the actual per-turn fit check may differ slightly.
 
-### Remove or Permanently Delete Files
+### Remove or permanently delete files
 
 Removing a file from a Project unlinks it from that Project and keeps it in your recent files. To delete a file permanently, remove it from every Project and custom Agent that references it first.
 

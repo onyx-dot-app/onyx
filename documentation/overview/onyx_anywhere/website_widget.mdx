@@ -15,7 +15,7 @@ Embed Onyx chat directly on any website or web application with the `<onyx-chat-
 - **Tool approvals and Agent questions**: Visitors can approve or reject tool calls and answer paginated Agent questions directly in the widget.
 - **Flexible authentication**: Use a scoped service account API key, a server-side proxy, or visitor JWT passthrough (self-hosted only).
 
-## Quick Start
+## Quick start
 
 Add the script tag and `<onyx-chat-widget>` element to your page:
 
@@ -36,7 +36,7 @@ Add the script tag and `<onyx-chat-widget>` element to your page:
   **The widget's API key is visible in client-side HTML.** Create a dedicated service account key in **Admin Panel → Service Accounts** (`/admin/service-accounts`) with no groups, restricted to the widget's Agent, and with chat history turned off. Set `agent-id` to that Agent's ID. See [API Key Security](/deployment/configuration/website_widget#api-key-security).
 </Warning>
 
-## Display Modes
+## Display modes
 
 <Tabs>
   <Tab title="Launcher Mode (Default)">
@@ -59,9 +59,9 @@ Add the script tag and `<onyx-chat-widget>` element to your page:
   </Tab>
 </Tabs>
 
-## Configuration Reference
+## Configuration reference
 
-### HTML Attributes
+### HTML attributes
 
 | Attribute | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ Add the script tag and `<onyx-chat-widget>` element to your page:
   When `include-citations` is enabled, the widget cites any document accessible to the configured Agent and credential. Scope the Agent's Document Sets to public sources or omit `include-citations` on public pages so private links are not exposed.
 </Warning>
 
-### JavaScript Properties and Methods
+### JavaScript properties and methods
 
 | Member | Type | Description |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Add the script tag and `<onyx-chat-widget>` element to your page:
 | `headersProvider` | `() => Record<string, string> \| Promise<Record<string, string>>` | Returns extra HTTP headers merged into each request. Cannot override `Authorization` or `Content-Type`. Ignored for agent-restricted API keys. |
 | `resetConversation()` | `() => void` | Clears the current transcript and session state. Call this when a visitor signs out or switches accounts without reloading the page. |
 
-## Styling with CSS Custom Properties
+## Styling with CSS custom properties
 
 Use color attributes (`primary-color`, `background-color`, `text-color`) for quick branding, or set CSS custom properties on `onyx-chat-widget` for full control:
 
@@ -130,15 +130,15 @@ onyx-chat-widget {
 
 Choose one of three authentication patterns:
 
-### 1. Service Account API Key
+### 1. Service account API key
 
 Set the `api-key` attribute. All visitors share that service account. Restrict the key to a single Agent (agent-restricted keys only run internal search) and disable chat history so visitors cannot list other visitors' sessions.
 
-### 2. Server-Side Widget Proxy
+### 2. Server-side widget proxy
 
 Host the reference proxy in [`examples/widget-proxy/`](https://github.com/onyx-dot-app/onyx/tree/main/examples/widget-proxy) so your Onyx API key never appears in browser code. The proxy authenticates visitors with your own auth logic, forwards only widget requests to Onyx, and can inject trusted per-visitor headers or context.
 
-### 3. Visitor Identity Token (JWT Passthrough)
+### 3. Visitor identity token (JWT passthrough)
 
 On self-hosted deployments, omit `api-key` and assign `tokenProvider` to pass each visitor's RS256 identity-provider JWT. Each visitor chats as their own Onyx user with their own document permissions.
 
@@ -158,7 +158,7 @@ On self-hosted deployments, omit `api-key` and assign `tokenProvider` to pass ea
 
 Your admin must configure `JWT_PUBLIC_KEY_URL`, `JWT_EXPECTED_AUDIENCE`, and `JWT_EXPECTED_ISSUER` on the Onyx API server. See the [Website Widget Deployment Guide](/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only) for setup steps.
 
-### Custom Request Headers
+### Custom request headers
 
 Assign `headersProvider` to attach extra HTTP headers to each widget request. Onyx tools can read those headers through `{{header.<Name>}}` templates.
 
@@ -173,12 +173,12 @@ Assign `headersProvider` to attach extra HTTP headers to each widget request. On
   Visitors can modify headers set in browser JavaScript. Do not rely on `headersProvider` for access control. Use the server-side widget proxy when a tool requires a trusted visitor header.
 </Warning>
 
-## Tool Approvals and Agent Questions
+## Tool approvals and Agent questions
 
 - **Tool approvals**: If an Action requires confirmation, the widget displays an approval card with **Approve once**, **Approve for this chat** (or **Approve for this command**), and **Reject**.
 - **Agent questions**: If an Agent asks clarifying questions, the widget displays one question per page with **Back**, **Next**, **Submit**, and an **Other** input. Visitors can also type a message directly in the chat box to answer all waiting questions at once.
 
-## Browser Support
+## Browser support
 
 - Chrome and Edge 90+
 - Firefox 90+

@@ -10,11 +10,11 @@ icon: "comment"
   Looking for Onyx Craft? Its features are now part of Chat: [Skills](/overview/core_features/skills), [Integrations](/overview/core_features/integrations), [Plugins](/overview/core_features/plugins), [Automations](/overview/core_features/automations), and [chat sandboxes](/overview/core_features/code_and_files).
 </Note>
 
-## Ask a Question
+## Ask a question
 
 Select **New Session** in the sidebar, type your question in the input bar, and press **Enter**. Onyx decides which actions the answer needs. For a question about your organization's knowledge, Onyx runs [Internal Search](/overview/core_features/internal_search) and cites each source in the answer. Select **Sources** below the answer to open the [Sources Panel](#sources-panel).
 
-## Sources Panel
+## Sources panel
 
 <img
   className="rounded-image"
@@ -32,9 +32,9 @@ The panel groups documents by how Onyx used them:
 
 Filter the panel with **Search sources**, **All sources** (by connector), and **Any time** (past 24 hours, week, month, or year). Applying a source or time filter hides attached files until you clear both filters. Select a search result to open its link in a new tab; select an uploaded file or inline file citation to preview it in the right panel.
 
-## Input Bar
+## Input bar
 
-### Attach Files
+### Attach files
 
 <img
   className="rounded-image"
@@ -48,7 +48,7 @@ Select **Attach Files** to add files to the chat. You can also drag files into t
   To use a web page, paste its URL in your message. The **Open URL** action reads public pages. Pages behind logins, captchas, or paywalls are not accessible. Use a [Connector](/overview/core_features/connectors) instead.
 </Note>
 
-### Model Selector
+### Model selector
 
 <img
   className="rounded-image"
@@ -64,7 +64,7 @@ Onyx supports major LLM providers and self-hosted models such as Ollama and vLLM
 
 Set your defaults under **Settings → Chat Preferences → Model Preferences**.
 
-### Actions and Connected Integrations
+### Actions and connected integrations
 
 <img
   className="rounded-image"
@@ -88,7 +88,7 @@ Onyx can use your custom and built-in [Skills](/overview/core_features/skills) i
 
 To manage skills, select **Manage skills** in the **/** menu or open **Customize → Skills**.
 
-### Send While Onyx Responds
+### Send while Onyx responds
 
 You can keep typing while Onyx generates an answer:
 
@@ -99,7 +99,7 @@ Pending messages appear above the input bar. You can edit or remove them there, 
 
 To make **Enter** interrupt the current response by default, change **Send Behavior While Working** under **Settings → Chat Preferences → Interactions**. When the input is empty, press **Up** or **Down** to recall earlier sent messages from the chat and return to your saved draft.
 
-### Format Text
+### Format text
 
 The input shows live Markdown styling while you type. Markdown characters stay visible so you can edit them directly.
 
@@ -131,11 +131,11 @@ After you send the message, the chat hides the Markdown characters, and links op
 - Select a task check box in the input to check or clear it.
 - Hold **Ctrl** or **Cmd** and select a link in the input to open it.
 
-### Collapse Large Pastes
+### Collapse large pastes
 
 When you paste text longer than 3 lines or 200 characters, Onyx collapses it into a compact tile in the input bar. Select the tile to view or edit the full pasted text. To paste long text inline instead, turn off **Collapse Large Pastes** under **Settings → Chat Preferences → Interactions**.
 
-### Draft Persistence
+### Draft persistence
 
 Onyx saves an unsent draft for each chat and for a new session in your browser. Drafts keep your typed text, `/` picks, and attached files across page reloads and browser restarts. Sending the message, clearing the input, or signing out removes the draft. Incognito drafts stay in memory only and clear when you close the tab.
 
@@ -152,7 +152,7 @@ Select **Incognito Chat** in the chat header before sending your first message t
 - Sandbox code execution, [Deep Research](/overview/core_features/deep_research), and queued pending messages are unavailable in incognito chats.
 - Your organization's data policy still applies. Admins enable or disable incognito chats at **Admin Panel → Security & Hardening**.
 
-## Find in a Chat and Keyboard Shortcuts
+## Find in a chat and keyboard shortcuts
 
 Press **Ctrl+F** (**Cmd+F** on macOS) in an open chat to search across the entire conversation, including messages scrolled out of view. You can also select **Find in Session** from **Search Chats** (**Ctrl+K** / **Cmd+K**).
 
@@ -169,7 +169,7 @@ Find is case-insensitive and searches your messages and answer text (including c
 | Previous / next Recent chat | `Alt+Up` / `Alt+Down` | `Alt+Up` / `Alt+Down` |
 | Open Nth Recent chat (1 to 9) | `Ctrl+Alt+1` to `9` | `Cmd+Option+1` to `9` |
 
-## Workspace Layout
+## Workspace layout
 
 <img
   className="rounded-image"
@@ -191,7 +191,7 @@ The Window Rail on the far left switches between the main app windows:
 
 Selecting another window returns to the last page you visited in it. Selecting the active window opens its home page. When the sidebar is folded (**Cmd/Ctrl+Shift+S**), hover over the active window tab to peek at its sidebar.
 
-### Chat Header
+### Chat header
 
 The header at the top right of a chat gives quick access to session controls:
 
@@ -200,11 +200,11 @@ The header at the top right of a chat gives quick access to session controls:
 - **Activity**: opens the [Activity menu](#activity) showing Chrome sessions, pending approvals, running subagents, and created files.
 - **Toggle panel** (**Cmd/Ctrl+Shift+E**): opens or closes the right panel.
 
-### Right Panel
+### Right panel
 
 The right panel stays open beside your conversation so you can inspect **Sources**, preview **Files**, or watch the **Browser** without leaving the chat. Drag the divider to resize the panel, or select **Expand panel** and **Restore panel** in its top bar.
 
-## Inline Visuals
+## Inline visuals
 
 <img
   className="rounded-image"
@@ -221,11 +221,11 @@ Onyx can render interactive visuals directly inside an answer: charts, diagrams,
 
 Visuals and Mermaid diagrams work in the web, desktop, and mobile apps and in the Chrome extension. On mobile, tap **Expand** to view full screen and pinch to zoom, or tap **Code** and **Copy** on Mermaid diagrams. Answers in Slack, Discord, the website widget, and the API do not include inline visuals.
 
-## Approvals and Connect Cards
+## Approvals and connect cards
 
 When an action requires your confirmation, an approvals dock appears above the input bar. The dock shows one request at a time. Use the left and right arrows to move between requests.
 
-### Action Approvals
+### Action approvals
 
 For each approval request in the dock, select **Reject**, **Approve once**, or **Approve for this chat** (or **Approve for this command**). See [Approve tool calls](/overview/core_features/integrations#approve-tool-calls) for what each option does.
 
@@ -234,7 +234,7 @@ When an admin configures an **Auto Approval Model** at **Admin Panel → Default
 - **Auto**: a model approves safe actions automatically, and you approve the rest.
 - **Manual**: you approve every action that asks for permission.
 
-### Connect Cards
+### Connect cards
 
 When your request needs an integration you have not connected yet, Onyx places a **Connect** card in the approvals dock (for example, `Onyx suggests connecting Google Calendar`).
 
@@ -255,7 +255,7 @@ Select **Activity** in the chat header to open the Activity dropdown and monitor
 
 The Activity dropdown opens automatically when a chat starts background subagents or connects to Your Chrome. Select **Activity**, press **Escape**, or click outside to close it.
 
-## Explore Workspace Features
+## Explore workspace features
 
 <Columns cols={2}>
   <Card title="Projects" icon="folder-open" href="/overview/core_features/projects">

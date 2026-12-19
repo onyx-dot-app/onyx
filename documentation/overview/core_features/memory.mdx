@@ -8,7 +8,7 @@ icon: "brain"
 
 Onyx can remember facts about you across conversations in named Markdown files, and it can search your earlier chats when you ask about past discussions.
 
-## How Memory Files Work
+## How memory files work
 
 Your memory is stored as private Markdown files owned by your account:
 
@@ -17,7 +17,7 @@ Your memory is stored as private Markdown files owned by your account:
 
 When Onyx saves or updates a fact during a conversation, it applies the edit automatically without an approval prompt. The chat timeline shows an **Updated memory** step (or **Checking memory** when reading). Select **View memory** on the step to open the file that Onyx touched.
 
-## View and Edit Your Memories
+## View and edit your memories
 
 Memory Explorer is read-only. You inspect your memory files in Settings and ask for changes in chat.
 
@@ -43,7 +43,7 @@ Memory Explorer is read-only. You inspect your memory files in Settings and ask 
   Memory files do not keep edit history or an undo log. If you remove a fact, ask Onyx in chat to add it back if you need it later.
 </Note>
 
-## Memory and Past-Chat Controls
+## Memory and past-chat controls
 
 Manage how Onyx reads memories, writes memories, and searches your history under **Settings → Chat Preferences → Memory**:
 
@@ -55,7 +55,7 @@ Manage how Onyx reads memories, writes memories, and searches your history under
 
 An admin can turn Memory on or off for the entire workspace at **Admin Panel → Chat Preferences → Actions & Tools → Memory**. When an admin disables Memory, Onyx stops reading and updating memory files, and hides **Reference Stored Memories** and **Update Memories** in user settings. **Search Past Chats** remains under your own control.
 
-## Daily Memory Tidying
+## Daily memory tidying
 
 Once a day, Onyx tidies the memory of each user who chatted recently with **Update Memories** on. Onyx reviews your recent chats, `MEMORY.md`, and your newest topic files to:
 
@@ -66,7 +66,7 @@ Once a day, Onyx tidies the memory of each user who chatted recently with **Upda
 
 Each daily run adds at most 3 new entries to `MEMORY.md` and skips any file you edited while the pass was running. Daily tidying has no separate toggle; turn off **Update Memories** to stop it. Admins can assign a dedicated small **Memory Model** for memory tidying at **Admin Panel → Default Models**.
 
-## Privacy and Limits
+## Privacy and limits
 
 - **Incognito Chats**: Incognito sessions can read memories when **Reference Stored Memories** is on, but they always refuse memory writes and tell you nothing was saved.
 - **Anonymous users**: Memory reading and writing are always disabled for anonymous sessions.

@@ -89,7 +89,7 @@ The Onyx CLI (`onyx-cli`) lets you chat with your Onyx Agents, search your index
   </Step>
 </Steps>
 
-### Environment Variables
+### Environment variables
 
 Environment variables override values from `config.json`.
 
@@ -121,7 +121,7 @@ Environment variables override values from `config.json`.
 
 Pass `--version` to print client and server versions, or `--debug` for verbose logs.
 
-### Interactive Chat
+### Interactive chat
 
 ```shell
 onyx-cli chat
@@ -129,7 +129,7 @@ onyx-cli chat
 
 Pass `--agent-id` or `--agent-name` to start with a specific Agent, or `--no-stream-markdown` to disable progressive Markdown rendering.
 
-#### Tool Approvals
+#### Tool approvals
 
 When an Agent invokes an Action that requires approval (such as an MCP Action with the **Ask** policy), the TUI displays an approval card with the tool name and up to 10 arguments. The request waits without a timeout until you decide.
 
@@ -146,7 +146,7 @@ Shortcuts apply when the message input is empty. After you decide, the card upda
 
 While waiting for an approval, the response is paused on the server and cannot be stopped with `Escape` or `Ctrl+C`; decide each request instead. You can quit and return later with `/resume`. Background agent requests show the agent name (for example, `triage wants to run Create issue`) and do not block new messages.
 
-#### Agent Questions
+#### Agent questions
 
 An Agent can ask 1 to 4 clarifying questions before continuing. The TUI displays each question in sequence with numbered choices and an **Other** option.
 
@@ -160,7 +160,7 @@ An Agent can ask 1 to 4 clarifying questions before continuing. The TUI displays
 
 If a tool call in the same response also awaits approval, decide the approval first.
 
-### One-Shot Questions (`ask`)
+### One-shot questions (`ask`)
 
 ```shell
 onyx-cli ask "What is our company's PTO policy?"
@@ -190,7 +190,7 @@ Without a terminal, in CI, or with `--json`, `ask` applies the policies without 
 - `--approve`: `fail` rejects and exits `10`. `reject` continues without the tool. `once` and `session` approve.
 - `--questions`: `fail` continues and exits `12`. `skip` continues and exits `0`.
 
-### Search Documents (`search`)
+### Search documents (`search`)
 
 Search indexed documents and return ranked results without generating an answer:
 
@@ -229,7 +229,7 @@ onyx-cli serve --host 0.0.0.0 --port 2222
 
 Users connect with `ssh your-host -p 2222` and paste their own Personal Access Token at login.
 
-### Self-Hosted Deployment (`deploy`)
+### Self-hosted deployment (`deploy`)
 
 Install and manage a self-hosted Docker Compose deployment of Onyx with `onyx-cli deploy` (`install`, `upgrade`, `stop`, `status`, `logs`, `uninstall`) or the `install-onyx` alias:
 
@@ -245,7 +245,7 @@ onyx-cli deploy install
   Full guide for `onyx-cli deploy` and deployment lifecycle management.
 </Card>
 
-## Slash Commands (Interactive TUI)
+## Slash commands (interactive TUI)
 
 | Command | Description |
 | --- | --- |
@@ -261,7 +261,7 @@ onyx-cli deploy install
 | `/experiments` | List experimental features |
 | `/quit` | Exit Onyx CLI |
 
-## AI Coding Agent Skill and Automation
+## AI coding agent skill and automation
 
 AI coding agents such as Claude Code and Cursor can use `onyx-cli` to search internal knowledge directly from your development workspace. Install the bundled skill file so your coding agent discovers the CLI automatically:
 
@@ -273,7 +273,7 @@ onyx-cli install-skill --agent claude-code
 
 `install-skill` writes `.agents/skills/onyx-cli/SKILL.md` and creates a `.claude/skills/` symlink. Pass `--global` to install in your home directory, `--copy` to copy files instead of symlinking, or `--agent` to target a specific agent directory. You can inspect the skill at [`cli/internal/embedded/SKILL.md`](https://github.com/onyx-dot-app/onyx/blob/main/cli/internal/embedded/SKILL.md).
 
-### Non-Interactive Behavior and Exit Codes
+### Non-interactive behavior and exit codes
 
 When run without a terminal (from an AI coding agent, script, or pipe), `onyx-cli` writes results to `stdout` and progress to `stderr`, omits ANSI formatting and prompts, and truncates `ask` and `search` output above 50,000 bytes to a temporary file (pass `--max-output 0` to disable truncation).
 
@@ -295,7 +295,7 @@ export ONYX_SERVER_URL="https://your-onyx-server.com"
 export ONYX_PAT="your-pat"
 ```
 
-### Structured NDJSON Output
+### Structured NDJSON output
 
 Pass `--json` to `onyx-cli ask` for line-delimited JSON events:
 
@@ -315,7 +315,7 @@ onyx-cli ask --json "List all active API integrations"
 | `tool_question_request` | Clarifying questions from the Agent (handled by `--questions`). |
 | `tool_question_resolved` | Question outcome in `outcome` with `answers`. |
 
-## Keyboard Shortcuts
+## Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |

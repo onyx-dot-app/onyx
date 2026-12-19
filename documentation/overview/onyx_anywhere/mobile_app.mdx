@@ -14,7 +14,7 @@ Use the Onyx Mobile App on iOS and Android to chat with your Onyx Agents, browse
 - **File and photo attachments**: Attach documents or photos from your device library.
 - **Tool approvals and Agent questions**: Approve or reject tool calls (including automation approvals) and answer multi-step Agent questions inline.
 
-## Sign In
+## Sign in
 
 <Steps>
   <Step title="Enter your server URL">
@@ -31,9 +31,9 @@ Onyx Mobile keeps your session in the secure storage of your device. When you sw
   Mobile SSO currently supports email/password and Google sign-in. OIDC and SAML providers do not yet support mobile sign-in.
 </Info>
 
-## Chat, Visuals, and Approvals
+## Chat, visuals, and approvals
 
-### Chats, Projects, and Composer Controls
+### Chats, Projects, and composer controls
 
 Open the sidebar to start a new chat, resume a past session, or open a Project. From the composer, you can pick an Agent and model, attach documents or photos from your photo library, enable Deep Research, prefer a specific Action, and toggle plugins or sources on or off.
 
@@ -41,19 +41,19 @@ Open the sidebar to start a new chat, resume a past session, or open a Project. 
 - Your preferred Action, Deep Research switch, and source filters stay local to your device.
 - Generated images appear above the answer text.
 
-### Inline Visuals and Mermaid Diagrams
+### Inline visuals and Mermaid diagrams
 
 Onyx Mobile shows interactive visuals and Mermaid diagrams inside answers, the same as the web app.
 
 - Visuals cannot read your session. Onyx Mobile asks you to confirm before a visual opens a link or sends a message.
 - If your Onyx server does not serve the visual runtime, visuals show a link to open the chat in the web app, and Mermaid diagrams display their source code.
 
-### Tool Approvals and Agent Questions
+### Tool approvals and Agent questions
 
 - **Tool approvals**: When an Agent requests approval to run an Action, tap **Approve once**, **Approve for this chat** (or **Approve for this command**), or **Reject**. Requests to create or resume an automation show a compact card with schedule details, integration and skill counts, and **Create** / **Resume** or **Reject** buttons.
 - **Agent questions**: When an Agent asks questions before proceeding, answer one question per page on the question card (supporting single-select, multi-select, and **Other**), or type a message in the composer to answer all waiting questions at once.
 
-## Current Limitations
+## Current limitations
 
 The following web features are not available in Onyx Mobile yet:
 
@@ -65,7 +65,7 @@ The following web features are not available in Onyx Mobile yet:
 - Push notifications
 - OIDC and SAML sign-in
 
-## Self-Hosted Server Settings
+## Self-hosted server settings
 
 Self-hosted operators can configure mobile Google SSO handoff with these environment variables on the API server:
 
@@ -74,6 +74,6 @@ Self-hosted operators can configure mobile Google SSO handoff with these environ
 | `MOBILE_SSO_CODE_TTL_SECONDS` | `60` | Lifetime in seconds of the one-time code returned after browser Google SSO before the app exchanges it for a session token. |
 | `MOBILE_ALLOWED_REDIRECT_URIS` | `onyx://auth/callback` | Allowed deep-link redirect URIs for mobile SSO completion. |
 
-## Building from Source
+## Building from source
 
 To build and run Onyx Mobile locally for iOS or Android, see [`mobile/README.md`](https://github.com/onyx-dot-app/onyx/blob/main/mobile/README.md) in the Onyx repository.

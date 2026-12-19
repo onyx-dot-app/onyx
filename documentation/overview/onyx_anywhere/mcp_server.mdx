@@ -11,13 +11,13 @@ Connect your AI client to the Onyx MCP server so it can search your Onyx documen
   This page covers Onyx acting as an MCP **server**. To connect an external MCP server so Onyx Agents can use its actions, see [MCP integrations](/admins/plugins/mcp).
 </Note>
 
-## Before You Connect
+## Before you connect
 
 - Get your Onyx MCP URL from your admin, such as `https://onyx.example.com/mcp/`.
 - Confirm your Onyx account has the **Search** (`read:search`) and **Create User Access Token** (`create:user_api_keys`) permissions to approve OAuth access.
 - Self-hosted Onyx requires HTTPS (or loopback HTTP for local development) for OAuth. The MCP server is available on all editions and is enabled by default in Docker Compose and Helm deployments.
 
-## Connect Your AI Client
+## Connect your AI client
 
 <CardGroup cols={2}>
   <Card title="Claude" icon="message" href="/overview/onyx_anywhere/mcp_server/claude">
@@ -39,7 +39,7 @@ Connect your AI client to the Onyx MCP server so it can search your Onyx documen
 
 For any other MCP client, add your Onyx MCP URL as a remote Streamable HTTP server with OAuth (public PKCE S256 client).
 
-## Sign In and Approve Access
+## Sign in and approve access
 
 Your client opens Onyx in your browser. Sign in with your own Onyx user account, review the app name and account, and select **Allow access**. API keys and service accounts cannot approve OAuth access.
 
@@ -50,7 +50,7 @@ Your client opens Onyx in your browser. Sign in with your own Onyx user account,
   width="320"
 />
 
-### Test the Connection
+### Test the connection
 
 Send this prompt from your AI client:
 
@@ -62,7 +62,7 @@ If you cannot access Onyx or find a relevant document, say so explicitly.
 
 The client should call `search_indexed_documents` and return document titles and source links. Try a document you know you can open in Onyx.
 
-## Permissions and Data Access
+## Permissions and data access
 
 An OAuth-connected app receives the `read:search`, `read:chat`, and `write:chat` scopes. It can search documents you can access, query metadata, search the web, open web pages, read your custom skills, and run skills in new Onyx chats. It cannot create API keys or call other Onyx APIs. Your document permissions always apply.
 
@@ -70,7 +70,7 @@ All tools except `run_skill` are read-only. `run_skill` creates a new chat where
 
 Your AI client receives the content Onyx returns. Connect only clients your organization approves.
 
-## Connection Expiry
+## Connection expiry
 
 | Credential | Lifetime |
 | --- | --- |
@@ -79,7 +79,7 @@ Your AI client receives the content Onyx returns. Connect only clients your orga
 
 After 30 days, sign in and approve access again. If a client reuses a rotated refresh token, Onyx revokes the grant and requires you to reconnect.
 
-## Manage Connected Apps
+## Manage connected apps
 
 <img
   className="rounded-image"
@@ -92,7 +92,7 @@ To revoke an OAuth-connected app, open **Settings → 3rd Party Access → Conne
 
 To switch accounts, sign out of Onyx in your client and reconnect with the other account.
 
-## Use a Personal Access Token Instead
+## Use a personal access token instead
 
 If your client does not support OAuth, create a [Personal Access Token](/developers/overview#personal-access-tokens) in **Settings → 3rd Party Access → Access Tokens**. Grant **Search → Read** (`read:search`) and **Chat → Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can call every tool except `run_skill`, and cannot list or read custom skills. On Onyx Cloud, Personal Access Tokens require a paid subscription.
 
@@ -106,7 +106,7 @@ export ONYX_TOKEN
 
 Then configure [Codex](/overview/onyx_anywhere/mcp_server/codex#personal-access-token) or [Claude Code](/overview/onyx_anywhere/mcp_server/claude_code#personal-access-token).
 
-## Example Prompts
+## Example prompts
 
 Replace workspace names and dates with values from your organization.
 
@@ -147,7 +147,7 @@ Return document titles, update dates, and source links.
 
 `time_cutoff` filters by document update timestamp, not dates mentioned in document text.
 
-## Tool Reference
+## Tool reference
 
 Failed tool calls return an MCP error with a diagnostic message. A search that matches no documents returns a successful empty result.
 
@@ -259,7 +259,7 @@ Returns `answer` (Markdown with `[[n]](url)` citation links), `citations`, `chat
 - **Personal Access Token sessions**: If a skill pauses for an approval or clarifying question, `run_skill` returns an error containing `chat_url` so you can open and continue the chat in Onyx.
 - **Timeouts**: Onyx stops a skill run after 1 hour. Progress notifications are sent when requested, though some clients enforce their own tool timeout (in Claude Code, set `MCP_TOOL_TIMEOUT` in milliseconds for long-running skills).
 
-## Resource Reference
+## Resource reference
 
 Clients that support MCP resources can read these resources directly:
 
@@ -273,7 +273,7 @@ Clients that support MCP resources can read these resources directly:
 
 `onyx://documents/{document_id}` is a resource template enforcing the same document permissions as search. Documents you cannot access return a "resource not found" error.
 
-### MCP Skills Extension (`skill://`)
+### MCP Skills extension (`skill://`)
 
 The Onyx MCP server implements the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (SEP-2640) so clients can load your custom Onyx skills and run them with their own model.
 
