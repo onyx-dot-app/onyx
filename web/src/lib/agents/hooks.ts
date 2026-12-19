@@ -387,8 +387,10 @@ export function useAgentChip(): {
   const sessionAgent = useSessionAgent();
   const incognito = useIncognitoOptional()?.incognitoEnabled ?? false;
   const stored = useAgentChipStore();
+  // Only the app's chat pages offer agents. Any other path that reads as a
+  // new session, such as the extension's new tab, keeps its own agent.
   const key =
-    activeProject !== null
+    activeProject !== null || path !== "/app"
       ? null
       : (appPosition.chat() ??
         (appPosition.isNewSession() || appPosition.isAgent()

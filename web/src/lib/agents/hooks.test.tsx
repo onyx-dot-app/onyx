@@ -193,10 +193,10 @@ it("limits example agents to preview lists and never saves example pins", async 
 });
 
 let mockAgentPath = "/app";
+let mockAgentParam = String(examples[1]!.id);
 jest.mock("@opal/navigation", () => ({
   ...jest.requireActual("@opal/navigation"),
-  useSearchParams: () =>
-    new URLSearchParams({ agentId: String(examples[1]!.id) }),
+  useSearchParams: () => new URLSearchParams({ agentId: mockAgentParam }),
   usePathname: () => mockAgentPath,
 }));
 jest.mock("@/lib/settings/hooks", () => ({ useSettings: () => ({}) }));
@@ -241,4 +241,20 @@ it("hides a bookmarked agent while incognito, and brings it back after", () => {
   mockIncognito = false;
   rerender();
   expect(result.current).toBe(examples[1]);
+});
+
+it("offers no chip outside the app's chat pages, so the extension keeps its agent", () => {
+  signedIn("resolved", []);
+  mockAgentParam = String(agents[1]!.id);
+  try {
+    mockAgentPath = "/app";
+    const { result, rerender } = renderHook(() => useActiveAgent());
+    expect(result.current).toBe(agents[1]);
+    mockAgentPath = "/nrf";
+    rerender();
+    expect(result.current).toBe(agents[0]);
+  } finally {
+    mockAgentParam = String(examples[1]!.id);
+    mockAgentPath = "/app";
+  }
 });
