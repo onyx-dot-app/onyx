@@ -39,7 +39,8 @@ func newAuditGateCommand() *cobra.Command {
 
 Check dependencies, Dependabot alerts, Actions, application bases and the
 sandbox images built from this checkout. Scan the sandbox browser inventory
-once and enforce its update policy. Check the kernel and Firecracker pins when
+once and enforce its update policy. Check installed npm packages when the
+branch builds the npm inventory. Check the kernel and Firecracker pins when
 the branch builds a host agent. Run its Go vulnerability check on branches
 that ship the check. Critical image findings, high or critical pin
 findings, reachable Go vulnerabilities and failed scans stop the gate.
@@ -111,6 +112,9 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 			hasHost = true
 		case "sandbox-container":
 			hasContainer = true
+			// Older checkouts build containers without an npm inventory.
+			_, err := os.Stat("deployment/craft-runtime/npm-inventory.sh")
+			imageOpts.SandboxNPM = !errors.Is(err, os.ErrNotExist)
 		}
 		if component == "sandbox-container" || (component == "sandbox" && !hasContainer) {
 			imageOpts.SBOMs = []string{"/opt/chrome/browser.cdx.json"}

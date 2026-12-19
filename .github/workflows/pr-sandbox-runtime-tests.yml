@@ -85,9 +85,9 @@ jobs:
         with:
           go-version-file: tools/ods/go.mod
           cache-dependency-path: tools/ods/go.sum
-      - name: Audit runtime and supplemental inventory
+      - name: Audit the Chrome and npm inventories
         working-directory: tools/ods
-        run: go run ./odsaudit image onyxdotapp/craft-runtime:ci --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
+        run: go run ./odsaudit image onyxdotapp/craft-runtime:ci --sandbox-npm --sbom /opt/chrome/browser.cdx.json --sbom-only --strict
       - name: Check runtime offline
         run: |
           docker run --rm --network none --shm-size=256m \

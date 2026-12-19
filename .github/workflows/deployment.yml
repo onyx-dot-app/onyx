@@ -410,7 +410,7 @@ jobs:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      # The container inherits the runtime and its Chrome installation.
+      # The container inherits the runtime and its Chrome and npm inventories.
       # Include the container packages and the shared inventory in SARIF.
       - name: Audit sandbox images
         id: sandbox-audit
@@ -429,7 +429,7 @@ jobs:
           status=0
           "${RUNNER_TEMP}/ods-audit" image "${RUNTIME_IMAGE}" --fail-on=critical --strict || status=1
           "${RUNNER_TEMP}/ods-audit" image "${CONTAINER_IMAGE}" \
-            --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
+            --sandbox-npm --sbom /opt/chrome/browser.cdx.json --update-policy s3://onyx-internal-tools/audit/updates.json \
             --fail-on=critical --strict --format=sarif,text > image-audit-sandbox.sarif || status=1
           jq -e --arg uri deployment/craft-runtime/Dockerfile \
             '(.runs[]?.results[]?.locations[]?.physicalLocation.artifactLocation.uri) |= $uri' \

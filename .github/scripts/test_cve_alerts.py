@@ -45,7 +45,7 @@ class CVEAlertsTests(unittest.TestCase):
             resolver.chmod(0o755)
             scanner = root / "ods-audit"
             scanner.write_text("""#!/bin/bash
-echo "$*" > args
+echo "$*" >> args
 echo '{"blocking":[]}'
 # A completed scan can return a nonzero verdict.
 test "$1" = node-images
@@ -53,6 +53,7 @@ test "$1" = node-images
             scanner.chmod(0o755)
             for component in components:
                 with self.subTest(component=component):
+                    (root / "args").write_text("")
                     subprocess.run(
                         [
                             "bash",
@@ -75,6 +76,13 @@ test "$1" = node-images
                         "/opt/chrome/browser.cdx.json" in args,
                         component == "sandbox-container",
                     )
+                    self.assertEqual(
+                        "--sandbox-npm" in args, component == "sandbox-container"
+                    )
+                    if component == "sandbox-container":
+                        self.assertTrue((root / "image-sandbox-npm.json").is_file())
+                        self.assertEqual(args.count("--sandbox-npm"), 1)
+                        self.assertIn("--sbom-only", args)
                     self.assertNotIn("--update-policy", args)
                     if component == "craft-fc":
                         self.assertIn("craft-fc --fail-on=high", args)
@@ -98,7 +106,11 @@ printf '%s\\n' "$@" > args
 echo '[{"key":"npm/example","advisories":[{"id":"test"}]}]' | tee failing.json
 """)
             scanner.chmod(0o755)
-            reports = ["deps.json", *(f"image-{name}.json" for name in sorted(IMAGES))]
+            reports = [
+                "deps.json",
+                "image-sandbox-npm.json",
+                *(f"image-{name}.json" for name in sorted(IMAGES)),
+            ]
             for name in reports:
                 (results / name).write_text('{"blocking":null}')
             (results / "extra.json").write_text('{"blocking":[]}')

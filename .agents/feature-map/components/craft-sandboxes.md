@@ -662,7 +662,9 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   Stale observations warn while recorded deadlines remain enforced.
   The release workflow scans both final images by digest. The `audit-gate` job requires
   every selected audit to pass before any release tag is applied. The container
-  audit checks the shared Chrome inventory and supplies the sandbox SARIF report.
+  audit checks the shared Chrome and npm inventories and supplies the sandbox SARIF report.
+  `deployment/craft-runtime/npm-inventory.sh` records installed global and browser service dependencies.
+  OSV must return every installed npm version in the inventory.
   CVE Alerts and local ODS scan the runtime, container and converted guest filesystem.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.
   `.github/workflows/update-browsers.yml` uses the shared task-PR workflow

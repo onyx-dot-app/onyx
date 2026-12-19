@@ -141,7 +141,7 @@ func TestRunAuditGate_legacySandboxBrowser(t *testing.T) {
 	if backend := scanOf(t, *scanned, "c"); !slices.Equal(backend.SBOMs, []string{backendSBOM}) || backend.UpdatePolicyURL != "" {
 		t.Fatalf("backend scan: want its browser inventory and no update policy, got %+v", backend)
 	}
-	if sandbox := scanOf(t, *scanned, "d"); !slices.Equal(sandbox.SBOMs, []string{"/opt/chrome/browser.cdx.json"}) || sandbox.UpdatePolicyURL != audit.DefaultUpdatePolicyURL {
+	if sandbox := scanOf(t, *scanned, "d"); sandbox.SandboxNPM || !slices.Equal(sandbox.SBOMs, []string{"/opt/chrome/browser.cdx.json"}) || sandbox.UpdatePolicyURL != audit.DefaultUpdatePolicyURL {
 		t.Fatalf("sandbox scan: want its browser inventory with the update policy, got %+v", sandbox)
 	}
 	for _, image := range []string{"a", "b"} {
@@ -189,7 +189,7 @@ func TestRunAuditGate_failures(t *testing.T) {
 }
 
 func TestRunAuditGate_sandboxRelease(t *testing.T) {
-	for _, failure := range []string{"clean", "sandbox", "sandbox-container", "sandbox-rootfs", "craft-fc-host-agent", "pins", "go", "missing-rootfs", "overdue", "docker-error"} {
+	for _, failure := range []string{"clean", "pre-inventory", "sandbox", "sandbox-container", "sandbox-rootfs", "craft-fc-host-agent", "pins", "go", "missing-rootfs", "overdue", "docker-error"} {
 		t.Run(failure, func(t *testing.T) {
 			script := writeGateScript(t, `
 if [ "$1" = sandbox-container ] && [ "$FAIL" = docker-error ]; then
@@ -202,6 +202,15 @@ if [ "$1" = sandbox-rootfs ] && [ "$FAIL" = missing-rootfs ]; then
 fi
 echo "$1"`)
 			t.Setenv("FAIL", failure)
+			t.Chdir(t.TempDir())
+			if failure != "pre-inventory" {
+				if err := os.MkdirAll("deployment/craft-runtime", 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile("deployment/craft-runtime/npm-inventory.sh", nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			goCheck := filepath.Join(filepath.Dir(script), "check-sandbox-go.sh")
 			if err := os.WriteFile(goCheck, []byte(`test "$FAIL" != go`), 0o600); err != nil {
 				t.Fatal(err)
@@ -223,7 +232,7 @@ echo "$1"`)
 			pins := stubCraftFC(t, result, nil)
 			scanned := fakeGateScans(t, &audit.Result{}, nil, images, nil)
 			err := runAuditGate(&AuditGateOptions{Script: script, IgnoreURL: "allow"}, &bytes.Buffer{}, &bytes.Buffer{})
-			if (err != nil) != (failure != "clean") {
+			if (err != nil) != (failure != "clean" && failure != "pre-inventory") {
 				t.Fatalf("failure=%q err=%v", failure, err)
 			}
 			switch failure {
@@ -235,7 +244,7 @@ echo "$1"`)
 			}
 			for name := range images {
 				got := scanOf(t, *scanned, name)
-				if got.FailOn != audit.SeverityCritical || got.IgnoreURL != "allow" {
+				if got.FailOn != audit.SeverityCritical || got.IgnoreURL != "allow" || got.SandboxNPM != (name == "sandbox-container" && failure != "pre-inventory") {
 					t.Fatalf("wrong gate options: %+v", got)
 				}
 				if name == "sandbox-container" {

@@ -213,6 +213,8 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
                         self.assertIn("--fail-on=critical", call)
                         self.assertIn("--strict", call)
                     if step == "Audit sandbox images":
+                        self.assertNotIn("--sandbox-npm", calls[0])
+                        self.assertIn("--sandbox-npm", calls[1])
                         self.assertNotIn("--sbom", calls[0])
                         self.assertIn("--sbom /opt/chrome/browser.cdx.json", calls[1])
                         self.assertIn(

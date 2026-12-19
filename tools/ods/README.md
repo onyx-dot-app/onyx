@@ -1271,6 +1271,13 @@ Docker must be available. Missing inventory, empty inventory, and scanner errors
 Use `--sbom-only` when a job checks only software from supplemental inventories.
 The same advisory exceptions, JSON/SARIF reports, and CVE alerts apply to both scanners.
 
+Add `--sandbox-npm` to scan the installed npm packages in the sandbox container.
+The runtime records the global tools, browser service and their installed dependencies
+in `/opt/onyx/npm.cdx.json`. OSV must return a result for every name and version.
+A missing inventory or incomplete scan fails the audit. The container inherits the
+inventory from the runtime, so the gate checks it once. The browser update policy
+applies only to Chrome.
+
 Deployment applies update deadlines to the sandbox browser with `--update-policy s3://onyx-internal-tools/audit/updates.json`.
 The backend's Playwright Chromium has no update deadlines. Its critical findings block a release like other backend findings.
 PR audits and CVE collection scan vulnerabilities without reading update policy.
