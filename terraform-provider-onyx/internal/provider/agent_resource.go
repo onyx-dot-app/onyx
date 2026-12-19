@@ -442,13 +442,16 @@ func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool,
 // endpoint, which needs organization-wide agent management. It reads the
 // configuration, not the plan: the plan holds the computed state value when
 // the attribute is left out, and an owner without that right must still be
-// able to update the agent.
-func (r *agentResource) applyInstallationPolicy(ctx context.Context, id int64, config tfsdk.Config, remote *client.Agent) error {
+// able to update the agent. It also needs the plan to agree: with
+// lifecycle.ignore_changes the plan keeps the stored value, and writing the
+// configured one would change the agent behind that setting.
+func (r *agentResource) applyInstallationPolicy(ctx context.Context, id int64, config tfsdk.Config, planned types.String, remote *client.Agent) error {
 	var configured types.String
 	if diags := config.GetAttribute(ctx, path.Root("installation_policy"), &configured); diags.HasError() {
 		return fmt.Errorf("read installation_policy from the configuration")
 	}
-	if configured.IsNull() || configured.IsUnknown() || remote.InstallationPolicy == configured.ValueString() {
+	if configured.IsNull() || configured.IsUnknown() || !planned.Equal(configured) ||
+		remote.InstallationPolicy == configured.ValueString() {
 		return nil
 	}
 	if err := r.client.SetAgentInstallationPolicy(ctx, id, configured.ValueString()); err != nil {
@@ -501,7 +504,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// written, so the agent that now exists stays tracked.
 	listedErr := r.applyListed(ctx, remote.ID, plan.IsListed.ValueBool(), remote)
 	if listedErr == nil {
-		listedErr = r.applyInstallationPolicy(ctx, remote.ID, req.Config, remote)
+		listedErr = r.applyInstallationPolicy(ctx, remote.ID, req.Config, plan.InstallationPolicy, remote)
 	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
@@ -574,7 +577,7 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 		listedErr = r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
 	}
 	if listedErr == nil {
-		listedErr = r.applyInstallationPolicy(ctx, id, req.Config, remote)
+		listedErr = r.applyInstallationPolicy(ctx, id, req.Config, plan.InstallationPolicy, remote)
 	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {

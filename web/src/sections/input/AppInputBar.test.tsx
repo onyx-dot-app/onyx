@@ -176,6 +176,7 @@ let mockChipAgent: MinimalAgent | undefined;
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => undefined,
   useSessionAgent: () => undefined,
+  useAgentStates: () => ({ isLoading: false, error: undefined }),
   useAgentChip: () => ({
     key: mockChatId ?? "new:null",
     agent: mockChipAgent,

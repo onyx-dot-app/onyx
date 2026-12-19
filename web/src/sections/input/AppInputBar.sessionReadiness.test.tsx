@@ -98,6 +98,7 @@ let mockChip: { key: string | null; agent?: { id: number; name: string } } = {
 jest.mock("@/lib/agents/hooks", () => ({
   useAgentChip: () => mockChip,
   useSessionAgent: () => ({ id: 0, name: "Onyx" }),
+  useAgentStates: () => ({ isLoading: false, error: undefined }),
   useAgents: () => ({ agents: [] }),
   setAgentChip: jest.fn(),
 }));
