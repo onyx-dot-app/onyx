@@ -18113,11 +18113,11 @@
       "loadMore": "Cargar más",
       "markAllViewed": "Marcar todo como visto",
       "markAllViewedFailed": "No se pudieron marcar las ejecuciones como vistas. Inténtalo de nuevo.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Ejecutar una vez} other {Programación}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación.} agent_exception {Error: la ejecución encontró un error.} stuck {Descartada: un problema del worker detuvo esta ejecución.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de una hora.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear, así que la automatización está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó.} needs_integration {Error: una integración requiere iniciar sesión.} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} other {Fallida: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior espera una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso.} other {Omitida.}}",
-      "retiredDetail": "Ya no está disponible",
-      "errorDetail": "Fallida: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Programada}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelada: la siguiente ejecución programada la reemplazó mientras esperaba aprobación.} approval_timeout {Cancelada: nadie respondió la aprobación en 24 horas. Para omitir la aprobación, configura la acción como Permitir en Ajustes de aprobación. Si Permitir no está disponible, responde la próxima aprobación en 24 horas.} user_cancelled {Detenida por ti.} agent_permission_required {Una acción necesitaba aprobación. Revisa los ajustes de aprobación y vuelve a ejecutar la automatización.} agent_exception {{hasChat, select, true {Error: la ejecución encontró un error. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: la ejecución encontró un error. Usa Ejecutar una vez para intentarlo de nuevo.}}} stuck {Descartada: un problema del worker detuvo esta ejecución. Usa «Ejecutar una vez» para intentarlo de nuevo.} no_worker {Descartada: ningún worker inició esta ejecución. Pide a tu admin que revise los workers de automatización.} worker_stopped {Descartada: la ejecución no recibió respuesta en 15 minutos. Usa «Ejecutar una vez» para intentarlo de nuevo.} timeout {Error: la ejecución alcanzó el límite de tiempo de un turno de chat. Divide el prompt en automatizaciones más pequeñas.} chat_deleted {Cancelada: se eliminó el chat de esta ejecución.} owner_cannot_chat {Fallida: ya no puedes chatear. Pide acceso al chat a un administrador y luego reanuda la automatización si está en pausa.} rate_limited {Fallida: se alcanzó el límite de uso. Usa Ejecutar una vez cuando se restablezca el límite.} provider_unavailable {Fallida: el proveedor del modelo de IA no estaba disponible. Más tarde, usa Ejecutar una vez para intentarlo de nuevo.} integration_wait_timeout {Cancelada: una integración no funcionó durante 7 días, así que la automatización se pausó. Corrige la integración en Personalizar y luego reanuda la automatización.} needs_integration {{hasChat, select, true {Error: una integración requiere iniciar sesión. Abre el chat para conectarla.} other {Error: una integración requiere iniciar sesión. Conéctala en Personalizar y luego usa Ejecutar una vez.}}} step_limit {Detenida antes de terminar: la ejecución usó todos sus pasos antes de terminar.} other {{hasChat, select, true {La ejecución no terminó. Abre el chat para ver qué pasó.} other {La ejecución no terminó. Usa Ejecutar una vez para intentarlo de nuevo.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Omitida: una ejecución anterior esperaba el inicio de sesión de una integración.} prior_in_flight {Omitida: la ejecución anterior seguía en curso. Para recuperar esta ejecución, usa «Ejecutar una vez» cuando termine la ejecución anterior.} other {Omitida: la ejecución no empezó. Usa «Ejecutar una vez» para intentarlo de nuevo.}}",
+      "retiredDetail": "Esta ejecución es de antes de que las automatizaciones pasaran al chat, así que no se puede abrir.",
+      "errorDetail": "{hasChat, select, true {Error: {detail}. Abre el chat para ver qué pasó o usa Ejecutar una vez para intentarlo de nuevo.} other {Error: {detail}. Usa Ejecutar una vez para intentarlo de nuevo.}}",
       "needsIntegration": "Error: conecta {names} en el chat de la ejecución para terminar esta ejecución.",
       "columns": {
         "started": "Inicio",
@@ -18198,7 +18198,8 @@
           "completed": "Esta automatización está completada. Su programación no tiene más ejecuciones.",
           "nextRuns": "Próximas ejecuciones en {timeZone}: {runs}"
         }
-      }
+      },
+      "detailsTitle": "Detalles"
     },
     "banner": {
       "title": "Ejecución programada de {task}",
@@ -18333,9 +18334,9 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "El intervalo debe ser un número entero de al menos 1.",
-        "dayIntervalTimeRequired": "Elige una hora del día para los intervalos en días.",
+        "dayIntervalTimeRequired": "Elige la hora del día en que empieza la ejecución.",
         "timeRequired": "Elige una hora del día.",
-        "weekdayOutOfRange": "Los días de la semana deben ser 0-6 (dom..sáb).",
+        "weekdayOutOfRange": "Elige días de domingo a sábado.",
         "cronRequired": "Introduce una expresión cron.",
         "cronFieldCount": "Cron debe tener exactamente 5 campos (minuto hora día mes día de la semana)."
       },

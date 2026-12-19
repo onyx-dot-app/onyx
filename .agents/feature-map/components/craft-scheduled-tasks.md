@@ -210,7 +210,11 @@ run_scheduled_task -> onyx/scheduled_tasks/executor.py:run_scheduled_task_logic
   3 run_chat_turn(prompt, approval_mode=INTERACTIVE)  completes or parks
   4 sync_chat_run__no_commit: the response status gives the run status
   any exception -> FAILED + notification; executor.py:_error_class maps
-    OnyxError codes to error classes, and only an OnyxError detail is shown
+    OnyxError codes to error classes, and only an OnyxError detail is kept
+    (other errors keep no error_detail). ScheduledRunHistory.tsx:runDetail
+    gives each error class and skip reason a sentence with a next step that
+    depends on whether the run has a chat; an unknown class gets a generic
+    sentence, never its code
 
 Approval in the chat -> the turn resumes on an API server; the next dispatch
 tick moves the run to RUNNING and then to its end status.

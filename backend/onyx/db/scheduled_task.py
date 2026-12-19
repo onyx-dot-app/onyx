@@ -528,8 +528,12 @@ def mark_run_status(
     summary: str | None = None,
     started_at: datetime | None = None,
     clear_chat_session: bool = False,
+    clear_error_detail: bool = False,
 ) -> ScheduledTaskRun:
     """Update a run row's status + optional fields.
+
+    A ``None`` field keeps the stored value. ``clear_error_detail`` writes
+    ``error_detail`` as given, ``None`` included.
 
     A QUEUED run's ``started_at`` is its queue clock; the move to RUNNING
     passes ``started_at`` so it becomes the real start.
@@ -572,7 +576,7 @@ def mark_run_status(
         run.skip_reason = skip_reason
     if error_class is not None:
         run.error_class = error_class
-    if error_detail is not None:
+    if clear_error_detail or error_detail is not None:
         run.error_detail = error_detail
     if missing_integration_ids is not None:
         run.missing_integration_ids = missing_integration_ids
