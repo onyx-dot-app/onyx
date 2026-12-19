@@ -1,8 +1,8 @@
 """Queries behind the access decisions in `onyx.access.access`."""
 
-from typing import NamedTuple
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy import cast as sa_cast
 from sqlalchemy import or_, select
 from sqlalchemy.dialects import postgresql
@@ -95,7 +95,7 @@ def user_can_access_chat_message_file(
     return db_session.execute(chat_file_stmt).first() is not None
 
 
-class ChatOutputFileOwner(NamedTuple):
+class ChatOutputFileOwner(BaseModel):
     """The chat that owns a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`).
     `chat_session_id` is None for a file without one: a generated image from
     before the session stamp (`unstamped_image`), a published file without
@@ -105,55 +105,75 @@ class ChatOutputFileOwner(NamedTuple):
     unstamped_image: bool = False
 
 
-def get_chat_output_file_owner(
-    db_session: Session, file_id: str
-) -> ChatOutputFileOwner | None:
-    """The owner of a chat output file; None for any other file. A published
-    file and its thumbnail belong to their version's artifact's chat; any
-    other output file belongs to the chat of its session stamp."""
-    row = (
-        db_session.execute(
-            select(
-                FileRecord.file_origin,
-                FileRecord.file_metadata,
-                ChatArtifact.chat_session_id,
-            )
-            .select_from(FileRecord)
-            # On the literal, so each column's unique index serves the match.
-            .outerjoin(
-                ChatArtifactVersion,
-                or_(
-                    ChatArtifactVersion.file_id == file_id,
-                    ChatArtifactVersion.thumbnail_file_id == file_id,
-                ),
-            )
-            .outerjoin(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
-            .where(
-                FileRecord.file_id == file_id,
-                FileRecord.file_origin.in_(CHAT_OUTPUT_FILE_ORIGINS),
-            )
+class ChatOutputFileRow(BaseModel):
+    origin: FileOrigin
+    # The record's JSON metadata; can be NULL.
+    file_metadata: object
+    # A published file and its thumbnail: their version's artifact, number
+    # and the artifact's chat.
+    artifact_id: UUID | None
+    version: int | None
+    artifact_chat_session_id: UUID | None
+
+    def owner(self) -> ChatOutputFileOwner:
+        """A published file and its thumbnail belong to their version's
+        artifact's chat; any other output file belongs to the chat of its
+        session stamp."""
+        if self.origin in CHAT_ARTIFACT_FILE_ORIGINS:
+            return ChatOutputFileOwner(chat_session_id=self.artifact_chat_session_id)
+        stamp = (
+            self.file_metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
+            if isinstance(self.file_metadata, dict)
+            else None
         )
-        .tuples()
-        .first()
-    )
+        if stamp is None:
+            return ChatOutputFileOwner(
+                chat_session_id=None,
+                unstamped_image=self.origin == FileOrigin.CHAT_IMAGE_GEN,
+            )
+        try:
+            return ChatOutputFileOwner(chat_session_id=UUID(str(stamp)))
+        except ValueError:
+            return ChatOutputFileOwner(chat_session_id=None)
+
+
+def get_chat_output_file_row(
+    db_session: Session, file_id: str
+) -> ChatOutputFileRow | None:
+    """The row of a chat output file (`CHAT_OUTPUT_FILE_ORIGINS`); None for
+    any other file."""
+    row = db_session.execute(
+        select(
+            FileRecord.file_origin,
+            FileRecord.file_metadata,
+            ChatArtifactVersion.artifact_id,
+            ChatArtifactVersion.version,
+            ChatArtifact.chat_session_id,
+        )
+        .select_from(FileRecord)
+        # On the literal, so each column's unique index serves the match.
+        .outerjoin(
+            ChatArtifactVersion,
+            or_(
+                ChatArtifactVersion.file_id == file_id,
+                ChatArtifactVersion.thumbnail_file_id == file_id,
+            ),
+        )
+        .outerjoin(ChatArtifact, ChatArtifact.id == ChatArtifactVersion.artifact_id)
+        .where(
+            FileRecord.file_id == file_id,
+            FileRecord.file_origin.in_(CHAT_OUTPUT_FILE_ORIGINS),
+        )
+    ).first()
     if row is None:
         return None
-    origin, metadata, artifact_session_id = row
-    if origin in CHAT_ARTIFACT_FILE_ORIGINS:
-        return ChatOutputFileOwner(artifact_session_id)
-    stamp = (
-        metadata.get(CHAT_SESSION_ID_FILE_METADATA_KEY)
-        if isinstance(metadata, dict)
-        else None
+    return ChatOutputFileRow(
+        origin=row.file_origin,
+        file_metadata=row.file_metadata,
+        artifact_id=row.artifact_id,
+        version=row.version,
+        artifact_chat_session_id=row.chat_session_id,
     )
-    if stamp is None:
-        return ChatOutputFileOwner(
-            None, unstamped_image=origin == FileOrigin.CHAT_IMAGE_GEN
-        )
-    try:
-        return ChatOutputFileOwner(UUID(str(stamp)))
-    except ValueError:
-        return ChatOutputFileOwner(None)
 
 
 def is_chat_output_file_of_session(
@@ -162,8 +182,8 @@ def is_chat_output_file_of_session(
     """Whether `file_id` is an output file of exactly this chat session (a
     stamped tool output file or a published file), also before the turn's
     message is saved."""
-    owner = get_chat_output_file_owner(db_session, file_id)
-    return owner is not None and owner.chat_session_id == chat_session_id
+    row = get_chat_output_file_row(db_session, file_id)
+    return row is not None and row.owner().chat_session_id == chat_session_id
 
 
 def user_can_read_chat_session(
