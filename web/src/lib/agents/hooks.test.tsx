@@ -218,3 +218,27 @@ it("resolves a preview URL only in the app chat", () => {
   rerender();
   expect(result.current).toBe(agents[0]);
 });
+
+let mockIncognito = false;
+jest.mock("@/providers/IncognitoProvider", () => ({
+  useIncognitoOptional: () => ({ incognitoEnabled: mockIncognito }),
+}));
+
+it("hides a bookmarked agent while incognito, and brings it back after", () => {
+  signedIn("resolved", []);
+  mockAgentPath = "/app";
+  const { result, rerender } = renderHook(() => useActiveAgent(), {
+    wrapper: ({ children }) => (
+      <SeedContext.Provider value={{ agents: examples }}>
+        {children}
+      </SeedContext.Provider>
+    ),
+  });
+  expect(result.current).toBe(examples[1]);
+  mockIncognito = true;
+  rerender();
+  expect(result.current).toBe(agents[0]);
+  mockIncognito = false;
+  rerender();
+  expect(result.current).toBe(examples[1]);
+});

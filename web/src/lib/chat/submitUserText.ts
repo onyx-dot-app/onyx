@@ -1,3 +1,4 @@
+import { withAgentMention } from "@/lib/chat/mentions";
 import { useCallback, useEffect, useRef } from "react";
 import type { ChatState } from "@/app/app/types";
 import { useAnswerWithMessage, useWaitingQuestionIds } from "@/lib/chat/hooks";
@@ -122,23 +123,27 @@ export function useSubmitUserText({
 export function useWidgetSend({
   onSubmit,
   selectedModels,
+  agentId,
   ...options
 }: SubmitUserTextOptions & {
   onSubmit: (props: OnSubmitProps) => Promise<void>;
   /** The models of a multi-model send; undefined for one model. */
   selectedModels: OnSubmitProps["selectedModels"];
+  /** The chip's agent, which a queued message names; a send names it itself. */
+  agentId?: number;
 }): (text: string) => Promise<boolean> {
   const userText = useSubmitUserText(options);
   const sendRef = useRef<(text: string) => Promise<boolean>>(async () => false);
   useEffect(() => {
     sendRef.current = (text) =>
       userText.submit(
-        { message: text, mentions: [] },
+        { message: text, mentions: withAgentMention([], agentId) },
         {
           send: (composed) =>
             new Promise<boolean>((resolve) => {
               void onSubmit({
                 ...composed,
+                mentions: [],
                 currentMessageFiles: [],
                 selectedModels,
                 returnTo: () => resolve(false),

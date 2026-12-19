@@ -3,13 +3,18 @@ import {
   type ComposedMention,
   type ComposedMessage,
   type Mention,
+  type MessageMention,
   type PlacedMention,
 } from "@/lib/chat/types";
+import type { AgentMention } from "@onyx-ai/shared/api";
 import type { PickerSections } from "@/lib/skills/picker";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
+
+/** Opens the chat's `@` menu; a picked agent shows as the composer's chip. */
+export const AGENT_TRIGGER = "@";
 
 /** Messages sent before `/` hold their mentions as `@name`, so placement
  * accepts both. The composer writes only `MENTION_TRIGGER`. */
@@ -43,18 +48,29 @@ export function filterMentionEntries(
         .split(/\s+/)
         .some((word) => word.startsWith(prefix))
     ),
+    agents: entries.agents?.filter(({ agent }) =>
+      agent.name
+        .toLowerCase()
+        .split(/\s+/)
+        .some((word) => word.startsWith(prefix))
+    ),
   };
 }
 
 /** What a mention names: a skill by its name, an integration by its id. */
-export function mentionKey(mention: Mention): string {
+export function mentionKey(mention: MessageMention): string {
+  if (mention.type === "agent") return `agent:${mention.persona_id}`;
   return mention.type === "skill"
     ? `skill:${mention.name}`
     : `integration:${mention.integration_id}`;
 }
 
 /** A mention without the fields a record or a tile adds. */
-export function bareMention(mention: Mention): Mention {
+export function bareMention(mention: Mention): Mention;
+export function bareMention(mention: MessageMention): MessageMention;
+export function bareMention(mention: MessageMention): MessageMention {
+  if (mention.type === "agent")
+    return { type: "agent", persona_id: mention.persona_id };
   return mention.type === "skill"
     ? { type: "skill", name: mention.name }
     : {
@@ -81,6 +97,37 @@ export function trimComposedMessage<T extends ComposedMessage>(composed: T): T {
         )
       : composed.mentions,
   };
+}
+
+export function agentMentionOf(
+  mentions: readonly MessageMention[] | undefined
+): AgentMention | undefined {
+  return mentions?.find(
+    (mention): mention is AgentMention => mention.type === "agent"
+  );
+}
+
+/** `mentions` and the agent that answers the message, if one does. The
+ * agent goes first, so `requestMentions`' cap never drops it. */
+export function withAgentMention(
+  mentions: readonly ComposedMention[],
+  agentId: number | null | undefined
+): ComposedMention[] {
+  return agentId == null
+    ? [...mentions]
+    : [{ type: "agent", persona_id: agentId }, ...mentions];
+}
+
+/** The message for a refused agent handoff, by the server's error code. */
+export type AgentRejection = "noAccess" | "projectChat" | "oneAgent";
+const AGENT_REJECTIONS: Record<string, AgentRejection | undefined> = {
+  AGENT_ACCESS_DENIED: "noAccess",
+  AGENT_IN_PROJECT_CHAT: "projectChat",
+  MULTIPLE_AGENT_MENTIONS: "oneAgent",
+};
+
+export function agentRejection(errorCode?: string): AgentRejection | null {
+  return (errorCode && AGENT_REJECTIONS[errorCode]) || null;
 }
 
 function hasToken(text: string, name: string, index: number): boolean {
@@ -112,11 +159,11 @@ export function placeMentions(
         index + length <= tile.index ||
         tile.index + MENTION_TRIGGER.length + tile.name.length <= index
     );
-  const unplaced: ComposedMention[] = [];
+  const unplaced: (Mention & { index?: number })[] = [];
   for (const mention of mentions) {
-    // A mention with no text to hold, such as a pending one saved without
-    // its name, gets no tile.
-    if (!mention.name) continue;
+    // A mention with no text to hold, such as an agent or a pending one saved
+    // without its name, gets no tile.
+    if (mention.type === "agent" || !mention.name) continue;
     const length = MENTION_TRIGGER.length + mention.name.length;
     if (
       mention.index !== undefined &&
@@ -169,8 +216,8 @@ export function placeMentions(
  * and pending-message requests call it, so every entry path is bounded. */
 export function requestMentions(
   mentions: readonly ComposedMention[]
-): Mention[] {
-  const unique = new Map<string, Mention>();
+): MessageMention[] {
+  const unique = new Map<string, MessageMention>();
   for (const mention of mentions) {
     if (unique.size === MAX_MENTIONS_PER_MESSAGE) break;
     const key = mentionKey(mention);

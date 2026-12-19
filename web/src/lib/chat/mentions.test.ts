@@ -1,10 +1,12 @@
 import {
+  agentRejection,
   filterMentionEntries,
   placeMentions,
   requestMentions,
   trimComposedMessage,
+  withAgentMention,
 } from "@/lib/chat/mentions";
-import type { Mention } from "@/lib/chat/types";
+import { MAX_MENTIONS_PER_MESSAGE, type Mention } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 
@@ -253,5 +255,34 @@ describe("trimComposedMessage", () => {
     expect(
       trimComposedMessage({ message: " hello", mentions: [skill("a")] })
     ).toEqual({ message: "hello", mentions: [skill("a")] });
+  });
+});
+
+describe("agent mentions", () => {
+  const recorded = { type: "agent", persona_id: 5, name: "Budget" } as const;
+
+  it("resends a recorded agent mention as the agent, with no tile", () => {
+    expect(requestMentions([skill("review"), recorded])).toEqual([
+      skill("review"),
+      { type: "agent", persona_id: 5 },
+    ]);
+    expect(placeMentions("ask /Budget", [recorded])).toEqual([]);
+  });
+
+  it("keeps the agent when the message has the most mentions", () => {
+    const skills = Array.from({ length: MAX_MENTIONS_PER_MESSAGE }, (_, i) =>
+      skill(`s${i}`)
+    );
+    expect(requestMentions(withAgentMention(skills, 5))).toContainEqual({
+      type: "agent",
+      persona_id: 5,
+    });
+  });
+
+  it("names an agent refusal by its error code, not its status", () => {
+    expect(agentRejection("AGENT_ACCESS_DENIED")).toBe("noAccess");
+    expect(agentRejection("AGENT_IN_PROJECT_CHAT")).toBe("projectChat");
+    expect(agentRejection("MULTIPLE_AGENT_MENTIONS")).toBe("oneAgent");
+    expect(agentRejection("VALIDATION_ERROR")).toBeNull();
   });
 });

@@ -12185,6 +12185,9 @@
         },
         "manageSkills": {
           "label": "スキルを管理"
+        },
+        "agentsGroup": {
+          "label": "エージェント"
         }
       },
       "microphoneButton": {
@@ -14340,6 +14343,11 @@
       "questionName": "質問",
       "previous": "前のリクエスト（{count} 件中 {position} 件目）",
       "next": "次のリクエスト（{count} 件中 {position} 件目）"
+    },
+    "agentHandoff": {
+      "noAccess": "このエージェントは使用できません。エージェントのチップを削除するか、所有者に共有を依頼してください。",
+      "projectChat": "プロジェクトのチャットではエージェントにメッセージを送信できません。Onyx に聞くにはエージェントのチップを削除してください。",
+      "oneAgent": "1 つのメッセージで指定できるエージェントは 1 つだけです。"
     }
   },
   "common": {

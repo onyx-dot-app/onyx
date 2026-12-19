@@ -47,14 +47,26 @@ import { getPastedFilesIfNoText } from "@/lib/clipboard";
 import { PasteTiles, TaskBoxes } from "@/lib/chat/components";
 import EntryPickerPopover from "@/sections/input/EntryPickerPopover";
 import { useChatSkills, useEntryPicker } from "@/lib/skills/hooks";
-import type { PickerEntry } from "@/lib/skills/picker";
+import type { PickerEntry, PickerSections } from "@/lib/skills/picker";
+import {
+  setAgentChip,
+  useAgentChip,
+  useAgents,
+  useSessionAgent,
+} from "@/lib/agents/hooks";
+import { getLatestMessageChain } from "@/app/app/services/messageTree";
+import { DEFAULT_AGENT_ID } from "@/lib/constants";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import type { CaretText } from "@/lib/contentEditable";
 import {
+  AGENT_TRIGGER,
+  agentMentionOf,
   filterMentionEntries,
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
   trimComposedMessage,
+  withAgentMention,
 } from "@/lib/chat/mentions";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -103,6 +115,7 @@ import {
   SelectButton,
   ShadowDiv,
   Spacer,
+  Tag,
   Text,
 } from "@opal/components";
 import { useQueryController } from "@/providers/QueryControllerProvider";
@@ -201,6 +214,8 @@ interface ChatDraft extends ComposedMessage {
 interface DraftEdit {
   messageId: number;
   stash: ChatDraft;
+  /** The agent that the edited question named; the edit names it again. */
+  agentId?: number;
 }
 
 // Older drafts are plain text, or have mentions without an `index`.
@@ -229,6 +244,7 @@ function toStoredChatDraft(
     draft.edit = {
       messageId: edit.messageId,
       stash: toStoredChatDraft(edit.stash, edit.stash.files ?? []),
+      agentId: edit.agentId,
     };
   return draft;
 }
@@ -343,6 +359,7 @@ const AppInputBar = React.memo(function AppInputBar({
     setMessage,
     clearMessage,
     insertMentionTile,
+    deleteToken,
     appendMentionTile,
     handleInput,
     handleCompositionStart,
@@ -405,6 +422,7 @@ const AppInputBar = React.memo(function AppInputBar({
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
       // Each mention kind maps its picker entry kind.
+      if (entry.kind === "agent") return;
       insertMentionTile(
         entry.kind === "skill"
           ? { type: "skill", name: entry.name }
@@ -474,6 +492,42 @@ const AppInputBar = React.memo(function AppInputBar({
   const isNewSession = appPosition.isNewSession();
   const appMode = state.phase === "idle" ? state.appMode : undefined;
   const isSearchMode = (isNewSession && appMode === "search") || isSearchActive;
+
+  // The `@` menu sets the chip: the agent that answers the next messages.
+  const { key: chipKey, agent: chipAgent } = useAgentChip();
+  const sessionAgent = useSessionAgent();
+  const { agents } = useAgents();
+  // An edit names its question's agent, so it offers no other.
+  const agentsOffered =
+    chipKey !== null && !incognitoEnabled && !isSearchMode && !editing;
+  const shownChipAgent = agentsOffered ? chipAgent : undefined;
+  const agentEntries = useMemo(
+    (): PickerSections => ({
+      skills: [],
+      integrations: [],
+      agents: agentsOffered
+        ? agents
+            .filter((agent) => agent.id !== DEFAULT_AGENT_ID)
+            .map((agent) => ({ kind: "agent", agent }))
+        : [],
+    }),
+    [agentsOffered, agents]
+  );
+  const pickAgent = useCallback(
+    (entry: PickerEntry, token: CaretText) => {
+      if (entry.kind !== "agent") return;
+      deleteToken(token);
+      setAgentChip(chipKey, entry.agent.id);
+    },
+    [chipKey, deleteToken]
+  );
+  const agentPicker = useEntryPicker({
+    trigger: AGENT_TRIGGER,
+    entries: agentEntries,
+    filter: filterMentionEntries,
+    onSelect: pickAgent,
+  });
+  const pickerOpen = mentionPicker.open || agentPicker.open;
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
@@ -688,6 +742,7 @@ const AppInputBar = React.memo(function AppInputBar({
         ...(composerHistory.heldDraft ?? composedRef.current),
         files: currentMessageFiles,
       },
+      agentId: agentMentionOf(edited.mentions)?.persona_id,
     });
     setMessage(edited.message, edited.mentions);
     setCurrentMessageFiles(files);
@@ -803,7 +858,11 @@ const AppInputBar = React.memo(function AppInputBar({
     // Stop TTS first to prevent overlapping voices.
     stopTTS();
     if (editing) {
-      onSubmit({ ...submitted, messageIdToResend: editing.messageId });
+      onSubmit({
+        ...submitted,
+        mentions: withAgentMention(submitted.mentions, editing.agentId),
+        messageIdToResend: editing.messageId,
+      });
       endEdit(editing.stash);
       return;
     }
@@ -865,7 +924,7 @@ const AppInputBar = React.memo(function AppInputBar({
       pasteClipboard(data);
     },
     recall: (direction: "previous" | "next") => {
-      if (disabled || editing || mentionPicker.open) return;
+      if (disabled || editing || pickerOpen) return;
       inputRef.current?.focus();
       setCursorToEnd();
       composerHistory.recall(direction);
@@ -1031,7 +1090,29 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (await userText.submit(trimComposedMessage(composed), { delivery }))
+    const agentId = shownChipAgent?.id;
+    const lastQuestion = messageTree
+      ? getLatestMessageChain(messageTree).findLast(
+          (message) => message.type === "user"
+        )
+      : undefined;
+    const runningAgentId =
+      agentMentionOf(lastQuestion?.mentions)?.persona_id ?? sessionAgent?.id;
+    const forAnotherAgent =
+      agentId !== undefined || runningAgentId !== sessionAgent?.id;
+    if (
+      await userText.submit(
+        trimComposedMessage({
+          ...composed,
+          mentions: withAgentMention(composed.mentions, agentId),
+        }),
+        // The running response would read the message as its own, so a
+        // message for another agent waits for its own turn.
+        {
+          delivery: forAnotherAgent && delivery === "send" ? "queue" : delivery,
+        }
+      )
+    )
       return;
     returnText(sessionId, composed);
   }
@@ -1051,11 +1132,19 @@ const AppInputBar = React.memo(function AppInputBar({
       setEditWithdrawalSession((current) =>
         current === sessionId ? null : current
       );
-    if (edit && withdrawn)
+    if (edit && withdrawn) {
       returnText(sessionId, {
         message: withdrawn.message,
         mentions: withdrawn.mentions,
       });
+      // The chip holds the returned message's agent, as it was sent, while
+      // its chat is still open.
+      if (useChatSessionStore.getState().currentSessionId === sessionId)
+        setAgentChip(
+          chipKey,
+          agentMentionOf(withdrawn.mentions)?.persona_id ?? null
+        );
+    }
   }
 
   function interruptWithQueuedMessage(index: number) {
@@ -1152,8 +1241,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
+      agentPicker.onInput(event);
     },
-    [handleInput, mentionPicker.onInput]
+    [handleInput, mentionPicker.onInput, agentPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1602,12 +1692,28 @@ const AppInputBar = React.memo(function AppInputBar({
               </div>
             </div>
 
+            {shownChipAgent && (
+              <div className="flex flex-row ps-2 pt-2" data-testid="agent-chip">
+                <Tag
+                  icon={({ size }) => (
+                    <AgentAvatar agent={shownChipAgent} size={size} />
+                  )}
+                  title={shownChipAgent.name}
+                  truncate
+                  onRemove={() => {
+                    setAgentChip(chipKey, null);
+                    inputRef.current?.focus();
+                  }}
+                />
+              </div>
+            )}
+
             <div
               className={cn(
                 "flex flex-row items-center w-full overflow-hidden",
                 // The scroll shadow of the input is a rectangle. At the top of
                 // the bar, the row has the bar's corners.
-                !showFiles && "rounded-t-16"
+                !showFiles && !shownChipAgent && "rounded-t-16"
               )}
             >
               {/* The padding scrolls with the text, so a long message runs to
@@ -1668,7 +1774,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
                       return;
                     if (
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !editing &&
                       composerHistory.handleKeyDown(event)
                     )
@@ -1677,7 +1783,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     if (
                       event.key === "Escape" &&
                       editing &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.nativeEvent.isComposing
                     ) {
                       event.preventDefault();
@@ -1689,7 +1795,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     // to browser default: inserts <br>).
                     if (
                       event.key === "Enter" &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.shiftKey &&
                       !event.nativeEvent.isComposing
                     ) {
@@ -1770,6 +1876,16 @@ const AppInputBar = React.memo(function AppInputBar({
               onDismiss={mentionPicker.reset}
               trigger={MENTION_TRIGGER}
               onManageSkills={() => navigation.go(customizeTabHref("skills"))}
+            />
+            <EntryPickerPopover
+              open={agentPicker.open}
+              anchorRect={agentPicker.anchorRect}
+              query={agentPicker.query}
+              sections={agentPicker.sections}
+              onSelect={agentPicker.onSelect}
+              onEscape={agentPicker.onEscape}
+              onDismiss={agentPicker.reset}
+              trigger={AGENT_TRIGGER}
             />
           </div>
         </Disabled>

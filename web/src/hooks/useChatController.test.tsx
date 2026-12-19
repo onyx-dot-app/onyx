@@ -32,6 +32,7 @@ import {
   refreshChatSession,
 } from "@/lib/chat/settleChatSession";
 import type { MinimalAgent } from "@/lib/agents/types";
+import { setAgentChip } from "@/lib/agents/hooks";
 import type { LlmManager } from "@/lib/hooks";
 import {
   fetchSettledChatSession,
@@ -75,7 +76,10 @@ jest.mock("@/hooks/useChatSessions", () => ({
     addPendingChatSession: jest.fn(),
   }),
 }));
+let mockChipChoice = {};
 jest.mock("@/lib/agents/hooks", () => ({
+  agentChipChoice: () => mockChipChoice,
+  setAgentChip: jest.fn(),
   usePinnedAgents: () => ({
     pinnedAgents: [],
     togglePinnedAgent: jest.fn(async () => {}),
@@ -147,6 +151,7 @@ const toolConfiguration: ToolConfigurationHandle = {
   disabledToolIds: [],
   isIntegrationEnabled: jest.fn(() => true),
   allowed: null,
+  agentId: undefined,
   approvalMode: "default",
   setApprovalMode: jest.fn(),
   ready: true,
@@ -342,6 +347,38 @@ test("a private chat created for a replaced private session never opens", async 
   expect(sendMessage).not.toHaveBeenCalled();
   expect(useChatSessionStore.getState().currentSessionId).toBeNull();
 });
+
+test.each([false, true])(
+  "a new chat moves the chip to itself unless another composer picked since (picked: %s)",
+  async (picked) => {
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: null,
+    });
+    const creation = Promise.withResolvers<string>();
+    jest.mocked(createChatSession).mockReturnValueOnce(creation.promise);
+    jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+      yield sentTurn;
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    });
+    jest.mocked(setAgentChip).mockClear();
+    const { result } = renderChatController(jest.fn(), null);
+
+    await act(async () => {
+      const send = result.current.onSubmit({
+        message: "Question",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+      if (picked) mockChipChoice = {};
+      creation.resolve("session");
+      await send;
+    });
+
+    if (picked) expect(setAgentChip).not.toHaveBeenCalled();
+    else expect(setAgentChip).toHaveBeenCalledWith("session", null);
+  }
+);
 
 test.each([
   { isNewSession: false, stop: true },
@@ -1206,7 +1243,11 @@ test.each([false, true])(
         },
       ],
     };
-    const selectedConfiguration = { ...toolConfiguration, preferredToolId: 3 };
+    const selectedConfiguration = {
+      ...toolConfiguration,
+      agentId: preferredAgent.id,
+      preferredToolId: 3,
+    };
     const { result } = renderHook(() =>
       useChatController({
         llmManager: createLlmManager(),
@@ -1438,6 +1479,78 @@ test("an edit sends the composer's files and keeps a kept file's descriptor", as
           user_file_id: "user-added",
         },
       ],
+    })
+  );
+});
+
+test("an edit of another agent's question sends no tool choices or model made for the chip's agent", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  useChatSessionStore.getState().createSession("session");
+  jest
+    .mocked(sendMessage)
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 11, reserved_assistant_message_id: 12 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    })
+    .mockImplementationOnce(async function* () {
+      yield { user_message_id: 13, reserved_assistant_message_id: 14 };
+      yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+    });
+  const agent = (id: number) =>
+    ({ id, name: `Agent ${id}`, tools: [] }) as unknown as MinimalAgent;
+  const allowed = [{ type: "capability" as const, tool_id: 2 }];
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: { ...createLlmManager(), activeAgent: agent(7) },
+      toolConfiguration: { ...toolConfiguration, agentId: 7, allowed },
+      activeAgent: agent(7),
+      sessionAgent: agent(5),
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+  await act(async () =>
+    result.current.onSubmit({
+      message: "For the chip's agent",
+      mentions: [],
+      currentMessageFiles: [],
+    })
+  );
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      toolOptions: expect.objectContaining({
+        allowed,
+        internal_search_filters: expect.anything(),
+      }),
+      modelProvider: "provider",
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "Edited question for the session's agent",
+      mentions: [],
+      currentMessageFiles: [],
+      messageIdToResend: 11,
+    })
+  );
+  expect(sendMessage).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mentions: [],
+      toolOptions: expect.objectContaining({
+        allowed: null,
+        preferred: null,
+        internal_search_filters: null,
+      }),
+      modelProvider: undefined,
+      modelVersion: undefined,
+      modelConfigurationId: undefined,
     })
   );
 });

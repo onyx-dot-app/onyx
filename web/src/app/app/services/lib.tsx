@@ -203,7 +203,14 @@ export interface SendMessageParams {
   browser?: "chrome" | "sandbox" | null;
 }
 
-export class ChatSendRejectedError extends Error {}
+export class ChatSendRejectedError extends Error {
+  constructor(
+    message: string,
+    readonly errorCode?: string
+  ) {
+    super(message);
+  }
+}
 
 /** The chat waits for a tool approval or answers; the server saved nothing. */
 export class ApprovalPendingError extends ChatSendRejectedError {}
@@ -306,7 +313,7 @@ export async function* sendMessage({
       throw new ApprovalPendingError(message);
     }
     if (response.status < 500 && response.status !== 408) {
-      throw new ChatSendRejectedError(message);
+      throw new ChatSendRejectedError(message, data.error_code);
     }
     throw new Error(message);
   }
@@ -559,6 +566,16 @@ export function processRawChatHistory(
       timeSent: messageInfo.time_sent,
       preferredResponseId: messageInfo.preferred_response_id ?? null,
       modelDisplayName: messageInfo.model_display_name ?? null,
+      agent:
+        messageInfo.persona_id != null && messageInfo.persona_name != null
+          ? {
+              id: messageInfo.persona_id,
+              name: messageInfo.persona_name,
+              icon_name: messageInfo.persona_icon_name ?? undefined,
+              uploaded_image_id:
+                messageInfo.persona_uploaded_image_id ?? undefined,
+            }
+          : null,
       isMultiModelResponse: messageInfo.is_multi_model_response,
     };
 

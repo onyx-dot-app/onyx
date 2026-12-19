@@ -12185,6 +12185,9 @@
         },
         "manageSkills": {
           "label": "Skills verwalten"
+        },
+        "agentsGroup": {
+          "label": "Agenten"
         }
       },
       "microphoneButton": {
@@ -14340,6 +14343,11 @@
       "questionName": "Eine Frage",
       "previous": "Vorherige Anfrage ({position} von {count})",
       "next": "Nächste Anfrage ({position} von {count})"
+    },
+    "agentHandoff": {
+      "noAccess": "Sie können diesen Agenten nicht verwenden. Entfernen Sie den Agenten-Chip oder bitten Sie den Eigentümer, ihn mit Ihnen zu teilen.",
+      "projectChat": "Ein Projekt-Chat kann keine Nachricht an einen Agenten senden. Entfernen Sie den Agenten-Chip, um Onyx zu fragen.",
+      "oneAgent": "Eine Nachricht kann nur einen Agenten nennen."
     }
   },
   "common": {

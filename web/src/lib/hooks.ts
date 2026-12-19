@@ -435,8 +435,15 @@ export function useLlmManager(
   // *defined* session id so a round-trip through new-chat (A → undefined
   // → B) still resets, while A → undefined (new-chat) preserves it.
   const prevDefinedSessionIdRef = useRef<string | undefined>(undefined);
+  // The chat that a send made from a manual choice keeps that choice.
+  const modelHandedOffSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
     const nextId = currentChatSession?.id;
+    if (nextId !== undefined && nextId === modelHandedOffSessionIdRef.current) {
+      modelHandedOffSessionIdRef.current = null;
+      prevDefinedSessionIdRef.current = nextId;
+      return;
+    }
     if (
       nextId !== undefined &&
       prevDefinedSessionIdRef.current !== undefined &&
@@ -470,6 +477,14 @@ export function useLlmManager(
     if (userHasManuallyOverriddenLLM) {
       return manualLlm;
     }
+
+    // The chip's agent brings its own model ahead of the chat's saved model.
+    const handoffOverride =
+      activeAgent &&
+      currentChatSession &&
+      activeAgent.id !== currentChatSession.persona_id &&
+      getProviderOverrideForAgent(activeAgent, llmProviders);
+    if (handoffOverride) return handoffOverride;
 
     if (currentChatSession?.current_alternate_model) {
       return getValidLlmDescriptorForProviders(
@@ -511,6 +526,7 @@ export function useLlmManager(
     manualLlm.modelConfigurationId,
     activeAgent?.id,
     activeAgent?.default_model_configuration_id,
+    currentChatSession?.persona_id,
     user?.preferences?.default_model,
   ]);
   const currentLlm = useMemo(
@@ -690,6 +706,7 @@ export function useLlmManager(
     temperatureExplicitlySet,
     selectionGen,
     chatSessionId: chatSession?.id ?? null,
+    modelChosen: userHasManuallyOverriddenLLM,
   };
   const latestSelectionRef = useRef(latestSelection);
   useLayoutEffect(() => {
@@ -699,6 +716,8 @@ export function useLlmManager(
   const persistOverrides = useCallback(
     async (sessionId: string): Promise<void> => {
       const selection = latestSelectionRef.current;
+      if (selection.chatSessionId == null && selection.modelChosen)
+        modelHandedOffSessionIdRef.current = sessionId;
       if (
         selection.chatSessionId != null &&
         persistedGenRef.current >= selection.selectionGen

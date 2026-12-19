@@ -17,7 +17,7 @@ import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
-import { MENTION_TRIGGER } from "@/lib/chat/mentions";
+import { agentMentionOf, MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
 import { useFederatedConnectors } from "@/lib/connectors/hooks";
 import {
@@ -61,7 +61,12 @@ import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
-import { useActiveAgent } from "@/lib/agents/hooks";
+import {
+  setAgentChip,
+  useActiveAgent,
+  useAgentChip,
+  useSessionAgent,
+} from "@/lib/agents/hooks";
 import useChatSessionController from "@/hooks/useChatSessionController";
 import { useIncognito } from "@/providers/IncognitoProvider";
 import { isAssistant } from "@/lib/agents/utils";
@@ -236,6 +241,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const { user: resolvedUser } = useCurrentUser();
 
   const activeAgent = useActiveAgent();
+  const sessionAgent = useSessionAgent();
   // On the Playground, every chat open asks for the person's suggested
   // questions, whatever the agent, so the server records the visit. Only the
   // default agent shows them.
@@ -275,6 +281,25 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
 
+  const {
+    submit: submitQuery,
+    state,
+    setAppMode,
+    reset: resetQuery,
+  } = useQueryController();
+
+  const isNewSession = appPosition.isNewSession();
+
+  const isSearch =
+    state.phase === "searching" || state.phase === "search-results";
+  // Search mode before a search runs too, on a new session only (an agent
+  // page always chats), as AppInputBar decides it.
+  const isSearchMode =
+    isSearch ||
+    (isNewSession && state.phase === "idle" && state.appMode === "search");
+  // Search mode hides the chip, so the chat's own agent answers.
+  const answeringAgent = isSearchMode ? sessionAgent : activeAgent;
+
   const mode = chatMode(
     currentChatSessionId,
     currentProjectId,
@@ -282,7 +307,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   );
   const configuredManager = useLlmManager(
     currentChatSession ?? undefined,
-    activeAgent
+    answeringAgent
   );
 
   const { llmManager, multiModel } = chatModels(
@@ -324,14 +349,20 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   };
   const pageShown = useKeptPageShown();
 
+  // Only a bookmark (`?agentId=N`) shows its agent's welcome screen; an `@`
+  // pick changes only the starter prompts.
+  const welcomeAgent =
+    appPosition.isAgent() && activeAgent?.id === appPosition.agent()
+      ? activeAgent
+      : (sessionAgent ?? activeAgent);
   // An unresolved agent reads as plain chat, so a named-agent layout never
   // flashes for an agent that is not there yet.
-  const isPlainChat = !activeAgent || isAssistant(activeAgent);
+  const isPlainChat = !welcomeAgent || isAssistant(welcomeAgent);
 
   const scrollContainerRef = useRef<ChatScrollContainerHandle>(null);
   const { hasBackground } = useAppBackground();
   const [showScrollButton, setShowScrollButton] = useState(false);
-  const [describedAgent, setDescribedAgent] = useState(activeAgent);
+  const [describedAgent, setDescribedAgent] = useState(welcomeAgent);
   const jumpToLatestReason = useJumpToLatestReason(showScrollButton);
 
   useEffect(() => {
@@ -374,6 +405,26 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // the URL's chat one effect late, so that frame counts as loading too.
   const isFetchingChatMessages = useIsFetchingChatMessages();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
+  // A reopened chat's chip starts as the agent of its latest question.
+  const chip = useAgentChip();
+  const latestQuestion = messageHistory.findLast((m) => m.type === "user");
+  useEffect(() => {
+    if (
+      chip.chosen ||
+      chip.key !== storeSessionId ||
+      !latestQuestion ||
+      isFetchingChatMessages
+    )
+      return;
+    const agentId = agentMentionOf(latestQuestion.mentions)?.persona_id;
+    setAgentChip(chip.key, agentId ?? null);
+  }, [
+    chip.chosen,
+    chip.key,
+    storeSessionId,
+    latestQuestion,
+    isFetchingChatMessages,
+  ]);
   const showFirstOpenLoader =
     messageHistory.length === 0 &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);
@@ -522,12 +573,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     }
   }, [multiModel.selectedModels]);
 
+  const defaultAppMode =
+    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
+    "chat";
+
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
       llmManager,
       toolConfiguration,
       availableAgents: agents,
-      activeAgent,
+      activeAgent: answeringAgent,
+      sessionAgent,
       existingChatSessionId: currentChatSessionId,
       searchParams,
       resetInputBar,
@@ -667,26 +723,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       finishOnboarding,
     ]
   );
-  const {
-    submit: submitQuery,
-    state,
-    setAppMode,
-    reset: resetQuery,
-  } = useQueryController();
-
-  const defaultAppMode =
-    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
-    "chat";
-
-  const isNewSession = appPosition.isNewSession();
-
-  const isSearch =
-    state.phase === "searching" || state.phase === "search-results";
-  // Search mode before a search runs too, on a new session only (an agent
-  // page always chats), as AppInputBar decides it.
-  const isSearchMode =
-    isSearch ||
-    (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // What a link puts in a new chat's composer: a message (`?user-prompt=`,
   // or `?prompt-handoff=` from session storage),
@@ -818,6 +854,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     selectedModels: multiModel.isMultiModelActive
       ? multiModel.selectedModels
       : undefined,
+    agentId:
+      answeringAgent?.id !== sessionAgent?.id ? answeringAgent?.id : undefined,
   });
 
   // A stable element, so the panel's memo holds while messages stream
@@ -947,8 +985,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (appPosition.isNewSession() || appPosition.isAgent()) &&
     !isPlainChat &&
     !onboardingPending;
-  if (showAgentDescription && describedAgent !== activeAgent)
-    setDescribedAgent(activeAgent);
+  if (showAgentDescription && describedAgent !== welcomeAgent)
+    setDescribedAgent(welcomeAgent);
   const showModelSelector =
     !!activeAgent &&
     (appPosition.isChat()
@@ -960,7 +998,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   const example = mode === "example";
   const transcriptProps = {
-    activeAgent: activeAgent!,
+    activeAgent: sessionAgent ?? activeAgent!,
+    agents,
     llmManager,
     setPresentingDocument: presentInPanel,
     onSubmit,
@@ -1220,7 +1259,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 greeting={
                   <Fade show={showGreeting}>
                     <WelcomeMessage
-                      agent={activeAgent}
+                      agent={welcomeAgent}
                       isDefaultAgent={isPlainChat}
                     />
                   </Fade>
@@ -1323,7 +1362,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       <Spacer rem={1} />
                       <AgentDescription
                         agent={
-                          showAgentDescription ? activeAgent : describedAgent
+                          showAgentDescription ? welcomeAgent : describedAgent
                         }
                       />
                       <Spacer rem={1.5} />
