@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "Arbeitsbereichslimits",
+        "shortTitle": "Arbeitsbereich",
         "pool": {
           "title": "Gemeinsames Budget",
           "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "Gruppenlimits",
+        "shortTitle": "Gruppen",
         "picker": {
           "placeholder": "Gruppe auswählen"
         },

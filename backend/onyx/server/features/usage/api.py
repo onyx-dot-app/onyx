@@ -64,7 +64,7 @@ from onyx.db.user_usage import (
     reset_user_usage,
     sum_limit_cost_micros,
 )
-from onyx.db.users import get_user_by_email
+from onyx.db.users import fetch_user_by_id, get_user_by_email
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cost import ModelPrice, get_model_price_per_million
@@ -89,6 +89,7 @@ from onyx.server.playground import PlaygroundRestrictedFeature, restrict_in_play
 from onyx.server.query_and_chat.token_limit import (
     BudgetUnit,
     fetch_member_allowance,
+    is_shared_spend_principal,
 )
 from onyx.utils.datetime import get_window_start
 from shared_configs.configs import USAGE_LIMIT_WINDOW_SECONDS
@@ -123,11 +124,15 @@ def _date_range_to_utc_bounds(
     return start_dt, end_dt
 
 
-def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget | None:
+def _user_cost_budget(
+    db_session: Session, user_id: str, user: User | None = None
+) -> EffectiveCostBudget | None:
     """Effective cost budget on all models: the most binding of the per-user
     allowance, the workspace pool and the most permissive group pool."""
     now = datetime.now(tz=timezone.utc)
     candidates: list[EffectiveCostBudget] = []
+    target = user if user is not None else fetch_user_by_id(db_session, UUID(user_id))
+    shared = target is not None and is_shared_spend_principal(target)
 
     def _add_from_limits(
         limits: Sequence[TokenRateLimit],
@@ -155,29 +160,31 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
             )
 
     # The per-user allowance: the largest group value per period, else the
-    # workspace default, against the user's own usage.
-    allowance = [
-        window
-        for window in fetch_member_allowance(db_session, UUID(user_id), None)
-        if window.unit == BudgetUnit.COST
-        and window.action == TokenRateLimitAction.BLOCK
-    ]
-    if allowance:
-        user_buckets = get_model_usage_buckets_since(
-            db_session,
-            min(window.usage_start(now) for window in allowance),
-            None,
-            user_id=user_id,
-        ).get(None, [])
-        candidates.extend(
-            EffectiveCostBudget(
-                budget_cents=window.budget,
-                remaining_cents=window.budget - window.used(user_buckets, now),
-                period=window.period,
-                reset_at=get_period_window_reset(now, window.period),
+    # workspace default, against the user's own usage. Shared principals only
+    # see the workspace pool.
+    if not shared:
+        allowance = [
+            window
+            for window in fetch_member_allowance(db_session, UUID(user_id), None)
+            if window.unit == BudgetUnit.COST
+            and window.action == TokenRateLimitAction.BLOCK
+        ]
+        if allowance:
+            user_buckets = get_model_usage_buckets_since(
+                db_session,
+                min(window.usage_start(now) for window in allowance),
+                None,
+                user_id=user_id,
+            ).get(None, [])
+            candidates.extend(
+                EffectiveCostBudget(
+                    budget_cents=window.budget,
+                    remaining_cents=window.budget - window.used(user_buckets, now),
+                    period=window.period,
+                    reset_at=get_period_window_reset(now, window.period),
+                )
+                for window in allowance
             )
-            for window in allowance
-        )
 
     global_rls = fetch_enforced_token_rate_limits(
         db_session, TokenRateLimitScope.GLOBAL
@@ -190,9 +197,10 @@ def _user_cost_budget(db_session: Session, user_id: str) -> EffectiveCostBudget 
             get_total_cost_cents_buckets_since(db_session, fetch_cutoff),
         )
 
-    group_candidate = _group_cost_budget_candidate(db_session, user_id, now)
-    if group_candidate is not None:
-        candidates.append(group_candidate)
+    if not shared:
+        group_candidate = _group_cost_budget_candidate(db_session, user_id, now)
+        if group_candidate is not None:
+            candidates.append(group_candidate)
 
     if not candidates:
         return None
@@ -373,7 +381,7 @@ def get_my_usage(
         if price.input_per_mtok is not None and price.output_per_mtok is not None:
             selected_model_price = price
 
-    budget = _user_cost_budget(db_session, user_id)
+    budget = _user_cost_budget(db_session, user_id, user=user)
 
     return UserUsageResponse(
         per_day_by_model=per_day,

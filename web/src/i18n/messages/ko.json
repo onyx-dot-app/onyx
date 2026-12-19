@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "워크스페이스 한도",
+        "shortTitle": "워크스페이스",
         "pool": {
           "title": "공유 예산",
           "description": "초기화 기간마다 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "그룹 한도",
+        "shortTitle": "그룹",
         "picker": {
           "placeholder": "그룹 선택"
         },

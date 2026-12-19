@@ -297,9 +297,12 @@ def release_models_from_limits__no_commit(
         group = [kept, *duplicates]
         if not duplicates or not shrunk & {row.id for row in group}:
             continue
-        token_budget = _smallest(row.token_budget for row in group)
+        active = [row for row in group if row.enabled]
+        source = active or group
+        token_budget = _smallest(row.token_budget for row in source)
         kept.token_budget = None if token_budget is None else int(token_budget)
-        kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in group)
+        kept.cost_budget_cents = _smallest(row.cost_budget_cents for row in source)
+        kept.enabled = bool(active)
         kept.usage_reset_at = None
         changed.append(kept.id)
         for duplicate in duplicates:
@@ -406,9 +409,12 @@ def enforced_token_rate_limit_exists(db_session: Session, is_model_limit: bool) 
 
 def fetch_group_manager_ids(db_session: Session, user_group_id: int) -> list[UUID]:
     rows = db_session.scalars(
-        select(User__UserGroup.user_id).where(
+        select(User__UserGroup.user_id)
+        .join(User, User.__table__.c.id == User__UserGroup.user_id)
+        .where(
             User__UserGroup.user_group_id == user_group_id,
             User__UserGroup.is_manager.is_(True),
+            User.__table__.c.is_active.is_(True),
         )
     )
     return [user_id for user_id in rows if user_id is not None]

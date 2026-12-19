@@ -54,6 +54,22 @@ export function useModelsLabel(modelOptions: SelectOption[]) {
   };
 }
 
+/** Formats a cent amount as USD, preserving sub-cent precision when present. */
+export function formatUsdCents(
+  format: ReturnType<typeof useFormatter>,
+  cents: number,
+  { stripWholeZeroCents = true }: { stripWholeZeroCents?: boolean } = {}
+): string {
+  const wholeDollars = cents % CENTS_PER_DOLLAR === 0;
+  const wholeCents = Math.abs(cents - Math.round(cents)) < 1e-9;
+  return format.number(cents / CENTS_PER_DOLLAR, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: stripWholeZeroCents && wholeDollars ? 0 : 2,
+    maximumFractionDigits: wholeCents ? 2 : 6,
+  });
+}
+
 /** Renders a limit as "$200 or 100K tokens / week", with the amounts in
  *  bold. A nested Text would pad each amount, so they are spans. */
 export function useLimitSummary() {
@@ -69,15 +85,7 @@ export function useLimitSummary() {
           ? "cost"
           : "tokens",
       {
-        cost:
-          cost === null
-            ? ""
-            : format.number(cost / CENTS_PER_DOLLAR, {
-                style: "currency",
-                currency: "USD",
-                maximumFractionDigits: 2,
-                minimumFractionDigits: cost % 100 === 0 ? 0 : 2,
-              }),
+        cost: cost === null ? "" : formatUsdCents(format, cost),
         tokens:
           tokens === null
             ? ""

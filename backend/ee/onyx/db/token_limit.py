@@ -268,6 +268,26 @@ def _locked_limit(db_session: Session, limit_id: int) -> TokenRateLimit:
     return locked
 
 
+def _visible_card(
+    db_session: Session,
+    card: Sequence[TokenRateLimit],
+    keep_id: int | None = None,
+) -> list[TokenRateLimit]:
+    """Enabled cards hide disabled leftovers; drop them so they cannot block
+    writes on the visible card."""
+    if not any(row.enabled for row in card):
+        return list(card)
+    visible: list[TokenRateLimit] = []
+    for row in card:
+        if row.enabled or row.id == keep_id:
+            visible.append(row)
+        else:
+            db_session.delete(row)
+    if len(visible) < len(card):
+        db_session.flush()
+    return visible
+
+
 def create_token_rate_limit(
     db_session: Session,
     scope: TokenRateLimitScope,
@@ -276,7 +296,9 @@ def create_token_rate_limit(
 ) -> TokenRateLimit:
     """Add one limit to a card. It is on or off with the rest of the card."""
     _lock_card(db_session, scope, user_group_id)
-    card = fetch_card_token_rate_limits(db_session, scope, user_group_id)
+    card = _visible_card(
+        db_session, fetch_card_token_rate_limits(db_session, scope, user_group_id)
+    )
     _check_bucket_free(card, request)
     _check_models(db_session, request)
     limit = TokenRateLimit(
@@ -318,7 +340,11 @@ def update_token_rate_limit(
     change since is a conflict."""
     limit = _locked_limit(db_session, limit_id)
     _check_expected(limit, expected)
-    card = fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id)
+    card = _visible_card(
+        db_session,
+        fetch_card_token_rate_limits(db_session, limit.scope, limit.user_group_id),
+        keep_id=limit.id,
+    )
     _check_bucket_free(card, request, limit.id)
     keeps_cost = (request.cost_budget_cents, request.model_ids) == (
         limit.cost_budget_cents,

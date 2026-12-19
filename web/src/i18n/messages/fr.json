@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "Limites de l'espace de travail",
+        "shortTitle": "Espace de travail",
         "pool": {
           "title": "Budget partagé",
           "description": "Limite partagée entre tous par période de réinitialisation. Définissez une limite de coût ou de jetons, ou les deux.",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "Limites de groupe",
+        "shortTitle": "Groupes",
         "picker": {
           "placeholder": "Sélectionnez un groupe"
         },

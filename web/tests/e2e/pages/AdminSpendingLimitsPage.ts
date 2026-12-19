@@ -33,7 +33,7 @@ export class AdminSpendingLimitsPage {
 
   /** Selects the tab that holds both workspace cards. */
   async openWorkspaceTab(): Promise<void> {
-    await this.page.getByRole("button", { name: "Workspace Limits" }).click();
+    await this.page.getByRole("tab", { name: "Workspace Limits" }).click();
   }
 
   /** Opens the card's all-models limit in the edit modal. */

@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "Límites del espacio de trabajo",
+        "shortTitle": "Espacio de trabajo",
         "pool": {
           "title": "Presupuesto compartido",
           "description": "Límite compartido entre todos por periodo de reinicio. Establece un límite de costo o de tokens, o ambos.",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "Límites de grupo",
+        "shortTitle": "Grupos",
         "picker": {
           "placeholder": "Selecciona un grupo"
         },

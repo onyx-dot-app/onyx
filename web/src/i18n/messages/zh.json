@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "工作区上限",
+        "shortTitle": "工作区",
         "pool": {
           "title": "共享预算",
           "description": "每个重置周期内所有人共享的限额。设置费用限额、令牌限额或两者。",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "组上限",
+        "shortTitle": "组",
         "picker": {
           "placeholder": "选择组"
         },

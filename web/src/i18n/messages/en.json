@@ -9887,6 +9887,7 @@
       },
       "workspace": {
         "title": "Workspace Limits",
+        "shortTitle": "Workspace",
         "pool": {
           "title": "Shared Budget",
           "description": "Shared limit across everyone per reset period. Set a cost or token limit, or both.",
@@ -9902,6 +9903,7 @@
       },
       "groups": {
         "title": "Group Limits",
+        "shortTitle": "Groups",
         "picker": {
           "placeholder": "Select a group"
         },

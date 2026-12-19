@@ -503,6 +503,7 @@ def get_group_cost_cents_since(
         .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
         .where(
             User__UserGroup.user_group_id == user_group_id,
+            UserUsage.actor_kind == UsageActorKind.USER,
             UserUsage.window_start >= cutoff,
         )
     ).scalar_one()
@@ -524,6 +525,7 @@ def get_group_cost_cents_buckets_since(
         .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
         .where(
             User__UserGroup.user_group_id.in_(user_group_ids),
+            UserUsage.actor_kind == UsageActorKind.USER,
             UserUsage.window_start >= cutoff,
         )
         .group_by(User__UserGroup.user_group_id, UserUsage.window_start)
@@ -569,7 +571,10 @@ def get_model_usage_buckets_since(
         query = (
             select(User__UserGroup.user_group_id, *by_day_and_model, *sums)
             .join(User__UserGroup, User__UserGroup.user_id == UserUsage.user_id)
-            .where(User__UserGroup.user_group_id.in_(user_group_ids))
+            .where(
+                User__UserGroup.user_group_id.in_(user_group_ids),
+                UserUsage.actor_kind == UsageActorKind.USER,
+            )
             .group_by(User__UserGroup.user_group_id, *by_day_and_model)
         )
     query = query.where(*_model_clause(model_ids), UserUsage.window_start >= cutoff)
