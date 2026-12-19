@@ -47,7 +47,7 @@ import {
   RootLayoutRightPanelSlotContext,
   toast,
 } from "@opal/layouts";
-import { ChatSidePanel } from "@/sections/chat/ChatSidePanel";
+import { SidePanel } from "@/sections/side-panel/SidePanel";
 import {
   CHAT_FILES_PANEL,
   CurrentChatRightPanel,
@@ -62,14 +62,14 @@ import { startChatLoad } from "@/lib/chat/publishedFiles";
 import type { AppSettings } from "@/lib/settings/types";
 
 const mockPanelRenders = jest.fn();
-jest.mock("@/sections/chat/ChatSidePanel", () => {
+jest.mock("@/sections/side-panel/SidePanel", () => {
   const actual = jest.requireActual<
-    typeof import("@/sections/chat/ChatSidePanel")
-  >("@/sections/chat/ChatSidePanel");
+    typeof import("@/sections/side-panel/SidePanel")
+  >("@/sections/side-panel/SidePanel");
   return {
-    ChatSidePanel: (props: ComponentProps<typeof ChatSidePanel>) => {
+    SidePanel: (props: ComponentProps<typeof SidePanel>) => {
       mockPanelRenders();
-      return actual.ChatSidePanel(props);
+      return actual.SidePanel(props);
     },
   };
 });
