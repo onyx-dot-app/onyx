@@ -444,9 +444,15 @@ function TaskForm({ task, draft }: TaskFormProps) {
       if (task && runNow) {
         await startRun(saved.id, {
           started: t("toasts.updatedAndRun"),
-          inProgress: t("toasts.updatedRunInProgress"),
+          inProgress: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunInProgress"),
+          },
           failed: t("toasts.updatedRunFailed"),
-          unconfirmed: t("toasts.updatedRunUnconfirmed"),
+          unconfirmed: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunUnconfirmed"),
+          },
         });
       } else {
         toast.success(

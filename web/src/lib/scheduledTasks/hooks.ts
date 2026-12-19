@@ -71,12 +71,19 @@ export async function revalidateScheduledRunViews(taskId: string) {
 }
 
 /** The toast texts of a run start. Each one names the task. */
+/** A toast title stays on one line, so a full sentence goes in the
+ * description. */
+export interface RunStartToast {
+  title: string;
+  description: string;
+}
+
 export interface RunStartMessages {
   started: string;
-  inProgress: string;
+  inProgress: RunStartToast;
   failed: string;
   /** No answer came back, so the run can have started. */
-  unconfirmed: string;
+  unconfirmed: RunStartToast;
 }
 
 /** Starts a run of a task, refreshes its views, and shows a toast. The
@@ -127,11 +134,15 @@ export function useStartScheduledRun() {
         },
       });
     } else if (error instanceof FetchError && error.status === 409) {
-      toast.warning(messages.inProgress);
+      toast.warning(messages.inProgress.title, {
+        description: messages.inProgress.description,
+      });
     } else if (error instanceof FetchError) {
       toast.error(messages.failed, { description: error.message });
     } else {
-      toast.warning(messages.unconfirmed);
+      toast.warning(messages.unconfirmed.title, {
+        description: messages.unconfirmed.description,
+      });
     }
   };
 }

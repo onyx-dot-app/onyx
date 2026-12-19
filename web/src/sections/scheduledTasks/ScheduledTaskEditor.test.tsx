@@ -287,9 +287,9 @@ it("keeps the edit and says so when a run is already in progress", async () => {
   await user.click(screen.getByTestId("save-and-run-scheduled-task"));
 
   await waitFor(() =>
-    expect(warning).toHaveBeenCalledWith(
-      "Automation updated. A run is already in progress, so no new run started."
-    )
+    expect(warning).toHaveBeenCalledWith("Automation updated.", {
+      description: "A run is already in progress, so no new run started.",
+    })
   );
   expect(updateScheduledTask).toHaveBeenCalled();
 });

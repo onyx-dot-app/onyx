@@ -75,9 +75,15 @@ export function useScheduledTaskActions(
     try {
       await startRun(task.id, {
         started: t("toasts.runQueued", { name: task.name }),
-        inProgress: t("toasts.runInProgress", { name: task.name }),
+        inProgress: {
+          title: t("toasts.runInProgressTitle"),
+          description: t("toasts.runInProgress", { name: task.name }),
+        },
         failed: t("toasts.runFailed"),
-        unconfirmed: t("toasts.runUnconfirmed", { name: task.name }),
+        unconfirmed: {
+          title: t("toasts.runUnconfirmedTitle"),
+          description: t("toasts.runUnconfirmed", { name: task.name }),
+        },
       });
     } finally {
       setBusy(false);

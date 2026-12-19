@@ -18083,7 +18083,9 @@
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
         "runInProgress": "\"{name}\"은(는) 이미 실행 중입니다. 끝난 후 다시 실행하세요.",
+        "runInProgressTitle": "이미 실행 중입니다",
         "runUnconfirmed": "Onyx에서 \"{name}\" 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
+        "runUnconfirmedTitle": "실행을 확인할 수 없음",
         "viewRun": "실행 보기",
         "resumed": "자동화를 재개했습니다.",
         "paused": "자동화를 일시 중지했습니다.",
@@ -18171,9 +18173,9 @@
         "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
         "updated": "자동화를 업데이트했습니다.",
         "updatedAndRun": "자동화를 업데이트했습니다. 실행을 시작했습니다.",
-        "updatedRunInProgress": "자동화를 업데이트했습니다. 이미 실행 중이므로 새 실행을 시작하지 않았습니다.",
+        "updatedRunInProgress": "이미 실행 중이므로 새 실행을 시작하지 않았습니다.",
         "updatedRunFailed": "자동화를 업데이트했지만 실행이 시작되지 않았습니다.",
-        "updatedRunUnconfirmed": "자동화가 업데이트되었습니다. Onyx에서 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
+        "updatedRunUnconfirmed": "Onyx에서 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
         "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
@@ -18199,7 +18201,7 @@
       "detailsTitle": "세부 정보"
     },
     "banner": {
-      "title": "{task}의 예약 실행",
+      "title": "{source, select, MANUAL_RUN_NOW {{task}의 수동 실행} other {{task}의 예약 실행}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "자동화 보기"

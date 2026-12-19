@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import Permission, ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.enums import (
+    Permission,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
+)
 from onyx.db.models import ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     get_run_of_chat_session,
@@ -145,6 +150,7 @@ class ScheduledRunContextResponse(BaseModel):
     task_id: str
     task_name: str
     status: ScheduledTaskRunStatus
+    trigger_source: ScheduledTaskTriggerSource
     started_at: datetime
     finished_at: datetime | None
     revision: int
@@ -157,6 +163,7 @@ class ScheduledRunContextResponse(BaseModel):
             task_id=str(run.task_id),
             task_name=run.task.name,
             status=run.status,
+            trigger_source=run.trigger_source,
             started_at=run.started_at,
             finished_at=run.finished_at,
             revision=run.version,

@@ -286,9 +286,10 @@ it("says that a run is already in progress when Run once gets a 409", async () =
   await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
 
   await waitFor(() =>
-    expect(warning).toHaveBeenCalledWith(
-      '"Digest" already has a run in progress. Wait for it to end, then run it again.'
-    )
+    expect(warning).toHaveBeenCalledWith("A run is already in progress", {
+      description:
+        '"Digest" already has a run in progress. Wait for it to end, then run it again.',
+    })
   );
 });
 
@@ -303,9 +304,10 @@ it("says that the run is not confirmed when Run once gets no answer", async () =
   await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
 
   await waitFor(() =>
-    expect(warning).toHaveBeenCalledWith(
-      'Onyx could not confirm that the run of "Digest" started. Check the run history before you run it again.'
-    )
+    expect(warning).toHaveBeenCalledWith("Run not confirmed", {
+      description:
+        'Onyx could not confirm that the run of "Digest" started. Check the run history before you run it again.',
+    })
   );
   expect(error).not.toHaveBeenCalled();
 });

@@ -26,6 +26,7 @@ function context(
     task_id: "task",
     task_name: "Daily digest",
     status: "SUCCEEDED",
+    trigger_source: "SCHEDULED",
     started_at: "2026-10-30T10:00:00Z",
     finished_at: "2026-10-30T10:01:00Z",
     revision: 2,
@@ -54,6 +55,16 @@ it("names the task and marks a finished run viewed once", async () => {
     expect(markScheduledRunViewed).toHaveBeenCalledWith("task", "run", 2)
   );
   expect(markScheduledRunViewed).toHaveBeenCalledTimes(1);
+});
+
+it("names a Run once run as a manual run, not a scheduled one", () => {
+  mockRun = context({ trigger_source: "MANUAL_RUN_NOW" });
+  render(<ScheduledRunBanner chatSessionId="chat" />);
+
+  expect(screen.getByText("Manual run of Daily digest")).toBeInTheDocument();
+  expect(
+    screen.queryByText("Scheduled run of Daily digest")
+  ).not.toBeInTheDocument();
 });
 
 it("waits until a running run stops before it marks it viewed", () => {

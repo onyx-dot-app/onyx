@@ -18083,7 +18083,9 @@
         "runQueued": "「{name}」の実行を開始しました。",
         "runFailed": "実行を開始できませんでした。",
         "runInProgress": "「{name}」はすでに実行中です。終了してから再度実行してください。",
+        "runInProgressTitle": "すでに実行中です",
         "runUnconfirmed": "「{name}」の実行が開始されたかを Onyx で確認できませんでした。再度実行する前に実行履歴を確認してください。",
+        "runUnconfirmedTitle": "実行を確認できません",
         "viewRun": "実行を表示",
         "resumed": "オートメーションを再開しました。",
         "paused": "オートメーションを一時停止しました。",
@@ -18171,9 +18173,9 @@
         "createdAndRun": "オートメーションを作成しました。最初の実行を開始しました。",
         "updated": "オートメーションを更新しました。",
         "updatedAndRun": "自動化を更新しました。実行を開始しました。",
-        "updatedRunInProgress": "自動化を更新しました。すでに実行中のため、新しい実行は開始していません。",
+        "updatedRunInProgress": "すでに実行中のため、新しい実行は開始していません。",
         "updatedRunFailed": "自動化を更新しましたが、実行は開始されませんでした。",
-        "updatedRunUnconfirmed": "オートメーションを更新しました。実行が開始されたかを Onyx で確認できませんでした。再度実行する前に実行履歴を確認してください。",
+        "updatedRunUnconfirmed": "実行が開始されたかを Onyx で確認できませんでした。再度実行する前に実行履歴を確認してください。",
         "saveFailed": "オートメーションを保存できませんでした。"
       },
       "fields": {
@@ -18199,7 +18201,7 @@
       "detailsTitle": "詳細"
     },
     "banner": {
-      "title": "{task} のスケジュール実行",
+      "title": "{source, select, MANUAL_RUN_NOW {{task} の手動実行} other {{task} のスケジュール実行}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {この実行は下であなたを待っています。} other {この実行は進行中です。}}",
       "startedAt": "{time} に開始",
       "viewTask": "オートメーションを表示"

@@ -68,7 +68,8 @@ the pause missed
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
-names the task. A run's chat always shows in the Automations window, with the
+names the task and the trigger of the run (scheduled or manual, from its
+`trigger_source`; Run once and Save and run now are manual). A run's chat always shows in the Automations window, with the
 task's sidebar row selected while the task exists
 (`lib/sidebar/hooks.ts:useScheduledRunTaskId`). The
 run history and the notification link name the task in `scheduledTask`, so the

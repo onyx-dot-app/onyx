@@ -18083,7 +18083,9 @@
         "runQueued": "Eine Ausführung von „{name}“ wurde gestartet.",
         "runFailed": "Die Ausführung konnte nicht gestartet werden.",
         "runInProgress": "„{name}“ hat bereits einen laufenden Lauf. Warten Sie, bis er endet, und starten Sie ihn dann erneut.",
+        "runInProgressTitle": "Ein Lauf ist bereits aktiv",
         "runUnconfirmed": "Onyx konnte nicht bestätigen, dass der Lauf von \"{name}\" gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
+        "runUnconfirmedTitle": "Lauf nicht bestätigt",
         "viewRun": "Lauf anzeigen",
         "resumed": "Automatisierung fortgesetzt.",
         "paused": "Automatisierung pausiert.",
@@ -18171,9 +18173,9 @@
         "createdAndRun": "Automatisierung erstellt. Die erste Ausführung wurde gestartet.",
         "updated": "Automatisierung aktualisiert.",
         "updatedAndRun": "Automatisierung aktualisiert. Ein Lauf wurde gestartet.",
-        "updatedRunInProgress": "Automatisierung aktualisiert. Ein Lauf ist bereits aktiv, daher wurde kein neuer Lauf gestartet.",
+        "updatedRunInProgress": "Ein Lauf ist bereits aktiv, daher wurde kein neuer Lauf gestartet.",
         "updatedRunFailed": "Automatisierung aktualisiert, aber der Lauf wurde nicht gestartet.",
-        "updatedRunUnconfirmed": "Automatisierung aktualisiert. Onyx konnte nicht bestätigen, dass ein Lauf gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
+        "updatedRunUnconfirmed": "Onyx konnte nicht bestätigen, dass ein Lauf gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
         "saveFailed": "Die Automatisierung konnte nicht gespeichert werden."
       },
       "fields": {
@@ -18199,7 +18201,7 @@
       "detailsTitle": "Details"
     },
     "banner": {
-      "title": "Geplante Ausführung von {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Manuelle Ausführung von {task}} other {Geplante Ausführung von {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Automatisierung anzeigen"

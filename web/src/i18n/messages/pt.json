@@ -18083,7 +18083,9 @@
         "runQueued": "Uma execução de \"{name}\" foi iniciada.",
         "runFailed": "Não foi possível iniciar a execução.",
         "runInProgress": "\"{name}\" já tem uma execução em andamento. Aguarde o fim e execute novamente.",
+        "runInProgressTitle": "Já há uma execução em andamento",
         "runUnconfirmed": "O Onyx não conseguiu confirmar que a execução de \"{name}\" foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
+        "runUnconfirmedTitle": "Execução não confirmada",
         "viewRun": "Ver execução",
         "resumed": "Automação retomada.",
         "paused": "Automação pausada.",
@@ -18171,9 +18173,9 @@
         "createdAndRun": "Automação criada. A primeira execução foi iniciada.",
         "updated": "Automação atualizada.",
         "updatedAndRun": "Automação atualizada. Uma execução foi iniciada.",
-        "updatedRunInProgress": "Automação atualizada. Já há uma execução em andamento, então nenhuma nova foi iniciada.",
+        "updatedRunInProgress": "Já há uma execução em andamento, então nenhuma nova foi iniciada.",
         "updatedRunFailed": "Automação atualizada, mas a execução não foi iniciada.",
-        "updatedRunUnconfirmed": "Automação atualizada. O Onyx não conseguiu confirmar que uma execução foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
+        "updatedRunUnconfirmed": "O Onyx não conseguiu confirmar que uma execução foi iniciada. Verifique o histórico de execuções antes de executá-la novamente.",
         "saveFailed": "Não foi possível salvar a automação."
       },
       "fields": {
@@ -18199,7 +18201,7 @@
       "detailsTitle": "Detalhes"
     },
     "banner": {
-      "title": "Execução agendada de {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Execução manual de {task}} other {Execução agendada de {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Esta execução aguarda você abaixo.} other {Esta execução está em andamento.}}",
       "startedAt": "Iniciada {time}",
       "viewTask": "Ver automação"
