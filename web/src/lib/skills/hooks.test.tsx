@@ -263,6 +263,39 @@ describe("useEntryPicker", () => {
     expect(result.current.open).toBe(false);
   });
 
+  test("onQueryChange reports null when the session ends by a caret move, Esc or a pick", () => {
+    const onQueryChange = jest.fn();
+    const { result } = renderHook(() =>
+      useEntryPicker({
+        trigger: "@",
+        entries: SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+        onQueryChange,
+      })
+    );
+    type(result, "@la");
+    input.setSelectionRange(0, 0);
+    act(() => {
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    expect(result.current.open).toBe(false);
+    expect(onQueryChange.mock.calls).toEqual([["la"], [null]]);
+
+    type(result, "@la");
+    act(() => result.current.onEscape());
+    expect(onQueryChange.mock.calls.slice(2)).toEqual([["la"], [null]]);
+    // The dismissed trigger keeps its query unreported.
+    type(result, "@lau");
+    expect(result.current.open).toBe(false);
+    expect(onQueryChange).toHaveBeenCalledTimes(4);
+
+    type(result, "x @p");
+    expect(result.current.open).toBe(true);
+    act(() => result.current.onSelect(SKILLS.skills[1]!));
+    expect(onQueryChange.mock.calls.slice(4)).toEqual([["p"], [null]]);
+  });
+
   test("spaces lets the query hold a space", () => {
     const onQueryChange = jest.fn();
     const { result } = renderHook(() =>
