@@ -1,23 +1,23 @@
 ---
-title: "Onyx MCP server"
+title: "Onyx MCP Server"
 sidebarTitle: "Overview"
-description: "Search Onyx from Claude, ChatGPT, Codex, and Claude Code using OAuth."
+description: "Connect Claude, ChatGPT, Codex, Claude Code, and other MCP clients to Onyx"
 icon: "plug"
 ---
 
-Connect your AI client to Onyx so it can search your Onyx documents, search the web, and read web pages.
+Connect your AI client to the Onyx MCP server so it can search your Onyx documents, query document metadata, search the web, open web pages, run Onyx skills, and load your custom skills.
 
 <Note>
-  This page covers Onyx as an MCP **server**. To give Onyx Agents tools from another MCP server, see [MCP plugins](/admins/plugins/mcp).
+  This page covers Onyx acting as an MCP **server**. To connect an external MCP server so Onyx Agents can use its actions, see [MCP integrations](/admins/plugins/mcp).
 </Note>
 
 ## Before you connect
 
-- Get your Onyx MCP URL from your administrator, such as `https://onyx.example.com/mcp/`.
-- Your Onyx account needs the **Search** and **Create User Access Token** permissions.
-- Self-hosted Onyx needs HTTPS for OAuth. The MCP server is in all editions and is on by default.
+- Get your Onyx MCP URL from your admin, such as `https://onyx.example.com/mcp/`.
+- Confirm your Onyx account has the **Search** (`read:search`) and **Create User Access Token** (`create:user_api_keys`) permissions to approve OAuth access.
+- Self-hosted Onyx requires HTTPS (or loopback HTTP for local development) for OAuth. The MCP server is available on all editions and is enabled by default in Docker Compose and Helm deployments.
 
-## Connect your AI tools
+## Connect your AI client
 
 <CardGroup cols={2}>
   <Card title="Claude" icon="message" href="/overview/onyx_anywhere/mcp_server/claude">
@@ -37,21 +37,22 @@ Connect your AI client to Onyx so it can search your Onyx documents, search the 
   </Card>
 </CardGroup>
 
-For another client, add your Onyx MCP URL as a remote Streamable HTTP server with OAuth.
+For any other MCP client, add your Onyx MCP URL as a remote Streamable HTTP server with OAuth (public PKCE S256 client).
 
 ## Sign in and approve access
 
-Your client opens Onyx in your browser. Sign in with your own user account, check the app name and account, and select **Allow access**. API keys and service accounts cannot approve access.
+Your client opens Onyx in your browser. Sign in with your own Onyx user account, review the app name and account, and select **Allow access**. API keys and service accounts cannot approve OAuth access.
 
 <img
+  className="rounded-image"
   src="/assets/overview/onyx_anywhere/mcp/oauth_consent.webp"
-  alt="Onyx OAuth consent page showing the app name, requested search access, Allow access, and Deny. Account details are hidden."
+  alt="Onyx OAuth consent page showing the app name, requested access, Allow access, and Deny"
   width="320"
 />
 
 ### Test the connection
 
-Send this prompt from your client:
+Send this prompt from your AI client:
 
 ```text
 Use the Onyx MCP server to search for our onboarding guide.
@@ -59,40 +60,43 @@ Return the matching document titles and source links.
 If you cannot access Onyx or find a relevant document, say so explicitly.
 ```
 
-The client should call `search_indexed_documents` and return document titles and source links. An empty result can be valid. Try a document that you know you can open in Onyx.
+The client should call `search_indexed_documents` and return document titles and source links. Try a document you know you can open in Onyx.
 
 ## Permissions and data access
 
-A connected app gets the `read:search`, `read:chat` and `write:chat` scopes. It can search documents that you can access, query their metadata, search the web, open web pages, read your custom skills, and run your skills in new chats. It cannot create API keys or use other Onyx APIs. Your document permissions still apply. All tools except `run_skill` are read-only. `run_skill` starts a chat, and the skill can use the agent's actions. An app that you connected before `write:chat` was added cannot run skills until you connect it again.
+An OAuth-connected app receives the `read:search`, `read:chat`, and `write:chat` scopes. It can search documents you can access, query metadata, search the web, open web pages, read your custom skills, and run skills in new Onyx chats. It cannot create API keys or call other Onyx APIs. Your document permissions always apply.
 
-Your AI client receives the content that Onyx returns. Use a client that your organization allows to receive it.
+All tools except `run_skill` are read-only. `run_skill` creates a new chat where the skill can use the Agent's Actions. An app connected before `write:chat` was added must reconnect before it can run skills.
+
+Your AI client receives the content Onyx returns. Connect only clients your organization approves.
 
 ## Connection expiry
 
 | Credential | Lifetime |
 | --- | --- |
-| Access token | 15 minutes. The client refreshes it automatically. |
-| Authorization | 30 days from approval. Refreshing does not extend it. |
+| Access token | 15 minutes (refreshed automatically by the client). |
+| Refresh authorization | 30 days from approval (refreshing does not extend the 30-day window). |
 
-After 30 days, sign in and approve access again. If a client reuses an old refresh token, Onyx revokes the authorization and you must connect again.
+After 30 days, sign in and approve access again. If a client reuses a rotated refresh token, Onyx revokes the grant and requires you to reconnect.
 
 ## Manage connected apps
 
 <img
+  className="rounded-image"
   src="/assets/overview/onyx_anywhere/mcp/connected_apps.webp"
-  alt="Connected apps in Onyx settings with app names, expiry dates, and Disconnect controls."
+  alt="Connected apps in Onyx settings showing app names, expiry dates, and Disconnect buttons"
   width="640"
 />
 
-To revoke an app, open **Settings > 3rd Party Access > Connected apps** in Onyx and select **Disconnect**. Removing Onyx from your client or signing out of Onyx does not revoke access. For a personal access token connection, revoke the token instead.
+To revoke an OAuth-connected app, open **Settings → 3rd Party Access → Connected apps** in Onyx and select **Disconnect**. This revokes all tokens for that grant. Removing Onyx from your client or signing out of Onyx does not revoke the grant.
 
-To change accounts, sign out of Onyx in your client and connect again with the other account.
+To switch accounts, sign out of Onyx in your client and reconnect with the other account.
 
 ## Use a personal access token instead
 
-If your client cannot use OAuth, create a [personal access token](/developers/overview#personal-access-tokens) under **Settings > 3rd Party Access > Access Tokens**. Select **Search > Read** (`read:search`) and **Chat > Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can use every tool except the chat-history tables of `query_metadata` and `run_skill`. A token without `write:chat` can read the skills list but cannot run a skill. On Onyx Cloud, tokens need a paid subscription.
+If your client does not support OAuth, create a [Personal Access Token](/developers/overview#personal-access-tokens) in **Settings → 3rd Party Access → Access Tokens**. Grant **Search → Read** (`read:search`) and **Chat → Write** (`write:chat`, which includes `read:chat`). A token with only `read:search` can call every tool except `run_skill`, and cannot list or read custom skills. On Onyx Cloud, Personal Access Tokens require a paid subscription.
 
-Export the token without saving it in your shell history:
+Export the token without saving it in shell history:
 
 ```bash
 read -r -s -p "Onyx personal access token: " ONYX_TOKEN
@@ -102,9 +106,9 @@ export ONYX_TOKEN
 
 Then configure [Codex](/overview/onyx_anywhere/mcp_server/codex#personal-access-token) or [Claude Code](/overview/onyx_anywhere/mcp_server/claude_code#personal-access-token).
 
-## Prompts you can use
+## Example prompts
 
-Replace names and dates with values from your workspace.
+Replace workspace names and dates with values from your organization.
 
 ### Find a procedure
 
@@ -114,7 +118,7 @@ Summarize the steps from the documents you find and cite a source link for each 
 Flag missing or conflicting instructions instead of filling in gaps.
 ```
 
-### Search a document set
+### Search a Document Set
 
 ```text
 Use Onyx to search only the document set named "Engineering guides" for the release checklist.
@@ -123,7 +127,7 @@ If the name is not available, show me the suggested names and ask which one to u
 Do not retry without the document-set filter.
 ```
 
-### Use an Onyx agent's knowledge scope
+### Search with an Agent's knowledge scope
 
 ```text
 Search Onyx for the deployment checklist using the agent named "Engineering support".
@@ -131,9 +135,9 @@ Pass the agent name through the agent parameter so the search uses that agent's 
 Cite the source documents. If the agent cannot be found, ask me to choose an available agent.
 ```
 
-This runs a search with the agent's knowledge scope and configured model. It does not start a chat with that agent. Do not combine `agent` with `document_set_names` in the same search.
+This runs search using the Agent's knowledge scope and model without starting a chat. Do not combine `agent` and `document_set_names` in the same call.
 
-### Find recently updated documents
+### Filter by update time
 
 ```text
 Search Onyx for release notes in GitHub documents updated on or after October 1, 2026 UTC.
@@ -141,35 +145,26 @@ Use source_types ["github"] and time_cutoff "2026-10-01T00:00:00Z".
 Return document titles, update dates, and source links.
 ```
 
-The date filter applies to document update times, not dates mentioned in the text.
-
-### Compare workspace guidance with public documentation
-
-```text
-Search Onyx for our Python dependency upgrade procedure.
-Then use Onyx web search to find the relevant public package documentation,
-and open the relevant public pages if their snippets do not answer the question.
-Keep our procedure and the public recommendations separate, with links for each.
-```
+`time_cutoff` filters by document update timestamp, not dates mentioned in document text.
 
 ## Tool reference
 
-If a tool call fails, the server returns an MCP error with a message, not a successful result. A search that finds nothing is a successful, empty result.
+Failed tool calls return an MCP error with a diagnostic message. A search that matches no documents returns a successful empty result.
 
-### search_indexed_documents
+### `search_indexed_documents`
 
-Search the knowledge indexed in Onyx. By default the search includes query expansion, retrieval, document selection, and context expansion.
+Search indexed knowledge in Onyx. By default, search runs query expansion, retrieval, document selection, and context expansion.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `query` | string | Yes | The question or search query. |
-| `source_types` | string array | No | Connector identifiers, such as `github` or `google_drive`. |
-| `document_set_names` | string array | No | Names of accessible document sets. |
-| `tags` | object array | No | Metadata pairs, such as `{"tag_key": "assignee", "tag_value": "Jane Doe"}`. Keeps documents that match at least one pair. Federated sources, such as Slack search, are not searched when you set tags. |
-| `time_cutoff` | string | No | ISO 8601 timestamp. Keeps documents updated on or after this time. Include a timezone. |
-| `skip_query_expansion` | boolean | No | Defaults to `false`. Set `true` to bypass query expansion. |
-| `agent` | string | No | Name of an accessible Onyx agent whose knowledge scope and model the search should use. |
-| `retrieval_only` | boolean | No | Defaults to `false`. Set `true` to make no LLM calls. Results are up to 10 sections in retrieval order, each with up to 5 chunks of surrounding context on each side. The search runs no query expansion, filter detection, federated Slack search or document selection. An administrator can turn it on for every search with [`MCP_SERVER_SEARCH_RETRIEVAL_ONLY`](/deployment/configuration/mcp_server#service-settings). |
+| `query` | string | Yes | Question or search query. |
+| `source_types` | string array | No | Connector identifiers such as `github` or `google_drive`. |
+| `document_set_names` | string array | No | Names of accessible Document Sets. Mutually exclusive with `agent`. |
+| `tags` | object array | No | Metadata pairs such as `{"tag_key": "assignee", "tag_value": "Jane Doe"}`. Keeps documents matching at least one pair. Skips federated sources such as Slack search. |
+| `time_cutoff` | string | No | ISO 8601 timestamp with timezone. Keeps documents updated on or after this time. |
+| `skip_query_expansion` | boolean | No | Defaults to `false`. Set `true` to skip query expansion. |
+| `agent` | string | No | Name of an accessible Onyx Agent whose knowledge scope and model to use. Mutually exclusive with `document_set_names`. |
+| `retrieval_only` | boolean | No | Defaults to `false`. Set `true` to skip LLM calls and return up to 10 retrieval-ordered sections with up to 5 chunks of context on each side. Admins can enforce this for the whole deployment with [`MCP_SERVER_SEARCH_RETRIEVAL_ONLY`](/deployment/configuration/mcp_server#service-settings). |
 
 ```json
 {
@@ -181,32 +176,34 @@ Search the knowledge indexed in Onyx. By default the search includes query expan
 }
 ```
 
-Document-set and agent names must exist in your workspace. Unknown source types, document sets, or agents return an error with suggested or available values. Correct the filter before retrying. Empty filter arrays do not restrict the search. An invalid `time_cutoff` returns an error. Onyx does not ignore it.
+Unknown source types, Document Sets, Agents, or invalid `time_cutoff` values return an error with suggested values rather than falling back silently.
 
-The response is one JSON text block with a `results` array. It has no separate structured copy. Each result includes `title`, `url`, `source_type`, `content`, and `updated_at`. A result from an indexed document also includes `uri`, the [document resource](#resource-reference) that holds the whole document. A live Slack result has no `uri`. A result also includes `metadata` when its source supplies fields, such as a Jira reporter or assignee. Use these keys and values in `tags`. For a list value, such as `"labels": ["production", "urgent"]`, send one pair for each item. Results are ordered by relevance. `content` contains retrieved document text, which can be a selected chunk rather than the entire document. There is no `limit` parameter for this tool.
+The response is one JSON text block with a `results` array and no separate `structuredContent` copy. Each item in `results` includes `title`, `url`, `source_type`, `content`, and `updated_at`, plus `metadata` when provided by the source. Indexed documents also include `uri`, which points to the full document via `onyx://documents/{document_id}` (live Slack results have no `uri`).
 
-### query_metadata
+### `query_metadata`
 
-Get exact counts and lists from the metadata of the documents that you can access. Use it for questions that a search cannot answer completely, such as "How many Jira tickets changed last week?" or "List every document with 'pricing' in the title". It reads titles, dates, owners, sources, and folders. With `content_contains`, it also finds every document whose text contains a word or phrase. Use `search_indexed_documents` for questions about what documents say.
+Return exact counts and filtered lists from metadata of documents you can access (titles, dates, owners, sources, and folders). Use `content_contains` to match words or phrases in indexed text.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `table` | string | Yes | `document` or `hierarchy_node` (folders, spaces, and channels). |
-| `count` | boolean | No | Defaults to `false`. Set `true` to get only the number of matches. |
+| `table` | string | Yes | `document` or `hierarchy_node` (folders, spaces, channels). |
+| `count` | boolean | No | Defaults to `false`. Set `true` to return only the match count. |
 | `group_by` | string | No | With `count`: `source` or `owner` for documents. |
-| `limit` | integer | No | Number of rows or page size. Defaults to 25. The maximum is 100. |
+| `limit` | integer | No | Page size or row limit (default `25`, max `100`). |
 | `order_by` | string | No | Document lists only: `updated_desc` (default), `updated_asc`, `created_desc`, `created_asc`, `title_asc`, or `title_desc`. |
-| `cursor` | string | No | The `next_cursor` value from the previous page of a document list. Use the same filters and `order_by`. |
-| `agent` | string | No | Name of an accessible Onyx agent. Document queries stay inside that agent's knowledge. |
+| `cursor` | string | No | `next_cursor` token from the previous page of a document list (use identical filters and `order_by`). |
+| `agent` | string | No | Name of an accessible Onyx Agent to scope document queries. |
 
-Each table has its own filters, such as `source_type`, `title_contains`, `owned_by`, and `updated_after` for documents. The tool description lists all of them. Filters that take a list also take one value. A list matches any of its values. All filters in one call apply together. Dates use ISO 8601, such as `2026-06-01`. A `*_before` date is not included in the range.
+Table-specific filters (such as `source_type`, `title_contains`, `owned_by`, `updated_after`, and `content_contains`) are listed in the tool schema. Dates use ISO 8601 (`2026-06-01`); `*_before` bounds are exclusive.
 
-For documents, `content_contains` matches whole words or phrases in the text, the start of the title, and the metadata values that are included in the indexed text. With contextual retrieval on, AI-generated summaries also count as text. These parts are matched together as one string, so a phrase can start at the end of the title and continue in the text. With the default settings, case and word forms (such as plurals) do not change the match. It searches Salesforce only under public connectors. It matches each indexed section of a document on its own, so a phrase that crosses two sections can be missed. It is slower than the other filters, so add date, source, or folder filters when you can. Document lists with `content_contains` sort by date only, and `group_by` does not work with it.
+Notes for `content_contains`:
 
-- Each value can have at most 200 characters, and a filter can have at most 20 values. A value that the index analyzer reduces to no words returns an error. With the default settings, `the and` is such a value.
-- A broad count can return "At least N matching documents" instead of an exact number. A count can also be higher than the number of rows that a list returns across all of its pages.
-- A slow list can return fewer rows than `limit`, or none, together with a `next_cursor`. Continue to page while the result has a `next_cursor`.
-- The filter needs the document index. The server refuses it if the deployment turns off the document index (`DISABLE_VECTOR_DB=true`) or the filter (`DISABLE_POSTGRES_QUERY_CONTENT_FILTER=true`).
+- Matches whole words or phrases across document text, title start, and indexed metadata (including AI-generated summaries when contextual retrieval is enabled). It searches Salesforce only through public connectors, and matches each indexed section independently so a phrase crossing two indexed sections can be missed.
+- Each value supports up to 200 characters, and each filter supports up to 20 values. A value that the index analyzer reduces to no words (such as `the and` under default settings) returns an error.
+- Document lists with `content_contains` sort by date only and do not support `group_by`.
+- A broad count can return `"At least N matching documents"` instead of an exact number when it reaches a time or size limit, and a count can be higher than the total rows returned across list pages.
+- A slow list can return fewer rows than `limit`, or an empty page, together with a `next_cursor`. Continue paging as long as the result includes `next_cursor`.
+- Requires the document index; unavailable when `DISABLE_VECTOR_DB=true` or `DISABLE_POSTGRES_QUERY_CONTENT_FILTER=true`.
 
 ```json
 {
@@ -218,51 +215,36 @@ For documents, `content_contains` matches whole words or phrases in the text, th
 }
 ```
 
-The response has a `result` string with the count or the rows. Listed documents include their links. When a document list has more pages, the result ends with a `next_cursor` value. Only document lists have pages. A list from another table stops at `limit` rows, so use narrower filters to see the rest.
+The response returns a `result` string with the count or rows (listed documents include their links). When a document list has more pages, the result ends with a `next_cursor` value. Only document lists support paging; lists from other tables stop at `limit` rows, so use narrower filters to see the rest.
 
-### search_web
+### `search_web`
 
-Search public web content. Availability depends on your Onyx web-search configuration.
+Search public web content using your Onyx web-search configuration.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
 | `query` | string | Yes | Public web search query. |
-| `limit` | integer | No | Maximum results to request. Defaults to `5`. |
+| `limit` | integer | No | Maximum results to request (default `5`). |
 
-```json
-{
-  "query": "Python packaging dependency constraints documentation",
-  "limit": 5
-}
-```
+Returns `results` (titles, URLs, snippets) and `query`. Call `open_urls` when snippets do not contain enough detail.
 
-The response contains `results` and `query`. Results include page titles, URLs, and snippets. Use `open_urls` for page text when a snippet is insufficient.
+### `open_urls`
 
-### open_urls
-
-Retrieve text from web pages. This tool does not provide a way to bypass a site's sign-in or Onyx document permissions.
+Retrieve text from public web pages. Does not bypass site authentication or Onyx document permissions.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `urls` | string array | Yes | URLs to retrieve. The default maximum is 20 per call. |
+| `urls` | string array | Yes | URLs to fetch (default maximum `20` per call). |
 
-```json
-{
-  "urls": ["https://docs.python.org/3/library/venv.html"]
-}
-```
+### `run_skill`
 
-The response contains a `results` array with fetched page text and metadata.
-
-### run_skill
-
-Run one of your Onyx skills on a message. The skill runs as a new chat in Onyx, with the same skills that the `/` menu of a chat shows. The chat is in your chat history.
+Execute an Onyx skill in a new Onyx chat session. The created chat appears in your Onyx chat history.
 
 | Parameter | Type | Required | Description |
 | --- | --- | --- | --- |
-| `skill` | string | Yes | A skill name from `resource://skills`. An unknown name returns an error. The error lists the available skills when there are 10 or fewer. |
-| `message` | string | Yes | What the skill works on, as you would write it in an Onyx chat. |
-| `agent` | string | No | The agent that runs the chat, resolved as for `search_indexed_documents`. Without it, the default agent runs the chat. |
+| `skill` | string | Yes | Skill name from `resource://skills`. Unknown names return an error. |
+| `message` | string | Yes | Prompt text for the skill. |
+| `agent` | string | No | Agent name to run the chat. Defaults to your default Agent. |
 
 ```json
 {
@@ -271,51 +253,42 @@ Run one of your Onyx skills on a message. The skill runs as a new chat in Onyx, 
 }
 ```
 
-The response contains `answer` (Markdown, with citations as `[[n]](url)` links), `citations` (`number`, `title`, `url`), `chat_session_id`, and `chat_url`. Open `chat_url` in Onyx to see the chat and the files that the skill made.
+Returns `answer` (Markdown with `[[n]](url)` citation links), `citations`, `chat_session_id`, and `chat_url`.
 
-A skill can use the actions of the agent, which can change data outside Onyx. In a chat that an app connected with OAuth starts, an action that needs your approval is refused, and the skill cannot ask you questions, edit your skills, or use your own Chrome. An app connected with OAuth can only start new chats. With a personal access token, a skill that stops for an approval or a question returns an error with `chat_url`. Open the chat to continue it in Onyx.
-
-A skill run can take several minutes. Onyx stops a run after 1 hour. The server sends progress notifications while the skill runs, if the client asks for them. Some clients stop a tool call at their own time limit, and progress does not extend that limit. In Claude Code, set `MCP_TOOL_TIMEOUT` (milliseconds) for long skills.
+- **OAuth sessions**: Runs with no interactive approver and forces the sandbox browser. Actions requiring approval are refused, and the skill cannot ask clarifying questions, edit your skills, or use your Chrome.
+- **Personal Access Token sessions**: If a skill pauses for an approval or clarifying question, `run_skill` returns an error containing `chat_url` so you can open and continue the chat in Onyx.
+- **Timeouts**: Onyx stops a skill run after 1 hour. Progress notifications are sent when requested, though some clients enforce their own tool timeout (in Claude Code, set `MCP_TOOL_TIMEOUT` in milliseconds for long-running skills).
 
 ## Resource reference
 
-Clients that support MCP resources can read these JSON resources. The first three help you choose search filters:
+Clients that support MCP resources can read these resources directly:
 
 | Resource | Response | Use |
 | --- | --- | --- |
-| `resource://indexed_sources` | Array of source identifiers. It includes `ingestion_api` after documents are sent through the Ingestion API. An ingested document that sets its own `source` is indexed under that source, and this list can leave that source out. | Use identifiers in `source_types`. |
-| `resource://document_sets` | Array of accessible document sets with `name` and `description`. | Use names in `document_set_names`. |
-| `resource://agents` | Array of accessible agents with `id`, `name`, and `description`. | Use names in `agent`. |
-| `resource://skills` | Array of the skills that `run_skill` can run, built-in skills included, with `name` and `description`. | Use names in `skill` of `run_skill`. |
-| `onyx://documents/{document_id}` | One document with `document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, and `truncated`. Text over 100,000 characters is cut, and `truncated` is `true`. | Read the whole document of a search result. Use the result's `uri`. |
+| `resource://indexed_sources` | Array of indexed source identifiers (includes `ingestion_api` once documents are ingested via API). | Populate `source_types` in `search_indexed_documents`. |
+| `resource://document_sets` | Array of accessible Document Sets with `name` and `description`. | Populate `document_set_names`. |
+| `resource://agents` | Array of accessible Agents with `id`, `name`, and `description`. | Populate `agent`. |
+| `resource://skills` | Array of skills runnable by `run_skill` (including built-in skills) with `name` and `description`. | Populate `skill` in `run_skill`. |
+| `onyx://documents/{document_id}` | Full document payload (`document_id`, `title`, `link`, `source_type`, `updated_at`, `metadata`, `content`, `truncated`). Content over 100,000 characters is truncated (`truncated: true`). | Read the full indexed document from a search result's `uri`. |
 
-The document resource is a resource template. Clients do not list it with the other resources. It uses the same document permissions as search. A document that you cannot search returns a "resource not found" error, the same as an unknown document. Each read returns the current indexed text. The server does not send change notifications.
+`onyx://documents/{document_id}` is a resource template enforcing the same document permissions as search. Documents you cannot access return a "resource not found" error.
 
-Resource support varies by client. A resource lookup is not required before searching: named filters are resolved on the search call and return an error when they cannot be resolved.
+### MCP Skills extension (`skill://`)
 
-### Skills that your client runs
+The Onyx MCP server implements the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview) (SEP-2640) so clients can load your custom Onyx skills and run them with their own model.
 
-The server also gives your custom skills to the client, so that the client's own model follows them. It uses the [MCP Skills extension](https://modelcontextprotocol.io/extensions/skills/overview). A client that supports the extension lists the skills with `skills/list` and reads each file of a skill. Every client also sees each file as a `skill://` resource.
-
-- A skill is at `skill://<name>/SKILL.md`. A plugin skill `acme:plan` is at `skill://acme/plan/SKILL.md`, and the `name` in its `SKILL.md` is `plan`. The other files are as you wrote them.
-- You get the version of each skill that you run in Onyx. Each file has a SHA-256 digest, and the client can check that it read the correct file.
-- Built-in skills, such as Deep Research, run only in Onyx. Use `run_skill` for them.
-- A skill is not served when it is larger than 16 MiB, has more than 512 files, or does not follow the [Agent Skills format](https://agentskills.io/specification), for example a `description` longer than 1,024 characters. You can still run it with `run_skill`.
-- Reading skills needs the `read:chat` scope. The client runs the skill with its own model and tools. To search your company knowledge, it calls `search_indexed_documents`.
+- Clients supporting the extension list skills with `skills/list` and fetch files with `skills/get`. All MCP clients can also read skill files via `skill://<name path>/<file>` resources (for example, `skill://<name>/SKILL.md`, or `skill://acme/plan/SKILL.md` for plugin skill `acme:plan`).
+- Each file includes a SHA-256 digest for integrity verification.
+- Built-in Onyx skills (such as Deep Research) are excluded from `skills/list` and `skill://` resources; run them with `run_skill`.
+- Custom skills larger than 16 MiB, containing more than 512 files, or violating the [Agent Skills format](https://agentskills.io/specification) (such as a `description` over 1,024 characters) are not served via the extension, though they remain runnable via `run_skill`.
+- Reading custom skills requires the `read:chat` scope.
 
 ## Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
-| Sign-in does not open or the server is unavailable | Check the MCP URL. Ask your administrator to check [discovery and routing](/deployment/configuration/mcp_server#verify-the-deployment). |
-| Approval is forbidden | Sign in as a regular user in the correct workspace, with the **Search** and **Create User Access Token** permissions. |
-| A request returns `401` | Sign in again. The 30-day authorization expired, or someone disconnected the app. |
-| A request returns `403` | Check your permissions and workspace membership. Signing in again does not restore a removed permission. |
-| A request returns `402` | Ask your administrator to check billing or the license. |
-| A request returns `503` | A required service is unavailable. With a personal access token or API key, this includes an Onyx API outage. Retry, then ask your administrator to check service health. |
-| ChatGPT sign-in returns `Client ID 'https://chatgpt.com/oauth/client.json' not found` | Create the plugin again with **Registration method** set to **Dynamic Client Registration (DCR)**. See [ChatGPT](/overview/onyx_anywhere/mcp_server/chatgpt#chatgpt-on-the-web). |
-| Sign-in returns `503` | Onyx could not get the client's metadata document. Retry. If it continues, ask your administrator to check that the client's metadata URL is public. |
-| An expected document is missing | Check that you can find it in Onyx and that your filters match its source, document set, and update time. |
-| A named filter fails | Use the names that the error suggests. |
-| Claude or ChatGPT cannot reach a self-hosted Onyx | These clients connect from the cloud. Your Onyx MCP URL must be reachable from the internet. |
-| Connected apps is missing | Ask your administrator to check that OAuth is set up. Personal access token connections do not show in **Connected apps**. |
+| Sign-in does not open or server is unavailable | Verify the MCP URL and ask your admin to check [MCP server discovery and routing](/deployment/configuration/mcp_server#verify-the-deployment). |
+| OAuth approval is forbidden | Sign in as a regular user in the right workspace with the **Search** and **Create User Access Token** permissions. |
+| Request returns `401` | Reconnect your client. Either the 30-day authorization expired or the app was disconnected. |
+| Request returns `403` | Check your workspace membership and permissions. Reconnecting does not restore a removed permission. |
+| Request returns `402` | Ask your admin to verify billing or the workspace license. |

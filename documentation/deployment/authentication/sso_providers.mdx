@@ -20,18 +20,22 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
 
 ### Add a Provider
 
-1. Click **Add Provider**.
-2. Set **Provider Type**: **Google**, **OIDC**, or **SAML**.
-3. Fill in the common fields:
-
-| Field | Description |
-| --- | --- |
-| **Name** | A unique lowercase slug: letters, numbers, and hyphens. It is part of the sign-in URL and cannot change later. |
-| **Display Name** | The label on the sign-in button. |
-| **Allowed Email Domains** | Only emails on these domains can sign in through this provider. Recommended on self-hosted. Required on Onyx Cloud. |
-| **Enabled** | Turn the provider off to hide it from the login page without deleting it. |
-
-4. Fill in the provider-specific fields. The modal shows the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) to register in your identity provider.
+<Steps>
+  <Step title="Open the Add Provider modal">
+    Click **Add Provider** and select **Provider Type**: **Google**, **OIDC**, or **SAML**.
+  </Step>
+  <Step title="Fill in the common fields">
+    | Field | Description |
+    | --- | --- |
+    | **Name** | A unique lowercase slug: letters, numbers, and hyphens. It is part of the sign-in URL and cannot change later. |
+    | **Display Name** | The label on the sign-in button. |
+    | **Allowed Email Domains** | Only emails on these domains can sign in through this provider. Recommended on self-hosted. Required on Onyx Cloud. |
+    | **Enabled** | Turn the provider off to hide it from the login page without deleting it. |
+  </Step>
+  <Step title="Fill in the provider-specific fields">
+    Complete the fields for your provider type. The modal shows the **Redirect URI** (Google and OIDC) or **ACS (Reply) URL** (SAML) to register in your identity provider.
+  </Step>
+</Steps>
 
 ![Add SSO Provider modal](/assets/deployment/sso_providers_modal.webp)
 
@@ -84,9 +88,17 @@ On Onyx Cloud, the login page shows a **Sign in with SSO** button. Users enter t
 
 When you add a domain, the provider modal shows a **Domain verification** panel with a DNS record for each domain:
 
-1. Copy the **Name**, **Type** (`TXT`), and **Value**.
-2. Add the record at your DNS host.
-3. Click **Verify domain**. The status changes from **Pending** to **Verified**.
+<Steps>
+  <Step title="Copy the DNS record">
+    Copy the **Name**, **Type** (`TXT`), and **Value**.
+  </Step>
+  <Step title="Add the record at your DNS host">
+    Create the `TXT` record in your DNS provider.
+  </Step>
+  <Step title="Verify the domain">
+    Click **Verify domain**. The status changes from **Pending** to **Verified**.
+  </Step>
+</Steps>
 
 Verified domains also let Onyx create accounts for new users on first sign-in without an invitation.
 
@@ -101,9 +113,19 @@ Onyx turns off password login when you set up your first SSO provider. The chang
 
 To set it yourself:
 
-1. Make sure at least one provider is enabled and that you can sign in with it.
-2. Go to **Admin Panel → Organization → Security & Hardening**.
-3. Turn **Disable Password Login & Signup** on or off.
+<Steps>
+  <Step title="Verify an SSO provider works">
+    Make sure at least one provider is enabled and that you can sign in with it.
+  </Step>
+  <Step title={"Open Security & Hardening"}>
+    Go to **Admin Panel → Organization → Security & Hardening**.
+  </Step>
+  <Step title={"Toggle Disable Password Login & Signup"}>
+    Turn **Disable Password Login & Signup** on or off.
+  </Step>
+</Steps>
+
+To pin this setting at deploy time, set `PASSWORD_AUTH_ENABLED=false` (or `true`) on the API server. When pinned, the toggle in **Security & Hardening** is disabled, invalid values fail closed to `false`, and Onyx skips the check for an enabled SSO provider. See [Basic Auth](/deployment/authentication/basic#sign-up-controls).
 
 With password login off, the login page shows only SSO buttons. Password sign-in returns "Password login is turned off. Sign in with your identity provider."
 

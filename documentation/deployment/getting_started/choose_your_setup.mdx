@@ -47,7 +47,7 @@ GKE Autopilot, AWS Fargate, and most managed container services have no KVM.
 
 ## Kubernetes with KVM
 
-In Onyx v6 and later, the Helm chart default `craft.sandboxRuntime: auto` turns on Firecracker. You do not set a runtime, pin an image version, or make a registration value. The chart does these steps:
+In Onyx v6 and later, the Helm chart default `craft.sandboxRuntime: auto` (which sets `SANDBOX_RUNTIME=auto`) turns on Firecracker. You do not set a runtime, pin an image version, or make a registration value. The chart does these steps:
 
 - runs the Firecracker host agent on each node with the label `onyx.app/kvm=true`;
 - runs a preflight check on the same nodes;
@@ -85,6 +85,6 @@ To add KVM nodes later, add a node pool from the table in [Check for KVM](#check
 
 ## Docker Compose
 
-Onyx does not run Firecracker on Docker Compose, also on a host with KVM. Chat sandboxes on Docker Compose are Docker containers, and they are off by default. To turn them on, run `onyx-cli deploy install --include-sandbox`, or add the `docker-compose.sandbox.yml` overlay. This mounts the Docker socket on the API server, the background worker, and the sandbox proxy. Use it only on a host that you control. See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
+Onyx does not run Firecracker on Docker Compose, even on a host with KVM. Chat sandboxes on Docker Compose are Docker containers, and they are off by default. To turn them on, run `onyx-cli deploy install --include-sandbox`, or add the `docker-compose.sandbox.yml` overlay. This mounts the Docker socket on the API server, the background worker, and the sandbox proxy. Use it only on a host that you control. See [Chat sandboxes](/deployment/local/docker#chat-sandboxes).
 
 To use Firecracker on one Linux host with KVM, install single-node Kubernetes (for example k3s) and follow [Firecracker on bare-metal Kubernetes](/deployment/kubernetes/craft-firecracker-bare-metal).

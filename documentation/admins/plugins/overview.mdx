@@ -8,10 +8,12 @@ Plugins give Onyx agents live access to external tools and services. An agent ca
 
 Admins manage plugins and integrations in the **Agents & Plugins** section of the Admin Panel:
 
-- **Admin Panel → Integrations** (`/admin/integrations`) lists each MCP server and app. Add, configure and approve actions, and set who can use each integration here.
-- **Admin Panel → Plugins** (`/admin/plugins`) lists each uploaded or synced plugin. It does not list the plugins of another user's personal GitHub marketplace. Only that user sees them. Upload plugins and add marketplaces with **Add**. Click **Manage marketplaces**, **Marketplaces** next to **Add**, to manage marketplaces. See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
+<video className="rounded-image" src="/assets/admins/plugins/admin_plugins_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of Admin Panel Integrations and Plugins" />
 
-Each integration has its own access: the organization access, the access of each group, and the users that get it. A plugin holds skills only. It does not hold an integration and gives no access to one.
+- **Admin Panel → Integrations** (`/admin/integrations`) lists each MCP server and app. Add, configure and approve actions, and set who can use each integration here.
+- **Admin Panel → Plugins** (`/admin/plugins`) lists each uploaded or synced plugin, along with **Requests**, **Policy**, and **Marketplaces** subpages. It does not list the plugins of another user's personal GitHub marketplace. Only that user sees them. Upload plugins and add marketplaces with **Add**. See [Uploaded plugins](/admins/managing_features/skills#uploaded-plugins).
+
+Each integration has its own access: the organization access, the access of each group, and the users that get it. A plugin packages skills, commands, hooks, and MCP server references. It does not hold an integration and gives no access to one.
 
 Users turn integrations on, connect their accounts, and set personal defaults in **Customize → Integrations** in the main sidebar (`/app/customize/integrations`). The [release notes](/changelog) list the old admin pages and where they are now.
 
@@ -135,7 +137,7 @@ The first row, **Default for New Actions**, applies to each action with no setti
 Turn on **Users Can Save Always Allow** on the **Actions** tab to let each user save **Always allow** for an action with the **Ask** policy. Users can always change an action to a stricter policy for themselves. The policies go from the least strict to the most strict: **Allow**, **Ask**, **Blocked**. Users cannot run an action with the **Blocked** policy.
 
 <Note>
-  Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**: the admin policies, the users' own choices, and the settings of each Agent and Scheduled Task. In a chat, users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions. A Scheduled Task has no approval mode: set an action to **Allow** where your admin permits it.
+  Earlier versions of Onyx had an **Auto** policy. When you upgrade, Onyx changes each saved **Auto** value to **Ask**: the admin policies, the users' own choices, and the settings of each Agent and Automation. In a chat, users can select **Auto** in the approvals menu to let the Auto Approval Model decide these actions. An Automation has no approval mode: set an action to **Allow** where your admin permits it.
 </Note>
 
 An Agent can also set each action of its integrations. See [Action Settings](/admins/agents/overview#action-settings).
@@ -160,7 +162,7 @@ In **Auto**, these calls always show an approval card:
 - A call of an action that always asks, such as **Any other request**.
 - A call of an action with the **Ask** policy from the admin or from the Agent, when **Users Can Save Always Allow** is off. A user's own **Ask** on an action that the admin and the Agent leave at **Allow** still goes to the Auto Approval Model.
 
-The approval mode also applies to the requests of the commands that the agent runs in the chat. A safe request runs without a card. [Scheduled Task](/overview/core_features/scheduled_tasks) runs and the Slack and Discord bots do not use the approval mode.
+The approval mode also applies to the requests of the commands that the agent runs in the chat. A safe request runs without a card. [Automation](/overview/core_features/automations) runs and the Slack and Discord bots do not use the approval mode.
 
 The Auto Approval Model is a decision model that an admin selects in the **Decisions** section of [Default Models](/admins/ai_models/overview). The picker lists each model that can make decisions: the models of a decision provider, and chat models that can also make decisions. The model reads the tool name, the description, and the arguments of the call. Onyx tells the model that these values can be false. The model gives no reason, and a call runs only when the model is very sure that it is safe. Onyx saves each approval of the model.
 

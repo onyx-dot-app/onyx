@@ -183,3 +183,31 @@ The server URLs of model providers (LLM, embedding, reranking, decision, image g
 At every level, including **Disabled**, Onyx refuses link-local addresses, cloud metadata addresses, and the Kubernetes API of the cluster that Onyx runs in (the `kubernetes.default` service names and the `KUBERNETES_SERVICE_HOST` address). This applies to each outbound request that Onyx validates, also to redirects and to host names that resolve to these addresses.
 
 This one control replaces the older per-path environment variables. They now only seed the default level when nothing has been saved here: `OPEN_URL_VALIDATE_SSRF=false` or `MCP_SERVER_ALLOW_LOOPBACK=true` seeds **Disabled**, `MCP_SERVER_ALLOW_PRIVATE_NETWORK=true` seeds **Allow Private Network**, and otherwise the default is **Validate All Requests**. **Validate LLM Requests** can only be chosen here.
+
+## Audit Logs and SIEM
+
+Self-hosted Enterprise plan only. Onyx writes audit events as JSON lines to stdout under the `onyx.audit.<ocsf_class>` logger so your log shipper can forward them to a SIEM. Set `LOG_FORMAT=json` so your log shipper can parse every log record. Onyx does not store or display individual audit log entries in the UI or API.
+
+### Audit Stream Status
+
+Shows the count of audit events Onyx wrote in the last 24 hours and the timestamp of the last event by event class (**Authentication**, **Account Changes**, **User Access Management**, **Group Management**, **API Activity**, and **Credential Access**). Confirm delivery in your log shipper or SIEM.
+
+### Event Categories
+
+Control which event categories Onyx emits. Security setting changes (`settings.security_settings_change`) are always emitted.
+
+| Category | Default | What Onyx logs |
+| --- | --- | --- |
+| **Authentication** | On | Sign-ins, failed sign-ins, sign-outs, and password resets. |
+| **User and Group Management** | On | User, role, and group changes, and MCP client approvals. |
+| **Configuration Changes** | On | Changes to settings, connectors, credentials, agents, document sets, API keys, and access tokens. |
+| **Credential Access** | On | Decryptions of stored credentials. Repeat reads for the same credential and user within 10 minutes can be omitted. |
+| **Data Exports** | On | Downloads of query history, usage reports, and log exports. |
+| **Chat Messages** | Off | Each chat answer, with the agent, model, tools, and documents the user saw. |
+| **Searches** | Off | Each search from the search page, API, or MCP client, with the documents found. |
+| **LLM Gateway Requests** | Off | Each call through the LLM Gateway, with the model and token counts. |
+| **File Downloads** | Off | Each chat file that a user downloads. |
+
+### Include Query Text
+
+Adds what the user typed to **Chat Messages** and **Searches** audit events. Off by default. Onyx includes query text only when **Include Query Text** is on and **Query History Visibility** is set to **Show with User Info** (`normal`).

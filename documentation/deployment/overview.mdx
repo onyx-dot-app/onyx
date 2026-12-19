@@ -8,18 +8,19 @@ icon: "server"
 
 Onyx supports two deployment modes:
 
-**Onyx Standard** — The full Onyx platform, recommended for serious users and larger teams. Includes everything in Lite plus:
+**Onyx Standard** is the full Onyx platform for teams and production deployments. It includes everything in Lite plus:
 
-- Vector + Keyword index for RAG
-- Background containers for syncing knowledge from connectors
-- AI model inference servers for deep learning models used during indexing and inference
-- File storage in the object store
-- Performance optimizations via Redis
+- OpenSearch vector and keyword index for RAG
+- Background workers for syncing knowledge from Connectors
+- AI model inference servers for indexing and retrieval
+- Object storage for files
+- Redis for caching and job queues
+- Chat sandboxes (Firecracker microVMs on Kubernetes with KVM, or container sandboxes on Kubernetes and Docker Compose)
 
-**Onyx Lite** — A lightweight Chat UI that uses fewer resources than Onyx Standard. It is great for users who want to try Onyx quickly or teams only interested in Chat and Agents. Includes LLM chat, tools, file uploads, and Projects, but does not use the vector database or background workers. Docker Compose Lite skips both model servers; Helm Lite still starts the inference model server unless you disable it explicitly.
+**Onyx Lite** is a lightweight Chat UI that uses fewer resources than Onyx Standard. It includes LLM chat, Actions, file uploads, and Projects, without OpenSearch or background workers. Docker Compose Lite skips both model servers. Helm Lite starts the inference model server unless you disable it explicitly.
 
 <Note>
-  Onyx Lite does not include indexing. Use Onyx Standard to index knowledge from connected applications.
+  Onyx Lite does not include indexing or chat sandboxes. Use Onyx Standard to index knowledge from Connectors or run chat sandbox tools.
 </Note>
 
 ## Quickstart
@@ -31,7 +32,7 @@ Onyx supports two deployment modes:
 ## Choose Your Setup
 
 <Card title="Choose Your Setup" icon="signs-post" href="/deployment/getting_started/choose_your_setup">
-  Find the platform and sandbox runtime for your deployment. Kubernetes nodes with KVM run chat sandbox tools in Firecracker microVMs.
+  Pick the platform and sandbox runtime for your deployment. Kubernetes nodes with KVM run chat sandbox tools in Firecracker microVMs.
 </Card>
 
 ## Resourcing
@@ -44,22 +45,22 @@ Onyx supports two deployment modes:
 
 <CardGroup cols={1}>
   <Card title="Self-Host Open Source" icon="code" href="/deployment/getting_started/quickstart">
-    Get all of Onyx's core features, including Internal Search, Connectors, Chat, Agents, Plugins, Deep Research, and more! All of your data remains secure within your Onyx deployment.
+    Deploy Community Edition with Internal Search, Connectors, Chat, Agents, Plugins, and Deep Research. Onyx stores your data in your infrastructure. Chat requests go to the LLM provider you configure, which can be hosted outside your infrastructure.
 
-    **For teams looking for a powerful free solution**
+    **For teams that want a self-hosted open-source deployment**
   </Card>
 
   <Card title="Onyx Cloud" icon="cloud" href="https://cloud.onyx.app">
-    Onyx managed solution with all Enterprise Edition features. Comes with a 2 week free trial (no credit card needed)!
+    Managed Onyx hosting with all Business and Enterprise features. Includes a 2-week free trial with no credit card required.
 
     SOC2 Type II and GDPR compliant.
 
-    **The most effortless way to get Onyx to your whole team**
+    **For teams that want a managed deployment**
   </Card>
 
   <Card title="Self-Host Enterprise Edition" icon="building" href="/deployment/enterprise_edition">
-    Self-Host with all premium features such as Role-Based Access Control (RBAC), automatic permission sync, and advanced knowledge curation options.
+    Self-host with Role-Based Access Control (RBAC), automatic permission sync, audit logs, and advanced knowledge curation.
 
-    **Best for large teams with strict data requirements**
+    **For organizations with strict data and compliance requirements**
   </Card>
 </CardGroup>
