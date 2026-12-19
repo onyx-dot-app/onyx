@@ -1,12 +1,10 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { toast } from "@opal/layouts";
 import { ChatSession } from "@/app/app/types";
 import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
-import { highlightQueryWordNodes } from "@/lib/highlight";
 
 /** Parameters shared by move-operation helpers. */
 export interface MoveOperationParams {
@@ -41,11 +39,6 @@ export const shouldShowMoveModal = (chatSession: ChatSession): boolean => {
 export const showErrorNotification = (message: string) => {
   toast.error(message);
 };
-
-/** `text` with each word of `query` in the strongest text color. */
-export function highlightMatch(text: string, query: string): ReactNode {
-  return highlightQueryWordNodes(text, query, "text-text-05");
-}
 
 /** A window of the app rail. Each window has its own sidebar. */
 export const SIDEBAR_WINDOWS = [

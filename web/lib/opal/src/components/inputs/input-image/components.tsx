@@ -148,7 +148,7 @@ export default function InputImage({
   const isInteractive = !disabled && (onEdit || onDrop);
   const hasImage = !!src;
 
-  const { isDragActive, getRootProps, getInputProps, openFilePicker } =
+  const { isDragActive, getRootProps, fileInput, openFilePicker } =
     useImageDropzone({
       onImageAccepted: (file) => {
         onDrop?.(file);
@@ -191,7 +191,7 @@ export default function InputImage({
           style={{ width: size, height: size }}
           {...dropzoneProps}
         >
-          {onDrop && <input {...getInputProps()} />}
+          {onDrop && fileInput}
 
           <button
             type="button"

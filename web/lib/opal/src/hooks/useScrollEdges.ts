@@ -95,7 +95,9 @@ export default function useScrollEdges(
 
 /**
  * Mask classes that fade a scroller's hidden edges, in logical direction:
- * put them on the scroller itself.
+ * put them on the scroller itself. Only for edges measured without the
+ * `direction` option, because the `rtl:` variants follow the scroller's own
+ * direction.
  */
 export function scrollEdgeFadeClass(edges: ScrollEdges): string | undefined {
   if (edges.start && edges.end)
