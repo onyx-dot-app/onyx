@@ -1,5 +1,5 @@
 import mime from "mime";
-import { readBoundedResponseChunks } from "@/lib/fetchUtils";
+import { joinChunks, readBoundedResponseChunks } from "@/lib/fetchUtils";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
 import { parseSpreadsheetPreview } from "@/lib/csv";
@@ -16,14 +16,14 @@ import {
 const MB = 1024 * 1024;
 // The most bytes a preview of a stored file reads. A larger file shows a
 // download instead.
-const PREVIEW_BYTE_LIMITS = {
+export const PREVIEW_BYTE_LIMITS = {
   text: 5 * MB,
   pdf: 100 * MB,
 };
 
 // The server cannot make a PDF of a Word or PowerPoint file
-const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
-const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
+export const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
+export const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
 
 interface ChatFileIdentity {
   name: string;
@@ -121,14 +121,16 @@ async function readBody(
       kind: "pdf",
       blob: new Blob(chunks, { type: "application/pdf" }),
     };
-  const bytes = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  const text = new TextDecoder().decode(bytes);
+  const bytes = joinChunks(chunks, size);
+  return textPreview(identity, format, new TextDecoder().decode(bytes), size);
+}
 
+function textPreview(
+  identity: ChatFileIdentity,
+  format: Extract<FilePreviewFormat, { kind: "code" | "markdown" | "csv" }>,
+  text: string,
+  size: number
+): ChatFilePreviewData {
   switch (format.kind) {
     case "code":
       return {
@@ -149,6 +151,28 @@ async function readBody(
         sheets: [{ name: identity.name, csv: text, truncated: false }],
       };
   }
+}
+
+/**
+ * The preview of text that is not stored yet, such as a document that the
+ * model writes. A name of another format previews as plain text.
+ */
+export function textFilePreview(
+  name: string,
+  text: string
+): ChatFilePreviewData {
+  const mimeType = mime.getType(name) ?? "text/plain";
+  const named = resolveFilePreviewFormat(name, mimeType);
+  const format =
+    named.kind === "code" || named.kind === "markdown" || named.kind === "csv"
+      ? named
+      : ({ kind: "code", language: "plaintext" } as const);
+  return textPreview(
+    { name, mimeType },
+    format,
+    text,
+    new TextEncoder().encode(text).length
+  );
 }
 
 /**

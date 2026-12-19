@@ -4,6 +4,7 @@ import { useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { Button, SelectCard, Text } from "@opal/components";
 import type { RichStr } from "@opal/types";
+import { cn } from "@opal/utils";
 import { Hoverable } from "@opal/core";
 import { Section } from "@opal/layouts";
 import { SvgDownloadCloud } from "@opal/icons";
@@ -14,11 +15,14 @@ export function OutputImageThumbnail({
   src,
   fallback,
   lazy = false,
+  fit = "contain",
 }: {
   src: string;
   fallback: ReactNode;
   // Loads the image only near the viewport
   lazy?: boolean;
+  // "cover-top" fills the frame and crops from the bottom
+  fit?: "contain" | "cover-top";
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   if (failedSrc === src) return fallback;
@@ -28,7 +32,10 @@ export function OutputImageThumbnail({
       alt=""
       loading={lazy ? "lazy" : undefined}
       onError={() => setFailedSrc(src)}
-      className="h-full w-full object-contain"
+      className={cn(
+        "h-full w-full",
+        fit === "contain" ? "object-contain" : "object-cover object-top"
+      )}
     />
   );
 }
