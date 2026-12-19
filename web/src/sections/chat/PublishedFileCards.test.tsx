@@ -1,14 +1,202 @@
-import { act, render, screen, within } from "@tests/setup/test-utils";
 import {
-  PublishedFileCards,
-  PublishedFilesPanelContext,
-} from "@/sections/chat/PublishedFileCards";
+  act,
+  render,
+  screen,
+  setupUser,
+  within,
+} from "@tests/setup/test-utils";
+import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { fetchChatFile } from "@/lib/chat/svc";
+import type { LibraryFileView } from "@/lib/library/types";
+import {
+  cacheLoadedArtifactFiles,
+  type ChatArtifactFile,
+} from "@/lib/chat/publishedFiles";
 
 jest.mock("@/lib/chat/svc", () => ({
   ...jest.requireActual("@/lib/chat/svc"),
   fetchChatFile: jest.fn(),
 }));
+
+const mockPrefetch = jest.fn();
+jest.mock("@opal/navigation", () => ({
+  ...jest.requireActual<typeof import("@opal/navigation")>("@opal/navigation"),
+  useNavigation: () => ({
+    go: jest.fn(),
+    prefetch: mockPrefetch,
+    linkTo: (href: string) => ({ href, onClick: jest.fn() }),
+  }),
+}));
+
+const mockLibraryFiles = new Map<string, LibraryFileView>();
+jest.mock("@/lib/library/hooks", () => ({
+  useLibraryDrives: () => ({
+    root: { id: "root-1" },
+    isLoading: false,
+    error: undefined,
+  }),
+  usePrefetchLibraryFilePage: jest.requireActual<
+    typeof import("@/lib/library/hooks")
+  >("@/lib/library/hooks").usePrefetchLibraryFilePage,
+}));
+
+/** The artifact route: each file with its Library file, if it has one. */
+function artifactReads(): string[] {
+  const reads: string[] = [];
+  jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    reads.push(url);
+    const id = url.split("/").pop() ?? "";
+    return new Response(
+      JSON.stringify({ library: mockLibraryFiles.get(id) ?? null }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  });
+  return reads;
+}
+
+afterEach(() => {
+  jest.useRealTimers();
+  mockPrefetch.mockClear();
+  mockLibraryFiles.clear();
+  jest.restoreAllMocks();
+});
+
+const ARTIFACT_ID = "0b8f1c2e-5d4a-4c1b-9a7e-3f2d1c0b9a8e";
+
+function libraryFile(name: string): LibraryFileView {
+  return {
+    id: ARTIFACT_ID,
+    name,
+    folder_id: "folder-1",
+    newest_version: 2,
+    file_id: "blob-2",
+    size: 2048,
+    mime_type: "text/csv",
+    updated_at: "2026-11-01T12:00:00Z",
+    searchable: true,
+    breadcrumb: [
+      { id: "root-1", name: "root" },
+      { id: "folder-1", name: "Planning" },
+    ],
+    origin_chat_id: null,
+    origin_chat_owned: false,
+  };
+}
+
+function libraryCardFile(artifactId: string | null) {
+  return {
+    file_id: "file-1",
+    name: "draft.csv",
+    title: "Draft",
+    path: "/home/onyx/draft.csv",
+    display_path: "draft.csv",
+    size: 2048,
+    mime_type: "text/csv",
+    artifact_id: artifactId,
+    version: 1,
+    thumbnail_file_id: null,
+    chat_id: null,
+  };
+}
+
+test("a Library file's card shows its current name and folder, and links to its page", async () => {
+  mockLibraryFiles.set(ARTIFACT_ID, libraryFile("final.csv"));
+  const reads = artifactReads();
+  render(<PublishedFileCards files={[libraryCardFile(ARTIFACT_ID)]} />);
+
+  const card = await screen.findByRole("button", { name: "Preview final.csv" });
+  expect(within(card).getByText("final.csv")).toBeInTheDocument();
+  expect(
+    within(card).getByText(/^My files › Planning · CSV · 2/)
+  ).toBeInTheDocument();
+  expect(card.textContent).not.toContain("Draft");
+  expect(
+    within(card).getByRole("link", { name: "Open in Library" })
+  ).toHaveAttribute("href", `/app/library/files/${ARTIFACT_ID}`);
+  // The card, its location and its link share one read.
+  expect(reads).toEqual([`/api/chat/artifacts/${ARTIFACT_ID}`]);
+});
+
+test("a card reads its Library file from the chat's load, with no request of its own", async () => {
+  const id = "5e0c3a9d-2b1f-4c7e-8d6a-9f1e2d3c4b5a";
+  const loaded: ChatArtifactFile = {
+    ...libraryCardFile(id),
+    access: "owner",
+    chat_id: "chat-1",
+    library: { ...libraryFile("loaded.csv"), id },
+  };
+  const reads = artifactReads();
+  jest.useFakeTimers();
+  cacheLoadedArtifactFiles({ artifact_files: [loaded] });
+  // The app's cache, which the chat load fills.
+  render(<PublishedFileCards files={[libraryCardFile(id)]} />, {
+    swrConfig: { provider: undefined },
+  });
+
+  const card = await screen.findByRole("button", {
+    name: "Preview loaded.csv",
+  });
+  expect(
+    within(card).getByText(/^My files › Planning · CSV · 2/)
+  ).toBeInTheDocument();
+  // SWR revalidates a cached read on the frame after mount.
+  act(() => {
+    jest.runOnlyPendingTimers();
+  });
+  expect(reads).toEqual([]);
+});
+
+test("pointing at Library cards loads each file's page ahead once", async () => {
+  const user = setupUser();
+  // Ids of their own: the app prefetches a page once in its life.
+  const pointedId = "2d4b6f8a-1c3e-4a5b-9c7d-5e6f7a8b9c0d";
+  const otherId = "1c9a2d3f-6e5b-4d2c-8b8f-4a3e2d1c0b9f";
+  mockLibraryFiles.set(pointedId, {
+    ...libraryFile("final.csv"),
+    id: pointedId,
+  });
+  mockLibraryFiles.set(otherId, { ...libraryFile("other.csv"), id: otherId });
+  artifactReads();
+  render(
+    <PublishedFileCards
+      files={[
+        libraryCardFile(pointedId),
+        { ...libraryCardFile(otherId), file_id: "file-2" },
+      ]}
+    />
+  );
+  const card = await screen.findByRole("button", { name: "Preview final.csv" });
+  // Rendering prefetches nothing.
+  expect(mockPrefetch).not.toHaveBeenCalled();
+
+  await user.hover(card);
+  await user.unhover(card);
+  await user.hover(card);
+  await user.hover(within(card).getByRole("link", { name: "Open in Library" }));
+
+  expect(mockPrefetch).toHaveBeenCalledTimes(1);
+  expect(mockPrefetch).toHaveBeenCalledWith(`/app/library/files/${pointedId}`);
+});
+
+test("a card falls back to the chat's values without a Library file", async () => {
+  // The read gave no file, or the artifact is not an id.
+  const reads = artifactReads();
+  render(<PublishedFileCards files={[libraryCardFile(ARTIFACT_ID)]} />);
+  render(<PublishedFileCards files={[libraryCardFile("artifact-report")]} />);
+  await act(async () => {});
+
+  const cards = screen.getAllByRole("button", { name: "Preview draft.csv" });
+  expect(cards).toHaveLength(2);
+  for (const card of cards) {
+    expect(within(card).getByText("Draft")).toBeInTheDocument();
+    expect(
+      within(card).queryByRole("link", { name: "Open in Library" })
+    ).toBeNull();
+  }
+  expect(reads).toEqual([`/api/chat/artifacts/${ARTIFACT_ID}`]);
+});
 
 test("a card shows the title, type and size, and downloads the file", () => {
   render(

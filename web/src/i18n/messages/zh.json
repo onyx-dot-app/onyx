@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "集成"
         },
+        "libraryGroup": {
+          "label": "资料库"
+        },
         "manageSkills": {
           "label": "管理技能"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {正在编辑 **{name}**...} failed {无法编辑 **{name}**} other {已编辑 **{name}**}}} other {{phase, select, running {正在撰写 **{name}**...} failed {无法保存 **{name}**} other {已撰写 **{name}**}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {正在编辑文档...} failed {无法编辑文档} other {已编辑文档}}} other {{phase, select, running {正在撰写文档...} failed {无法保存文档} other {已撰写文档}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {正在打开 **{target}**} failed {无法打开 **{target}**} canceled {已取消} other {已打开 **{target}**}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "预览 {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "在资料库中打开"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "立即批准，并在命令结束前允许此操作而不再询问"
       },
       "approveOnce": {
-        "ariaLabel": "仅批准此操作一次",
         "button": "批准一次"
       },
       "approveSession": {

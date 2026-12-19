@@ -53,10 +53,8 @@ import {
   CurrentChatRightPanel,
   openPublishedFileInChat,
 } from "@/sections/chat/ChatRightPanel";
-import {
-  PublishedFileCards,
-  PublishedFilesPanelContext,
-} from "@/sections/chat/PublishedFileCards";
+import { PublishedFileCards } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { startChatLoad } from "@/lib/chat/publishedFiles";
 import type { AppSettings } from "@/lib/settings/types";
@@ -349,6 +347,58 @@ test("a reply's card opens its file in its own tab, in place of Sources", async 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("the preview of a Library file links to its Library page from the panel's header", async () => {
+  const libraryId = "0b8f1c2e-5d4a-4c1b-9a7e-3f2d1c0b9a8e";
+  mockFetch({
+    [SWR_KEYS.incognitoAvailability]: { available: false },
+    [SWR_KEYS.libraryDrives]: [{ id: "root-1", name: "My files" }],
+    [SWR_KEYS.chatArtifact(libraryId, null)]: {
+      library: {
+        id: libraryId,
+        name: "report.md",
+        folder_id: "root-1",
+        newest_version: 1,
+        file_id: "file-1",
+        size: 10,
+        mime_type: "text/markdown",
+        updated_at: "2026-11-01T12:00:00Z",
+        searchable: true,
+        breadcrumb: [{ id: "root-1", name: "My files" }],
+        origin_chat_id: null,
+      },
+    },
+  });
+  await renderChat([[{ ...REPORT, artifact_id: libraryId }]]);
+  const card = await screen.findByRole("button", {
+    name: "Preview report.md",
+  });
+  await act(async () => card.click());
+  await preview("Q3 report");
+
+  const panel = screen.getByRole("complementary");
+  const panelLink = await within(panel).findByRole("link", {
+    name: "Open in Library",
+  });
+  expect(panelLink).toHaveAttribute("href", `/app/library/files/${libraryId}`);
+  expect(within(panel).getByTestId("url-bar-pill")).toHaveTextContent(
+    "My files › report.md"
+  );
+});
+
+test("the preview of a file that is not in the Library has no Library link", async () => {
+  await renderChat([[REPORT]]);
+  await act(async () => {
+    screen.getByRole("button", { name: "Preview report.md" }).click();
+  });
+  await preview("Q3 report");
+
+  expect(
+    within(screen.getByRole("complementary")).queryByRole("link", {
+      name: "Open in Library",
+    })
+  ).toBeNull();
+});
+
 test("a reply shows five cards, and its view-all button shows the Files list", async () => {
   const files = Array.from({ length: 7 }, (_, index) => ({
     ...REPORT,
@@ -487,6 +537,46 @@ test("an open tab follows the newest version after a reload and a live publish; 
   expect(
     screen.getByRole("tab", { name: "Q3 report (v1 of 4)" })
   ).toBeVisible();
+  expect(fetchChatFile).toHaveBeenLastCalledWith(
+    "file-v1",
+    "original",
+    expect.any(AbortSignal)
+  );
+});
+
+test("a shown tab follows a version that another chat saves; a pinned tab keeps its version", async () => {
+  const first = reportVersion(1);
+  mockFetch({
+    [SWR_KEYS.incognitoAvailability]: { available: false },
+    [SWR_KEYS.libraryFeed("artifact-report", 1)]: {
+      newest_version: 2,
+      entries: [],
+      skipped: 0,
+    },
+    [SWR_KEYS.chatArtifact("artifact-report", 2)]: {
+      ...reportVersion(2),
+      chat_id: "other-chat",
+      access: "file_only",
+      library: null,
+    },
+  });
+  await renderChat([[first]]);
+  applyLoad([first], [[first]]);
+  await update({ type: "showFiles" });
+  await act(async () => {
+    screen.getByRole("button", { name: "Open Q3 report" }).click();
+  });
+
+  await waitFor(() =>
+    expect(fetchChatFile).toHaveBeenLastCalledWith(
+      "file-v2",
+      "original",
+      expect.any(AbortSignal)
+    )
+  );
+  expect(screen.getByRole("tab", { name: "Q3 report" })).toBeVisible();
+
+  await act(async () => openPublishedFileInChat(first, true));
   expect(fetchChatFile).toHaveBeenLastCalledWith(
     "file-v1",
     "original",
@@ -1346,7 +1436,7 @@ test("the panel toggle opens Files in one click when the page hides Sources", as
   );
 });
 
-test("reload in the URL bar loads the file list, keeps the open file, and is off while it runs", async () => {
+test("reload on the Files list loads the list, keeps the open file, and is off while it runs", async () => {
   await renderChat([[REPORT]]);
   applyLoad([REPORT], [[REPORT]]);
   await act(async () => {
@@ -1361,15 +1451,23 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
   });
   const fetchPage = jest
     .spyOn(global, "fetch")
-    .mockImplementation(async (input) =>
-      String(input) === SWR_KEYS.incognitoAvailability
-        ? new Response(JSON.stringify({ available: false }))
-        : page
-    );
+    .mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === SWR_KEYS.incognitoAvailability)
+        return new Response(JSON.stringify({ available: false }));
+      if (url === SWR_KEYS.libraryFeed("artifact-report", 1))
+        return new Response(
+          JSON.stringify({ newest_version: 1, entries: [], skipped: 0 })
+        );
+      return page;
+    });
   const pageCalls = () =>
-    fetchPage.mock.calls.filter(
-      ([url]) => String(url) !== SWR_KEYS.incognitoAvailability
+    fetchPage.mock.calls.filter(([url]) =>
+      String(url).startsWith("/api/chat/get-chat-session/")
     );
+  // A file tab has no reload: it would read as a reload of the file.
+  expect(screen.queryByRole("button", { name: "Refresh files" })).toBeNull();
+  act(() => screen.getByRole("tab", { name: "Files" }).click());
   const reload = screen.getByRole("button", { name: "Refresh files" });
   await act(async () => reload.click());
   expect(reload).toBeDisabled();
@@ -1389,11 +1487,11 @@ test("reload in the URL bar loads the file list, keeps the open file, and is off
     )
   );
   expect(reload).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Open Chart" })).toBeVisible();
   // The file's tab keeps its file, not loaded again
+  act(() => screen.getByRole("tab", { name: "Q3 report" }).click());
   expect(await preview("Q3 report")).toBeVisible();
   expect(jest.mocked(fetchChatFile).mock.calls.length).toBe(fileLoads);
-  act(() => screen.getByRole("tab", { name: "Files" }).click());
-  expect(screen.getByRole("button", { name: "Open Chart" })).toBeVisible();
 });
 
 test("a reload that fails says so and keeps the list", async () => {

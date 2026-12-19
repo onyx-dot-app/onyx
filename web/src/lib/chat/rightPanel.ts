@@ -29,6 +29,7 @@ export const RIGHT_PANEL_SOURCES_TAB = "sources";
 export const RIGHT_PANEL_BROWSER_TAB = "browser";
 const FILE_TAB_PREFIX = "file:";
 const DOCUMENT_TAB_PREFIX = "document:";
+const DRAFT_TAB_PREFIX = "draft:";
 export const CHAT_PANEL_STORAGE_PREFIX = "onyx:chat:output-panel:v1:";
 
 /** The tab ID of a published file's artifact. */
@@ -60,15 +61,35 @@ export interface ChatDocumentTab {
   document: MinimalOnyxDocument;
 }
 
-/** A tab with content of its own: a published file or a document. */
-export type ChatContentTab = ChatFileTab | ChatDocumentTab;
+/**
+ * A document that the model writes, while its text streams
+ * (lib/chat/documentDrafts.ts). When the Library file is saved, a file tab
+ * takes its place. It is not stored.
+ */
+export interface ChatDraftTab {
+  draft: { id: string; name: string };
+}
+
+/**
+ * A tab with content of its own: a published file, a document, or a draft.
+ */
+export type ChatContentTab = ChatFileTab | ChatDocumentTab | ChatDraftTab;
 
 export function isDocumentTab(tab: ChatContentTab): tab is ChatDocumentTab {
   return "document" in tab;
 }
 
+export function isDraftTab(tab: ChatContentTab): tab is ChatDraftTab {
+  return "draft" in tab;
+}
+
+export function isFileTab(tab: ChatPanelTab): tab is ChatFileTab {
+  return typeof tab !== "string" && !isDocumentTab(tab) && !isDraftTab(tab);
+}
+
 /** A content tab's ID. */
 export function contentTabId(tab: ChatContentTab): string {
+  if (isDraftTab(tab)) return `${DRAFT_TAB_PREFIX}${tab.draft.id}`;
   return isDocumentTab(tab)
     ? `${DOCUMENT_TAB_PREFIX}${tab.document.document_id}`
     : rightPanelFileTab(tab.file);
@@ -134,6 +155,11 @@ export type ChatRightPanelAction =
   | { type: "showFiles" }
   | ({ type: "openFile" } & ChatFileTab)
   | ({ type: "openDocument" } & ChatDocumentTab)
+  // Opens the tab of a document that the model writes, and shows it
+  | ({ type: "openDraft" } & ChatDraftTab)
+  // The draft's write ended: the tab of its saved Library file takes the
+  // draft's place, or, with no file saved, the draft's tab closes
+  | { type: "settleDraft"; draftId: string; file: PublishedFile | null }
   // Closes a tab. A closed active tab gives way to the last shown Files tab,
   // else its neighbor; without one, the panel closes.
   | { type: "closeTab"; tabId: string }
@@ -249,6 +275,30 @@ export function rightPanelReducer(
           file_id: action.document.file_id,
         },
       });
+    case "openDraft":
+      return activate(state, { draft: action.draft });
+    case "settleDraft": {
+      const draftId = `${DRAFT_TAB_PREFIX}${action.draftId}`;
+      if (openTab(draftId) === undefined) return state;
+      if (action.file === null)
+        return rightPanelReducer(state, { type: "closeTab", tabId: draftId });
+      const settled: ChatFileTab = { file: action.file, pinned: false };
+      const fileId = idOf(settled);
+      // A file tab open already keeps its place; the draft's tab goes
+      const tabs = openTab(fileId)
+        ? state.tabs.filter((tab) => idOf(tab) !== draftId)
+        : state.tabs.map((tab) => (idOf(tab) === draftId ? settled : tab));
+      const swap = (id: string) => (id === draftId ? fileId : id);
+      return markSeen(
+        {
+          ...state,
+          tabs,
+          activeId: swap(state.activeId),
+          history: [...new Set(state.history.map(swap))],
+        },
+        [action.file.file_id]
+      );
+    }
     case "closeTab": {
       if (openTab(action.tabId) === undefined) return state;
       const closed = closePanelTab(

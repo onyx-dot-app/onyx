@@ -7,9 +7,6 @@ import { SvgFiles } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { escapeMarkdown, markdown } from "@opal/utils";
 import {
-  PacketType,
-  PublishFilesEnd,
-  PublishFilesStart,
   PublishFilesToolPacket,
   type PublishedFile,
 } from "@/app/app/services/streamingModels";
@@ -18,10 +15,14 @@ import {
   SandboxCallContent,
   SandboxCallError,
 } from "@/lib/timeline/chat/renderers/sandbox/sandboxCall";
-import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { getFileIcon } from "@/lib/utils";
 import { useSandboxCallStatus } from "@/lib/sandbox/hooks";
 import { publishedFileLabel } from "@/lib/chat/publishedFiles";
+import {
+  readPublishCall,
+  useDocumentDraftInPanel,
+} from "@/lib/chat/documentDrafts";
 
 type PublishFilesToolRendererProps = ComponentProps<
   MessageRenderer<PublishFilesToolPacket, {}>
@@ -43,18 +44,8 @@ export function PublishFilesToolRenderer({
   children,
 }: PublishFilesToolRendererProps) {
   const t = useTranslations("chat.messages.timeline");
-  const { start, end } = useMemo(() => {
-    let start: PublishFilesStart | null = null;
-    let end: PublishFilesEnd | null = null;
-    for (const { obj } of packets) {
-      if (obj.type === PacketType.PUBLISH_FILES_START) {
-        start = obj;
-      } else if (obj.type === PacketType.PUBLISH_FILES_END) {
-        end = obj;
-      }
-    }
-    return { start, end };
-  }, [packets]);
+  const call = useMemo(() => readPublishCall(packets), [packets]);
+  const { start, end, written } = call;
   const { isComplete, error, stopped } = useSandboxCallStatus(
     packets,
     end,
@@ -71,7 +62,15 @@ export function PublishFilesToolRenderer({
             path: file.path,
             published: file,
           }))
-        : (start?.files ?? []).map((file) => ({
+        : (
+            start?.files ??
+            // A document's name or title streams before the start packet
+            (written?.name.trim()
+              ? [{ path: written.name.trim(), title: null }]
+              : written?.title.trim()
+                ? [{ path: written.title.trim(), title: written.title.trim() }]
+                : [])
+          ).map((file) => ({
             label: publishedFileLabel({
               title: file.title,
               name: file.path.split("/").pop() || file.path,
@@ -79,7 +78,7 @@ export function PublishFilesToolRenderer({
             path: file.path,
             published: null,
           })),
-    [start, end]
+    [start, end, written]
   );
 
   // A call for one file names it, unless it ended with nothing published.
@@ -88,22 +87,51 @@ export function PublishFilesToolRenderer({
     (end === null || error !== null || end.files.length > 0)
       ? rows
       : [];
+  const phase = !isComplete ? "running" : error !== null ? "failed" : "done";
+  const documentAction =
+    written !== null ? "write" : (start?.action ?? "publish");
+  // A save that found its text saved already makes no new version.
+  const unchanged = end !== null && error === null && end.files.length === 0;
+  const [unchangedRow] = unchanged && rows.length === 1 ? rows : [];
   const status = stopped
     ? t("sandbox.stopped.status")
-    : onlyRow
+    : unchangedRow
       ? markdown(
-          t("sandbox.publish.named.status", {
-            phase: !isComplete ? "running" : error !== null ? "failed" : "done",
-            name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+          t("sandbox.publish.unchanged.named.status", {
+            name: escapeMarkdown(stripBidiControls(unchangedRow.label)),
           })
         )
-      : error !== null
-        ? t("sandbox.publish.failed.status")
-        : end !== null
-          ? t("sandbox.publish.published.status", { count: end.files.length })
-          : t("header.publishingFiles.label");
+      : unchanged
+        ? t("sandbox.publish.unchanged.status")
+        : onlyRow
+          ? markdown(
+              documentAction === "publish"
+                ? t("sandbox.publish.named.status", {
+                    phase,
+                    name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+                  })
+                : t("sandbox.document.named.status", {
+                    action: documentAction,
+                    phase,
+                    name: escapeMarkdown(stripBidiControls(onlyRow.label)),
+                  })
+            )
+          : documentAction !== "publish"
+            ? t("sandbox.document.unnamed.status", {
+                action: documentAction,
+                phase,
+              })
+            : error !== null
+              ? t("sandbox.publish.failed.status")
+              : end !== null
+                ? t("sandbox.publish.published.status", {
+                    count: end.files.length,
+                  })
+                : t("header.publishingFiles.label");
 
   const panel = useContext(PublishedFilesPanelContext);
+
+  useDocumentDraftInPanel(panel, packets, call, isComplete, stopPacketSeen);
 
   const content = (
     <SandboxCallContent renderType={renderType}>

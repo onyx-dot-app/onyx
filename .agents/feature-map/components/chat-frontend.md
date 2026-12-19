@@ -1034,21 +1034,54 @@ section began (`buildSectionSegments` owns the placement)
 `/api/chat/file/{file_id}`; a click calls `PublishedFilesPanelContext`'s
 `openFile` and the view-all button its `showFiles`, which the chat page
 (`CHAT_FILES_PANEL`) and the shared view provide; without one, the card opens
-`PreviewModal` and every card shows). An artifact link in an answer
+`PreviewModal` and every card shows). A card whose
+`artifact_id` is a UUID reads `GET /api/chat/artifacts/{id}`
+(`lib/chat/hooks.ts:useChatArtifact`, one read for the card, its location,
+its link and the panel's header; no Recent entry; no retry on a 404). A chat
+load puts the session's `artifact_files` into that read's cache
+(`lib/chat/publishedFiles.ts:cacheLoadedArtifactFiles`), and the card does not
+read a cached file again on mount, so an owner's chat load makes no request
+per card; `revalidateLibrary` reads it again after a Library change. When
+its `library` is set (the viewer owns the Library file), the card shows the file's current name and "My files › …" location, with an
+"Open in Library" link to its file page (`OpenInLibraryButton`; the
+Library parts of the card are in `sections/library/LibraryChatItems.tsx`); it falls
+back to the packet values. The card body opens the preview; the right
+panel's header shows the same "Open in Library" link for a Library file tab.
+The first point (hover or focus) at a Library card or its link prefetches
+the file page's route, once per file in the app's life
+(`usePrefetchLibraryFilePage`), so a chat with many cards prefetches only
+what the person points at. An artifact link in an answer
 (`{WEB_DOMAIN}/app/artifacts/<artifact_id>[/v<N>]`, which the artifact tools
 give the model; `lib/chat/artifactLink.ts:parseArtifactLink`, any origin)
 calls the same `openFile` with the file that `GET
-/api/chat/artifacts/{artifact_id}?version=N` gives
-(`lib/timeline/chat/message/MemoizedTextComponents.tsx:MemoizedLink`), also a file of
-another chat, pinned to the version that the link names. A response that
-arrives after the user switched chats, or after a later artifact link click, opens nothing. A modified or middle click, or a page without the panel, keeps
-the link's new tab. The route `app/app/artifacts/[...link]`
-(`sections/chat/ArtifactLinkPage.tsx`) resolves a link outside a chat by the
-metadata route's `access`: the `owner` goes with `artifactId` and
+/api/chat/artifacts/{artifact_id}?version=N` gives, also a Library file or
+a file of another chat, pinned to the version that the link names
+(`lib/chat/filesPanel.ts:useOpenFileInPanel`, through
+`lib/library/hooks.ts:useOpenLibraryItem`, used by
+`lib/timeline/chat/message/MemoizedTextComponents.tsx:MemoizedLink`). A
+response that arrives after the user switched chats, or after a later
+call, opens nothing. A Library file attached to a sent message
+(`lib/timeline/chat/message/FileDisplay.tsx`) or to the composer
+(`sections/input/AppInputBar.tsx`) opens the same way. On a page without
+the panel, a link to a Library file that the page read
+(`useCachedLibraryFile`) goes in the app to
+`/app/library/files/<id>[?version=N]`, an attachment goes to its Library
+page (the composer's in a new tab), and any other link keeps its new tab.
+A modified or middle click keeps the link's new tab. The request proxy
+(`src/proxy.ts`, `lib/library/artifactRedirect.ts:artifactLinkHref`)
+answers a request for an artifact link with a 307 to each destination that
+has an href: the Library file page (`/app/library/files/<id>[?version=N]`)
+when the metadata route's `library` is set (the user owns the Library file),
+else the owning chat or its shared view; a page `redirect()` under the `/app`
+loading boundary would stream as a 200. The route `app/app/artifacts/[...link]`
+(`sections/chat/ArtifactLinkPage.tsx`) shows a `file_only` file or the
+unavailable page, and routes a link that reaches it without the proxy's
+redirect (the proxy and the page both route through
+`lib/chat/artifactLink.ts:artifactLinkDestination`), by the metadata route's
+`access`: the `owner` goes with `artifactId` and
 `artifactVersion` to the owning chat, a `chat_reader` (a public share) to
 the chat's shared view (`/app?sharedChatId={id}`), and `file_only` (a
-version that a chat the user can read holds, such as a reader of another
-chat whose replace added it; only a link with `/v<N>`) shows the file alone
+Library file's owner who cannot read the owning chat) shows the file alone
 with `PublishedFilePreview` and `DownloadButton`, with no chat. A response
 that arrives after the user left the link's URL sends the user nowhere.
 `lib/chat/hooks.ts:useOpenArtifactFromUrl` (on the chat page and the shared
@@ -1069,7 +1102,10 @@ the tab rules, and `sections/output-panel/PanelResize.tsx:useOutputPanelWorkspac
 the workspace, resizes the panel, makes the covered page inert after it moves
 focus out, and restores a full panel on Escape. A file tab, a document tab and
 `PreviewModal` show a file through `sections/file-preview/FilePreview.tsx:FilePreviewBody`,
-with one renderer per format in `sections/file-preview/`. Each loads the file
+with one renderer per format in `sections/file-preview/`. A PowerPoint deck
+also has a slide renderer (`sections/file-preview/SlideDeckPreview.tsx`, with
+its model and loader in `lib/filePreview/slides.ts`) that a host draws in
+`renderContent`; the Library's Office view does. Each loads the file
 with `lib/filePreview/hooks.ts:useChatFilePreview`, an SWR read that
 `FilePreviewScope` scopes to the preview, so the file's bytes go and its
 download stops when the preview closes, and that does not revalidate. A
@@ -1089,7 +1125,10 @@ SVG); a host draws its own kinds with `LazyFileThumbnail`. Its loader,
 `/api/chat/file/{id}` once with the default cache mode. The response's name
 and type pick the format (`lib/filePreview/format.ts:resolveFilePreviewFormat`).
 A spreadsheet reads the server's parsed sheets (`?parsed=true`) instead of
-the workbook. A Word or PowerPoint file reads its stored PDF (`?preview=pdf`);
+the workbook: each sheet's stored values as CSV with every cell at its own
+address, and its formulas by address
+(`server/query_and_chat/chat_utils.py:parse_spreadsheet_for_preview`). The
+grid shows the values, and the bar shows a selected formula cell's formula. A Word or PowerPoint file reads its stored PDF (`?preview=pdf`);
 on a 409 with error code `PREVIEW_NOT_READY` it asks the server to convert the
 file in the owner's sandbox (POST `/{id}/preview`), and the PDF view shows the
 result. The download stays the original file. Both responses read at most the
@@ -1151,7 +1190,22 @@ the list does not hold. A document tab (`ChatDocumentTab`, keyed by
 cites or a question holds: the `openDocument` action adds it to `tabs` at
 the end, as a file tab is, keeping only the document's ID, name and
 `file_id`.
-`ChatRightPanel` shows both content tab kinds with one
+A draft tab (`ChatDraftTab`, `draft:<id>`) shows a document that the model
+writes with `library_write` while its text streams: the publish card
+(`lib/timeline/chat/renderers/sandbox/PublishFilesToolRenderer.tsx`) collects the call's
+`library_write` argument deltas (routed to it by
+`lib/timeline/chat/message/messageComponents/renderMessageComponent.tsx:isPublishFilesToolPacket`;
+`lib/chat/documentDrafts.ts:readPublishCall` reads only the packets that are new since the
+last read), and `lib/chat/documentDrafts.ts:useDocumentDraftInPanel` keeps the text in
+`lib/chat/documentDrafts.ts` (a store outside the chat store, read with
+`lib/chat/hooks.ts:useDocumentDraft`) and opens the tab once through
+`PublishedFilesPanel.showDraft` (`openDraft`); only a live call does, not a
+saved chat. When the call ends, `settleDraft` puts the saved file's tab in the
+draft's place (or drops the draft when that file's tab is open); a call that saved
+no file (no new version, a failure or a Stop) closes the draft's tab. The text goes
+when the call ends or the card unmounts. Draft tabs are not stored. `sections/chat/PublishedFileViews.tsx:DocumentDraftPreview` previews the
+text with `lib/filePreview/loadChatFilePreview.ts:textFilePreview`.
+`ChatRightPanel` shows the file and document tabs with one
 `sections/chat/PublishedFileViews.tsx:PublishedFilePreview`; a document's file ID comes
 from `lib/search/utils.ts:documentFileId`, as in `PreviewModal`: the
 document's `file_id` (kept in `search_doc`), else its ID without the
@@ -1199,7 +1253,8 @@ The panel's state and its transitions are one pure module,
 `lib/chat/rightPanel.ts:rightPanelReducer`, which owns the tabs: the mode
 (closed, medium or full), the open tabs in strip order (`tabs`: the Files
 list, Sources, `RIGHT_PANEL_BROWSER_TAB`, each file tab with its file and
-each document tab with its document), width, the Files search (`search`),
+each document tab with its document, each draft tab with its draft ID and
+name), width, the Files search (`search`),
 the Sources search (`sourcesSearch`) and seen files. All tabs follow the
 shared tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`,
 with their options off: a tab after the active one, a tab cap and a close to
@@ -1760,18 +1815,18 @@ specific routes under `web/src/app/api/` take precedence over this one.
 
 **The rail and the sidebar.** The app shell is a thin rail of windows and a
 sidebar beside it. `web/src/sections/sidebar/AppRail.tsx:AppRail` is the rail:
-the fold control, then Chats, Agents, Scheduled and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
+the fold control, then Chats, Agents, Scheduled, Library (always) and Customize, then the admin gear (admins only) and the account menu. On the playground, the workspace creator's getting-started card sits in the Chats panel's footer (`web/src/sections/playground-onboarding/GettingStartedFooter.tsx`), and a progress ring above the admin gear stands in for it wherever the card is out of view (`web/src/sections/playground-onboarding/GettingStartedRailTab.tsx`; [[multi-tenancy]]). `lib/sidebar/utils.ts:sidebarWindow`
 maps the path to a window, and the sidebar shows that window's content:
 Chat (`/app`, `/nrf`), Agents (`/app/agents/**`, and an agent's welcome screen `/app?agentId=…` before
 its first message, via `useSidebarWindow`; pinned agents; a catalog row opens
-that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
+that screen, its menu the details), Automations (`/app/automations/**`, and a run's chat `/app?chatId=…&scheduledTask=…`, [[craft-scheduled-tasks]]), Library (`/app/library/**`, `sections/library/LibrarySidebarContent.tsx`: All and My files), Customize (`/app/customize/**`), Settings (`/app/settings/**`) and
 Admin (`/admin/**` and `/ee/admin/**`, `AdminSidebarContent`). `AppSidebar` holds each window's
 content, the admin pages included, under one `SidebarLayouts.Root` with `AppRail` as its `rail`.
 The root layout mounts it one time, in `layouts/chromes/AppShell.tsx`, above the app's chrome and
 `AdminChrome`, for a rendered path under `/app`, `/admin` or `/ee/admin`
 (`lib/sidebar/utils.ts:hasSidebar`). So the sidebar follows a click at once, before the next
 chrome mounts, and a rail button stays the same element between the app and the admin panel. The
-shell also holds `ProjectsProvider` and `RequiredIntegrationGate`, which is off in the admin
+shell also holds `ProjectsProvider`, `LibraryUploadsProvider` and `RequiredIntegrationGate`, which is off in the admin
 panel. Open, the rail's top corner is the close button, and the
 sidebar's header shows the full logo: the mark and the wordmark together, so a
 whitelabel logo and name stay side by side (a `logo_only` style shows no name,

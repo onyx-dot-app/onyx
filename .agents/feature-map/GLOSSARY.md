@@ -21,6 +21,11 @@ owns the rules.
 | Free plan | `Tier.COMMUNITY` | The web UI shows the Community tier as the Free plan. |
 | Enabled model (selected model) | `ModelConfiguration.is_enabled` | The admin enabled the model on its provider, so model pickers show it; each picker also filters by capability. The API still accepts and echoes the old name `is_visible`. See [[llm-providers]]. |
 | Workspace | the tenant | The tenant-wide scope, as in workspace setting, workspace default and workspace policy. An admin sets it. Not the per-chat session workspace in a sandbox. See [[multi-tenancy]] and [[craft-sandboxes]]. |
+| Library file | `ChatArtifact` (`backend/onyx/db/models.py:ChatArtifact`) | A published or uploaded file. The code says artifact; the product says file. A row with `folder_id` set is in the Library. See [[library]]. |
+| My files | a drive root `LibraryFolder` | The folder with no parent and an `owner_user_id`. "Drive" and "root" in the code mean it. See [[library]]. |
+| Owner (of a Library item) | `LibraryFolder.owner_user_id` of the item's drive root | The one user who can reach the item; there is no sharing. See [[library#owner-rule-two-forms]]. |
+| Searchable | `searchable` on `LibraryFolder` and `ChatArtifact` | A file is hidden from search and chat when it, or a folder on its path, has `searchable` false. One rule: `db/library_access.py:hidden_from_search`. See [[library#unhide-sets-pending]]. |
+| Spaces (plans) | Projects | Planning documents for the Library say Spaces; the product and code say Projects. See [[projects]]. |
 
 ## The collisions
 
@@ -132,6 +137,14 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
   the chat sandbox tools (`tools/tool_implementations/sandbox/sandbox_tools.py:SANDBOX_TOOLS`) use. See [[craft-sandboxes]] and [[code-execution]].
 - The `sandbox` table: one row per user. Craft's pod sandboxes also used it;
   their stored columns stay.
+
+**"Library"** means four things.
+- The Library product: each user's My files. See [[library]].
+- The sandbox `library_*` tools that the model calls to publish, list, read
+  and change Library files. See [[code-execution]].
+- The Craft user library: files a retired Craft agent could read. See
+  [[craft-sandboxes]].
+- "Organization library": the shared skills and plugins list. See [[skills]].
 
 **MCP** goes both ways. Onyx is an MCP client of servers that an admin connects
 ([[mcp-and-custom-tools]]), and an MCP server for external clients

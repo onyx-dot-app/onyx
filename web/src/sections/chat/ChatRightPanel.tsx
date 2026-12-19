@@ -51,6 +51,8 @@ import {
   openCardFileAction,
   contentTabId,
   isDocumentTab,
+  isDraftTab,
+  isFileTab,
   type ChatRightPanelAction,
   type ChatRightPanelState,
 } from "@/lib/chat/rightPanel";
@@ -59,6 +61,7 @@ import {
   PANEL_TOGGLE_RESERVE_VAR,
 } from "@/lib/outputPanel/layout";
 import { retainedFileViewers } from "@/lib/outputPanel/tabs";
+import { useFollowedLibraryFile } from "@/lib/library/live/hooks";
 import { documentFileId } from "@/lib/search/utils";
 import { getFileIcon } from "@/lib/utils";
 import { useSettings } from "@/lib/settings/hooks";
@@ -80,10 +83,15 @@ import {
 import { PanelUrlBar } from "@/sections/output-panel/PanelUrlBar";
 import { SidePanel } from "@/sections/side-panel/SidePanel";
 import {
+  DocumentDraftPreview,
   PublishedFilePreview,
   PublishedFilesGrid,
 } from "@/sections/chat/PublishedFileViews";
-import type { PublishedFilesPanel } from "@/sections/chat/PublishedFileCards";
+import {
+  OpenInLibraryButton,
+  PanelFileLocation,
+} from "@/sections/library/LibraryChatItems";
+import { type PublishedFilesPanel } from "@/lib/chat/filesPanel";
 import { BrowserPanel } from "@/sections/chat/browser/BrowserPanel";
 import {
   useChatBrowserTabs,
@@ -117,6 +125,8 @@ interface ChatRightPanelProps {
   lastUserNodeId?: number | null;
   // A new approval or question of the chat closes a panel that covers it
   closesForNewRequests?: boolean;
+  // The shown file follows versions that other chats save
+  followsNewerVersions?: boolean;
 }
 
 /**
@@ -148,8 +158,21 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   turnPending = false,
   lastUserNodeId = null,
   closesForNewRequests = false,
+  followsNewerVersions = false,
 }: ChatRightPanelProps) {
   const t = useTranslations("chat.rightPanel");
+  const activeFileTab = state.tabs
+    .filter(isFileTab)
+    .find((tab) => contentTabId(tab) === state.activeId);
+  const newerVersion = useFollowedLibraryFile(
+    followsNewerVersions && open ? (activeFileTab ?? null) : null,
+    files,
+    sessionId
+  );
+  const knownVersions = useMemo(
+    () => (newerVersion ? [...files, newerVersion] : files),
+    [files, newerVersion]
+  );
   // The file and document tabs, in strip order: each tab's strip item and the
   // chat file that its preview loads. A file tab shows its artifact's newest
   // version, or when pinned the version it opened with, under the name that
@@ -157,9 +180,9 @@ export const ChatRightPanel = memo(function ChatRightPanel({
   const contentTabs = useMemo(() => {
     const fileTabs = new Map(
       state.tabs.flatMap((tab) => {
-        if (typeof tab === "string" || isDocumentTab(tab)) return [];
+        if (!isFileTab(tab)) return [];
         const { file, pinned } = tab;
-        const newest = newestVersion(file, files);
+        const newest = newestVersion(file, knownVersions);
         const version = pinned ? file : newest;
         const name =
           files.find((listed) => artifactKey(listed) === artifactKey(file))
@@ -187,10 +210,23 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         item: PanelTabItem;
         preview: Pick<PublishedFile, "file_id" | "name" | "title">;
         file?: PublishedFile;
+        draft?: { id: string; name: string };
         pinned: boolean;
       }[] => {
         if (typeof tab === "string") return [];
         const id = contentTabId(tab);
+        if (isDraftTab(tab)) {
+          const { name } = tab.draft;
+          return [
+            {
+              id,
+              item: { id, label: name, icon: getFileIcon(name), movable: true },
+              preview: { file_id: id, name, title: null },
+              draft: tab.draft,
+              pinned: false,
+            },
+          ];
+        }
         if (isDocumentTab(tab)) {
           const name =
             tab.document.semantic_identifier || tab.document.document_id;
@@ -247,7 +283,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
         ];
       }
     );
-  }, [state.tabs, files, t]);
+  }, [state.tabs, files, knownVersions, t]);
   const contentById = new Map(contentTabs.map((tab) => [tab.id, tab]));
 
   const showFilesList = useCallback(
@@ -708,14 +744,15 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   placeholder={t("sourcesTab.search.placeholder")}
                 />
               ) : browser.shown ? null : (
-                // The Files list has the search; a file or document tab
-                // shows its path or name, and its preview's actions. Reload
-                // loads the file list, so a document tab has none.
+                // The Files list has the search and a reload of the list. A
+                // file tab shows where the file is, "Open in Library" for a
+                // Library file and its download; a document tab, its name.
                 <PanelUrlBar
-                  displayUrl={
-                    shownFile
-                      ? publishedFilePath(shownFile)
-                      : shownContent?.preview.name
+                  displayUrl={shownContent?.preview.name}
+                  location={
+                    shownFile ? (
+                      <PanelFileLocation file={shownFile} />
+                    ) : undefined
                   }
                   searchValue={state.search}
                   onSearchChange={
@@ -725,7 +762,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                   }
                   placeholder={t("filesTab.search.placeholder")}
                   refresh={
-                    shownContent && !shownFile
+                    shownContent
                       ? undefined
                       : {
                           label: t("reloadButton.label"),
@@ -735,6 +772,7 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         }
                   }
                 >
+                  {shownFile && <OpenInLibraryButton file={shownFile} />}
                   {shownContent && <div ref={setActionsSlot} />}
                 </PanelUrlBar>
               )
@@ -800,7 +838,14 @@ export const ChatRightPanel = memo(function ChatRightPanel({
                         <PreviewActionsSlotContext.Provider
                           value={visible ? actionsSlot : null}
                         >
-                          <PublishedFilePreview file={tab.preview} />
+                          {tab.draft ? (
+                            <DocumentDraftPreview
+                              id={tab.draft.id}
+                              name={tab.draft.name}
+                            />
+                          ) : (
+                            <PublishedFilePreview file={tab.preview} />
+                          )}
                         </PreviewActionsSlotContext.Provider>
                       ),
                     };
@@ -935,6 +980,7 @@ export function CurrentChatRightPanel(props: CurrentChatRightPanelProps) {
       turnPending={chatState === "loading"}
       lastUserNodeId={lastUserNodeId}
       closesForNewRequests
+      followsNewerVersions
     />
   );
 }
@@ -977,6 +1023,24 @@ export function openPublishedFileInChat(
 /** The open chat's right panel, for a reply's file cards. */
 export const CHAT_FILES_PANEL: Omit<PublishedFilesPanel, "chatId"> = {
   openFile: openPublishedFileInChat,
+  showDraft: ({ id, name, fileId }) => {
+    const store = useChatSessionStore.getState();
+    const shown =
+      name ??
+      publishedFilesOf(store.sessions.get(store.currentSessionId ?? "")).find(
+        (file) => file.artifact_id === fileId
+      )?.name;
+    if (!shown) return false;
+    store.updateCurrentRightPanel({
+      type: "openDraft",
+      draft: { id, name: shown },
+    });
+    return true;
+  },
+  settleDraft: (draftId, file) =>
+    useChatSessionStore
+      .getState()
+      .updateCurrentRightPanel({ type: "settleDraft", draftId, file }),
   showFiles: () =>
     useChatSessionStore.getState().updateCurrentRightPanel({
       type: "showTab",

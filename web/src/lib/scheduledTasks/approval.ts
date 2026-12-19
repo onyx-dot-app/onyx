@@ -1,5 +1,6 @@
 import type { Skill } from "@/lib/skills/types";
 import { SCHEDULE_TOOLS } from "@onyx-ai/shared/utils";
+import { isUuid } from "@/lib/uuid";
 
 /** An integration that a new task gets. */
 export interface ScheduledTaskApprovalIntegration {
@@ -77,9 +78,6 @@ function isInstant(value: unknown): value is string {
   return typeof value === "string" && !Number.isNaN(Date.parse(value));
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function isTimeZone(value: unknown): value is string {
   if (typeof value !== "string") return false;
   try {
@@ -108,7 +106,7 @@ export function isScheduledTaskApproval(
       (value.kind === "scheduled_task_resume" &&
         tool === "update" &&
         typeof value.task_id === "string" &&
-        UUID_PATTERN.test(value.task_id))) &&
+        isUuid(value.task_id))) &&
     typeof value.name === "string" &&
     typeof value.prompt === "string" &&
     typeof value.schedule === "string" &&

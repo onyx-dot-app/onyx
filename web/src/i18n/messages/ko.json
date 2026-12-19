@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "통합"
         },
+        "libraryGroup": {
+          "label": "라이브러리"
+        },
         "manageSkills": {
           "label": "스킬 관리"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {**{name}** 편집 중...} failed {**{name}**을(를) 편집하지 못했습니다} other {**{name}** 편집함}}} other {{phase, select, running {**{name}** 작성 중...} failed {**{name}**을(를) 저장하지 못했습니다} other {**{name}** 작성함}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {문서 편집 중...} failed {문서를 편집하지 못했습니다} other {문서 편집함}}} other {{phase, select, running {문서 작성 중...} failed {문서를 저장하지 못했습니다} other {문서 작성함}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** 여는 중} failed {**{target}** 을(를) 열 수 없음} canceled {취소됨} other {**{target}** 열림}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "{name} 미리 보기"
+        },
+        "openInLibrary": {
+          "tooltip": "라이브러리에서 열기"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "지금 승인하고 명령이 끝날 때까지 다시 묻지 않고 이 작업을 허용합니다"
       },
       "approveOnce": {
-        "ariaLabel": "이 작업을 한 번만 승인",
         "button": "한 번 승인"
       },
       "approveSession": {

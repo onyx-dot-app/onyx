@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "Integraciones"
         },
+        "libraryGroup": {
+          "label": "Biblioteca"
+        },
         "manageSkills": {
           "label": "Gestionar habilidades"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {Editando **{name}**...} failed {No se pudo editar **{name}**} other {Se editó **{name}**}}} other {{phase, select, running {Escribiendo **{name}**...} failed {No se pudo guardar **{name}**} other {Se escribió **{name}**}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {Editando el documento...} failed {No se pudo editar el documento} other {Se editó el documento}}} other {{phase, select, running {Escribiendo el documento...} failed {No se pudo guardar el documento} other {Se escribió el documento}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Abriendo **{target}**} failed {No se pudo abrir **{target}**} canceled {Cancelado} other {Se abrió **{target}**}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Vista previa de {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "Abrir en la biblioteca"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "Aprueba ahora y permite esta acción sin volver a preguntar hasta que termine el comando"
       },
       "approveOnce": {
-        "ariaLabel": "Aprobar esta acción una vez",
         "button": "Aprobar una vez"
       },
       "approveSession": {
