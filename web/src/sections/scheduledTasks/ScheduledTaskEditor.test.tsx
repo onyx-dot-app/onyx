@@ -3,8 +3,10 @@ import { toast } from "@opal/layouts";
 import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { draftKey } from "@/hooks/useDraft";
 import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
+import { FetchError } from "@/lib/fetcher";
 import {
   createScheduledTask,
+  runScheduledTaskNow,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import { duplicateScheduledTaskHref } from "@/lib/scheduledTasks/paths";
@@ -62,6 +64,7 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   createScheduledTask: jest.fn(),
+  runScheduledTaskNow: jest.fn(),
   updateScheduledTask: jest.fn(),
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
@@ -148,6 +151,7 @@ beforeEach(() => {
   mockValidating = false;
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
+  jest.mocked(runScheduledTaskNow).mockReset();
   window.history.replaceState(null, "", "/app/automations/new");
 });
 
@@ -244,6 +248,50 @@ it("sends no schedule when the user only renames a task", async () => {
       integrations: [],
     })
   );
+});
+
+it("saves an edited task, then runs it", async () => {
+  const user = setupUser();
+  const success = jest.spyOn(toast, "success");
+  mockTask = savedTask({});
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockResolvedValue({ run_id: "run-1", status: "QUEUED" });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+
+  await waitFor(() => expect(runScheduledTaskNow).toHaveBeenCalledWith("task"));
+  expect(
+    jest.mocked(updateScheduledTask).mock.invocationCallOrder[0]
+  ).toBeLessThan(jest.mocked(runScheduledTaskNow).mock.invocationCallOrder[0]!);
+  expect(success).toHaveBeenCalledWith(
+    "Automation updated. A run started.",
+    expect.objectContaining({
+      action: expect.objectContaining({ label: "View run" }),
+    })
+  );
+});
+
+it("keeps the edit and says so when a run is already in progress", async () => {
+  const user = setupUser();
+  const warning = jest.spyOn(toast, "warning");
+  mockTask = savedTask({});
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockRejectedValue(new FetchError("in progress", 409, null));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith("Automation updated.", {
+      description: "A run is already in progress, so no new run started.",
+    })
+  );
+  expect(updateScheduledTask).toHaveBeenCalled();
 });
 
 it("gives the schedule editor the task's zone, then the browser's after a change", async () => {

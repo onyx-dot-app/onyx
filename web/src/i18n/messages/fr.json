@@ -18092,6 +18092,11 @@
       "toasts": {
         "runQueued": "Une exécution de « {name} » a démarré.",
         "runFailed": "Impossible de démarrer l'exécution.",
+        "runInProgress": "« {name} » a déjà une exécution en cours. Attendez qu’elle se termine, puis relancez-la.",
+        "runInProgressTitle": "Une exécution est déjà en cours",
+        "runUnconfirmed": "Onyx n'a pas pu confirmer le démarrage de l'exécution de \"{name}\". Consultez l'historique des exécutions avant de la relancer.",
+        "runUnconfirmedTitle": "Exécution non confirmée",
+        "viewRun": "Voir l’exécution",
         "resumed": "Automatisation reprise.",
         "paused": "Automatisation mise en pause.",
         "completed": "Cette automatisation n'a plus d'exécution prévue, elle est donc terminée.",
@@ -18177,6 +18182,10 @@
         "created": "Automatisation créée.",
         "createdAndRun": "Automatisation créée. La première exécution a démarré.",
         "updated": "Automatisation mise à jour.",
+        "updatedAndRun": "Automatisation mise à jour. Une exécution a démarré.",
+        "updatedRunInProgress": "Une exécution est déjà en cours, donc aucune nouvelle exécution n’a démarré.",
+        "updatedRunFailed": "Automatisation mise à jour, mais l’exécution n’a pas démarré.",
+        "updatedRunUnconfirmed": "Onyx n'a pas pu confirmer le démarrage d'une exécution. Consultez l'historique des exécutions avant de la relancer.",
         "saveFailed": "Impossible d'enregistrer l'automatisation."
       },
       "fields": {
@@ -18202,7 +18211,7 @@
       "detailsTitle": "Détails"
     },
     "banner": {
-      "title": "Exécution planifiée de {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Exécution manuelle de {task}} other {Exécution planifiée de {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution vous attend ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir l'automatisation"
@@ -18220,7 +18229,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
-        "add": "Ajouter"
+        "add": "Ajouter",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",

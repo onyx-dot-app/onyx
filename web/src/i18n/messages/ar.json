@@ -18092,6 +18092,11 @@
       "toasts": {
         "runQueued": "بدأ تشغيل «{name}».",
         "runFailed": "تعذّر بدء التشغيل.",
+        "runInProgress": "لدى \"{name}\" تشغيل قيد التنفيذ بالفعل. انتظر حتى ينتهي، ثم شغّله مرة أخرى.",
+        "runInProgressTitle": "يوجد تشغيل قيد التنفيذ بالفعل",
+        "runUnconfirmed": "تعذّر على Onyx التأكد من بدء تشغيل \"{name}\". تحقّق من سجل التشغيل قبل تشغيله مرة أخرى.",
+        "runUnconfirmedTitle": "لم يتم تأكيد التشغيل",
+        "viewRun": "عرض التشغيل",
         "resumed": "تم استئناف الأتمتة.",
         "paused": "تم إيقاف الأتمتة مؤقتًا.",
         "completed": "لا توجد تشغيلات أخرى لهذه الأتمتة، لذا اكتملت.",
@@ -18177,6 +18182,10 @@
         "created": "تم إنشاء الأتمتة.",
         "createdAndRun": "تم إنشاء الأتمتة. بدأ التشغيل الأول.",
         "updated": "تم تحديث الأتمتة.",
+        "updatedAndRun": "تم تحديث الأتمتة. بدأ تشغيل.",
+        "updatedRunInProgress": "يوجد تشغيل قيد التنفيذ بالفعل، لذلك لم يبدأ تشغيل جديد.",
+        "updatedRunFailed": "تم تحديث الأتمتة، لكن التشغيل لم يبدأ.",
+        "updatedRunUnconfirmed": "تعذّر على Onyx التأكد من بدء التشغيل. تحقّق من سجل التشغيل قبل تشغيله مرة أخرى.",
         "saveFailed": "تعذّر حفظ الأتمتة."
       },
       "fields": {
@@ -18202,7 +18211,7 @@
       "detailsTitle": "التفاصيل"
     },
     "banner": {
-      "title": "تشغيل مجدول لـ {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {تشغيل يدوي لـ {task}} other {تشغيل مجدول لـ {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {ينتظرك هذا التشغيل أدناه.} other {هذا التشغيل قيد التنفيذ.}}",
       "startedAt": "بدأ {time}",
       "viewTask": "عرض الأتمتة"
@@ -18220,7 +18229,8 @@
       },
       "row": {
         "nextRun": "{schedule} · التشغيل التالي {time}",
-        "add": "إضافة"
+        "add": "إضافة",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "عمليات الأتمتة",
       "noTasks": "لا توجد عمليات أتمتة",

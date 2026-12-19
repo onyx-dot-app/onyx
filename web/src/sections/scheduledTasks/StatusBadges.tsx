@@ -15,7 +15,12 @@ import {
 } from "@opal/icons";
 import type { IconFunctionComponent, StatusColor } from "@opal/types";
 import type { ScheduledTaskStatus } from "@/lib/scheduledTasks/taskTypes";
-import type { ScheduledRunStatus } from "@/lib/scheduledTasks/types";
+import type {
+  ScheduledRunStatus,
+  ScheduledRunSummary,
+} from "@/lib/scheduledTasks/types";
+import { useNowMinute } from "@opal/hooks";
+import { useScheduledTaskFormat } from "@/lib/scheduledTasks/hooks";
 
 const RUN_STATUS_DISPLAY = {
   QUEUED: { icon: SvgClock, color: "queued" },
@@ -29,11 +34,6 @@ const RUN_STATUS_DISPLAY = {
   ScheduledRunStatus,
   { icon: IconFunctionComponent; color: StatusColor }
 >;
-
-interface RunStatusBadgeProps {
-  status: ScheduledRunStatus;
-  errorClass: string | null;
-}
 
 // A worker problem stopped these runs, so the task did not fail.
 const DROPPED_ERROR_CLASSES = new Set(["no_worker", "worker_stopped", "stuck"]);
@@ -49,34 +49,83 @@ export function isDroppedRun(
   );
 }
 
-export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
+interface RunStatusDisplay {
+  icon: IconFunctionComponent;
+  color: StatusColor;
+  label: string;
+  tooltip?: string;
+}
+
+/** The icon, color and words of a run status. A dropped run and a run that
+ * stopped early show their own state, not the stored status. */
+function useRunStatusDisplay(): (
+  status: ScheduledRunStatus,
+  errorClass: string | null
+) => RunStatusDisplay {
   const t = useTranslations("scheduledTasks");
-  if (isDroppedRun(status, errorClass)) {
-    return (
-      <Badge
-        icon={SvgXCircle}
-        color="default"
-        title={t("runDropped")}
-        tooltip={t("runDroppedTooltip")}
-      />
-    );
-  }
-  if (status === "SUCCEEDED" && errorClass === "step_limit") {
-    return (
-      <Badge
-        icon={SvgAlertTriangle}
-        color="warning"
-        title={t("runStoppedEarly")}
-        tooltip={t("runStoppedEarlyTooltip")}
-      />
-    );
-  }
-  const display = RUN_STATUS_DISPLAY[status];
+  return (status, errorClass) => {
+    if (isDroppedRun(status, errorClass)) {
+      return {
+        icon: SvgXCircle,
+        color: "default",
+        label: t("runDropped"),
+        tooltip: t("runDroppedTooltip"),
+      };
+    }
+    if (status === "SUCCEEDED" && errorClass === "step_limit") {
+      return {
+        icon: SvgAlertTriangle,
+        color: "warning",
+        label: t("runStoppedEarly"),
+        tooltip: t("runStoppedEarlyTooltip"),
+      };
+    }
+    return { ...RUN_STATUS_DISPLAY[status], label: t("runStatus", { status }) };
+  };
+}
+
+interface RunStatusBadgeProps {
+  status: ScheduledRunStatus;
+  errorClass: string | null;
+}
+
+export function RunStatusBadge({ status, errorClass }: RunStatusBadgeProps) {
+  const display = useRunStatusDisplay()(status, errorClass);
   return (
     <Badge
       icon={display.icon}
       color={display.color}
-      title={t("runStatus", { status })}
+      title={display.label}
+      tooltip={display.tooltip}
+    />
+  );
+}
+
+interface LastRunBadgeProps {
+  run: Pick<
+    ScheduledRunSummary,
+    "status" | "error_class" | "started_at" | "finished_at"
+  >;
+}
+
+/** The status of a task's last run and how long ago it ended (or started,
+ * while it has not ended). The tooltip gives the exact time. */
+export function LastRunBadge({ run }: LastRunBadgeProps) {
+  const t = useTranslations("scheduledTasks.home.row");
+  const fmt = useScheduledTaskFormat();
+  const now = useNowMinute();
+  const display = useRunStatusDisplay()(run.status, run.error_class);
+  const time = run.finished_at ?? run.started_at;
+  return (
+    <Badge
+      icon={display.icon}
+      color={display.color}
+      title={t("lastRun", {
+        status: display.label,
+        // The minute tick can be older than a run that ended in this minute.
+        time: fmt.relative(time, Math.max(now, Date.parse(time))),
+      })}
+      tooltip={fmt.absolute(time)}
     />
   );
 }

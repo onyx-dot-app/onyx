@@ -18,7 +18,10 @@ the i18n keys (`scheduledTasks.*`) keep the scheduled-task names.
 A user opens the Automations window of the app rail (`/app/automations`; the old
 `/app/scheduled-tasks/**` paths redirect in `web/next.config.js`;
 `ScheduledTasksSidebarContent` lists the tasks under Explore Automations;
-`ScheduledTasksPage` lists them with search), selects New Automation or one of the
+`ScheduledTasksPage` lists them with search, the last run status and time
+(`sections/scheduledTasks/StatusBadges.tsx:LastRunBadge`, with the Dropped and Stopped early
+states of the run history), without the unviewed dot; the sidebar mutes paused and
+completed tasks), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
 in; a pill per category picks the suggestions that the page shows, and a search
@@ -44,7 +47,13 @@ the shared actions table with its type filter instead), or resets them to the in
 limits the admin set. While the prompt holds bracketed placeholders
 (`lib/scheduledTasks/templates.ts:promptPlaceholders`, such as `[your industry]` in a suggestion), the form names them
 under the prompt; a save does not ask, and the server does not check them. "Run once"
-fires the task at once, even when it is paused. Pause or Resume in the task
+fires the task at once, even when it is paused. Its toast has View run
+(`useStartScheduledRun` in `lib/scheduledTasks/hooks.ts`), which opens the run's chat,
+or the run history while the worker has not made the chat yet, through the unsaved changes
+guard. A 409 (a run is queued or running) shows a warning. A request with no answer, or a gateway
+error (502, 503, 504), says that the run is not confirmed and points to the run history. The edit form has Save and run now
+too: it saves, then starts a run the same way. A row on the Automations page
+shows the status of a queued, running or parked last run. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires
 do not run. A task whose rule has no more fires (`COUNT`, `UNTIL`) becomes
 COMPLETED, after its last fire or on a resume after it: it keeps its runs and stays in the list, and it cannot be resumed
@@ -63,7 +72,8 @@ the pause missed
 
 Each fire adds a row to the task's run history. A run opens at
 `/app?chatId=<chat_session_id>&scheduledTask=<task_id>`, with a banner that
-names the task. A run's chat always shows in the Automations window, with the
+names the task and the trigger of the run (scheduled or manual, from its
+`trigger_source`; Run once and Save and run now are manual). A run's chat always shows in the Automations window, with the
 task's sidebar row selected while the task exists
 (`lib/sidebar/hooks.ts:useScheduledRunTaskId`). The
 run history and the notification link name the task in `scheduledTask`, so the
@@ -81,7 +91,7 @@ approval notification is dismissed when the run stops waiting. Reject skips the 
 turn finishes. A Stop in the chat cancels a running run, not a parked one.
 
 A blue dot marks runs the owner has not opened: on each run, on each task row
-in the sidebar, and on the Scheduled tab of the rail, which polls
+in the sidebar (not on the list page cards), and on the Scheduled tab of the rail, which polls
 `GET /scheduled-tasks/unviewed-count` every 30 seconds. It counts unopened
 runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat

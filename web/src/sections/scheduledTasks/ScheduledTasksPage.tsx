@@ -33,7 +33,10 @@ import {
 } from "@/lib/scheduledTasks/templates";
 import ScheduledTasksHeader from "@/sections/scheduledTasks/ScheduledTasksHeader";
 import ScheduledTaskMenu from "@/sections/scheduledTasks/ScheduledTaskMenu";
-import { TaskStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  LastRunBadge,
+  TaskStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
 
 /** The schedule of a card, on the line under its title and description. */
 function ScheduleLine({ children }: { children: string }) {
@@ -214,6 +217,9 @@ export default function ScheduledTasksPage() {
                               gap={0.5}
                               onClick={(event) => event.stopPropagation()}
                             >
+                              {task.last_run && (
+                                <LastRunBadge run={task.last_run} />
+                              )}
                               {task.status !== "ACTIVE" && (
                                 <TaskStatusBadge status={task.status} />
                               )}

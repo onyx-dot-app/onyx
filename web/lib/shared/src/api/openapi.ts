@@ -23537,6 +23537,7 @@ export interface components {
             /** Task Name */
             task_name: string;
             status: components["schemas"]["ScheduledTaskRunStatus"];
+            trigger_source: components["schemas"]["ScheduledTaskTriggerSource"];
             /**
              * Started At
              * Format: date-time

@@ -9,11 +9,21 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { useDeadline, useDebouncedValue } from "@opal/hooks";
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
+import { SvgArrowRight } from "@opal/icons";
+import { toast } from "@opal/layouts";
 import { subscribeToNothing } from "@/lib/app/hooks";
 import { locationKey } from "@/lib/routes";
 import type { SettingsTrailItem } from "@opal/layouts";
-import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  SCHEDULED_TASKS_PATH,
+  scheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
+import {
+  listScheduledTaskRuns,
+  runScheduledTaskNow,
+} from "@/lib/scheduledTasks/svc";
 import type {
   TaskIntegrationProblem,
   TaskIntegrationView,
@@ -24,8 +34,9 @@ import type {
   ScheduledTaskListResponse,
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { previewSchedule } from "@/lib/scheduledTasks/svc";
+import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
 
 const UNVIEWED_COUNT_REFRESH_INTERVAL_MS = 30000;
 export const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
@@ -57,6 +68,90 @@ export async function revalidateScheduledRunViews(taskId: string) {
     mutate(SWR_KEYS.chatScheduledTask(taskId)),
     mutate((key) => typeof key === "string" && key.startsWith(runsKey)),
   ]);
+}
+
+/** The toast texts of a run start. Each one names the task. */
+/** A toast title stays on one line, so a full sentence goes in the
+ * description. */
+export interface RunStartToast {
+  title: string;
+  description: string;
+}
+
+export interface RunStartMessages {
+  started: string;
+  inProgress: RunStartToast;
+  failed: string;
+  /** No answer came back, so the run can have started. */
+  unconfirmed: RunStartToast;
+}
+
+/** Starts a run of a task, refreshes its views, and shows a toast. The
+ * toast of a started run links to the run: to its chat once the worker
+ * created it, else to the run history, where the queued run shows. */
+// A proxy in front of the API can answer with these after the API queued
+// the run, so they do not tell whether the run started.
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
+export function useStartScheduledRun() {
+  const t = useTranslations("scheduledTasks.actions.toasts");
+  const appPosition = useAppPosition();
+  const navigation = useNavigation();
+  const { requestNavigation } = useUnsavedChangesNavigation();
+
+  async function openRun(taskId: string, runId: string) {
+    const runs = await listScheduledTaskRuns(taskId, { limit: 10 }).catch(
+      () => null
+    );
+    const chatId = runs?.items.find((run) => run.id === runId)?.chat_session_id;
+    requestNavigation(() => {
+      if (chatId) appPosition.openScheduledRun(taskId, chatId);
+      else navigation.go(scheduledTaskHref(taskId));
+    });
+  }
+
+  return async function startRun(
+    taskId: string,
+    messages: RunStartMessages
+  ): Promise<void> {
+    let runId: string | null = null;
+    let error: unknown = null;
+    try {
+      runId = (await runScheduledTaskNow(taskId)).run_id;
+    } catch (err) {
+      error = err;
+    }
+    // Before the toast: a caller that navigates when this returns must not
+    // replace the page that View run opened.
+    await revalidateScheduledRunViews(taskId);
+    if (runId !== null) {
+      const started = runId;
+      const toastId = toast.success(messages.started, {
+        action: {
+          icon: SvgArrowRight,
+          label: t("viewRun"),
+          showLabel: true,
+          onClick: () => {
+            toast.dismiss(toastId);
+            void openRun(taskId, started);
+          },
+        },
+      });
+    } else if (error instanceof FetchError && error.status === 409) {
+      toast.warning(messages.inProgress.title, {
+        description: messages.inProgress.description,
+      });
+    } else if (
+      error instanceof FetchError &&
+      !GATEWAY_ERROR_STATUSES.has(error.status)
+    ) {
+      toast.error(messages.failed, { description: error.message });
+    } else {
+      toast.warning(messages.unconfirmed.title, {
+        description: messages.unconfirmed.description,
+      });
+    }
+  };
 }
 
 /** How often task pages refetch a task, whose runs and next run move in
@@ -280,9 +375,10 @@ export function useScheduledTaskFormat() {
         timeZone: zone,
       });
     },
-    relative(iso: string): string {
+    /** Pass `now` from `useNowMinute` when the label must move on. */
+    relative(iso: string, now: number = Date.now()): string {
       return format.relativeTime(new Date(iso), {
-        now: new Date(),
+        now: new Date(now),
         style: "narrow",
       });
     },
