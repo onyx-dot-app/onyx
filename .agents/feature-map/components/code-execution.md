@@ -70,8 +70,9 @@
   the model writes a `write` or `edit` call, the card names the file; an
   `apply_patch` card names the files and counts them. With
   `library_create_library_file` the model gives files from the VM to the user
-  as download cards; owners and viewers of a shared chat can download them,
-  and a hard chat delete deletes them. With `library_list` and
+  as download cards; with `content` it gives text that it wrote in the same
+  call, which the publish writes to the path in the VM first; owners and viewers of a shared chat can download them,
+  and they stay in the Library when the chat is deleted. With `library_list` and
   `library_prepare_materialize` the model finds, sorts and filters the files
   that it published in the user's own chats and copies them into the current
   chat's working directory (generic tool cards), and with
@@ -81,8 +82,17 @@
   user approves. With `library_read` and `library_find` it reads numbered
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
-  content, name and title, with snippets. In code mode all of these are the
-  deferred group `library`. Claude models get the same operations as one
+  content, name and title, with snippets. `library_list`, `library_read`
+  and `library_write` are tools of their own in every owned turn, with or
+  without a VM (`tools/tool_implementations/sandbox/sandbox_tools.py:DOCUMENT_TOOLS`): a model that saw only
+  `library_write` by name called it to "read" an attached file and
+  overwrote it. In code mode the others are the
+  deferred group `library`; `library_create_library_file`
+  and `library_edit` are listed in the run tool's description in every
+  turn, and the group's line names the
+  Library in the user's words (`prompts/sandbox_tools.py:LIBRARY_NAMESPACE_DESCRIPTION`).
+  The program search also matches a group's line (`tools/tool_implementations/code_mode/stubs.py:_searchable`).
+  Claude models get the same operations as one
   `artifact` tool instead (actions publish, list, read, rename, restore and
   delete; list with a query searches; read shows text, finds text with
   `query`, or copies with `out_dir`), in its own deferred group `artifact`,
@@ -297,7 +307,7 @@ run / wait tools (code mode; a cell per program, a store per chat)
 ```
 
 ```
-exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch + library_create_library_file + library_list + library_prepare_materialize + library_read + library_find + library_replace_library_file + library_manage_library + library_search | edit + write + artifact (no tool row; Tool.id is None)
+exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch + library_create_library_file + library_prepare_materialize + library_find + library_replace_library_file + library_manage_library + library_search | edit + write + artifact; + library_list, library_read, library_edit and library_write (DOCUMENT_TOOLS; no tool row; Tool.id is None)
   prepare_chat_turn                     ChatTurnSetup.sandbox_tools: sandbox_tools_available()
                                         (sandbox_tools_configured() for a resumed run),
                                         only for the chat's owner (not in a chat without
@@ -321,16 +331,41 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         tool's shape): for ToolFamily.CLAUDE, EditTool,
                                         WriteTool and ArtifactTool, the tools Claude models
                                         work with; else ApplyPatchTool,
-                                        LibraryCreateLibraryFileTool, LibraryListTool,
-                                        LibraryPrepareMaterializeTool, LibraryReadTool,
+                                        LibraryCreateLibraryFileTool,
+                                        LibraryPrepareMaterializeTool,
                                         LibraryFindTool, LibraryReplaceLibraryFileTool and
                                         LibraryManageLibraryTool. No turn
                                         gets both sets; a model switch leaves calls of the other
-                                        set in the history, which still render. The
-                                        reserved-token prompt (calculate_reserved_tokens,
-                                        with the first model's tool_family) names
-                                        the same set and shell. LibraryManageLibraryTool and ArtifactTool
-                                        carry ARTIFACTS_DELETE_APPROVAL (no integration,
+                                        set in the history, which still render. Both
+                                        families also get LibraryListTool, LibraryReadTool,
+                                        LibraryEditTool and LibraryWriteTool
+                                        (DOCUMENT_TOOLS; SandboxToolset.turn_tools
+                                        gives tools + DOCUMENT_TOOLS). Every turn with sandbox
+                                        tools co-edits: sandbox tools and
+                                        ChatTurnSetup.library_coedit both need owned_turn
+                                        (prepare_chat_turn). A turn
+                                        with no sandbox and library_coedit gets only
+                                        SandboxToolset.document_tools (list, read, edit, write) on
+                                        a SandboxTurn with vm=False, all DIRECT tools; it is
+                                        not the sandbox turn (construct_chat_tools returns
+                                        None; agent.sandbox_turn, run_store and
+                                        build_system_prompt count only vm turns), and its
+                                        prompt has LIBRARY_DOCUMENTS_ONLY_GUIDANCE. Each
+                                        tool has one DESCRIPTION
+                                        (SandboxTool.describe_in; prompts/sandbox_tools.py
+                                        *_DESCRIPTION: copy, change the copy,
+                                        replace; read the copy again after a merge or a
+                                        conflict; copy again after "could not be
+                                        updated"); _LibraryTool.conflict_message and
+                                        ArtifactTool.conflict_message have one text each
+                                        (texts pinned by
+                                        tests/unit/onyx/tools/sandbox/test_library_tool_texts.py).
+                                        The reserved-token prompt (calculate_reserved_tokens,
+                                        with the first model's tool_family and
+                                        library_coedit) names the same set and shell. LibraryManageLibraryTool and ArtifactTool
+                                        carry ARTIFACTS_DELETE_APPROVAL (a card's scope
+                                        overrides, ARTIFACTS_WRITE_APPROVAL for a forced
+                                        or unruled write; no integration,
                                         `onyx:artifacts.delete`, one key for both families, so
                                         a chat grant survives a model switch); a turn whose
                                         ApprovalMode is RUN_WITHOUT_ASKING (evals) builds
@@ -419,20 +454,28 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         to a file. It is the only text that names one
                                         chat. `# Tools` has the file tools' line
                                         (FILE_EDIT_GUIDANCE) and, with the shell, the
-                                        separator rule. Each tool's own usage, such as the shell's
+                                        separator rule and the rule to report a failed
+                                        file write (SHELL_FILE_WRITE_GUIDANCE). Each tool's own usage, such as the shell's
                                         stateless `bash -c` calls, is in its description
                                         (SandboxTool.describe_in), which names no chat and
                                         holds nothing of its files, so tool definitions
                                         are the same in every chat. The
                                         token estimate counts each family's sandbox tool
                                         descriptions (and the browser tools') at their longest. In code mode
-                                        every artifact function is deferred, so only the
-                                        deferred namespace message names its group (`library`,
-                                        or `artifact` for Claude models), with the line
+                                        every artifact function but the listed ones
+                                        is deferred, so only the deferred namespace
+                                        message names its group (`library`, or
+                                        `artifact` for Claude models), with the line
                                         that _LibraryTool.code_mode_namespace_description
-                                        or, for `artifact`,
-                                        ArtifactTool.code_mode_namespace_description
-                                        gives (what the group does, no tool names);
+                                        gives for both groups (LIBRARY_NAMESPACE_DESCRIPTION:
+                                        what the group does, no tool names). The
+                                        exposure is a class attribute, the same in
+                                        every turn: library_create_library_file
+                                        and library_edit are IMMEDIATE,
+                                        library_write is DIRECT (it renders its
+                                        arguments as the model writes them), and
+                                        library_list and library_read are DIRECT
+                                        beside it;
                                         immediate text
                                         (skills included) names the operation, such as
                                         publishing a file, never a function
@@ -517,16 +560,33 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         The file tools and the publishing tools share one
                                         sequence_group: their calls of one step run one at
                                         a time, so a publish sees the step's earlier edits
-  LibraryCreateLibraryFileTool (SEQUENTIAL)  library_create_library_file, DEFERRED
+  LibraryCreateLibraryFileTool (SEQUENTIAL)  library_create_library_file, IMMEDIATE in code mode (LISTED_WITH_LIBRARY)
                                         library.create_library_file; `file` with an
                                         optional `title`, or `files` (exactly one), and
-                                        the card's `description`; returns
-                                        ArtifactPublished to the model, and its call is
+                                        the card's `description`; `folder_id` saves into
+                                        that folder of the user's own My files
+                                        (ArtifactInFolder with the VM path,
+                                        OnConflict.REPLACE, the user as the actor; a new
+                                        file gets the chat, owner and path, so the tools
+                                        reach it; a path the chat already published is a
+                                        CONFLICT; two files of one name in a call are
+                                        refused) instead of the My files root; returns
+                                        ArtifactPublished to the model, with each file's
+                                        size_bytes and, for a text file, line_count
+                                        (models.py:text_line_count), and its call is
                                         not run again after a lost server.
                                         artifact_operations.publish (the artifact tool's
-                                        publish and replace_file run it too): at most
+                                        publish runs it too): at most
                                         PUBLISH_FILES_MAX_FILES (25) files a call;
-                                        for each file in order: HarnessSandbox.read_file
+                                        for each file in order: an .xlsx file first gets
+                                        the values of formulas that have none
+                                        (sandbox/workbook_values.fill_formula_values:
+                                        HarnessSandbox.run_hook_command sends
+                                        vm_fill_formula_values.py to the VM's python3,
+                                        which recalculates all formulas with soffice
+                                        and replaces the file; replace does the same
+                                        to the copy before submit_copy; a failure only
+                                        logs), then HarnessSandbox.read_file
                                         (a working-directory path, or an absolute path
                                         under ONYX_VM_FILES_ROOT; other paths are refused
                                         with a hint to copy the file into the working
@@ -552,6 +612,33 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the title, in one commit.
                                         A failure, or a Stop during or after the copies,
                                         deletes the files that the call saved: all or none.
+                                        A file whose chat path
+                                        (db/library_placement.chat_file_at_path) or My files folder
+                                        name (db/library_placement.chat_publish_file_in_folder) has a
+                                        file goes through the submit function from its
+                                        sandbox copy (artifact_operations._publish_existing:
+                                        the lookup in the user's Library, a forced save
+                                        only with the approval of the call,
+                                        then library_coedit.submit_copy, as a replace
+                                        with no named version; with no checkout at the
+                                        path the refusal says to copy first). Such a
+                                        version stays when a later file fails, and the
+                                        error lists it with its notes
+                                        (_raise_partial_publish; a Stop ends the call
+                                        with the interrupted result, so those versions
+                                        go only to the log). A new file is a plain save that
+                                        refuses a file made at the same time
+                                        (expected_version 0, OnConflict.ASK: "make the
+                                        same call again"); after the call it is recorded
+                                        as a copy of version 1 at its path
+                                        (library_coedit.record_publish,
+                                        db/library_checkouts.record_checkout_if_unchanged:
+                                        only when the checkout generation that the
+                                        publish read before the bytes is still there and
+                                        the row is not pending, so a copy that landed
+                                        after that read, or one whose write is in
+                                        flight, keeps its own checkout; a skipped record
+                                        adds a note).
                                         Saves PublishedFiles (file ID, artifact ID, version,
                                         name, title, absolute path, size, MIME type,
                                         thumbnail file ID); each
@@ -575,11 +662,42 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         tool error as it is, a HarnessSandboxError's
                                         message, "timed out" for a TimeoutError, else
                                         a fixed "failed; try again"; details only in
-                                        the log. Scope: the user's own root chats
-                                        that are not deleted, this chat and
-                                        scheduled-task chats included
-                                        (db/chat.py:_listable_chat; never a public
-                                        chat of another user). library_list (not
+                                        the log. Scope: files the user published in
+                                        a root chat that are in the user's My
+                                        files, also after a soft
+                                        or hard delete of the chat, which then
+                                        shows no chat id or title
+                                        (db/chat.py:_tool_reachable_file; never a
+                                        file of another user). The lookup by ID
+                                        (artifact_operations.py:_published_file) also
+                                        reaches each Library file that the user owns,
+                                        for every tool and verb; a file of another user
+                                        and a file that does not exist give one error
+                                        text ("No file <id> that you can <verb>"). Such
+                                        a file shows no chat and its name as its path
+                                        (ListedArtifact.own is False, not in the
+                                        result). A `file_id` that is a library file ID
+                                        names that file's newest version. library_list
+                                        and library_search also give each Library file
+                                        of the user (db/chat.py:_user_published_files),
+                                        and each of their entries has location "My
+                                        files" (artifact_operations.py:_with_places); a
+                                        chat title matches a search only for the user's
+                                        own files.
+                                        Each new version goes
+                                        through the submit function
+                                        (tools/tool_implementations/sandbox/library_coedit.py,
+                                        see library_replace_library_file and
+                                        library_manage_library). The source of a
+                                        restore_version and the read after a rename
+                                        reach the user's Library files too. A delete and
+                                        the source of an update keep the own-files rule.
+                                        Every
+                                        Library tool call of a user who is not active
+                                        fails with one text (NO_REACH;
+                                        artifact_operations.py:_require_active_user, which
+                                        run_operation and approval_cards call). A chat filter takes
+                                        only a listed chat (db/chat.py:_listable_chat). library_list (not
                                         strict: `filters` is a nested model) reads only
                                         the database (SandboxTurn.user_id, no
                                         start_call): db/chat.py:get_user_published_files,
@@ -640,20 +758,40 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         or in attachments/artifacts/; no link check,
                                         as the daemon writes inside the session's
                                         os.Root. get_user_published_file (the
-                                        _newest_available_version lateral: a
+                                        newest_available_version lateral: a
                                         CHAT_ARTIFACT record whose object is not
                                         missing, in a listable chat) and the
                                         directories of every item come before
                                         start_call, so a call whose items are all
                                         refused never wakes the VM. Items then run in
-                                        order, each with its result (written, cached
-                                        or error); the call fails only when every item
+                                        order, each with its result (written or
+                                        error); the call fails only when every item
                                         fails. In attachments/artifacts without a
                                         file_name the copy is named chat_file_name
-                                        (<8hex>-<name>), which only that file has: a
-                                        file there that is in place
-                                        (file_copies.in_place) is cached under every
-                                        policy, any other file there is written over.
+                                        (<8hex>-<name>), which only that file has, and
+                                        a file there is written over. Every copy
+                                        writes (no copy cache: a file in place can hold
+                                        edits, so it is no base). Only a copy that may
+                                        not replace a file (no_replace: not in
+                                        attachments/artifacts by chat_file_name, and the
+                                        policy is not overwrite) lists the directory. An
+                                        overwrite first marks the checkout at the path
+                                        pending for the version, with a new generation,
+                                        in its own transaction
+                                        (library_coedit.mark_copy,
+                                        db/library_checkouts.mark_copy_in_flight), and after
+                                        each write that succeeded the item records its
+                                        checkout (library_coedit.record_copy: the
+                                        SHA-256 of the stored version, then
+                                        db/library_checkouts.record_checkout for the
+                                        root chat and the path, one path per call). So a
+                                        failed write or record, or a Stop between them,
+                                        leaves the mark: the next replace from the path
+                                        is refused (COPY_NOT_CONFIRMED, or NO_BASE for
+                                        another file), and a publish does not record
+                                        over it. A failed
+                                        record fails the item ("copy the file again"). The checkout's generation stays in
+                                        the database; the result gives the version.
                                         Other copies take harness_base.safe_file_name
                                         of file_name or the artifact's effective
                                         name, which rename sets (the rule
@@ -736,36 +874,57 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   LibraryReplaceLibraryFileTool (SEQUENTIAL)  library_replace_library_file, DEFERRED
                                         library.replace_library_file; _LibraryTool and
                                         _FileTool, with the default interrupted result
-                                        (not idempotent): artifact_operations.replace_file
-                                        looks the artifact up first
-                                        (_published_file by library_file_id, the shared
-                                        lookup over get_user_published_file: a listable
-                                        chat of the user, any chat, the newest available
-                                        version) and refuses a file whose
+                                        (not idempotent): run_operation calls
+                                        artifact_operations.replace for
+                                        every target, the user's own included. It looks
+                                        the artifact up first (_writable_file:
+                                        _published_file by library_file_id in the
+                                        user's Library) and refuses a file whose
                                         extension, in any case, is not the artifact's
                                         (check_same_type, for every new version), so a
-                                        refused one never wakes the VM; then publish
-                                        reads the VM file with the create rules and
-                                        saves it into that artifact
-                                        (db/chat.save_chat_artifact with
-                                        ArtifactById: an UPDATE locks the row and bumps
-                                        updated_at, and an artifact whose chat is deleted
-                                        raises ArtifactNotFound, the not-found tool error;
-                                        expected_version is checked against
-                                        the newest available version, the one the model
-                                        sees, under that lock, and a mismatch raises
-                                        ArtifactVersionConflict with that number inside the
-                                        commit hook, so the record and its upload roll
-                                        back; the new version is the highest number plus
-                                        one). The version keeps the artifact's name and
-                                        path and, without a title, the newest version's
-                                        title. Returns PublishedFiles (the publish card:
-                                        renderer publish_card_files maps `file` and
-                                        `title`; the version joins this chat's message
-                                        files and access) and, to the model,
-                                        ArtifactPublished, the publish result model of the
-                                        artifact tool. errors.py:artifact_errors lets the
-                                        conflict through, and each family words it
+                                        refused one never wakes the VM. The version keeps
+                                        the artifact's name. Then
+                                        library_coedit.copy_path_of (a path
+                                        outside the working directory, also for a
+                                        publish to an existing file: "copy the file into
+                                        the working directory first") and submit_copy read the
+                                        checkout at the normalized path
+                                        (library_checkouts.checkout_path) from the
+                                        database first, then the copy's bytes, and calls
+                                        collab/submit.submit with that generation. The
+                                        checkout is the base; the call's
+                                        expected_current_version counts for a path with
+                                        no checkout of this file, and one older than the
+                                        checkout's base is passed on so the submit
+                                        refuses it (COPY_CHANGED: "the newest copy at
+                                        the path is version N"); with neither, the
+                                        refusal NO_BASE says to copy first. A result with
+                                        new bytes (merged, conflict, unchanged) is
+                                        written back with the CopyUpdate hash check, read
+                                        back and confirmed (confirm_write_back, sent at
+                                        most twice); a failed step tells the agent to
+                                        copy again (the next replace is
+                                        COPY_NOT_CONFIRMED). saved and merged return the
+                                        publish card (PublishedFiles: renderer
+                                        publish_card_files maps `file` and `title`; the
+                                        version joins this chat's message files and
+                                        access) with no chat path for a file that
+                                        the user reaches in the Library, and ArtifactPublished
+                                        with a `note` for merged and unchanged; conflict,
+                                        stale, busy and refusals are tool errors with
+                                        fixed texts that name no user. The submit sends
+                                        the indexing task once per saved version, so the
+                                        tool sends none. The card shows the title that
+                                        the saved version got. A version of a file that
+                                        the user owns (_owns) whose bytes are the
+                                        copy's (pdf, pptx, docx) gets its thumbnail and
+                                        preview PDF after the save: one render of the
+                                        bytes in the publish budget, linked by
+                                        db/chat.attach_chat_artifact_renders only to the
+                                        version that holds the saved file. A file of
+                                        another owner gets no render from the VM, which
+                                        the agent controls; its preview comes from the
+                                        server's on-demand route.
   LibraryManageLibraryTool (SEQUENTIAL)      library_manage_library, DEFERRED library.manage_library, the
                                         generic card; _LibraryTool and _FileTool, with the
                                         default interrupted result. `operations` (1-20) is a
@@ -776,7 +935,7 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         file store only (never the VM), one ManageResult
                                         each ({operation, ok, error?, library_file_id,
                                         file_id, version_number, file_name, url,
-                                        version_reason, deleted_versions}); the call fails
+                                        version_reason, note?}); the call fails
                                         only when none succeeds. It checks the Stop before
                                         each operation, as materialize does: a Stop ends
                                         the call, and the next operation does not start.
@@ -787,54 +946,61 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         version is a tool error that names the newest).
                                         delete and rename take target {kind: "file",
                                         library_file_id | file_id of any version,
-                                        version_number?}. delete
-                                        (artifact_operations._deleted_file): a
-                                        version_number, or the artifact tool's /v<N>, must
-                                        be the newest version, else the delete is refused,
-                                        because it removes every version. Then
-                                        db/chat.delete_chat_artifact holds the artifact's
-                                        row lock while it removes the whole
-                                        artifact, every version, also one published after the
-                                        approval, oldest version first; a failed file delete
-                                        stops it, so the newest version stays and a later
-                                        publish never reuses a deleted number. A publish
-                                        during the delete waits and then makes a new
-                                        artifact. A delete that stops after its last file
-                                        leaves a row without a version: a publish at its
-                                        path replaces the row with a new artifact and
-                                        removes the row's search document, and a save by
-                                        its ID is not found
-                                        (db/chat.save_chat_artifact). Every new name passes
+                                        version_number?}. delete: any version names the
+                                        whole file. delete and rename run in one session:
+                                        the lookup, backfill_library_rows for a file not
+                                        placed yet, require_owned_item (NOT_FOUND for
+                                        a file of another user), then the change.
+                                        A delete commits, then
+                                        db/library_delete.purge_items deletes the file
+                                        for good with every version, its blobs and its
+                                        search document; nothing can restore it, and a
+                                        later publish at its path makes a new file.
+                                        Every new name passes
                                         _checked_name: a name that safe_file_name keeps (the
                                         VM name rule), with the artifact's current
                                         extension, any case, by the list's last-dot rule
                                         (models.py:artifact_extension), after a non-empty
                                         name. rename:
-                                        db/chat.rename_chat_artifact sets ChatArtifact.name
-                                        and bumps updated_at as a publish does (an
-                                        artifact whose chat is deleted raises
-                                        ArtifactNotFound, the not-found tool error); the result is
+                                        db/library_folders.rename_item (folder lock, then
+                                        file; a name another item of the folder has is a
+                                        CONFLICT; a deleted file is NOT_FOUND; OnyxError
+                                        details become tool errors in
+                                        errors.py:artifact_errors); the result is
                                         the artifact's newest version, whichever version the
                                         target names. restore_version (library_file_id,
                                         version_number) and update (library_file_id,
                                         file_uri.file_id: a version of any of the user's
                                         artifacts, by file ID or url
-                                        (models.py:parse_file_reference), never an upload;
+                                        (ArtifactFileReference), never an upload;
                                         its name, size and type are not used): the copy must
                                         have the artifact's type (check_same_type, as for
-                                        replace_file); db/chat.append_copied_artifact_version
-                                        reads the file and its thumbnail and saves copies
-                                        under new IDs through save_chat_artifact by
-                                        artifact_id (row lock, expected_current_version
-                                        check in the commit hook, clean-up on failure). A
+                                        library_replace_library_file). manage needs the root
+                                        chat (chat_session_id). A
                                         conflict is a tool error that each tool words (the
                                         conflict_message that it passes to manage; one message per family,
                                         _LibraryTool.conflict_message or
                                         ArtifactTool.conflict_message, as for replace). The name
-                                        stays unless the operation's file_name renames it
-                                        (save_chat_artifact rename); the title is the
+                                        stays; the title is the
                                         restored version's, or for update the newest
-                                        version's. version_reason (also on replace_file) is
+                                        version's. Each restore_version
+                                        and update saves through the submit function with
+                                        no copy, the user's own files included
+                                        (artifact_operations._copy_version_for_user,
+                                        library_coedit.copy_version_through_submit): the
+                                        stored size is checked before the read, its base
+                                        is the newest version that the lookup saw,
+                                        expected_current_version must be that version,
+                                        a save that lands during the call is merged or
+                                        refused (never overwritten), file_name is
+                                        refused ("give the new name in a rename
+                                        operation"), and a
+                                        restore stores restored_from_version
+                                        (SubmitRequest.restored_from_version). A merge or
+                                        a result with no new version adds a `note` to the
+                                        ManageResult. A file that the user owns gets
+                                        copies of the source version's stored renders
+                                        (db/chat.copy_chat_artifact_renders). version_reason (also on a replace) is
                                         cut to VERSION_REASON_MAX_CHARS and stored on
                                         chat_artifact_version. Approval: approval_details
                                         (both families call
@@ -851,18 +1017,35 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         “<title>”", else the target ID) and the new name
                                         of a restore or update with file_name}, where <path> is the display path's
                                         folder with the file's name, N from the lookup's
-                                        latest_version_number. A delete target that the
-                                        delete refuses or finds nothing for still asks: an
-                                        older version shows "<path> version N (not its
-                                        newest version, M; the delete refuses it while it is not the newest)", a
-                                        version newer than the newest "<path> (version N
-                                        not published yet; the delete removes the file and
-                                        every version)", and any other target shows as
+                                        latest_version_number. A delete target that finds
+                                        nothing yet still asks: a version newer than the
+                                        newest shows "<path> (version N not published
+                                        yet; the delete deletes the file and every
+                                        version)", and any other target shows as
                                         given ("<id> (not found yet)"), as another chat can
                                         still publish it. An earlier restore or update of
                                         the call can also make the newer version. One
                                         request covers the whole call, other operations
-                                        included
+                                        included. artifact_operations.approval_cards
+                                        gives the delete card and the write card and
+                                        checks the user once (_require_active_user); a
+                                        user who is not active gets no card.
+                                        OPERATION_APPROVAL has the rule (WriteApproval:
+                                        NONE, ALWAYS or FORCED) of each argument model
+                                        and manage operation; a unit test fails for a
+                                        model with no rule. Only a delete and a forced
+                                        replace ask. An operation with no rule asks with
+                                        "Change Library files" under
+                                        LIBRARY_UNRULED_WRITE_ACTION
+                                        (`onyx:artifacts.write_unruled`, in
+                                        ALWAYS_ASK_BUILTIN_ACTIONS: no chat grant
+                                        approves it). Every other write of the user's
+                                        own file asks nothing. A write lookup
+                                        (_writable_file, right after the reach) reaches
+                                        only the user's own files, so no card and no
+                                        approval can change a file of another user.
+                                        A file ID or url with a control character is
+                                        not a valid reference (FileReferenceText).
   LibrarySearchTool (`library_search`)  _LibraryTool over
                                         artifact_operations.search_artifacts, DEFERRED
                                         library.search (tools.library__search),
@@ -885,9 +1068,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         search_chunks in parallel (100 chunks, no
                                         federated sources) with source_type
                                         CHAT_ARTIFACT and attached_document_ids = the
-                                        candidates, and no ACL: the SQL scope is the
-                                        access check, so an email change never hides a
-                                        file. Relevance runs hybrid search; the other
+                                        candidates, and the user's ACL
+                                        (access.get_acl_for_user, which holds the
+                                        library:<root> tag) as a second check on the SQL
+                                        scope. Relevance runs hybrid search; the other
                                         sorts run keyword only (hybrid_alpha 0, no
                                         EmbeddingModel), because vector search always
                                         returns the nearest chunks. A file keeps at most
@@ -916,6 +1100,53 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         the default). The cursor is base64url JSON of
                                         {offset} into the window, and a page keeps to
                                         ARTIFACT_RESULT_MAX_CHARS
+  LibraryEditTool (`library_edit`)      in every turn with Library tools (text_tools of both
+                                        families); a document tool (DOCUMENT_TOOL): DIRECT
+                                        in code mode, a tool beside the run tool; _LibraryTool,
+                                        not a file tool (it never starts the VM), not run
+                                        again after a lost server; no approval. Arguments
+                                        (models.LibraryEditArguments): `file` (a
+                                        library_file_id, an artifact url or a Library page
+                                        url), `version_number` (the version that the model
+                                        read; a url that names one gives it), `edits`
+                                        (1-20 {old_text, new_text}, all or none; with no
+                                        old_text an AppendEdit adds new_text at the end) and
+                                        `purpose` (the version_reason and the change row's
+                                        purpose). run_operation -> artifact_operations.edit_file:
+                                        the lookup of
+                                        that version in the user's Library
+                                        (_published_file, verb "change"; OPERATION_APPROVAL
+                                        NONE). A call with no version is not
+                                        valid (LibraryEditArguments.target), so it shows
+                                        no card and saves nothing (never the newest
+                                        unseen). Then
+                                        library_coedit.edit_through_submit: only a format
+                                        that merges (Markdown, text; else
+                                        EDIT_TEXT_ONLY), FileFormat.apply_edits on the
+                                        bytes of the named version, submit with no
+                                        vm_path and that version as the base. saved and
+                                        merged give the publish card (no chat path for a
+                                        file reached in the Library; no thumbnail) and
+                                        ArtifactPublished with a note for merged;
+                                        conflict, stale, busy and edit rejections are tool
+                                        errors that name no user.
+  LibraryWriteTool (`library_write`)    in every turn with Library tools (text_tools of both
+                                        families); a document tool, DIRECT in code mode, so
+                                        its `content` can stream to the chat; not run again
+                                        after a lost server; no approval.
+                                        Arguments (models.LibraryWriteArguments): `name` (a
+                                        new text file: is_text_type) with `content` and
+                                        `title`, or `file` + `version_number` + `content` +
+                                        `purpose` (the whole text of a new version).
+                                        run_operation -> artifact_operations.write_file. A new file
+                                        saves with no VM at ArtifactAtPath(<workspace>/<name>)
+                                        with expected_version 0 (a name that the chat has is
+                                        an error naming its library_file_id; the card is the
+                                        publish card of that path) and records no checkout,
+                                        so a VM file at the path is refused, not taken as a
+                                        copy. A new version: the lookup in the user's
+                                        Library, then library_coedit.save_text_through_submit, the
+                                        submit step that edit_through_submit also uses.
   ArtifactTool (`artifact`, SEQUENTIAL)  one tool with an action per artifact operation,
                                         for Claude models, in the shape of their trained
                                         Artifact tool where Onyx has the operation (its
@@ -934,11 +1165,30 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         run_operation runs, and approval_details reads
                                         the same request: publish (default;
                                         file_path with title, or file_paths, all or none)
-                                        -> publish, and with url and file_path ->
-                                        replace_file (the url's /v<N> is
-                                        expected_current_version; a url without /v<N> is
-                                        refused unless force, which drops the check; label
-                                        is the version_reason); both give
+                                        -> publish, and with url and file_path -> a
+                                        replace through the submit (artifact_operations.replace;
+                                        the url's /v<N> is expected_current_version; a
+                                        url without /v<N> saves on the base of the
+                                        checkout at file_path, else the copy-first
+                                        refusal; a copy of another file (`path`) must
+                                        name the version; label is the version_reason).
+                                        force gives
+                                        ForcedReplaceArguments (a subclass that no tool
+                                        takes as its arguments): a
+                                        forced submit (SubmitRequest.force: no merge, the
+                                        newest version is overwritten). A replace
+                                        reaches only the user's own files. A forced
+                                        replace always asks, under
+                                        LIBRARY_FORCED_WRITE_ACTION
+                                        (`onyx:artifacts.forced_write`, in
+                                        ALWAYS_ASK_BUILTIN_ACTIONS), and its card adds
+                                        "Forced save". The run requires an approved
+                                        request of this call under that action whose card
+                                        has that line (_require_forced_approval, with
+                                        the call's approval_id), so a card without that
+                                        line approves no forced save.
+                                        `url` also takes a url of a Library page
+                                        (models.parse_library_url). Both give
                                         PublishedFiles details, so the same publish card,
                                         message files and access; list (scope "mine", type
                                         = category, limit, after = cursor; newest first)
@@ -1331,9 +1581,16 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     ending with the function's stub, and programs also get the global
     `ALL_TOOLS`, every function's name and description
     (`ToolStubs.global_values`, which the sandbox gives at the name lookup).
-    The Claude shape returns a list of `{name, description, stub}`. An explicit `import tools` or
-    `from tools import f` stops the program before it runs
-    (`TOOLS_IMPORT_MESSAGE`). The system prompt's tool sections name each
+    The Claude shape returns a list of `{name, description, stub}`. Models often
+    write `import tools` or `from tools import f`; both run, because the
+    `tools` module's stubs are the program's, with each function as a module
+    attribute (`tools/tool_implementations/code_mode/sandbox.py:_tools_module`).
+    The type checker asks for a module's stubs after the program starts, so
+    the start answers those requests before it decides whether the type check
+    stops the program; an unresolved import stops it and lists the modules
+    that a program can import. A refused file, process or network function
+    raises a `PermissionError` that names the publish `content` and the
+    command tool. The system prompt's tool sections name each
     tool as the model calls it (`CodeModeTool.called_name`). A
     direct call of a function name, or of its tool's name, also after
     `tools.` or `tools_`, as a tool of its own returns how to call it from a
@@ -1416,8 +1673,17 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
     `error`, `unfinished`, or `running` for a call that had not ended when an
     observation returned); `is_error` derives from it and is False for
     `running`. A program that does not complete
-    lists each call by state and warns that completed calls may have had
-    effects, also the unfinished ones. Each tool owns what a program receives:
+    lists each call by state, and warns only about the calls whose state is
+    not `ok`: they started and can have had effects
+    (`tools/tool_implementations/code_mode/prompt.py:calls_note`). A call that never started gets no
+    warning, so the model makes it again. A program that stops at
+    `tools.<name>` that does not exist gets "Did you mean: tools.<function>?"
+    after its error: the function of the tool of that name, else the closest
+    function name, deferred ones included, with how to read a deferred stub
+    (`tools/tool_implementations/code_mode/stubs.py:ToolStubs.missing_function_hint`, from
+    `tools/tool_implementations/code_mode/cells.py:CodeCell._execute`). A stub names its Onyx tool only
+    when the tool name is not a Python name: a Python name reads as a
+    function of `tools`, and models call it. Each tool owns what a program receives:
     `Tool.code_mode_result` (`tools/models.py:CodeModeResultSpec`) gives the
     stub return type, the conversion (`CodeModeResultKind`: a JSON object, text,
     JSON when it parses, or an MCP CallToolResult)

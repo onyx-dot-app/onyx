@@ -1049,7 +1049,7 @@ class MaterializedItem(BaseModel):
     file_size_bytes: Annotated[int | None, OMITTED_WHEN_NONE] = None
     mime_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    status: Literal["written", "cached", "error"]
+    status: Literal["written", "error"]
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
@@ -1170,7 +1170,6 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
     # A restore or an update that merged, or that saved no new version.
     note: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
@@ -1485,12 +1484,15 @@ class LibrarySearchResult(BaseModel):
 LibraryRequest = (
     LibraryCreateLibraryFileArguments
     | LibraryReplaceLibraryFileArguments
+    | ForcedReplaceArguments
     | ManageLibraryArguments
     | LibraryListArguments
     | LibrarySearchArguments
     | LibraryReadArguments
     | LibraryFindArguments
     | LibraryPrepareMaterializeArguments
+    | LibraryEditArguments
+    | LibraryWriteArguments
 )
 
 
@@ -1756,16 +1758,3 @@ class BrowserEvaluateArguments(BrowserTimeoutArguments):
 class BrowserDialogArguments(BrowserTabArguments):
     accept: bool
     prompt_text: str | None = Field(default=None, max_length=_BROWSER_MAX_TEXT_CHARS)
-
-
-def parse_file_reference(text: str) -> ArtifactFileReference:
-    try:
-        artifact_id, version = parse_artifact_url(text)
-    except ValueError:
-        return ArtifactFileReference(file_id=text)
-    return ArtifactFileReference(library_file_id=artifact_id, version_number=version)
-
-
-DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
-)

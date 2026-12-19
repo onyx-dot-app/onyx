@@ -313,6 +313,36 @@ def test_preparation_lists_the_chats_files_with_the_session_id(
         assert not any(line in prompt for line in lines)
 
 
+@pytest.mark.parametrize("sandbox", [False, True])
+def test_an_owned_turn_co_edits_with_or_without_sandbox_tools(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+    monkeypatch: pytest.MonkeyPatch,
+    sandbox: bool,
+) -> None:
+    monkeypatch.setattr(
+        "onyx.chat.process_message.sandbox_tools_available", lambda: sandbox
+    )
+    # The chat's files, which a turn with sandbox tools places in the VM.
+    for name in ("get_chat_session_user_files", "get_chat_session_file_descriptors"):
+        monkeypatch.setattr(f"onyx.chat.process_message.{name}", lambda *_args: [])
+    # The VM paths that save into Library files.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.build_chat_files_prompt",
+        lambda *_args, **_kwargs: None,
+    )
+    user = User(id=uuid4(), email="reader@example.com")
+    chat_session.user_id = user.id
+    setup = prepare_chat_turn(
+        SendMessageRequest(message="Question", chat_session_id=chat_session.id),
+        user,
+        llm_overrides=None,
+    )
+    setup.admission.release()
+    # A turn with no sandbox tools gets the document tools.
+    assert (setup.sandbox_tools, setup.library_coedit) == (sandbox, True)
+
+
 @pytest.fixture
 def chat_session() -> ChatSession:
     return ChatSession(

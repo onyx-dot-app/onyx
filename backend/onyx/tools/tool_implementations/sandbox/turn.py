@@ -55,6 +55,10 @@ class SandboxTurn:
     declares its tools (`takes_copy_generation`).
     """
 
+    # Also class attributes, so that a MagicMock(spec=SandboxTurn) has them.
+    can_ask: bool = True
+    vm: bool = True
+
     def __init__(
         self,
         *,
@@ -65,16 +69,23 @@ class SandboxTurn:
         copy_vm_chat_files: bool,
         shell: ShellShape,
         takes_copy_generation: bool = True,
+        can_ask: bool = True,
+        vm: bool = True,
     ) -> None:
         """Without `takes_copy_generation`, the turn only declares its tools,
         as a rebuilt request does: it takes no copy generation, so it copies
-        nothing and leaves the chat's copies as they are."""
+        nothing and leaves the chat's copies as they are. `can_ask`: the run
+        can ask the user for an approval (ApprovalMode.INTERACTIVE). Without
+        `vm`, the turn offers only the document tools
+        (sandbox_tools.DOCUMENT_TOOLS), which use the database only."""
         self._tenant_id = tenant_id
         self._user_id = user_id
         self._chat_session_id = chat_session_id
         self.vm_chat_files = vm_chat_files
         self._copy_vm_chat_files = copy_vm_chat_files
         self.shell = shell
+        self.can_ask = can_ask
+        self.vm = vm
         self._lock = threading.Lock()
         self._called = False
         self._ref: HarnessSandboxRef | None = None

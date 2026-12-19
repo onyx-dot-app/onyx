@@ -5,7 +5,8 @@ private sandbox (`server/features/sandbox/harness_base.py:HarnessSandbox`).
 They have no tool row: a chat turn builds them when it offers the sandbox
 (`chat/execution.py:construct_chat_tools`), and they share a `SandboxTurn`. The
 sandbox is the isolation, so calls need no approval; only a delete of a
-published file asks (ARTIFACTS_DELETE_APPROVAL).
+published file (ARTIFACTS_DELETE_APPROVAL) and a replace with no merge
+(ARTIFACTS_WRITE_APPROVAL) ask.
 """
 
 import abc
@@ -34,13 +35,16 @@ from onyx.prompts.sandbox_tools import (
     EXEC_COMMAND_DESCRIPTION,
     EXEC_WORKDIR_RULE,
     LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION,
+    LIBRARY_EDIT_DESCRIPTION,
     LIBRARY_FIND_DESCRIPTION,
     LIBRARY_LIST_DESCRIPTION,
     LIBRARY_MANAGE_LIBRARY_DESCRIPTION,
+    LIBRARY_NAMESPACE_DESCRIPTION,
     LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION,
     LIBRARY_READ_DESCRIPTION,
     LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION,
     LIBRARY_SEARCH_DESCRIPTION,
+    LIBRARY_WRITE_DESCRIPTION,
     WRITE_DESCRIPTION,
     WRITE_STDIN_DESCRIPTION,
 )
@@ -69,6 +73,7 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
+    DIRECT_CALL,
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
@@ -76,6 +81,7 @@ from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -98,6 +104,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ExecCommandOutput,
     FileToolName,
     LibraryCreateLibraryFileArguments,
+    LibraryEditArguments,
     LibraryFindArguments,
     LibraryListArguments,
     LibraryPrepareMaterializeArguments,
@@ -106,6 +113,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibraryRequest,
     LibrarySearchArguments,
     LibrarySearchResult,
+    LibraryWriteArguments,
     ManageLibraryArguments,
     ManageResults,
     MaterializedItems,
@@ -147,6 +155,12 @@ INTERRUPTED_SANDBOX_MESSAGE = (
     "The call was interrupted before it returned and was not run again. "
     "Check the sandbox state with {shell} before you retry."
 )
+# A turn with no VM (SandboxTurn.vm): the call may have saved a version.
+INTERRUPTED_DOCUMENT_MESSAGE = (
+    "The call was interrupted before it returned and was not run again. "
+    "Read the file's newest version before you retry: the call may have "
+    "saved it."
+)
 
 _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
     AddFile: "add",
@@ -159,6 +173,9 @@ _CHANGES: dict[type[PatchHunk], Literal["add", "update", "delete"]] = {
 # both. A turn that runs without asking builds the tools without it
 # (chat/execution.py).
 ARTIFACTS_DELETE_APPROVAL = ToolApprovalScope(builtin_action="onyx:artifacts.delete")
+# A Library write that asks: a replace with no merge, or an operation with
+# no approval rule. Its card's builtin action asks on each call.
+ARTIFACTS_WRITE_APPROVAL = ToolApprovalScope(builtin_action="onyx:artifacts.write")
 
 _EXEC_RESULT = CodeModeResultSpec(
     kind=CodeModeResultKind.DETAILS, model=ExecCommandOutput
@@ -291,7 +308,9 @@ class SandboxTool(Tool):
             None
             if self.RUNS_AGAIN
             else ToolResult(
-                content=INTERRUPTED_SANDBOX_MESSAGE.format(shell=turn.shell.name),
+                content=INTERRUPTED_SANDBOX_MESSAGE.format(shell=turn.shell.name)
+                if turn.vm
+                else INTERRUPTED_DOCUMENT_MESSAGE,
                 is_error=True,
             )
         )
@@ -317,17 +336,23 @@ class SandboxTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(str)
+        return self.describe(DIRECT_CALL)
 
-    def describe(self, called_name: Callable[[str], str]) -> str:
-        return self.describe_in(self._turn.shell, called_name)
+    def describe(self, call: ToolCallStyle) -> str:
+        return self.describe_in(self._turn.shell, call)
 
     @classmethod
-    def describe_in(cls, shell: ShellShape, called_name: Callable[[str], str]) -> str:
-        """The description in a turn of the `shell` shape, naming each tool
-        as `called_name` gives its name. It holds nothing of one chat, so
-        every chat's tool definitions are the same."""
+    def describe_in(
+        cls,
+        shell: ShellShape,
+        call: ToolCallStyle,
+    ) -> str:
+        """The description in a turn of the `shell` shape, naming the tools as
+        `call` gives. It holds nothing of one chat, so every chat's tool
+        definitions are the same."""
+        called_name = call.called_name
         return cls.DESCRIPTION.format(
+            this=call.this,
             shell=called_name(shell.name),
             write_stdin=called_name(WriteStdinTool.NAME),
             start_rule=EXEC_CD_RULE
@@ -338,6 +363,8 @@ class SandboxTool(Tool):
             list=called_name(LibraryListTool.NAME),
             materialize=called_name(LibraryPrepareMaterializeTool.NAME),
             replace=called_name(LibraryReplaceLibraryFileTool.NAME),
+            library_edit=called_name(LibraryEditTool.NAME),
+            library_write=called_name(LibraryWriteTool.NAME),
         )
 
     code_mode_exposure = CodeModeExposure.IMMEDIATE
@@ -824,29 +851,27 @@ class WriteTool(_FileTool):
         )
 
 
+def _conflict_text(current_version: int, named: str, retry: str) -> str:
+    return (
+        f"Nothing changed: the file is now version {current_version}, "
+        f"not the version that {named}. Read the newest version, check "
+        f"that your change still fits it, then {retry}."
+    )
+
+
 class _LibraryTool(SandboxTool):
-    """What the tools over the user's published files share. They run the
-    artifact operations (artifact_operations.run_operation), which reach only
-    the files published in the user's own root chats that are not deleted
-    (`db/chat.py:get_user_published_files`), this chat included. In code mode
-    each is a deferred function of its group, which the program search
-    finds; the group's line in the run tool's description says what the group
-    is for, and no listed function or prompt names a function. Running a list
-    or copy again changes nothing, so a call that a lost server left running
-    runs again; the tools that publish say otherwise."""
+    """A tool over the user's Library files: each call runs one artifact
+    operation (artifact_operations.run_operation). In code mode it is a
+    function of the `library` group."""
 
     rank = ToolRank.PUBLISHED_FILES
 
     RUNS_AGAIN = True
     code_mode_namespace = "library"
-    code_mode_namespace_description = (
-        "Find and read the user's published files, copy them into this chat, "
-        "add versions to them, and change or delete them; create a file here "
-        "to give it to the user."
-    )
-    RESULT: type[BaseModel]
-
+    # The program search matches it too (code_mode/stubs.py:_searchable).
+    code_mode_namespace_description = LIBRARY_NAMESPACE_DESCRIPTION
     code_mode_exposure = CodeModeExposure.DEFERRED
+    RESULT: type[BaseModel]
 
     @property
     def code_mode_result(self) -> CodeModeResultSpec:
@@ -869,12 +894,12 @@ class _LibraryTool(SandboxTool):
         return request
 
     def conflict_message(self, error: ArtifactVersionConflict) -> str:
-        """The tool's words for a new version whose expected version is not
-        the newest."""
-        return (
-            f"Current version is {error.current_version}, not the one you "
-            "named; nothing changed. Copy the newest version, merge your change "
-            "and try again, or omit expected_current_version"
+        """The text for a restore or an update whose named version is not the
+        newest."""
+        return _conflict_text(
+            error.current_version,
+            "you named",
+            f"make the call again with expected_current_version {error.current_version}",
         )
 
     def approval_details(
@@ -888,7 +913,23 @@ class _LibraryTool(SandboxTool):
             request = self.operation_request(arguments)
         except ToolCallException:
             return None
-        return artifact_operations.delete_approval_details(self._turn.user_id, request)
+        deleted, written = artifact_operations.approval_cards(
+            self._turn.user_id, request
+        )
+        # A delete beside an operation with no rule: the delete's card under
+        # the unruled action, which no chat grant approves.
+        if deleted is not None and written is not None:
+            return deleted.model_copy(
+                update={
+                    "payload": {**(deleted.payload or {}), **(written.payload or {})},
+                    "builtin_action": written.builtin_action,
+                }
+            )
+        if deleted is not None:
+            return deleted.model_copy(update={"scope": ARTIFACTS_DELETE_APPROVAL})
+        if written is not None:
+            return written.model_copy(update={"scope": ARTIFACTS_WRITE_APPROVAL})
+        return None
 
     def _run(self, invocation: ToolInvocation, context: ToolContext) -> ToolResult:  # noqa: ARG002
         return artifact_operations.run_operation(
@@ -896,12 +937,24 @@ class _LibraryTool(SandboxTool):
             invocation.cancellation,
             self.operation_request(invocation.arguments),
             conflict_message=self.conflict_message,
+            approval_id=invocation.approval_id,
         )
+
+
+class _LibrarySaveTool(_LibraryTool):
+    """A Library tool that saves versions and shows the publish card. A save
+    is not idempotent, so an interrupted call does not run again."""
+
+    RESULT = ArtifactPublished
+    RUNS_AGAIN = False
 
 
 class LibraryListTool(_LibraryTool):
     NAME = "library_list"
     code_mode_function = "list"
+    # DIRECT beside library_write, as library_read is: a model that saw no
+    # read tool by name wrote placeholder text instead of reading the file.
+    code_mode_exposure = CodeModeExposure.DIRECT
     DESCRIPTION = LIBRARY_LIST_DESCRIPTION
     arguments = LibraryListArguments
     RESULT = ArtifactList
@@ -920,6 +973,7 @@ class LibraryPrepareMaterializeTool(_LibraryTool):
 class LibraryReadTool(_LibraryTool):
     NAME = "library_read"
     code_mode_function = "read"
+    code_mode_exposure = CodeModeExposure.DIRECT
     DESCRIPTION = LIBRARY_READ_DESCRIPTION
     arguments = LibraryReadArguments
     RESULT = ArtifactsRead
@@ -935,44 +989,35 @@ class LibraryFindTool(_LibraryTool):
     display_name = "Find in Published Files"
 
 
-class LibraryCreateLibraryFileTool(_LibraryTool, _FileTool):
-    """Gives files from the VM to the user, each as the next version of the
-    root chat's artifact at its path (artifact_operations.publish). It takes
-    turns with the file tools, so it publishes their changes, and a call
-    that a lost server left running is not run again."""
+class LibraryCreateLibraryFileTool(_LibrarySaveTool, _FileTool):
+    """Gives files from the VM to the user (artifact_operations.publish). It
+    takes turns with the file tools, so it publishes their changes."""
 
     NAME = "library_create_library_file"
     code_mode_function = "create_library_file"
     DESCRIPTION = LIBRARY_CREATE_LIBRARY_FILE_DESCRIPTION
     arguments = LibraryCreateLibraryFileArguments
-    RESULT = ArtifactPublished
     display_name = "Publish Files"
-    RUNS_AGAIN = False
+    # Listed: a model that did not search saved a memory note and said that
+    # it was in the Library.
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
 
-class LibraryReplaceLibraryFileTool(_LibraryTool, _FileTool):
-    """Adds a version to an artifact of any of the user's chats
-    (artifact_operations.replace_file). It returns PublishedFiles, so the
-    call shows the publish card and the version joins this chat's message
-    files. A replace is not idempotent, so a call that a lost server left
-    running is not run again."""
+class LibraryReplaceLibraryFileTool(_LibrarySaveTool, _FileTool):
+    """Adds a version to a file from its sandbox copy
+    (artifact_operations.replace)."""
 
     NAME = "library_replace_library_file"
     code_mode_function = "replace_library_file"
     DESCRIPTION = LIBRARY_REPLACE_LIBRARY_FILE_DESCRIPTION
     arguments = LibraryReplaceLibraryFileArguments
-    RESULT = ArtifactPublished
     display_name = "Replace Published File"
-    RUNS_AGAIN = False
 
 
 class LibraryManageLibraryTool(_LibraryTool, _FileTool):
-    """Changes artifacts of any of the user's chats
-    (artifact_operations.manage): a list of operations, each a member of a
-    union on `operation`. It shows
-    the generic card. A call with a delete waits for the user's approval of
-    the whole call. Its operations are not all idempotent, so a call that a
-    lost server left running is not run again."""
+    """Renames, deletes, restores and updates Library files
+    (artifact_operations.manage). A call with a delete waits for the user's
+    approval of the whole call."""
 
     NAME = "library_manage_library"
     code_mode_function = "manage_library"
@@ -982,6 +1027,32 @@ class LibraryManageLibraryTool(_LibraryTool, _FileTool):
     display_name = "Manage Published Files"
     RUNS_AGAIN = False
     approval = ARTIFACTS_DELETE_APPROVAL
+
+
+class LibraryEditTool(_LibrarySaveTool):
+    """Edits the version of a Markdown or text Library file that the model
+    read, with no VM (artifact_operations.edit_file)."""
+
+    NAME = "library_edit"
+    code_mode_function = "edit"
+    # Listed, for the reason of library_create_library_file.
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
+    DESCRIPTION = LIBRARY_EDIT_DESCRIPTION
+    arguments = LibraryEditArguments
+    display_name = "Edit Document"
+
+
+class LibraryWriteTool(_LibrarySaveTool):
+    """Saves a text document that the model wrote as a new file of the chat
+    or a new version of a file, with no VM (artifact_operations.write_file)."""
+
+    NAME = "library_write"
+    code_mode_function = "write"
+    # Its text streams to the chat as the model writes it.
+    code_mode_exposure = CodeModeExposure.DIRECT
+    DESCRIPTION = LIBRARY_WRITE_DESCRIPTION
+    arguments = LibraryWriteArguments
+    display_name = "Write Document"
 
 
 class LibrarySearchTool(_LibraryTool):
@@ -995,21 +1066,14 @@ class LibrarySearchTool(_LibraryTool):
 
 class ArtifactTool(_LibraryTool, _FileTool):
     """One tool with an action for each artifact operation, which Claude
-    models get instead of the library tools (SANDBOX_TOOLS), in
-    the shape they are trained on. Each action gives the arguments of a
-    library tool's operation (ArtifactArguments.request), so both families
-    publish, list and copy alike, and a publish gives the same PublishedFiles
-    card. Execution settings are per tool, so the tool takes turns with the
-    file tools and keeps the interrupted result, as publish needs; its list
-    and read calls take turns too. In code mode it is the deferred function
-    `artifact.artifact`, in its own group."""
+    models get instead of the library tools, in the shape they are trained on.
+    Each action gives the arguments of a library tool's operation
+    (ArtifactArguments.request). It takes turns with the file tools and keeps
+    the interrupted result, as publish needs. It stays deferred: its listed
+    stub would add about 6 KB to each request."""
 
     NAME = "artifact"
     code_mode_namespace = "artifact"
-    code_mode_namespace_description = (
-        "Give files from the VM to the user, and find, read, copy, change and "
-        "delete the files published in this chat and the user's other chats."
-    )
     code_mode_function = "artifact"
     DESCRIPTION = ARTIFACT_DESCRIPTION
     arguments = ArtifactArguments
@@ -1019,13 +1083,13 @@ class ArtifactTool(_LibraryTool, _FileTool):
     approval = ARTIFACTS_DELETE_APPROVAL
 
     def operation_request(self, arguments: dict[str, JsonValue]) -> LibraryRequest:
-        return parse_tool_arguments(ArtifactArguments, arguments).request()
+        return parse_tool_arguments(self.arguments, arguments).request()
 
     def conflict_message(self, error: ArtifactVersionConflict) -> str:
-        return (
-            f"Current version is {error.current_version}; read it with out_dir, "
-            "merge your change, then publish with the url from that result, or "
-            "pass force:true"
+        return _conflict_text(
+            error.current_version,
+            "the url names",
+            "publish again with the url of that version",
         )
 
     @property
@@ -1073,12 +1137,27 @@ class LoadSkillTool(SandboxTool):
         )
 
 
+# The Library tools that need no VM. Every owned turn gets them, with a VM or
+# without one, so the DIRECT ones stay for the whole chat.
+DOCUMENT_TOOLS: tuple[type[SandboxTool], ...] = (
+    LibraryListTool,
+    LibraryReadTool,
+    LibraryEditTool,
+    LibraryWriteTool,
+)
+
+
 class SandboxToolset(NamedTuple):
     """The sandbox tools of one tool family: the shell shape that its turns
-    carry, and the tool classes by rank (onyx/tools/ordering.py)."""
+    carry and the tool classes by rank (onyx/tools/ordering.py). A turn with
+    a VM gets `turn_tools`; a turn with no VM gets only DOCUMENT_TOOLS."""
 
     shell: ShellShape
     tools: tuple[type[SandboxTool], ...]
+
+    @property
+    def turn_tools(self) -> tuple[type[SandboxTool], ...]:
+        return (*self.tools, *DOCUMENT_TOOLS)
 
 
 SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
@@ -1099,9 +1178,7 @@ SANDBOX_TOOLS: Mapping[ToolFamily, SandboxToolset] = {
             WriteStdinTool,
             ApplyPatchTool,
             LibraryCreateLibraryFileTool,
-            LibraryListTool,
             LibraryPrepareMaterializeTool,
-            LibraryReadTool,
             LibraryFindTool,
             LibraryReplaceLibraryFileTool,
             LibraryManageLibraryTool,

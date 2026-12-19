@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import reduce
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 from uuid import UUID, uuid4
@@ -31,6 +32,7 @@ from onyx.tools.tool_implementations.code_mode.shapes import (
 )
 from onyx.tools.tool_implementations.code_mode.stubs import build_tool_stubs
 from onyx.tools.tool_implementations.sandbox import artifact_operations
+from onyx.tools.tool_implementations.sandbox import models as sandbox_models
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_CURSOR,
     ARTIFACT_RESULT_MAX_CHARS,
@@ -71,12 +73,14 @@ from onyx.tools.tool_implementations.sandbox.models import (
     parse_artifact_url,
 )
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    DOCUMENT_TOOLS,
     SANDBOX_TOOLS,
     ApplyPatchTool,
     ArtifactTool,
     EditTool,
     ExecCommandTool,
     LibraryCreateLibraryFileTool,
+    LibraryEditTool,
     LibraryFindTool,
     LibraryListTool,
     LibraryManageLibraryTool,
@@ -84,6 +88,7 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     LibraryReadTool,
     LibraryReplaceLibraryFileTool,
     LibrarySearchTool,
+    LibraryWriteTool,
     WriteStdinTool,
     WriteTool,
 )
@@ -118,9 +123,7 @@ def test_claude_models_get_the_artifact_tool_and_the_others_the_library_tools() 
         WriteStdinTool,
         ApplyPatchTool,
         LibraryCreateLibraryFileTool,
-        LibraryListTool,
         LibraryPrepareMaterializeTool,
-        LibraryReadTool,
         LibraryFindTool,
         LibraryReplaceLibraryFileTool,
         LibraryManageLibraryTool,
@@ -128,6 +131,13 @@ def test_claude_models_get_the_artifact_tool_and_the_others_the_library_tools() 
     )
     shared = {ExecCommandTool, WriteStdinTool}
     assert not (set(claude) - shared) & (set(other) - shared)
+    # Both families list, read and write Library files with the same tools.
+    assert DOCUMENT_TOOLS == (
+        LibraryListTool,
+        LibraryReadTool,
+        LibraryEditTool,
+        LibraryWriteTool,
+    )
 
 
 def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
@@ -146,17 +156,18 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
     assert {
         name for name, function in stubs.functions.items() if function.deferred
     } == {
-        "library__create_library_file",
         "library__find",
-        "library__list",
         "library__manage_library",
         "library__prepare_materialize",
-        "library__read",
         "library__replace_library_file",
         "library__search",
     }
-    assert "library__" not in stubs.listed_text
-    assert "create_library_file" not in stubs.listed_text
+    # Only create_library_file is listed: the same in every turn. List and
+    # read are tools of their own (DOCUMENT_TOOLS).
+    assert "library__create_library_file" in stubs.listed_text
+    assert "def library__read" not in stubs.listed_text
+    assert "def library__list" not in stubs.listed_text
+    assert stubs.tool_index is not None
     materialize = stubs.functions["library__prepare_materialize"]
     assert "-> MaterializedItems" in materialize.stub
     assert any(
@@ -172,13 +183,17 @@ def test_code_mode_defers_the_artifact_tools_in_their_group() -> None:
 def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     family: ToolFamily, group: str
 ) -> None:
-    """Every artifact function is deferred in its family's group: the
-    deferred namespace message names the group, and no listed function, tool
-    description or system prompt names a function of it."""
+    """Every artifact function but the listed one (create_library_file) is
+    deferred in its family's group: the deferred namespace message
+    names the group, and no listed function, tool description or system
+    prompt names a function of it."""
     turn = _mock_turn(family)
     tools: list[Tool] = [tool(turn) for tool in SANDBOX_TOOLS[family].tools]
     artifact_functions = [
-        tool for tool in tools if tool.code_mode_function_name.namespace == group
+        tool
+        for tool in tools
+        if tool.code_mode_function_name.namespace == group
+        and not isinstance(tool, LibraryCreateLibraryFileTool)
     ]
     assert artifact_functions
     assert all(
@@ -188,7 +203,18 @@ def test_no_immediate_text_names_an_artifact_function_in_code_mode(
     offered, _ = with_code_mode(tools, CODE_MODE_SHAPES[family])
     with patch("onyx.chat.prompt_utils.get_company_context", return_value=None):
         prompt = build_system_prompt("base", tools=offered, include_user_info=False)
-    immediate = [prompt, *(tool.tool_definition().description for tool in offered)]
+    # The stub of a listed function may name the group's other functions.
+    listed = [
+        function.stub
+        for function in build_tool_stubs(
+            CODE_MODE_SHAPES[family], tools
+        ).functions.values()
+        if not function.deferred
+    ]
+    immediate = [
+        reduce(lambda text, stub: text.replace(stub, ""), listed, text)
+        for text in (prompt, *(tool.tool_definition().description for tool in offered))
+    ]
     [code_tool] = [tool for tool in offered if isinstance(tool, CodeModeTool)]
     listing = deferred_namespaces_text(
         code_tool.functions.stubs.deferred_namespaces, CODE_MODE_SHAPES[family]
@@ -235,6 +261,10 @@ def _run(
     """A library_list call whose database gives `rows` (None: the call
     must not open a session), and the database calls."""
     listed: list[_Listed] = []
+    # The check that the user is active is not about the arguments.
+    monkeypatch.setattr(
+        artifact_operations, "_require_active_user", lambda _user_id: None
+    )
 
     @contextmanager
     def session() -> Iterator[MagicMock]:
@@ -571,7 +601,7 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         (
             {"file_path": "a.md", "out_dir": "x"},
             "Invalid tool arguments: Action publish does not take out_dir; it "
-            "takes description, file_path, file_paths, force, label, path, title, url",
+            "takes content, description, file_path, file_paths, force, label, path, title, url",
         ),
         (
             {
@@ -606,12 +636,14 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
             "Invalid tool arguments: Action list does not take url; it takes after, limit, query, scope, type",
         ),
         (
-            {
-                "file_path": "a.md",
-                "url": "/app/artifacts/5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b",
-            },
-            "Invalid tool arguments: Pass the url from your last result, which names the version you "
-            "saw, or force:true",
+            {"content": "A poem."},
+            "Invalid tool arguments: content goes with file_path, the name to "
+            "publish it as",
+        ),
+        (
+            {"file_paths": ["a.md"], "content": "A poem."},
+            "Invalid tool arguments: content goes with file_path, the name to "
+            "publish it as",
         ),
         (
             {
@@ -675,7 +707,7 @@ _LONG_PATH = "a/" * ARTIFACTS_PATH_MAX_CHARS
         ),
         (
             {"action": "read", "url": "report.pdf", "out_dir": "x"},
-            "Invalid tool arguments: 'report.pdf' is not an artifact url",
+            "Invalid tool arguments: 'report.pdf' is not a url of a Library file",
         ),
         ({"action": "delete"}, "Invalid tool arguments: delete takes url"),
         ({"action": "restore"}, "Invalid tool arguments: restore takes url"),
@@ -727,6 +759,8 @@ def test_the_artifact_tool_refuses_arguments_that_do_not_fit_the_action(
         ({}, "give exactly one of file and files"),
         ({"file": "a.md", "files": ["b.md"]}, "give exactly one of file and files"),
         ({"files": ["a.md"], "title": "A"}, "title goes with file"),
+        ({"content": "A poem."}, "content goes with file"),
+        ({"files": ["a.md"], "content": "A poem."}, "content goes with file"),
         ({"files": []}, None),
         ({"path": "a.md"}, None),
     ],
@@ -754,7 +788,6 @@ def test_create_file_takes_one_file_or_several_without_starting_the_vm(
 @pytest.mark.parametrize(
     ("tool", "arguments"),
     [
-        (ArtifactTool, {"file_path": "a.md"}),
         (ArtifactTool, {"action": "list"}),
         (ArtifactTool, {"action": "delete", "url": "not a url"}),
         (ArtifactTool, {"action": "delete", "icon": "x"}),
@@ -777,7 +810,7 @@ def test_a_call_that_does_not_delete_asks_nothing_and_reads_no_database(
     arguments: dict[str, JsonValue],
 ) -> None:
     """The approval hook runs before every call of a gated tool, so a call
-    that deletes nothing costs only its argument parse."""
+    that neither deletes nor publishes costs only its argument parse."""
 
     def no_lookup(*_args: object) -> None:
         raise AssertionError("the hook must not look anything up")
@@ -903,7 +936,7 @@ def test_a_call_reports_every_refused_file_at_once(
             ),
         )
 
-    assert "No published file missing" in error.value.llm_facing_message
+    assert "No file missing that you can read" in error.value.llm_facing_message
     assert "has no text" in error.value.llm_facing_message
 
 
@@ -1198,9 +1231,12 @@ def test_a_full_retrieval_that_drops_no_chunk_is_the_only_one(
         MagicMock(),
         "x",
         [*document_ids, str(uuid4())],
+        ["library:root"],
     )
 
     assert len(searches) == 1
+    # The user's ACL filters the chunks too.
+    assert searches[0].filters.access_control_list == ["library:root"]
     assert [chunk.document_id for chunk in chunks] == [
         document_id for document_id in document_ids for _ in range(2)
     ]
@@ -1229,7 +1265,13 @@ def test_a_stop_after_a_retrieval_ends_the_search_before_the_next(
 
     with pytest.raises(AgentCancelled):
         artifact_operations._search_file_chunks(
-            uuid4(), signal, MagicMock(), MagicMock(), "x", [document_id, str(uuid4())]
+            uuid4(),
+            signal,
+            MagicMock(),
+            MagicMock(),
+            "x",
+            [document_id, str(uuid4())],
+            [],
         )
 
     assert len(searches) == 1
@@ -1344,6 +1386,20 @@ _ARTIFACT = "5b1f6e2a-7c3d-4e8f-9a0b-1c2d3e4f5a6b"
             {"file": "a.md", "expected_current_version": 2},
         ),
         (
+            {"file_path": "poem.txt", "content": "A poem.", "title": "Poem"},
+            LibraryCreateLibraryFileArguments,
+            {"file": "poem.txt", "content": "A poem.", "title": "Poem"},
+        ),
+        (
+            {
+                "file_path": "a.md",
+                "content": "# v3",
+                "url": f"/app/artifacts/{_ARTIFACT}/v2",
+            },
+            LibraryReplaceLibraryFileArguments,
+            {"file": "a.md", "content": "# v3", "expected_current_version": 2},
+        ),
+        (
             {"action": "list", "limit": 50, "after": "c", "type": "sheet"},
             LibraryListArguments,
             {"limit": 50, "cursor": "c"},
@@ -1434,3 +1490,73 @@ def test_the_approval_hook_asks_nothing_for_a_read_without_files() -> None:
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    "arguments_type",
+    [LibraryCreateLibraryFileArguments, LibraryReplaceLibraryFileArguments],
+)
+def test_content_over_the_publish_limit_is_refused(
+    monkeypatch: pytest.MonkeyPatch, arguments_type: type[BaseModel]
+) -> None:
+    monkeypatch.setattr(sandbox_models, "PUBLISH_FILES_MAX_BYTES", 4)
+    common = {"file": "a.md", "content": "ab\u00e9"}
+    if arguments_type is LibraryReplaceLibraryFileArguments:
+        common["library_file_id"] = _ARTIFACT
+    # The limit counts bytes: three characters, four bytes.
+    arguments_type.model_validate(common)
+    with pytest.raises(ValidationError, match="content is larger than"):
+        arguments_type.model_validate({**common, "content": "abcde"})
+
+
+def test_a_replace_gives_an_xlsx_copy_its_formula_values_before_the_submit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The replace saves the copy that the submit reads, so the values must be
+    in the copy before it."""
+    steps: list[str] = []
+    file = MagicMock(file_name="budget.xlsx")
+
+    @contextmanager
+    def no_db() -> Iterator[None]:
+        yield None
+
+    monkeypatch.setattr(artifact_operations, "get_session_with_current_tenant", no_db)
+    monkeypatch.setattr(artifact_operations, "_writable_file", lambda *_args: file)
+    monkeypatch.setattr(
+        artifact_operations.library_coedit,
+        "copy_path_of",
+        lambda _chat, vm_path: f"stored/{vm_path}",
+    )
+    monkeypatch.setattr(
+        artifact_operations,
+        "fill_formula_values",
+        lambda _sandbox, _ref, path: steps.append(f"fill {path}"),
+    )
+
+    def submit(
+        _turn: object,
+        _cancel: object,
+        _ref: object,
+        _file: object,
+        path: str,
+        **_: object,
+    ) -> object:
+        steps.append(f"submit {path}")
+        return MagicMock(file=None, note=None)
+
+    monkeypatch.setattr(artifact_operations.library_coedit, "submit_copy", submit)
+    monkeypatch.setattr(
+        artifact_operations.library_coedit,
+        "published_result",
+        lambda *_args: MagicMock(),
+    )
+
+    artifact_operations.replace(
+        MagicMock(),
+        CancellationSignal(),
+        LibraryReplaceLibraryFileArguments(library_file_id=uuid4(), file="budget.xlsx"),
+        MagicMock(),
+    )
+
+    assert steps == ["fill stored/budget.xlsx", "submit stored/budget.xlsx"]

@@ -63,13 +63,18 @@ from onyx.prompts.prompt_utils import (
     substitute_user_placeholders,
 )
 from onyx.prompts.sandbox_tools import (
+    CODE_MODE_VM_GUIDANCE,
     ENVIRONMENT_SECTION,
     FILE_EDIT_GUIDANCE,
     FILE_EDIT_SHELL_USE,
+    SHELL_FILE_WRITE_GUIDANCE,
     SHELL_SEPARATOR_GUIDANCE,
 )
 from onyx.prompts.tool_prompts import (
     CODE_MODE_GUIDANCE,
+    DOCUMENTS_GUIDANCE,
+    LIBRARY_DOCUMENTS_ONLY_GUIDANCE,
+    LIBRARY_WITHOUT_TOOLS_GUIDANCE,
     OPEN_URL_AFTER_WEB_SEARCH_GUIDANCE,
     TOOL_DESCRIPTION_SEARCH_GUIDANCE,
     TOOL_SECTION_HEADER,
@@ -94,7 +99,7 @@ from onyx.tools.constants import (
     FILE_READER_TOOL_NAME,
 )
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolPreference
+from onyx.tools.models import DIRECT_CALL, ToolPreference
 from onyx.tools.ordering import ToolRank, tool_order
 from onyx.tools.tool_implementations.code_mode.prompt import deferred_namespaces_text
 from onyx.tools.tool_implementations.code_mode.sandbox import TOOLS_NAMESPACE
@@ -116,8 +121,10 @@ from onyx.tools.tool_implementations.postgres.postgres_tool import PostgresTool
 from onyx.tools.tool_implementations.sandbox.browser_tools import browser_tools_for
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    DOCUMENT_TOOLS,
     SANDBOX_TOOLS,
     ExecCommandTool,
+    LibraryWriteTool,
     SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.shapes import SHELL_TOOL_NAMES
@@ -239,15 +246,17 @@ def build_chat_prompt(
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
     timezone: str = "UTC",
+    library_without_sandbox: bool = False,
 ) -> ChatPrompt:
     """Select instructions and reminders before assembling conversation history.
     `called_name` gives the name that the model calls a tool by (in code
     mode, its program function), and `code_mode_run_name` names the code
-    mode run tool when code mode applies. `renders_diagrams`: the turn's
-    client renders Mermaid code blocks. The date is on the clock of
-    `timezone`, the user's. `memory_reader` is the name of the memory read
-    function that the prompt's memory section names, as the chat context
-    snapshot recorded it (`memory_read_name`). The user details and memory are a system message
+    mode run tool when code mode applies. `library_without_sandbox`: see
+    build_system_prompt. `renders_diagrams`: the turn's client renders
+    Mermaid code blocks. The date is on the clock of `timezone`, the user's.
+    `memory_reader` is the name of the memory read function that the
+    prompt's memory section names, as the chat context snapshot recorded it
+    (`memory_read_name`). The user details and memory are a system message
     for every model: Anthropic joins consecutive user messages into one turn,
     so as a user message they joined the user's first message, and Claude
     read that message as the end of the memory."""
@@ -300,6 +309,7 @@ def build_chat_prompt(
             code_mode_run_name=code_mode_run_name,
             renders_diagrams=renders_diagrams,
             timezone=timezone,
+            library_without_sandbox=library_without_sandbox,
         )
         user_info = build_user_information_prompt(
             memory, memory_read_name=memory_reader
@@ -375,6 +385,7 @@ def calculate_reserved_tokens(
     browser_target: BrowserTarget | None,
     files: list[FileDescriptor] | None = None,
     user_memory_context: UserMemoryContext | None = None,
+    library_coedit: bool = False,
 ) -> int:
     """
     Calculate reserved token count for system prompt and user files.
@@ -393,6 +404,8 @@ def calculate_reserved_tokens(
         tool_family: The tool family whose tool names the estimate uses
         sandbox_tools: Whether the turn gets the family's sandbox tools
         browser_target: The browser that the turn's browser tools drive, if any
+        library_coedit: Without `sandbox_tools`, whether the turn gets the
+            document tools
         files: List of file descriptors from the chat message (optional)
         user_memory_context: User memory context (optional)
 
@@ -426,9 +439,14 @@ def calculate_reserved_tokens(
         WIDGET_GUIDE_DESCRIPTION,
         WIDGET_SHAPES[tool_family].show_description,
         *(
-            tool.describe_in(sandbox.shell, str)
-            for tool in sandbox.tools
-            if sandbox_tools
+            tool.describe_in(sandbox.shell, DIRECT_CALL)
+            for tool in (
+                sandbox.turn_tools
+                if sandbox_tools
+                else DOCUMENT_TOOLS
+                if library_coedit
+                else ()
+            )
         ),
         *(
             ()
@@ -604,6 +622,7 @@ def build_system_prompt(
     code_mode_run_name: str | None = None,
     renders_diagrams: bool = False,
     timezone: str = "UTC",
+    library_without_sandbox: bool = False,
 ) -> str:
     """Should only be called with the default behavior system prompt.
     If the user has replaced the default behavior prompt with their custom agent prompt, do not call this function.
@@ -616,9 +635,11 @@ def build_system_prompt(
     code mode applies. With `all_guidance_family`, the prompt is a token
     estimate: it has every piece of that guidance, with tools named as that
     tool family names them, and with `all_guidance_sandbox` the family's
-    environment section and sandbox tools' lines. `renders_diagrams`: the
-    turn's client renders Mermaid code blocks (the estimate counts that
-    guidance too).
+    environment section and sandbox tools' lines. `library_without_sandbox`:
+    the Library is on and the turn has no sandbox tools, so the prompt says
+    that no Library file can be saved; the estimate has that line without
+    `all_guidance_sandbox`. `renders_diagrams`: the turn's client renders
+    Mermaid code blocks (the estimate counts that guidance too).
 
     With include_user_info=False the per-user block is left out so the result is
     byte-identical across users of one time zone (the date is on the clock of
@@ -660,6 +681,7 @@ def build_system_prompt(
     # the tool order, and the command tool; and the chat's working directory.
     edit_names: list[str] = []
     shell_name: str | None = None
+    write_name: str | None = None
     workdir: str | None = None
     if all_guidance_family is not None:
         code_mode_run_name = CODE_MODE_SHAPES[all_guidance_family].run_name
@@ -678,6 +700,9 @@ def build_system_prompt(
             ]
             shell_name = f"`{TOOLS_NAMESPACE}.{sandbox.shell.name}`"
             workdir = session_workspace(UUID(int=0))
+        # The estimate counts the document tools' section with or without
+        # the sandbox tools.
+        write_name = f"`{LibraryWriteTool.NAME}`"
     elif tools:
         tools = callable_tools(tools)
         if any(isinstance(tool, (SearchTool, WebSearchTool)) for tool in tools):
@@ -691,8 +716,18 @@ def build_system_prompt(
                     name=called_name(open_url_tool.name)
                 )
             )
+        library_tools = [tool for tool in tools if isinstance(tool, SandboxTool)]
+        write_name = next(
+            (
+                f"`{called_name(tool.name)}`"
+                for tool in library_tools
+                if isinstance(tool, LibraryWriteTool)
+            ),
+            None,
+        )
+        # The document tools of a turn with no VM are not sandbox tools here.
         sandbox_tools = sorted(
-            (tool for tool in tools if isinstance(tool, SandboxTool)), key=tool_order
+            (tool for tool in library_tools if tool.turn.vm), key=tool_order
         )
         edit_names = [
             f"`{called_name(tool.name)}`"
@@ -721,8 +756,23 @@ def build_system_prompt(
         )
     if shell_name is not None:
         leading.append(SHELL_SEPARATOR_GUIDANCE + "\n")
+        leading.append(SHELL_FILE_WRITE_GUIDANCE + "\n")
     if code_mode_run_name is not None:
         leading.append(CODE_MODE_GUIDANCE.format(name=code_mode_run_name))
+        if shell_name is not None:
+            leading.append(
+                CODE_MODE_VM_GUIDANCE.format(shell=shell_name, name=code_mode_run_name)
+            )
+    if write_name is not None:
+        leading.append(DOCUMENTS_GUIDANCE.format(write=write_name))
+    if library_without_sandbox or (
+        all_guidance_family is not None and not all_guidance_sandbox
+    ):
+        leading.append(
+            LIBRARY_WITHOUT_TOOLS_GUIDANCE
+            if write_name is None
+            else LIBRARY_DOCUMENTS_ONLY_GUIDANCE
+        )
 
     if leading:
         system_prompt += TOOL_SECTION_HEADER + "\n".join(leading)

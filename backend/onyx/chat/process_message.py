@@ -41,7 +41,7 @@ from onyx.chat.chat_utils import (
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
-    build_session_files_prompt,
+    build_chat_files_prompt,
     collect_available_file_ids,
     convert_loaded_files_to_chat_files,
     determine_search_params,
@@ -57,7 +57,7 @@ from onyx.chat.incognito import (
     incognito_llm_request_policy,
 )
 from onyx.chat.incognito_context import incognito_session_ended
-from onyx.chat.mention_models import AcceptedPicks
+from onyx.chat.mention_models import AcceptedPicks, RecordedLibraryFileMention
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -125,6 +125,7 @@ from onyx.db.enums import (
     UsageType,
     record_mode_persists_content,
 )
+from onyx.db.library_chat_files import note_chat_files
 from onyx.db.memory import get_memories
 from onyx.db.model_configuration import fetch_model_configuration_by_id
 from onyx.db.models import ChatMessage, ChatSession, User
@@ -778,6 +779,9 @@ def prepare_chat_turn(
                 if parked_response_id is not None
                 else sandbox_tools_available()
             )
+            # Co-editing needs no VM: a turn without one gets the document
+            # tools (sandbox_tools.DOCUMENT_TOOLS).
+            library_coedit = owned_turn
             # The browser tools drive the user's own Chrome (browser_extension/
             # relay.py) or the sandbox's browser. The side panel binds the chat
             # to its window. Elsewhere the chat's "Your Chrome" switch
@@ -1142,6 +1146,15 @@ def prepare_chat_turn(
                     db_session=db_session,
                     commit=False,
                 )
+                note_chat_files(
+                    db_session,
+                    chat_session.id,
+                    [
+                        (mention.artifact_id, None)
+                        for mention in picks.mentions
+                        if isinstance(mention, RecordedLibraryFileMention)
+                    ],
+                )
                 # A chat that keeps content and has no name yet gets one from
                 # its first question.
                 auto_name = (
@@ -1248,8 +1261,12 @@ def prepare_chat_turn(
             session_files = list_session_files(
                 chat_history, context_files, new_msg_req.file_descriptors
             )
-            session_files_prompt = build_session_files_prompt(
-                chat_session.id, session_files
+            session_files_prompt = build_chat_files_prompt(
+                db_session,
+                chat_session.id,
+                session_files,
+                library=library_coedit,
+                vm=sandbox_tools,
             )
             memory = get_memories(user, preferences, db_session)
             if keeps_history_private:
@@ -1297,6 +1314,7 @@ def prepare_chat_turn(
                 token_counter=token_counter,
                 tool_family=tool_family,
                 sandbox_tools=sandbox_tools,
+                library_coedit=library_coedit,
                 browser_target=browser_target,
                 files=new_msg_req.file_descriptors,
                 user_memory_context=memory
@@ -1525,6 +1543,7 @@ def prepare_chat_turn(
             base_system_prompt=base_system_prompt,
             tool_configuration=tool_configuration,
             sandbox_tools=sandbox_tools,
+            library_coedit=library_coedit,
             browser_target=browser_target,
             browser_switch=browser_switch,
             vm_chat_files=[] if placed_chat_files is None else placed_chat_files.files,

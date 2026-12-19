@@ -659,7 +659,21 @@ def test_a_failed_program_lists_the_calls_of_every_observation() -> None:
     failed = response.wait(1)
     assert _details(failed).status == "failed"
     assert _details(failed).calls == []
-    assert "Tool calls:\n[0] echo: ok\n" in failed.content
+    assert failed.content.endswith("Tool calls:\n[0] echo: ok")
+
+
+def test_a_missing_function_names_the_closest_and_no_call_gets_a_warning() -> None:
+    """The program fails before its second call starts: the error names the
+    function to call, and no text warns about the call that never ran."""
+    response = Response()
+    failed = response.run("await tools.echo(value='x')\nawait tools.ecko(value='y')\n")
+    assert _details(failed).status == "failed"
+    assert (
+        "AttributeError: module 'tools' has no attribute 'ecko'\n"
+        "Did you mean: tools.echo?\n"
+    ) in failed.content
+    assert failed.content.endswith("Tool calls:\n[0] echo: ok")
+    assert "had effects" not in failed.content
 
 
 def test_closing_record_lists_earlier_calls_of_a_stopped_program() -> None:
@@ -669,9 +683,7 @@ def test_closing_record_lists_earlier_calls_of_a_stopped_program() -> None:
     )
     amended = response.finish()["call_1"]
     assert amended.content.endswith(
-        "Cell 1 stopped when the response ended.\n\nTool calls:\n[0] echo: ok\n"
-        "All of these calls may have had effects, also unfinished calls. Check "
-        "before you retry."
+        "Cell 1 stopped when the response ended.\n\nTool calls:\n[0] echo: ok"
     )
 
 
@@ -851,8 +863,9 @@ def test_restored_running_observation_is_amended_as_interrupted() -> None:
     assert amended.content.endswith(
         "Cell 3 was interrupted when the server stopped. Calls after this output are "
         "not known; they may have run.\n\nTool calls:\n[0] acme_ok: ok\n"
-        "[1] acme_running: unfinished\nAll of these calls may have had effects, "
-        "also unfinished calls. Check before you retry."
+        "[1] acme_running: unfinished\nThese calls started and did not end "
+        "correctly, so they can have had effects: [1] acme_running. Check them "
+        "before you make them again."
     )
 
 

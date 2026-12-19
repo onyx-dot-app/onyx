@@ -1,0 +1,899 @@
+"""The Library tool writes. Each new version of an existing file goes
+through the submit function (`onyx/library/collab/submit.py`), which checks
+that the user owns the file under the file's row lock. Only a publish that makes a new
+file is a plain save; it then records the sandbox file as a copy of its
+first version.
+
+A copy marks the checkout at its path pending, writes the bytes, then
+records the new checkout. A replace reads the checkout's generation from
+the database before the bytes of the copy, so the model never carries it.
+Thumbnails drawn in the VM go only to files that the user owns. The texts
+for the model name no user."""
+
+import hashlib
+import posixpath
+from collections.abc import Mapping, Sequence
+from io import BytesIO
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel
+
+from onyx.db.chat import (
+    attach_chat_artifact_renders,
+    copy_chat_artifact_renders,
+    get_chat_artifact_file,
+)
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.library_chat_files import note_chat_files as record_chat_files
+from onyx.db.library_checkouts import (
+    checkout_path,
+    get_checkout,
+    mark_copy_in_flight,
+    record_checkout,
+    record_checkout_if_unchanged,
+)
+from onyx.db.library_on_behalf import MAX_CONTENT_BYTES
+from onyx.file_store.file_store import get_default_file_store
+from onyx.library.collab.formats.base import (
+    AppendEdit,
+    CappedChanges,
+    EditRejected,
+    EditRejection,
+    InvalidContent,
+    QuoteEdit,
+    UnitConflict,
+    UnsupportedContent,
+)
+from onyx.library.collab.formats.registry import format_for
+from onyx.library.collab.submit import confirm_write_back, submit
+from onyx.library.collab.submit_models import (
+    Busy,
+    Conflict,
+    CopyUpdate,
+    Merged,
+    Saved,
+    Stale,
+    SubmitRefusal,
+    SubmitRefused,
+    SubmitRequest,
+    SubmitResult,
+    Unchanged,
+    content_sha256,
+)
+from onyx.llm.cancellation import CancellationSignal
+from onyx.llm.models import ToolResult
+from onyx.server.features.sandbox.harness_base import (
+    RENDER_PREVIEW_BUDGET_SECONDS,
+    RENDER_PREVIEW_MAX_INPUT_BYTES,
+    RENDER_PREVIEW_SUFFIXES,
+    HarnessSandbox,
+    SandboxPathError,
+)
+from onyx.server.features.sandbox.models import (
+    HarnessSandboxRef,
+    RenderedPreview,
+    RenderFileBytes,
+    RenderSessionFile,
+    session_workspace,
+)
+from onyx.tools.tool_implementations.sandbox.errors import artifact_errors, tool_error
+from onyx.tools.tool_implementations.sandbox.models import (
+    ARTIFACT_RESULT_MAX_CHARS,
+    PUBLISH_FILES_MAX_BYTES,
+    ArtifactPublished,
+    LibraryTextEdit,
+    ListedArtifact,
+    ManageResult,
+    PublishedFile,
+    PublishedFiles,
+    artifact_url,
+)
+from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
+from onyx.utils.logger import setup_logger
+
+logger = setup_logger()
+
+_HASH_CHUNK_BYTES = 1 << 20
+# The most changes that a `stale` text lists.
+_STALE_CHANGES_SHOWN = 20
+
+COPY_FIRST = (
+    "Nothing changed: there is no copy of this file at {path}. Copy the file "
+    "into the sandbox first, make your change in that copy, then replace from it."
+)
+COPY_AGAIN = (
+    "Nothing changed: {path} is not the copy that the last copy or save left. "
+    "Copy the file again, make your change in the new copy, then replace from it."
+)
+BUSY = (
+    "Nothing changed: other changes to the file were saved at the same time. "
+    "Make the same call again."
+)
+OLDER_COPY = (
+    "Nothing changed: {path} is not a copy of version {named}. Copy the file "
+    "again: the newest copy at {path} is version {base}."
+)
+OUTSIDE = (
+    "Nothing changed: {path} is not a file in the working directory ({reason}). "
+    "Copy the file into the working directory first, make your change in that "
+    "copy, then replace from it."
+)
+READ_FIRST = (
+    "Nothing changed: name the version that you read. Read the file first, "
+    "then make the call again with that version as version_number."
+)
+EDIT_TEXT_ONLY = (
+    "Nothing changed: this tool changes only Markdown and plain text files, "
+    "and {name} is not one. Copy the file into the sandbox, change the copy, "
+    "then replace the file from it."
+)
+RECORD_FAILED = (
+    "The copy at {path} is in place, but it could not be recorded as a copy "
+    "of version {version}; copy the file again"
+)
+
+
+def _stored_sha256(stored_file_id: str) -> str:
+    digest = hashlib.sha256()
+    with get_default_file_store().read_file(
+        stored_file_id, mode="b", use_tempfile=True
+    ) as stored:
+        while chunk := stored.read(_HASH_CHUNK_BYTES):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def record_copy(
+    turn: SandboxTurn,
+    file: ListedArtifact,
+    path: str,
+    *,
+    sha256: str | None,
+    mark_first: bool = False,
+) -> None:
+    """Record that the sandbox copy at `path`, which the caller wrote, holds
+    `file`'s version: the base of the next replace from it. `sha256` is the
+    hash that `mark_copy` gave (None: hash it here). A tool error when the
+    record fails: the path then stays pending, and the agent copies again.
+    `mark_first`: a copy that made a new file marks its path only now, as it
+    found no copy there."""
+    if mark_first:
+        sha256 = mark_copy(turn, file, path)
+    try:
+        if sha256 is None:
+            sha256 = _stored_sha256(file.file_id)
+        with get_session_with_current_tenant() as db_session:
+            record_checkout(
+                db_session,
+                chat_session_id=turn.chat_session_id,
+                file_id=file.library_file_id,
+                vm_path=path,
+                base_version=file.version_number,
+                base_sha256=sha256,
+            )
+    except Exception as error:
+        logger.warning(
+            "library_copy_record_failed file=%s", file.library_file_id, exc_info=True
+        )
+        raise tool_error(
+            RECORD_FAILED.format(path=path, version=file.version_number)
+        ) from error
+
+
+def refusal_text(refused: SubmitRefused, path: str | None, file_id: UUID) -> str:
+    """What the model gets for a submit that wrote nothing."""
+    if refused.code == SubmitRefusal.NO_BASE:
+        return READ_FIRST if path is None else COPY_FIRST.format(path=path)
+    if refused.code in (SubmitRefusal.COPY_CHANGED, SubmitRefusal.COPY_NOT_CONFIRMED):
+        return COPY_AGAIN.format(path=path)
+    if refused.code in (SubmitRefusal.NO_ACCESS, SubmitRefusal.NOT_FOUND):
+        # The text of the lookup: no file and a file of another user look
+        # the same.
+        return f"No file {file_id} that you can change"
+    return f"Nothing changed: {refused.message}"
+
+
+def _clip(text: str) -> str:
+    if len(text) <= ARTIFACT_RESULT_MAX_CHARS:
+        return text
+    return text[: ARTIFACT_RESULT_MAX_CHARS - 1] + "…"
+
+
+def _conflict_lines(conflicts: tuple[UnitConflict, ...]) -> str:
+    return "\n".join(
+        f"- {conflict.label or conflict.key}: your text was:\n{conflict.yours or ''}"
+        for conflict in conflicts
+    )
+
+
+def _change_lines(changes: CappedChanges | None, since: str = "your copy") -> str:
+    if changes is None or not changes.total:
+        return ""
+    shown = [
+        f"- {change.kind.value}: {change.label or change.key}"
+        for change in changes.changes[:_STALE_CHANGES_SHOWN]
+    ]
+    more = changes.total - len(shown)
+    return f"\nWhat changed since {since}:\n" + "\n".join(
+        [*shown, *([f"- and {more} more"] if more > 0 else [])]
+    )
+
+
+TELL_USER_OF_MERGE = (
+    " Your answer must say that this version also keeps changes that were "
+    "saved elsewhere at the same time, for example in another chat, and must "
+    "not call the rest of the file unchanged."
+)
+
+
+def _unchanged_note(result: Unchanged) -> str:
+    return f"No new version: version {result.newest_version} already has this content."
+
+
+def _stale_reason(result: Stale) -> str:
+    return "" if result.reason is None else f" ({result.reason})"
+
+
+class SubmitWording(BaseModel):
+    """The words of one caller for the results of its submit."""
+
+    # When the other save landed, such as "after your copy".
+    changed: str
+    # What the lines of changes count from; None: no lines.
+    since: str | None = None
+    stale_retry: str
+    # None: a conflict reads as a stale result.
+    conflict_retry: str | None = None
+    yours: str = "yours"
+    merged_tail: str = ""
+    unchanged_tail: str = ""
+
+
+class DescribedResult(BaseModel):
+    """A submit result that saved a version or found it saved, with the
+    model's note."""
+
+    result: Saved | Merged | Unchanged
+    note: str | None = None
+
+
+def describe_submit_result(
+    result: Saved | Merged | Stale | Conflict | Unchanged, wording: SubmitWording
+) -> DescribedResult:
+    """The model's text for a submit result. Raises the tool error of a
+    result that saved nothing (Stale, Conflict)."""
+    if isinstance(result, Stale) or (
+        isinstance(result, Conflict) and wording.conflict_retry is None
+    ):
+        changes = ""
+        reason = ""
+        if isinstance(result, Stale):
+            reason = _stale_reason(result)
+            if wording.since is not None:
+                changes = _change_lines(result.changes_since_base, wording.since)
+        raise tool_error(
+            _clip(
+                f"Nothing changed: the file changed {wording.changed} (it is now "
+                f"version {result.newest_version}), and the changes cannot be "
+                f"merged{reason}. {wording.stale_retry}" + changes
+            )
+        )
+    if isinstance(result, Conflict):
+        raise tool_error(
+            _clip(
+                f"Nothing changed: {len(result.conflicts)} of your changes "
+                f"conflict with changes saved {wording.changed} (the newest is "
+                f"version {result.next_base_version}). {wording.conflict_retry}\n"
+                + _conflict_lines(result.conflicts)
+            )
+        )
+    if isinstance(result, Unchanged):
+        return DescribedResult(
+            result=result, note=_unchanged_note(result) + wording.unchanged_tail
+        )
+    if isinstance(result, Merged):
+        return DescribedResult(
+            result=result,
+            note=f"Other changes were saved {wording.changed}; version "
+            f"{result.version} has them and {wording.yours}.{TELL_USER_OF_MERGE}"
+            f"{wording.merged_tail}",
+        )
+    return DescribedResult(result=result)
+
+
+def _saved_size(result: Saved | Merged, submitted: bytes) -> int:
+    """The size of the saved version: a merge saves its own bytes."""
+    return len(submitted if result.content is None else result.content)
+
+
+def _write_back(turn: SandboxTurn, ref: HarnessSandboxRef, update: CopyUpdate) -> bool:
+    """The steps of `CopyUpdate`: write the new bytes over the copy only when
+    it still holds the submitted bytes, read them back, and confirm their
+    hash. False when a step failed: the agent copies the file again."""
+    sandbox = turn.sandbox
+    try:
+        current = sandbox.read_file(
+            ref, update.vm_path, max_bytes=PUBLISH_FILES_MAX_BYTES
+        )
+        if content_sha256(current) != update.submitted_sha256:
+            return False
+        sandbox.write_file(ref, update.vm_path, update.content)
+        written = content_sha256(
+            sandbox.read_file(ref, update.vm_path, max_bytes=PUBLISH_FILES_MAX_BYTES)
+        )
+    except Exception:
+        logger.warning("library_copy_write_back_failed", exc_info=True)
+        return False
+    # A confirm that failed on the way can be sent again with the same hash.
+    for _ in range(2):
+        try:
+            return (
+                confirm_write_back(
+                    chat_session_id=turn.chat_session_id,
+                    user_id=turn.user_id,
+                    vm_path=update.vm_path,
+                    written_sha256=written,
+                )
+                is not None
+            )
+        except Exception:
+            logger.warning("library_copy_confirm_failed", exc_info=True)
+    return False
+
+
+def render_preview(
+    sandbox: HarnessSandbox,
+    source: RenderSessionFile | RenderFileBytes,
+    *,
+    name: str,
+    size: int,
+    budget_seconds: float,
+) -> RenderedPreview | None:
+    """The first page (and preview PDF) of the file `name` of `size` bytes,
+    drawn in the VM. None when its type has no render, it is too large, no
+    budget is left, or the render failed."""
+    if (
+        posixpath.splitext(name)[1].lower() not in RENDER_PREVIEW_SUFFIXES
+        or size > RENDER_PREVIEW_MAX_INPUT_BYTES
+        or budget_seconds <= 0
+    ):
+        return None
+    try:
+        return sandbox.render_preview(
+            source, first_page=True, budget_seconds=budget_seconds
+        )
+    except Exception:
+        logger.warning("library_render_failed name=%r", name, exc_info=True)
+        return None
+
+
+def _attach_renders(
+    turn: SandboxTurn,
+    ref: HarnessSandboxRef,
+    file: ListedArtifact,
+    saved: Saved | Merged,
+    content: bytes,
+) -> str | None:
+    """The thumbnail (and preview PDF) of a version whose bytes are
+    `content`, drawn in the VM after the save as a publish draws them
+    before: one render, in the budget of a publish. None when the type has
+    no render or the render failed."""
+    rendered = render_preview(
+        turn.sandbox,
+        RenderFileBytes(
+            sandbox=ref,
+            suffix=posixpath.splitext(file.file_name)[1].lower(),
+            data=content,
+        ),
+        name=file.file_name,
+        size=len(content),
+        budget_seconds=RENDER_PREVIEW_BUDGET_SECONDS,
+    )
+    if rendered is None:
+        return None
+    return attach_chat_artifact_renders(
+        artifact_id=file.library_file_id,
+        version=saved.version,
+        stored_file_id=saved.stored_file_id,
+        name=file.file_name,
+        thumbnail=rendered.first_page,
+        preview_pdf=None if rendered.pdf is None else BytesIO(rendered.pdf),
+    )
+
+
+def _published(
+    file: ListedArtifact,
+    saved: Saved | Merged,
+    *,
+    size: int,
+    thumbnail_file_id: str | None,
+) -> PublishedFile:
+    """The publish card of a version that the submit saved, with the title
+    that the version got. A file that the user reaches only as a Library
+    file shows no chat and no path."""
+    with get_session_with_current_tenant() as db_session:
+        found = get_chat_artifact_file(db_session, file.library_file_id, saved.version)
+    return PublishedFile(
+        file_id=saved.stored_file_id,
+        artifact_id=file.library_file_id,
+        version=saved.version,
+        chat_id=file.chat_id,
+        name=file.file_name,
+        title=file.title if found is None else found[1].title,
+        path=posixpath.join(session_workspace(file.chat_id), file.path)
+        if file.own and file.chat_id is not None
+        else None,
+        size=size,
+        mime_type=file.mime_type,
+        thumbnail_file_id=thumbnail_file_id,
+    )
+
+
+def published_result(
+    files: list[PublishedFile],
+    note: str | None = None,
+    line_counts: Mapping[str, int] | None = None,
+) -> ToolResult:
+    """The result of a write: the new versions with the publish card, and
+    the note. A write that made no new version ends its card with no file."""
+    shown = ArtifactPublished.of(files, line_counts)
+    shown.note = note
+    return ToolResult(
+        content=shown.model_dump_json(),
+        details=PublishedFiles(files=files),
+    )
+
+
+def note_chat_files(
+    chat_session_id: UUID, files: Sequence[tuple[UUID, int | None]]
+) -> None:
+    """Records the files that the chat read or wrote (db/library_chat_files)."""
+    with get_session_with_current_tenant() as db_session:
+        record_chat_files(db_session, chat_session_id, files)
+        db_session.commit()
+
+
+def _submit(
+    request: SubmitRequest,
+    action: str,
+    path: str | None,
+    *,
+    older_copy: str | None = None,
+) -> Saved | Merged | Stale | Conflict | Unchanged:
+    """`submit`, with a refusal and Busy as tool errors. `older_copy` is
+    the text of a copy-changed refusal of a copy older than the version
+    that the call named."""
+    with artifact_errors(action):
+        try:
+            result: SubmitResult = submit(request)
+        except SubmitRefused as refused:
+            if older_copy is not None and refused.code == SubmitRefusal.COPY_CHANGED:
+                raise tool_error(older_copy) from None
+            raise tool_error(refusal_text(refused, path, request.file_id)) from None
+    if isinstance(result, Busy):
+        raise tool_error(BUSY)
+    return result
+
+
+def copy_path_of(chat_session_id: UUID, vm_path: str) -> str:
+    """The stored form of the sandbox path `vm_path` (`checkout_path`), or
+    the tool error for a path outside the working directory."""
+    try:
+        return checkout_path(chat_session_id, vm_path)
+    except SandboxPathError as error:
+        raise tool_error(OUTSIDE.format(path=vm_path, reason=error)) from error
+
+
+def mark_copy(turn: SandboxTurn, file: ListedArtifact, path: str) -> str:
+    """Mark the checkout at `path` pending for `file`'s version, in its own
+    transaction, before a copy writes there (`mark_copy_in_flight`): a write
+    or a record that fails, or a Stop between them, then leaves no base,
+    and a publish does not record over the path. Gives the hash of the
+    version."""
+    try:
+        sha256 = _stored_sha256(file.file_id)
+        with get_session_with_current_tenant() as db_session:
+            mark_copy_in_flight(
+                db_session,
+                chat_session_id=turn.chat_session_id,
+                file_id=file.library_file_id,
+                vm_path=path,
+                version=file.version_number,
+                sha256=sha256,
+            )
+    except Exception as error:
+        logger.warning("library_copy_mark_failed", exc_info=True)
+        raise tool_error(
+            f"The copy failed: {path} could not be made ready; try again"
+        ) from error
+    return sha256
+
+
+def copy_state_before_read(
+    turn: SandboxTurn, vm_path: str
+) -> tuple[str, int | None] | None:
+    """For a publish that makes a new file from `vm_path`: its stored path
+    and the generation of the checkout there (None: no row), read before
+    the bytes, for `record_publish`. None for a path outside the working
+    directory, which has no checkout."""
+    try:
+        path = checkout_path(turn.chat_session_id, vm_path)
+    except SandboxPathError:
+        return None
+    with get_session_with_current_tenant() as db_session:
+        checkout = get_checkout(
+            db_session, chat_session_id=turn.chat_session_id, vm_path=path
+        )
+    return path, None if checkout is None else checkout.generation
+
+
+def record_publish(
+    turn: SandboxTurn,
+    *,
+    file_id: UUID,
+    path: str,
+    version: int,
+    sha256: str,
+    read_generation: int | None,
+) -> bool:
+    """After a publish saved the sandbox file at `path` as `version` of a new
+    file, record it as a copy of that version, so a replace from it has a
+    base. Only when the checkout at the path is still the one that the publish
+    read before it read the bytes: a copy that landed after that read keeps
+    its own checkout. False when nothing was recorded."""
+    try:
+        with get_session_with_current_tenant() as db_session:
+            return (
+                record_checkout_if_unchanged(
+                    db_session,
+                    chat_session_id=turn.chat_session_id,
+                    file_id=file_id,
+                    vm_path=path,
+                    base_version=version,
+                    base_sha256=sha256,
+                    read_generation=read_generation,
+                )
+                is not None
+            )
+    except Exception:
+        logger.warning("library_publish_record_failed file=%s", file_id, exc_info=True)
+        return False
+
+
+class CopySaved(BaseModel):
+    """What a submit of a sandbox copy left: the card of the version that it
+    saved (None: no new version), and a note for the model."""
+
+    file: PublishedFile | None = None
+    note: str | None = None
+
+
+def submit_copy(
+    turn: SandboxTurn,
+    cancellation: CancellationSignal,
+    ref: HarnessSandboxRef,
+    file: ListedArtifact,
+    path: str,
+    *,
+    named_version: int | None,
+    title: str | None,
+    version_reason: str | None,
+    action: str,
+    force: bool = False,
+) -> CopySaved:
+    """Save the sandbox file at `path` (`copy_path_of`) as the next version
+    of `file`. The base is the checkout at the path. A version that the call
+    names counts when the path has no checkout of this file; one older than
+    the base of the checkout is refused, as the copy can hold its text. A
+    saved version gets a thumbnail drawn in the VM. `force` overwrites the
+    newest version with no merge."""
+    session_id = turn.chat_session_id
+    with artifact_errors(action):
+        # The generation first, then the bytes: bytes that a new copy or a
+        # write-back replaces after this read are refused (COPY_CHANGED).
+        with get_session_with_current_tenant() as db_session:
+            checkout = get_checkout(
+                db_session, chat_session_id=session_id, vm_path=path
+            )
+        content = turn.sandbox.read_file(ref, path, max_bytes=MAX_CONTENT_BYTES)
+    cancellation.check()
+    copy_base = (
+        checkout.base_version
+        if checkout is not None and checkout.file_id == file.library_file_id
+        else None
+    )
+    older = (
+        not force
+        and copy_base is not None
+        and named_version is not None
+        and named_version < copy_base
+    )
+    request = SubmitRequest(
+        file_id=file.library_file_id,
+        user_id=turn.user_id,
+        chat_session_id=session_id,
+        content=content,
+        vm_path=path,
+        checkout_generation=None if checkout is None else checkout.generation,
+        base_version=None
+        if force
+        else named_version
+        if copy_base is None or older
+        else None,
+        purpose=version_reason,
+        title=title,
+        force=force,
+    )
+    result = _submit(
+        request,
+        action,
+        path,
+        older_copy=OLDER_COPY.format(path=path, named=named_version, base=copy_base)
+        if older
+        else None,
+    )
+    # From here a version can be saved: a Stop must not skip the write-back.
+    written = (
+        None
+        if isinstance(result, Stale) or result.copy_update is None
+        else _write_back(turn, ref, result.copy_update)
+    )
+    next_base = None if isinstance(result, Stale) else result.next_base_version
+    copy_state = (
+        f"{path} now holds version {next_base} with your other "
+        "changes, and the newest text at each conflict. Make your change "
+        "again at each conflict where it is still needed, then replace again."
+        # None: the copy holds these bytes already.
+        if written is not False
+        else f"{path} could not be updated. Copy the file again, make your "
+        "changes again, then replace from it."
+    )
+    copy_left = (
+        ""
+        if written is None
+        else f" {path} now holds version {next_base}: read it "
+        "before you change it again."
+        if written
+        else f" {path} could not be updated: copy the file again before you "
+        "change it again."
+    )
+    described = describe_submit_result(
+        result,
+        SubmitWording(
+            changed="after your copy",
+            since="your copy",
+            stale_retry="Copy the file again, make your change again in the new "
+            "copy, then replace from it.",
+            conflict_retry=copy_state,
+            merged_tail=copy_left,
+            unchanged_tail=copy_left,
+        ),
+    )
+    result = described.result
+    if isinstance(result, Unchanged):
+        return CopySaved(note=described.note)
+    thumbnail_file_id = (
+        _attach_renders(turn, ref, file, result, content)
+        if result.content is None
+        else None
+    )
+    return CopySaved(
+        file=_published(
+            file,
+            result,
+            size=_saved_size(result, content),
+            thumbnail_file_id=thumbnail_file_id,
+        ),
+        note=described.note,
+    )
+
+
+def _read_source(source: ListedArtifact) -> bytes:
+    """The bytes of `source`, with the size cap of a submit checked on the
+    stored file before the read and on the bytes read."""
+    too_large = tool_error(
+        f"Nothing changed: the file is larger than {MAX_CONTENT_BYTES >> 20} MiB"
+    )
+    file_store = get_default_file_store()
+    size = file_store.get_file_size(source.file_id)
+    if size is not None and size > MAX_CONTENT_BYTES:
+        raise too_large
+    with file_store.read_file(source.file_id, mode="b") as stored:
+        content = stored.read(MAX_CONTENT_BYTES + 1)
+    if len(content) > MAX_CONTENT_BYTES:
+        raise too_large
+    return content
+
+
+def copy_version_through_submit(
+    user_id: UUID,
+    chat_session_id: UUID,
+    file: ListedArtifact,
+    source: ListedArtifact,
+    *,
+    operation: Literal["restore_version", "update"],
+    version_reason: str | None,
+    title: str | None,
+    restored_from_version: int | None,
+) -> ManageResult:
+    """Save the bytes of `source` as the next version of `file`, with no
+    sandbox copy. The base is the newest version that the lookup of `file`
+    saw, so a save that lands during the call is merged, not overwritten. An
+    unmerged version also gets the renders of `source`."""
+    with artifact_errors(f"The {operation}"):
+        content = _read_source(source)
+    result = _submit(
+        SubmitRequest(
+            file_id=file.library_file_id,
+            user_id=user_id,
+            chat_session_id=chat_session_id,
+            content=content,
+            base_version=file.latest_version_number or file.version_number,
+            purpose=version_reason,
+            title=title,
+            restored_from_version=restored_from_version,
+        ),
+        f"The {operation}",
+        None,
+    )
+    described = describe_submit_result(
+        result,
+        SubmitWording(
+            changed="during this call",
+            stale_retry="Read the newest version, then try again.",
+            yours="this change",
+        ),
+    )
+    result = described.result
+    if isinstance(result, Unchanged):
+        return ManageResult(
+            operation=operation,
+            ok=True,
+            library_file_id=file.library_file_id,
+            version_number=result.newest_version,
+            file_name=file.file_name,
+            url=artifact_url(file.library_file_id, result.newest_version),
+            note=described.note,
+        )
+    if result.content is None:
+        try:
+            copy_chat_artifact_renders(
+                source_stored_file_id=source.file_id,
+                artifact_id=file.library_file_id,
+                version=result.version,
+                stored_file_id=result.stored_file_id,
+                name=file.file_name,
+            )
+        except Exception:
+            logger.warning(
+                "library_copy_renders_failed file=%s",
+                file.library_file_id,
+                exc_info=True,
+            )
+    return ManageResult(
+        operation=operation,
+        ok=True,
+        library_file_id=file.library_file_id,
+        file_id=result.stored_file_id,
+        version_number=result.version,
+        file_name=file.file_name,
+        url=artifact_url(file.library_file_id, result.version),
+        version_reason=version_reason,
+        note=described.note,
+    )
+
+
+def _rejected_text(rejected: EditRejected, edits: int, version: int) -> str:
+    where = (
+        ""
+        if rejected.edit_index is None
+        else f"edit {rejected.edit_index + 1} of {edits}: "
+    )
+    text = f"Nothing changed: {where}{rejected.message}"
+    if rejected.matches:
+        text += "\nPlaces:\n" + "\n".join(f"- {match}" for match in rejected.matches)
+    if rejected.code is EditRejection.NOT_FOUND:
+        text += (
+            f"\nThe edits apply to version {version}. Copy old_text from that "
+            "version exactly, or read the file again and name the version "
+            "that you read."
+        )
+    return _clip(text)
+
+
+def edit_through_submit(
+    user_id: UUID,
+    chat_session_id: UUID,
+    file: ListedArtifact,
+    edits: list[LibraryTextEdit],
+    *,
+    purpose: str | None,
+) -> ToolResult:
+    """`library_edit`: apply `edits` to `file`, the version that the model
+    read, and save the result through the submit function with that version as
+    the base. Only a format that merges (Markdown, plain text) takes edits."""
+    file_format = format_for(file.file_name, file.mime_type)
+    if not file_format.mergeable:
+        raise tool_error(EDIT_TEXT_ONLY.format(name=file.file_name))
+    base = file.version_number
+    with artifact_errors("The edit"):
+        content = _read_source(file)
+    try:
+        content = file_format.apply_edits(
+            content,
+            [
+                AppendEdit(text=edit.new_text)
+                if edit.old_text is None
+                else QuoteEdit(old=edit.old_text, new=edit.new_text)
+                for edit in edits
+            ],
+        )
+    except EditRejected as rejected:
+        raise tool_error(_rejected_text(rejected, len(edits), base)) from None
+    except (InvalidContent, UnsupportedContent) as invalid:
+        raise tool_error(f"Nothing changed: {invalid.reason}") from None
+    return save_text_through_submit(
+        user_id, chat_session_id, file, content, purpose=purpose, action="The edit"
+    )
+
+
+def save_text_through_submit(
+    user_id: UUID,
+    chat_session_id: UUID,
+    file: ListedArtifact,
+    content: bytes,
+    *,
+    purpose: str | None,
+    action: str,
+) -> ToolResult:
+    """Save `content` as a new version of `file` through the submit function,
+    with the version that the model read as the base. A save that landed after
+    that version is merged, or the result gives the conflicts."""
+    base = file.version_number
+    result = _submit(
+        SubmitRequest(
+            file_id=file.library_file_id,
+            user_id=user_id,
+            chat_session_id=chat_session_id,
+            content=content,
+            base_version=base,
+            purpose=purpose,
+        ),
+        action,
+        None,
+    )
+    described = describe_submit_result(
+        result,
+        SubmitWording(
+            changed=f"after version {base}",
+            since=f"version {base}",
+            stale_retry=f"Read version {result.newest_version}, then make your "
+            "edits again on it.",
+            conflict_retry=None
+            if isinstance(result, Stale)
+            else f"Read version {result.next_base_version}, then make your edits "
+            "again where they are still needed.",
+            merged_tail=" Read it before you change the file again.",
+        ),
+    )
+    result = described.result
+    if isinstance(result, Unchanged):
+        return published_result([], described.note)
+    # The model has not seen a merged version, so its next save keeps base.
+    note_chat_files(
+        chat_session_id,
+        [
+            (
+                file.library_file_id,
+                base if isinstance(result, Merged) else result.version,
+            )
+        ],
+    )
+    published = _published(
+        file,
+        result,
+        size=_saved_size(result, content),
+        thumbnail_file_id=None,
+    )
+    return published_result([published], described.note)
