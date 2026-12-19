@@ -13658,6 +13658,14 @@
         "error": {
           "description": "Die PDF-Datei konnte nicht geladen werden."
         }
+      },
+      "notReady": {
+        "title": "Noch keine Vorschau",
+        "description": "Onyx kann eine Vorschau dieser Datei erstellen. Das kann bis zu einer Minute dauern.",
+        "error": "Die Vorschau konnte nicht erstellt werden. Versuchen Sie es erneut."
+      },
+      "makePreviewButton": {
+        "label": "Vorschau erstellen"
       }
     },
     "modelSelector": {

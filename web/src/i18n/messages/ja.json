@@ -13658,6 +13658,14 @@
         "error": {
           "description": "PDF ファイルを読み込めませんでした。"
         }
+      },
+      "notReady": {
+        "title": "プレビューはまだありません",
+        "description": "Onyx はこのファイルのプレビューを作成できます。最大 1 分ほどかかります。",
+        "error": "プレビューを作成できませんでした。もう一度お試しください。"
+      },
+      "makePreviewButton": {
+        "label": "プレビューを作成"
       }
     },
     "modelSelector": {

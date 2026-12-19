@@ -13658,6 +13658,14 @@
         "error": {
           "description": "无法加载该 PDF 文件。"
         }
+      },
+      "notReady": {
+        "title": "尚无预览",
+        "description": "Onyx 可以为此文件生成预览，最多需要一分钟。",
+        "error": "无法生成预览。请重试。"
+      },
+      "makePreviewButton": {
+        "label": "生成预览"
       }
     },
     "modelSelector": {
