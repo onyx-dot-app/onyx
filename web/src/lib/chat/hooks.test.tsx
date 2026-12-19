@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { KeptPage } from "@opal/navigation";
 import { SharedChatContext } from "@/lib/chat/sharedChat";
 import { SWRConfig, useSWRConfig } from "swr";
 import { SUBMIT_MESSAGE_TYPES } from "@/lib/extension/constants";
@@ -1423,6 +1424,21 @@ describe("useNewChatRightPanelReset", () => {
     });
     openLinkedFile();
     act(() => result.current.openNewSession());
+    expect(newChatPanelMode()).toBe("closed");
+  });
+
+  test("a file opened on the new-chat page closes when a kept page hides it", () => {
+    let shown = true;
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <KeptPage shown={shown}>{children}</KeptPage>
+    );
+    const { rerender } = renderHook(() => useNewChatRightPanelReset(true), {
+      wrapper,
+    });
+    openLinkedFile();
+    // Settings shows; the hidden page keeps its new-chat URL.
+    shown = false;
+    rerender();
     expect(newChatPanelMode()).toBe("closed");
   });
 });

@@ -1055,8 +1055,8 @@ a version, then drops the parameters. On the new-chat page
 (`linkToNewSession(prompt, artifactId)`) it opens the file in that page's own
 panel (`useChatSessionStore`'s `newChatRightPanel`), whatever its chat is; the
 first send hands that panel to the new chat (`takeNewChatRightPanel`). The
-panel closes when the user leaves the new-chat page or starts another new chat
-(`useNewChatRightPanelReset`), so the file does not follow the user to an agent
+panel closes when the user leaves the new-chat page, also when a `KeptPage`
+hides it, or starts another new chat (`useNewChatRightPanelReset`), so the file does not follow the user to an agent
 or project page. Any other user gets not-found. `parseArtifactLink` and the
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
