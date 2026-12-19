@@ -49,7 +49,7 @@ export interface SessionError {
   stackTrace?: string | null;
 }
 
-export interface ChatSessionData {
+interface ChatSessionData {
   sessionId: string;
   runMarkerSuppressed?: boolean;
   messageTree: MessageTreeState;
@@ -173,9 +173,11 @@ interface ChatSessionStore {
    * can open a file there. The first send's session takes it.
    */
   newChatRightPanel: ChatRightPanelState;
-  /** Hands the new-chat panel to the session that the first send made. */
+  /**
+   * Hands the new-chat panel to the session that the first send made, and
+   * closes it on the new-chat page.
+   */
   takeNewChatRightPanel: () => ChatRightPanelState;
-  resetNewChatRightPanel: () => void;
   updateHasSentLocalUserMessage: (
     sessionId: string,
     hasSentLocalUserMessage: boolean
@@ -301,13 +303,9 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
 
   takeNewChatRightPanel: () => {
     const panel = get().newChatRightPanel;
-    set({ newChatRightPanel: INITIAL_RIGHT_PANEL });
-    return panel;
-  },
-
-  resetNewChatRightPanel: () => {
-    if (get().newChatRightPanel !== INITIAL_RIGHT_PANEL)
+    if (panel !== INITIAL_RIGHT_PANEL)
       set({ newChatRightPanel: INITIAL_RIGHT_PANEL });
+    return panel;
   },
 
   setCurrentSession: (sessionId: string | null) => {
@@ -518,7 +516,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
       return;
     }
     const session = sessions.get(currentSessionId);
-    if (!currentSessionId || !session) return;
+    if (!session) return;
     const rightPanel = rightPanelReducer(session.rightPanel, action);
     if (rightPanel === session.rightPanel) return;
     get().updateSessionData(currentSessionId, { rightPanel });

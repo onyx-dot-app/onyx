@@ -2,7 +2,7 @@
  * The tab rules of an output panel: a tab opens at the end and becomes active,
  * a closed tab hands the active state to the most recently used open tab, tabs
  * move by index, and a few file viewers stay mounted. Options let a panel open
- * a tab after the active one, cap the open tabs, and close to a neighbour.
+ * a tab after the active one, cap the open tabs, and close to a neighbor.
  */
 
 export interface PanelTabsState<T> {
@@ -25,7 +25,7 @@ function panelTabHistory<T>(
   );
 }
 
-export interface OpenPanelTabOptions {
+interface OpenPanelTabOptions {
   /** A new tab goes right after the active tab, or last when none is active. */
   insertAfterActive?: boolean;
   /** Past this many tabs, the least recently used other tab closes. */
@@ -77,19 +77,18 @@ export function openPanelTab<T>(
   return { tabs, activeId: id, history };
 }
 
-export interface ClosePanelTabOptions {
+interface ClosePanelTabOptions {
   /**
-   * The tab that becomes active when the active tab closes: the most
-   * recently used ("recent"), or the right neighbour, else the left one
-   * ("neighbour").
+   * When the active tab closes, its right neighbor becomes active, else its
+   * left one, in place of the most recently used tab.
    */
-  next?: "recent" | "neighbour";
+  toNeighbor?: boolean;
 }
 
 /**
  * Closes a tab. When it was active, the most recently used tab becomes
- * active, else its neighbor, before it first. With `next: "neighbour"`, the
- * tab after it becomes active, else the tab before it.
+ * active, else its neighbor, before it first. With `toNeighbor`, the tab
+ * after it becomes active, else the tab before it.
  */
 export function closePanelTab<T>(
   state: PanelTabsState<T>,
@@ -103,9 +102,9 @@ export function closePanelTab<T>(
   const history = panelTabHistory(tabs, null, state.history, idOf);
   let activeId = state.activeId;
   if (state.activeId === id) {
-    if (options.next === "neighbour") {
-      const neighbour = tabs[Math.min(index, tabs.length - 1)];
-      activeId = neighbour ? idOf(neighbour) : null;
+    if (options.toNeighbor) {
+      const neighbor = tabs[Math.min(index, tabs.length - 1)];
+      activeId = neighbor ? idOf(neighbor) : null;
     } else {
       const neighbor = tabs[Math.max(0, index - 1)];
       activeId = history[0] ?? (neighbor ? idOf(neighbor) : null);

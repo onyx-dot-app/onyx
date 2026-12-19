@@ -21,6 +21,7 @@ import {
   type PickerEntry,
   type PickerSections,
   type PickerSkill,
+  type PickerTrigger,
 } from "@/lib/skills/picker";
 import {
   INITIAL_PICKER_SESSION,
@@ -389,27 +390,31 @@ export function useEntryPicker({
     [trigger, spaces]
   );
 
-  // Matches `text`, read at `caret` in `input`.
+  const findTrigger = useCallback(
+    (text: CaretText | null): PickerTrigger | null =>
+      text && detectPickerTrigger(text, trigger, { spaces }),
+    [trigger, spaces]
+  );
+
+  // Matches `text` and its trigger `match`, read at `caret` in `input`.
   const matchText = useCallback(
     (
       input: HTMLElement,
       caret: { node: Node; offset: number } | null,
-      text: CaretText | null | undefined
+      text: CaretText | null,
+      match: PickerTrigger | null
     ) => {
-      if (text === undefined) return;
       const current = sessionRef.current;
       const next = reduceOnInput(
         current,
         text,
         trigger,
         (query) => filter(entries, query),
-        spaces
+        match
       );
-      // The menu stays where its trigger opened it, not under the caret.
-      if (
-        next.open &&
-        (!current.open || current.triggerIndex !== next.triggerIndex)
-      ) {
+      // The menu stays where its trigger opened it, not under the caret,
+      // also when the session closed in between.
+      if (next.open && current.triggerIndex !== next.triggerIndex) {
         // A textarea anchors at itself. A caret on an empty line has an
         // empty rect, so it anchors at the input too.
         let rect = input.getBoundingClientRect();
@@ -429,13 +434,15 @@ export function useEntryPicker({
       }
       commit(next);
     },
-    [trigger, filter, entries, commit, spaces]
+    [trigger, filter, entries, commit]
   );
 
   const matchAtCaret = useCallback(
-    (input: HTMLElement, caret: { node: Node; offset: number } | null) =>
-      matchText(input, caret, textAtCaret(input, caret)),
-    [matchText, textAtCaret]
+    (input: HTMLElement, caret: { node: Node; offset: number } | null) => {
+      const text = textAtCaret(input, caret);
+      if (text !== undefined) matchText(input, caret, text, findTrigger(text));
+    },
+    [matchText, textAtCaret, findTrigger]
   );
 
   const onInput = useCallback(
@@ -456,11 +463,11 @@ export function useEntryPicker({
       caretRef.current = caret && { input, ...caret };
       if (hasEntries || onQueryChange) {
         const text = textAtCaret(input, caret);
-        reportQuery(
-          (text && detectPickerTrigger(text, trigger, { spaces })?.query) ??
-            null
-        );
-        if (hasEntries) matchText(input, caret, text);
+        if (text !== undefined) {
+          const match = findTrigger(text);
+          reportQuery(match?.query ?? null);
+          if (hasEntries) matchText(input, caret, text, match);
+        } else reportQuery(null);
       }
       pendingRef.current =
         !sessionRef.current.open && !sessionRef.current.suppressed;
@@ -469,9 +476,8 @@ export function useEntryPicker({
       hasEntries,
       onQueryChange,
       textAtCaret,
+      findTrigger,
       reportQuery,
-      trigger,
-      spaces,
       matchText,
       commit,
     ]
