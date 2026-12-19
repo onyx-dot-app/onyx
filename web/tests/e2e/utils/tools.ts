@@ -2,7 +2,7 @@ import { type Locator, type Page } from "@playwright/test";
 
 export const TOOL_IDS = {
   actionToggle: '[data-testid="action-management-toggle"]',
-  options: '[data-testid="tool-options"]',
+  options: '[role="menu"][aria-label="Manage Actions"]',
   toggleInput: 'input[type="checkbox"], input[type="radio"], [role="switch"]',
 } as const;
 
@@ -10,7 +10,7 @@ export const TOOL_IDS = {
  * The labels the built-in tools carry in the popover.
  *
  * A row is found by the name it shows, not by a test id: it renders as a
- * `role="button"` labelled by the tool, so the test asks for what the user
+ * `role="menuitem"` labelled by the tool, so the test asks for what the user
  * sees. `DISPLAY_NAME` on the backend tool classes is the source of truth
  * (e.g. `SearchTool.DISPLAY_NAME`).
  */
@@ -28,7 +28,7 @@ export const TOOL_NAMES = {
  * Connectors") end up in the accessible name too.
  */
 export function toolOption(page: Page, name: string): Locator {
-  return page.locator(TOOL_IDS.options).getByRole("button", { name });
+  return page.locator(TOOL_IDS.options).getByRole("menuitem", { name });
 }
 
 export { GREETING_MESSAGES } from "../../../src/lib/chat/greetingMessages";

@@ -178,6 +178,11 @@ export type DropdownSearch = Omit<
   Record<`data-${string}`, string | undefined> & {
     placeholder: string;
     onChange?: (query: string) => void;
+    /**
+     * For a view's search: a Back button in the place of the search icon,
+     * with this accessible name. It goes back one view, so the view needs no Back row.
+     */
+    back?: string;
   };
 
 /**

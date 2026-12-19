@@ -285,14 +285,6 @@
         "description": "Bloqué : Onyx n'exécute jamais l'action."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Retour"
-      },
-      "toggle": {
-        "ariaLabel": "Activer/désactiver {name}"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "Outil indisponible"
