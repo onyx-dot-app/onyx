@@ -33,6 +33,7 @@ from onyx.chat.prompt_utils import (
 )
 from onyx.chat.run_store import agent_result_message
 from onyx.configs.constants import DocumentSource
+from onyx.configs.model_configs import DEFAULT_OPENAI_MODEL
 from onyx.context.models import UserInfo, UserMemoryContext
 from onyx.context.search.models import SearchDoc, SearchDocsResponse
 from onyx.db.enums import SupportedLanguage, UserFileStatus
@@ -479,7 +480,7 @@ def sample_tools(
             spec=SandboxTurn, shell=toolset.shell, workdir=session_workspace(session_id)
         )
         tools.extend(tool(turn) for tool in toolset.tools)
-        tools.extend(build_browser_tools(SandboxBrowser(turn)))
+        tools.extend(build_browser_tools(SandboxBrowser(turn, asks_sites=True)))
         if skills_available:
             tools.append(LoadSkillTool(turn))
     if skills_available:
@@ -720,7 +721,9 @@ def preview(
     azure = pick("Provider") == "Azure with image cap"
     config = LLMConfig(
         model_provider="azure" if azure else pick("Provider").lower(),
-        model_name="claude-haiku-4-5" if pick("Provider") == "Anthropic" else "gpt-4.1",
+        model_name="claude-haiku-4-5"
+        if pick("Provider") == "Anthropic"
+        else DEFAULT_OPENAI_MODEL,
         supports_images=pick("Vision") == "Enabled",
         max_input_tokens=128000,
         temperature=0,

@@ -18,15 +18,18 @@
   application name, uploads a logo, and chooses logo only, name only, or both.
   The admin writes greeting, header, footer and login text, and sets up a
   first-visit notice or a consent screen. On the Enterprise tier the admin can
-  also add a custom help link and set the theme (base color, accent color
-  and contrast).
+  also add a custom help link, set the theme (base color, accent color
+  and contrast) and allow users to set their own colors.
   After a save, the change shows without a deploy, for signed-in users and on the login page. The customer guide is
   `documentation/admins/advanced_configs/white_labeling.mdx`.
 - **A user** on an Enterprise workspace sets their own base color, accent
-  color and contrast in Settings &gt; Appearance &gt; Colors. An empty color,
-  or a contrast the user has not moved, follows the workspace theme. Reset
-  clears all three. Below Enterprise the saved colors stay stored but do not
-  apply.
+  color and contrast in Settings &gt; Appearance &gt; Colors, but only when
+  the admin turned on Personal Theme Colors on the theme page
+  (`allow_user_theme_colors`, off by default). An empty color, or a contrast
+  the user has not moved, follows the workspace theme. Reset clears all
+  three. Below Enterprise, or with the switch off, the section does not show,
+  `PATCH /user/theme-colors` rejects a change, and the saved colors stay
+  stored but do not apply.
 - **A bad logo upload fails with a clear error:** a file over 5 MB, a file that
   is not a real PNG or JPEG, or an image that is too large in pixels.
 - **A visitor** on a workspace with no branding sees the stock Onyx logo and

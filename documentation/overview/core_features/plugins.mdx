@@ -157,7 +157,7 @@ A plugin with errors in the version that you use shows **Has errors** on its car
 
 ## Plugin hooks
 
-A hook is a command that a plugin runs at a fixed point of a chat, as in Claude Code. For example, a hook can block a risky command, add a reminder to each message, or ask the agent to keep working. When a plugin is on for you, all of its hooks run in your chats. You cannot turn off one hook. To stop a hook, disable its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches, and **Runs** or **Skipped** with the reason.
+A hook is a command that a plugin runs at a fixed point of a chat, as in Claude Code. For example, a hook can block a risky command, add a reminder to each message, or ask the agent to keep working. When a plugin is on for you, all of its hooks run in your chats. You cannot turn off one hook. To stop a hook, disable its plugin. The **Hooks** tab of the plugin page lists each hook, the event, the tools that it matches, and **Runs** or **Skipped** with the reason. When the owner of a shared plugin uploads a new version, its hooks run for the owner and for each person the owner shares it with, with no review. Other people keep the published version until the owner publishes again.
 
 An Admin chooses which plugins' hooks run with the **Plugin Hooks** setting in **Admin Panel → Skills**: **All plugins** (the default), **Only organization plugins**, or **Off**. With **Only organization plugins**, hooks run only from published plugins that are **Required** or **On by default**, and only when you run the published version. See [Control plugin hooks](/admins/managing_features/skills#control-plugin-hooks).
 
@@ -326,7 +326,7 @@ The **...** menu of a row has these actions:
 
 **Sync now** and **Replace login** show only if you can add plugins.
 
-Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login. Onyx also syncs each marketplace once a day, except on Onyx Lite, which has no scheduled syncs. One sync of a marketplace runs at a time. A sync applies these changes:
+Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login. By default, Onyx schedules another sync when the last sync is more than 24 hours old. Your deployment can use a different interval. Onyx Lite has no scheduled syncs. One sync of a marketplace runs at a time. A sync applies these changes:
 
 - A new entry adds a plugin. The plugin has the name of the entry in `marketplace.json`.
 - A changed entry adds a version to its plugin. An entry with the same files adds nothing.

@@ -8,8 +8,8 @@
   prior run is QUEUED or RUNNING.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
-- ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): fails runs that
-  stayed QUEUED, and cancels runs that waited for approval for 24 hours.
+- ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): drops runs that
+  stayed QUEUED (FAILED, ``no_worker``, no notification), and cancels runs that waited for approval for 24 hours.
   The wait counts from the latest approval request of the run's chat. A run
   that waits for an integration is cancelled 7 days after it started, and
   its task pauses.
@@ -27,10 +27,7 @@ from sqlalchemy.orm import Session
 from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
 from onyx.background.celery.apps.app_base import task_logger
 from onyx.cache.factory import get_cache_backend
-from onyx.chat.run_store import (
-    cancel_parked_response,
-    interrupt_ownerless_responses,
-)
+from onyx.chat.run_store import interrupt_ownerless_responses
 from onyx.configs.constants import NotificationType, OnyxCeleryTask
 from onyx.configs.sandbox_configs import SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
@@ -41,10 +38,11 @@ from onyx.db.enums import (
     ScheduledTaskStatus,
     ScheduledTaskTriggerSource,
 )
-from onyx.db.models import ScheduledTask, ScheduledTaskRun
+from onyx.db.models import ScheduledTask
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
+    drop_run_without_response,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -54,10 +52,16 @@ from onyx.db.scheduled_task import (
     mark_run_status,
     missing_chat_session_ids,
     notify_run_owner__no_commit,
+    oldest_queued_run_started_at,
     pause_scheduled_task__no_commit,
     sync_chat_run__no_commit,
 )
-from onyx.scheduled_tasks.enqueue import send_scheduled_run
+from onyx.scheduled_tasks.cancel import (
+    cancel_parked_runs__no_commit,
+    cancel_parked_runs_of_stopped_tasks__no_commit,
+)
+from onyx.scheduled_tasks.enqueue import FIRE_AT_HEADER, send_scheduled_run
+from onyx.server.metrics.scheduled_task_metrics import record_oldest_queued
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
 # keep the dispatcher tick infrequent and the batch size healthy. The
@@ -121,48 +125,11 @@ def _sync_chat_runs(db_session: Session, tenant_id: str, now: datetime) -> None:
                 responses.get(run.id) is None
                 and run.started_at < now - NO_RESPONSE_OLDER_THAN
             ):
-                mark_run_status(
-                    db_session=db_session,
-                    run_id=run.id,
-                    status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
-                    error_detail="no chat response",
-                )
+                drop_run_without_response(db_session, run.id)
             else:
                 sync_chat_run__no_commit(db_session, run)
         except Exception:
             task_logger.exception("Error syncing scheduled run %s", run.id)
-
-
-def _cancel_parked_runs(
-    db_session: Session,
-    tenant_id: str,
-    runs: list[ScheduledTaskRun],
-    error_class: ScheduledTaskErrorClass,
-) -> None:
-    """Cancel runs that wait for approval. An answer
-    can resume a response before its run status follows; such a run is synced
-    instead, so it counts as in flight."""
-    cache = get_cache_backend()
-    for run in runs:
-        response = (
-            get_run_response(db_session, run.chat_session_id)
-            if run.chat_session_id is not None
-            else None
-        )
-        if response is not None and cancel_parked_response(
-            cache, tenant_id, response.id, _APPROVAL_WAIT_ENDED[error_class]
-        ):
-            mark_run_status(
-                db_session=db_session,
-                run_id=run.id,
-                status=ScheduledTaskRunStatus.CANCELLED,
-                error_class=error_class,
-            )
-        else:
-            if response is not None:
-                db_session.refresh(response)
-            sync_chat_run__no_commit(db_session, run)
 
 
 # The SQLSTATE of a deadlock.
@@ -227,6 +194,10 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
     with get_session_with_current_tenant() as db_session:
         _sync_chat_runs(db_session, tenant_id, now)
         db_session.commit()
+        try:
+            record_oldest_queued(tenant_id, oldest_queued_run_started_at(db_session))
+        except Exception:
+            task_logger.exception("Could not read the oldest queued scheduled run")
 
     with get_session_with_current_tenant() as db_session:
         # FOR UPDATE SKIP LOCKED: concurrent ticks see the rest of the
@@ -245,10 +216,12 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         # enqueue the executor. Collect them inside the txn; only enqueue
         # AFTER commit so the executor doesn't see a phantom QUEUED row
         # if our transaction rolls back for some reason.
-        to_enqueue: list[UUID] = []
+        # (run id, fire time) of each QUEUED run.
+        to_enqueue: list[tuple[UUID, datetime]] = []
 
         for task in claimed_tasks:
             queued_run_id: UUID | None = None
+            fire_at = task.next_run_at or now
             try:
                 with db_session.begin_nested():
                     parked = list_chat_runs_in_flight(
@@ -256,11 +229,14 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
                         task_id=task.id,
                         status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
                     )
-                    _cancel_parked_runs(
+                    cancel_parked_runs__no_commit(
                         db_session,
                         tenant_id,
                         parked,
                         ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE,
+                        _APPROVAL_WAIT_ENDED[
+                            ScheduledTaskErrorClass.SUPERSEDED_BY_NEXT_FIRE
+                        ],
                     )
                     # A run that the sync above failed can be the fifth
                     # failure in a row, which pauses the task.
@@ -316,16 +292,16 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
             if queued_run_id is None:
                 skipped_count += 1
             else:
-                to_enqueue.append(queued_run_id)
+                to_enqueue.append((queued_run_id, fire_at))
                 dispatched_count += 1
 
         db_session.commit()
 
     # Post-commit enqueues. If we crash between commit and enqueue, the
     # stuck-run sweeper fails the QUEUED run after the residency limit.
-    for run_id in to_enqueue:
+    for run_id, fire_at in to_enqueue:
         try:
-            send_scheduled_run(self.app, run_id, tenant_id)
+            send_scheduled_run(self.app, run_id, tenant_id, fire_at=fire_at)
         except Exception:
             task_logger.exception(
                 "Could not send or fail scheduled run %s; "
@@ -365,12 +341,15 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
     is responsible for translating failures into a ``FAILED`` row +
     notification.
     """
-    _ = self  # bound only for symmetry with other shared_task wrappers
     _ = tenant_id
     try:
         from onyx.scheduled_tasks.executor import run_scheduled_task_logic
 
-        run_scheduled_task_logic(UUID(run_id))
+        fire_at = (self.request.headers or {}).get(FIRE_AT_HEADER)
+        run_scheduled_task_logic(
+            UUID(run_id),
+            datetime.fromisoformat(fire_at) if isinstance(fire_at, str) else None,
+        )
     except Exception:
         task_logger.exception(
             "Unhandled exception escaped run_scheduled_task_logic for run %s",
@@ -385,7 +364,8 @@ def run_scheduled_task(self: Task, *, run_id: str, tenant_id: str) -> None:
 )
 def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
     """Fail runs that stayed QUEUED too long, and cancel runs that waited
-    for approval for ``APPROVAL_WAIT_LIMIT``.
+    for approval for ``APPROVAL_WAIT_LIMIT`` or whose task is paused (a
+    fire) or deleted.
     Returns the number of runs ended."""
     _ = self
     marked = 0
@@ -400,7 +380,7 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
                     db_session=db_session,
                     run_id=run.id,
                     status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
+                    error_class=ScheduledTaskErrorClass.NO_WORKER,
                     error_detail=detail,
                 )
                 marked += 1
@@ -412,10 +392,16 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
             status=ScheduledTaskRunStatus.AWAITING_APPROVAL,
             parked_before=now - APPROVAL_WAIT_LIMIT,
         )
-        _cancel_parked_runs(
-            db_session, tenant_id, expired, ScheduledTaskErrorClass.APPROVAL_TIMEOUT
+        cancel_parked_runs__no_commit(
+            db_session,
+            tenant_id,
+            expired,
+            ScheduledTaskErrorClass.APPROVAL_TIMEOUT,
+            _APPROVAL_WAIT_ENDED[ScheduledTaskErrorClass.APPROVAL_TIMEOUT],
         )
         marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in expired)
+        stopped = cancel_parked_runs_of_stopped_tasks__no_commit(db_session, tenant_id)
+        marked += sum(run.status == ScheduledTaskRunStatus.CANCELLED for run in stopped)
         db_session.commit()
 
     if marked:

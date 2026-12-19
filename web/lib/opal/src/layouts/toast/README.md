@@ -2,7 +2,7 @@
 
 **Import:** `import { ToastProvider, useToast } from "@opal/layouts";` (imperative API: `import { toast } from "@opal/layouts";`)
 
-Top-centre toast stack, 0.5rem from the top. Toasts render as `MessageCard`s driven by a module-level store, so `toast(...)` works from anywhere: components, hooks, or plain TypeScript. A title stays on one line; when that line cuts it off, a chevron beside the close button shows and hides the full message, and expanding restarts auto-dismiss at 30s for auto-dismissing toasts. Persistent toasts stay persistent.
+Top-centre toast stack, 0.5rem from the top and at most 30rem (480px) wide. Like a modal, it centers on `[data-main-container]` (the content area beside the sidebar) when present, else on the viewport. Toasts render as `MessageCard`s driven by a module-level store, so `toast(...)` works from anywhere: components, hooks, or plain TypeScript. A title stays on one line; when that line cuts it off, a chevron beside the close button shows and hides the full message, and expanding restarts auto-dismiss at 30s for auto-dismissing toasts. Persistent toasts stay persistent.
 
 ```tsx
 // Once, at the app root:

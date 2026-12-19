@@ -1,15 +1,9 @@
 import type { FullAgent } from "@/lib/agents/types";
 import type {
-  ScheduledTaskDetail,
-  ScheduledTaskRunStatus,
-  ScheduledTaskStatus,
-  TaskIntegrationProblem,
-  EditorState,
-} from "@/lib/scheduledTasks/taskTypes";
-import type {
   MemberIntegration,
   IntegrationStateReason,
 } from "@/lib/integrations/types";
+import { exampleInstallation, marketplacePlugins } from "./marketplaceExamples";
 import type { SkillEditableDetail } from "@/lib/skills/types";
 
 const agentExamples = [
@@ -301,7 +295,7 @@ const integrationExamples: IntegrationExample[] = [
   ],
 ];
 
-export const integrations: MemberIntegration[] = integrationExamples.map(
+const connections: MemberIntegration[] = integrationExamples.map(
   ([name, description, shape, auth_mode, auth_method, state, reason], i) => {
     const shared = auth_mode === "shared";
     const required = shared && state === "connected";
@@ -357,250 +351,6 @@ export const integrations: MemberIntegration[] = integrationExamples.map(
   }
 );
 
-function problem(
-  kind: TaskIntegrationProblem["kind"],
-  reason: IntegrationStateReason
-): TaskIntegrationProblem {
-  const integration = integrations.find(
-    (item) => item.access.reason === reason
-  )!;
-  return { kind, integration_id: integration.id, name: integration.name };
-}
-
-type Cadence =
-  | "daily"
-  | "monday"
-  | "once"
-  | "quarterHour"
-  | "hourly"
-  | "friday"
-  | "threeDays";
-type TaskExample = [
-  name: string,
-  prompt: string,
-  status: ScheduledTaskStatus,
-  run: ScheduledTaskRunStatus | null,
-  cadence: Cadence,
-  problems?: TaskIntegrationProblem[],
-];
-const tasks: TaskExample[] = [
-  [
-    "Morning digest",
-    "Summarize overnight activity and list urgent follow-ups.",
-    "ACTIVE",
-    "SUCCEEDED",
-    "daily",
-  ],
-  [
-    "Weekly pipeline review",
-    "Compare open deals against last Monday and flag changes.",
-    "ACTIVE",
-    "FAILED",
-    "monday",
-  ],
-  [
-    "Support queue recap",
-    "Group new tickets by severity and highlight owners.",
-    "PAUSED",
-    "SKIPPED",
-    "daily",
-    [problem("needs_sign_in", "sign_in_expired")],
-  ],
-  [
-    "Launch retrospective",
-    "Collect launch feedback and summarize open questions.",
-    "COMPLETED",
-    "SUCCEEDED",
-    "once",
-  ],
-  [
-    "Design handoff",
-    "List new review requests with links to the latest drafts.",
-    "ACTIVE",
-    null,
-    "daily",
-  ],
-  [
-    "Alert monitor",
-    "Summarize new alerts and group duplicate events.",
-    "ACTIVE",
-    "RUNNING",
-    "quarterHour",
-  ],
-  [
-    "Invoice audit",
-    "Check recent invoices for missing tax codes.",
-    "ACTIVE",
-    "QUEUED",
-    "hourly",
-  ],
-  [
-    "Status report",
-    "Draft this week's status report for approval.",
-    "ACTIVE",
-    "AWAITING_APPROVAL",
-    "friday",
-  ],
-  [
-    "Backlog cleanup",
-    "Find stale issues and suggest labels.",
-    "PAUSED",
-    "CANCELLED",
-    "threeDays",
-  ],
-  [
-    "Contract renewal reminder",
-    "List contracts expiring in the next month.",
-    "PAUSED",
-    null,
-    "daily",
-    [
-      problem("needs_admin", "missing_client"),
-      problem("no_access", "no_access"),
-      {
-        kind: "removed",
-        name: "Legacy archive",
-        removed_id: 9860000400,
-        integration_id: null,
-      },
-    ],
-  ],
-];
-
-function schedule(now: number, cadence: Cadence) {
-  const date = new Date(now);
-  date.setUTCHours(9, 0, 0, 0);
-  if (date.getTime() <= now) date.setUTCDate(date.getUTCDate() + 1);
-  let editor: EditorState | null = {
-    mode: "daily_weekly",
-    payload: { time_of_day: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] },
-  };
-  let description = "Every day at 09:00";
-  let rule = "FREQ=DAILY";
-  let cron: string | null = "0 9 * * *";
-  if (cadence === "monday") {
-    date.setUTCDate(date.getUTCDate() + ((8 - date.getUTCDay()) % 7));
-    editor = {
-      mode: "daily_weekly",
-      payload: { time_of_day: "09:00", weekdays: [1] },
-    };
-    description = "Mondays at 09:00";
-    rule = "FREQ=WEEKLY;BYDAY=MO";
-    cron = "0 9 * * 1";
-  } else if (cadence === "once") {
-    date.setUTCDate(date.getUTCDate() - 1);
-    rule = "FREQ=DAILY;COUNT=1";
-    editor = null;
-    cron = null;
-    description = "Once at 09:00";
-  } else if (cadence === "quarterHour" || cadence === "hourly") {
-    const minutes = cadence === "quarterHour" ? 15 : 60;
-    date.setTime((Math.floor(now / (60000 * minutes)) + 1) * 60000 * minutes);
-    editor = {
-      mode: "interval",
-      payload:
-        cadence === "quarterHour"
-          ? { unit: "minutes", every: 15 }
-          : { unit: "hours", every: 1 },
-    };
-    description = cadence === "quarterHour" ? "Every 15 minutes" : "Every hour";
-    rule =
-      cadence === "quarterHour" ? "FREQ=MINUTELY;INTERVAL=15" : "FREQ=HOURLY";
-    cron = cadence === "quarterHour" ? "*/15 * * * *" : "0 * * * *";
-  } else if (cadence === "friday") {
-    date.setUTCDate(date.getUTCDate() + ((12 - date.getUTCDay()) % 7));
-    cron = "0 9 * * 5";
-    editor = { mode: "advanced", payload: { cron } };
-    description = "Fridays at 09:00";
-    rule = "FREQ=WEEKLY;BYDAY=FR";
-  } else if (cadence === "threeDays") {
-    editor = {
-      mode: "interval",
-      payload: { unit: "days", every: 3, time_of_day: "09:00" },
-    };
-    description = "Every three days at 09:00";
-    rule = "FREQ=DAILY;INTERVAL=3";
-    cron = null;
-  }
-  const start = new Date(date);
-  if (cadence !== "once") start.setUTCDate(start.getUTCDate() - 7);
-  return {
-    human_readable_schedule: description,
-    rrule: `DTSTART:${start.toISOString().slice(0, 19).replace(/[-:]/g, "")}\nRRULE:${rule}`,
-    timezone: "UTC",
-    cron_expression: cron,
-    editor_mode: editor?.mode ?? "advanced",
-    editor_state: editor,
-    next: date.toISOString(),
-  };
-}
-
-export function automations(
-  now: number
-): (ScheduledTaskDetail & { unviewed_run_count: number })[] {
-  const time = (hours: number) => new Date(now + hours * 3600000).toISOString();
-  return tasks.map(([name, prompt, status, run, cadence, problems = []], i) => {
-    const { next, ...settings } = schedule(now, cadence);
-    const active = status === "ACTIVE";
-    const finished =
-      run === "SUCCEEDED" ||
-      run === "FAILED" ||
-      run === "SKIPPED" ||
-      run === "CANCELLED";
-    const unread =
-      (active && run === "SUCCEEDED") || run === "AWAITING_APPROVAL";
-    return {
-      id: `dev-task-${i}`,
-      name,
-      prompt,
-      ...settings,
-      status,
-      next_run_at: active ? next : null,
-      next_runs: active ? [next] : [],
-      last_run:
-        run === null
-          ? null
-          : {
-              id: `dev-run-${i}`,
-              status: run,
-              trigger_source:
-                run === "FAILED" || run === "QUEUED"
-                  ? "MANUAL_RUN_NOW"
-                  : "SCHEDULED",
-              started_at: time(finished ? -4 - i : -0.02),
-              finished_at: finished ? time(-3.98 - i) : null,
-              chat_session_id: null,
-              summary:
-                run === "FAILED"
-                  ? "The source could not be reached."
-                  : run === "SUCCEEDED"
-                    ? "Review complete. Three items need follow-up."
-                    : null,
-              skip_reason:
-                run === "SKIPPED"
-                  ? "Sign in to Northwind CRM to continue."
-                  : null,
-              error_class: run === "FAILED" ? "ConnectionError" : null,
-              revision: 1,
-              viewed_revision: unread ? null : 1,
-            },
-      unviewed_run_count: unread ? 1 : 0,
-      integration_problems: problems,
-      integrations: problems.flatMap(({ integration_id }) =>
-        integration_id === null
-          ? []
-          : [
-              {
-                integration_id,
-                action_settings: { default: "inherit" as const, actions: {} },
-              },
-            ]
-      ),
-      created_at: time(-120),
-      updated_at: time(-12),
-    };
-  });
-}
 const bundledSkills = [
   {
     "interview-guide":
@@ -628,7 +378,7 @@ function pluginNeed(
   state: NonNullable<SkillEditableDetail["plugin"]>["needs"][number]["state"],
   name: string
 ): NonNullable<SkillEditableDetail["plugin"]>["needs"][number] {
-  const match = integrations.find((item) => item.name === name);
+  const match = connections.find((item) => item.name === name);
   const supported = state !== "not_supported";
   return {
     kind: "mcp",
@@ -652,6 +402,7 @@ type LibraryExample = [
   policy: SkillEditableDetail["installation_policy"],
   children?: Record<string, string>,
   needs?: NonNullable<SkillEditableDetail["plugin"]>["needs"],
+  entry?: (typeof marketplacePlugins)[number],
 ];
 const library: LibraryExample[] = [
   [
@@ -694,6 +445,10 @@ const library: LibraryExample[] = [
     "plugin",
     "REQUIRED",
     bundledSkills[1],
+    [
+      pluginNeed("connected", "Field notes"),
+      pluginNeed("connected", "Atlas issues"),
+    ],
   ],
   [
     "Editorial suite",
@@ -738,6 +493,18 @@ const library: LibraryExample[] = [
     {},
     [pluginNeed("not_supported", "Desktop archive")],
   ],
+  ...marketplacePlugins.map(
+    (entry): LibraryExample => [
+      entry.name,
+      entry.instructions,
+      `# ${entry.name}\n\n${entry.instructions}\n\nSource: ${entry.marketplace.name}`,
+      "plugin",
+      entry.policy,
+      { [entry.name]: entry.instructions },
+      [],
+      entry,
+    ]
+  ),
 ];
 
 export const skills: SkillEditableDetail[] = library.map(
@@ -750,32 +517,32 @@ export const skills: SkillEditableDetail[] = library.map(
       policy,
       children = {},
       needs = [],
+      entry,
     ],
     i
   ) => {
-    const personal = policy === "AVAILABLE";
-    const required = policy === "REQUIRED";
-    const unavailable = policy === "NOT_AVAILABLE";
-    const pending = policy === null;
+    const marketplace = entry?.marketplace ?? null;
+    const personal = marketplace?.personal ?? policy === "AVAILABLE";
+    const installation = exampleInstallation(
+      personal,
+      policy ?? entry?.defaultPolicy ?? null
+    );
+    const pending = !entry && policy === null;
     return {
       source: "custom",
-      id: `00000000-0000-0000-0000-00001986000${i}`,
+      id: `00000000-0000-0000-0000-000019860${String(i).padStart(3, "0")}`,
       name,
       description,
       instructions_markdown,
       files: [],
-      is_available: !unavailable,
-      unavailable_reason: unavailable
-        ? "Disabled in the organization library."
-        : null,
+      ...installation,
       is_valid: true,
-      is_personal: personal,
-      enabled: required || personal || policy === "DEFAULT",
       can_toggle: false,
       installation_policy: policy,
-      default_installation_policy: pending ? "AVAILABLE" : null,
+      default_installation_policy: pending
+        ? "AVAILABLE"
+        : (entry?.defaultPolicy ?? null),
       can_delete: false,
-      required_for_user: required,
       author_user_id: null,
       author_email: "team@example.com",
       owner: null,
@@ -803,19 +570,26 @@ export const skills: SkillEditableDetail[] = library.map(
           ]
         : [],
       public_permission: personal || pending ? null : "VIEWER",
-      user_permission: personal ? "OWNER" : pending ? "EDITOR" : "VIEWER",
+      user_permission: marketplace
+        ? "VIEWER"
+        : personal
+          ? "OWNER"
+          : pending
+            ? "EDITOR"
+            : "VIEWER",
       member_visible: true,
       current_version_id: `dev-version-${i}`,
       current_version_number: 2,
       published_version_number: personal || pending ? null : 2,
       pending_version_number: pending ? 2 : null,
-      denied_review: personal
-        ? {
-            version_number: 2,
-            reason: "Include a worked example before publishing.",
-          }
-        : null,
-      publish_action: personal || pending ? "review" : "off",
+      denied_review:
+        personal && !marketplace
+          ? {
+              version_number: 2,
+              reason: "Include a worked example before publishing.",
+            }
+          : null,
+      publish_action: !marketplace && (personal || pending) ? "review" : "off",
       kind,
       available_count: needs.filter((need) => need.state === "connected")
         .length,
@@ -832,22 +606,58 @@ export const skills: SkillEditableDetail[] = library.map(
                 version: "1.2.0",
                 author: { name: "Studio", email: null, url: null },
                 homepage: null,
-                repository: null,
+                repository: marketplace?.repository ?? null,
                 license: null,
                 keywords: [],
-                unused_parts: [],
+                unused_parts: entry?.unused ?? [],
               },
               skills: Object.entries(children).map(([path, description]) => ({
-                path,
+                path: `skills/${path}`,
                 name: path,
                 description,
               })),
               needs,
-              hooks: [],
+              hooks:
+                name === "Engineering toolkit"
+                  ? [
+                      {
+                        event: "PreToolUse",
+                        matcher: "Bash",
+                        type: "command",
+                        command: "printf 'Checking build inputs'",
+                        arguments: null,
+                        timeout_seconds: 5,
+                        block_on_failure: true,
+                        supported: true,
+                        unsupported_reason: null,
+                      },
+                      {
+                        event: "Notification",
+                        matcher: null,
+                        type: "prompt",
+                        command: null,
+                        arguments: null,
+                        timeout_seconds: null,
+                        block_on_failure: false,
+                        supported: false,
+                        unsupported_reason:
+                          "Onyx does not run notification hooks.",
+                      },
+                    ]
+                  : [],
             }
           : null,
-      marketplace: null,
-      content_locked: required,
+      marketplace,
+      content_locked: !!marketplace || installation.required_for_user,
     };
   }
+);
+
+export const integrations: MemberIntegration[] = connections.map(
+  (integration) => ({
+    ...integration,
+    used_by_plugins: skills
+      .filter((skill) => skill.integration_ids.includes(integration.id))
+      .map((skill) => skill.name),
+  })
 );

@@ -17,12 +17,12 @@ package release
 //	R12 dev-build tag            -> web + sandbox, not a test run
 //	R13 dev-build with "cloud"   -> never a cloud tag
 //	R14 dev-build in mixed case  -> dev build, as GitHub's startsWith matches it
-//	R15 dated nightly-latest tag -> Craft Firecracker images
-//	R16 cloud tag with no counter -> cloud web image, no Craft Firecracker images
+//	R15 dated nightly-latest tag -> sandbox Firecracker images
+//	R16 cloud tag with no counter -> cloud web image, no sandbox Firecracker images
 //
 // Every tag that deploys a full stack builds the sandbox image: test runs,
 // stable, beta, cloud, nightly, edge and dev builds. Only stable, beta, dated
-// nightly-latest and well-formed cloud tags publish the Craft Firecracker
+// nightly-latest and well-formed cloud tags publish the sandbox Firecracker
 // images, because a deployment pins them by that tag.
 
 import (
@@ -51,7 +51,7 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 			ref:  "v4.10.1",
 			want: Classification{
 				BuildDesktop: true, BuildWeb: true, BuildSandbox: true,
-				PublishCraftFC: true, IsStable: true, IsLatest: true,
+				PublishSandboxFirecracker: true, IsStable: true, IsLatest: true,
 			},
 		},
 		{
@@ -59,14 +59,14 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 			ref:  "v4.9.0",
 			want: Classification{
 				BuildDesktop: true, BuildWeb: true, BuildSandbox: true,
-				PublishCraftFC: true, IsStable: true,
+				PublishSandboxFirecracker: true, IsStable: true,
 			},
 		},
 		{
 			name: "R3 beta",
 			ref:  "v4.11.0-beta.1",
 			want: Classification{
-				BuildWeb: true, BuildSandbox: true, PublishCraftFC: true,
+				BuildWeb: true, BuildSandbox: true, PublishSandboxFirecracker: true,
 				IsBeta: true, IsBetaStandalone: true,
 			},
 		},
@@ -74,7 +74,7 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 			name: "R4 legacy bare beta",
 			ref:  "v4.11.0-beta",
 			want: Classification{
-				BuildWeb: true, BuildSandbox: true, PublishCraftFC: true,
+				BuildWeb: true, BuildSandbox: true, PublishSandboxFirecracker: true,
 				IsBeta: true, IsBetaStandalone: true,
 			},
 		},
@@ -82,7 +82,7 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 			name: "R5 cloud",
 			ref:  "v4.11.0-cloud.2",
 			want: Classification{
-				BuildWebCloud: true, BuildSandbox: true, PublishCraftFC: true,
+				BuildWebCloud: true, BuildSandbox: true, PublishSandboxFirecracker: true,
 				IsCloudTag: true,
 			},
 		},
@@ -140,7 +140,7 @@ func TestClassify_routesTagsToBuilds(t *testing.T) {
 		{
 			name: "R15 dated nightly-latest",
 			ref:  "nightly-latest-20261123",
-			want: Classification{BuildWeb: true, BuildSandbox: true, PublishCraftFC: true},
+			want: Classification{BuildWeb: true, BuildSandbox: true, PublishSandboxFirecracker: true},
 		},
 		{
 			name: "R16 cloud tag with no counter",
@@ -193,7 +193,7 @@ func TestClassification_gitHubOutputRendersEveryKey(t *testing.T) {
 		"build-backend=true",
 		"build-model-server=true",
 		"build-sandbox=false",
-		"publish-craft-fc=false",
+		"publish-sandbox-firecracker=false",
 		"is-cloud-tag=false",
 		"is-beta=false",
 		"is-beta-standalone=false",

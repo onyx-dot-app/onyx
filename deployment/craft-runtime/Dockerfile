@@ -78,10 +78,16 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     fonts-ebgaramond fonts-firacode && \
     rm -rf /var/lib/apt/lists/*
 
-COPY backend/onyx/server/features/sandbox/image/install-browser.sh /tmp/install-browser.sh
+COPY deployment/craft-runtime/install-browser.sh /tmp/install-browser.sh
 RUN --mount=type=secret,id=build_ca_bundle,mode=0444 \
     if [ -f /run/secrets/build_ca_bundle ]; then export CURL_CA_BUNDLE=/run/secrets/build_ca_bundle; fi && \
     bash /tmp/install-browser.sh && rm /tmp/install-browser.sh
+
+# Include the container's extra apt packages in OS audits without building
+# the language toolchains or adding firewall tools to Firecracker guests.
+FROM os AS audit
+RUN --mount=type=bind,source=deployment/craft-runtime/install-container-packages.sh,target=/tmp/install-container-packages.sh \
+    sh /tmp/install-container-packages.sh
 
 FROM os AS runtime
 LABEL org.opencontainers.image.title="Craft Runtime"
@@ -109,7 +115,9 @@ RUN useradd --uid 1000 --create-home --shell /bin/bash sandbox && \
     cp /home/sandbox/.config/gh/config.yml /root/.config/gh/config.yml && \
     chown -R sandbox:sandbox /home/sandbox /workspace && \
     chown root:root /workspace/managed
-COPY backend/onyx/server/features/sandbox/image/templates/pptx/ /workspace/templates/pptx/
+RUN --mount=type=bind,source=deployment/craft-runtime/npm-inventory.sh,target=/tmp/npm-inventory.sh \
+    bash /tmp/npm-inventory.sh > /opt/onyx/npm.cdx.json
+COPY deployment/craft-runtime/templates/pptx/ /workspace/templates/pptx/
 COPY deployment/craft-runtime/smoke-test.sh /opt/onyx/check-runtime
 ARG IMAGE_VERSION
 LABEL org.opencontainers.image.version="${IMAGE_VERSION}"
@@ -145,11 +153,10 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
 # either. tini is PID 1 and reaps the children that commands leave.
 FROM runtime AS container
 LABEL org.opencontainers.image.title="Craft Runtime (container)"
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    iptables tini util-linux && \
-    rm -rf /var/lib/apt/lists/*
+RUN --mount=type=bind,source=deployment/craft-runtime/install-container-packages.sh,target=/tmp/install-container-packages.sh \
+    sh /tmp/install-container-packages.sh
 COPY --from=guest_daemon /out/guest-daemon /usr/local/bin/guest-daemon
-COPY backend/onyx/server/features/sandbox/image/firewall-init.sh /usr/local/bin/firewall-init
+COPY deployment/craft-runtime/firewall-init.sh /usr/local/bin/firewall-init
 COPY deployment/craft-runtime/container-entrypoint.sh /usr/local/bin/sandbox-entrypoint
 RUN chown root:root /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /usr/local/bin/sandbox-entrypoint && \
     chmod 0755 /usr/local/bin/guest-daemon /usr/local/bin/firewall-init /usr/local/bin/sandbox-entrypoint && \

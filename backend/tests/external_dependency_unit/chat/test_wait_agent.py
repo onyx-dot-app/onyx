@@ -82,7 +82,7 @@ class ScriptedLLM(FakeModelClient):
     def config(self) -> LLMConfig:
         return LLMConfig(
             model_provider="openai",
-            model_name="gpt-4o-mini"
+            model_name="gpt-6-luna"
             if self.family is ToolFamily.OPENAI
             else TEST_MODEL_NAMES[self.family],
             max_input_tokens=32768,

@@ -41,8 +41,34 @@ def test_user_theme_colors_need_enterprise_tier(
 @patch(f"{_USERS}.upsert_user_preferences__no_commit")
 @patch(f"{_USERS}.fetch_user_preferences", return_value=UserPreferences())
 @patch(f"{_USERS}.get_current_tier", return_value=Tier.ENTERPRISE)
+@patch(f"{_USERS}.user_theme_colors_allowed", return_value=False)
+def test_user_theme_colors_need_the_admin_setting(
+    _allowed: MagicMock,
+    _tier: MagicMock,
+    _fetch: MagicMock,
+    upsert: MagicMock,
+    _cookie: MagicMock,
+) -> None:
+    with pytest.raises(OnyxError):
+        _call(ThemeColors(theme_base_color="#990000"))
+    upsert.assert_not_called()
+
+    # Saving the values already saved changes nothing, so it is allowed.
+    _call(ThemeColors())
+    upsert.assert_called_once()
+
+
+@patch(f"{_USERS}.set_appearance_cookie")
+@patch(f"{_USERS}.upsert_user_preferences__no_commit")
+@patch(f"{_USERS}.fetch_user_preferences", return_value=UserPreferences())
+@patch(f"{_USERS}.get_current_tier", return_value=Tier.ENTERPRISE)
+@patch(f"{_USERS}.user_theme_colors_allowed", return_value=True)
 def test_enterprise_tier_saves_user_theme_colors(
-    _tier: MagicMock, _fetch: MagicMock, upsert: MagicMock, cookie: MagicMock
+    _allowed: MagicMock,
+    _tier: MagicMock,
+    _fetch: MagicMock,
+    upsert: MagicMock,
+    cookie: MagicMock,
 ) -> None:
     _call(ThemeColors(theme_base_color="#FFF8EE", theme_contrast=40))
     assert upsert.call_args.kwargs == {
@@ -54,14 +80,22 @@ def test_enterprise_tier_saves_user_theme_colors(
 
 
 @pytest.mark.parametrize(
-    ("tier", "applies"),
-    [(Tier.COMMUNITY, False), (Tier.BUSINESS, False), (Tier.ENTERPRISE, True)],
+    ("tier", "allowed", "applies"),
+    [
+        (Tier.COMMUNITY, True, False),
+        (Tier.BUSINESS, True, False),
+        (Tier.ENTERPRISE, False, False),
+        (Tier.ENTERPRISE, True, True),
+    ],
 )
-def test_saved_user_theme_colors_apply_only_on_enterprise(
-    tier: Tier, applies: bool
+def test_saved_user_theme_colors_apply_only_when_allowed_on_enterprise(
+    tier: Tier, allowed: bool, applies: bool
 ) -> None:
     saved = UserPreferences(theme_base_color="#fdf8ee", theme_contrast=40)
-    with patch(f"{_USERS}.get_current_tier", return_value=tier):
+    with (
+        patch(f"{_USERS}.get_current_tier", return_value=tier),
+        patch(f"{_USERS}.user_theme_colors_allowed", return_value=allowed),
+    ):
         colors = effective_theme_colors(saved)
     expected = ThemeColors(theme_base_color="#fdf8ee", theme_contrast=40)
     assert colors == (expected if applies else ThemeColors())

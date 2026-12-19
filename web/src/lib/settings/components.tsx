@@ -36,6 +36,12 @@ export function AppThemeColors({
   const workspace = enterprise
     ? themeColorsOf(enterprise)
     : serverWorkspaceColors;
-  const user = preferences ? themeColorsOf(preferences) : serverUserColors;
+  // A cached /me can hold colors from before the admin turned them off.
+  const user =
+    enterprise && !enterprise.allow_user_theme_colors
+      ? themeColorsOf(null)
+      : preferences
+        ? themeColorsOf(preferences)
+        : serverUserColors;
   return <ThemeColorsStyle colors={mergeThemeColors(workspace, user)} />;
 }

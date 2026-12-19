@@ -892,7 +892,12 @@ export interface paths {
         /**
          * Upload Chat Browser Files
          * @description Write files for the browser's file chooser into the chat session
-         *     directory; returns their session-relative paths.
+         *     directory, and stage copies that the browser can read; returns their
+         *     paths for the `fileChooser` answer. The files hold at most
+         *     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
+         *     anything is written. When a write or the staging fails, the folders that
+         *     this request made are deleted with their files: the caller gets no paths
+         *     to them, and a retry writes new ones.
          */
         post: operations["upload_chat_browser_files"];
         delete?: never;
@@ -1087,6 +1092,27 @@ export interface paths {
         get: operations["list_new_task_action_policies"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Schedule
+         * @description The description and next fires of an editor schedule before a save,
+         *     or the reason that a save would refuse it.
+         */
+        post: operations["preview_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11049,75 +11075,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/spending-limits/workspace/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Pool */
-        put: operations["put_workspace_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/workspace/per-user": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Per User */
-        put: operations["put_workspace_per_user"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Pool */
-        put: operations["put_group_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/per-member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Per Member */
-        put: operations["put_group_per_member"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage": {
+    "/admin/spending-limits/workspace/pool/limits": {
         parameters: {
             query?: never;
             header?: never;
@@ -11126,16 +11084,81 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Reset Group Pool Limit Usage
-         * @description Count one group pool limit's usage from now until its next reset.
-         *     Usage rows stay, so history and exports are unchanged.
-         */
-        post: operations["reset_group_pool_limit_usage"];
+        /** Create Workspace Pool Limit */
+        post: operations["create_workspace_pool_limit"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Workspace Per User Limit */
+        post: operations["create_workspace_per_user_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Pool Limit */
+        post: operations["create_group_pool_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Per Member Limit */
+        post: operations["create_group_per_member_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/limits/{limit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Spending Limit */
+        delete: operations["delete_spending_limit"];
+        options?: never;
+        head?: never;
+        /** Update Spending Limit */
+        patch: operations["update_spending_limit"];
         trace?: never;
     };
     "/admin/spending-limits/limits/{limit_id}/reset-usage": {
@@ -11149,14 +11172,83 @@ export interface paths {
         put?: never;
         /**
          * Reset Spending Limit Usage
-         * @description Count any limit's usage from now until its next reset. Group managers
-         *     use the group pool route.
+         * @description Count one limit's usage from now until its next reset. Usage rows stay,
+         *     so history and exports are unchanged. The optional body names the period
+         *     and models the caller saw; another change since is a conflict.
          */
         post: operations["reset_spending_limit_usage"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Pool */
+        patch: operations["update_workspace_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Per User */
+        patch: operations["update_workspace_per_user"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Pool */
+        patch: operations["update_group_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Per Member */
+        patch: operations["update_group_per_member"];
         trace?: never;
     };
     "/admin/spending-limits/users/{user_id}/effective": {
@@ -11209,6 +11301,27 @@ export interface paths {
          * @description The searches of the last minutes: rate per minute, percentiles, samples.
          */
         get: operations["read_opensearch_searches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/service-status/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Worker Status
+         * @description The background workers, the queues each one reads, and the tasks that
+         *     wait in each queue.
+         */
+        get: operations["read_worker_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -13195,7 +13308,8 @@ export interface components {
         /**
          * BackfillSpec
          * @description A one-off run over a fixed window that leaves the pair's incremental
-         *     cursor alone, optionally with a config other than the saved one.
+         *     cursor alone, optionally with a config other than the saved one, or
+         *     limited to some hierarchy parents.
          */
         BackfillSpec: {
             /**
@@ -13212,6 +13326,8 @@ export interface components {
             connector_config_override?: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Raw Node Ids */
+            parent_raw_node_ids?: string[] | null;
         };
         /** BaseFilters */
         "BaseFilters-Input": {
@@ -13669,7 +13785,8 @@ export interface components {
         BrowserTarget: "sandbox" | "chrome";
         /**
          * BrowserUploadResponse
-         * @description Paths of uploaded files, relative to the chat session directory.
+         * @description Paths of the staged copies of the uploaded files, which only the
+         *     browser can open. The `fileChooser` answer passes them; each is used once.
          */
         BrowserUploadResponse: {
             /** Paths */
@@ -14416,6 +14533,48 @@ export interface components {
             user_files: components["schemas"]["UserFileSnapshot"][];
             /** Rejected Files */
             rejected_files: components["schemas"]["RejectedFile"][];
+        };
+        /** CeleryQueue */
+        CeleryQueue: {
+            /** Name */
+            name: string;
+            /** Waiting Count */
+            waiting_count: number;
+            /** Oldest Enqueued At */
+            oldest_enqueued_at: string | null;
+            /** Waiting Tasks */
+            waiting_tasks: components["schemas"]["WaitingTaskCount"][];
+            /** Read Count */
+            read_count: number;
+            /** Worker Names */
+            worker_names: string[];
+        };
+        /** CeleryStatus */
+        CeleryStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Workers */
+            workers: components["schemas"]["CeleryWorker"][];
+            /** Queues */
+            queues: components["schemas"]["CeleryQueue"][];
+        };
+        /** CeleryWorker */
+        CeleryWorker: {
+            /** Name */
+            name: string;
+            /** Concurrency */
+            concurrency: number | null;
+            /** Queues Known */
+            queues_known: boolean;
+            /** Queues */
+            queues: string[];
+            /** Running */
+            running: components["schemas"]["RunningTask"][];
+            /** Reserved Count */
+            reserved_count: number;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -17196,10 +17355,10 @@ export interface components {
          * @description One budget a user is held to, and where it comes from.
          */
         EffectiveSpendingLimit: {
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             period: components["schemas"]["TokenRateLimitPeriod"];
             unit: components["schemas"]["BudgetUnit"];
             /** Budget */
@@ -17345,6 +17504,11 @@ export interface components {
             custom_help_link_url?: string | null;
             /** Custom Help Link Label */
             custom_help_link_label?: string | null;
+            /**
+             * Allow User Theme Colors
+             * @default false
+             */
+            allow_user_theme_colors: boolean;
         };
         /**
          * EntitySpecResponse
@@ -18042,11 +18206,6 @@ export interface components {
             /** Cc Pairs */
             cc_pairs: components["schemas"]["ManagedCCPairEntry"][];
         };
-        /** GroupSpendingLimitCards */
-        GroupSpendingLimitCards: {
-            pool: components["schemas"]["SpendingLimitCard"];
-            per_member: components["schemas"]["SpendingLimitCard"];
-        };
         /** GroupSpendingLimits */
         GroupSpendingLimits: {
             pool: components["schemas"]["SpendingLimitCard"];
@@ -18057,6 +18216,16 @@ export interface components {
             group_name: string;
             /** Member Count */
             member_count: number;
+        };
+        /**
+         * GroupSpendingLimitsResponse
+         * @description A group's own page.
+         */
+        GroupSpendingLimitsResponse: {
+            pool: components["schemas"]["SpendingLimitCard"];
+            per_member: components["schemas"]["SpendingLimitCard"];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -21006,7 +21175,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -21565,10 +21734,16 @@ export interface components {
         };
         /**
          * PendingBackfillSnapshot
-         * @description A backfill an applied edit requested, until an attempt of it succeeds.
-         *     The beat retries a failed one after ``retry_after``.
+         * @description A backfill that an applied edit or a new parent at the source
+         *     requested, until an attempt of it succeeds. The beat retries a failed one
+         *     after ``retry_after``.
          */
         PendingBackfillSnapshot: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
             /**
              * Window Start
              * Format: date-time
@@ -21586,6 +21761,8 @@ export interface components {
             requested_at: string;
             /** Scoped */
             scoped: boolean;
+            /** New Parent Count */
+            new_parent_count: number | null;
             /** Attempt Id */
             attempt_id: number | null;
             /** Failure Count */
@@ -23102,6 +23279,13 @@ export interface components {
             /** Viewed Revision */
             viewed_revision: number | null;
         };
+        /** RunningTask */
+        RunningTask: {
+            /** Task Name */
+            task_name: string;
+            /** Started At */
+            started_at: string | null;
+        };
         /** RunsViewedRequest */
         RunsViewedRequest: {
             /** Revisions */
@@ -23389,6 +23573,43 @@ export interface components {
             use_port_flow?: boolean | null;
         };
         /**
+         * SchedulePreview
+         * @description An editor schedule that is not saved: its description and next fires,
+         *     or the reason that a save would refuse it.
+         */
+        SchedulePreview: {
+            /** Human Readable Schedule */
+            human_readable_schedule: string | null;
+            /** Next Runs */
+            next_runs: string[];
+            /** Error */
+            error: string | null;
+            /** Min Interval Minutes */
+            min_interval_minutes: number;
+        };
+        /**
+         * SchedulePreviewRequest
+         * @description Request body for ``POST /scheduled-tasks/schedule-preview``. The
+         *     payload stays raw: a payload that a save refuses is a preview result,
+         *     not a request error.
+         */
+        SchedulePreviewRequest: {
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            /** Editor Payload */
+            editor_payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /**
          * ScheduledRunContextResponse
          * @description The run of a scheduled-run session, for the banner above its chat.
          */
@@ -23400,6 +23621,7 @@ export interface components {
             /** Task Name */
             task_name: string;
             status: components["schemas"]["ScheduledTaskRunStatus"];
+            trigger_source: components["schemas"]["ScheduledTaskTriggerSource"];
             /**
              * Started At
              * Format: date-time
@@ -23485,6 +23707,8 @@ export interface components {
             updated_at: string;
             /** Next Runs */
             next_runs: string[];
+            /** Pending Dispatch At */
+            pending_dispatch_at: string | null;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */
@@ -25470,25 +25694,56 @@ export interface components {
             limits: components["schemas"]["SpendingLimitView"][];
         };
         /**
-         * SpendingLimitCardRequest
-         * @description Replaces every limit on one card.
+         * SpendingLimitCardUpdate
+         * @description Turns every limit on one card on or off.
          */
-        SpendingLimitCardRequest: {
+        SpendingLimitCardUpdate: {
             /** Enabled */
             enabled: boolean;
-            /** Limits */
-            limits: components["schemas"]["SpendingLimitRequest"][];
+        };
+        /**
+         * SpendingLimitExpectation
+         * @description The limit's period and models as the caller last saw them. When set,
+         *     a change or reset is refused if another change gave the limit another
+         *     period or other models since, so it cannot act on a different budget.
+         */
+        SpendingLimitExpectation: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
         };
         /**
          * SpendingLimitRequest
          * @description One limit on a card. A BLOCK row or an absolute ALERT_ONLY row sets a
          *     token budget (thousands), a cost budget, or both; a percentage ALERT_ONLY
-         *     row sets only `threshold_percent`.
+         *     row sets only `threshold_percent`. No model ids: all models. An unknown
+         *     field is refused: the retired `model_configuration_id` must not read as
+         *     an all-models request.
          */
         SpendingLimitRequest: {
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id?: number | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Token Budget */
+            token_budget?: number | null;
+            /** Cost Budget Cents */
+            cost_budget_cents?: number | null;
+            /** @default BLOCK */
+            action: components["schemas"]["TokenRateLimitAction"];
+            /** Threshold Percent */
+            threshold_percent?: number | null;
+        };
+        /**
+         * SpendingLimitUpdate
+         * @description A change to one limit, with the state it was based on.
+         */
+        SpendingLimitUpdate: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
+            period: components["schemas"]["TokenRateLimitPeriod"];
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
             /** Token Budget */
             token_budget?: number | null;
             /** Cost Budget Cents */
@@ -25503,10 +25758,10 @@ export interface components {
             /** Id */
             id: number;
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             /** Token Budget */
             token_budget: number | null;
             /** Cost Budget Cents */
@@ -25530,6 +25785,8 @@ export interface components {
             workspace_per_user: components["schemas"]["SpendingLimitCard"];
             /** Groups */
             groups: components["schemas"]["GroupSpendingLimits"][];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /**
          * StageScope
@@ -26248,8 +26505,8 @@ export interface components {
         };
         /**
          * TokenRateLimitAction
-         * @description BLOCK rows are enforced. ALERT_ONLY rows are stored, and nothing reads
-         *     them yet.
+         * @description A BLOCK limit stops usage when reached. An ALERT_ONLY limit notifies
+         *     admins, once per period, and usage continues.
          * @enum {string}
          */
         TokenRateLimitAction: "BLOCK" | "ALERT_ONLY";
@@ -27948,6 +28205,15 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** WaitingTaskCount */
+        WaitingTaskCount: {
+            /** Task Name */
+            task_name: string;
+            /** Count */
+            count: number;
+            /** Expired Count */
+            expired_count: number;
+        };
         /** WebContentProviderConfig */
         WebContentProviderConfig: {
             /** Timeout Seconds */
@@ -28360,6 +28626,88 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoAutomation */
+        DemoAutomation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Human Readable Schedule */
+            human_readable_schedule: string;
+            /** Rrule */
+            rrule: string;
+            /** Timezone */
+            timezone: string;
+            /** Cron Expression */
+            cron_expression: string | null;
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            editor_state: components["schemas"]["EditorState"] | null;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["RunSummary"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Next Runs */
+            next_runs: string[];
+            /** Pending Dispatch At */
+            pending_dispatch_at: string | null;
+            /** Integration Problems */
+            integration_problems: components["schemas"]["TaskIntegrationProblem"][];
+            /** Integrations */
+            integrations: components["schemas"]["IntegrationLinkConfiguration-Output"][];
+            /** Unviewed Run Count */
+            unviewed_run_count: number;
+            /** History */
+            history: components["schemas"]["RunSummary"][];
+        };
+        /** DemoCommand */
+        DemoCommand: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "run" | "pause" | "resume" | "sync";
+        };
+        /** DemoRecord */
+        DemoRecord: {
+            /** Id */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin";
+            /** Category */
+            category: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** State */
+            state: string;
+        };
         /** LocalEndpoint */
         LocalEndpoint: {
             /** Name */
@@ -28390,6 +28738,28 @@ export interface components {
              */
             providers: components["schemas"]["LocalEndpoint"][];
         };
+        /** MockRun */
+        MockRun: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Chat Session Id
+             * Format: uuid
+             */
+            chat_session_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
         /** SeedState */
         SeedState: {
             /** Ids */
@@ -28398,6 +28768,64 @@ export interface components {
             total: number;
             /** Kept */
             kept: number;
+        };
+        /** WorkspaceSeedRequest */
+        WorkspaceSeedRequest: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Scope */
+            scope: ("chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin") | "all";
+            /**
+             * Preset
+             * @enum {string}
+             */
+            preset: "populated" | "large" | "degraded" | "restricted" | "empty";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "seed" | "clear" | "reset";
+            /**
+             * Include Modified
+             * @default false
+             */
+            include_modified: boolean;
+        };
+        /** WorkspaceSeedState */
+        WorkspaceSeedState: {
+            /** Automations */
+            automations?: components["schemas"]["DemoAutomation"][];
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Profiles */
+            profiles: {
+                [key: string]: "populated" | "large" | "degraded" | "restricted" | "empty";
+            };
+            /** Ids */
+            ids: {
+                [key: string]: string[];
+            };
+            /** Run Chats */
+            run_chats: {
+                [key: string]: string;
+            };
+            /** Records */
+            records: components["schemas"]["DemoRecord"][];
+            /** Mock Chats */
+            mock_chats: string[];
+            /** Runs */
+            runs: components["schemas"]["MockRun"][];
+            gallery: components["schemas"]["SeedState"];
+            /** Retained */
+            retained?: {
+                [key: string]: string[];
+            };
         };
     };
     responses: never;
@@ -28551,6 +28979,9 @@ export type CatalogProductInput = components['schemas']['CatalogProductInput'];
 export type CatalogProductView = components['schemas']['CatalogProductView'];
 export type CatalogSetupStep = components['schemas']['CatalogSetupStep'];
 export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSnapshot'];
+export type CeleryQueue = components['schemas']['CeleryQueue'];
+export type CeleryStatus = components['schemas']['CeleryStatus'];
+export type CeleryWorker = components['schemas']['CeleryWorker'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
 export type ChannelConfig = components['schemas']['ChannelConfig'];
@@ -28798,8 +29229,8 @@ export type GrantTab = components['schemas']['GrantTab'];
 export type GraphQlConfigInput = components['schemas']['GraphQLConfigInput'];
 export type GraphQlIntrospectRequest = components['schemas']['GraphQLIntrospectRequest'];
 export type GroupManagedCcPairsUpdateRequest = components['schemas']['GroupManagedCCPairsUpdateRequest'];
-export type GroupSpendingLimitCards = components['schemas']['GroupSpendingLimitCards'];
 export type GroupSpendingLimits = components['schemas']['GroupSpendingLimits'];
+export type GroupSpendingLimitsResponse = components['schemas']['GroupSpendingLimitsResponse'];
 export type HttpValidationError = components['schemas']['HTTPValidationError'];
 export type HarnessBackend = components['schemas']['HarnessBackend'];
 export type Header = components['schemas']['Header'];
@@ -29165,6 +29596,7 @@ export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
 export type RunStatus = components['schemas']['RunStatus'];
 export type RunSummary = components['schemas']['RunSummary'];
+export type RunningTask = components['schemas']['RunningTask'];
 export type RunsViewedRequest = components['schemas']['RunsViewedRequest'];
 export type SsoDiscoveryRequest = components['schemas']['SSODiscoveryRequest'];
 export type SsoDiscoveryResponse = components['schemas']['SSODiscoveryResponse'];
@@ -29186,6 +29618,8 @@ export type SandboxStatus = components['schemas']['SandboxStatus'];
 export type SandboxToolsOffReason = components['schemas']['SandboxToolsOffReason'];
 export type SavedSearchDoc = components['schemas']['SavedSearchDoc'];
 export type SavedSearchSettings = components['schemas']['SavedSearchSettings'];
+export type SchedulePreview = components['schemas']['SchedulePreview'];
+export type SchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type ScheduledRunContextResponse = components['schemas']['ScheduledRunContextResponse'];
 export type ScheduledTaskCreate = components['schemas']['ScheduledTaskCreate'];
 export type ScheduledTaskDetail = components['schemas']['ScheduledTaskDetail'];
@@ -29297,8 +29731,10 @@ export type SourceStatistics = components['schemas']['SourceStatistics'];
 export type SourceSummary = components['schemas']['SourceSummary'];
 export type SourceTag = components['schemas']['SourceTag'];
 export type SpendingLimitCard = components['schemas']['SpendingLimitCard'];
-export type SpendingLimitCardRequest = components['schemas']['SpendingLimitCardRequest'];
+export type SpendingLimitCardUpdate = components['schemas']['SpendingLimitCardUpdate'];
+export type SpendingLimitExpectation = components['schemas']['SpendingLimitExpectation'];
 export type SpendingLimitRequest = components['schemas']['SpendingLimitRequest'];
+export type SpendingLimitUpdate = components['schemas']['SpendingLimitUpdate'];
 export type SpendingLimitView = components['schemas']['SpendingLimitView'];
 export type SpendingLimitsResponse = components['schemas']['SpendingLimitsResponse'];
 export type StageScope = components['schemas']['StageScope'];
@@ -29465,6 +29901,7 @@ export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSettingsUpdateRequest = components['schemas']['VoiceSettingsUpdateRequest'];
 export type VoiceStatusResponse = components['schemas']['VoiceStatusResponse'];
 export type WsTokenResponse = components['schemas']['WSTokenResponse'];
+export type WaitingTaskCount = components['schemas']['WaitingTaskCount'];
 export type WebContentProviderConfig = components['schemas']['WebContentProviderConfig'];
 export type WebContentProviderTestRequest = components['schemas']['WebContentProviderTestRequest'];
 export type WebContentProviderType = components['schemas']['WebContentProviderType'];
@@ -29497,9 +29934,15 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoAutomation = components['schemas']['DemoAutomation'];
+export type DemoCommand = components['schemas']['DemoCommand'];
+export type DemoRecord = components['schemas']['DemoRecord'];
 export type LocalEndpoint = components['schemas']['LocalEndpoint'];
 export type LocalServices = components['schemas']['LocalServices'];
+export type MockRun = components['schemas']['MockRun'];
 export type SeedState = components['schemas']['SeedState'];
+export type WorkspaceSeedRequest = components['schemas']['WorkspaceSeedRequest'];
+export type WorkspaceSeedState = components['schemas']['WorkspaceSeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
     change_my_password: {
@@ -31197,6 +31640,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskIntegrationView"][];
+                };
+            };
+        };
+    };
+    preview_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -50036,7 +50512,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSpendingLimitCards"];
+                    "application/json": components["schemas"]["GroupSpendingLimitsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -50081,7 +50557,7 @@ export interface operations {
             };
         };
     };
-    put_workspace_pool: {
+    create_workspace_pool_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50090,7 +50566,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50114,7 +50590,7 @@ export interface operations {
             };
         };
     };
-    put_workspace_per_user: {
+    create_workspace_per_user_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50123,7 +50599,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50147,7 +50623,7 @@ export interface operations {
             };
         };
     };
-    put_group_pool: {
+    create_group_pool_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50158,7 +50634,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50182,7 +50658,7 @@ export interface operations {
             };
         };
     };
-    put_group_per_member: {
+    create_group_per_member_limit: {
         parameters: {
             query?: never;
             header?: never;
@@ -50193,7 +50669,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -50217,17 +50693,51 @@ export interface operations {
             };
         };
     };
-    reset_group_pool_limit_usage: {
+    delete_spending_limit: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
                 limit_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_spending_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                limit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -50258,7 +50768,147 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitExpectation"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_per_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_per_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -50358,6 +51008,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchActivity"];
+                };
+            };
+        };
+    };
+    read_worker_status: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeleryStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

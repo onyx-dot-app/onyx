@@ -57,12 +57,10 @@ interface VertexAIModalValues extends BaseLLMFormValues {
 
 interface VertexAIModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function VertexAIModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: VertexAIModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
@@ -173,22 +171,14 @@ function VertexAIModalInternals({
         </>
       )}
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField disabled={!!existingLlmProvider} />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField disabled={!!existingLlmProvider} />
 
       <InputDivider />
       <ModelSelectionField shouldShowAutoUpdateToggle={true} />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -208,11 +198,7 @@ export default function VertexAIModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: VertexAIModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.VERTEX_AI,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.VERTEX_AI, existingLlmProvider),
     custom_config: {
       vertex_auth_method:
         (existingLlmProvider?.custom_config?.vertex_auth_method as string) ??
@@ -298,10 +284,7 @@ export default function VertexAIModal({
         });
       }}
     >
-      <VertexAIModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <VertexAIModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

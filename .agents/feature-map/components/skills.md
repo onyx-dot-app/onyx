@@ -1314,7 +1314,10 @@ publishes.
     all its hooks, as in Claude Code), narrowed by the admin
     `Settings.plugin_hooks` (ALL, ORG_INSTALLED: published and Required or
     On by default, OFF; set in `SkillPublishingCard` on the Policy page of
-    Admin Panel → Plugins). Under OPEN publishing,
+    Admin Panel → Plugins). A share recipient runs the hooks of the version
+    `version_user_runs` gives them (the current version), with no per-user
+    pin or review of a new upload; others run the published version. The
+    policy is the control. Under OPEN publishing,
     `publish_or_request_review__no_commit` still sends a version to review
     when it or the published version has a supported hook, because a hook
     runs any file of its plugin. `run_plugin_hooks` installs each
@@ -1551,8 +1554,9 @@ publishes.
     The beat entry `sync-due-marketplaces` (hourly,
     `enqueue_due_marketplace_syncs`) queues a `full` run for each
     GitHub marketplace whose last sync is older than
-    `MARKETPLACE_RESYNC_INTERVAL` (a day) and that is not syncing; Onyx Lite
-    has no worker for it. `request_marketplace_sync` (add, Sync now, login
+    the deployment's `MARKETPLACE_RESYNC_INTERVAL_HOURS` (default 24) and that
+    is not syncing. Invalid values disable scheduled syncs. Onyx Lite has no
+    worker for scheduled syncs. `request_marketplace_sync` (add, Sync now, login
     replacement) also queues a `full` run. Only budget continuations are not
     `full`. A `full` run makes every entry eligible for the read within
     `SYNC_BUDGET`, because a remote that tracks a branch can change at the

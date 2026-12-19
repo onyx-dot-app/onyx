@@ -1,5 +1,53 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "가장자리 안내선",
+      "contentRails": "콘텐츠 안내선",
+      "textLinesAndPadding": "텍스트 기준선 및 여백",
+      "title": "시각 가이드",
+      "configure": "시각 가이드 설정",
+      "radius": "모서리 반경",
+      "spacing": "간격",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "카드 안내선",
+      "flow": "채팅 말풍선 안내선",
+      "content": "콘텐츠 안내선",
+      "indent": "들여쓰기 수준",
+      "action": "작업 안내선",
+      "header": "헤더 구분선",
+      "textLines": "텍스트 기준선",
+      "textPadding": "텍스트 여백",
+      "iconBoxes": "아이콘 상자",
+      "allOn": "모두 켜기",
+      "allOff": "모두 끄기",
+      "indentLevel": "들여쓰기 {level}"
+    },
+    "viewAs": "역할 미리보기",
+    "demoData": "데모 데이터",
+    "workspaceFailed": "데모 작업 공간을 불러올 수 없습니다.",
+    "workspace": "로컬 워크스페이스",
+    "newMockChat": "새 모의 채팅",
+    "mock": "모의 LLM",
+    "textOnly": "모의 채팅에서는 텍스트만 보낼 수 있습니다. 파일과 멘션을 삭제하세요.",
+    "liveModel": "실제 LLM",
+    "live": "여기서 메시지를 보내면 설정된 모델이 사용되며 요금이 부과될 수 있습니다.",
+    "replayHelp": "모델을 호출하지 않고 저장된 답변을 재생합니다.",
+    "safe": "로컬 모의 모델입니다. 모델 제공업체에 요청을 보내거나 작업을 예약하지 않습니다.",
+    "simulation": "시뮬레이션",
+    "populated": "표준",
+    "large": "대규모",
+    "degraded": "오류",
+    "restricted": "제한됨",
+    "empty": "비어 있음",
+    "adminData": "관리 데이터",
+    "populate": "{name} 예시 추가",
+    "connectorSync": "동기화는 내장 문서를 로컬에서 읽으며 인덱싱 작업을 시작하지 않습니다.",
+    "actions": {
+      "retry": "다시 시도",
+      "cancel": "취소",
+      "sync": "동기화"
+    },
     "local": {
       "title": "로컬 연동",
       "description": "읽기 전용 서비스는 인증 정보나 외부 요청 없이 로컬에서 실행됩니다. 데모 데이터 삭제와 별도로 중지하세요.",
@@ -24,7 +72,6 @@
     "pause": "일시 정지",
     "step": "다음 패킷",
     "latest": "마지막 답변 재생",
-    "seed": "{name} 예시 {count}개 추가",
     "clear": "{name} 예시 지우기",
     "stop": "재생 종료",
     "chats": "채팅",
@@ -33,11 +80,17 @@
     "automations": "자동화",
     "skills": "스킬",
     "integrations": "연동",
-    "plugins": "플러그인",
+    "plugins": "플러그인 및 마켓플레이스",
     "all": "모두 추가",
     "kept": "수정한 채팅 {count}개를 유지했습니다.",
     "seedFailed": "데모 채팅을 업데이트할 수 없습니다.",
-    "stored": "데모 채팅은 지울 때까지 로컬 데이터베이스에 저장됩니다.",
+    "resetAll": "모든 예시 초기화",
+    "resetScope": "{name} 예시 초기화",
+    "clearHelp": "이 예시를 삭제하고 수정된 항목은 유지합니다.",
+    "resetHelp": "{preset} 설정으로 예시를 다시 만들고 수정된 항목은 유지합니다.",
+    "includeRenamed": "이름을 바꾼 예시 채팅 포함",
+    "renameHelp": "이름 외에 변경 사항이 없는 비공개 채팅만 해당합니다.",
+    "confirm": "확인",
     "reset": "모든 예시 삭제"
   },
   "mcpOAuth": {
@@ -1687,6 +1740,13 @@
           "tooltip": {
             "syncing": "권한 동기화가 이미 대기 중이거나 실행 중입니다"
           }
+        },
+        "prune": {
+          "label": "지금 문서 정리",
+          "description": "{state, select, running {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다 (이미 실행 중).} scheduled {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다. 커넥터의 정리 일정에 따라 자동으로도 실행됩니다.} other {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다.}}",
+          "tooltip": {
+            "pruning": "정리가 이미 실행 중입니다"
+          }
         }
       },
       "reEnableModal": {
@@ -1887,7 +1947,9 @@
         "runResolveFailed": "해결하지 못했습니다: {message}",
         "runsResolved": "{count, plural, other {실행 #개}}를 해결됨으로 표시했습니다.",
         "permissionSyncStarted": "권한 동기화를 시작했습니다",
-        "permissionSyncFailed": "권한 동기화를 시작하지 못했습니다"
+        "permissionSyncFailed": "권한 동기화를 시작하지 못했습니다",
+        "pruneQueued": "정리가 대기열에 추가되었습니다. 백그라운드 워커가 비면 시작됩니다.",
+        "pruneFailed": "정리를 시작하지 못했습니다"
       },
       "backButton": {
         "label": "모든 커넥터"
@@ -4208,7 +4270,8 @@
         "authenticationMethod": "인증 방법",
         "primaryAdminEmail": "기본 관리자 이메일",
         "serviceAccountKey": "서비스 계정 키",
-        "personalAccessToken": "개인 액세스 토큰"
+        "personalAccessToken": "개인 액세스 토큰",
+        "orgAdminToken": "{source} 조직 관리자 토큰"
       },
       "hints": {
         "boxUserEmail": "선택 사항입니다. 대신 접근할 Box 사용자입니다.",
@@ -4229,7 +4292,8 @@
         "pfxFile": "앱 등록의 개인 키가 포함된 `.pfx` 파일을 업로드하세요. 10KB 미만이어야 합니다.",
         "testrailBaseUrl": "예: https://yourcompany.testrail.io.",
         "googleServiceAccountKey": "도메인 전체 위임이 설정된 Google 서비스 계정의 `.json` 키를 업로드하거나 붙여 넣으세요.",
-        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요."
+        "confluencePersonalAccessToken": "Confluence 관리자 계정의 [개인 액세스 토큰](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)을 붙여 넣으세요.",
+        "slackOrgAdminToken": "같은 앱의 User OAuth Token(`xoxp-`)으로, 비공개 채널을 관리할 수 있는 조직 관리자 또는 소유자가 Enterprise Grid 조직 전체에 설치한 것입니다. 사용자 스코프 `admin.conversations:read` 및 `admin.conversations:write`를 추가하세요."
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4313,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth 클라이언트",
-          "apiToken": "API 토큰"
+          "apiToken": "API 토큰",
+          "botToken": "봇 토큰",
+          "botAndOrgAdminTokens": "봇 및 조직 관리자 토큰"
         },
         "descriptions": {
           "sharepointClientSecret": "이 모드를 선택하면 SharePoint 커넥터가 클라이언트 시크릿으로 인증합니다. 클라이언트 ID와 클라이언트 시크릿을 입력해야 합니다.",
@@ -4263,7 +4329,9 @@
           "azureDatalakeAccountKey": "커넥터는 스토리지 계정의 키로 각 요청에 서명합니다. 계정 이름과 액세스 키 중 하나를 입력하세요.",
           "s3AssumeRole": "이 모드를 선택하면 Amazon EC2 인스턴스가 기존 역할을 수임하여 S3에 액세스합니다. 추가 자격 증명은 필요하지 않습니다.",
           "zendeskOAuthClient": "커넥터는 Zendesk 관리 센터의 OAuth 클라이언트로 로그인합니다. 클라이언트 종류를 기밀로 설정하고 클라이언트 ID와 시크릿을 입력하세요.",
-          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요."
+          "zendeskApiToken": "커넥터는 상담원의 이메일과 API 토큰으로 로그인합니다. Zendesk는 2027년 4월 30일부터 API 토큰을 허용하지 않습니다. 새 커넥터에는 OAuth 클라이언트를 사용하세요.",
+          "slackBotToken": "커넥터는 Slack 앱의 봇 토큰으로 로그인합니다. 봇은 공개 채널에 스스로 참여합니다. 비공개 채널을 인덱싱하려면 해당 채널에 봇을 초대하세요.",
+          "slackOrgAdmin": "Slack Enterprise Grid 전용입니다. 커넥터는 봇 토큰으로 채널을 읽습니다. 조직 관리자 토큰으로 범위 안의 모든 비공개 채널을 찾아 봇을 추가하므로 봇을 초대할 필요가 없습니다. 채널 멤버에게는 봇이 참여한 것이 표시됩니다. 채널 멤버만 비공개 메시지를 검색할 수 있도록 문서 액세스를 “Slack와(과) 동기화”로 설정하세요. 멤버 변경 사항은 다음 권한 동기화 때 적용됩니다."
         }
       },
       "oauth": {
@@ -8632,14 +8700,15 @@
           "label": "대비"
         },
         "enterpriseTooltip": "테마 색상은 Enterprise 플랜 기능입니다.",
-        "picker": {
-          "tooltip": "색상 선택"
-        },
         "previewMode": {
           "dark": "다크",
           "description": "이 페이지를 라이트 모드 또는 다크 모드로 표시합니다. 내 모드 설정은 바뀌지 않습니다.",
           "label": "미리보기 모드",
           "light": "라이트"
+        },
+        "userColors": {
+          "description": "각 사용자가 설정에서 자신의 기본 색상, 강조 색상, 대비를 지정할 수 있습니다. 끄면 모든 사용자가 이 테마를 따릅니다.",
+          "label": "개인 테마 색상"
         }
       },
       "consent": {
@@ -9800,13 +9869,14 @@
       },
       "pendingBackfills": {
         "title": "대기 중인 백필",
-        "description": "편집에서 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
+        "description": "편집 또는 Onyx가 소스에서 나중에 찾은 항목이 이 실행을 요청했습니다. 실행이 성공할 때까지 여기에 표시됩니다.",
         "window": "{start} ~ {end}",
         "windowFromStart": "{end}까지 전체",
         "waiting": "실행을 기다리는 중입니다.",
         "runningNow": "인덱싱 시도가 지금 실행 중입니다.",
         "retry": "{count, plural, other {#회 실패했습니다. 다음 재시도: {time}.}}",
         "scoped": "추가되거나 변경된 항목만",
+        "newParents": "{count, plural, other {나중에 찾은 항목 #개}}",
         "failures": "{count, plural, other {실패 #회}}"
       }
     },
@@ -9817,63 +9887,49 @@
       },
       "workspace": {
         "title": "워크스페이스 한도",
-        "description": "이 조직의 모든 사용자와 계정에 적용됩니다.",
+        "shortTitle": "워크스페이스",
         "pool": {
           "title": "공유 예산",
           "description": "초기화 기간마다 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
-          "empty": "워크스페이스 전체 한도 없음",
-          "target": "워크스페이스 전체 한도",
           "emptyDescription": "초기화 기간마다 모두가 공유하는 한도입니다."
         },
         "perUser": {
           "title": "사용자별 한도",
           "description": "조직의 각 사용자에게 개별로 적용되는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
-          "empty": "사용자별 한도 없음",
-          "target": "사용자별 한도",
           "emptyDescription": "조직의 각 사용자에게 개별로 적용되는 한도입니다."
-        }
+        },
+        "empty": "워크스페이스 한도가 없습니다",
+        "emptyDescription": "한도 추가를 클릭하여 워크스페이스의 공유 예산 또는 사용자별 한도를 설정하세요."
       },
       "groups": {
         "title": "그룹 한도",
-        "description": "이 조직의 특정 그룹에 적용됩니다.",
-        "add": {
-          "label": "그룹 한도 추가"
-        },
+        "shortTitle": "그룹",
         "picker": {
-          "placeholder": "그룹 선택",
-          "limitSet": "한도 설정됨:"
+          "placeholder": "그룹 선택"
         },
         "members": "{count, plural, other {멤버 #명}}",
-        "empty": "워크스페이스, 사용자, 그룹 사용량에 비용/토큰 한도를 설정하세요.",
+        "empty": "그룹 한도가 없습니다",
         "pool": {
           "title": "그룹 공유 예산",
-          "description": "이 그룹의 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
-          "empty": "그룹 공유 예산 없음",
-          "target": "그룹 한도",
-          "emptyDescription": "이 그룹의 모두가 공유하는 한도입니다.",
-          "members": "{count, plural, other {멤버 #명}}"
+          "description": "이 그룹의 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요."
         },
         "perMember": {
           "title": "멤버별 한도",
           "description": "이 그룹의 각 구성원에게 개별로 적용되는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
-          "adminOnly": "멤버별 한도는 멤버를 워크스페이스 한도보다 높일 수 있으므로 관리자만 변경할 수 있습니다.",
-          "empty": "구성원별 한도 없음",
-          "target": "구성원별 그룹 한도",
-          "emptyDescription": "이 그룹의 각 구성원에게 개별로 적용되는 한도입니다.",
-          "members": "구성원별 한도 • {count, plural, other {멤버 #명}}"
+          "adminOnly": "멤버별 한도는 멤버를 워크스페이스 한도보다 높일 수 있으므로 관리자만 변경할 수 있습니다."
         },
         "kind": {
           "placeholder": "한도 유형 선택"
         },
         "new": {
-          "title": "새 그룹 한도",
           "pool": {
             "description": "특정 그룹의 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요."
           },
           "perMember": {
             "description": "특정 그룹의 각 구성원에게 개별로 적용되는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요."
           }
-        }
+        },
+        "emptyDescription": "한도 추가를 클릭하여 그룹 한도를 설정하세요."
       },
       "groupPage": {
         "title": "지출 한도",
@@ -9881,26 +9937,11 @@
       },
       "card": {
         "addLimit": "한도 추가",
-        "addModelBudget": "모델 예산 추가",
-        "modelBudget": {
-          "title": "모델 예산",
-          "description": "특정 모델의 지출에 한도를 둡니다. 이 지출은 공유 예산에도 포함됩니다."
-        },
         "cancel": "취소",
-        "save": "변경 사항 저장",
         "saved": "지출 한도를 저장했습니다",
         "saveFailed": "지출 한도를 저장하지 못했습니다: {error}",
         "create": "한도 만들기",
         "reenable": "다시 사용",
-        "disable": {
-          "tooltip": "모든 한도 끄기"
-        },
-        "expand": {
-          "tooltip": "관리"
-        },
-        "collapse": {
-          "tooltip": "접기"
-        },
         "summary": {
           "both": "<b>{cost}</b> 또는 <b>{tokens}</b> 토큰 / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9910,29 +9951,40 @@
             "WEEKLY": "주",
             "MONTHLY": "월"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, other {모델 예산 #개}}",
-          "nextReset": "다음 초기화: {at}",
-          "inactive": "비활성 한도",
-          "used": "<b>{percent}%</b> 사용",
-          "prefix": "{name} - "
-        }
+          "used": "{percent}% 사용"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {꺼짐 • } other {}}<summary></summary>",
+        "allModels": "모든 모델",
+        "someModels": "{models} 외 {count, plural, other {#개 모델}}",
+        "menu": "추가 작업",
+        "turnOff": {
+          "title": "{name} 끄기",
+          "description": "한도는 유지하고 적용만 중지합니다."
+        },
+        "turnOn": {
+          "title": "{name} 켜기"
+        },
+        "inactive": "꺼짐. 이 한도는 사용을 차단하지 않습니다.",
+        "editLimit": "한도 편집: {models}{part, select, none {} other {, {part}}}, {period}",
+        "allLimits": "한도"
       },
       "alerts": {
-        "title": "알림",
-        "description": "API로 설정된 알림 전용 한도입니다. 사용을 차단하지 않으며 여기서 저장해도 바뀌지 않습니다.",
-        "row": "{model}, {period}: {target}",
-        "allModels": "모든 모델",
+        "description": "API에서 한도의 비율로 설정한 알림입니다. API에서 변경하세요.",
         "percent": "한도의 {percent}%",
-        "tokens": "토큰 {tokens}개"
+        "rowDescription": "{target}에서 알림 / {period}",
+        "badge": "알림"
       },
       "row": {
         "model": {
-          "title": "모델",
-          "placeholder": "모델 검색…"
+          "title": "대상 모델",
+          "placeholder": "모델 검색…",
+          "description": "비워 두면 모든 모델에 적용됩니다.",
+          "allModels": "모든 모델",
+          "placeholderMore": "모델 추가…"
         },
         "period": {
           "title": "초기화 주기",
+          "placeholder": "재설정 주기 선택",
           "options": {
             "DAILY": {
               "title": "일일 한도",
@@ -9957,9 +10009,6 @@
           "done": "사용량을 초기화했습니다. 이 한도는 지금부터 다음 초기화까지의 사용량을 집계합니다.",
           "failed": "사용량을 초기화하지 못했습니다: {error}"
         },
-        "remove": {
-          "tooltip": "한도 제거"
-        },
         "cost": {
           "title": "비용 한도",
           "placeholder": "비용 한도 없음",
@@ -9971,36 +10020,63 @@
           "suffix": "K",
           "unit": "토큰"
         },
-        "usage": {
-          "spent": "<mono>{amount}</mono> 사용",
-          "tokens": "<mono>{tokens}</mono> 토큰 사용",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "다음 초기화 때까지 사용이 차단됩니다.",
-            "model": "다음 초기화 때까지 모델 사용이 차단됩니다."
-          }
-        },
         "whenReached": {
-          "title": "이 한도에 도달하면",
           "blockAll": {
-            "title": "한도 도달 시 모든 사용 차단",
             "description": "채팅, 검색, 봇, API 호출을 포함한 모든 모델의 사용이 다음 초기화까지 중지됩니다."
           },
           "blockModel": {
-            "title": "한도 도달 시 모델 사용 차단",
-            "description": "채팅, 봇, API 호출을 포함한 이 모델의 사용이 다음 초기화까지 중지됩니다.",
-            "summary": "한도 도달 시 모델 사용 차단"
+            "description": "선택한 모델은 다음 초기화까지 채팅, 봇, API에서 사용할 수 없습니다."
+          },
+          "groupPool": {
+            "description": "다음 초기화까지 멤버의 사용이 중지됩니다. 여러 그룹에 속한 멤버는 다른 그룹의 공유 예산에 여유가 있는 동안 계속 사용할 수 있습니다."
+          },
+          "title": "도달 시",
+          "placeholder": "수행할 동작 선택",
+          "options": {
+            "BLOCK": {
+              "title": "사용 차단",
+              "description": "다음 재설정까지 사용이 중지됩니다."
+            },
+            "ALERT_ONLY": {
+              "title": "알림만",
+              "description": "관리자에게 알림이 전송됩니다. 사용은 계속됩니다."
+            }
+          },
+          "alert": {
+            "description": "Onyx는 재설정 기간마다 한 번 관리자에게 알리고, 그룹 한도의 경우 그룹 관리자에게도 알립니다. 사용은 중지되지 않습니다."
           }
         },
         "errors": {
-          "budgetOutOfRange": "비용은 0.01달러 이상, 토큰은 1조 개 이하로 설정하세요.",
           "budgetRequired": "비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
-          "duplicate": "다른 한도가 이미 이 주기를 사용하고 있습니다.",
-          "modelRequired": "모델을 선택하세요."
-        },
-        "edit": {
-          "tooltip": "편집"
+          "duplicate": "이 모델 조합과 초기화 주기에 이미 한도가 있습니다.",
+          "costOutOfRange": "비용은 0달러보다 크게 설정하세요.",
+          "tokensOutOfRange": "토큰 한도는 1K에서 1조 토큰 사이로 설정하세요.",
+          "unpriced": "Onyx에 {models}의 가격이 없으므로 사용량이 비용 한도에 도달하지 않습니다. [기본 모델](/admin/default-models)에서 가격 재정의를 설정하거나 토큰 한도를 사용하세요."
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "공유 예산",
+          "description": "워크스페이스의 모두가 공유하는 예산입니다."
+        },
+        "groups": {
+          "title": "그룹 한도",
+          "description": "한 그룹의 공유 예산 또는 구성원별 예산입니다.",
+          "noGroups": "그룹 한도를 추가하려면 먼저 그룹을 만드세요."
+        },
+        "perUser": {
+          "title": "사용자별 한도",
+          "description": "각 사용자에게 개별로 적용되는 예산입니다."
+        }
+      },
+      "modal": {
+        "editTitle": "한도 편집",
+        "delete": "한도 삭제",
+        "deleted": "한도를 삭제했습니다",
+        "save": "저장",
+        "spent": "사용 금액",
+        "tokensUsed": "사용한 토큰",
+        "usage": "이번 기간 사용량"
       }
     },
     "integrations": {
@@ -10623,6 +10699,43 @@
           "description": "상태에는 이 노드들이 보고하지 않은 디스크와 메모리 같은 정보가 빠져 있습니다. 모든 데이터 노드가 실행 중인지 확인한 다음 새로 고치세요."
         },
         "dismiss": "닫기"
+      },
+      "workers": {
+        "title": "백그라운드 워커",
+        "summary": "{workers, plural, other {워커 #개 응답}} · {queues, plural, =0 {대기 중인 작업 없음} other {큐 #개에서 작업 대기 중}}",
+        "loadFailed": "백그라운드 워커를 읽을 수 없습니다. Redis에 연결할 수 있는지 확인하세요.",
+        "stale": {
+          "title": "마지막으로 성공한 읽기 표시 중",
+          "description": "워커의 최근 읽기에 실패했습니다. 이 수치는 {time} 기준입니다."
+        },
+        "noWorkers": {
+          "title": "응답한 워커가 없습니다",
+          "description": "워커가 시작될 때까지 작업이 큐에서 대기합니다. 백그라운드 워커 컨테이너가 실행 중인지 확인하세요."
+        },
+        "unread": {
+          "title": "어떤 워커도 읽지 않는 큐가 있습니다",
+          "description": "{queues}의 작업은 이 큐를 읽는 워커를 시작할 때까지 대기합니다."
+        },
+        "late": {
+          "title": "일부 워커가 큐를 보고하지 않았습니다",
+          "description": "{workers}이(가) 제시간에 큐를 보고하지 않아 큐가 잘못하여 워커 없음으로 표시될 수 있습니다. 다음 읽기에서 다시 확인합니다."
+        },
+        "waitingTitle": "대기 중인 작업",
+        "waiting": "대기 중",
+        "oldest": "가장 오래됨",
+        "noReader": "워커 없음",
+        "noneWaiting": "대기 중인 작업이 있는 큐가 없습니다.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}(만료 {expired})",
+        "readNote": "{count}개 작업에서 집계(우선순위 높은 순)",
+        "workersTitle": "워커",
+        "running": "실행 중",
+        "queues": "큐",
+        "queuesUnknown": "큐 알 수 없음",
+        "concurrency": "한 번에 최대 {count, plural, other {#개 작업}} 실행",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count}개 받음, 시작 안 됨"
       }
     },
     "sandboxStatus": {
@@ -14048,6 +14161,7 @@
         "completed": "{elapsed} 만에 완료"
       },
       "view": {
+        "tag": "서브에이전트",
         "parent": "서브에이전트",
         "parentOf": "서브에이전트 · 상위: {title}",
         "openParentChat": "상위 채팅 열기",
@@ -14094,6 +14208,7 @@
       },
       "control": {
         "you": "이 탭은 내가 제어하고 있습니다",
+        "waiting": "Onyx의 현재 작업이 끝나면 제어를 넘겨받습니다…",
         "agent": "이 탭은 에이전트가 제어하고 있습니다",
         "anotherViewer": "다른 창에서 이 탭을 제어하고 있습니다",
         "none": "이 탭을 제어하는 사람이 없습니다",
@@ -14198,7 +14313,7 @@
       "title": "출처",
       "cited": "인용됨",
       "alsoFound": "추가로 검색됨",
-      "found": "검색됨",
+      "found": "검색에서 찾음",
       "attachedFiles": "첨부 파일",
       "closeButton": {
         "tooltip": "사이드바 닫기"
@@ -15667,6 +15782,9 @@
       "outOfRange": "{min, number}에서 {max, number} 사이의 숫자를 입력하세요",
       "belowMin": "{min, number} 이상의 숫자를 입력하세요",
       "aboveMax": "{max, number} 이하의 숫자를 입력하세요"
+    },
+    "inputColor": {
+      "pick": "색상 선택"
     }
   },
   "settings": {
@@ -15859,9 +15977,6 @@
           "title": "대비"
         },
         "description": "나만의 색상입니다. 비어 있는 필드는 워크스페이스 색상을 따릅니다.",
-        "picker": {
-          "tooltip": "색상 선택"
-        },
         "reset": "재설정",
         "title": "색상"
       }
@@ -17977,9 +18092,12 @@
   "scheduledTasks": {
     "unviewedResults": "새 결과",
     "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}}",
+    "runStoppedEarly": "조기 중지됨",
+    "runStoppedEarlyTooltip": "실행이 끝나기 전에 모든 단계를 사용했습니다. 채팅을 열어 결과를 확인하고 계속하세요.",
+    "runDropped": "누락됨",
+    "runDroppedTooltip": "워커 문제로 이 실행이 중지되었습니다. 누락된 실행은 자동화 실패로 계산되지 않습니다.",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
     "schedule": {
-      "cron": "Cron: {cron}",
       "everyMinutes": "{count, plural, other {#분마다}}",
       "everyHours": "{count, plural, other {#시간마다}}",
       "everyDays": "{count, plural, other {#일마다 {time}}}",
@@ -17988,18 +18106,36 @@
     },
     "list": {
       "new": "새 자동화",
-      "newShort": "새로 만들기"
+      "newShort": "새로 만들기",
+      "fromScratch": {
+        "title": "처음부터 만들기",
+        "description": "프롬프트를 작성하고 일정을 선택합니다."
+      }
+    },
+    "buildWithChat": {
+      "button": "{appName}(으)로 만들기",
+      "prompt": "다음 작업을 하는 자동화를 만들어 주세요: ",
+      "promptWithDraft": "다음 프롬프트를 실행하는 자동화를 만들어 주세요:\n\n{prompt}",
+      "description": "원하는 내용을 설명하세요. {appName}이(가) 필요한 것을 질문합니다.",
+      "footer": "무엇을 쓸지 모르겠나요?",
+      "handoffFailed": "채팅을 열 수 없습니다. 다시 시도하세요."
     },
     "actions": {
       "runNow": "한 번 실행",
       "pause": "일시 중지",
       "resume": "재개",
       "edit": "편집",
+      "duplicate": "복제",
       "delete": "삭제",
       "menu": "{name} 작업",
       "toasts": {
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
+        "runInProgress": "\"{name}\"은(는) 이미 실행 중입니다. 끝난 후 다시 실행하세요.",
+        "runInProgressTitle": "이미 실행 중입니다",
+        "runUnconfirmed": "Onyx에서 \"{name}\" 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
+        "runUnconfirmedTitle": "실행을 확인할 수 없음",
+        "viewRun": "실행 보기",
         "resumed": "자동화를 재개했습니다.",
         "paused": "자동화를 일시 중지했습니다.",
         "completed": "이 자동화는 남은 실행이 없으므로 완료되었습니다.",
@@ -18021,11 +18157,11 @@
       "loadMore": "더 보기",
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 자동화가 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다.} needs_integration {실패: 통합에 로그인해야 합니다.} other {실패: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
-      "retiredDetail": "더 이상 사용할 수 없음",
-      "errorDetail": "실패: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {수동} other {예약}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합 로그인을 기다리고 있었습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다. 이 실행을 보충하려면 이전 실행이 끝난 후 '한 번 실행'을 사용하세요.} other {건너뜀: 실행이 시작되지 않았습니다. '한 번 실행'으로 다시 시도하세요.}}",
+      "retiredDetail": "이 실행은 자동화가 채팅으로 옮겨지기 전의 실행이므로 열 수 없습니다.",
+      "errorDetail": "{hasChat, select, true {실패: {detail}. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: {detail}. 한 번 실행으로 다시 시도하세요.}}",
       "needsIntegration": "실패: 이 실행을 완료하려면 실행 채팅에서 {names}을(를) 연결하세요.",
       "columns": {
         "started": "시작",
@@ -18075,6 +18211,7 @@
       "loadFailed": "이 자동화를 불러오지 못했습니다.",
       "save": "저장",
       "saveAndRun": "저장하고 지금 실행",
+      "copyName": "{name} 사본",
       "errors": {
         "nameRequired": "이름을 입력하세요.",
         "promptRequired": "프롬프트를 입력하세요.",
@@ -18084,6 +18221,10 @@
         "created": "자동화를 만들었습니다.",
         "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
         "updated": "자동화를 업데이트했습니다.",
+        "updatedAndRun": "자동화를 업데이트했습니다. 실행을 시작했습니다.",
+        "updatedRunInProgress": "이미 실행 중이므로 새 실행을 시작하지 않았습니다.",
+        "updatedRunFailed": "자동화를 업데이트했지만 실행이 시작되지 않았습니다.",
+        "updatedRunUnconfirmed": "Onyx에서 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
         "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
@@ -18094,7 +18235,8 @@
         "prompt": {
           "label": "프롬프트",
           "description": "각 실행은 이 메시지를 새 채팅으로 보냅니다.",
-          "placeholder": "각 실행에서 수행할 작업을 설명하세요"
+          "placeholder": "각 실행에서 수행할 작업을 설명하세요",
+          "placeholders": "{placeholders}을(를) 직접 입력한 내용으로 바꾸세요."
         },
         "schedule": {
           "label": "일정",
@@ -18104,10 +18246,11 @@
           "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
         }
-      }
+      },
+      "detailsTitle": "세부 정보"
     },
     "banner": {
-      "title": "{task}의 예약 실행",
+      "title": "{source, select, MANUAL_RUN_NOW {{task}의 수동 실행} other {{task}의 예약 실행}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "자동화 보기"
@@ -18125,12 +18268,19 @@
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "add": "추가"
+        "add": "추가",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",
       "loadFailed": "자동화를 불러올 수 없습니다.",
-      "retry": "다시 시도"
+      "retry": "다시 시도",
+      "categories": {
+        "briefings": "일일 브리핑",
+        "engineering": "엔지니어링",
+        "customers": "고객 및 영업",
+        "research": "리서치 및 보고"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18162,6 +18312,46 @@
         "title": "고객 피드백",
         "description": "이번 주 고객 의견에서 주제를 찾습니다.",
         "prompt": "회사 문서에서 지원 티켓, 통화 메모, 설문 응답 등 지난 한 주의 고객 피드백을 검색하세요. 주제별로 묶고, 각 주제가 몇 번 나왔는지 세고, 주제마다 예시를 하나씩 인용해 주세요."
+      },
+      "inboxSummary": {
+        "title": "받은편지함 요약",
+        "description": "답장이 필요한 이메일과 나중에 봐도 되는 이메일.",
+        "prompt": "지난 근무일의 같은 시각 이후 내 Gmail 받은편지함에 온 이메일을 읽어 주세요. 먼저 내 답장이나 조치가 필요한 이메일을 나열해 주세요. 보낸 사람, 한 줄 요약, 내가 할 일, 마감일이 있으면 마감일을 알려 주세요. 그다음 참고용 이메일을 한 줄씩 나열해 주세요. 뉴스레터, 프로모션, 자동 알림은 제외해 주세요. 답장이나 조치가 필요한 이메일이 없으면 한 문장으로 그렇게 말하고 나머지는 나열하지 마세요."
+      },
+      "meetingPrep": {
+        "title": "회의 준비",
+        "description": "오늘 회의별 짧은 사전 브리핑.",
+        "prompt": "오늘 내 Google Calendar를 확인해 주세요. 다른 사람과의 회의마다 시간, 제목, 참석자, 회의 목적을 알려 주세요. 회사 문서에서 이전 회의록이나 열린 이슈 같은 관련 맥락을 검색하고, 내가 준비해야 할 점을 최대 세 가지 나열해 주세요. 종일 일정, 집중 시간, 내가 거절한 회의는 제외해 주세요. 오늘 다른 사람과의 회의가 없으면 \"오늘 준비할 회의가 없습니다.\"라고만 답해 주세요."
+      },
+      "slackDigest": {
+        "title": "Slack 채널 요약",
+        "description": "채널의 결정 사항, 열린 질문, 멘션.",
+        "prompt": "다음 Slack 채널에서 지난 근무일의 같은 시각 이후의 메시지를 읽어 주세요: [#channel-1, #channel-2]. 채널마다 내려진 결정, 아직 열린 질문, 나를 멘션하거나 내 의견을 묻는 메시지를 각 메시지 링크와 함께 나열해 주세요. 잡담과 봇 메시지는 제외해 주세요. 해당하는 내용이 없는 채널은 빼 주세요. 어느 채널에도 없으면 \"오늘 Slack에서 확인이 필요한 내용이 없습니다.\"라고만 답해 주세요."
+      },
+      "prReviewQueue": {
+        "title": "풀 리퀘스트 리뷰 대기열",
+        "description": "내 리뷰를 기다리는 풀 리퀘스트.",
+        "prompt": "GitHub에서 [owner/repository]의 열린 풀 리퀘스트 중 나 또는 내 팀에 리뷰를 요청한 것을 찾아 주세요. 오래 기다린 순서로 정렬해 주세요. 각각에 대해 제목과 링크, 작성자, 대기 시간, 변경된 파일 수와 줄 수, 체크 통과 여부를 알려 주세요. 영업일 기준 이틀 넘게 기다린 것은 표시해 주세요. 초안 풀 리퀘스트는 제외해 주세요. 내 리뷰를 기다리는 풀 리퀘스트가 없으면 \"리뷰를 기다리는 풀 리퀘스트가 없습니다.\"라고만 답해 주세요."
+      },
+      "weeklyShipped": {
+        "title": "이번 주 출시 내역",
+        "description": "이번 주 저장소에 병합된 내용.",
+        "prompt": "GitHub에서 지난 7일 동안 [owner/repository]의 기본 브랜치에 병합된 풀 리퀘스트를 나열해 주세요. 먼저 사용자에게 가장 중요한 변경 사항을 세 문장 이내로 요약해 주세요. 그다음 풀 리퀘스트를 기능, 수정, 내부 변경으로 나누어 링크와 작성자를 포함해 한 줄씩 나열해 주세요. 의존성 업데이트와 기타 자동 풀 리퀘스트는 제외해 주세요. 병합된 것이 없으면 \"이번 주 병합된 내용이 없습니다.\"라고만 답해 주세요."
+      },
+      "linearTriage": {
+        "title": "Linear 분류",
+        "description": "담당자나 우선순위가 없는 새 이슈.",
+        "prompt": "Linear에서 [팀 이름] 팀의 이슈 중 Triage에 있거나, 지난 근무일의 같은 시각 이후 생성되었고 담당자나 우선순위가 없는 이슈를 찾아 주세요. 각각에 대해 식별자와 링크, 제목, 한 문장 요약, 그리고 제안하는 우선순위와 담당자를 이유와 함께 알려 주세요. 열린 이슈와 중복일 수 있는 이슈는 표시해 주세요. 어떤 이슈도 변경하지 마세요. 분류가 필요한 이슈가 없으면 \"오늘 분류가 필요한 이슈가 없습니다.\"라고만 답해 주세요."
+      },
+      "cycleStatus": {
+        "title": "사이클 현황",
+        "description": "현재 Linear 사이클의 진행 상황과 위험.",
+        "prompt": "Linear에서 [팀 이름] 팀의 현재 사이클을 확인해 주세요. 완료, 진행 중, 시작 전 이슈 수를 알려 주고 진행 상황을 사이클의 남은 기간과 비교해 주세요. 막힌 이슈, 3일 이상 변화가 없는 이슈, 담당자가 없는 이슈를 링크와 이유와 함께 나열해 주세요. 마지막으로 사이클 안에 끝나지 못할 가능성이 가장 큰 이슈를 알려 주세요. 막히거나 멈추거나 위험한 이슈가 없으면 사이클이 예정대로 진행 중이라고 한 문장으로 말해 주세요."
+      },
+      "dealPipeline": {
+        "title": "거래 파이프라인 검토",
+        "description": "진전되었거나 곧 마감되거나 정체된 내 거래.",
+        "prompt": "HubSpot에서 내가 소유한 진행 중인 거래를 검토해 주세요. 지난 7일 동안 단계가 바뀐 거래, 14일 이내에 마감 예정인 거래, 14일 이상 활동이 없는 거래를 나열해 주세요. 거래마다 이름, 금액, 단계, 마감일, 내가 할 다음 단계를 알려 주세요. 단계가 바뀌었거나 곧 마감되거나 정체된 거래가 없으면 \"이번 주 파이프라인에 변화나 위험이 없습니다.\"라고만 답해 주세요."
       }
     },
     "scheduleEditor": {
@@ -18171,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "반복 간격",
-        "unitLabel": "단위"
+        "unitLabel": "단위",
+        "minimum": "자동화는 최대 {unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}}에 한 번 실행됩니다."
       },
       "intervalUnits": {
         "days": "일",
@@ -18193,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "간격은 1 이상의 정수여야 합니다.",
-        "dayIntervalTimeRequired": "일 단위 간격에는 시간을 선택하세요.",
+        "intervalBelowMinimum": "{unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}} 이상의 간격을 선택하세요.",
+        "dayIntervalTimeRequired": "실행이 시작되는 시간을 선택하세요.",
         "timeRequired": "시간을 선택하세요.",
-        "weekdayOutOfRange": "요일 값은 0-6(일..토)이어야 합니다.",
+        "weekdayOutOfRange": "일요일부터 토요일까지의 요일을 선택하세요.",
         "cronRequired": "Cron 표현식을 입력하세요.",
         "cronFieldCount": "Cron에는 정확히 5개의 필드(분 시 일 월 요일)가 있어야 합니다."
       },
@@ -18210,7 +18402,9 @@
           "cron": "Cron 표현식"
         }
       },
-      "summary": "{schedule} ({timeZone})"
+      "nextRuns": "다음 실행: {runs}",
+      "nextRunsIfSavedNow": "지금 저장할 경우 다음 실행: {runs}",
+      "timeZoneNote": "시간대: {timeZone}"
     },
     "approval": {
       "headline": {
@@ -18267,6 +18461,10 @@
         "off": "사용자 지정에서 꺼짐",
         "signIn": "로그인 필요"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "이 자동화는 {name}을(를) 사용합니다. 실행 시 읽을 수 있도록 연결하세요.",
+      "unavailable": "이 자동화는 {name}을(를) 사용하지만 {name}을(를) 사용할 수 없습니다. 관리자에게 설정을 요청하세요."
     }
   },
   "profile": {

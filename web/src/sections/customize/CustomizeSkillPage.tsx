@@ -1,8 +1,8 @@
 "use client";
 
-import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useEffect, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { useSkillVersions } from "@/lib/plugins/hooks";
 import useSWR, { useSWRConfig } from "swr";
 import { Button, MessageCard } from "@opal/components";
 import { Section } from "@opal/layouts";
@@ -87,7 +87,7 @@ export default function CustomizeSkillPage({
   const { user } = useUser();
   const { mutate } = useSWRConfig();
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const list = useUserSkills();
+  const list = useUserSkills(true, skillId);
   const enablement = usePluginEnablement(list.refresh);
   const listHref =
     from === "admin" ? "/admin/skills" : customizeTabHref("skills");
@@ -135,10 +135,7 @@ export default function CustomizeSkillPage({
   );
   // A viewer gets the version they run and the earlier ones, read-only.
   const versioned = canEdit || (listed?.source === "custom" && !isPlugin);
-  const versions = useSWR<SkillVersionResponse[]>(
-    versioned ? SWR_KEYS.pluginVersions(skillId) : null,
-    errorHandlingFetcher
-  );
+  const versions = useSkillVersions(versioned ? skillId : null);
   // A plugin, and a plugin's skill (`?skill=`), open under Plugins.
   const pluginSkillPath = searchParams.get("skill");
   useEffect(() => {

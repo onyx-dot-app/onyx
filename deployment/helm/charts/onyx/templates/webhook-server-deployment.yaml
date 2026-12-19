@@ -55,7 +55,7 @@ spec:
         - name: webhook-server
           securityContext:
             {{- include "onyx.containerSecurityContext" .Values.webhookServer.securityContext | nindent 12 }}
-          image: "{{ .Values.webhookServer.image.repository }}:{{ .Values.webhookServer.image.tag | default .Values.global.version }}"
+          image: "{{ .Values.webhookServer.image.repository }}:{{ .Values.webhookServer.image.tag | default (include "onyx.appVersion" .) }}"
           imagePullPolicy: {{ .Values.global.pullPolicy }}
           command: [{{ include "onyx.customCACerts.commandPrefix" . }}"python", "onyx/webhook_server_main.py"]
           ports:

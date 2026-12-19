@@ -878,7 +878,11 @@ class _LibraryTool(SandboxTool):
         )
 
     def approval_details(
-        self, arguments: dict[str, JsonValue]
+        self,
+        arguments: dict[str, JsonValue],
+        *,
+        run_id: str,  # noqa: ARG002
+        call_id: str,  # noqa: ARG002
     ) -> ToolApprovalDetails | None:
         try:
             request = self.operation_request(arguments)

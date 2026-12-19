@@ -1,0 +1,32 @@
+name: Audit sandbox host-agent
+description: Verify the staged image by digest with ods-audit.
+inputs:
+  digest:
+    description: Digest of the staged image.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Scan the Go module with govulncheck
+      shell: bash
+      run: bash .github/scripts/check-sandbox-go.sh
+
+    # An unignored critical in the image stops the tag, as for the other
+    # release images. Amazon rates kernel advisories "important" (high), so
+    # the kernel and Firecracker pins gate at high.
+    - name: Audit the pushed image, the guest kernel and Firecracker
+      env:
+        DIGEST: ${{ inputs.digest }}
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::Expected a staged image digest."
+          exit 1
+        fi
+        docker pull --platform linux/amd64 "onyxdotapp/craft-fc-host-agent@${DIGEST}"
+        status=0
+        "${RUNNER_TEMP}/ods-audit" image "onyxdotapp/craft-fc-host-agent@${DIGEST}" --fail-on=critical --strict || status=1
+        "${RUNNER_TEMP}/ods-audit" craft-fc --fail-on=high || status=1
+        exit "${status}"

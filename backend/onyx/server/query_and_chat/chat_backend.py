@@ -58,6 +58,7 @@ from onyx.chat.incognito import (
 )
 from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.models import (
+    AnswerStream,
     ChatFullResponse,
     ChatResponseOutcome,
     CreateChatSessionID,
@@ -79,6 +80,7 @@ from onyx.chat.run_store import (
     request_response_stop,
     stop_response,
 )
+from onyx.chat.session_model import validate_session_request
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
@@ -192,7 +194,8 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding import environment
+from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -672,7 +675,7 @@ def get_chat_session(
         db_session, session_id, user_id, page_message_ids
     )
     if (
-        LOCAL_SEEDING
+        environment.LOCAL_SEEDING
         and session_id.version == 5
         and user_id is not None
         and not is_shared
@@ -1047,6 +1050,35 @@ def _limit_mcp_oauth_turn(
     return True
 
 
+def _stream_chat_response(
+    packets: AnswerStream, protocol_version: int = 1
+) -> StreamingResponse:
+    def stream_generator() -> Generator[str, None, None]:
+        # v2 re-shapes each object as an ACP update (acp_stream.py).
+        acp = ChatAcpTranslator() if protocol_version == 2 else None
+        try:
+            for obj in packets:
+                if acp is None:
+                    yield get_json_line(obj.model_dump())
+                else:
+                    for update in acp.translate(obj.model_dump()):
+                        yield get_json_line(update)
+
+        except Exception as e:
+            logger.exception("Error in chat message streaming")
+            error = unhandled_stream_error(e).model_dump()
+            if acp is None:
+                yield get_json_line(error)
+            else:
+                for update in acp.translate(error):
+                    yield get_json_line(update)
+
+        finally:
+            logger.debug("Stream generator finished")
+
+    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+
+
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
 @router.post(
@@ -1161,6 +1193,8 @@ def handle_send_chat_message(
         else ApprovalMode.INTERACTIVE
     )
 
+    validate_session_request(chat_message_req)
+
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)
     is_multi_model = (
         chat_message_req.llm_overrides is not None
@@ -1170,30 +1204,21 @@ def handle_send_chat_message(
         # Narrowed here; is_multi_model already checked llm_overrides is not None
         llm_overrides = chat_message_req.llm_overrides or []
 
-        def multi_model_stream_generator() -> Generator[str, None, None]:
-            try:
-                for obj in handle_multi_model_stream(
-                    new_msg_req=chat_message_req,
-                    user=user,
-                    llm_overrides=llm_overrides,
-                    litellm_additional_headers=get_relevant_headers(
-                        request.headers, LITELLM_PASS_THROUGH_HEADERS
-                    ),
-                    custom_tool_additional_headers=get_relevant_headers(
-                        request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
-                    ),
-                    mcp_headers=chat_message_req.mcp_headers,
-                    request_headers=dict(request.headers),
-                    approval_mode=approval_mode,
-                ):
-                    yield get_json_line(obj.model_dump())
-            except Exception as e:
-                logger.exception("Error in multi-model streaming")
-                yield get_json_line(unhandled_stream_error(e).model_dump())
-
-        return StreamingResponse(
-            multi_model_stream_generator(), media_type="text/event-stream"
+        packets = handle_multi_model_stream(
+            new_msg_req=chat_message_req,
+            user=user,
+            llm_overrides=llm_overrides,
+            litellm_additional_headers=get_relevant_headers(
+                request.headers, LITELLM_PASS_THROUGH_HEADERS
+            ),
+            custom_tool_additional_headers=get_relevant_headers(
+                request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
+            ),
+            mcp_headers=chat_message_req.mcp_headers,
+            request_headers=dict(request.headers),
+            approval_mode=approval_mode,
         )
+        return _stream_chat_response(packets)
 
     if is_multi_model and not chat_message_req.stream:
         raise OnyxError(
@@ -1244,46 +1269,22 @@ def handle_send_chat_message(
             result.chat_session_id = chat_message_req.chat_session_id
         return result
 
-    # Streaming path, normal Onyx UI behavior
-    def stream_generator() -> Generator[str, None, None]:
-        response_future = Future[ChatResponseOutcome]()
-        # v2 re-shapes each object as an ACP update (acp_stream.py).
-        acp = ChatAcpTranslator() if chat_message_req.protocol_version == 2 else None
-        try:
-            for obj in handle_stream_message_objects(
-                new_msg_req=chat_message_req,
-                user=user,
-                litellm_additional_headers=get_relevant_headers(
-                    request.headers, LITELLM_PASS_THROUGH_HEADERS
-                ),
-                custom_tool_additional_headers=get_relevant_headers(
-                    request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
-                ),
-                mcp_headers=chat_message_req.mcp_headers,
-                request_headers=dict(request.headers),
-                additional_context=chat_message_req.additional_context,
-                response_future=response_future,
-                approval_mode=approval_mode,
-            ):
-                if acp is None:
-                    yield get_json_line(obj.model_dump())
-                else:
-                    for update in acp.translate(obj.model_dump()):
-                        yield get_json_line(update)
-
-        except Exception as e:
-            logger.exception("Error in chat message streaming")
-            error = unhandled_stream_error(e).model_dump()
-            if acp is None:
-                yield get_json_line(error)
-            else:
-                for update in acp.translate(error):
-                    yield get_json_line(update)
-
-        finally:
-            logger.debug("Stream generator finished")
-
-    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+    packets = handle_stream_message_objects(
+        new_msg_req=chat_message_req,
+        user=user,
+        litellm_additional_headers=get_relevant_headers(
+            request.headers, LITELLM_PASS_THROUGH_HEADERS
+        ),
+        custom_tool_additional_headers=get_relevant_headers(
+            request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
+        ),
+        mcp_headers=chat_message_req.mcp_headers,
+        request_headers=dict(request.headers),
+        additional_context=chat_message_req.additional_context,
+        response_future=Future[ChatResponseOutcome](),
+        approval_mode=approval_mode,
+    )
+    return _stream_chat_response(packets, chat_message_req.protocol_version)
 
 
 @router.put("/set-message-as-latest")
@@ -2401,6 +2402,10 @@ def submit_pending_chat_message(
     _api_key_usage_check: None = Depends(check_api_key_usage),
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
+    if is_mock_chat_id(session_id):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Mock chats run one message at a time."
+        )
     chat_session = get_human_input_session(db_session, session_id, user)
     # A running response takes a sent message without a new turn's checks.
     key_scope = fetch_api_key_chat_scope(db_session, user)

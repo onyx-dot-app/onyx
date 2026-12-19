@@ -12,6 +12,7 @@
 
 export { default as createSharedHook } from "@opal/hooks/createSharedHook";
 export { default as useContainerCenter } from "@opal/hooks/useContainerCenter";
+export { default as useDeadline } from "@opal/hooks/useDeadline";
 export { default as useDebouncedValue } from "@opal/hooks/useDebouncedValue";
 export { default as useFocusOnMount } from "@opal/hooks/useFocusOnMount";
 export { default as useHeldValue } from "@opal/hooks/useHeldValue";

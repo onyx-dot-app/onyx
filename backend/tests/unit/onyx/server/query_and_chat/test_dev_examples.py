@@ -5,7 +5,7 @@ from typing import get_args
 import pytest
 
 from onyx.configs import app_configs
-from onyx.db.seeding import chat_history_seeding
+from onyx.db.seeding import environment
 from onyx.db.seeding.chat_history_seeding import chat_examples
 from onyx.server.query_and_chat.dev_examples import example_packets
 from onyx.server.query_and_chat.streaming_models import (
@@ -89,9 +89,9 @@ def test_gallery_rejects_libpq_destination_overrides(
     monkeypatch.setattr(configs, "MULTI_TENANT", False)
     monkeypatch.delenv("PGHOSTADDR", raising=False)
     monkeypatch.delenv("PGSERVICE", raising=False)
-    assert run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
+    assert run_path(environment.__file__)["LOCAL_SEEDING"]
     monkeypatch.setenv(variable, "192.0.2.1" if variable == "PGHOSTADDR" else "other")
-    assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
+    assert not run_path(environment.__file__)["LOCAL_SEEDING"]
 
 
 @pytest.mark.parametrize(
@@ -112,4 +112,4 @@ def test_gallery_rejects_url_destination_overrides(
     monkeypatch.delenv("PGHOSTADDR", raising=False)
     monkeypatch.delenv("PGSERVICE", raising=False)
     monkeypatch.setattr(app_configs, field, value)
-    assert not run_path(chat_history_seeding.__file__)["LOCAL_SEEDING"]
+    assert not run_path(environment.__file__)["LOCAL_SEEDING"]

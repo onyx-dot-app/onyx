@@ -100,6 +100,8 @@ _TABLES_KEPT_WITHOUT_MODEL = frozenset(
 # left the model, and the indexes and constraints that use them.
 _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
     {
+        ("user", "role"),
+        ("user__user_group", "is_curator"),
         *(
             ("skill", column)
             for column in (
@@ -121,6 +123,8 @@ _COLUMNS_KEPT_WITHOUT_MODEL = frozenset(
         ("integration__user_group", "permission"),
         ("integration", "external_app_id"),
         ("gated_app", "external_app_id"),
+        ("user__external_user_group_id", "stale"),
+        ("public_external_user_group", "stale"),
     }
 )
 # Kept indexes that the column rule above does not catch, for example one

@@ -137,7 +137,8 @@ export default async function Layout({ children }: LayoutProps) {
   // default when there is none (see src/i18n/request.ts).
   const locale = await getLocale();
   const messages = await getMessages();
-  const workspaceThemeColors = themeColorsOf(await fetchEnterpriseSettingsSS());
+  const enterpriseSettings = await fetchEnterpriseSettingsSS();
+  const workspaceThemeColors = themeColorsOf(enterpriseSettings);
   // <html lang> and the direction drop the numbering extension, which belongs
   // to Intl, not the document. UserProvider refreshes when <html lang> differs
   // from the effective language.
@@ -149,7 +150,11 @@ export default async function Layout({ children }: LayoutProps) {
   // user's fonts and theme colors.
   const appearanceCookie = cookieStore.get(APPEARANCE_COOKIE_NAME)?.value;
   const appearance = parseAppearanceCookie(appearanceCookie);
-  const userThemeColors = parseThemeColorsCookie(appearanceCookie);
+  // A cookie from before the admin turned personal colors off still holds
+  // them, until the next /me response replaces it.
+  const userThemeColors = enterpriseSettings?.allow_user_theme_colors
+    ? parseThemeColorsCookie(appearanceCookie)
+    : themeColorsOf(null);
 
   let dir: HtmlDir = htmlDirForLocale(language);
   // Dev-only escape hatch so QA can preview either direction without

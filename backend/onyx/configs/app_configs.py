@@ -1237,6 +1237,13 @@ SCHEDULED_TASK_FIRE_WINDOW_SECONDS = max(
     0, int(os.environ.get("SCHEDULED_TASK_FIRE_WINDOW_SECONDS") or 300)
 )
 
+# The shortest time between two fires of one task. A save of a schedule with
+# fires closer than this fails. 0 or a value that is not an integer turns the
+# check off. The limit is at most one day, which also bounds the check's work.
+SCHEDULED_TASK_MIN_INTERVAL_MINUTES = min(
+    24 * 60, max(0, _int_env("SCHEDULED_TASK_MIN_INTERVAL_MINUTES", 60) or 0)
+)
+
 # The maximum number of tasks that can be queued up to sync to the document index
 # in a single pass. Connector deletion queues cleanup for at most this many
 # documents per pass, so the broker holds at most one pass per cc_pair.

@@ -107,7 +107,6 @@ def _tool_contents(sent: Mapping[str, Any]) -> list[Any]:
 @pytest.mark.parametrize(
     ("provider", "model", "api_base"),
     [
-        ("openai", "gpt-4.1", None),
         ("openai", "gpt-5.5", None),
         ("anthropic", "claude-sonnet-5", None),
         # An OpenAI-compatible server may reject the extra keys.
@@ -243,7 +242,7 @@ def test_a_tool_result_with_images_marks_its_last_text_part() -> None:
 
 
 def test_prefix_mark_stays_off_requests_without_explicit_caching() -> None:
-    sent = _sent("openai", "gpt-4.1", _turn([], cacheable=True))
+    sent = _sent("openai", "gpt-5.5", _turn([], cacheable=True))
     assert "prompt_cache_options" not in sent
     assert _user_contents(sent)[0] == "Question"
     assert all("cache_breakpoint" not in message for message in sent["messages"])
@@ -353,7 +352,7 @@ def test_cache_retry_releases_environment_lock_and_keeps_caching_disabled(
     )
     other = get_llm(
         provider="openai",
-        model="gpt-4.1",
+        model="gpt-5.5",
         deployment_name=None,
         max_input_tokens=100_000,
     )
@@ -512,6 +511,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
     )
     with patch("onyx.llm.multi_llm._env_injection_enabled", return_value=False):
         request = GenerationRequest(
+            system_prompt="Stable instructions",
             messages=_turn(cacheable=True),
             options=GenerationOptions(reasoning_effort=ReasoningEffort.HIGH),
         )
@@ -531,6 +531,7 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         assert bodies[-1]["reasoning"] == bodies[0]["reasoning"]
         assert bodies[-1]["reasoning"]["effort"] == "high"
         assert bodies[-1].get("temperature") == bodies[0].get("temperature")
+        assert bodies[-1]["instructions"] == "Stable instructions"
         assert "prompt_cache_options" not in bodies[-1]
         assert [
             item["output"]
@@ -556,7 +557,13 @@ def test_real_bridge_preserves_breakpoints_in_responses_body(
         for text in _RESULTS
     ]
 
-    assert bodies[0]["input"][0]["content"] == [
+    assert "instructions" not in bodies[0]
+    assert bodies[0]["input"][0] == {
+        "type": "message",
+        "role": "system",
+        "content": [{"type": "input_text", "text": "Stable instructions"}],
+    }
+    assert bodies[0]["input"][1]["content"] == [
         {**_MARKED_QUESTION[0], "type": "input_text"}
     ]
     assert bodies[0]["input"][-1]["content"] == [

@@ -3,12 +3,19 @@
 import { useId, useRef, useState } from "react";
 import useSWR, { mutate as swrMutate } from "swr";
 import { useTranslations } from "next-intl";
-import { Text, TextButton, useCreateModal, Button } from "@opal/components";
+import { Button, LinkButton, Text, useCreateModal } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { IllustrationContent, Section, toast } from "@opal/layouts";
 import { SvgPlug } from "@opal/icons";
 import { errorHandlingFetcher } from "@/lib/fetcher";
+import { connectStep } from "@/lib/integrations/connect";
 import { useMemberIntegrations } from "@/lib/integrations/hooks";
+import type { MemberIntegration } from "@/lib/integrations/types";
+import {
+  isTemplateIntegration,
+  type TemplateIntegration,
+} from "@/lib/scheduledTasks/templates";
 import type {
   TaskActionSettings,
   TaskIntegrationLink,
@@ -24,7 +31,9 @@ import TaskIntegrationRow, {
 } from "@/sections/scheduledTasks/TaskIntegrationRow";
 import TaskAppActionsModal from "@/sections/scheduledTasks/TaskAppActionsModal";
 import ActionPoliciesLoadError from "@/sections/scheduledTasks/ActionPoliciesLoadError";
-import TaskConnectIntegrationsModal from "@/sections/scheduledTasks/TaskConnectIntegrationsModal";
+import TaskConnectIntegrationsModal, {
+  CandidateRow,
+} from "@/sections/scheduledTasks/TaskConnectIntegrationsModal";
 import { useIntegrationProblemText } from "@/lib/scheduledTasks/hooks";
 
 /** The integrations of a form that a sign-in redirect left. */
@@ -47,33 +56,43 @@ function fitSettings(
 export interface RestoredIntegrations {
   /** Null: the list had not loaded, so the task's links start as usual. */
   links: TaskIntegrationLink[] | null;
-  /** The integration whose sign-in left the page. */
-  connectingId: number;
+  /** The integration whose sign-in left the page; null for links that a
+   * copied task starts with. */
+  connectingId: number | null;
+  /** The links of the task that the form copies. */
+  copied?: TaskIntegrationLink[];
 }
 
 interface TaskActionPoliciesProps {
   taskId: string | null;
   value: TaskIntegrationLink[] | null;
   onChange: (value: TaskIntegrationLink[]) => void;
+  /** Called when the user changes the list, not on a background update. */
+  onEdit?: () => void;
   /** The task's integrations, or the catalog for a new task. */
   url: string;
   /** The task's integrations that a run cannot use; those without a row in
    * the list (no access, removed) show as their own rows. */
   problems?: readonly TaskIntegrationProblem[];
-  /** Replaces the starting value after a sign-in redirect. */
+  /** Replaces the starting value after a sign-in redirect, or with the
+   * links of a copied task. */
   restored?: RestoredIntegrations | null;
   /** Called before a blocked sign-in tab moves a sign-in to this page. */
   onRedirect?: (integrationId: number) => boolean | void;
+  /** The integration that the task's template uses. */
+  suggested?: TemplateIntegration;
 }
 
 export default function TaskActionPolicies({
   taskId,
   value,
   onChange,
+  onEdit,
   url,
   problems = [],
   restored = null,
   onRedirect,
+  suggested,
 }: TaskActionPoliciesProps) {
   const t = useTranslations("actionPolicies");
   const openingId = useId();
@@ -146,6 +165,9 @@ export default function TaskActionPolicies({
           for (const link of returned)
             pruned.current.delete(link.integration_id);
           kept.push(...returned);
+          const reconnected = returned.some((link) =>
+            readied.current.has(link.integration_id)
+          );
           // A readied integration already on the task is done; turning it
           // off later must not add it back.
           for (const link of kept) readied.current.delete(link.integration_id);
@@ -153,6 +175,8 @@ export default function TaskActionPolicies({
             .filter((integration) => readied.current.has(integration.id))
             .map(linkOf);
           for (const link of added) readied.current.delete(link.integration_id);
+          // The user asked for these integrations, so their arrival is an edit.
+          if (added.length > 0 || reconnected) onEdit?.();
           if (
             kept.length !== current.length ||
             trimmed ||
@@ -163,6 +187,15 @@ export default function TaskActionPolicies({
           return;
         }
         setSeeded(true);
+        // A link whose integration is not in the list, such as one whose
+        // connection expired, comes back with its settings if the user
+        // connects it before a save.
+        for (const link of [
+          ...(restored?.copied ?? []),
+          ...(restored?.links ?? []),
+        ])
+          if (!listed.has(link.integration_id))
+            pruned.current.set(link.integration_id, link);
         const defaults = catalog
           .filter((integration) => integration.enabled)
           .map(linkOf);
@@ -185,10 +218,33 @@ export default function TaskActionPolicies({
         );
         for (const integration of catalog)
           readied.current.delete(integration.id);
-        onChange([...links, ...added.map(linkOf)]);
+        const joined = added.map((integration) => {
+          const held =
+            pruned.current.get(integration.id) ??
+            restored?.copied?.find(
+              (link) => link.integration_id === integration.id
+            );
+          pruned.current.delete(integration.id);
+          return held ? fit(held) : linkOf(integration);
+        });
+        onChange([...links, ...joined]);
       },
     }
   );
+  /** Turns an integration on for the task once a connect makes it ready. A
+   * turn-on that ends after the user turned the integration on or off for
+   * the task must not undo that choice. */
+  function readyHandler(): (integrationId: number) => void {
+    const seen = new Map(toggles.current);
+    return (integrationId) => {
+      if (
+        (toggles.current.get(integrationId) ?? 0) ===
+        (seen.get(integrationId) ?? 0)
+      )
+        readied.current.add(integrationId);
+      void mutate();
+    };
+  }
   return (
     <DetailSection title={t("taskAppsTitle")}>
       <Section height="auto" alignItems="stretch" gap={1}>
@@ -215,46 +271,39 @@ export default function TaskActionPolicies({
                   // The user's choice replaces a turn-on still waiting for a list.
                   readied.current.delete(id);
                 }
+              onEdit?.();
               onChange(next);
             }}
-            onConnected={() => void mutate()}
+            onConnected={() => {
+              // The user asked for this connect, so it counts as an edit.
+              onEdit?.();
+              void mutate();
+            }}
             onRedirect={onRedirect}
+            suggested={suggested}
+            readyHandler={readyHandler}
             taskId={taskId}
             unavailable={problems.filter(
               (problem) =>
                 problem.kind === "no_access" || problem.kind === "removed"
             )}
           />
-          <Section
-            flexDirection="row"
-            justifyContent="start"
-            alignItems="center"
-            height="auto"
-            gap={1}
-            wrap
-          >
-            <Text font="secondary-body" color="text-03">
-              {t("moreIntegrations.prompt")}
-            </Text>
-            <TextButton
-              font="secondary-action"
-              onClick={() => {
-                const seen = new Map(toggles.current);
-                // A turn-on that ends after the user turned the integration on
-                // or off for the task must not undo that choice.
-                setConnectReady(() => (integrationId: number) => {
-                  if (
-                    (toggles.current.get(integrationId) ?? 0) ===
-                    (seen.get(integrationId) ?? 0)
-                  )
-                    readied.current.add(integrationId);
-                  void mutate();
-                });
-              }}
-            >
-              {t("moreIntegrations.link")}
-            </TextButton>
-          </Section>
+          <Text as="p" font="secondary-body" color="text-03">
+            {richNodes(
+              <>
+                {t("moreIntegrations.prompt")}{" "}
+                <LinkButton
+                  external={false}
+                  onClick={() => {
+                    const ready = readyHandler();
+                    setConnectReady(() => ready);
+                  }}
+                >
+                  {t("moreIntegrations.link")}
+                </LinkButton>
+              </>
+            )}
+          </Text>
         </>
       )}
       {connectReady && (
@@ -269,12 +318,79 @@ export default function TaskActionPolicies({
   );
 }
 
+type Suggestion =
+  | { kind: "connect"; candidate: MemberIntegration }
+  | { kind: "unavailable" }
+  | { kind: "loading" }
+  | { kind: "failed"; retry: () => void };
+
+/** The template's integration when the task list does not show it: one it
+ * can connect, or none that the user can use. */
+function suggestionOf(
+  suggested: TemplateIntegration | undefined,
+  integrations: readonly TaskIntegrationView[],
+  members: ReturnType<typeof useMemberIntegrations>
+): Suggestion | null {
+  if (!suggested) return null;
+  if (members.error && !members.data)
+    return { kind: "failed", retry: () => void members.mutate() };
+  if (!members.data) return { kind: "loading" };
+  const matches = members.data.filter((integration) =>
+    isTemplateIntegration(integration, suggested)
+  );
+  if (
+    matches.some((match) =>
+      integrations.some((integration) => integration.id === match.id)
+    )
+  )
+    return null;
+  const candidate = matches.find(
+    (integration) =>
+      integration.access.state === "not_connected" &&
+      connectStep(integration) !== null
+  );
+  return candidate ? { kind: "connect", candidate } : { kind: "unavailable" };
+}
+
+interface SuggestedRowProps {
+  suggested: TemplateIntegration;
+  candidate: MemberIntegration;
+  readyHandler: () => (integrationId: number) => void;
+  onRedirect?: (integrationId: number) => boolean | void;
+}
+
+/** The template's integration as a row of the list, with Connect. */
+function SuggestedRow({
+  suggested,
+  candidate,
+  readyHandler,
+  onRedirect,
+}: SuggestedRowProps) {
+  const t = useTranslations("scheduledTasks.suggestedIntegration");
+  // A connect can end after a focus refresh put the integration in the list
+  // and the user turned it on or off, so the handler keeps the switch counts
+  // from when the row showed, as the modal does from when it opened. The
+  // row mounts again each time it shows.
+  const [onReady] = useState(readyHandler);
+  return (
+    <CandidateRow
+      integration={candidate}
+      status={t("connect", { name: suggested.name })}
+      onReady={onReady}
+      onRedirect={onRedirect}
+    />
+  );
+}
+
 interface IntegrationListProps {
   integrations: TaskIntegrationView[] | null;
   value: TaskIntegrationLink[];
   onChange: (value: TaskIntegrationLink[]) => void;
   onConnected: () => void;
   onRedirect?: (integrationId: number) => boolean | void;
+  /** The integration that the task's template uses. */
+  suggested?: TemplateIntegration;
+  readyHandler: () => (integrationId: number) => void;
   taskId: string | null;
   unavailable: TaskIntegrationProblem[];
 }
@@ -284,11 +400,16 @@ function IntegrationList({
   onChange,
   onConnected,
   onRedirect,
+  suggested,
+  readyHandler,
   taskId,
   unavailable,
 }: IntegrationListProps) {
   const t = useTranslations("actionPolicies");
+  const tSuggested = useTranslations("scheduledTasks.suggestedIntegration");
+  const tIntegrations = useTranslations("customize.integrations");
   const members = useMemberIntegrations();
+  const suggestion = suggestionOf(suggested, integrations ?? [], members);
   const [editingId, setEditingId] = useState<number | null>(null);
   // The settings of an integration the user turned off, so turning it on
   // again restores them.
@@ -296,13 +417,20 @@ function IntegrationList({
     Record<number, TaskActionSettings>
   >({});
   const actionsModal = useCreateModal();
-  if (!integrations)
+  if (!integrations || suggestion?.kind === "loading")
     return (
       <Text as="p" font="secondary-body" color="text-03">
         {t("loading")}
       </Text>
     );
-  if (integrations.length === 0 && unavailable.length === 0)
+  if (suggestion?.kind === "failed" && integrations.length === 0)
+    return (
+      <ActionPoliciesLoadError
+        retry={suggestion.retry}
+        message={tIntegrations("loadFailed")}
+      />
+    );
+  if (integrations.length === 0 && unavailable.length === 0 && !suggestion)
     return (
       <IllustrationContent
         size="sm"
@@ -323,7 +451,30 @@ function IntegrationList({
   }
   return (
     <>
+      {suggestion?.kind === "failed" && (
+        <ActionPoliciesLoadError
+          retry={suggestion.retry}
+          message={tIntegrations("loadFailed")}
+        />
+      )}
       <Section height="auto" alignItems="stretch" gap={0}>
+        {suggested && suggestion?.kind === "connect" && (
+          <SuggestedRow
+            suggested={suggested}
+            candidate={suggestion.candidate}
+            readyHandler={readyHandler}
+            onRedirect={onRedirect}
+          />
+        )}
+        {suggested && suggestion?.kind === "unavailable" && (
+          <IntegrationLine
+            icon={SvgPlug}
+            name={suggested.name}
+            status={tSuggested("unavailable", { name: suggested.name })}
+            warning
+            fullStatus
+          />
+        )}
         {integrations.map((integration) => {
           const link = linkFor(integration.id);
           return (

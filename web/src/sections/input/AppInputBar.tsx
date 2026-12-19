@@ -5,6 +5,7 @@ import { useManagesModels, useNoModelsTooltip } from "@/lib/common/hooks";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
+import { useHeldValue } from "@opal/hooks";
 import { IconLoader } from "@opal/loaders";
 import React, {
   useCallback,
@@ -53,6 +54,7 @@ import {
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
+  trimComposedMessage,
 } from "@/lib/chat/mentions";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -171,6 +173,11 @@ export interface AppInputBarProps {
    */
   lockedTooltip?: string;
   /**
+   * The onboarding flow shows. It sets up the model, so the locked bar does
+   * not offer a second way to do it.
+   */
+  onboarding?: boolean;
+  /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
    */
@@ -254,6 +261,7 @@ const AppInputBar = React.memo(function AppInputBar({
   setPresentingDocument,
   disabled = false,
   lockedTooltip,
+  onboarding = false,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -469,7 +477,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  // A reload of the providers keeps the last answer.
+  const noModels = useHeldValue(
+    !llmManager.isLoadingProviders && !llmManager.hasAnyProvider,
+    llmManager.isLoadingProviders
+  );
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
@@ -480,8 +492,10 @@ const AppInputBar = React.memo(function AppInputBar({
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
       : noModelsTooltip("chat");
-  // Locked only for the missing model: the bar offers the way to set one up.
-  const offersSetUp = disabled && noModels && !lockedTooltip && !readOnly;
+  // Locked only for the missing model: the bar offers the way to set one up,
+  // unless the onboarding flow is that way.
+  const offersSetUp =
+    disabled && noModels && !lockedTooltip && !readOnly && !onboarding;
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -769,15 +783,8 @@ const AppInputBar = React.memo(function AppInputBar({
   }, [editedMessageShown]);
 
   function submitMessage(composed: ComposedMessage) {
-    if (!composed.message.trim()) return;
-    // The editor reads the browser's filler line break as a newline, and
-    // the bubble would show it as an empty line. Only the end goes: a
-    // mention's index counts from the start of the text. The space after a
-    // mention at the end stays.
-    const trimmed = composed.message.trimEnd();
-    const submitted = composed.message.slice(trimmed.length).includes("\n")
-      ? { ...composed, message: trimmed }
-      : composed;
+    if (!composed.message.trim() && !sendsFilesAlone) return;
+    const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"
@@ -919,6 +926,15 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
   ]);
 
+  // Attached files are a message by themselves: the user does not have to
+  // type text to send them. An answer, a queued message and a search take no
+  // files, so only a normal send does this.
+  const sendsFilesAlone =
+    chatState === "input" &&
+    !isSearchMode &&
+    !questionWaits &&
+    currentMessageFiles.length > 0;
+
   // Text typed while Onyx responds becomes pending input, unless it
   // answers the agent's questions.
   const hasPendingInput =
@@ -1015,12 +1031,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (
-      await userText.submit(
-        { ...composed, message: composed.message.trim() },
-        { delivery }
-      )
-    )
+    if (await userText.submit(trimComposedMessage(composed), { delivery }))
       return;
     returnText(sessionId, composed);
   }
@@ -1397,7 +1408,8 @@ const AppInputBar = React.memo(function AppInputBar({
             ((chatState === "input" || responding) &&
               !canStopGeneration &&
               !isVoicePlaybackControllable &&
-              !message) ||
+              !message &&
+              !sendsFilesAlone) ||
             hasPendingFiles ||
             isClassifying ||
             (hasPendingInput && !canSubmitPending) ||
@@ -1470,7 +1482,7 @@ const AppInputBar = React.memo(function AppInputBar({
               stopGenerating();
             } else if (isVoicePlaybackControllable) {
               stopTTS({ manual: true });
-            } else if (message) {
+            } else if (message || sendsFilesAlone) {
               submitMessage(composed);
             }
           }}
@@ -1604,8 +1616,17 @@ const AppInputBar = React.memo(function AppInputBar({
                 scrollContainerRef={inputWrapperRef}
                 variant={{ top: "shadow", bottom: "mask" }}
                 shadowHeight={4}
-                containerClassName="flex-1 min-w-0"
-                className="relative px-3 pb-2 pt-3 flex h-11"
+                containerClassName={cn(
+                  "flex-1 min-w-0 transition-[margin] duration-150",
+                  // The chat bar has controls under the text, so the text has
+                  // 0.75rem above it and 0.5rem below. The search bar has
+                  // nothing under the text: 0.25rem of the top padding goes
+                  // under the row's edge, which leaves 0.5rem at each side.
+                  // The input sets its height from its padding, so the
+                  // padding itself stays.
+                  isSearchMode && "-mt-1"
+                )}
+                className="relative px-3.5 pb-2 pt-3 flex h-11"
                 style={{
                   scrollbarWidth: "thin",
                   scrollbarColor: "var(--border-02) transparent",
@@ -1676,7 +1697,7 @@ const AppInputBar = React.memo(function AppInputBar({
                       if (questionWaits && !editing) {
                         submitMessage(composed);
                       } else if (chatState === "input") {
-                        if (message && acceptsSend) {
+                        if ((message || sendsFilesAlone) && acceptsSend) {
                           submitMessage(composed);
                         }
                       } else if (canSubmitPending) {

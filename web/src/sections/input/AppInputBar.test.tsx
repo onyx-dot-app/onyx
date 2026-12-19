@@ -391,6 +391,37 @@ test("an attached file opens in the viewer, and a file in processing does not", 
   });
 });
 
+test("attached files send with no text", async () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  const onSubmit = jest.fn();
+  render(<Composer onSubmit={onSubmit} />);
+
+  const send = document.getElementById("onyx-chat-input-send-button");
+  expect(send).toBeEnabled();
+  await setupUser().click(send!);
+
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "" })
+  );
+});
+
+test("a composer with no text and no files does not send", () => {
+  mockProjectsContext.currentMessageFiles = [];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
+test("files that still upload do not send", () => {
+  mockProjectsContext.currentMessageFiles = [
+    { ...projectFile("temp_upload"), status: UserFileStatus.UPLOADING },
+  ];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
 test("an attached file is not a control when the composer has no viewer", () => {
   mockProjectsContext.currentMessageFiles = [projectFile("notes")];
   render(<Composer />);
@@ -1843,7 +1874,7 @@ describe("`/` skill mentions", () => {
     ).not.toBeNull();
     await user.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: `${large} /Google Calendar `,
+      message: `${large} /Google Calendar`,
       mentions: [
         {
           type: "integration",
@@ -1938,7 +1969,7 @@ describe("`/` skill mentions", () => {
     expect(skillTiles()).toHaveLength(1);
     await user.type(screen.getByRole("textbox"), "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use /code-review ",
+      message: "use /code-review",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -2032,7 +2063,7 @@ describe("`/` skill mentions", () => {
         await pickCodeReview(user);
       },
       {
-        message: "/code-review vs use /code-review ",
+        message: "/code-review vs use /code-review",
         mentions: [{ type: "skill", name: "code-review", index: 20 }],
       },
     ],

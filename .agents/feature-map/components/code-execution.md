@@ -370,7 +370,33 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         ChromeBrowser.site_approval gives the per-site
                                         action `onyx:chrome.site:<origin>` (once: the
                                         grant's once_origins for the response; chat: a
-                                        session grant). Chrome offers
+                                        session grant). The sandbox asks the same way
+                                        (SANDBOX_SITE_APPROVAL, `onyx:browser.site:<origin>`,
+                                        separate grants) only after a live view takeover:
+                                        SandboxBrowser.site_approval makes one `site` call
+                                        (the service's takeover flag and the target's
+                                        origin, by WHATWG URL rules: the URL, the back or
+                                        forward destination, none for a blank new tab,
+                                        else the tab) and one grant read,
+                                        and keeps the sites that the call may use in the
+                                        cache for that tool call only (once: that call
+                                        only), keyed by chat, run ID, call ID and call
+                                        digest (`browser_call_key`): provider call IDs
+                                        repeat across runs. The call
+                                        sends them as `origins`; the service refuses
+                                        (site_not_allowed) a main frame on another site
+                                        before it acts, before and after navigate and an
+                                        open in the current tab (a new tab: after the load),
+                                        blocks the main frame's document requests to
+                                        another site during agent writes (a redirect
+                                        stops before its request; withSiteGuard),
+                                        and shows only the origin of such a tab, marked
+                                        `redacted: true` with a `redactedReason`. After a
+                                        takeover, it also refuses a call with no `origins`
+                                        unless the call sends `anySite`, which only a turn
+                                        that does not ask sends: a check from before the
+                                        takeover cannot run the call, also when the call
+                                        waited in the tab's queue during the takeover. Chrome offers
                                         no browser_evaluate and refuses upload and
                                         screenshot_path. A refusal (for example human_control:
                                         a human uses the tab) is a tool error with the
@@ -1619,8 +1645,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
 
 - **Code mode limits.** Monty's `asyncio.gather` takes no keyword arguments,
   so the tool description teaches a `try`/`except` wrapper instead of
-  `return_exceptions=True`. Parallel `internal_search` calls in one program
-  each run query expansion; direct calls are merged first. A checkout waits up
+  `return_exceptions=True`. Monty cannot suspend for an external tool call while
+  unpacking a generator into arguments. Use a list comprehension or
+  call `list()` first. Parallel `internal_search` calls in one program
+  each run query expansion. Onyx merges direct calls first. A checkout waits up
   to `CHECKOUT_TIMEOUT_SECONDS` (15 s) in steps of `CHECKOUT_POLL_SECONDS`
   (0.25 s), so it notices Stop; a new program that cannot get a worker fails
   with `BUSY_MESSAGE`, and a resumed one waits up to its lifetime. Each

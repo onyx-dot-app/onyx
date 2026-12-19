@@ -73,10 +73,10 @@ The easiest way to find a model ID is in the **Models** section of **Settings** 
 <provider-id>/<model-name>
 ```
 
-For example, `12/gpt-5-mini` means:
+For example, `12/gpt-6-luna` means:
 
 - `12` is the Onyx ID for the configured provider.
-- `gpt-5-mini` is the model name configured for that provider.
+- `gpt-6-luna` is the model name configured for that provider.
 
 Use the copied value exactly as the `model` value in your client. Do not replace the provider ID with the provider name. Only models that are visible and marked for chat appear. There is no fallback to a default model: an unknown ID returns `404`.
 
@@ -100,7 +100,7 @@ const client = new OpenAI({
 });
 
 const completion = await client.chat.completions.create({
-  model: "12/gpt-5-mini",
+  model: "12/gpt-6-luna",
   messages: [{ role: "user", content: "Write a one-line release note." }],
 });
 
@@ -115,7 +115,7 @@ The gateway also supports the OpenAI Responses API. Use the same base URL and mo
 
 ```ts TypeScript
 const response = await client.responses.create({
-  model: "12/gpt-5-mini",
+  model: "12/gpt-6-luna",
   input: "Summarize the purpose of this service in one sentence.",
 });
 
@@ -169,7 +169,7 @@ Claude Code appends `/v1/messages`, which resolves to the gateway's Anthropic Me
 Create a [Codex profile](https://developers.openai.com/codex) at `~/.codex/onyx.config.toml`:
 
 ```toml
-model = "12/gpt-5-mini"
+model = "12/gpt-6-luna"
 model_provider = "onyx_gateway"
 
 [model_providers.onyx_gateway]
@@ -195,7 +195,7 @@ Add the gateway as an OpenAI-compatible provider in your project's `opencode.jso
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "onyx_gateway/12/gpt-5-mini",
+  "model": "onyx_gateway/12/gpt-6-luna",
   "provider": {
     "onyx_gateway": {
       "npm": "@ai-sdk/openai-compatible",
@@ -205,8 +205,8 @@ Add the gateway as an OpenAI-compatible provider in your project's `opencode.jso
         "apiKey": "{env:ONYX_GATEWAY_API_KEY}"
       },
       "models": {
-        "12/gpt-5-mini": {
-          "name": "GPT-5 mini via Onyx"
+        "12/gpt-6-luna": {
+          "name": "GPT-6 Luna via Onyx"
         }
       }
     }
@@ -227,15 +227,7 @@ The `@ai-sdk/openai-compatible` provider uses the gateway's Chat Completions end
 
 Gateway requests use the calling user's Onyx permissions. If the user loses access to a model, the gateway no longer exposes or accepts that model for the user.
 
-Administrators can review token use and estimated model cost in **Admin Panel**
-
-> **Usage**. The **Manage spending limits** section on the same page sets global, user, or group token limits. Those limits apply before the gateway sends a generation request to a model provider. The token-count endpoint does not generate anything, so it is not metered and not limited.
-
-<img
-  className="rounded-image"
-  src="/assets/developers/llm_gateway_spending_limits.webp"
-  alt="Onyx Admin Panel controls for global, user, and group spending limits"
-/>
+Administrators can review token use and estimated model cost under **Admin Panel → Usage**. Gateway generation requests follow the workspace, user, and group budgets. The token-count endpoint only counts tokens and consumes no budget. [Configure spending limits](/admins/advanced_configs/spending_limits).
 
 ## Native passthrough
 

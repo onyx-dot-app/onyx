@@ -47,6 +47,10 @@ def test_theme_settings_need_enterprise_tier(
             admin_ee_put_settings(
                 EnterpriseSettings.model_validate({field: value}), MagicMock()
             )
+    with pytest.raises(OnyxError):
+        admin_ee_put_settings(
+            EnterpriseSettings(allow_user_theme_colors=True), MagicMock()
+        )
     store.assert_not_called()
 
     admin_ee_put_settings(EnterpriseSettings(application_name="Trojans"), MagicMock())

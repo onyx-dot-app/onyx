@@ -354,7 +354,8 @@ class TestTemperatureDefault:
 
     def test_explicit_temperature_is_kept(self) -> None:
         assert (
-            _make_llm(temperature=0.25, model_name="gpt-4o").config.temperature == 0.25
+            _make_llm(temperature=0.25, model_name="gpt-4-turbo").config.temperature
+            == 0.25
         )
 
     def test_reasoning_models_still_pin_temperature_to_one(self) -> None:

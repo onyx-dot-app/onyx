@@ -20,6 +20,11 @@ The gradients use the translucent `shadow-dark-01` token, black in both themes, 
 
 All other `HTMLAttributes<HTMLDivElement>` props are forwarded to the inner scroll container.
 
+The scroll container has `data-overflowing` while its content is taller than it.
+Use it to style the container only then, for example
+`className="data-[overflowing]:overscroll-contain"`: a contained area that fits
+still bounces under a trackpad.
+
 ## Usage
 
 ```tsx

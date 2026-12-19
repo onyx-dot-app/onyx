@@ -381,15 +381,31 @@ class FirecrackerHarnessSandbox(
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
-        placed = self._browser_instance(ref).placed
+        instance = self._browser_instance(ref)
+        # The startup is outside the budget; the staging and the dial share it.
+        deadline = time.monotonic() + timeout_seconds
+        if upload_paths:
+            # The dial below goes to this instance's generation only, so the
+            # call never reaches a successor that lacks these copies.
+            staged = self._stage_upload_on(
+                instance, ref, upload_paths, timeout_seconds=timeout_seconds
+            )
+            params = {**params, "paths": list[JsonValue](staged)}
+        placed = instance.placed
         check_cancelled()
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise HarnessSandboxError(
+                f"The browser did not answer within {timeout_seconds:.0f} seconds."
+            )
         exchange = self._client_factory.client(placed.node.address).dial(
             sandbox_id=placed.vm.sandbox_id,
             generation=placed.vm.generation,
             guest_port=BROWSER_SERVICE_PORT,
             data=encode_frame(call_hello(str(ref.session_id), method, params)),
-            timeout=timeout_seconds,
+            timeout=remaining,
         )
         cancellation = current_cancellation()
         decoder = FrameDecoder()

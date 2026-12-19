@@ -18,12 +18,16 @@ interface ButtonLabelProps {
   disabled: boolean;
   /** Hide the label below the `md` breakpoint. */
   responsiveHide?: boolean;
+  /** Adds 2px before the text, on top of the text's own 2px. */
+  padStart?: boolean;
+  /** Adds 2px after the text, on top of the text's own 2px. */
+  padEnd?: boolean;
 }
 
 /** idle → out → resize → in → idle */
 type LabelPhase = "idle" | "out" | "resize" | "in";
 
-const STEP_MS = 150;
+const STEP_MS = 60;
 // Each step waits for `transitionend`; this is the fallback if it never fires.
 const FALLBACK_MS = STEP_MS + 100;
 
@@ -43,6 +47,8 @@ function ButtonLabel({
   color = "inherit",
   disabled,
   responsiveHide = false,
+  padStart = false,
+  padEnd = false,
 }: ButtonLabelProps) {
   const ref = useRef<HTMLSpanElement>(null);
   // The label on screen: the old text until it has faded out.
@@ -145,8 +151,10 @@ function ButtonLabel({
       ref={ref}
       data-button-label=""
       className={cn(
-        "overflow-x-clip whitespace-nowrap transition-opacity duration-150 ease-out motion-reduce:transition-none",
+        "overflow-x-clip whitespace-nowrap transition-opacity duration-[60ms] ease-out motion-reduce:transition-none",
         responsiveHide ? "hidden md:inline-flex" : "inline-flex",
+        padStart && "ps-0.5",
+        padEnd && "pe-0.5",
         (phase === "out" || phase === "resize") && "opacity-0"
       )}
       onTransitionEnd={(event) => {

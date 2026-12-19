@@ -5,9 +5,12 @@ BROWSER_STATUS_DESCRIPTION = (
     "Report which browser this chat uses (`browser`: sandbox or chrome) and "
     "its tabs: ID, URL, title, loading, who controls each tab (agent, human "
     "or none) and a pending dialog, plus your current tab. Works on a tab "
-    "that the user controls. A hidden site means the current response lacks "
-    "access. It does not prove the user revoked access. If you know the URL "
-    "and the user has not refused it, browser_open can request site access."
+    "that the user controls. A tab with `redacted: true` is on a site that "
+    "the current response may not read: it shows only the origin and an "
+    "empty title, and `redactedReason` tells why. The page is not still "
+    "loading, so do not call status again for it. It does not prove the "
+    "user revoked access. If you know the URL and the user has not refused "
+    "it, browser_open can request site access."
 )
 BROWSER_SWITCH_DESCRIPTION = """Offer to switch browsers when the user asks or the task needs another browser. Chrome uses the user's sign-ins. The sandbox keeps work separate. Tabs and sign-ins stay in the old browser.
 Never switch to bypass a refused site or action. After offering the card, end your turn. Acceptance starts a new turn."""

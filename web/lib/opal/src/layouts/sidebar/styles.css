@@ -23,13 +23,19 @@
   width: var(--sidebar-width-folded);
 }
 
-.opal-sidebar-root__rail {
-  @apply shrink-0 border-e border-border-01;
-  width: var(--sidebar-width-folded);
+/* A railed sidebar pads its two columns, not itself, so the rail's darker
+   fill reaches the bottom edge. */
+.opal-sidebar-root__column[data-railed],
+.opal-sidebar-root__overlay[data-railed] {
+  @apply pb-0;
+}
+[data-railed] > .opal-sidebar-root__inner {
+  @apply pb-2;
 }
 
-[data-railed][data-folded="true"] > .opal-sidebar-root__rail {
-  @apply border-transparent;
+.opal-sidebar-root__rail {
+  @apply shrink-0 bg-background-tint-03;
+  width: var(--sidebar-width-folded);
 }
 
 [data-railed] > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
@@ -43,62 +49,93 @@
   transition: visibility 0s linear var(--duration-sidebar-fold);
 }
 
+/* Peek: folded, a hovered rail shows the full sidebar panel beside it, over
+   the page. The column keeps the folded width. */
 .opal-sidebar-root__column[data-railed][data-peek] {
-  @apply relative z-40 overflow-visible;
+  @apply relative z-40;
 }
-.opal-sidebar-root__column[data-railed][data-peek]
+/* The small-screen overlay is already fixed above the page. */
+:is(.opal-sidebar-root__column, .opal-sidebar-root__overlay)[data-railed]:is(
+  [data-peek],
+  [data-docking]
+) {
+  @apply overflow-visible;
+}
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-peek]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
-  @apply absolute h-auto pb-2 border border-border-01 rounded-12 shadow-box-01 bg-background-tint-00;
-  inset-block: 0.5rem;
-  inset-inline-start: calc(var(--sidebar-width-folded) + 0.25rem);
+  /* The docked panel's own fill (the column's fill stops at the rail), with
+     no shadow: it looks the same as the open sidebar. */
+  @apply absolute h-auto bg-background-tint-02;
+  inset-block: 0;
+  inset-inline-start: var(--sidebar-width-folded);
   visibility: visible;
   transition:
     opacity 150ms ease-in,
     transform 150ms ease-in;
   animation: opal-sidebar-peek-in 120ms ease-out;
 }
+/* Docking: clicking the rail while peeking opens the sidebar. The panel
+   keeps its place over the page while the column widens, so it never
+   closes and opens again. Then it returns to the
+   column's flow at the same spot. */
 .opal-sidebar-root__column[data-railed][data-docking] {
-  @apply relative z-40 overflow-visible;
+  @apply relative z-40;
+}
+:is(
+  .opal-sidebar-root__column,
+  .opal-sidebar-root__overlay
+)[data-railed][data-docking] {
+  /* A decelerating curve, a little slower than a plain fold: the card and
+     the column settle together. PEEK_DOCK_MS in components.tsx waits for it. */
   --sidebar-dock-duration: 320ms;
   --sidebar-dock-ease: cubic-bezier(0.2, 0, 0, 1);
   transition: width var(--sidebar-dock-duration) var(--sidebar-dock-ease);
 }
-.opal-sidebar-root__column[data-railed][data-docking]
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-docking]
   > .opal-sidebar-root__rail {
   transition: border-color var(--sidebar-dock-duration) var(--sidebar-dock-ease);
 }
-.opal-sidebar-root__column[data-railed][data-docking]
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-docking]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
-  @apply absolute h-auto bg-background-tint-02 border-border-01;
-  inset-block: 0 0.5rem;
+  @apply absolute h-auto bg-background-tint-02;
+  inset-block: 0;
   inset-inline-start: var(--sidebar-width-folded);
-  border-width: 0;
-  border-style: solid;
-  border-radius: 0;
-  box-shadow: none;
-  padding-bottom: 0;
   visibility: visible;
-  transition-property:
-    inset, border-width, border-radius, box-shadow, padding, background-color;
-  transition-duration: var(--sidebar-dock-duration);
-  transition-timing-function: var(--sidebar-dock-ease);
-  will-change: inset, border-radius;
 }
 
-.opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
+/* Closing, the card fades out before its content goes. */
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-peek][data-peek-closing]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @apply pointer-events-none;
   opacity: 0;
   transform: translateX(var(--sidebar-peek-shift));
 }
-.opal-sidebar-root__column[data-railed][data-peek][data-peek-closing="dismissed"]
+/* Escape can come during the entrance; a dismissed fade is never reversed,
+   so it stops the entrance and lets the transition run. */
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-peek][data-peek-closing="dismissed"]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   animation: none;
 }
-.opal-sidebar-root__column {
+/* The card slides toward the rail, which is on the inline start. */
+:is(.opal-sidebar-root__column, .opal-sidebar-root__overlay) {
   --sidebar-peek-shift: -0.25rem;
 }
-.opal-sidebar-root__column:dir(rtl) {
+:is(.opal-sidebar-root__column, .opal-sidebar-root__overlay):dir(rtl) {
   --sidebar-peek-shift: 0.25rem;
 }
 @keyframes opal-sidebar-peek-in {
@@ -107,29 +144,65 @@
     transform: translateX(var(--sidebar-peek-shift));
   }
 }
-.opal-sidebar-root__column[data-railed][data-peek]
+/* Reduced motion (the OS or the app's setting): no slide, no dock glide. */
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-peek]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @variant motion-reduce {
     animation: none;
     transition: none;
   }
 }
-.opal-sidebar-root__column[data-railed][data-peek][data-peek-closing]
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-peek][data-peek-closing]
   > .opal-sidebar-root__inner:not(.opal-sidebar-root__rail) {
   @variant motion-reduce {
     transform: none;
   }
 }
-.opal-sidebar-root__column[data-railed][data-docking],
-.opal-sidebar-root__column[data-railed][data-docking]
+:is(
+  .opal-sidebar-root__column,
+  .opal-sidebar-root__overlay
+)[data-railed][data-docking],
+:is(
+    .opal-sidebar-root__column,
+    .opal-sidebar-root__overlay
+  )[data-railed][data-docking]
   > .opal-sidebar-root__inner {
   @variant motion-reduce {
     transition: none;
   }
 }
 
+/* The 1.5rem mark is centred on the app header's title line, 1.625rem down;
+   what follows it keeps its place. */
 .opal-sidebar-rail {
-  @apply flex flex-col flex-1 min-h-0 gap-4 pt-3 px-2;
+  @apply flex flex-col flex-1 min-h-0 gap-4 pt-3.5 px-2;
+}
+.opal-sidebar-rail__logo {
+  @apply -mb-0.5;
+}
+
+/* The sidebar's tint-02 is the tertiary hover fill, so its fold buttons hover
+   one step darker, as its tabs do. The rail is tint-03, so its fold button
+   hovers on tint-04. */
+.opal-sidebar-header__topbar
+  .interactive[data-interactive-variant="default"][data-interactive-prominence="tertiary"]:is(
+    :hover,
+    [data-interaction="hover"]
+  ):not([data-disabled], [data-passive]) {
+  @apply bg-background-tint-03;
+}
+.opal-sidebar-rail__fold-button
+  .interactive[data-interactive-variant="default"][data-interactive-prominence="tertiary"]:is(
+    :hover,
+    [data-interaction="hover"]
+  ):not([data-disabled], [data-passive]) {
+  @apply bg-background-tint-04;
 }
 
 .opal-sidebar-rail__logo {
@@ -207,9 +280,21 @@
   @apply fixed inset-y-0 start-0 z-50;
 }
 
+/* Spacer that reserves the folded width in the flex row on small screens.
+   Every variant renders it in the same place, so crossing the phone
+   breakpoint slides the page by the rail's width instead of jumping. */
 .opal-sidebar-root__spacer {
   @apply shrink-0;
   width: var(--sidebar-width-folded);
+  transition: width var(--duration-sidebar-fold) ease-in-out;
+}
+.opal-sidebar-root__spacer[data-variant="mobile"] {
+  width: 0;
+}
+/* The desktop column holds the rail itself. */
+.opal-sidebar-root__spacer[data-variant="desktop"] {
+  width: 0;
+  transition: none;
 }
 
 .opal-sidebar-root__backdrop {
@@ -225,13 +310,18 @@
 .opal-sidebar-root__backdrop[data-folded="false"] {
   @apply opacity-100 pointer-events-auto;
 }
+/* Under a peek the backdrop only covers: the pointer reaches the page, and
+   leaving the rail and the panel closes the peek. */
+.opal-sidebar-root__backdrop[data-peek] {
+  @apply pointer-events-none;
+}
 
 .opal-sidebar-header {
   @apply flex flex-col gap-4;
 }
 
 .opal-sidebar-header__topbar {
-  @apply pt-3 px-2;
+  @apply pt-3.5 -mb-0.5 px-2;
 }
 
 .opal-sidebar-header__topbar-inner {
@@ -244,8 +334,9 @@
   gap: var(--sidebar-logo-gap);
 }
 
+/* Centres the mark on the sidebar items' icon column. */
 .opal-sidebar-header__mark {
-  @apply flex shrink-0;
+  @apply flex shrink-0 ps-0.5;
   transition: opacity var(--duration-sidebar-fold) ease-in-out;
 }
 
@@ -393,4 +484,17 @@
 /* With the header's padding, the same inset as a tab's buttons (`end-1.5`). */
 .opal-sidebar-section__action {
   @apply flex me-0.5;
+}
+
+/* The rail is tint-03, the sidebar tabs' hover fill, so its tabs hover one
+   step darker. */
+.opal-sidebar-root__rail
+  .interactive:is(
+    [data-interactive-variant="sidebar-heavy"],
+    [data-interactive-variant="sidebar-light"]
+  ):is(:hover, [data-interaction="hover"]):not(
+    [data-disabled],
+    [data-passive]
+  ) {
+  @apply bg-background-tint-04;
 }

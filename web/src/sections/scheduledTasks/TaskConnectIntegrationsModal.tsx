@@ -114,9 +114,17 @@ interface CandidateRowProps {
   integration: MemberIntegration;
   onReady: (integrationId: number) => void;
   onRedirect?: (integrationId: number) => boolean | void;
+  /** Replaces the line that says what Connect does. */
+  status?: string;
 }
 
-function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
+/** An integration that Connect can turn on or sign in to. */
+export function CandidateRow({
+  integration,
+  onReady,
+  onRedirect,
+  status,
+}: CandidateRowProps) {
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const returnPath = useReturnPath();
   const stateCopy = useIntegrationStateCopy();
@@ -125,12 +133,14 @@ function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
     <IntegrationLine
       icon={integrationLogo(integration)}
       name={integration.name}
+      fullStatus={status !== undefined}
       status={
-        connectStep(integration) === "turn_on"
+        status ??
+        (connectStep(integration) === "turn_on"
           ? t("state.off")
           : stateCopy.memberReason(integration.access) === null
             ? t("state.signIn")
-            : richNodes(<MemberReasonText access={integration.access} />)
+            : richNodes(<MemberReasonText access={integration.access} />))
       }
     >
       <IntegrationConnectButton

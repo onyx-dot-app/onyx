@@ -3,7 +3,7 @@
 import type { SkillVersionResponse } from "@onyx-ai/shared/api";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import useSWR from "swr";
+import { useSkillVersions } from "@/lib/plugins/hooks";
 import { IconLoader } from "@opal/loaders";
 import { Button, MessageCard, Text, type TableColumn } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
@@ -13,8 +13,6 @@ import {
   SvgFileText,
   SvgHistory,
 } from "@opal/icons";
-import { errorHandlingFetcher } from "@/lib/fetcher";
-import { SWR_KEYS } from "@/lib/swr-keys";
 import { downloadPluginVersion } from "@/lib/skills/api";
 import type { CustomSkill } from "@/lib/skills/types";
 import AdminTable from "@/sections/customize/AdminTable";
@@ -55,10 +53,7 @@ export default function SkillVersionsTab({
     error,
     isLoading,
     mutate: refreshVersions,
-  } = useSWR<SkillVersionResponse[], Error>(
-    SWR_KEYS.pluginVersions(skill.id),
-    errorHandlingFetcher
-  );
+  } = useSkillVersions(skill.id);
   const actions = useSkillVersionActions({
     skill,
     versions,

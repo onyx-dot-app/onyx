@@ -54,6 +54,35 @@ func Listen(port uint32) (net.Listener, error) {
 	return &listener{f: f, rc: rc, addr: Addr{CID: unix.VMADDR_CID_ANY, Port: port}}, nil
 }
 
+// ListenHost listens on port and accepts only connections from the host
+// (CID 2). A guest process can reach a guest port through vsock loopback, and
+// the guest services trust their vsock callers.
+func ListenHost(port uint32) (net.Listener, error) {
+	ln, err := Listen(port)
+	if err != nil {
+		return nil, err
+	}
+	return HostOnly(ln), nil
+}
+
+// HostOnly closes each connection of ln that does not come from the host.
+func HostOnly(ln net.Listener) net.Listener { return hostOnly{ln} }
+
+type hostOnly struct{ net.Listener }
+
+func (h hostOnly) Accept() (net.Conn, error) {
+	for {
+		c, err := h.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		if a, ok := c.RemoteAddr().(Addr); ok && a.CID == unix.VMADDR_CID_HOST {
+			return c, nil
+		}
+		_ = c.Close()
+	}
+}
+
 func (l *listener) Accept() (net.Conn, error) {
 	var nfd int
 	var sa unix.Sockaddr

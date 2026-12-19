@@ -449,15 +449,16 @@ export function CredentialFieldsRenderer({
           <Tabs.Content key={method.value} value={method.value}>
             <Section alignItems="stretch" gap={4}>
               {method.ownSetup && renderOwnSetup?.(method)}
-              {/* A method with nothing to fill in explains itself instead. */}
-              {method.fields.length === 0 && method.description && (
-                <MessageCard
-                  variant="info"
-                  title={t(
-                    `credentials.methods.descriptions.${method.description}`
-                  )}
-                />
-              )}
+              {/* A method with nothing to fill in, or one that asks for it, explains itself. */}
+              {(method.fields.length === 0 || method.showDescription) &&
+                method.description && (
+                  <MessageCard
+                    variant="info"
+                    title={t(
+                      `credentials.methods.descriptions.${method.description}`
+                    )}
+                  />
+                )}
               {methodFields(spec, method)
                 .filter(([key]) => !exclude?.has(key))
                 .map(([key, field]) => (

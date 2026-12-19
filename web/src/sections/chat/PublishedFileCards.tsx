@@ -17,7 +17,7 @@ import {
   publishedFileLabel,
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
-import { Section } from "@opal/layouts";
+import { CardGrid, Section } from "@opal/layouts";
 import { codeSpan, markdown } from "@opal/utils";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
@@ -100,41 +100,48 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
           />
         )}
       </previewModal.Provider>
-      {files
-        .filter((file) => !listedOnly.has(file.file_id))
-        .map((file) => (
-          <div key={file.file_id} className="w-full max-w-md">
-            <Card padding={0} border="solid">
-              <AttachmentItemButton
-                icon={getFileIcon(file.name)}
-                title={publishedFileLabel(file)}
-                // The path tells cards of one shown name apart. Its code span
-                // is an LTR isolate, so it cannot reorder the type and size.
-                description={markdown(
-                  [
-                    sharingALabel.has(file.file_id)
-                      ? codeSpan(publishedFilePath(file))
-                      : "",
-                    fileTypeLabel(file.name),
-                    formatBytes(file.size),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                )}
-                aria-label={t("card.preview.ariaLabel", {
-                  name: stripBidiControls(file.name),
-                })}
-                onClick={() => open(file)}
-                rightChildren={
-                  <DownloadButton
-                    fileUrl={buildImgUrl(file.file_id)}
-                    fileName={file.name}
-                  />
-                }
-              />
-            </Card>
-          </div>
-        ))}
+      {/* A grid of tiles 4px apart: two on a line, one in a column too narrow
+          for two. It steps out 12px on each side to the card rail, so the
+          file icons line up with the step icons. */}
+      <div className="-mx-3 w-[calc(100%+1.5rem)]">
+        <CardGrid columns="one-to-two-compact" gap={1}>
+          {files
+            .filter((file) => !listedOnly.has(file.file_id))
+            .map((file) => (
+              <Card key={file.file_id} padding={0}>
+                <AttachmentItemButton
+                  border
+                  icon={getFileIcon(file.name)}
+                  // A flex item: stripped, not isolated
+                  title={publishedFileLabel(file)}
+                  // The path tells cards of one shown name apart. Its code span
+                  // is an LTR isolate, so it cannot reorder the type and size.
+                  description={markdown(
+                    [
+                      sharingALabel.has(file.file_id)
+                        ? codeSpan(publishedFilePath(file))
+                        : "",
+                      fileTypeLabel(file.name),
+                      formatBytes(file.size),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")
+                  )}
+                  aria-label={t("card.preview.ariaLabel", {
+                    name: stripBidiControls(file.name),
+                  })}
+                  onClick={() => open(file)}
+                  rightChildren={
+                    <DownloadButton
+                      fileUrl={buildImgUrl(file.file_id)}
+                      fileName={file.name}
+                    />
+                  }
+                />
+              </Card>
+            ))}
+        </CardGrid>
+      </div>
       {panel && chatFiles.length > MAX_CARDS && (
         <Button
           prominence="tertiary"

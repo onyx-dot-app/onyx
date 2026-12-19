@@ -65,12 +65,16 @@ def users_over_a_per_user_budget(
     monkeypatch.setattr(
         ee_token_limit,
         "fetch_member_allowance",
-        lambda *_: token_limit.budget_windows([_token_limit(TokenRateLimitScope.USER)]),
+        lambda *_, **__: token_limit.budget_windows(
+            [_token_limit(TokenRateLimitScope.USER)]
+        ),
     )
     monkeypatch.setattr(
-        ee_token_limit, "_user_is_rate_limited_by_group", lambda *_: None
+        ee_token_limit, "_user_is_rate_limited_by_group", lambda *_, **__: None
     )
-    monkeypatch.setattr(token_limit, "fetch_enforced_token_rate_limits", lambda *_: [])
+    monkeypatch.setattr(
+        token_limit, "fetch_enforced_token_rate_limits", lambda *_, **__: []
+    )
 
     yield standard, service
 
@@ -111,7 +115,7 @@ def test_service_account_is_still_held_to_global_budget(
     monkeypatch.setattr(
         token_limit,
         "fetch_enforced_token_rate_limits",
-        lambda *_: [_token_limit(TokenRateLimitScope.GLOBAL)],
+        lambda *_, **__: [_token_limit(TokenRateLimitScope.GLOBAL)],
     )
 
     with pytest.raises(OnyxError) as exc_info:

@@ -1,13 +1,9 @@
 """Private integrations for a running local provider server."""
 
-import hashlib
 import json
-from typing import cast
 from uuid import UUID
 
 from pydantic import TypeAdapter
-from sqlalchemy import Table, Text, func, select
-from sqlalchemy.dialects.postgresql import array
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
@@ -31,7 +27,7 @@ from onyx.db.models import (
     User,
     UserIntegrationPreference,
 )
-from onyx.db.seeding.chat_history_seeding import LOCAL_SEEDING
+from onyx.db.seeding import environment
 from onyx.db.seeding.local_providers import (
     GRAPHQL_SCHEMA,
     PROVIDERS,
@@ -39,6 +35,7 @@ from onyx.db.seeding.local_providers import (
     provider_url,
 )
 from onyx.db.seeding.models import LocalRegistration
+from onyx.db.seeding.snapshots import snapshot_rows
 from onyx.integrations.service import (
     create_integration__no_commit,
     is_off,
@@ -59,7 +56,7 @@ from onyx.tools.tool_implementations.api_app.openapi_parsing import (
 
 
 def can_register_local_integrations() -> bool:
-    return LOCAL_SEEDING and (
+    return environment.LOCAL_SEEDING and (
         get_security_settings(allow_fallback=False).ssrf_protection_level
         == SSRFProtectionLevel.DISABLED
     )
@@ -87,25 +84,26 @@ def has_local_registrations(db: Session, user_id: UUID) -> bool:
 def _fingerprint(db: Session, integration: Integration) -> str:
     """Keep only a digest of the original configuration and dependent rows."""
     key = integration.id
-    rows = []
-    for model, predicate in (
-        (Integration, Integration.id == key),
-        (ApiApp, ApiApp.id == integration.api_app_id),
-        (MCPServer, MCPServer.integration_id == key),
-        (UserIntegrationPreference, UserIntegrationPreference.integration_id == key),
-        (IntegrationActionPolicy, IntegrationActionPolicy.integration_id == key),
-        (ScheduledTask__Integration, ScheduledTask__Integration.integration_id == key),
-        (Persona__Integration, Persona__Integration.integration_id == key),
-    ):
-        # An agent or task link added since registration also changes the digest.
-        table = cast(Table, model.__table__)
-        # A refresh can update timestamps without changing any provider settings.
-        configuration = func.to_jsonb(table.table_valued()).op("-")(
-            array(["updated_at", "last_refreshed_at"])
-        )
-        statement = select(configuration.cast(Text)).where(predicate).with_for_update()
-        rows.append(sorted(db.scalars(statement)))
-    return hashlib.sha256(json.dumps(rows).encode()).hexdigest()
+    return snapshot_rows(
+        db,
+        [
+            (Integration, Integration.id == key),
+            (ApiApp, ApiApp.id == integration.api_app_id),
+            (MCPServer, MCPServer.integration_id == key),
+            (
+                UserIntegrationPreference,
+                UserIntegrationPreference.integration_id == key,
+            ),
+            (IntegrationActionPolicy, IntegrationActionPolicy.integration_id == key),
+            (
+                ScheduledTask__Integration,
+                ScheduledTask__Integration.integration_id == key,
+            ),
+            (Persona__Integration, Persona__Integration.integration_id == key),
+        ],
+        # A refresh updates timestamps without changing provider settings.
+        ignore_columns=("updated_at", "last_refreshed_at"),
+    )
 
 
 def register_local_integrations(db: Session, user: User, port: int) -> list[int]:
@@ -178,7 +176,7 @@ def _retire_endpoint(db: Session, integration: Integration, url: str) -> None:
 
 def remove_local_integrations(db: Session, user_id: UUID) -> int:
     """Retire this owner's cleanup record atomically with its unchanged registrations."""
-    if not LOCAL_SEEDING:
+    if not environment.LOCAL_SEEDING:
         raise ValueError("Local providers need a development database.")
     removed = 0
     try:

@@ -70,7 +70,6 @@ from onyx.agents.models import (
     RunFailure,
     RunStatus,
 )
-from onyx.auth.schemas import UserRole
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
@@ -446,7 +445,6 @@ class User__UserGroup(Base):
 
     __table_args__ = (Index("ix_user__user_group_user_id", "user_id"),)
 
-    is_curator: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     # Group-manager role binding for this (user, group) edge.
     is_manager: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
@@ -516,12 +514,6 @@ class OAuthAccount(SQLAlchemyBaseOAuthAccountTableUUID, Base):
 class User(SQLAlchemyBaseUserTableUUID, Base):
     oauth_accounts: Mapped[list[OAuthAccount]] = relationship(
         "OAuthAccount", lazy="joined", cascade="all, delete-orphan"
-    )
-    # Legacy tombstone column: no longer read or written by application code.
-    # Kept nullable so a pure-code rollback keeps working.
-    role: Mapped[UserRole | None] = mapped_column(
-        Enum(UserRole, native_enum=False),
-        nullable=True,
     )
     account_type: Mapped[AccountType] = mapped_column(
         Enum(AccountType, native_enum=False),
@@ -1419,6 +1411,13 @@ class ConnectorCredentialPair(Base):
         nullable=False,
         default=list,
         server_default=text("'[]'::jsonb"),
+    )
+    # True after a complete index run linked the pair's hierarchy nodes. Before
+    # that, the first link of a parent does not show that the parent is new
+    # (a pair from a version that stored no links has none), so it queues no
+    # backfill.
+    hierarchy_nodes_linked: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
     # Determines how documents are processed after fetching:
@@ -3017,6 +3016,12 @@ class IndexAttempt(Base):
     # The config a backfill runs with in place of the connector's saved config
     # (e.g. a config limited to newly included items). NULL runs the saved config.
     connector_config_override: Mapped[dict[str, Any] | None] = mapped_column(
+        postgresql.JSONB(), nullable=True
+    )
+    # The hierarchy parents a backfill is limited to (e.g. Slack channels new
+    # on the pair), copied from its request at creation. NULL runs the whole
+    # scope.
+    backfill_parent_raw_node_ids: Mapped[list[str] | None] = mapped_column(
         postgresql.JSONB(), nullable=True
     )
     # The pair's prune_after_reindex_requested_at this full re-index serves,
@@ -7538,9 +7543,26 @@ NOTE: `TokenRateLimit` is partially an MIT feature (global rate limit)
 """
 
 
+class TokenRateLimit__ModelConfiguration(Base):
+    """A model a spending limit covers. Code that deletes models calls
+    `release_models_from_limits__no_commit` first."""
+
+    __tablename__ = "token_rate_limit__model_configuration"
+
+    token_rate_limit_id: Mapped[int] = mapped_column(
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+    )
+    model_configuration_id: Mapped[int] = mapped_column(
+        ForeignKey("model_configuration.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    )
+
+
 class TokenRateLimit(Base):
-    """One spending limit: a budget for one period, for all models or one model.
-    At most one enabled row per (scope, group, model, period, action, threshold)."""
+    """One spending limit: a budget for one period, for all models or a set of
+    models that share it. At most one enabled row per (scope, group, model set,
+    period, action, threshold)."""
 
     __tablename__ = "token_rate_limit"
 
@@ -7562,10 +7584,20 @@ class TokenRateLimit(Base):
     user_group_id: Mapped[int | None] = mapped_column(
         ForeignKey("user_group.id", ondelete="CASCADE"), nullable=True
     )
-    # None: the limit counts usage of every model.
-    model_configuration_id: Mapped[int | None] = mapped_column(
-        ForeignKey("model_configuration.id", ondelete="CASCADE"), nullable=True
+    # True: the limit counts usage of every model. False: only the models in
+    # `model_links`; a limit whose last model was deleted matches nothing.
+    all_models: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
     )
+    model_links: Mapped[list[TokenRateLimit__ModelConfiguration]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True, lazy="selectin"
+    )
+
+    @property
+    def model_ids(self) -> tuple[int, ...]:
+        """Sorted ids of the covered models; empty for an all-models limit."""
+        return tuple(sorted(link.model_configuration_id for link in self.model_links))
+
     action: Mapped[TokenRateLimitAction] = mapped_column(
         Enum(TokenRateLimitAction, native_enum=False),
         nullable=False,
@@ -7599,17 +7631,18 @@ class TokenRateLimit(Base):
             "(scope IN ('USER_GROUP', 'USER_GROUP_MEMBER')) = (user_group_id IS NOT NULL)",
             name="ck_token_rate_limit_group",
         ),
-        # Nullable key columns are coalesced: Postgres before 15 has no NULLS NOT DISTINCT.
+        # Model sets are kept unique under the card lock; this covers the
+        # all-models rows. Nullable key columns are coalesced: Postgres before
+        # 15 has no NULLS NOT DISTINCT.
         Index(
             "uq_token_rate_limit_bucket",
             "scope",
             text("COALESCE(user_group_id, 0)"),
-            text("COALESCE(model_configuration_id, 0)"),
             "period",
             "action",
             text("COALESCE(threshold_percent, 0)"),
             unique=True,
-            postgresql_where=text("enabled"),
+            postgresql_where=text("enabled AND all_models"),
         ),
     )
 
@@ -7617,16 +7650,26 @@ class TokenRateLimit(Base):
 class TokenRateLimitUsageBaseline(Base):
     """A user's usage in the reset day's bucket when a limit was reset. A
     per-user limit subtracts the user's own; a pool subtracts the sum over the
-    users it covers now, so a member who leaves takes their share along."""
+    users it covers now, so a member who leaves takes their share along.
+    `user_id` None: usage with no user (system usage, or a deleted user's),
+    which only the workspace pool counts."""
 
     __tablename__ = "token_rate_limit_usage_baseline"
+    __table_args__ = (
+        Index(
+            "ix_token_rate_limit_usage_baseline_limit_user",
+            "token_rate_limit_id",
+            "user_id",
+        ),
+    )
 
+    id: Mapped[int] = mapped_column(primary_key=True)
     token_rate_limit_id: Mapped[int] = mapped_column(
-        ForeignKey("token_rate_limit.id", ondelete="CASCADE"), primary_key=True
+        ForeignKey("token_rate_limit.id", ondelete="CASCADE")
     )
     token_rate_limit: Mapped[TokenRateLimit] = relationship()
-    user_id: Mapped[UUID] = mapped_column(
-        ForeignKey("user.id", ondelete="CASCADE"), primary_key=True
+    user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"), nullable=True
     )
     tokens: Mapped[int] = mapped_column(BigInteger, nullable=False)
     cost_cents: Mapped[float] = mapped_column(
@@ -7726,19 +7769,16 @@ class User__ExternalUserGroupId(Base):
         ForeignKey("connector_credential_pair.id"), primary_key=True
     )
 
-    # Signifies whether or not the group should be cleaned up at the end of a
-    # group sync run.
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # The group sync attempt that last confirmed this row. A successful sync
+    # deletes the rows of its cc-pair that it did not confirm. NULL for rows
+    # from before this column existed.
+    last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     __table_args__ = (
         Index(
-            "ix_user_external_group_cc_pair_stale",
+            "ix_user_external_group_cc_pair_last_seen",
             "cc_pair_id",
-            "stale",
-        ),
-        Index(
-            "ix_user_external_group_stale",
-            "stale",
+            "last_seen_attempt_id",
         ),
     )
 
@@ -7757,19 +7797,14 @@ class PublicExternalUserGroup(Base):
         ForeignKey("connector_credential_pair.id", ondelete="CASCADE"), primary_key=True
     )
 
-    # Signifies whether or not the group should be cleaned up at the end of a
-    # group sync run.
-    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # See User__ExternalUserGroupId.last_seen_attempt_id.
+    last_seen_attempt_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     __table_args__ = (
         Index(
-            "ix_public_external_group_cc_pair_stale",
+            "ix_public_external_group_cc_pair_last_seen",
             "cc_pair_id",
-            "stale",
-        ),
-        Index(
-            "ix_public_external_group_stale",
-            "stale",
+            "last_seen_attempt_id",
         ),
     )
 

@@ -28,6 +28,7 @@ from onyx.db.feedback import create_chat_message_feedback
 from onyx.db.models import ChatMessageFeedback, ChatSession, User
 from onyx.db.projects import create_user_project__no_commit
 from onyx.db.seeding import chat_history_seeding as seeding
+from onyx.db.seeding import environment
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.projects.api import move_chat_session, remove_chat_session
@@ -59,7 +60,7 @@ def gallery(db_session: Session) -> Generator[Session]:
     # The CLI and overlay commit. Keep their writes in the fixture's transaction.
     with (
         Session(db_session.connection(), join_transaction_mode="rollback_only") as db,
-        patch.object(seeding, "LOCAL_SEEDING", True),
+        patch.object(environment, "LOCAL_SEEDING", True),
     ):
         yield db
 
@@ -71,31 +72,29 @@ def test_seed_and_clear_are_repeatable_and_scoped_to_one_user(
     with patch.object(
         seeding, "chat_examples", return_value=seeding.chat_examples()[-1:]
     ):
-        seeding.dev_chat_history(gallery, owner_id, "seed")
-    first = seeding.dev_chat_history(gallery, owner_id, "seed")
+        seeding.change_gallery__no_commit(gallery, owner_id, "seed")
+    first = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     assert first.ids == list(seeding.examples_by_id(owner_id))
     assert len(set(first.ids)) == first.total == len(seeding.chat_examples())
     gallery.get_one(ChatSession, first.ids[0]).deleted = True
     gallery.flush()
-    again = seeding.dev_chat_history(gallery, owner_id, "seed")
+    again = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     assert again.ids == first.ids
 
-    other = seeding.dev_chat_history(gallery, other_id, "seed")
+    other = seeding.change_gallery__no_commit(gallery, other_id, "seed")
     assert len(other.ids) == first.total
     assert set(other.ids).isdisjoint(first.ids)
     for _ in range(2):
-        cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+        cleared = seeding.change_gallery__no_commit(gallery, owner_id, "clear")
         assert cleared.ids == []
         assert cleared.kept == 0
-    assert set(seeding.dev_chat_history(gallery, other_id, "status").ids) == set(
-        other.ids
-    )
-    restored = seeding.dev_chat_history(gallery, owner_id, "seed")
+    assert set(seeding.dev_chat_status(gallery, other_id).ids) == set(other.ids)
+    restored = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     assert restored.ids == first.ids
 
 
 def test_clear_preserves_personal_changes(gallery: Session, owner_id: UUID) -> None:
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     shared = gallery.get_one(ChatSession, seeded.ids[2])
     shared.shared_status = ChatSessionSharedStatus.PUBLIC
     rated = gallery.get_one(ChatSession, seeded.ids[3])
@@ -116,14 +115,14 @@ def test_clear_preserves_personal_changes(gallery: Session, owner_id: UUID) -> N
         db_session=gallery,
     )
 
-    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    cleared = seeding.change_gallery__no_commit(gallery, owner_id, "clear")
     assert cleared.kept == 4
-    assert seeding.dev_chat_history(gallery, owner_id, "status").kept == 4
+    assert seeding.dev_chat_status(gallery, owner_id).kept == 4
     assert not shared.deleted
     assert not rated.deleted
     assert not renamed.deleted
     assert not continued.deleted
-    seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     assert renamed.description == "My notes"
     assert any(m.message == "My follow-up" for m in continued.messages)
 
@@ -166,7 +165,7 @@ def test_bulk_seed_only_populates_new_sessions(
 def test_partial_answers_keep_their_own_stop_reason(
     gallery: Session, owner_id: UUID
 ) -> None:
-    seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     for key, example in seeding.examples_by_id(owner_id).items():
         if example.name not in ("Partial model comparisons", "Recovered retries"):
             continue
@@ -214,11 +213,11 @@ def test_rename_rechecks_deletion_after_waiting_for_clear(db_session: Session) -
 
 
 def test_clear_refreshes_a_cached_name(gallery: Session, owner_id: UUID) -> None:
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     cached = gallery.get_one(ChatSession, seeded.ids[0])
     with Session(gallery.connection(), join_transaction_mode="rollback_only") as editor:
         update_chat_session(editor, owner_id, cached.id, description="Keep me")
-    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    cleared = seeding.change_gallery__no_commit(gallery, owner_id, "clear")
     assert cleared.ids == [cached.id]
     assert cached.description == "Keep me"
 
@@ -236,11 +235,11 @@ def _queue_followup(db: Session, chat_id: UUID) -> None:
 
 
 def test_clear_preserves_queued_followup(gallery: Session, owner_id: UUID) -> None:
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     chat_id = seeded.ids[0]
     _queue_followup(gallery, chat_id)
     gallery.commit()
-    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    cleared = seeding.change_gallery__no_commit(gallery, owner_id, "clear")
     assert cleared.ids == [chat_id]
     assert cleared.kept == 1
 
@@ -249,7 +248,7 @@ def test_clear_preserves_queued_followup(gallery: Session, owner_id: UUID) -> No
 def test_clear_preserves_selected_answer(
     gallery: Session, owner_id: UUID, prefer: bool
 ) -> None:
-    seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     chat_id = next(
         key
         for key, example in seeding.examples_by_id(owner_id).items()
@@ -262,7 +261,7 @@ def test_clear_preserves_selected_answer(
         set_preferred_response(gallery, question.id, second.id)
     else:
         set_as_latest_chat_message(first, owner_id, gallery)
-    cleared = seeding.dev_chat_history(gallery, owner_id, "clear")
+    cleared = seeding.change_gallery__no_commit(gallery, owner_id, "clear")
     assert cleared.ids == [chat_id]
     assert cleared.kept == 1
 
@@ -317,11 +316,12 @@ def test_project_edits_recheck_deletion_after_clear(
 ) -> None:
     owner = gallery.get_one(User, owner_id)
     project = create_user_project__no_commit("Notes", owner_id, gallery)
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     chat = gallery.get_one(ChatSession, seeded.ids[0])
     request = ChatSessionRequest(chat_session_id=str(chat.id))
     with Session(gallery.connection(), join_transaction_mode="rollback_only") as other:
-        seeding.dev_chat_history(other, owner_id, "clear")
+        seeding.change_gallery__no_commit(other, owner_id, "clear")
+        other.commit()
     assert not chat.deleted
     with pytest.raises(OnyxError, match="Chat session not found") as exc:
         if move:
@@ -382,7 +382,7 @@ def test_project_edits_require_owned_roots_but_internal_reservations_allow_child
 
 
 def test_clear_keeps_saved_session_settings(gallery: Session, owner_id: UUID) -> None:
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
     chrome, sandbox, model, temperature, tools = [
         gallery.get_one(ChatSession, key) for key in seeded.ids[:5]
     ]
@@ -393,7 +393,11 @@ def test_clear_keeps_saved_session_settings(gallery: Session, owner_id: UUID) ->
     tools.tool_options = ToolOptions()
     gallery.commit()
     for action in ("status", "clear", "seed"):
-        state = seeding.dev_chat_history(gallery, owner_id, action)
+        state = (
+            seeding.dev_chat_status(gallery, owner_id)
+            if action == "status"
+            else seeding.change_gallery__no_commit(gallery, owner_id, action)
+        )
         assert state.kept == 5
         if action == "clear":
             assert state.ids == seeded.ids[:5]
@@ -402,7 +406,42 @@ def test_clear_keeps_saved_session_settings(gallery: Session, owner_id: UUID) ->
 
 
 def test_cleared_chat_cannot_enable_chrome(gallery: Session, owner_id: UUID) -> None:
-    seeded = seeding.dev_chat_history(gallery, owner_id, "seed")
-    seeding.dev_chat_history(gallery, owner_id, "clear")
+    seeded = seeding.change_gallery__no_commit(gallery, owner_id, "seed")
+    seeding.change_gallery__no_commit(gallery, owner_id, "clear")
     with pytest.raises(OnyxError, match="Chat session not found"):
         set_chat_session_use_chrome(gallery, seeded.ids[0], owner_id, True)
+
+
+def test_gallery_rejects_service_accounts_with_chat_access(gallery: Session) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from onyx.auth.permissions import has_global_permission
+    from onyx.auth.users import optional_user
+    from onyx.db.engine.sql_engine import get_session
+    from onyx.db.enums import AccountType, Permission
+    from onyx.error_handling.exceptions import register_onyx_exception_handlers
+    from onyx.server.query_and_chat.dev_examples import router
+
+    user = create_test_user(
+        gallery, "service", account_type=AccountType.SERVICE_ACCOUNT
+    )
+    assert has_global_permission(user, Permission.WRITE_CHAT)
+    app = FastAPI()
+    app.include_router(router)
+    register_onyx_exception_handlers(app)
+    app.dependency_overrides[optional_user] = lambda: user
+    app.dependency_overrides[get_session] = lambda: gallery
+    with TestClient(app) as client:
+        assert client.get("/dev/workspace").status_code == 403
+        for action in ("seed", "clear"):
+            result = client.post(
+                "/dev/workspace",
+                json={
+                    "revision": None,
+                    "scope": "chats",
+                    "action": action,
+                    "preset": "populated",
+                },
+            )
+            assert result.status_code == 403

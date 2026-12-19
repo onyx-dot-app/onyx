@@ -29,6 +29,10 @@ export class AdminServiceStatusPage {
     return this.page.getByTestId("service-status-index");
   }
 
+  get workers(): Locator {
+    return this.page.getByTestId("service-status-worker");
+  }
+
   get issuesPanel(): Locator {
     return this.page.getByTestId("service-status-issues");
   }

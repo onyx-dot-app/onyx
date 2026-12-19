@@ -187,7 +187,9 @@ function SidebarTab({
   const truncationSpacer = rightChildren && (
     <div
       className={cn(
-        "w-0 group-hover/SidebarTab:w-6",
+        // A touch screen shows the actions at rest, so the title keeps
+        // their room there.
+        "w-0 group-hover/SidebarTab:w-6 no-hover:w-6",
         rightChildrenAtRest && "w-6"
       )}
       style={

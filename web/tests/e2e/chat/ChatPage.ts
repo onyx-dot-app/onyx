@@ -121,7 +121,11 @@ export class ChatPage {
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
-    this.modelPopover = page.getByRole("dialog");
+    // The listbox keeps its name in every view; the search field is gone in
+    // the settings view.
+    this.modelPopover = page.locator(".opal-dropdown").filter({
+      has: page.getByRole("listbox", { name: "Search models..." }),
+    });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
     this.modelOptions = this.modelPopover.locator("[data-interactive-state]");
@@ -517,9 +521,9 @@ export class ChatPage {
     once = false
   ): Promise<PanelFrame[]> {
     await this.page.evaluate((once) => {
-      const panel = document.querySelector(
-        'aside[aria-label="Files"]'
-      )?.parentElement;
+      // The panel holds its content in a box of the content's full width.
+      const panel = document.querySelector('aside[aria-label="Files"]')
+        ?.parentElement?.parentElement;
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -1245,6 +1249,19 @@ export class ChatPage {
   async closeModelPicker(): Promise<void> {
     await this.page.keyboard.press("Escape");
     await expect(this.modelPopover).toBeHidden();
+  }
+
+  /** Searches the model picker for `query`, returns unique trimmed option texts, and closes it. */
+  async getModelOptionTexts(query: string): Promise<string[]> {
+    if (await this.modelPopover.isVisible()) {
+      await this.closeModelPicker();
+    }
+    await this.openModelList(query);
+    const optionTexts = await this.modelPopover
+      .getByRole("option")
+      .allTextContents();
+    await this.closeModelPicker();
+    return Array.from(new Set(optionTexts.map((text) => text.trim())));
   }
 
   /** The settings button shows only while its row is hovered. */

@@ -376,7 +376,7 @@ export default function AccountPopover() {
               </Section>
             )}
             rightChildren={
-              undismissedCount ? (
+              undismissedCount && !folded ? (
                 <Section padding={2}>
                   <SvgNotificationBubble count={undismissedCount} />
                 </Section>

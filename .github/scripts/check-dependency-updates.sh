@@ -6,8 +6,8 @@ set -euo pipefail
 ods_audit="$1"
 policy="$2"
 alert="$3"
-# Release branches cut before the sandbox rename keep the old path.
-installers=(backend/onyx/server/features/sandbox/image/install-browser.sh backend/onyx/server/features/build/sandbox/image/install-browser.sh)
+# Older release branches still pin Chrome in the sandbox image.
+installers=(deployment/craft-runtime/install-browser.sh backend/onyx/server/features/sandbox/image/install-browser.sh backend/onyx/server/features/build/sandbox/image/install-browser.sh)
 repo_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
 notify=.github/actions/slack-notify
 

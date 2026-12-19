@@ -78,12 +78,10 @@ interface BedrockModalValues extends BaseLLMFormValues {
 
 interface BedrockModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function BedrockModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: BedrockModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tInputSelect = useTranslations("common.inputSelect");
@@ -287,12 +285,8 @@ function BedrockModalInternals({
         </Card>
       )}
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -300,12 +294,8 @@ function BedrockModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -325,11 +315,7 @@ export default function BedrockModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: BedrockModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.BEDROCK,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.BEDROCK, existingLlmProvider),
     custom_config: {
       AWS_REGION_NAME:
         (existingLlmProvider?.custom_config?.AWS_REGION_NAME as string) ?? "",
@@ -405,10 +391,7 @@ export default function BedrockModal({
         });
       }}
     >
-      <BedrockModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <BedrockModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

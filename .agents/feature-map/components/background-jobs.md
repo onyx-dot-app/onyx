@@ -85,8 +85,18 @@ user-file recovery and a few periodic tasks
 (`background/periodic_poller.py:start_periodic_poller`). Celery runs with
 `DISABLE_VECTOR_DB` only when an operator starts workers with the flag set
 ([[#vector-db-beat-tasks]]). A worker that is down or a queue that is backed up
-shows only as a stale "last indexed" or "last synced" time; queue depth is in
-the monitoring ([[observability]]).
+shows in the product as a stale "last indexed" or "last synced" time. Queue
+depth is in the monitoring ([[observability]]). On a self-hosted EE deployment
+the admin Service Status page also lists them
+(`ee/onyx/server/service_status/celery_status.py:collect_celery_status`,
+cached 30 seconds): `inspect` broadcasts give each live worker's concurrency,
+queues, and running and reserved tasks (after `stats`, each call stops when
+every worker that answered it has replied); the broker lists give each queue's waiting
+count, the oldest `enqueued_at`, and the task names of the first 200 messages
+in worker order (highest priority first). A queue with waiting tasks and no reader gets a warning,
+unless a worker answered `stats` but not `active_queues` (`queues_known`
+false): its queues are then unknown. The
+route refuses Cloud and the Postgres cache backend (no broker).
 
 **Beat.** `background/celery/apps/beat.py:DynamicTenantScheduler` generates the
 schedule every 60 seconds and replaces it only when it or the multiplier
@@ -126,8 +136,21 @@ monitor_ccpair_pruning_taskset             called by check_for_pruning per fence
                                            SyncRecord when the taskset drains
 validate_pruning_fences                    rate-limited; resets a fence whose task
                                            Celery does not hold, and fails its
-                                           SyncRecord (fail_orphaned_prune_records)
+                                           SyncRecord (fail_orphaned_prune_records);
+                                           drops a prune whose generator expired
+                                           unstarted (drop_expired_prune)
 ```
+
+**Priority on the heavy worker.** kombu reads every queue's higher priority
+before any queue's lower one, so a heavy task sent below MEDIUM waits while doc
+permission or external group syncs are queued. The prune generator is sent at
+MEDIUM for this reason; at LOW it waited for hours, and its fence held off
+every other prune. Within one priority, the broker uses
+`queue_order_strategy: "round_robin"` (`background/celery/configs/base.py`):
+the queue just read goes to the end, so the queues of one priority take turns.
+With `"priority"`, the order came from a set (`active_queues`), not from the
+`-Q` list. It was random for each worker process, and a busy queue could hold
+off another queue of the same priority on that worker.
 
 On a self-hosted start, the primary worker runs
 `background/celery/tasks/pruning/tasks.py:reset_prune_fences_on_startup`
@@ -144,9 +167,20 @@ beat sends the request again after a lost task or failure, even without
 `prune_freq`. Under the pair lock, the dispatcher counts the prune records since
 the request. After three, it clears the request and keeps the failed records in
 the run history. A dispatch whose fence write or task send fails deletes its
-record and resets the fence, so it is not an attempt. Request and record
+record and resets the fence, so it is not an attempt. So does a dispatch whose
+generator expired in the queue before a worker took it: Celery discards that
+message only when a worker takes it, so the validator drops the prune once
+`submitted` is past the generator's expiry and `started` is unset. It checks
+`started` again under the pair's row lock, which the generator holds while it
+marks the start, and holds that lock until the fence is reset. Request and record
 timestamps use `clock_timestamp()`, because an open beat transaction can predate
 a new request. Scheduled pruning without a request keeps its retry behavior.
+
+**Incomplete listings.** The generator deletes nothing when the listing names
+an `EntityFailure`. A short or empty listing still prunes. It raises
+`PruneListingIncompleteError` before any write, so the prune record fails with
+the reason and the failure backoff applies. It logs "Pruning skipped, nothing
+deleted".
 
 **Pruning without a slim listing.** A connector with no slim listing is
 pruned by a full load or poll

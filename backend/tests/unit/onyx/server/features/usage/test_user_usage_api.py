@@ -23,11 +23,13 @@ from onyx.configs.constants import TokenRateLimitPeriod
 from onyx.db.cost_override import create_cost_override
 from onyx.db.engine.sql_engine import get_session
 from onyx.db.models import (
+    AccountType,
     LLMModelFlow,
     LLMProvider,
     ModelConfiguration,
     ModelCostOverride,
     TokenRateLimit,
+    TokenRateLimit__ModelConfiguration,
     TokenRateLimitScope,
     User__UserGroup,
     UserUsage,
@@ -52,6 +54,9 @@ def _compile_jsonb_sqlite(_element: object, _compiler: object, **_kw: object) ->
 class _StubUser:
     def __init__(self, user_id: str) -> None:
         self.id = user_id
+        self.is_anonymous = False
+        self.account_type = AccountType.STANDARD
+        self.email = f"{user_id}@example.com"
 
 
 @pytest.fixture
@@ -73,6 +78,7 @@ def db_session() -> Generator[Session, None, None]:
         LLMModelFlow,
         ModelCostOverride,
         TokenRateLimit,
+        TokenRateLimit__ModelConfiguration,
         User__UserGroup,
     ):
         cast(Table, model.__table__).create(bind=engine)

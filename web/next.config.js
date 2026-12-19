@@ -22,8 +22,9 @@ const nextConfig = {
     useTypeScriptCli: true,
     // Next truncates larger bodies before they reach the API catch-all. This
     // applies when requests reach Next directly (local dev); nginx and the Helm
-    // ingress send /api to the backend. Skill uploads allow a 25 MiB ZIP.
-    proxyClientMaxBodySize: "32mb",
+    // ingress send /api to the backend. Browser file chooser uploads allow
+    // 50 MiB in all, plus the multipart overhead.
+    proxyClientMaxBodySize: "64mb",
   },
   transpilePackages: ["@onyx-ai/opal", "@onyx-ai/shared"],
   typedRoutes: true,

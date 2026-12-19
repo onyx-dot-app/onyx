@@ -1,5 +1,53 @@
 {
   "devMode": {
+    "guides": {
+      "edgeRails": "边缘参考线",
+      "contentRails": "内容参考线",
+      "textLinesAndPadding": "文本基准线和内边距",
+      "title": "视觉参考线",
+      "configure": "配置视觉参考线",
+      "radius": "圆角半径",
+      "spacing": "间距",
+      "radiusValue": "R{value, number}",
+      "spacingValue": "{value, number} px",
+      "edge": "卡片参考线",
+      "flow": "聊天气泡参考线",
+      "content": "内容参考线",
+      "indent": "缩进级别",
+      "action": "操作参考线",
+      "header": "标题栏分隔线",
+      "textLines": "文本基准线",
+      "textPadding": "文本内边距",
+      "iconBoxes": "图标边框",
+      "allOn": "全部开启",
+      "allOff": "全部关闭",
+      "indentLevel": "缩进 {level}"
+    },
+    "viewAs": "切换视角",
+    "demoData": "演示数据",
+    "workspaceFailed": "无法加载演示工作区。",
+    "workspace": "本地工作区",
+    "newMockChat": "新建模拟对话",
+    "mock": "模拟 LLM",
+    "textOnly": "模拟聊天仅支持文本。请移除文件和提及后再发送。",
+    "liveModel": "真实 LLM",
+    "live": "在此发送消息会使用已配置的模型，可能产生费用。",
+    "replayHelp": "回放已保存的回答，不调用模型。",
+    "safe": "本地模拟模型，不调用模型提供商的服务，也不创建定时任务。",
+    "simulation": "模拟",
+    "populated": "标准",
+    "large": "大型",
+    "degraded": "异常",
+    "restricted": "受限",
+    "empty": "空白",
+    "adminData": "管理数据",
+    "populate": "添加示例{name}",
+    "connectorSync": "同步仅在本地读取内置文档，不会启动索引任务。",
+    "actions": {
+      "retry": "重试",
+      "cancel": "取消",
+      "sync": "同步"
+    },
     "local": {
       "title": "本地集成",
       "description": "只读服务在本地运行，无需凭据，也不会发送外部请求。清除演示数据后仍需单独停止服务。",
@@ -24,7 +72,6 @@
     "pause": "暂停",
     "step": "下一个数据包",
     "latest": "回放上次回答",
-    "seed": "添加 {count} 个示例{name}",
     "clear": "清除示例{name}",
     "stop": "退出回放",
     "chats": "对话",
@@ -33,11 +80,17 @@
     "automations": "自动化",
     "skills": "技能",
     "integrations": "集成",
-    "plugins": "插件",
+    "plugins": "插件和市场",
     "all": "添加所有示例",
     "kept": "已保留 {count} 个修改过的聊天。",
     "seedFailed": "无法更新演示聊天。",
-    "stored": "演示聊天会保存在本地数据库中，直到清除为止。",
+    "resetAll": "重置所有示例",
+    "resetScope": "重置{name}示例",
+    "clearHelp": "删除这些示例并保留已编辑的记录。",
+    "resetHelp": "使用“{preset}”预设重新创建这些示例，保留已编辑的记录。",
+    "includeRenamed": "包括重命名的示例对话",
+    "renameHelp": "仅包括除名称外未做其他更改的私密对话。",
+    "confirm": "确认",
     "reset": "清除所有示例"
   },
   "mcpOAuth": {
@@ -1687,6 +1740,13 @@
           "tooltip": {
             "syncing": "权限同步已在排队或运行"
           }
+        },
+        "prune": {
+          "label": "立即清理文档",
+          "description": "{state, select, running {移除源中已不存在或已超出连接器范围的已索引文档（正在运行）。} scheduled {移除源中已不存在或已超出连接器范围的已索引文档。此操作也会按连接器的清理计划自动运行。} other {移除源中已不存在或已超出连接器范围的已索引文档。}}",
+          "tooltip": {
+            "pruning": "清理已在运行"
+          }
         }
       },
       "reEnableModal": {
@@ -1887,7 +1947,9 @@
         "runResolveFailed": "无法解决：{message}",
         "runsResolved": "已将 {count, plural, other {# 次运行}}标记为已解决。",
         "permissionSyncStarted": "已开始同步权限",
-        "permissionSyncFailed": "无法开始同步权限"
+        "permissionSyncFailed": "无法开始同步权限",
+        "pruneQueued": "清理已加入队列。后台工作进程空闲时开始。",
+        "pruneFailed": "无法开始清理"
       },
       "backButton": {
         "label": "所有连接器"
@@ -4208,7 +4270,8 @@
         "authenticationMethod": "身份验证方式",
         "primaryAdminEmail": "主管理员邮箱",
         "serviceAccountKey": "服务账号密钥",
-        "personalAccessToken": "个人访问令牌"
+        "personalAccessToken": "个人访问令牌",
+        "orgAdminToken": "{source} 组织管理员令牌"
       },
       "hints": {
         "boxUserEmail": "可选。要模拟的 Box 用户。",
@@ -4229,7 +4292,8 @@
         "pfxFile": "上传包含应用注册私钥的 `.pfx` 文件。必须小于 10 KB。",
         "testrailBaseUrl": "例如 https://yourcompany.testrail.io。",
         "googleServiceAccountKey": "上传或粘贴已启用全网域委派的 Google 服务账号的 `.json` 密钥。",
-        "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。"
+        "confluencePersonalAccessToken": "粘贴您的 Confluence 管理员账户的[个人访问令牌](https://confluence.atlassian.com/enterprise/using-personal-access-tokens-1026032365.html)。",
+        "slackOrgAdminToken": "同一应用的 User OAuth Token（`xoxp-`），由能够管理私有频道的组织管理员或所有者安装到整个 Enterprise Grid 组织。请添加用户范围 `admin.conversations:read` 和 `admin.conversations:write`。"
       },
       "options": {
         "ldaps": "LDAPS",
@@ -4249,7 +4313,9 @@
           "ntlm": "NTLM",
           "kerberos": "Kerberos",
           "oauthClient": "OAuth 客户端",
-          "apiToken": "API 令牌"
+          "apiToken": "API 令牌",
+          "botToken": "机器人令牌",
+          "botAndOrgAdminTokens": "机器人和组织管理员令牌"
         },
         "descriptions": {
           "sharepointClientSecret": "选择此模式后，SharePoint 连接器将使用客户端密钥进行身份验证。你需要提供客户端 ID 和客户端密钥。",
@@ -4263,7 +4329,9 @@
           "azureDatalakeAccountKey": "连接器使用存储帐户的密钥为每个请求签名。请提供帐户名称及其一个访问密钥。",
           "s3AssumeRole": "选择此模式后，Amazon EC2 实例将代入其现有角色来访问 S3。无需其他凭据。",
           "zendeskOAuthClient": "连接器使用 Zendesk 管理中心中的 OAuth 客户端登录。将客户端类型设为“机密”，并提供客户端 ID 和密钥。",
-          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。"
+          "zendeskApiToken": "连接器使用客服人员的电子邮件和 API 令牌登录。Zendesk 将于 2027 年 4 月 30 日停止接受 API 令牌。新连接器请使用 OAuth 客户端。",
+          "slackBotToken": "连接器使用 Slack 应用的机器人令牌登录。机器人会自动加入公开频道。要索引私有频道，请将机器人邀请到该频道。",
+          "slackOrgAdmin": "仅适用于 Slack Enterprise Grid。连接器使用机器人令牌读取频道，并使用组织管理员令牌查找其范围内的每个私有频道并添加机器人，因此无需邀请机器人。频道成员会看到机器人加入。请将“文档访问”设置为“与 Slack 同步”，以便只有频道成员可以搜索私有消息。成员变更会在下一次权限同步时生效。"
         }
       },
       "oauth": {
@@ -8632,14 +8700,15 @@
           "label": "对比度"
         },
         "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
-        "picker": {
-          "tooltip": "选择颜色"
-        },
         "previewMode": {
           "dark": "深色",
           "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
           "label": "预览模式",
           "light": "浅色"
+        },
+        "userColors": {
+          "description": "允许每位用户在其设置中设置自己的基础色、强调色和对比度。关闭后，所有用户都使用此主题。",
+          "label": "个人主题颜色"
         }
       },
       "consent": {
@@ -9800,13 +9869,14 @@
       },
       "pendingBackfills": {
         "title": "待处理的回填",
-        "description": "某次编辑请求了这些运行。每项会保留在此，直到其运行成功。",
+        "description": "某次编辑或 Onyx 之后在数据源中发现的项目请求了这些运行。每项会保留在此，直到其运行成功。",
         "window": "{start} 至 {end}",
         "windowFromStart": "截至 {end} 的全部内容",
         "waiting": "等待运行。",
         "runningNow": "索引尝试正在运行它。",
         "retry": "{count, plural, other {已失败 # 次。下次重试：{time}。}}",
         "scoped": "仅限新增或更改的项目",
+        "newParents": "{count, plural, other {之后发现的项目 # 个}}",
         "failures": "{count, plural, other {失败 # 次}}"
       }
     },
@@ -9817,63 +9887,49 @@
       },
       "workspace": {
         "title": "工作区上限",
-        "description": "适用于该组织中的所有用户和账户。",
+        "shortTitle": "工作区",
         "pool": {
           "title": "共享预算",
           "description": "每个重置周期内所有人共享的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无全局工作区限额",
-          "target": "全局工作区限额",
           "emptyDescription": "每个重置周期内所有人共享的限额。"
         },
         "perUser": {
           "title": "每用户上限",
           "description": "组织中每位用户各自的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无每用户限额",
-          "target": "全局每用户限额",
           "emptyDescription": "组织中每位用户各自的限额。"
-        }
+        },
+        "empty": "没有工作区上限",
+        "emptyDescription": "点击“添加上限”以为工作区设置共享预算或每用户上限。"
       },
       "groups": {
         "title": "组上限",
-        "description": "适用于该组织中的特定群组。",
-        "add": {
-          "label": "添加组上限"
-        },
+        "shortTitle": "组",
         "picker": {
-          "placeholder": "选择组",
-          "limitSet": "已设限额："
+          "placeholder": "选择组"
         },
         "members": "{count, plural, other {# 名成员}}",
-        "empty": "为工作区、用户和群组的使用设置费用/令牌限额。",
+        "empty": "没有群组上限",
         "pool": {
           "title": "组共享预算",
-          "description": "该群组所有人共享的限额。设置费用限额、令牌限额或两者。",
-          "empty": "无群组共享预算",
-          "target": "群组限额",
-          "emptyDescription": "该群组所有人共享的限额。",
-          "members": "{count, plural, other {# 名成员}}"
+          "description": "该群组所有人共享的限额。设置费用限额、令牌限额或两者。"
         },
         "perMember": {
           "title": "每成员上限",
           "description": "该群组每位成员各自的限额。设置费用限额、令牌限额或两者。",
-          "adminOnly": "每成员上限可以让成员高于工作区上限，因此只有管理员可以更改。",
-          "empty": "无每成员限额",
-          "target": "群组每位成员限额",
-          "emptyDescription": "该群组每位成员各自的限额。",
-          "members": "每位成员限额 • {count, plural, other {# 名成员}}"
+          "adminOnly": "每成员上限可以让成员高于工作区上限，因此只有管理员可以更改。"
         },
         "kind": {
           "placeholder": "选择限额类型"
         },
         "new": {
-          "title": "新建群组限额",
           "pool": {
             "description": "特定群组所有人共享的限额。设置费用限额、令牌限额或两者。"
           },
           "perMember": {
             "description": "特定群组每位成员各自的限额。设置费用限额、令牌限额或两者。"
           }
-        }
+        },
+        "emptyDescription": "点击“添加上限”以为群组设置上限。"
       },
       "groupPage": {
         "title": "支出上限",
@@ -9881,26 +9937,11 @@
       },
       "card": {
         "addLimit": "添加上限",
-        "addModelBudget": "添加模型预算",
-        "modelBudget": {
-          "title": "模型预算",
-          "description": "为特定模型的支出设上限。这些支出也计入共享预算。"
-        },
         "cancel": "取消",
-        "save": "保存更改",
         "saved": "支出上限已保存",
         "saveFailed": "无法保存支出上限：{error}",
         "create": "创建限额",
         "reenable": "重新启用",
-        "disable": {
-          "tooltip": "关闭所有限额"
-        },
-        "expand": {
-          "tooltip": "管理"
-        },
-        "collapse": {
-          "tooltip": "收起"
-        },
         "summary": {
           "both": "<b>{cost}</b> 或 <b>{tokens}</b> 个令牌 / {period}",
           "cost": "<b>{cost}</b> / {period}",
@@ -9910,29 +9951,40 @@
             "WEEKLY": "周",
             "MONTHLY": "月"
           },
-          "separator": " • ",
-          "target": "{target} • {count, plural, other {# 个模型预算}}",
-          "nextReset": "下次重置：{at}",
-          "inactive": "已停用的限额",
-          "used": "已使用 <b>{percent}%</b>",
-          "prefix": "{name} - "
-        }
+          "used": "已使用 {percent}%"
+        },
+        "rowDescription": "{part, select, none {} other {{part} • }}{off, select, true {已关闭 • } other {}}<summary></summary>",
+        "allModels": "所有模型",
+        "someModels": "{models} 等另外 {count, plural, other {# 个模型}}",
+        "menu": "更多操作",
+        "turnOff": {
+          "title": "关闭{name}",
+          "description": "保留这些限额，但停止执行。"
+        },
+        "turnOn": {
+          "title": "开启{name}"
+        },
+        "inactive": "已关闭。这些限额不会阻止使用。",
+        "editLimit": "编辑限额：{models}{part, select, none {} other {，{part}}}，{period}",
+        "allLimits": "限额"
       },
       "alerts": {
-        "title": "提醒",
-        "description": "通过 API 设置的仅提醒上限。它们不会阻止使用，在此保存时也保持不变。",
-        "row": "{model}，{period}：{target}",
-        "allModels": "所有模型",
+        "description": "通过 API 设置为某个上限百分比的提醒。请通过 API 更改。",
         "percent": "上限的 {percent}%",
-        "tokens": "{tokens} 个令牌"
+        "rowDescription": "达到 {target} 时提醒 / {period}",
+        "badge": "提醒"
       },
       "row": {
         "model": {
-          "title": "模型",
-          "placeholder": "搜索模型…"
+          "title": "适用模型",
+          "placeholder": "搜索模型…",
+          "description": "留空则限制所有模型。",
+          "allModels": "所有模型",
+          "placeholderMore": "添加模型…"
         },
         "period": {
           "title": "重置周期",
+          "placeholder": "选择重置周期",
           "options": {
             "DAILY": {
               "title": "每日上限",
@@ -9957,9 +10009,6 @@
           "done": "用量已重置。此限额从现在起计算，直到下次重置。",
           "failed": "无法重置用量：{error}"
         },
-        "remove": {
-          "tooltip": "移除上限"
-        },
         "cost": {
           "title": "成本上限",
           "placeholder": "无费用限额",
@@ -9971,36 +10020,63 @@
           "suffix": "K",
           "unit": "令牌"
         },
-        "usage": {
-          "spent": "已花费 <mono>{amount}</mono>",
-          "tokens": "已使用 <mono>{tokens}</mono> 个令牌",
-          "percent": "{percent}%",
-          "blocked": {
-            "all": "在下次重置前将阻止使用。",
-            "model": "在下次重置前将阻止使用该模型。"
-          }
-        },
         "whenReached": {
-          "title": "达到此上限时",
           "blockAll": {
-            "title": "达到限额时阻止所有使用",
             "description": "所有模型的使用（包括聊天、搜索、机器人和 API 调用）都将停止，直至下次重置。"
           },
           "blockModel": {
-            "title": "达到限额时阻止模型使用",
-            "description": "该模型的使用（包括聊天、机器人和 API 调用）将停止，直到下次重置。",
-            "summary": "达到限额时阻止模型使用"
+            "description": "在下次重置之前，聊天、机器人和 API 将停止使用所选模型。"
+          },
+          "groupPool": {
+            "description": "成员的使用将停止，直至下次重置。属于多个组的成员在其他组的共享预算仍有余额时可继续使用。"
+          },
+          "title": "达到时",
+          "placeholder": "选择执行的操作",
+          "options": {
+            "BLOCK": {
+              "title": "阻止使用",
+              "description": "在下次重置前停止使用。"
+            },
+            "ALERT_ONLY": {
+              "title": "仅通知",
+              "description": "管理员会收到通知。使用继续。"
+            }
+          },
+          "alert": {
+            "description": "Onyx 在每个重置周期内通知管理员一次；对于组上限，也会通知该组的管理者。使用不会停止。"
           }
         },
         "errors": {
-          "budgetOutOfRange": "请将成本设为至少 0.01 美元，令牌数不超过 1 万亿。",
           "budgetRequired": "请设置成本上限、令牌上限或两者。",
-          "duplicate": "另一个上限已使用此周期。",
-          "modelRequired": "请选择一个模型。"
-        },
-        "edit": {
-          "tooltip": "编辑"
+          "duplicate": "这些模型和此重置周期已有上限。",
+          "costOutOfRange": "请将费用设置为大于 0 美元。",
+          "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。",
+          "unpriced": "Onyx 没有 {models} 的价格，因此用量永远不会达到费用上限。请在[默认模型](/admin/default-models)中设置价格覆盖，或改用令牌上限。"
         }
+      },
+      "addMenu": {
+        "pool": {
+          "title": "共享预算",
+          "description": "工作区内所有人共享的一份预算。"
+        },
+        "groups": {
+          "title": "群组限额",
+          "description": "某个群组的共享预算或每位成员的预算。",
+          "noGroups": "请先创建群组，再添加群组限额。"
+        },
+        "perUser": {
+          "title": "每用户上限",
+          "description": "分别适用于每位用户的预算。"
+        }
+      },
+      "modal": {
+        "editTitle": "编辑限额",
+        "delete": "删除限额",
+        "deleted": "限额已删除",
+        "save": "保存",
+        "spent": "已花费",
+        "tokensUsed": "已用令牌",
+        "usage": "本周期用量"
       }
     },
     "integrations": {
@@ -10623,6 +10699,43 @@
           "description": "状态中缺少这些节点未报告的信息，例如磁盘和内存。请确认所有数据节点都在运行，然后刷新。"
         },
         "dismiss": "忽略"
+      },
+      "workers": {
+        "title": "后台工作进程",
+        "summary": "{workers, plural, other {# 个工作进程已响应}} · {queues, plural, =0 {没有等待的任务} other {# 个队列中有等待的任务}}",
+        "loadFailed": "无法读取后台工作进程。请检查 Redis 是否可访问。",
+        "stale": {
+          "title": "显示上次成功读取的数据",
+          "description": "最近一次读取工作进程失败。这些数据来自 {time}。"
+        },
+        "noWorkers": {
+          "title": "没有工作进程响应",
+          "description": "任务会在队列中等待，直到有工作进程启动。请检查后台工作进程的容器是否正在运行。"
+        },
+        "unread": {
+          "title": "有些队列没有工作进程读取",
+          "description": "{queues} 中的任务会一直等待，直到你启动读取这些队列的工作进程。"
+        },
+        "late": {
+          "title": "部分工作进程未列出其队列",
+          "description": "{workers} 未及时列出其队列，因此某个队列可能会被误显示为没有工作进程。下次读取时会再次检查。"
+        },
+        "waitingTitle": "等待的任务",
+        "waiting": "等待中",
+        "oldest": "最早",
+        "noReader": "无工作进程",
+        "noneWaiting": "没有队列中有等待的任务。",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}（{expired} 个已过期）",
+        "readNote": "按 {count} 个任务统计（优先级从高到低）",
+        "workersTitle": "工作进程",
+        "running": "运行中",
+        "queues": "队列",
+        "queuesUnknown": "队列未知",
+        "concurrency": "最多同时运行 {count, plural, other {# 个任务}}",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} 个已领取，未开始"
       }
     },
     "sandboxStatus": {
@@ -14048,6 +14161,7 @@
         "completed": "用时 {elapsed} 完成"
       },
       "view": {
+        "tag": "子智能体",
         "parent": "子智能体",
         "parentOf": "子智能体 · 上级：{title}",
         "openParentChat": "打开上级聊天",
@@ -14094,6 +14208,7 @@
       },
       "control": {
         "you": "你正在控制此标签页",
+        "waiting": "Onyx 当前的操作结束后，你将获得控制权…",
         "agent": "智能体正在控制此标签页",
         "anotherViewer": "另一个窗口正在控制此标签页",
         "none": "没有人在控制此标签页",
@@ -14198,7 +14313,7 @@
       "title": "来源",
       "cited": "已引用",
       "alsoFound": "其他结果",
-      "found": "已找到",
+      "found": "搜索结果",
       "attachedFiles": "附件",
       "closeButton": {
         "tooltip": "关闭侧边栏"
@@ -15667,6 +15782,9 @@
       "outOfRange": "请输入 {min, number} 到 {max, number} 之间的数字",
       "belowMin": "请输入不小于 {min, number} 的数字",
       "aboveMax": "请输入不大于 {max, number} 的数字"
+    },
+    "inputColor": {
+      "pick": "选择颜色"
     }
   },
   "settings": {
@@ -15859,9 +15977,6 @@
           "title": "对比度"
         },
         "description": "您自己的颜色。留空的字段沿用工作区的颜色。",
-        "picker": {
-          "tooltip": "选择颜色"
-        },
         "reset": "重置",
         "title": "颜色"
       }
@@ -17977,9 +18092,12 @@
   "scheduledTasks": {
     "unviewedResults": "新结果",
     "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
+    "runStoppedEarly": "提前停止",
+    "runStoppedEarlyTooltip": "运行在完成前用完了所有步骤。打开聊天查看结果并继续。",
+    "runDropped": "已丢弃",
+    "runDroppedTooltip": "工作进程问题使此次运行停止。已丢弃的运行不计为自动化失败。",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
     "schedule": {
-      "cron": "Cron：{cron}",
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
       "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
       "everyDays": "{count, plural, =1 {每天 {time}} other {每 # 天 {time}}}",
@@ -17988,18 +18106,36 @@
     },
     "list": {
       "new": "新建自动化",
-      "newShort": "新建"
+      "newShort": "新建",
+      "fromScratch": {
+        "title": "从头开始",
+        "description": "编写提示词并选择计划。"
+      }
+    },
+    "buildWithChat": {
+      "button": "使用 {appName} 构建",
+      "prompt": "创建一个自动化任务，用于",
+      "promptWithDraft": "创建一个运行以下提示词的自动化任务：\n\n{prompt}",
+      "description": "描述你想要的内容，{appName} 会询问所需的信息。",
+      "footer": "不确定写什么？",
+      "handoffFailed": "无法打开聊天。请重试。"
     },
     "actions": {
       "runNow": "运行一次",
       "pause": "暂停",
       "resume": "恢复",
       "edit": "编辑",
+      "duplicate": "复制",
       "delete": "删除",
       "menu": "{name} 的操作",
       "toasts": {
         "runQueued": "已开始运行“{name}”。",
         "runFailed": "无法开始运行。",
+        "runInProgress": "“{name}”已有一次运行正在进行。请等它结束后再运行。",
+        "runInProgressTitle": "已有运行正在进行",
+        "runUnconfirmed": "Onyx 无法确认“{name}”的运行已启动。请先查看运行历史，再重新运行。",
+        "runUnconfirmedTitle": "无法确认运行",
+        "viewRun": "查看运行",
         "resumed": "自动化已恢复。",
         "paused": "自动化已暂停。",
         "completed": "此自动化没有更多运行，因此已完成。",
@@ -18021,11 +18157,11 @@
       "loadMore": "加载更多",
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
-      "trigger": "{source, select, MANUAL_RUN_NOW {运行一次} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：下一次计划运行取代了此运行。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此自动化已暂停。} rate_limited {失败：已达到使用上限。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。} needs_integration {失败：某个集成需要登录。} other {失败：{errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成。} prior_in_flight {已跳过：上一次运行仍在进行中。} other {已跳过。}}",
-      "retiredDetail": "已不可用",
-      "errorDetail": "失败：{detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {手动} other {计划}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
+      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成登录。} prior_in_flight {已跳过：上一次运行仍在进行中。要补上这次运行，请在上一次运行结束后使用“运行一次”。} other {已跳过：运行未开始。使用“运行一次”重试。}}",
+      "retiredDetail": "此运行早于自动化迁移到聊天，因此无法打开。",
+      "errorDetail": "{hasChat, select, true {失败：{detail}。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：{detail}。使用运行一次重试。}}",
       "needsIntegration": "失败：在运行的聊天中连接 {names} 以完成此运行。",
       "columns": {
         "started": "开始时间",
@@ -18075,6 +18211,7 @@
       "loadFailed": "无法加载此自动化。",
       "save": "保存",
       "saveAndRun": "保存并立即运行",
+      "copyName": "{name} 的副本",
       "errors": {
         "nameRequired": "请输入名称。",
         "promptRequired": "请输入提示词。",
@@ -18084,6 +18221,10 @@
         "created": "自动化已创建。",
         "createdAndRun": "自动化已创建。第一次运行已开始。",
         "updated": "自动化已更新。",
+        "updatedAndRun": "自动化已更新。已开始一次运行。",
+        "updatedRunInProgress": "已有运行正在进行，因此未开始新的运行。",
+        "updatedRunFailed": "自动化已更新，但运行未开始。",
+        "updatedRunUnconfirmed": "Onyx 无法确认运行已启动。请先查看运行历史，再重新运行。",
         "saveFailed": "无法保存自动化。"
       },
       "fields": {
@@ -18094,7 +18235,8 @@
         "prompt": {
           "label": "提示词",
           "description": "每次运行都会将此消息发送到新聊天。",
-          "placeholder": "描述每次运行时要做什么"
+          "placeholder": "描述每次运行时要做什么",
+          "placeholders": "请将 {placeholders} 替换为你自己的内容。"
         },
         "schedule": {
           "label": "计划",
@@ -18104,10 +18246,11 @@
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
         }
-      }
+      },
+      "detailsTitle": "详细信息"
     },
     "banner": {
-      "title": "{task} 的计划运行",
+      "title": "{source, select, MANUAL_RUN_NOW {{task} 的手动运行} other {{task} 的计划运行}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在下方等待您。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看自动化"
@@ -18125,12 +18268,19 @@
       },
       "row": {
         "nextRun": "{schedule} · 下次运行 {time}",
-        "add": "添加"
+        "add": "添加",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
       "noTasks": "没有自动化",
       "loadFailed": "无法加载你的自动化。",
-      "retry": "重试"
+      "retry": "重试",
+      "categories": {
+        "briefings": "每日简报",
+        "engineering": "工程",
+        "customers": "客户与销售",
+        "research": "研究与报告"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18162,6 +18312,46 @@
         "title": "客户反馈",
         "description": "找出本周客户反馈中的主题。",
         "prompt": "在公司文档中搜索过去一周的客户反馈，例如支持工单、通话记录和调查回复。按主题归类，统计每个主题出现的次数，并为每个主题引用一个例子。"
+      },
+      "inboxSummary": {
+        "title": "收件箱摘要",
+        "description": "需要回复的邮件，以及可以稍后处理的邮件。",
+        "prompt": "阅读我 Gmail 收件箱中自上一个工作日同一时间以来的邮件。先列出需要我回复或处理的邮件：发件人、一行摘要、我需要做什么，以及截止日期（如有）。然后逐行列出仅供参考的邮件。跳过新闻简报、促销和自动通知。如果没有邮件需要回复或处理，用一句话说明，不要列出其他邮件。"
+      },
+      "meetingPrep": {
+        "title": "会议准备",
+        "description": "今天每场会议的简短准备说明。",
+        "prompt": "查看我今天的 Google Calendar。对于每场与他人的会议，给出时间、标题、参会人和会议目的。在公司文档中搜索相关背景，例如之前的会议记录和未解决的问题，并列出最多三个我需要准备的要点。跳过全天事件、专注时间和我已拒绝的会议。如果我今天没有与他人的会议，只回复：今天没有需要准备的会议。"
+      },
+      "slackDigest": {
+        "title": "Slack 频道摘要",
+        "description": "频道中的决定、未解决的问题和提及。",
+        "prompt": "阅读以下 Slack 频道自上一个工作日同一时间以来的消息：[#channel-1, #channel-2]。对每个频道，列出做出的决定、仍未解决的问题，以及提到我或征求我意见的消息，并附上每条消息的链接。跳过闲聊和机器人消息。没有这些内容的频道不要列出。如果所有频道都没有，只回复：今天 Slack 中没有需要你关注的内容。"
+      },
+      "prReviewQueue": {
+        "title": "拉取请求审查队列",
+        "description": "等待你审查的拉取请求。",
+        "prompt": "在 GitHub 上，找出 [owner/repository] 中请求我或我的团队审查的打开状态的拉取请求。按等待时间排序，最久的在前。对每个拉取请求，给出标题和链接、作者、等待时长、变更的文件数和行数，以及检查是否通过。标记等待超过两个工作日的拉取请求。不包括草稿拉取请求。如果没有拉取请求等待我审查，只回复：没有等待你审查的拉取请求。"
+      },
+      "weeklyShipped": {
+        "title": "本周发布",
+        "description": "本周合并到你仓库的内容。",
+        "prompt": "在 GitHub 上，列出过去 7 天合并到 [owner/repository] 默认分支的拉取请求。先用不超过三句话总结对用户最重要的变更。然后将拉取请求分为功能、修复和内部变更，每个一行，附上链接和作者。不包括依赖更新和其他自动拉取请求。如果没有合并任何内容，只回复：本周没有合并任何内容。"
+      },
+      "linearTriage": {
+        "title": "Linear 分诊",
+        "description": "没有负责人或优先级的新问题。",
+        "prompt": "在 Linear 中，找出 [团队名称] 团队处于 Triage 的问题，或自上一个工作日同一时间以来创建且没有负责人或优先级的问题。对每个问题，给出标识符和链接、标题、一句话摘要，以及你建议的优先级和负责人及理由。标记可能与未关闭问题重复的问题。不要修改任何问题。如果没有问题需要分诊，只回复：今天没有需要分诊的问题。"
+      },
+      "cycleStatus": {
+        "title": "周期状态",
+        "description": "当前 Linear 周期的进度和风险。",
+        "prompt": "在 Linear 中，查看 [团队名称] 团队的当前周期。给出已完成、进行中和未开始的问题数量，并将进度与周期剩余时间进行比较。列出被阻塞、3 天或更久没有变化或没有负责人的问题，并附上每个问题的链接和原因。最后列出最可能无法在本周期完成的问题。如果没有被阻塞、停滞或有风险的问题，用一句话说明周期进展正常。"
+      },
+      "dealPipeline": {
+        "title": "交易管道审查",
+        "description": "你有进展、即将成交或停滞的交易。",
+        "prompt": "在 HubSpot 中，审查我负责的未关闭交易。列出过去 7 天阶段发生变化的交易、未来 14 天内预计成交的交易，以及 14 天或更久没有活动的交易。对每笔交易，给出名称、金额、阶段、预计成交日期和我应采取的下一步。如果没有交易变更阶段、即将成交或停滞，只回复：本周你的管道没有变化或风险。"
       }
     },
     "scheduleEditor": {
@@ -18171,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "重复间隔",
-        "unitLabel": "单位"
+        "unitLabel": "单位",
+        "minimum": "自动化最多每 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 运行一次。"
       },
       "intervalUnits": {
         "days": "天",
@@ -18193,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
-        "dayIntervalTimeRequired": "请为按天的间隔选择一天中的时间。",
+        "intervalBelowMinimum": "请选择至少 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 的间隔。",
+        "dayIntervalTimeRequired": "选择运行开始的时间。",
         "timeRequired": "请选择一天中的时间。",
-        "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
+        "weekdayOutOfRange": "请选择周日到周六之间的日期。",
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
       },
@@ -18210,7 +18402,9 @@
           "cron": "Cron 表达式"
         }
       },
-      "summary": "{schedule}（{timeZone}）"
+      "nextRuns": "下次运行：{runs}",
+      "nextRunsIfSavedNow": "如果现在保存，下次运行：{runs}",
+      "timeZoneNote": "时间为 {timeZone}。"
     },
     "approval": {
       "headline": {
@@ -18267,6 +18461,10 @@
         "off": "在自定义中已关闭",
         "signIn": "需要登录"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "此自动化使用 {name}。请连接它，以便运行时可以读取。",
+      "unavailable": "此自动化使用 {name}，但你无法使用 {name}。请让管理员进行设置。"
     }
   },
   "profile": {

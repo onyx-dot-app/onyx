@@ -6,20 +6,27 @@ icon: "user-lock"
 
 ## Pin the Onyx version
 
-The chart default is `global.version: "latest"`. Set it to a release tag:
+From chart 0.16.0, each chart version runs one Onyx release, its `APP VERSION`. `global.version` is empty by default, so the chart uses that release. Pin the chart with `--version` on each `helm install` and `helm upgrade`. Then the Onyx version changes only when you change the chart version:
+
+```bash
+helm search repo onyx/onyx --versions | head  # CHART VERSION and APP VERSION
+helm upgrade onyx onyx/onyx -n onyx -f values.yaml --version <chart version>
+```
+
+To run a different release than the chart, set `global.version` to a release tag:
 
 ```yaml values.yaml
 global:
-  version: "v5.0.0"  # Use the release that you tested
+  version: "v6.0.0"  # Use the release that you tested
 ```
 
-A floating `latest` tag is risky:
+Charts before 0.16.0 use `global.version: "latest"` by default. On those charts, set `global.version` to a release tag, or upgrade to chart 0.16.0 or later. If your values set `latest`, upgrade the chart first, then remove the key, or set a release tag. A floating `latest` tag is risky:
 
 - A new pod can pull a newer image than the pods that already run. This occurs on scale-up, node drain, or reschedule.
 - The API server runs database migrations when it starts. One new pod can change the schema under older pods.
 - A Helm rollback does not revert the database schema.
 
-With a pinned tag, an upgrade occurs only when you change `global.version`. For release notes, see the [Changelog](/changelog).
+With a pinned chart or tag, an upgrade occurs only when you change it. For release notes, see the [Changelog](/changelog).
 
 ## Replace the bundled ingress controller
 

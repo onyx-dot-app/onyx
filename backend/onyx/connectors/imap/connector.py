@@ -1,7 +1,9 @@
 import calendar
 import copy
 import email
+import hashlib
 import imaplib
+import json
 import os
 import re
 import ssl
@@ -218,19 +220,24 @@ class ImapConnector(
                 )
                 continue
 
+            document_id = _build_document_id(
+                host=self._host,
+                port=self._port,
+                username=self.credentials[_USERNAME_KEY],
+                message_id=message_document_id(email_msg),
+            )
             try:
                 email_headers = EmailHeaders.from_email_msg(email_msg=email_msg)
                 document = _convert_email_headers_and_body_into_document(
                     email_msg=email_msg,
                     email_headers=email_headers,
+                    document_id=document_id,
                     include_perm_sync=include_perm_sync,
                 )
             except Exception as e:
                 logger.exception("Failed to convert email_id=%r", email_id)
                 yield ConnectorFailure(
-                    failed_document=DocumentFailure(
-                        document_id=message_document_id(email_msg)
-                    ),
+                    failed_document=DocumentFailure(document_id=document_id),
                     failure_message=f"Failed to convert email: {e}",
                     exception=e,
                 )
@@ -357,7 +364,11 @@ def _fetch_email_ids_in_mailbox(
     if status != _IMAP_OKAY_STATUS or not email_ids_byte_array:
         raise RuntimeError(f"Failed to fetch email ids; {status=}")
 
-    email_ids: bytes = email_ids_byte_array[0]
+    # A server that sends no SEARCH response for a mailbox with no match gives
+    # `[None]` through imaplib. That mailbox has no mail in the window.
+    email_ids: bytes | None = email_ids_byte_array[0]
+    if not email_ids:
+        return []
     candidate_ids = [email_id.decode() for email_id in email_ids.split()]
 
     internal_dates = _fetch_internal_dates(
@@ -445,9 +456,17 @@ def _fetch_email(mail_client: imaplib.IMAP4_SSL, email_id: str) -> Message | Non
     return email.message_from_bytes(raw_email)
 
 
+def _build_document_id(host: str, port: int, username: str, message_id: str) -> str:
+    """The sender writes Message-ID, so hash it with the account. Otherwise a
+    sender could pick the id of another connector's or account's document."""
+    key = json.dumps([host, port, username, message_id])
+    return f"{DocumentSource.IMAP.value}:{hashlib.sha256(key.encode()).hexdigest()}"
+
+
 def _convert_email_headers_and_body_into_document(
     email_msg: Message,
     email_headers: EmailHeaders,
+    document_id: str,
     include_perm_sync: bool,
 ) -> Document:
     sender_parsed = (
@@ -493,7 +512,7 @@ def _convert_email_headers_and_body_into_document(
     )
 
     return Document(
-        id=email_headers.id,
+        id=document_id,
         title=email_headers.subject,
         semantic_identifier=email_headers.subject,
         metadata={},

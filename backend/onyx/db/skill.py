@@ -102,6 +102,7 @@ from onyx.db.plugin_access import (
     plugin_listed_for_user,
     plugin_required_for_anyone,
 )
+from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX, delete_catalog_bundles
 from onyx.db.skill_limit import check_skill_limit, lock_user_skill_preferences
 from onyx.db.skill_models import (
     PluginRename,
@@ -1097,7 +1098,10 @@ def delete_skill(skill: Plugin, db_session: Session) -> list[str]:
         delete(Skill).where(Skill.id == skill.id, Skill.built_in_skill_id.is_(None))
     )
     db_session.flush()
-    return sorted(bundle_file_ids)
+    local_ids = {key for key in bundle_file_ids if key.startswith(BUNDLE_PREFIX)}
+    if local_ids:
+        delete_catalog_bundles(db_session, local_ids)
+    return sorted(bundle_file_ids - local_ids)
 
 
 def persist_skill_validity(

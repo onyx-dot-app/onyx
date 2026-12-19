@@ -37,6 +37,7 @@ import {
   syncMarketplace,
 } from "@/lib/marketplaces/api";
 import {
+  useMarketplaceExample,
   useMarketplaceTitle,
   type MarketplacesState,
 } from "@/lib/marketplaces/hooks";
@@ -58,6 +59,7 @@ import {
   useInstallationPolicyCopy,
 } from "@/lib/skills/hooks";
 import { Permission } from "@/lib/types";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useUser } from "@/providers/UserProvider";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
@@ -75,6 +77,7 @@ export function useMarketplaceActions(
   const t = useTranslations("plugins.marketplaces");
   const marketplaceTitle = useMarketplaceTitle();
   const { user } = useUser();
+  const exampleFor = useMarketplaceExample();
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [defaultTarget, setDefaultTarget] = useState<MarketplaceSummary | null>(
     null
@@ -98,7 +101,7 @@ export function useMarketplaceActions(
     setBusy((current) => new Set(current).add(row.id));
     try {
       const detail = await call(row.id);
-      await refresh();
+      if (!isFixtureId(row.id)) await refresh();
       const caution = warning?.(detail) ?? null;
       if (caution) toast.warning(caution);
       else toast.success(success);
@@ -116,7 +119,7 @@ export function useMarketplaceActions(
   function syncNow(row: MarketplaceSummary) {
     void act(
       row,
-      syncMarketplace,
+      async (id) => exampleFor(id)?.sync(id) ?? syncMarketplace(id),
       t("sync.requested", { name: marketplaceTitle(row) }),
       t("sync.failed")
     );
@@ -131,7 +134,11 @@ export function useMarketplaceActions(
     loginModal.toggle(false);
     void act(
       row,
-      replaceMarketplaceLogin,
+      async (id) =>
+        exampleFor(id)?.sync(
+          id,
+          user ? { id: user.id, email: user.email } : undefined
+        ) ?? replaceMarketplaceLogin(id),
       t("replaceLogin.done", { name: marketplaceTitle(row) }),
       t("replaceLogin.failed"),
       (detail) =>
@@ -219,12 +226,14 @@ export function useMarketplaceActions(
           value={defaultTarget.default_installation_policy}
           levels={MARKETPLACE_DEFAULT_POLICIES}
           save={async (policy) => {
-            await setMarketplaceDefaultAccess(defaultTarget.id, policy);
+            const demo = exampleFor(defaultTarget.id);
+            if (demo) demo.access(defaultTarget.id, policy);
+            else await setMarketplaceDefaultAccess(defaultTarget.id, policy);
           }}
           onClose={() => setDefaultTarget(null)}
           onSaved={() => {
             setDefaultTarget(null);
-            void refresh();
+            if (!isFixtureId(defaultTarget.id)) void refresh();
           }}
         />
       )}
@@ -236,7 +245,7 @@ export function useMarketplaceActions(
             onRemoved={() => {
               removeModal.toggle(false);
               setRemoveTarget(null);
-              void refresh();
+              if (!isFixtureId(removeTarget.id)) void refresh();
               onRemoved?.();
             }}
           />

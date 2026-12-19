@@ -53,6 +53,14 @@ import type {
   BrowserViewport,
 } from "@/lib/chat/browser/types";
 
+/** The open file picker. After an answer it waits for the service:
+ * `fileChooserClosed` ends it, `fileChooserFailed` gives the error and lets
+ * the viewer pick again. */
+export interface BrowserFileChooserState extends BrowserFileChooser {
+  sending: boolean;
+  error: string | null;
+}
+
 /** What the viewer knows of the chat's browser. */
 interface BrowserViewState {
   connection: BrowserConnectionState;
@@ -61,7 +69,9 @@ interface BrowserViewState {
   viewport: BrowserViewport | null;
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
-  fileChooser: BrowserFileChooser | null;
+  // The viewer took control, but the agent's current action still runs
+  controlWaiting: boolean;
+  fileChooser: BrowserFileChooserState | null;
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -71,6 +81,7 @@ const INITIAL_BROWSER_VIEW: BrowserViewState = {
   selectedTabId: null,
   viewport: null,
   control: null,
+  controlWaiting: false,
   fileChooser: null,
   agentPointer: null,
 };
@@ -103,13 +114,17 @@ function browserViewReducer(
             ...state,
             connection: action.state,
             control: null,
+            controlWaiting: false,
             fileChooser: null,
           };
       }
       return state;
     case "answeredFileChooser":
       return state.fileChooser?.id === action.id
-        ? { ...state, fileChooser: null }
+        ? {
+            ...state,
+            fileChooser: { ...state.fileChooser, sending: true, error: null },
+          }
         : state;
     case "clear":
       return INITIAL_BROWSER_VIEW;
@@ -118,6 +133,7 @@ function browserViewReducer(
         ...state,
         connection: "connecting",
         control: null,
+        controlWaiting: false,
         fileChooser: null,
       };
     case "message": {
@@ -145,21 +161,43 @@ function browserViewReducer(
           return {
             ...state,
             control: message.controller,
+            controlWaiting: message.waiting,
             fileChooser:
               message.controller === "you" ? state.fileChooser : null,
           };
         case "fileChooser":
+          // The service offers the same chooser again with each control
+          // message: a pending answer and its error stay.
           return {
             ...state,
             fileChooser: {
               id: message.id,
               multiple: message.multiple,
               origin: message.origin,
+              sending:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.sending
+                  : false,
+              error:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.error
+                  : null,
             },
           };
         case "fileChooserClosed":
           return state.fileChooser?.id === message.id
             ? { ...state, fileChooser: null }
+            : state;
+        case "fileChooserFailed":
+          return state.fileChooser?.id === message.id
+            ? {
+                ...state,
+                fileChooser: {
+                  ...state.fileChooser,
+                  sending: false,
+                  error: message.message,
+                },
+              }
             : state;
         case "pointer":
           return {

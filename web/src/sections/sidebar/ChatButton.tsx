@@ -15,6 +15,7 @@ import {
   CHAT_SLOT_MS,
   chatDragId,
   remeasureDuring,
+  useChatDragState,
   useChatMovePending,
   useRemeasureDropTargets,
 } from "@/lib/sidebar/chatDrag";
@@ -47,16 +48,15 @@ import {
   showErrorNotification,
 } from "@/lib/sidebar/utils";
 import { handleMoveOperation } from "@/lib/sidebar/svc";
-import { useNowMinute } from "@opal/hooks";
-import { timeAgo } from "@opal/time";
 import ButtonRenaming from "@/refresh-components/buttons/ButtonRenaming";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { ShownOnly, useKeptPageShown } from "@opal/navigation";
 import {
   SvgAlertCircle,
+  SvgHandStop,
   SvgCheck,
   SvgChevronLeft,
-  SvgHelpCircle,
+  SvgBubbleQuestion,
   SvgEdit,
   SvgFolder,
   SvgFolderIn,
@@ -81,8 +81,8 @@ import UnseenMarker from "@/refresh-components/UnseenMarker";
 const PREFETCH_HOVER_MS = 80;
 
 const RUN_STATUS_ICONS = {
-  approval: { icon: SvgAlertCircle, className: "stroke-status-info-05" },
-  question: { icon: SvgHelpCircle, className: "stroke-status-warning-05" },
+  approval: { icon: SvgHandStop, className: "stroke-theme-amber-05" },
+  question: { icon: SvgBubbleQuestion, className: "stroke-theme-amber-05" },
   failed: { icon: SvgAlertCircle, className: "stroke-status-error-05" },
 } satisfies Record<
   Exclude<ChatRunStatus, "working" | "done">,
@@ -97,15 +97,93 @@ function renderRunStatusMarker(
 ): React.ReactNode {
   if (status === "working") return null;
   if (status === "done")
-    return <UnseenMarker label={label} className="mx-2 block" />;
+    return <UnseenMarker label={label} className="me-1.5 block" />;
   const { icon: Icon, className } = RUN_STATUS_ICONS[status];
   return (
     <Icon
       size={16}
       role="img"
       aria-label={label}
-      className={cn("mx-1 shrink-0", className)}
+      className={cn("me-0.5 shrink-0", className)}
     />
+  );
+}
+
+interface SortableChatRowProps {
+  chatSession: ChatSession;
+  projectId: number | undefined;
+  disabled: boolean;
+  children: React.ReactNode;
+}
+
+/**
+ * A chat's sortable row in its list's `SortableContext`: while a chat is
+ * dragged over the list, the rows slide aside to open a gap under the pointer.
+ * The row itself stays in its slot, hidden; the sidebar's drag overlay draws
+ * the copy that follows the pointer.
+ *
+ * It is apart from `ChatButton` because every sortable row renders each time
+ * the dragged chat crosses a row. This wrapper is all that renders then: its
+ * `children` are the same element, so React skips the chat's own tree.
+ */
+function SortableChatRow({
+  chatSession,
+  projectId,
+  disabled,
+  children,
+}: SortableChatRowProps) {
+  const mounted = useOnMount();
+  // `attributes` is intentionally dropped: it turns the wrapper into a
+  // focusable role="button", which adds a second tab stop per row and lets
+  // Enter/Space start a keyboard drag that looks like the chat is disabled.
+  const { listeners, setNodeRef, isDragging, transform, transition } =
+    useSortable({
+      id: chatDragId(chatSession.id),
+      data: { type: DRAG_TYPES.CHAT, chatSession, projectId },
+      disabled,
+    });
+
+  // A row that mounts while dragged is the dragged chat joining this list:
+  // it grows in from no height, so the rows below move down instead of
+  // jumping. It is hidden then, so only its height shows.
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  const remeasure = useRemeasureDropTargets();
+  const joinedWhileDragged = useRef(isDragging);
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!joinedWhileDragged.current || !row) return;
+    const height = row.offsetHeight;
+    // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
+    const grow = row.animate([{ height: "0px" }, { height: `${height}px` }], {
+      duration: CHAT_SLOT_MS,
+      easing: "ease",
+    });
+    const stop = remeasureDuring(grow, remeasure);
+    // A re-run (React runs effects twice in development) must measure the
+    // row's own height, not one this animation holds.
+    return () => {
+      stop();
+      grow.cancel();
+    };
+  }, [remeasure]);
+
+  return (
+    <div
+      ref={(node) => {
+        setNodeRef(node);
+        rowRef.current = node;
+      }}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition,
+        // Hidden while dragged: its slot is the gap, and the overlay copy is
+        // the chat then.
+        opacity: isDragging ? 0 : 1,
+      }}
+      {...(mounted ? listeners : {})}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -128,9 +206,6 @@ const ChatButton = memo(
     dragPreview = false,
   }: ChatButtonProps) => {
     const t = useTranslations("sidebar");
-    const locale = useLocale();
-    // Re-renders each minute, so the row's time stays current.
-    const nowMinute = useNowMinute();
     const appPosition = useAppPosition();
     const active = useMemo(
       () => appPosition.isChat() && appPosition.chat() === chatSession.id,
@@ -189,54 +264,11 @@ const ChatButton = memo(
     const [navigateAfterMoveProjectId, setNavigateAfterMoveProjectId] =
       useState<number | null>(null);
 
-    // Drag and drop setup for chat sessions
-    const dragId = chatDragId(chatSession.id);
-    // The drag copy registers under its own id: dnd-kit keys its draggables by
-    // id, so a copy that shared the row's id would unregister the row when it
-    // unmounted, and the row could not be dragged again.
-    const registeredDragId = dragPreview ? `${dragId}-preview` : dragId;
-    // `attributes` is intentionally dropped: it turns the wrapper into a
-    // focusable role="button", which adds a second tab stop per row and lets
-    // Enter/Space start a keyboard drag that looks like the chat is disabled.
-    // A sortable row in its list's `SortableContext`: while a chat is dragged
-    // over the list, the rows slide aside to open a gap under the pointer. The
-    // row itself stays in its slot, hidden; the sidebar's drag overlay draws
-    // the copy that follows the pointer.
+    // The row is dragged from `SortableChatRow`, below. While it is dragged it
+    // is no link, so the drop does not open the chat.
     const movePending = useChatMovePending(chatSession.id);
-    const { listeners, setNodeRef, isDragging, transform, transition } =
-      useSortable({
-        id: registeredDragId,
-        data: {
-          type: DRAG_TYPES.CHAT,
-          chatSession,
-          projectId: project?.id,
-        },
-        disabled: !draggable || renaming || movePending,
-      });
-
-    // A row that mounts while dragged is the dragged chat joining this list:
-    // it grows in from no height, so the rows below move down instead of
-    // jumping. It is hidden then, so only its height shows.
-    const rowRef = useRef<HTMLDivElement | null>(null);
-    const remeasure = useRemeasureDropTargets();
-    const joinedWhileDragged = useRef(isDragging);
-    useLayoutEffect(() => {
-      const row = rowRef.current;
-      if (!joinedWhileDragged.current || !row) return;
-      const height = row.offsetHeight;
-      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- the rows below must move with the slot, as with an accordion
-      const grow = row.animate([{ height: "0px" }, { height: `${height}px` }], {
-        duration: CHAT_SLOT_MS,
-        easing: "ease",
-      });
-      const stop = remeasureDuring(grow, remeasure);
-      // A re-run (React runs effects twice in development) must measure the
-      // row's own height, not one this animation holds.
-      return () => {
-        stop();
-        grow.cancel();
-      };
-    }, [remeasure]);
+    const { drag } = useChatDragState();
+    const isDragging = draggable && drag?.chat.id === chatSession.id;
 
     // Sync local name state when chatSession.name changes (e.g., after auto-naming)
     useEffect(() => {
@@ -567,22 +599,8 @@ const ChatButton = memo(
       runStatus && runStatusLabel
         ? renderRunStatusMarker(runStatus, runStatusLabel)
         : null;
-    const updatedDate = new Date(chatSession.time_updated);
-    const hasUpdatedDate = !Number.isNaN(updatedDate.getTime());
-    const timeLabel = hasUpdatedDate ? (
-      <Section width="fit" height="fit" className="me-1">
-        <Text
-          as="p"
-          font="secondary-body"
-          color="text-02"
-          wordWrap="whitespace-nowrap"
-        >
-          {timeAgo(chatSession.time_updated, locale, true, nowMinute) ??
-            t("chatButton.updatedNow.label")}
-        </Text>
-      </Section>
-    ) : null;
-    const restingMarker = runStatusMarker ?? timeLabel;
+    // A row shows no time, only its run state.
+    const restingMarker = runStatusMarker;
     const optionsButton = (
       <Dropdown.Trigger asChild>
         <Button
@@ -702,8 +720,8 @@ const ChatButton = memo(
             rightChildren={renaming ? undefined : (jumpHint ?? rightMenu)}
             rightChildrenAtRest={
               (jumpHint && jumpShortcut?.width) ||
-              (!renaming &&
-                (runStatusMarker ? true : timeLabel ? "2rem" : false))
+              // The 16px marker and 4px before it
+              (!renaming && !!runStatusMarker && "1.25rem")
             }
             nested={!!project}
             labelEditor={
@@ -784,22 +802,13 @@ const ChatButton = memo(
         </ShownOnly>
 
         {draggable ? (
-          <div
-            ref={(node) => {
-              setNodeRef(node);
-              rowRef.current = node;
-            }}
-            style={{
-              transform: CSS.Translate.toString(transform),
-              transition,
-              // Hidden while dragged: its slot is the gap, and the overlay
-              // copy is the chat then.
-              opacity: isDragging ? 0 : 1,
-            }}
-            {...(mounted ? listeners : {})}
+          <SortableChatRow
+            chatSession={chatSession}
+            projectId={project?.id}
+            disabled={renaming || movePending}
           >
             {popover}
-          </div>
+          </SortableChatRow>
         ) : (
           popover
         )}

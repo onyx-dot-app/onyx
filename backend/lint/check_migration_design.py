@@ -20,6 +20,7 @@ _MARKERS = {
     _BACKEND / "alembic" / "versions": "ff11c4042c42",
     _BACKEND / "alembic_tenants" / "versions": "af8d808d89dd",
 }
+PENDING_PARENT = "down_revision = None"
 _INDEX_QUESTIONS = (
     "Answer in the migration docstring: (1) How many rows can the table hold on the "
     "largest deployment? (2) Who writes to it, and does a user notice when those "
@@ -150,6 +151,103 @@ def _call_name(call: ast.Call) -> str:
     if isinstance(func, ast.Name):
         return func.id
     return func.attr if isinstance(func, ast.Attribute) else ""
+
+
+# PostgreSQL allows DROP and RENAME to omit COLUMN.
+_DESTRUCTIVE_SQL = re.compile(
+    r"\bDROP\s+TABLE\b|\bALTER\s+TABLE\b[^;]*?\b(?:"
+    r"DROP(?!\s+(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION)\b)"
+    r"|RENAME(?!\s+CONSTRAINT\b))\s+",
+    re.IGNORECASE,
+)
+
+
+def _upgrade_nodes(tree: ast.Module) -> Iterator[ast.AST]:
+    # A module-level helper may belong only to downgrade. Lock wrappers also
+    # take helpers as callbacks, so follow name references, not just calls.
+    functions = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+    pending = ["upgrade"]
+    while pending:
+        function = functions.pop(pending.pop(), None)
+        if function is None:
+            continue
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name) and node.id in functions:
+                pending.append(node.id)
+            yield node
+
+
+def _can_end_transaction(stmt: ast.stmt) -> bool:
+    for node in ast.walk(stmt):
+        if isinstance(node, ast.Call) and _call_name(node) in {
+            "commit",
+            "rollback",
+            "autocommit_block",
+        }:
+            return True
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if re.search(
+                r"(?:^|;)\s*(?:COMMIT|END|ROLLBACK|ABORT)\b", node.value, re.IGNORECASE
+            ):
+                return True
+    return False
+
+
+def _temporary_drops(tree: ast.Module) -> set[int]:
+    """Match only unconditional, unqualified scratch SQL in the upgrade body."""
+    temporary: set[str] = set()
+    drops: set[int] = set()
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef) or function.name != "upgrade":
+            continue
+        for stmt in function.body:
+            # A transaction boundary can remove a temporary table and expose
+            # a permanent table with the same name to an unqualified DROP.
+            if _can_end_transaction(stmt):
+                temporary.clear()
+                continue
+            if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+                continue
+            call = stmt.value
+            if _op_name(call) != "execute":
+                continue
+            sql = _literal(_argument(call, "sqltext", 0))
+            if not isinstance(sql, str):
+                continue
+            sql = " ".join(sql.lower().split())
+            if create := re.match(r"create temp(?:orary)? table (\w+)(?= |\()", sql):
+                temporary.add(create[1])
+            if drop := re.fullmatch(r"drop table (?:if exists )?(\w+)\s*;?", sql):
+                if drop[1] in temporary:
+                    temporary.remove(drop[1])
+                    drops.add(call.lineno)
+    return drops
+
+
+def destructive_lines(tree: ast.Module) -> list[int]:
+    """Find table and column removals in Alembic calls and literal upgrade SQL."""
+    lines: set[int] = set()
+    for node in _upgrade_nodes(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node)
+        if name in {"drop_table", "drop_column", "rename_table"} or (
+            name == "alter_column" and _argument(node, "new_column_name") is not None
+        ):
+            lines.add(node.lineno)
+        if name not in {"execute", "exec_driver_sql", "text", "DDL"}:
+            continue
+        sql = _argument(node, "sqltext", 0)
+        if isinstance(sql, ast.JoinedStr):
+            statement = "".join(
+                str(part.value) if isinstance(part, ast.Constant) else "_"
+                for part in sql.values
+            )
+        else:
+            statement = _literal(sql)
+        if isinstance(statement, str) and _DESTRUCTIVE_SQL.search(statement):
+            lines.add(node.lineno)
+    return sorted(lines - _temporary_drops(tree))
 
 
 def _is_deferrable(call: ast.Call) -> bool:
@@ -309,7 +407,7 @@ def find_violations(tree: ast.Module, source: str) -> list[tuple[int, str]]:
     return sorted(violations)
 
 
-def _metadata(tree: ast.Module) -> dict[str, ast.expr]:
+def revision_metadata(tree: ast.Module) -> dict[str, ast.expr]:
     values: dict[str, ast.expr] = {}
     for node in tree.body:
         if isinstance(node, ast.Assign):
@@ -337,21 +435,32 @@ def _ancestors(parents: dict[str, tuple[str, ...]], start: str) -> set[str]:
 def check_chain(directory: Path, marker: str) -> Iterator[str]:
     parents: dict[str, tuple[str, ...]] = {}
     files: dict[str, tuple[Path, ast.Module, str]] = {}
-    for path in sorted(directory.glob("*.py")):
+    pending = directory.parent / "pending"
+    seen: set[str] = set()
+    for path in [*sorted(directory.glob("*.py")), *sorted(pending.glob("*.py"))]:
         if path.name == "__init__.py":
             continue
         source = path.read_text(encoding="utf-8")
         try:
             tree = ast.parse(source, filename=str(path))
-            metadata = _metadata(tree)
+            metadata = revision_metadata(tree)
             revision = ast.literal_eval(metadata["revision"])
             down = ast.literal_eval(metadata["down_revision"])
         except (SyntaxError, ValueError, KeyError) as error:
             line = error.lineno if isinstance(error, SyntaxError) else 1
             yield f"{path}:{line}: revision-metadata: Use valid Python and literal revision and down_revision values."
             continue
-        if not isinstance(revision, str) or revision in files:
+        if not isinstance(revision, str) or not revision or revision in seen:
             yield f"{path}:{metadata['revision'].lineno}: revision-metadata: Give each revision a unique string ID."
+            continue
+        seen.add(revision)
+        if path.parent == pending:
+            if down is not None or source.splitlines().count(PENDING_PARENT) != 1:
+                yield f"{path}:1: Use '{PENDING_PARENT}' for pending cleanup."
+            if (directory / path.name).exists():
+                yield f"{path}:1: The active chain already uses this filename."
+            for line, rule in find_violations(tree, source):
+                yield f"{path}:{line}: {rule}: {_FIXES[rule]}"
             continue
         if isinstance(down, str):
             down = (down,)
@@ -376,7 +485,7 @@ def check_chain(directory: Path, marker: str) -> Iterator[str]:
     except CycleError as error:
         cycle = error.args[1]
         path, tree, _ = files[cycle[0]]
-        line = _metadata(tree)["down_revision"].lineno
+        line = revision_metadata(tree)["down_revision"].lineno
         yield f"{path}:{line}: revision-metadata: Fix the down_revision links to break this cycle: {' -> '.join(cycle)}."
         return
 
@@ -384,7 +493,7 @@ def check_chain(directory: Path, marker: str) -> Iterator[str]:
     if len(heads) != 1:
         for head in sorted(heads):
             path, tree, _ = files[head]
-            line = _metadata(tree)["down_revision"].lineno
+            line = revision_metadata(tree)["down_revision"].lineno
             yield f"{path}:{line}: single-head: Rebase the new revision onto the current head or add a merge revision. Heads: {', '.join(sorted(heads))}."
 
     exempt = _ancestors(parents, marker)

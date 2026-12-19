@@ -51,6 +51,27 @@ async function adminCell(actionName: string): Promise<HTMLElement> {
 
 afterEach(() => jest.restoreAllMocks());
 
+test("example policies disable both row and bulk changes", async () => {
+  const integrationId = 9860000001;
+  const fetchMock = mockFetch({
+    [`/api/action-policies/integration/${integrationId}`]: policies(
+      true,
+      "allow"
+    ),
+  });
+  render(<MemberActionsTab integrationId={integrationId} />);
+  for (const name of [choiceName, copy.setAll.label]) {
+    const group = await screen.findByRole("group", { name });
+    for (const button of within(group).getAllByRole("button")) {
+      expect(button).toBeDisabled();
+      button.click();
+    }
+  }
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+    false
+  );
+});
+
 test("lets a user clear a saved grant after the admin stops new grants", async () => {
   const fetchMock = mockFetch({
     [URL_POLICIES]: policies(false, "allow"),

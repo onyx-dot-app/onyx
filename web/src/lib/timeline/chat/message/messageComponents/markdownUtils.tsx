@@ -45,6 +45,8 @@ import { createCitationResolver } from "@/lib/timeline/chat/message/tableCopyUti
 import {
   DISPLAY_MATH_COMPONENT,
   MarkdownTable,
+  MarkdownTableCell,
+  MarkdownTableHeaderCell,
 } from "@/lib/answerText/scrollableMarkdown";
 
 const LinkedMarkdownImage = createContext(false);
@@ -235,6 +237,8 @@ export const useMarkdownComponents = (
           </li>
         );
       },
+      th: MarkdownTableHeaderCell,
+      td: MarkdownTableCell,
       table: (props) => (
         <MarkdownTable
           {...props}

@@ -69,6 +69,8 @@ The host agent, the root drive, and the template name follow the Onyx version. A
   </Step>
 </Steps>
 
+Running microVMs keep the old root drive until they stop. With [session saves](#session-saves), the API server saves and stops each idle microVM, and the next request starts a new microVM on the new template. Without session saves, for example with `FILE_STORE_BACKEND=postgres`, the API server never stops a microVM, so it keeps the old root drive. A feature that needs the new root drive, such as a new version of the browser, then gives the message "Session saves are off on this Onyx server, so the sandbox does not restart by itself. Ask an admin to restart it." To update such a microVM, find it with `agent List` and stop it with `agent Stop` and its `sandbox_id`, `attempt`, and `generation`. The next request starts a new microVM. Its session files and its browser profile are lost, because no save exists. Users must sign in to sites in the sandbox browser again, so tell them before you stop the microVM.
+
 To roll back, use `helm rollback`. If the new release ran a database migration, follow the release notes for the downgrade first.
 
 ## Drain a node

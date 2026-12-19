@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from onyx.configs.constants import NotificationType
 from onyx.db.backfill_models import (
+    NEW_PARENT_BACKFILL_MAX_PARENTS,
     BackfillAttemptResolution,
     BackfillSpec,
     FailedBackfillAttempt,
@@ -243,6 +244,65 @@ def request_backfills__no_commit(
     ]
 
 
+def _with_new_parent_requests_merged(
+    pending_backfills: list[PendingBackfill], request_id: UUID
+) -> list[PendingBackfill]:
+    """``pending_backfills`` with the backfills of new parents that have had
+    no attempt folded into ``request_id``, when that is one of them, up to
+    ``NEW_PARENT_BACKFILL_MAX_PARENTS`` parents. One attempt reads all of
+    them, and the requests that do not fit wait for the attempt after it. The
+    merged window covers each request's window.
+
+    A request that failed stays apart. It keeps its retry delay, and its
+    parents cannot fail the backfill of parents that are found later."""
+    target = next(
+        pending for pending in pending_backfills if pending.request_id == request_id
+    )
+    if target.backfill.parent_raw_node_ids is None or target.failure_count:
+        return pending_backfills
+    room = NEW_PARENT_BACKFILL_MAX_PARENTS - len(target.backfill.parent_raw_node_ids)
+    absorbed: list[PendingBackfill] = []
+    for pending in pending_backfills:
+        parent_ids = pending.backfill.parent_raw_node_ids
+        if (
+            pending.request_id == request_id
+            or pending.attempt_id is not None
+            or pending.failure_count
+            or parent_ids is None
+            or len(parent_ids) > room
+        ):
+            continue
+        absorbed.append(pending)
+        room -= len(parent_ids)
+    if not absorbed:
+        return pending_backfills
+    requests = [target, *absorbed]
+    merged = target.model_copy(
+        update={
+            # A full re-index covers the merged request only if it covers
+            # each of its parts.
+            "requested_at": max(pending.requested_at for pending in requests),
+            "backfill": BackfillSpec(
+                window_start=min(pending.backfill.window_start for pending in requests),
+                window_end=max(pending.backfill.window_end for pending in requests),
+                parent_raw_node_ids=sorted(
+                    {
+                        parent_id
+                        for pending in requests
+                        for parent_id in pending.backfill.parent_raw_node_ids or []
+                    }
+                ),
+            ),
+        }
+    )
+    absorbed_ids = {pending.request_id for pending in absorbed}
+    return [
+        merged if pending.request_id == request_id else pending
+        for pending in pending_backfills
+        if pending.request_id not in absorbed_ids
+    ]
+
+
 def clip_pending_backfills_to_start__no_commit(
     db_session: Session, cc_pair_id: int, indexing_start: datetime
 ) -> None:
@@ -285,8 +345,9 @@ def create_pending_backfill_attempt__no_commit(
     with nothing written, when the backfill must wait: the pair is not ACTIVE,
     an indexing trigger, a prune-after-reindex or a full re-index request is
     pending, the request is gone or has an attempt, or another attempt is
-    active on these search settings. The caller commits, then sends the
-    task."""
+    active on these search settings. A backfill of new parents takes the
+    pair's other such requests that have had no attempt with it. The caller
+    commits, then sends the task."""
     cc_pair = lock_connector_credential_pair_row(db_session, cc_pair_id)
     if (
         cc_pair is None
@@ -315,12 +376,20 @@ def create_pending_backfill_attempt__no_commit(
     ):
         return None
 
+    pending_backfills = _with_new_parent_requests_merged(
+        cc_pair.pending_backfills, request_id
+    )
+    backfill = next(
+        request.backfill
+        for request in pending_backfills
+        if request.request_id == request_id
+    )
     attempt = create_index_attempt__no_commit(
         cc_pair_id,
         search_settings_id,
         db_session,
         celery_task_id=celery_task_id,
-        backfill=pending.backfill,
+        backfill=backfill,
     )
     cc_pair.pending_backfills = [
         (
@@ -328,7 +397,7 @@ def create_pending_backfill_attempt__no_commit(
             if request.request_id == request_id
             else request
         )
-        for request in cc_pair.pending_backfills
+        for request in pending_backfills
     ]
     return attempt.id
 

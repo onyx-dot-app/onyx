@@ -359,6 +359,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
               searchRef={searchRef}
               data-enter={enter ?? undefined}
               {...(shownFrozen?.props ?? cardProps)}
+              onActivate={shownFrozen ? () => {} : cardProps.onActivate}
             />
             {exiting && (
               // The card that just left, rendered after the live one so an

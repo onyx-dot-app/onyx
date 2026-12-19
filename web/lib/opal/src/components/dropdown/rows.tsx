@@ -23,7 +23,9 @@ import type {
 export function targetTakesFocus(event: React.MouseEvent): boolean {
   return (
     event.target instanceof Element &&
-    event.target.closest("input, textarea, select, [contenteditable]") !== null
+    event.target.closest(
+      "input, textarea, select, [contenteditable], [role='slider']"
+    ) !== null
   );
 }
 
@@ -76,7 +78,7 @@ export const Row = React.memo(function Row({
     const props: DropdownRowProps = {
       id,
       role: mode === "picker" ? "option" : "menuitem",
-      ...(mode === "picker" && { "aria-selected": false }),
+      ...(mode === "picker" && { "aria-selected": Boolean(row.selected) }),
       ...(row.disabled && { "aria-disabled": true }),
       "data-index": index,
       tabIndex: -1,

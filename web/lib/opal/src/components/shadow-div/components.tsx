@@ -96,6 +96,7 @@ function ShadowDiv({
 }: ShadowDivProps) {
   const [showTopShadow, setShowTopShadow] = useState(false);
   const [showBottomShadow, setShowBottomShadow] = useState(false);
+  const [overflowing, setOverflowing] = useState(false);
   const internalRef = React.useRef<HTMLDivElement>(null);
   const containerRef = scrollContainerRef || internalRef;
 
@@ -107,6 +108,8 @@ function ShadowDiv({
   const checkScroll = useCallback(() => {
     const container = (scrollContainerRef || internalRef).current;
     if (!container) return;
+
+    setOverflowing(container.scrollHeight - container.clientHeight > 1);
 
     if (showTop) {
       setShowTopShadow(container.scrollTop > 1);
@@ -165,6 +168,9 @@ function ShadowDiv({
       <div
         ref={containerRef}
         className={cn("overflow-y-auto", className)}
+        // Lets a caller style the container only while it has content to
+        // scroll, e.g. `data-[overflowing]:overscroll-contain`.
+        data-overflowing={overflowing || undefined}
         style={
           masksTop || masksBottom
             ? { ...style, maskImage, WebkitMaskImage: maskImage }

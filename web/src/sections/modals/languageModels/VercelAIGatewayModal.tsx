@@ -36,12 +36,10 @@ interface VercelAIGatewayModalValues extends BaseLLMFormValues {
 
 interface VercelAIGatewayModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function VercelAIGatewayModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: VercelAIGatewayModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<VercelAIGatewayModalValues>();
@@ -71,12 +69,8 @@ function VercelAIGatewayModalInternals({
 
       <APIKeyField providerName="Vercel AI Gateway" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -84,12 +78,8 @@ function VercelAIGatewayModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -109,11 +99,7 @@ export default function VercelAIGatewayModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: VercelAIGatewayModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.VERCEL_AI_GATEWAY,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.VERCEL_AI_GATEWAY, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as VercelAIGatewayModalValues;
 
@@ -157,7 +143,6 @@ export default function VercelAIGatewayModal({
     >
       <VercelAIGatewayModalInternals
         existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
       />
     </ModalWrapper>
   );

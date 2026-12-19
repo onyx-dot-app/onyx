@@ -50,7 +50,11 @@ import {
   uploadPluginVersionHref,
   type PluginPageTab,
 } from "@/lib/customize/paths";
-import { usePluginDetail, useUnsupportedParts } from "@/lib/plugins/hooks";
+import {
+  usePluginDetail,
+  useSkillVersions,
+  useUnsupportedParts,
+} from "@/lib/plugins/hooks";
 import { needsAttention } from "@/lib/plugins/needs";
 import type { PluginDetail } from "@/lib/plugins/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
@@ -279,10 +283,7 @@ function FilesTab({ skill, current }: FilesTabProps) {
     data: versions,
     error: versionsError,
     mutate: refreshVersions,
-  } = useSWR<SkillVersionResponse[], Error>(
-    SWR_KEYS.pluginVersions(skill.id),
-    errorHandlingFetcher
-  );
+  } = useSkillVersions(skill.id);
   // Only the labels: this tab does not restore or publish a version.
   const labels = useSkillVersionActions({
     skill,
@@ -411,10 +412,7 @@ function PluginSkillContents({
   onVersionChange,
 }: PluginSkillContentsProps) {
   const t = useTranslations("plugins.member.detail.skills");
-  const versions = useSWR<SkillVersionResponse[], Error>(
-    versioned ? SWR_KEYS.pluginVersions(pluginId) : null,
-    errorHandlingFetcher
-  );
+  const versions = useSkillVersions(versioned ? pluginId : null);
   const runsVersionId =
     versions.data?.find((version) => version.user_runs)?.id ?? null;
   // The version that Contents reads by its ID, so the body, the files and
@@ -556,7 +554,7 @@ export default function MemberPluginDetailPage({
   const base = pluginHref(pluginId, undefined, panel);
   const pluginsCrumb = useListCrumb("plugins");
   const { isGlobalHolder } = usePermissionAuthority(Permission.MANAGE_PLUGINS);
-  const skills = useUserSkills();
+  const skills = useUserSkills(true, pluginId);
   const listed = panelPluginSkills(skills.data, panel).find(
     (skill) => skill.id === pluginId
   );

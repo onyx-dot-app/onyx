@@ -113,10 +113,10 @@ function SortableTab({
           register(element);
         }}
         className={cn(
-          // The height of the URL bar's md controls under the strip (28px);
-          // the icon sits 6px in, as in an md button
+          // As tall as the strip's md buttons (28px); the icon sits 6px
+          // in, as in an md button
           "group relative h-7 max-w-[180px] touch-pan-x select-none rounded-08 px-1",
-          active ? "bg-background-neutral-02" : "bg-background-neutral-01",
+          active ? "bg-background-tint-02" : "bg-background-tint-01",
           isDragging && "z-10 shadow-md"
         )}
         style={{ transform: CSS.Translate.toString(transform), transition }}
@@ -252,6 +252,7 @@ export function PanelTabStrip({
         flexDirection="row"
         justifyContent="start"
         height="auto"
+        // Tabs sit 4px apart
         gap={1}
         className="min-w-0 flex-1"
         onPointerDownCapture={() => {
@@ -434,13 +435,13 @@ export function PanelTabStrip({
           {edges.start && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 start-0 w-5 bg-gradient-to-r from-background-neutral-01 to-transparent rtl:bg-gradient-to-l"
+              className="pointer-events-none absolute inset-y-0 start-0 w-5 bg-gradient-to-r from-background-tint-01 to-transparent rtl:bg-gradient-to-l"
             />
           )}
           {edges.end && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-y-0 end-0 w-5 bg-gradient-to-l from-background-neutral-01 to-transparent rtl:bg-gradient-to-r"
+              className="pointer-events-none absolute inset-y-0 end-0 w-5 bg-gradient-to-l from-background-tint-01 to-transparent rtl:bg-gradient-to-r"
             />
           )}
         </div>
@@ -455,7 +456,7 @@ export function PanelTabStrip({
               <Button
                 ref={plus}
                 icon={SvgPlus}
-                size="sm"
+                size="md"
                 prominence="tertiary"
                 aria-label={t("open.label")}
               />

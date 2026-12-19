@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,16 +19,39 @@ import (
 
 func NewSeedCommand() *cobra.Command {
 	cmd := &cobra.Command{Use: "seed", Short: "Manage local development examples"}
-	var user string
-	var clear, status bool
-	chats := &cobra.Command{
-		Use:   "chats --user EMAIL",
-		Short: "Populate an existing local user's chat history with examples",
-		Args:  cobra.NoArgs,
+	cmd.AddCommand(
+		newSeedScopeCommand("all", "Manage all workspace examples"),
+		newSeedScopeCommand("chats", "Manage example conversations"),
+		newSeedScopeCommand("projects", "Manage example projects"),
+		newSeedScopeCommand("agents", "Manage example agents"),
+		newSeedScopeCommand("automations", "Manage example automations"),
+		newSeedScopeCommand("skills", "Manage example skills"),
+		newSeedScopeCommand("integrations", "Manage example integrations"),
+		newSeedScopeCommand("plugins", "Manage example plugins and marketplaces", "marketplaces"),
+		newSeedScopeCommand("admin", "Manage admin examples"),
+	)
+	return cmd
+}
+
+func newSeedScopeCommand(scope, short string, aliases ...string) *cobra.Command {
+	presets := []string{"populated", "large", "degraded", "restricted", "empty"}
+	var user, preset string
+	var clear, reset, status, includeModified bool
+	cmd := &cobra.Command{
+		Use:     scope + " --user EMAIL",
+		Short:   short,
+		Aliases: aliases,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			user = strings.TrimSpace(user)
 			if user == "" {
 				return fmt.Errorf("--user must name an existing local account")
+			}
+			if !slices.Contains(presets, preset) {
+				return fmt.Errorf("--preset must be one of %s", strings.Join(presets, ", "))
+			}
+			if includeModified && ((!reset && !clear) || (scope != "chats" && scope != "all")) {
+				return fmt.Errorf("--include-modified requires --clear or --reset on chats or all")
 			}
 			target, err := resolveRuntimeTarget()
 			if err != nil {
@@ -39,6 +63,8 @@ func NewSeedCommand() *cobra.Command {
 			action := "seed"
 			if clear {
 				action = "clear"
+			} else if reset {
+				action = "reset"
 			} else if status {
 				action = "status"
 			}
@@ -51,14 +77,16 @@ func NewSeedCommand() *cobra.Command {
 				return err
 			}
 			defer release()
-			return runChatSeed(cmd, target, env, user, action)
+			return runWorkspaceSeed(cmd, target, env, user, scope, preset, action, includeModified)
 		},
 	}
-	chats.Flags().StringVar(&user, "user", "", "Email of an existing local user")
-	chats.Flags().BoolVar(&status, "status", false, "List seeded chat IDs without making changes")
-	chats.Flags().BoolVar(&clear, "clear", false, "Clear unchanged demo chats for this user")
-	chats.MarkFlagsMutuallyExclusive("status", "clear")
-	cmd.AddCommand(chats)
+	cmd.Flags().StringVar(&user, "user", "", "Email of an existing local user")
+	cmd.Flags().StringVar(&preset, "preset", "populated", "Example preset ("+strings.Join(presets, ", ")+")")
+	cmd.Flags().BoolVar(&status, "status", false, "Report examples as JSON without making changes")
+	cmd.Flags().BoolVar(&clear, "clear", false, "Clear examples in this scope")
+	cmd.Flags().BoolVar(&reset, "reset", false, "Rebuild examples in this scope with the selected preset")
+	cmd.Flags().BoolVar(&includeModified, "include-modified", false, "Also discard title changes on otherwise unchanged private gallery chats")
+	cmd.MarkFlagsMutuallyExclusive("status", "clear", "reset")
 	return cmd
 }
 
@@ -79,19 +107,19 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	// libpq can select a different destination even with POSTGRES_HOST set.
 	for _, key := range []string{"PGHOSTADDR", "PGSERVICE"} {
 		if devstack.EnvValue(env, key) != "" {
-			return nil, fmt.Errorf("unset %s before managing local demo chats", key)
+			return nil, fmt.Errorf("unset %s before managing local examples", key)
 		}
 	}
 	// Python interpolates these fields into a SQLAlchemy URL. Delimiters
 	// and escapes can change the database or override the checked port.
 	for _, key := range []string{"POSTGRES_USER", "POSTGRES_DB"} {
 		if strings.ContainsAny(devstack.EnvValue(env, key), ":/?#@%\\\r\n") {
-			return nil, fmt.Errorf("%s must not contain URL controls for local demo chats", key)
+			return nil, fmt.Errorf("%s must not contain URL controls for local examples", key)
 		}
 	}
 	config := postgres.NewConfigFromEnvironment(env)
 	if !postgres.IsLoopbackHost(config.Host) {
-		return nil, fmt.Errorf("demo chats require a local database")
+		return nil, fmt.Errorf("examples require a local database")
 	}
 	port, err := strconv.Atoi(config.Port)
 	if err != nil {
@@ -145,8 +173,12 @@ func lockSeedDatabase(target devstack.Target, env []string, mutating bool) (func
 	return release, nil
 }
 
-func runChatSeed(cmd *cobra.Command, target devstack.Target, env []string, user, action string) error {
-	seed := exec.CommandContext(cmd.Context(), "uv", "run", "--frozen", "python", "-m", "scripts.chat_history_seeding", "--user="+user, "--action="+action)
+func runWorkspaceSeed(cmd *cobra.Command, target devstack.Target, env []string, user, scope, preset, action string, includeModified bool) error {
+	args := []string{"run", "--frozen", "python", "-m", "onyx.db.seeding.workspace", "--user=" + user, "--scope=" + scope, "--preset=" + preset, "--action=" + action}
+	if includeModified {
+		args = append(args, "--include-modified")
+	}
+	seed := exec.CommandContext(cmd.Context(), "uv", args...)
 	seed.Dir = filepath.Join(target.Root, "backend")
 	seed.Env = env
 	seed.Stdout = cmd.OutOrStdout()

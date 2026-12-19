@@ -99,9 +99,9 @@ test("lists the cited documents in citation order, then the others, then the att
     "Cited",
     "Pricing decision",
     "Board update",
-    "Also found",
+    "Also Found",
     "Onboarding guide",
-    "Attached files",
+    "Attached Files",
     "notes.pdf",
   ].map((text) => screen.getByText(text));
   for (const [index, element] of order.slice(1).entries())

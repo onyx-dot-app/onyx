@@ -18,9 +18,6 @@ from onyx.db.skill import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import FileStore, get_default_file_store
-from onyx.server.features.sandbox.image.sandbox_daemon.extract import (
-    MAX_FILE_BYTES,
-)
 from onyx.server.features.sandbox.models import CHAT_SKILLS_PATH, FileSet
 from onyx.skills.built_in import (
     BUILT_IN_SKILLS,
@@ -120,7 +117,7 @@ def _prepare_skill_files(
         ).encode("utf-8")
         if prepared == content:
             continue
-        if len(prepared) > min(DEFAULT_PER_FILE_MAX_BYTES, MAX_FILE_BYTES):
+        if len(prepared) > DEFAULT_PER_FILE_MAX_BYTES:
             logger.warning(
                 "Skipping skill %s: %s exceeds the file size limit", folder.name, path
             )
