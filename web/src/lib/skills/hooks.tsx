@@ -346,10 +346,10 @@ export function useEntryPicker({
     reportQuery(null);
     commit(INITIAL_PICKER_SESSION);
   }, [commit, reportQuery]);
-  const onEscape = useCallback(
-    () => commit(reduceOnEscape(sessionRef.current)),
-    [commit]
-  );
+  const onEscape = useCallback(() => {
+    reportQuery(null);
+    commit(reduceOnEscape(sessionRef.current));
+  }, [commit, reportQuery]);
 
   // The text around `caret`, where the last input in `input` left it, or
   // undefined when there is nothing to match.
@@ -464,7 +464,11 @@ export function useEntryPicker({
         const text = textAtCaret(input, caret);
         if (text !== undefined) {
           const match = findTrigger(text);
-          reportQuery(match?.query ?? null);
+          // Esc dismissed this trigger's session, so its query loads nothing.
+          const current = sessionRef.current;
+          const dismissed =
+            current.suppressed && match?.triggerIndex === current.triggerIndex;
+          reportQuery(match && !dismissed ? match.query : null);
           if (hasEntries) matchText(input, caret, text, match);
         } else reportQuery(null);
       }
@@ -526,6 +530,7 @@ export function useEntryPicker({
       if (caret && caret.node === last?.node && caret.offset === last.offset)
         return;
       pendingRef.current = false;
+      reportQuery(null);
       if (sessionRef.current.open) commit(INITIAL_PICKER_SESSION);
     }
     document.addEventListener("selectionchange", handleSelectionChange, true);
@@ -538,7 +543,7 @@ export function useEntryPicker({
       );
       document.removeEventListener("focusout", handleFocusOut, true);
     };
-  }, [commit]);
+  }, [commit, reportQuery]);
 
   const handleSelect = useCallback(
     (entry: PickerEntry) => {
