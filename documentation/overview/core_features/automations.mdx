@@ -35,18 +35,36 @@ Each run starts in a fresh chat and does not inherit messages or files from the 
 
 ## Browse and create automations
 
-Select **Automations** in the left rail (or **Explore Automations** in the sidebar) to open the **Automations** page. The page has two card sections and a search bar that filters both:
-
-- **Your Automations**: Cards for each automation you own, showing its prompt preview, schedule, next run time, status badge (when paused or completed), and actions menu.
-- **Suggested Automations**: Ready-made templates (**Industry News**, **Competitor Watch**, **Morning Briefing**, **Weekly Team Update**, **Research Digest**, and **Customer Feedback**). Select **Add** on a template card to open the form pre-filled with a name, prompt, and schedule; replace bracketed placeholders such as `[your industry]` before saving. A line under **Prompt** names each bracketed phrase still in the prompt, and each run sends the phrase as written.
+Select **Automations** in the rail at the left of the app. The **Automations** page lists **Your Automations**, then **Suggested Automations**. Select a category above the suggestions to see its suggestions: **Daily Briefings**, **Engineering**, **Customers and Sales**, or **Research and Reporting**. A search shows matches from all categories. To open it again, select **Explore Automations** in the sidebar. Select **New** at the top of the page, then **Start from scratch**.
 
 <img
   className="rounded-image"
-  src="/assets/overview/core_features/automations_overview.webp"
-  alt="The Automations page with Your Automations and Suggested Automations"
+  src="/assets/overview/core_features/scheduled_task_suggestions.webp"
+  alt="The Automations page with the search field, the Suggested Automations section, the category pills with Engineering selected, and four suggestion cards"
 />
 
-To build an automation from scratch, select **New → Start from scratch**. To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, and integrations. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
+To start from an example, select an automation under **Suggested Automations** on the **Automations** page, such as **Industry News** in **Research and Reporting** or **Slack Channel Digest** in **Daily Briefings**. The form opens with a name, a prompt, and a schedule filled in. Replace the text in square brackets, such as `[your industry]` or `[owner/repository]`, before you save. A line under **Prompt** names each bracketed phrase that is still in the prompt. Each run sends the phrase as written.
+
+To copy one of your automations, select **Duplicate** in its actions menu. The form opens with the original name (with **Copy of** in front), prompt, schedule, and integrations. The copy uses your browser's time zone and starts on the day you save it. Check the schedule before you save the copy.
+
+Some suggestions use an integration from the Onyx catalog:
+
+| Suggestion | Integration |
+| --- | --- |
+| **Inbox Summary** | Gmail |
+| **Meeting Prep** | Google Calendar |
+| **Slack Channel Digest** | Slack |
+| **Pull Request Review Queue**, **Weekly Shipped** | GitHub |
+| **Linear Triage**, **Cycle Status** | Linear |
+| **Deal Pipeline Review** | HubSpot |
+
+If the integration is connected and turned on in **Customize → Integrations**, it is on in the form. If it is not connected or it is turned off, the **Integrations** section shows it as a row with **Connect**, to turn it on or sign in without leaving the form. If your organization has not set up the integration, the row says that it is not available. Ask your admin to add it.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/scheduled_task_template_integration.webp"
+  alt="The New Automation form for Linear Triage, with a Linear row and a Connect button under Integrations"
+/>
 
 <Steps>
   <Step title="Name the automation and write a self-contained prompt">

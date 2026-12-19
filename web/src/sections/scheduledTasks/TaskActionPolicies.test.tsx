@@ -18,6 +18,7 @@ import type {
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
 import type { MemberIntegration } from "@/lib/integrations/types";
+import type { TemplateIntegration } from "@/lib/scheduledTasks/templates";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -94,10 +95,12 @@ function Form({
   taskId = null,
   problems,
   restored,
+  suggested,
 }: {
   taskId?: string | null;
   problems?: TaskIntegrationProblem[];
   restored?: RestoredIntegrations;
+  suggested?: TemplateIntegration;
 }) {
   const [value, setValue] = useState<TaskIntegrationLink[] | null>(null);
   return (
@@ -113,6 +116,7 @@ function Form({
         }
         problems={problems}
         restored={restored}
+        suggested={suggested}
       />
       <button disabled={value === null} onClick={() => mockSave(value)}>
         Save task
@@ -756,4 +760,183 @@ it("offers a retry on a signed-out row when the member data fails to load", asyn
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
+});
+
+const SLACK: TemplateIntegration = { catalogKey: "slack", name: "Slack" };
+
+function slackMember(fields: Partial<MemberIntegration> = {}) {
+  return makeMemberIntegration({
+    id: 9,
+    name: "Slack",
+    catalog_key: "slack",
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
+    access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    ...fields,
+  });
+}
+
+it("offers to connect the template's integration and adds it to the task", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember()];
+  await renderLoaded({ suggested: SLACK });
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).toBeVisible();
+  mockData = [integrationView(), integrationView({ id: 9, name: "Slack" })];
+  await user.click(screen.getByRole("button", { name: "Connect Slack" }));
+  await screen.findByRole("switch", {
+    name: "Enable Slack for this automation",
+  });
+  expect(
+    screen.queryByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).not.toBeInTheDocument();
+  await expectSaved(user, link(7), link(9));
+});
+
+it("does not add the template's integration whose connect ends after the user turned it off", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember()];
+  await renderLoaded({ suggested: SLACK });
+  let finishTurnOn: () => void = () => {};
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    String(input).endsWith("/enabled")
+      ? new Promise<Response>((resolve) => {
+          finishTurnOn = () => resolve(serve(input, init));
+        })
+      : serve(input, init)
+  );
+
+  await user.click(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  );
+  refetch([integrationView(), integrationView({ id: 9, name: "Slack" })]);
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable Slack for this automation",
+    })
+  );
+  await user.click(enableSwitch("Slack"));
+  const catalogFetches = () =>
+    fetchSpy.mock.calls.filter(
+      ([input]) => String(input) === SWR_KEYS.chatScheduledTaskCatalog
+    ).length;
+  const before = catalogFetches();
+  await act(async () => finishTurnOn());
+  await waitFor(() => expect(catalogFetches()).toBeGreaterThan(before));
+
+  expect(enableSwitch("Slack")).not.toBeChecked();
+  await expectSaved(user, link(7));
+});
+
+it("offers a retry when the template's integration lookup fails", async () => {
+  const user = setupUser();
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    String(input) === "/api/integrations"
+      ? Promise.resolve(new Response("{}", { status: 403 }))
+      : serve(input, init)
+  );
+  await renderLoaded({ suggested: SLACK });
+
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  mockMembers = [slackMember()];
+  fetchSpy.mockImplementation(serve);
+  await user.click(retry);
+  expect(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  ).toBeVisible();
+});
+
+it("adds the template's integration on a new connect after the user turned it off", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember({ access: makeAccess({ state: "connected" }) })];
+  mockData = [integrationView(), integrationView({ id: 9, name: "Slack" })];
+  await renderLoaded({ suggested: SLACK });
+  await user.click(enableSwitch("Slack"));
+
+  mockMembers = [slackMember()];
+  refetch([integrationView()]);
+  await user.click(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  );
+  refetch([integrationView(), integrationView({ id: 9, name: "Slack" })]);
+  await waitFor(() => expect(enableSwitch("Slack")).toBeChecked());
+  await expectSaved(user, link(7), link(9));
+});
+
+it("shows no connect row when the template's integration is in the list", async () => {
+  mockMembers = [slackMember({ id: 7 })];
+  await renderLoaded({ suggested: SLACK });
+  await waitFor(() =>
+    expect(fetchSpy).toHaveBeenCalledWith("/api/integrations")
+  );
+  await act(async () => {});
+  expect(
+    screen.queryByText(/This automation uses Slack/)
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Slack" })
+  ).not.toBeInTheDocument();
+});
+
+it("says that the template's integration is not available when the user has none", async () => {
+  mockMembers = [
+    slackMember({ catalog_key: "google_workspace", name: "Google Workspace" }),
+  ];
+  await renderLoaded({
+    suggested: {
+      catalogKey: "google_workspace",
+      product: "gmail",
+      name: "Gmail",
+    },
+  });
+  expect(
+    await screen.findByText(
+      "This automation uses Gmail, but Gmail is not available to you. Ask an admin to set it up."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^Connect Google/ })
+  ).not.toBeInTheDocument();
+});
+
+it("shows the template's integration as a row, without the empty state, when the user has none", async () => {
+  mockData = [];
+  mockMembers = [slackMember()];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
+  ).not.toBeInTheDocument();
+});
+
+it("shows the unavailable template integration as a row, without the empty state", async () => {
+  mockData = [];
+  mockMembers = [];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack, but Slack is not available to you. Ask an admin to set it up."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
+  ).not.toBeInTheDocument();
 });

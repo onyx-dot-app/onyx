@@ -1,19 +1,19 @@
 ---
 title: "Website Widget"
-description: "Embed Onyx AI chat on any website with a lightweight web component."
+description: "Embed Onyx chat on any website with a web component"
 icon: "window"
 ---
 
 Embed Onyx chat directly on any website or web application with the `<onyx-chat-widget>` web component. Because it uses Shadow DOM isolation, its styles do not conflict with your site's CSS. The widget is available on all editions.
 
-## Key Features
+## Features
 
 - **Framework-agnostic web component**: Drop `<onyx-chat-widget>` into any HTML page or frontend framework (~100 to 150 KB gzipped).
 - **Two display modes**: Floating bottom-right launcher (400x600px desktop popup, full-screen on mobile) or inline page embed.
 - **Real-time streaming and persistence**: Streams Markdown answers over SSE and preserves transcripts in `sessionStorage` for 24 hours, scoped by credential identity.
 - **Citations, copy, and feedback**: Optional source citation links, formatted answer copy, and thumbs-up/thumbs-down feedback.
 - **Tool approvals and Agent questions**: Visitors can approve or reject tool calls and answer paginated Agent questions directly in the widget.
-- **Flexible authentication**: Use a scoped service account API key, a server-side proxy, or visitor JWT passthrough (single-tenant self-hosted).
+- **Flexible authentication**: Use a scoped service account API key, a server-side proxy, or visitor JWT passthrough (self-hosted only).
 
 ## Quick Start
 
@@ -140,7 +140,7 @@ Host the reference proxy in [`examples/widget-proxy/`](https://github.com/onyx-d
 
 ### 3. Visitor Identity Token (JWT Passthrough)
 
-On single-tenant self-hosted deployments, omit `api-key` and assign `tokenProvider` to pass each visitor's RS256 identity-provider JWT. Each visitor chats as their own Onyx user with their own document permissions.
+On self-hosted deployments, omit `api-key` and assign `tokenProvider` to pass each visitor's RS256 identity-provider JWT. Each visitor chats as their own Onyx user with their own document permissions.
 
 ```html
 <onyx-chat-widget id="onyx-widget" backend-url="https://onyx.example.com/api"></onyx-chat-widget>
@@ -156,7 +156,7 @@ On single-tenant self-hosted deployments, omit `api-key` and assign `tokenProvid
 </script>
 ```
 
-Your administrator must configure `JWT_PUBLIC_KEY_URL`, `JWT_EXPECTED_AUDIENCE`, and `JWT_EXPECTED_ISSUER` on the Onyx API server. See the [Website Widget Deployment Guide](/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only) for setup steps.
+Your admin must configure `JWT_PUBLIC_KEY_URL`, `JWT_EXPECTED_AUDIENCE`, and `JWT_EXPECTED_ISSUER` on the Onyx API server. See the [Website Widget Deployment Guide](/deployment/configuration/website_widget#jwt-passthrough-self-hosted-only) for setup steps.
 
 ### Custom Request Headers
 

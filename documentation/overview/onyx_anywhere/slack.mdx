@@ -1,10 +1,10 @@
 ---
 title: "Slack Bot"
-description: "Ask Onyx questions directly inside Slack channels, threads, and direct messages."
+description: "Ask Onyx questions in Slack channels, threads, and direct messages"
 icon: "slack"
 ---
 
-Bring Onyx into your Slack workspace with **OnyxBot** so team members can ask questions, summarize threads, and search company knowledge without leaving Slack.
+**OnyxBot** brings Onyx into your Slack workspace. Your team can ask questions, summarize threads, and get cited answers from company knowledge without leaving Slack.
 
 <img
   className="rounded-image"
@@ -12,7 +12,7 @@ Bring Onyx into your Slack workspace with **OnyxBot** so team members can ask qu
   alt="OnyxBot answering a question in a Slack thread with citations"
 />
 
-## Key Features
+## Features
 
 - **Multiple Slack apps**: Connect as many Slack apps as you need and assign different Onyx Agents to different workspaces or use cases.
 - **Channel-level configuration**: Configure each channel's trigger mode, knowledge scope, Agent, answer style, and follow-up tags.
@@ -26,7 +26,7 @@ Bring Onyx into your Slack workspace with **OnyxBot** so team members can ask qu
 
 ## How OnyxBot Works
 
-Your administrator connects a Slack app in **Admin Panel → Channels → Slack Bot** (`/admin/bots`). Onyx connects over Slack Socket Mode, so no public webhook URL is required.
+OnyxBot is available in all editions. An admin connects a Slack app in **Admin Panel → Slack Bot**. Onyx connects over Slack Socket Mode, so the deployment needs no public webhook URL.
 
 For each channel, administrators can configure:
 
@@ -35,7 +35,7 @@ For each channel, administrators can configure:
 - Knowledge scope: all organization-wide knowledge, specific Document Sets, or a specific Agent
 - Ephemeral (private) replies visible only to the person who asked
 - Follow-up user or group tags when OnyxBot cannot answer
-- Standard Answers (pre-written replies for common questions, available on Enterprise Edition and Onyx Cloud)
+- Standard Answers: pre-written replies for common questions (Enterprise and Onyx Cloud)
 
 ### Permissions and Action Approvals in Slack
 
@@ -43,15 +43,11 @@ OnyxBot enforces different document access rules depending on where you ask:
 
 - **Public channels**: Searches only indexed documents visible to an anonymous user (public or organization-wide sources), even if the person asking has broader permissions.
 - **Direct messages, slash commands, and ephemeral-reply channels**: Uses the Onyx account matching the sender's Slack email so that user's private document permissions apply.
-- **MCP Actions**: OnyxBot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts in Slack. Only Actions with the **Allow** policy can run; Actions with the **Ask** or **Blocked** policy cannot run.
+- **Integration actions**: OnyxBot cannot show [approval](/admins/plugins/mcp#approvals-in-chat) prompts in Slack. Only actions with the **Allow** policy run. Actions with the **Ask** or **Blocked** policy do not run.
 
 <Warning>
   Clicking **Share with Everyone** on an ephemeral reply posts that answer publicly in the channel without re-checking channel members' document permissions.
 </Warning>
-
-<Note>
-  The Slack bot is available on all editions. Standard Answers require Enterprise Edition (included on Onyx Cloud).
-</Note>
 
 For step-by-step Slack app creation and configuration, see the [Slack Bot Setup Guide](/admins/getting_started/slack_bot_setup).
 

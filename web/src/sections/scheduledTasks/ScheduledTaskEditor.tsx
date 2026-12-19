@@ -46,6 +46,8 @@ import {
   isScheduledTaskTemplateId,
   promptPlaceholders,
   SCHEDULED_TASK_TEMPLATES,
+  templateIntegration,
+  type TemplateIntegration,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -90,6 +92,8 @@ interface TaskDraft {
   payload: EditorPayload;
   /** The integrations of the task that the draft copies. */
   integrations?: TaskIntegrationLink[];
+  /** The catalog integration that a suggestion uses. */
+  integration?: TemplateIntegration;
 }
 
 // The cron limit of the create API. A saved rule can decode to a longer cron.
@@ -178,6 +182,7 @@ export default function ScheduledTaskEditor({
       prompt: tTemplates(`${templateId}.prompt`),
       mode: "daily_weekly",
       payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
+      integration: templateIntegration(templateId),
     };
   }
   // The form reads its sign-in draft once, under the user's key, so it waits
@@ -653,6 +658,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 : null
           }
           onRedirect={keepDraftForRedirect}
+          suggested={draft?.integration}
         />
       </SettingsLayouts.Body>
       <UnsavedChangesModal

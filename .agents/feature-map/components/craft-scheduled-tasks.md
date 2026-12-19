@@ -21,7 +21,11 @@ A user opens the Automations window of the app rail (`/app/automations`; the old
 `ScheduledTasksPage` lists them with search), selects New Automation or one of the
 suggestions on the page (`lib/scheduledTasks/templates.ts`, which open
 `/app/automations/new?template=<id>` with a name, prompt and daily or weekly schedule filled
-in) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
+in; a pill per category picks the suggestions that the page shows, and a search
+shows matches from every category. A suggestion can name a catalog product,
+such as Slack or Gmail, that the form shows as a row of the integration list
+with Connect, or as not available, when the task list does not show it:
+`TaskActionPolicies` `suggested`) or Duplicate in a task's menu (`/app/automations/new?duplicate=<task_id>` fills the
 new-task form with "Copy of" the name, the prompt, the schedule, or its cron form when the editor
 cannot show it (the default when there is no cron form of at most 256 characters), and the integration links; the copy takes the browser time zone and starts on its save day, as each new task does), writes a
 prompt, picks a

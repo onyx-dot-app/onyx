@@ -18211,7 +18211,13 @@
       "sidebarTitle": "Automations",
       "noTasks": "No automations",
       "loadFailed": "Could not load your automations.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "categories": {
+        "briefings": "Daily Briefings",
+        "engineering": "Engineering",
+        "customers": "Customers and Sales",
+        "research": "Research and Reporting"
+      }
     },
     "templates": {
       "industryNews": {
@@ -18243,6 +18249,46 @@
         "title": "Customer Feedback",
         "description": "Find themes in what customers said this week.",
         "prompt": "Search our company documents for customer feedback from the past week, such as support tickets, call notes and survey answers. Group it into themes, count how often each one comes up, and quote one example for each."
+      },
+      "inboxSummary": {
+        "title": "Inbox Summary",
+        "description": "The emails that need a reply, and what can wait.",
+        "prompt": "Read the emails in my Gmail inbox received since this time on the last working day. First list the emails that need a reply or an action from me: the sender, a one-line summary, what I must do and the deadline if there is one. Then list the emails that are only for my information, one line each. Skip newsletters, promotions and automatic notifications. If no email needs a reply or an action, say so in one sentence and do not list the others."
+      },
+      "meetingPrep": {
+        "title": "Meeting Prep",
+        "description": "A short brief for each of today's meetings.",
+        "prompt": "Look at my Google Calendar for today. For each meeting with other people, give the time, the title, the attendees and the purpose of the meeting. Search our company documents for related context, such as earlier meeting notes and open issues, and list up to three points I should prepare. Skip all-day events, focus time and meetings I declined. If I have no meetings with other people today, reply only: No meetings to prepare for today."
+      },
+      "slackDigest": {
+        "title": "Slack Channel Digest",
+        "description": "Decisions, open questions and mentions from your channels.",
+        "prompt": "Read the messages received since this time on the last working day in these Slack channels: [#channel-1, #channel-2]. For each channel, list the decisions made, the questions that are still open, and the messages that mention me or ask for my input, with a link to each message. Skip small talk and bot messages. Leave out a channel that has none of these. If no channel has any, reply only: Nothing in Slack needs your attention today."
+      },
+      "prReviewQueue": {
+        "title": "Pull Request Review Queue",
+        "description": "The pull requests that wait for your review.",
+        "prompt": "On GitHub, find the open pull requests in [owner/repository] that request a review from me or from my team. Sort them by how long they have waited, oldest first. For each one, give the title and link, the author, how long it has waited, its size in files and lines changed, and whether its checks pass. Mark the ones that have waited more than two working days. Leave out draft pull requests. If no pull request waits for my review, reply only: No pull requests wait for your review."
+      },
+      "weeklyShipped": {
+        "title": "Weekly Shipped",
+        "description": "What merged in your repository this week.",
+        "prompt": "On GitHub, list the pull requests merged into the default branch of [owner/repository] in the past 7 days. Start with a summary of the changes that matter most to users, in three sentences or fewer. Then group the pull requests into features, fixes and internal changes, one line each with its link and author. Leave out dependency updates and other automatic pull requests. If nothing merged, reply only: Nothing merged this week."
+      },
+      "linearTriage": {
+        "title": "Linear Triage",
+        "description": "New issues that have no assignee or priority.",
+        "prompt": "In Linear, find the issues of the [team name] team that are in Triage, or that were created since this time on the last working day and have no assignee or no priority. For each one, give the identifier and link, the title, a one-sentence summary, and a priority and assignee that you suggest, with the reason. Mark issues that are possible duplicates of open issues. Do not change any issue. If no issue needs triage, reply only: No issues need triage today."
+      },
+      "cycleStatus": {
+        "title": "Cycle Status",
+        "description": "Progress and risks in the current Linear cycle.",
+        "prompt": "In Linear, look at the current cycle of the [team name] team. Give the number of issues that are done, in progress and not started, and compare the progress with the time left in the cycle. List the issues that are blocked, that have not changed in 3 days or more, or that have no assignee, with the link and the reason for each. End with the issues that are most likely to miss the cycle. If no issue is blocked, stalled or at risk, say in one sentence that the cycle is on track."
+      },
+      "dealPipeline": {
+        "title": "Deal Pipeline Review",
+        "description": "Your deals that moved, close soon or stalled.",
+        "prompt": "In HubSpot, review the open deals that I own. List the deals that changed stage in the past 7 days, the deals with a close date in the next 14 days, and the deals with no activity in 14 days or more. For each deal, give the name, the amount, the stage, the close date and the next step I should take. If no deal changed stage, closes soon or stalled, reply only: Your pipeline has no changes or risks this week."
       }
     },
     "scheduleEditor": {
@@ -18350,6 +18396,10 @@
         "off": "Off in Customize",
         "signIn": "Needs sign-in"
       }
+    },
+    "suggestedIntegration": {
+      "connect": "This automation uses {name}. Connect it so that runs can read from it.",
+      "unavailable": "This automation uses {name}, but {name} is not available to you. Ask an admin to set it up."
     }
   },
   "profile": {

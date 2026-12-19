@@ -1,6 +1,6 @@
 ---
 title: "CLI"
-description: "Chat with Onyx Agents, search company knowledge, and automate workflows from the command line."
+description: "Chat with Onyx Agents, search company knowledge, and script Onyx from the command line"
 icon: "terminal"
 ---
 
@@ -10,7 +10,7 @@ icon: "terminal"
   alt="Onyx CLI terminal interface"
 />
 
-The Onyx CLI (`onyx-cli`) is a Go command-line tool for chatting with your Onyx Agents, searching your indexed knowledge, generating images, and managing self-hosted Onyx deployments. It includes an interactive terminal UI (TUI) for daily use and non-interactive commands for scripts and AI coding agents. The CLI is available on all editions.
+The Onyx CLI (`onyx-cli`) lets you chat with your Onyx Agents, search your indexed knowledge, and generate images from a terminal. It has an interactive terminal UI (TUI) for daily use, and non-interactive commands for scripts and AI coding agents. Operators can also use it to install and manage a self-hosted Onyx deployment. The CLI is available in all editions.
 
 ## Installation
 
@@ -136,7 +136,7 @@ When an Agent invokes an Action that requires approval (such as an MCP Action wi
 | Key | Action |
 | --- | --- |
 | `y` | Approve once |
-| `a` | Approve for this chat (or for this command on a VM command request; omitted when approval is required every time) |
+| `a` | Approve for this chat (or for this command on a sandbox command request). Not shown when the action asks every time. |
 | `n` | Reject |
 | `d` | Toggle full argument details |
 | `Up` / `Down`, `Enter` | Select and confirm an action |
@@ -178,9 +178,17 @@ onyx-cli ask --agent-id 5 "Summarize our Q4 roadmap"
 | `--approve <answer>` | Non-interactive approval policy: `fail` (default), `reject`, `once`, or `session`. |
 | `--questions <answer>` | Non-interactive question policy: `fail` (default) or `skip`. |
 
-When `stderr` is a terminal and `--json` is not set (and not running in CI), `ask` prompts interactively for tool approvals (`[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject`) unless `--approve` is set, and prompts interactively for Agent questions unless `--questions` is set — setting `--approve` alone does not disable Agent-question prompts. Interrupting an interactive prompt exits with code `11` and leaves the request waiting so you can decide it later via `/resume`.
+In an interactive terminal (`stderr` is a terminal, `--json` is not set, and not in CI), `ask` prompts you:
 
-Without a terminal, in CI, or with `--json`, `ask` applies `--approve` (`fail` rejects and exits `10`; `reject` continues without the tool; `once` and `session` approve) and `--questions` (`fail` continues and exits `12`; `skip` continues and exits `0`).
+- For tool approvals (`[y] approve once / [a] approve for this chat / [d] show all arguments / [N] reject`), unless you set `--approve`.
+- For Agent questions, unless you set `--questions`. Setting `--approve` alone does not turn off question prompts.
+
+If you interrupt a prompt, `ask` exits with code `11`. The request keeps waiting, and you can decide it later with `/resume`.
+
+Without a terminal, in CI, or with `--json`, `ask` applies the policies without prompts:
+
+- `--approve`: `fail` rejects and exits `10`. `reject` continues without the tool. `once` and `session` approve.
+- `--questions`: `fail` continues and exits `12`. `skip` continues and exits `0`.
 
 ### Search Documents (`search`)
 
@@ -209,7 +217,7 @@ onyx-cli image generate --prompt "A diagram of our deployment pipeline" --output
 onyx-cli image edit --input-image logo.png --prompt "Make the background transparent"
 ```
 
-Uses the image generation provider configured by your Onyx administrator.
+The CLI uses the image model that your admin set up for [Image Generation](/overview/core_features/image_generation).
 
 ### Serve over SSH (`serve`)
 

@@ -1,6 +1,6 @@
 ---
 title: "Plugin Hooks"
-description: "Run sandbox commands or server-side argument presets at fixed points during a chat"
+description: "Run checks, add context, or fix tool arguments at fixed points in a chat with plugin hooks"
 icon: "gears"
 ---
 
@@ -12,6 +12,10 @@ Declare hooks in `hooks/hooks.json` or in the `hooks` field of `plugin.json`.
   Plugin hooks are separate from [Hook Extensions](/admins/advanced_configs/hook_extensions) (**Admin Panel → Hook Extensions**, Enterprise Edition), which are organization-wide webhook extensions configured by admins.
 </Note>
 
+<Warning>
+  `command` hooks are not a security boundary. They execute inside the chat sandbox as the same user as the agent's own commands, so code the agent runs can inspect or alter hook behavior. Use `command` hooks for reminders, formatting, and workflow checks. Use server-side `preset` hooks and admin [action approval policies](/overview/core_features/integrations#action-policies-and-approvals) to enforce security controls.
+</Warning>
+
 ## How hooks run and are governed
 
 - **Plugin-level control**: when a plugin is enabled for you, all of its supported hooks run in your chats. You cannot disable an individual hook; disable the plugin to stop its hooks.
@@ -20,7 +24,7 @@ Declare hooks in `hooks/hooks.json` or in the `hooks` field of `plugin.json`.
   - **All plugins** (default): hooks run from any enabled plugin.
   - **Only organization plugins**: hooks run only from published plugins set to **Required** or **On by default**, and only when you run the published version.
   - **Off**: no plugin hooks run.
-- **Publishing review**: member publishes of a plugin with supported hooks require admin review before publishing to the organization. Users with the global `manage:plugins` permission and company marketplace plugins publish immediately, and unsupported hooks alone do not require review under **Open** (see [Control who publishes](/admins/managing_features/skills#control-who-publishes)). Under **All plugins**, when the owner of a shared plugin uploads a new unpublished version, its hooks run for the owner and for each person the owner shares it with, with no review (under **Only organization plugins**, unpublished versions do not run hooks). Other people keep the published version until the owner publishes again.
+- **Publishing review**: when a member publishes a plugin that has supported hooks, an admin must review it first. Under **All plugins**, a new unpublished version of a shared plugin runs its hooks for the owner and for the people the owner shares it with. Everyone else keeps the published version. See [Control who publishes](/admins/managing_features/skills#control-who-publishes).
 
 ## Supported events and hook types
 
@@ -125,12 +129,6 @@ Preset hook rules:
 - If two plugins, or a plugin and an Agent override, set the same argument on a tool, every call to that tool fails and names the conflicting owners.
 - Commands inside the chat sandbox cannot call an integration action that has preset arguments.
 - **Server targeting**: `mcp__integration_<id>__<tool>` always targets that exact integration. When using `mcp__<server>__<tool>`, if the preset's own plugin defines `<server>`, the preset applies only to integrations matching that server URL. If the name maps to multiple servers or is ambiguous (for example `mcp__crm__a__b`), calls fail unless the preset's own plugin disambiguates the server.
-
-## Security model
-
-<Warning>
-  `command` hooks are not a security boundary. They execute inside the chat sandbox as the same user as the agent's own commands, so code the agent runs can inspect or alter hook behavior. Use `command` hooks for reminders, formatting, and workflow checks. Use server-side `preset` hooks and admin [action approval policies](/overview/core_features/integrations#action-policies-and-approvals) to enforce security controls.
-</Warning>
 
 <CardGroup cols={2}>
   <Card title="Plugins" icon="puzzle-piece" href="/overview/core_features/plugins">

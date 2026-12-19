@@ -189,8 +189,11 @@ def _card(
             threshold_percent=limit.threshold_percent,
             reset_at=get_period_window_reset(now, limit.period),
         )
+        emptied = limit.all_models is False and not limit.model_ids
         source = (
-            limit
+            None
+            if emptied
+            else limit
             if limit.threshold_percent is None
             else blocks.get((limit.model_ids, limit.period))
         )

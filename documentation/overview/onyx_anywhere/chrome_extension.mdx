@@ -1,6 +1,6 @@
 ---
 title: "Chrome Extension"
-description: "Use Onyx from any web page, side panel, address bar, or new tab in Google Chrome."
+description: "Use Onyx from any web page, side panel, address bar, or new tab in Google Chrome"
 icon: "puzzle-piece"
 ---
 
@@ -14,7 +14,7 @@ Use the Onyx Chrome extension to ask Onyx from any web page, open a per-tab side
   The extension works with Onyx Cloud and self-hosted Onyx on all editions. It uses your normal Onyx browser session and does not store a separate credential.
 </Note>
 
-## Key Features
+## Features
 
 - **Per-tab side panel**: Open an independent Onyx chat side panel on any tab.
 - **Chat browser control**: Let an Onyx Agent work in your Chrome with your existing sign-ins and per-site approvals.
@@ -86,57 +86,20 @@ You can customize these shortcuts at `chrome://extensions/shortcuts`.
 
 ## Let a Chat Use Your Chrome
 
-A chat can use your Chrome browser with your existing sign-ins. Use this for sites that only your browser can reach, such as internal tools behind SSO or a corporate network.
+A chat can work in your Chrome browser with your existing sign-ins. Use this for sites that only your browser can reach, such as internal tools behind SSO or a corporate network. An admin must turn on **Use the User's Chrome** in **Admin Panel → Chat Preferences** under **Browser**. It is off by default.
 
-### Which chats use your Chrome
+- **Side panel chats** use your Chrome automatically, starting on the tab where you opened the panel.
+- **Web app chats** use your Chrome when you turn on **Your Chrome** in the chat's **Actions** menu.
 
-- **Side panel chats**: Side panel chats use your Chrome in the panel's window, starting on the tab where you opened the panel. Incognito chats and multi-model chats do not use a browser.
-- **Web app chats**: Web chats use the sandbox browser when enabled by your administrator, or your Chrome when **Your Chrome** is turned on in the chat's **Actions** menu. Changes apply to the next message. Turning **Your Chrome** off ends access immediately. New chats inherit **Default Browser** from **Settings → Chat Preferences**. If the extension is not connected, **Your Chrome** appears disabled with a link to **Get the Chrome extension**.
+Onyx asks you to approve each site before the Agent uses it. To stop access, click the Onyx icon in the Chrome toolbar and select **Stop**, or close the side panel.
 
-### Switching browsers in a web chat
-
-When both your Chrome and the sandbox browser are available, you can ask the Agent to switch browsers during a web chat. The Agent can also suggest a switch when a site requires your sign-in.
-
-Select **Switch and continue** to switch for the current chat, or **Not now** to keep the current browser. Switching applies to the current chat only, does not change your default browser, and does not transfer open tabs, sign-ins, or page progress between browsers.
-
-<img
-  className="rounded-image"
-  src="/assets/overview/onyx_anywhere/browser_switch.webp"
-  alt="In-chat browser switch card asking to use Chrome with Not now and Switch and continue buttons"
-/>
-
-### Per-site approvals and controls
-
-Onyx asks for your approval before an Agent interacts with a site. When an Agent first needs a site, the chat displays an approval card with three choices:
-
-- **Approve once**: Allow the Agent to use the site for the rest of the current response.
-- **Approve for this chat**: Allow the Agent to use the site for the rest of the chat.
-- **Reject**: Block the Agent from using the site.
-
-If the Agent clicks a link that navigates to an unapproved site, Chrome loads the page, but the Agent cannot interact with it until you approve that site.
-
-While a chat uses your Chrome, the chat's activity menu lists the Agent's tab under **Chrome on your computer**. In web chats, the Agent opens tabs behind your active tab. Select **Show in Chrome** on the tab row to bring that tab and window to the front.
-
-The Agent does not type into standard password fields, run arbitrary page scripts, upload files, or take screenshots. Onyx groups Agent-opened tabs in an **Onyx** tab group, frames active tabs with a blue glow, and shows an in-page cursor when clicking, hovering, dragging, or scrolling in the front tab. Chrome also displays a debugging banner while the debugger is attached, unless your administrator installed the extension by policy.
-
-### Pausing and stopping access
-
-You can watch, move your pointer, and scroll without interrupting the Agent. If you click or press a key on the page, the Agent pauses its actions in that tab for 3 seconds after your last click or key press. The Agent can still read the page. Select **Stop** to interrupt the Agent immediately.
-
-To stop browser access immediately, do any of the following:
-
-- Select **Stop** on the Chrome row in the chat's activity menu.
-- Click the Onyx icon in the Chrome toolbar and select **Stop**.
-- Click **Cancel** on Chrome's debugging banner, if shown.
-- Close the side panel (for side panel chats).
-
-Browser access also expires 8 hours after a chat starts using your Chrome (in a side panel chat, each new message resets the 8-hour timer). One Chrome browser serves one chat at a time. Closing the Agent's tabs does not revoke access; the Agent opens a new tab when needed.
+The Agent does not type into standard password fields, run arbitrary page scripts, upload files, or take screenshots. While the Agent controls a tab, Chrome shows a debugging banner, unless your admin installed the extension by policy.
 
 <Warning>
   Page text, URLs, and form values from pages the Agent uses are sent to Onyx and to your organization's AI model provider. Approve only the sites required for your task.
 </Warning>
 
-Chat browser control is off by default until an administrator turns on **Use the User's Chrome** in **Admin Panel → Chat Preferences** under **Browser**. Administrators can also disable it with a Chrome browser policy.
+For site approvals, monitoring, switching browsers, and all the ways to stop access, see [Browser Agent](/overview/core_features/browser_agent#use-your-chrome).
 
 ## Settings and Options
 

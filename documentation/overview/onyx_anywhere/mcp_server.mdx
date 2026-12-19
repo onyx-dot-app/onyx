@@ -1,19 +1,19 @@
 ---
 title: "Onyx MCP Server"
 sidebarTitle: "Overview"
-description: "Connect Claude, ChatGPT, Codex, Claude Code, and other MCP clients to Onyx over OAuth or a Personal Access Token."
+description: "Connect Claude, ChatGPT, Codex, Claude Code, and other MCP clients to Onyx"
 icon: "plug"
 ---
 
 Connect your AI client to the Onyx MCP server so it can search your Onyx documents, query document metadata, search the web, open web pages, run Onyx skills, and load your custom skills.
 
 <Note>
-  This page covers Onyx acting as an MCP **server**. To connect an external MCP server so Onyx Agents can use its Actions, see [MCP Plugins](/admins/plugins/mcp).
+  This page covers Onyx acting as an MCP **server**. To connect an external MCP server so Onyx Agents can use its actions, see [MCP integrations](/admins/plugins/mcp).
 </Note>
 
 ## Before You Connect
 
-- Get your Onyx MCP URL from your administrator, such as `https://onyx.example.com/mcp/`.
+- Get your Onyx MCP URL from your admin, such as `https://onyx.example.com/mcp/`.
 - Confirm your Onyx account has the **Search** (`read:search`) and **Create User Access Token** (`create:user_api_keys`) permissions to approve OAuth access.
 - Self-hosted Onyx requires HTTPS (or loopback HTTP for local development) for OAuth. The MCP server is available on all editions and is enabled by default in Docker Compose and Helm deployments.
 
@@ -164,7 +164,7 @@ Search indexed knowledge in Onyx. By default, search runs query expansion, retri
 | `time_cutoff` | string | No | ISO 8601 timestamp with timezone. Keeps documents updated on or after this time. |
 | `skip_query_expansion` | boolean | No | Defaults to `false`. Set `true` to skip query expansion. |
 | `agent` | string | No | Name of an accessible Onyx Agent whose knowledge scope and model to use. Mutually exclusive with `document_set_names`. |
-| `retrieval_only` | boolean | No | Defaults to `false`. Set `true` to skip LLM calls and return up to 10 retrieval-ordered sections with up to 5 chunks of context on each side. Administrators can enforce this globally with [`MCP_SERVER_SEARCH_RETRIEVAL_ONLY`](/deployment/configuration/mcp_server#service-settings). |
+| `retrieval_only` | boolean | No | Defaults to `false`. Set `true` to skip LLM calls and return up to 10 retrieval-ordered sections with up to 5 chunks of context on each side. Admins can enforce this for the whole deployment with [`MCP_SERVER_SEARCH_RETRIEVAL_ONLY`](/deployment/configuration/mcp_server#service-settings). |
 
 ```json
 {
@@ -287,8 +287,8 @@ The Onyx MCP server implements the [MCP Skills extension](https://modelcontextpr
 
 | Problem | What to check |
 | --- | --- |
-| Sign-in does not open or server is unavailable | Verify the MCP URL and ask your administrator to check [MCP server discovery and routing](/deployment/configuration/mcp_server#verify-the-deployment). |
+| Sign-in does not open or server is unavailable | Verify the MCP URL and ask your admin to check [MCP server discovery and routing](/deployment/configuration/mcp_server#verify-the-deployment). |
 | OAuth approval is forbidden | Sign in as a regular user in the right workspace with the **Search** and **Create User Access Token** permissions. |
 | Request returns `401` | Reconnect your client. Either the 30-day authorization expired or the app was disconnected. |
 | Request returns `403` | Check your workspace membership and permissions. Reconnecting does not restore a removed permission. |
-| Request returns `402` | Ask your administrator to verify billing or the workspace license. |
+| Request returns `402` | Ask your admin to verify billing or the workspace license. |
