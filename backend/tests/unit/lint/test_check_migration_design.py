@@ -421,3 +421,43 @@ def restore():
     op.drop_column("items", "new")
 """)
     assert check_migration_design.destructive_lines(tree) == [5]
+
+
+def test_upgrade_can_remove_its_temporary_table_only() -> None:
+    # 4ea2c93919c1
+    tree = ast.parse("""
+def upgrade():
+    op.execute("CREATE TEMPORARY TABLE tmp AS SELECT 1")
+    op.execute("DROP TABLE IF EXISTS tmp")
+    op.execute("DROP TABLE public.tmp")
+    op.execute("DROP TABLE tmp")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5, 6]
+
+
+@pytest.mark.parametrize("duplicate", ["base", "cleanup"])
+def test_pending_ids_must_be_unique_within_chain(
+    tmp_path: Path, duplicate: str
+) -> None:
+    versions = tmp_path / "versions"
+    pending = tmp_path / "pending"
+    versions.mkdir()
+    pending.mkdir()
+    _revision(versions, "base", None, "pass")
+    _revision(pending, "cleanup", None, "pass")
+    (pending / "other.py").write_text(f"revision = {duplicate!r}\ndown_revision = None")
+    failures = list(check_migration_design.check_chain(versions, "base"))
+    assert len(failures) == 1
+    assert "unique" in failures[0]
+
+
+def test_pending_parent_must_be_unset(tmp_path: Path) -> None:
+    versions = tmp_path / "versions"
+    pending = tmp_path / "pending"
+    versions.mkdir()
+    pending.mkdir()
+    _revision(versions, "base", None, "pass")
+    _revision(pending, "cleanup", "base", "pass")
+    assert "down_revision = None" in next(
+        check_migration_design.check_chain(versions, "base")
+    )

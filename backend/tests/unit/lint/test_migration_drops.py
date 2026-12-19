@@ -41,7 +41,7 @@ def repository(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _PENDING.parent.mkdir()
     (_ACTIVE.parent / "root.py").write_text('revision = "root"\ndown_revision = None\n')
     _commit()
-    monkeypatch.setattr(drops, "live_tag", lambda: _TAG)
+    monkeypatch.setattr(drops, "release_tags", lambda: (_TAG, "v6.1.0"))
 
 
 def test_direct_drop_fails_even_if_queued_in_same_pr() -> None:
@@ -55,6 +55,11 @@ def test_only_promote_unchanged_cleanup_from_live_tag() -> None:
     _PENDING.write_text(_SOURCE)
     _commit()
     _git("tag", _TAG)
+    _git("switch", "-c", "release/v6.1")
+    Path("release-fix").touch()
+    _commit()
+    _git("tag", "v6.1.0")
+    _git("switch", "-")
     later = _PENDING.with_name("def_second.py")
     later.write_text(_SOURCE.replace("abc", "def"))
     (_ACTIVE.parent / "next.py").write_text(
@@ -62,7 +67,7 @@ def test_only_promote_unchanged_cleanup_from_live_tag() -> None:
     )
     _commit()
 
-    assert drops.promote() == _TAG
+    assert drops.promote() == f"{_TAG} and v6.1.0"
     assert _ACTIVE.read_text() == _SOURCE.replace("None", '"next"')
     assert later.exists() and not _PENDING.exists()
     assert drops.promote() is None
@@ -77,6 +82,7 @@ def test_edited_cleanup_must_ship_again() -> None:
     _PENDING.write_text(_SOURCE)
     _commit()
     _git("tag", _TAG)
+    _git("tag", "v6.1.0")
     _PENDING.write_text(_SOURCE.replace("model_configuration_id", "other"))
     _commit()
     assert drops.promote() is None
@@ -93,6 +99,7 @@ def test_release_on_another_branch_cannot_authorize_a_drop() -> None:
     Path("other").touch()
     _commit()
     _git("tag", _TAG)
+    _git("tag", "v6.1.0")
     _git("switch", "-")
     with pytest.raises(subprocess.CalledProcessError):
         drops.promote()
@@ -111,14 +118,29 @@ def test_batch_chains_each_cleanup_to_its_own_head() -> None:
     _PENDING.with_name("def.py").write_text(_SOURCE.replace("abc", "def"))
     _commit()
     _git("tag", _TAG)
-    assert drops.promote() == _TAG
+    _git("tag", "v6.1.0")
+    assert drops.promote() == f"{_TAG} and v6.1.0"
     assert 'down_revision = "catalog"' in (catalog / "versions/ghi.py").read_text()
     assert 'down_revision = "abc"' in _ACTIVE.with_name("def.py").read_text()
     _git("add", ".")
     assert not list(drops.check("HEAD", require_live=True))
 
 
-def test_pending_parent_must_be_unset() -> None:
-    _PENDING.write_text(_SOURCE.replace("None", '"root"'))
+def test_cloud_and_beta_alone_do_not_unlock_a_drop() -> None:
+    _git("tag", "v6.1.0")
+    _PENDING.write_text(_SOURCE)
+    _commit()
+    _git("tag", _TAG)
+    _git("tag", "v6.2.0-beta.1")
+    assert drops.promote() is None
+    _ACTIVE.write_text(_SOURCE.replace("None", '"root"'))
+    _PENDING.unlink()
     _git("add", ".")
-    assert "down_revision = None" in next(drops.check("HEAD"))
+    assert "v6.1.0" in next(drops.check("HEAD", require_live=True))
+
+
+def test_changed_paths_preserve_git_filenames() -> None:
+    path = _ACTIVE.with_name("abc_café.py")
+    path.write_text(_SOURCE.replace("None", '"root"'))
+    _git("add", ".")
+    assert drops.changed_paths("HEAD") == {path.resolve()}
