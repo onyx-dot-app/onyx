@@ -46,8 +46,8 @@ under the prompt; a save does not ask, and the server does not check them. "Run 
 fires the task at once, even when it is paused. Its toast has View run
 (`useStartScheduledRun` in `lib/scheduledTasks/hooks.ts`), which opens the run's chat,
 or the run history while the worker has not made the chat yet, through the unsaved changes
-guard. A 409 (a run is queued or running) shows a warning. A request with no answer says that
-the run is not confirmed and points to the run history. The edit form has Save and run now
+guard. A 409 (a run is queued or running) shows a warning. A request with no answer, or a gateway
+error (502, 503, 504), says that the run is not confirmed and points to the run history. The edit form has Save and run now
 too: it saves, then starts a run the same way. A row on the Automations page
 shows the status of a queued, running or parked last run. Pause or Resume in the task
 actions menu or the list row menu stops and starts the fires; Resume schedules the next fire from the time of resume, so missed fires

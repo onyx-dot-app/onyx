@@ -293,6 +293,28 @@ it("says that a run is already in progress when Run once gets a 409", async () =
   );
 });
 
+it.each([502, 503, 504])(
+  "says that the run is not confirmed when a gateway answers %i",
+  async (status) => {
+    const warning = jest.spyOn(toast, "warning");
+    const error = jest.spyOn(toast, "error");
+    jest
+      .mocked(runScheduledTaskNow)
+      .mockRejectedValue(new FetchError("Gateway Timeout", status, null));
+    const user = await openMenu("ACTIVE");
+
+    await user.click(screen.getByRole("menuitem", { name: /Run once/ }));
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(
+        "Run not confirmed",
+        expect.anything()
+      )
+    );
+    expect(error).not.toHaveBeenCalled();
+  }
+);
+
 it("says that the run is not confirmed when Run once gets no answer", async () => {
   const warning = jest.spyOn(toast, "warning");
   const error = jest.spyOn(toast, "error");

@@ -89,6 +89,10 @@ export interface RunStartMessages {
 /** Starts a run of a task, refreshes its views, and shows a toast. The
  * toast of a started run links to the run: to its chat once the worker
  * created it, else to the run history, where the queued run shows. */
+// A proxy in front of the API can answer with these after the API queued
+// the run, so they do not tell whether the run started.
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
 export function useStartScheduledRun() {
   const t = useTranslations("scheduledTasks.actions.toasts");
   const appPosition = useAppPosition();
@@ -137,7 +141,10 @@ export function useStartScheduledRun() {
       toast.warning(messages.inProgress.title, {
         description: messages.inProgress.description,
       });
-    } else if (error instanceof FetchError) {
+    } else if (
+      error instanceof FetchError &&
+      !GATEWAY_ERROR_STATUSES.has(error.status)
+    ) {
       toast.error(messages.failed, { description: error.message });
     } else {
       toast.warning(messages.unconfirmed.title, {
