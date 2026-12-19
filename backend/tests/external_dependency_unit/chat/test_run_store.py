@@ -174,7 +174,8 @@ def open_question(chat_session_id: UUID, response_id: int) -> None:
 
 @pytest.fixture
 def branch(db_session: Session) -> Generator[tuple[UUID, int], None, None]:
-    chat = ChatSession(id=uuid4(), description="checkpoint test")
+    # Every chat that runs a turn has an agent; the store below runs as 0.
+    chat = ChatSession(id=uuid4(), description="checkpoint test", persona_id=0)
     db_session.add(chat)
     db_session.flush()
     question = ChatMessage(

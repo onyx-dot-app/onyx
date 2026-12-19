@@ -943,6 +943,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     model_configuration_id=self._model_configuration_id,
                     temperature=self._temperature,
                     tool_options=self._tool_options,
+                    persona_id=self._persona_id,
                 )
             ]
             for run in parked:
@@ -974,6 +975,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self.cache, self.tenant_id, inbox.unfinished_response_ids
             ):
                 inbox, selected = self._read_inbox()
+            # A child runs with its own agent's tools: the work of another
+            # agent's children waits for a host with that agent.
+            child_work = [
+                work for work in inbox.child_work if work.persona_id == self._persona_id
+            ]
             if not selected:
                 with self._lock:
                     self._has_running_children = False
@@ -982,9 +988,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 spawners = (
                     session_ancestors(
-                        session, [UUID(work.agent_id) for work in inbox.child_work]
+                        session, [UUID(work.agent_id) for work in child_work]
                     )
-                    if inbox.child_work
+                    if child_work
                     else {}
                 )
             waiting = len(
@@ -992,14 +998,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             ) < len(inbox.waiting_response_ids)
             with self._lock:
                 self._pending_dispatch = (
-                    self._pending_dispatch
-                    or bool(inbox.child_work or parked)
-                    or waiting
+                    self._pending_dispatch or bool(child_work or parked) or waiting
                 )
                 self._has_running_children = any(
                     result.is_active for result in inbox.results
                 )
-            for work in inbox.child_work:
+            for work in child_work:
                 # Stores of several turns on one branch scan the same inbox. This
                 # lock keeps them from restoring one agent twice; the reservation's
                 # row lock and previous-run check keep the start correct.

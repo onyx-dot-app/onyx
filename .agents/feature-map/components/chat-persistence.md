@@ -704,6 +704,12 @@ Community downgrade clears it ([[billing]]).
     run closes a cell that its saved observation reports running as
     interrupted: the heading says that calls after the saved output are not
     known, and the record lists the calls that the saved observations hold.
+17. `answer-agent` **An answer records its agent** in
+    `chat_message.persona_id`; NULL (older rows) means the session's agent,
+    which `ChatMessageDetail` fills in with the agent's name and avatar. A
+    handed-off question keeps a `RecordedAgentMention`. File access and
+    argument-override headers cover every agent that answered
+    (`get_chat_session_agent_ids`).
 
 ---
 

@@ -57,6 +57,7 @@ from onyx.chat.incognito import (
     incognito_allowed_for_user,
 )
 from onyx.chat.incognito_context import teardown_incognito_session
+from onyx.chat.mention_models import mentioned_agent_id
 from onyx.chat.models import (
     AnswerStream,
     ChatFullResponse,
@@ -72,6 +73,7 @@ from onyx.chat.process_message import (
     handle_multi_model_stream,
     handle_stream_message_objects,
     process_chat_query,
+    require_handoff_access,
     run_chat_turn,
 )
 from onyx.chat.prompt_utils import get_default_base_system_prompt
@@ -1144,10 +1146,11 @@ def handle_send_chat_message(
     # Check before streaming starts, so the client gets a status, not a packet.
     # Only the session's owner learns that it waits; the turn reports any
     # other caller's access error.
+    agent_id = mentioned_agent_id(chat_message_req.mentions)
     if chat_message_req.chat_session_id is not None:
         with get_session_with_current_tenant() as db_session:
             try:
-                get_chat_session_by_id(
+                chat_session = get_chat_session_by_id(
                     chat_session_id=chat_message_req.chat_session_id,
                     user_id=user.id,
                     db_session=db_session,
@@ -1158,6 +1161,7 @@ def handle_send_chat_message(
                 _reject_while_user_input_waits(
                     db_session, chat_message_req.chat_session_id
                 )
+                require_handoff_access(db_session, user, agent_id, chat_session)
 
     chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
 
@@ -2417,12 +2421,17 @@ def submit_pending_chat_message(
             has_mentions=bool(body.mentions) or body.deep_research,
         )
     _reject_while_user_input_waits(db_session, session_id)
+    agent_id = mentioned_agent_id(body.mentions)
+    require_handoff_access(db_session, user, agent_id, chat_session)
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(
         db_session,
         session_id,
         message=process_chat_query(body.message, chat_session, user, db_session),
-        delivery=body.delivery,
+        # A running response keeps its agent, so a handoff starts a turn of its own.
+        delivery=MessageDelivery.QUEUE
+        if agent_id is not None and body.delivery == MessageDelivery.SEND
+        else body.delivery,
         target_response_id=body.target_response_id,
         # A turn that holds admission without a stream has no response yet.
         turn_preparing=is_chat_session_processing(session_id, cache)
@@ -2432,7 +2441,7 @@ def submit_pending_chat_message(
         mentions=body.mentions,
         # The turn that takes the message uses this request's values.
         argument_headers=override_header_values(
-            db_session, chat_session, dict(request.headers)
+            db_session, chat_session, dict(request.headers), agent_id
         )
         if record_mode_persists_content(chat_session.incognito_record_mode)
         else None,
@@ -2645,6 +2654,7 @@ def decide_approval(
                     scope=approval_scope(approval),
                     user_id=user.id,
                     chat_session_id=approval.chat_session_id,
+                    response_id=approval.chat_message_id,
                 )
             ),
         )

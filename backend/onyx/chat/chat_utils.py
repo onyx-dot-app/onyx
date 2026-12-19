@@ -53,6 +53,7 @@ from onyx.llm.models import (
 )
 from onyx.llm.models import ToolCall as AgentToolCall
 from onyx.prompts.chat_prompts import (
+    OTHER_AGENT_ANSWER_LABEL,
     TOOL_CALL_RESPONSE_CROSS_MESSAGE,
 )
 from onyx.server.query_and_chat.models import (
@@ -289,11 +290,13 @@ def capture_chat_history(
     tool_names: dict[int, str],
     token_counter: Callable[[str], int],
     checkpoint: CompactionCheckpoint | None = None,
+    turn_agent_id: int | None = None,
 ) -> list[ChatHistoryMessage]:
     """Copy replay data while ORM relationships are available; the caller owns the session.
 
     A question's saved skill messages are read here; `load_message_branch`
-    loads them with the branch."""
+    loads them with the branch. An answer that another agent than
+    `turn_agent_id` wrote gets a label with that agent's name before it."""
     history: list[ChatHistoryMessage] = []
     for message in messages:
         response_messages: list[Message] = []
@@ -328,6 +331,20 @@ def capture_chat_history(
                         content=[TextContent(text=message.message)],
                         metadata=PromptMetadata(token_count=message.token_count),
                     )
+                )
+            agent = message.persona or message.chat_session.persona
+            if turn_agent_id is not None and agent.id != turn_agent_id:
+                label = OTHER_AGENT_ANSWER_LABEL.format(name=agent.name)
+                response_messages.insert(
+                    0,
+                    UserMessage(
+                        id=f"chat:{message.id}:agent",
+                        content=label,
+                        metadata=PromptMetadata(
+                            token_count=token_counter(label),
+                            is_input_context=True,
+                        ),
+                    ),
                 )
         history.append(
             ChatHistoryMessage(

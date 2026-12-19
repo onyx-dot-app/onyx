@@ -193,7 +193,8 @@ class SendMessageRequest(BaseModel):
             "names a chat skill; its SKILL.md, as it is when the question is "
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
-            "message text never tags anything."
+            "message text never tags anything. An `agent` mention names the "
+            "agent that answers this message in place of the chat's agent."
         ),
     )
 
@@ -536,6 +537,11 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # The agent that answered an assistant message, kept after a delete.
+    persona_id: int | None = None
+    persona_name: str | None = None
+    persona_icon_name: str | None = None
+    persona_uploaded_image_id: str | None = None
     is_multi_model_response: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None

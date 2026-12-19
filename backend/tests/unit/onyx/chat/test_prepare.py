@@ -19,13 +19,17 @@ from onyx.chat.chat_processing_checker import (
 from onyx.chat.chat_utils import capture_chat_history
 from onyx.chat.mention_models import (
     AcceptedPicks,
+    AgentMention,
     PickedSkillMessage,
     RecordedSkillMention,
     SkillMention,
 )
 from onyx.chat.models import (
+    AgentInboxWork,
+    ChatBranch,
     ChatHistoryMessage,
     ChatHistoryResult,
+    ChatInbox,
     ChatTurnSetup,
     ContextUserFiles,
     IncognitoAgentResponse,
@@ -36,6 +40,7 @@ from onyx.chat.models import (
     mention_messages,
 )
 from onyx.chat.process_message import (
+    dispatch_pending_chat_messages,
     prepare_chat_turn,
     process_chat_query,
 )
@@ -433,7 +438,7 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr(
         "onyx.chat.process_message.capture_chat_history",
-        lambda _messages, _tools, _tokens, checkpoint: [
+        lambda _messages, _tools, _tokens, checkpoint, **_kwargs: [
             ChatHistoryMessage(
                 skill_messages=[],
                 id=2,
@@ -756,6 +761,60 @@ def test_a_queued_turn_uses_the_saved_tools_and_search_filters(
     assert setup.new_msg_req.tool_options == saved
     assert setup.preferred_tool == CapabilityEntry(tool_id=3)
     check_access.assert_called_once_with(ANY, ["Handbook"], ANY)
+    setup.admission.release()
+
+
+def test_a_queued_turn_of_another_agent_keeps_all_its_tools(
+    chat_session: ChatSession,
+    _mock_chat_preparation: None,
+) -> None:
+    """The chat's saved tool choices are its own agent's. A queued turn that
+    names another agent gets none of them: no allow list, preferred tool or
+    search filters."""
+    chat_session.tool_options = ToolOptions(
+        allowed=[CapabilityEntry(tool_id=3)],
+        preferred=CapabilityEntry(tool_id=3),
+        internal_search_filters=BaseFilters(document_set=["Handbook"]),
+    )
+    other_agent_id = (chat_session.persona_id or 0) + 100
+    question = ChatMessage(id=5, message_type=MessageType.USER)
+    with (
+        patch("onyx.chat.process_message.accept_queued_turn__no_commit"),
+        patch(
+            "onyx.chat.process_message.create_new_chat_message", return_value=question
+        ),
+        patch("onyx.chat.process_message.reserve_chat_response_ids", return_value=[6]),
+        patch("onyx.chat.process_message.set_response_model_names__no_commit"),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.check_token_rate_limits"),
+        patch("onyx.chat.process_message.require_document_set_access"),
+        patch("onyx.chat.process_message.require_handoff_access"),
+        patch(
+            "onyx.chat.process_message.get_persona_for_chat_turn",
+            return_value=chat_session.persona,
+        ),
+    ):
+        setup = prepare_chat_turn(
+            SendMessageRequest(
+                message="Queued",
+                chat_session_id=chat_session.id,
+                mentions=[AgentMention(persona_id=other_agent_id)],
+            ),
+            User(id=uuid4(), email="reader@example.com"),
+            llm_overrides=None,
+            queued_turn=QueuedChatTurn(
+                parent_response_id=1,
+                message=PendingChatMessage(
+                    mentions=[],
+                    id="queued",
+                    message="Queued",
+                    delivery=MessageDelivery.QUEUE,
+                    target_response_id=None,
+                ),
+            ),
+        )
+    assert setup.new_msg_req.tool_options is None
+    assert setup.preferred_tool is None
     setup.admission.release()
 
 
@@ -2248,3 +2307,58 @@ def test_a_queued_deep_research_question_is_checked_with_nothing_pending(
     )
     assert research_check.kwargs["pending_amount"] == 0
     setup.admission.release()
+
+
+def test_a_host_that_cannot_start_fails_only_the_work_of_its_agent() -> None:
+    """Idle children of two agents have queued work. The host runs as the
+    first work's agent; when it cannot start, only that agent's work fails,
+    and the other agent's work waits for its own host."""
+    chat_session_id = uuid4()
+    work = [
+        AgentInboxWork(
+            agent_id=str(uuid4()),
+            message=None,
+            max_steps=None,
+            total_timeout_s=None,
+            parent_run_id="1",
+            parent_message_id="m",
+            parent_tool_call_id="c",
+            persona_id=persona_id,
+        )
+        for persona_id in (7, 8)
+    ]
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=chat_session_id, message_ids=[1]),
+        selected_response_id=1,
+        child_work=work,
+    )
+    host_agents: list[int | None] = []
+
+    def refuse(**kwargs: Any) -> None:
+        host_agents.append(kwargs["host_persona_id"])
+        raise OnyxError(OnyxErrorCode.AGENT_ACCESS_DENIED)
+
+    def run_now(target: Callable[[], None], **_kwargs: Any) -> Mock:
+        target()
+        return Mock()
+
+    with (
+        patch("onyx.chat.process_message.get_cache_backend"),
+        patch(
+            "onyx.chat.process_message.is_chat_session_processing", return_value=False
+        ),
+        patch("onyx.chat.process_message.read_repaired_chat_inbox", return_value=inbox),
+        patch("onyx.chat.process_message.get_session_with_current_tenant"),
+        patch(
+            "onyx.chat.process_message.fetch_user_by_id",
+            return_value=Mock(is_active=True),
+        ),
+        patch("onyx.chat.process_message.has_global_permission", return_value=True),
+        patch("onyx.chat.process_message.prepare_chat_turn", side_effect=refuse),
+        patch("onyx.chat.process_message.fail_inbox_start__no_commit") as fail,
+        patch("onyx.chat.process_message.start_thread_future", side_effect=run_now),
+    ):
+        dispatch_pending_chat_messages(chat_session_id, uuid4())
+
+    assert host_agents == [7]
+    assert [call.args[2] for call in fail.call_args_list] == [work[0].agent_id]

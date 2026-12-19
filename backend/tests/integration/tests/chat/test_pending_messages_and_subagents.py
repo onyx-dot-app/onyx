@@ -414,6 +414,93 @@ def test_background_agent_result_wakes_the_idle_chat(
     assert {request.body["model"] for request in root_requests} == {CHOSEN_MODEL}
 
 
+def test_a_message_to_an_idle_agent_starts_its_next_run(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """A later turn sends a message to a background agent that finished. The
+    message is the agent's queued inbox work, which starts its next run, and
+    that run's result wakes the root."""
+    nonce = uuid4().hex
+    first_task = f"Find the first answer. {uuid4().hex}"
+    second_task = f"Now find the second answer. {uuid4().hex}"
+    first_result = "Helper result one."
+    second_result = "Helper result two."
+    second_question = f"Ask the helper again. {uuid4().hex}"
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[
+                ToolCall(
+                    id="spawn-helper",
+                    name=SPAWN_AGENT_TOOL_NAME,
+                    arguments={"task_name": "helper", "message": first_task},
+                )
+            ]
+        ),
+        Reply(
+            text="Helper started.",
+            conditions=RequestConditions(has_results_for=["spawn-helper"]),
+        ),
+        Reply(
+            text="Helper answered once.",
+            conditions=RequestConditions(prompt_contains=[first_result]),
+        ),
+        Reply(
+            tool_calls=[
+                ToolCall(
+                    id="send-helper",
+                    name=SEND_MESSAGE_TOOL_NAME,
+                    arguments={"target": "/root/helper", "message": second_task},
+                )
+            ],
+            conditions=RequestConditions(prompt_contains=[second_question]),
+        ),
+        Reply(
+            text="Message sent.",
+            conditions=RequestConditions(has_results_for=["send-helper"]),
+        ),
+        Reply(
+            text="Helper answered twice.",
+            conditions=RequestConditions(prompt_contains=[second_result]),
+        ),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        first_task,
+        Reply(text=first_result),
+        Reply(
+            text=second_result,
+            conditions=RequestConditions(prompt_contains=[second_task]),
+        ),
+        conditions=RequestConditions(prompt_contains=[first_task]),
+    )
+    session = ChatSessionManager.create(user_performing_action=admin_user)
+
+    def answered(text: str) -> Callable[[], bool]:
+        def check() -> bool:
+            detail = _detail(session.id, admin_user)
+            return (
+                text in _texts(detail, MessageType.ASSISTANT)
+                and not detail.is_processing
+                and not _status(session.id, admin_user).has_active_subagents
+            )
+
+        return check
+
+    started = ChatSessionManager.send_message(
+        session.id, f"Use a helper. {nonce}", admin_user, accepts_follow_ups=True
+    )
+    assert started.error is None and started.full_message == "Helper started."
+    _wait_until(answered("Helper answered once."), "the helper's first result")
+
+    sent = ChatSessionManager.send_message(
+        session.id, second_question, admin_user, accepts_follow_ups=True
+    )
+    assert sent.error is None and sent.full_message == "Message sent."
+    _wait_until(answered("Helper answered twice."), "the helper's second result")
+    assert len(mock_llm.requests_in(first_task)) == 2
+
+
 def _agents(session_id: UUID, user: DATestUser) -> list[ChatSubagent]:
     response = client.get(
         f"{API_SERVER_URL}/chat/chat-session/{session_id}/agents",
