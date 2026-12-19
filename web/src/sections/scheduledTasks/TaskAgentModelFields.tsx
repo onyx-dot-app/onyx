@@ -54,13 +54,6 @@ export default function TaskAgentModelFields({
   const agent = agents.find(
     (candidate) => candidate.id === (personaId ?? DEFAULT_AGENT_ID)
   );
-  // A lost share or a deleted agent leaves a saved agent that the owner
-  // cannot use: its runs fail, so the form says so.
-  const agentUnavailable =
-    personaId !== null &&
-    personaId !== DEFAULT_AGENT_ID &&
-    !agentsLoading &&
-    agent === undefined;
   const agentOptions: SelectOption[] = [
     { value: DEFAULT_AGENT_VALUE, title: t("agent.default") },
     ...agents
@@ -69,53 +62,21 @@ export default function TaskAgentModelFields({
         value: String(candidate.id),
         title: candidate.name,
       })),
-    ...(agentUnavailable
-      ? [
-          {
-            value: String(personaId),
-            title: t("agent.unavailable"),
-            disabled: true,
-          },
-        ]
-      : []),
   ];
 
-  // A run refuses a model that an admin turned off, though the agent's
-  // list still has it, so the form shows it as unavailable.
-  const enabledById = new Map(
-    (agentProviders ?? []).flatMap((provider) =>
-      provider.model_configurations.map(
-        (model) => [model.id, model.is_enabled] as const
-      )
-    )
-  );
   // With no task model, a run uses the agent's model, else the default.
-  const agentModelId = agent?.default_model_configuration_id ?? null;
-  const agentModel = findLlmOptionById(agentProviders, agentModelId);
-  const agentModelUnavailable =
-    agentModelId !== null &&
-    !modelsLoading &&
-    (agentModel === null || !enabledById.get(agentModelId));
-  const defaultModelName = agentUnavailable
-    ? t("model.agentUnavailable")
-    : agentModelUnavailable
-      ? t("model.agentModelUnavailable")
-      : (agentModel?.displayName ??
-        findDefaultModelDisplayName(globalProviders, defaultText));
-  const selectedModelOff =
-    modelConfigurationId !== null &&
-    enabledById.get(modelConfigurationId) === false;
-  // A deleted model keeps its id on the task, with no name.
-  const selectedFallback: SelectOption | undefined =
-    savedModel && !selectedModelOff
-      ? { value: toSelectValue(savedModel.id), title: savedModel.name }
-      : modelConfigurationId !== null
-        ? {
-            value: toSelectValue(modelConfigurationId),
-            title: t("model.unavailable"),
-            disabled: true,
-          }
-        : undefined;
+  const defaultModelName =
+    findLlmOptionById(
+      agentProviders,
+      agent?.default_model_configuration_id ?? null
+    )?.displayName ?? findDefaultModelDisplayName(globalProviders, defaultText);
+  // A saved model that the list does not have and that has no name shows
+  // as the default.
+  const shownModelId =
+    savedModel?.id === modelConfigurationId ||
+    findLlmOptionById(agentProviders, modelConfigurationId)
+      ? modelConfigurationId
+      : null;
 
   return (
     <>
@@ -127,9 +88,9 @@ export default function TaskAgentModelFields({
         <InputSingleSelect
           id="scheduled-task-agent"
           value={
-            personaId === null || personaId === DEFAULT_AGENT_ID
-              ? DEFAULT_AGENT_VALUE
-              : String(personaId)
+            agent && agent.id !== DEFAULT_AGENT_ID
+              ? String(agent.id)
+              : DEFAULT_AGENT_VALUE
           }
           defaultOption={DEFAULT_AGENT_VALUE}
           onValueChange={(value) =>
@@ -159,15 +120,16 @@ export default function TaskAgentModelFields({
             description: defaultModelName,
           }}
           providers={filterModelConfigurations(agentProviders ?? [], {
-            keep: selectedModelOff ? null : modelConfigurationId,
+            keep: shownModelId,
           })}
-          value={modelConfigurationId}
-          selectedFallback={selectedFallback}
+          value={shownModelId}
+          selectedFallback={
+            savedModel
+              ? { value: toSelectValue(savedModel.id), title: savedModel.name }
+              : undefined
+          }
           grouped={!hideProviderGrouping}
           modelPaging={modelPaging}
-          emptyText={
-            agentUnavailable ? t("model.noModelsAgentUnavailable") : undefined
-          }
           disabled={modelsLoading}
           onChange={(next) =>
             onChange({ personaId, modelConfigurationId: next })

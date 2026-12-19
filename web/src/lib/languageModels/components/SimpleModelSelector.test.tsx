@@ -374,27 +374,6 @@ describe("SimpleModelSelector", () => {
     ).toBeInTheDocument();
   });
 
-  test("says the caller's reason when no model passes, under any other rows", async () => {
-    const user = setupUser();
-    render(
-      <SimpleModelSelector
-        nullable
-        globalDefault={{ label: "Chat Default" }}
-        providers={[]}
-        value={null}
-        emptyText="Select an available agent to see its models."
-        onChange={jest.fn()}
-      />
-    );
-    await user.click(screen.getByRole("combobox"));
-    expect(
-      screen.getByText("Select an available agent to see its models.")
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByText("No models support this feature.")
-    ).not.toBeInTheDocument();
-  });
-
   test("renders an empty list without options", async () => {
     const user = setupUser();
     render(

@@ -9466,8 +9466,8 @@ class ScheduledTask(Base):
     persona_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("persona.id", ondelete="SET NULL"), nullable=True
     )
-    # No foreign key: a provider sync deletes retired models, and the id of a
-    # deleted model must stay, so the task's runs fail and do not change model.
+    # No foreign key: a provider sync deletes retired models. A run with the
+    # id of a deleted model falls back to the default model.
     model_configuration_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     status: Mapped[ScheduledTaskStatus] = mapped_column(

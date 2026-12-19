@@ -162,7 +162,6 @@ from onyx.natural_language_processing.utils import get_tokenizer
 from onyx.onyxbot.slack.models import SlackContext
 from onyx.prompts.browser_tools import BROWSER_SWITCH_ACCEPTED_MESSAGE
 from onyx.prompts.prompt_utils import substitute_user_placeholders
-from onyx.scheduled_tasks.agent_choice import check_run_agent_and_model
 from onyx.server.query_and_chat.models import (
     OTHER_SURFACE_ORIGINS,
     MessageOrigin,
@@ -717,16 +716,6 @@ def prepare_chat_turn(
             search_past_chats = (
                 preferences.search_past_chats and not keeps_history_private
             )
-            scheduled_run = get_run_of_chat_session(
-                db_session, chat_session.id, user.id
-            )
-            check_run_agent_and_model(
-                db_session,
-                user,
-                chat_session,
-                scheduled_run,
-                new_msg_req.llm_override,
-            )
             selected_models = _select_models(
                 new_msg_req,
                 chat_session,
@@ -961,7 +950,10 @@ def prepare_chat_turn(
                 and not agent_host
                 and len(selected_models) == 1
             )
-            scheduled_run_chat = scheduled_run is not None
+            scheduled_run_chat = (
+                get_run_of_chat_session(db_session, chat_session.id, user.id)
+                is not None
+            )
             # The scheduled task tools; only a turn with a person to ask gets
             # the create and update tools, whose calls can ask
             # (chat/execution.py). The chat of a scheduled run gets none, so a
