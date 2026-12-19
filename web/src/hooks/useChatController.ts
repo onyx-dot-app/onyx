@@ -1,5 +1,6 @@
 "use client";
 
+import { INITIAL_RIGHT_PANEL } from "@/lib/chat/rightPanel";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import {
   buildChatUrl,
@@ -78,6 +79,7 @@ import { setChromeSwitch } from "@/lib/chat/browser/api";
 import useChatSessions from "@/hooks/useChatSessions";
 import { usePinnedAgents } from "@/lib/agents/hooks";
 import {
+  type ChatSessionData,
   useChatSessionStore,
   useCurrentMessageTree,
   useCurrentMessageHistory,
@@ -578,12 +580,19 @@ export default function useChatController({
       // Publish the first send as a live session before the URL or the
       // composer can observe it. There is no earlier history to load.
       if (isNewSession) {
-        createSession(currChatSessionId, {
+        // A file that a link opened on the new-chat page stays open.
+        const newChatPanel = stillOnComposer()
+          ? useChatSessionStore.getState().takeNewChatRightPanel()
+          : INITIAL_RIGHT_PANEL;
+        const initialData: Partial<ChatSessionData> = {
           incognito,
           isLoaded: true,
           abortController: controller,
           chatState: "loading",
-        });
+        };
+        if (newChatPanel.mode !== "closed")
+          initialData.rightPanel = newChatPanel;
+        createSession(currChatSessionId, initialData);
       } else if (submissionSessionId !== currChatSessionId) {
         setAbortController(currChatSessionId, controller);
       }
