@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "权限同步已在排队或运行"
           }
+        },
+        "prune": {
+          "label": "立即清理文档",
+          "description": "{state, select, running {移除源中已不存在或已超出连接器范围的已索引文档（正在运行）。} scheduled {移除源中已不存在或已超出连接器范围的已索引文档。此操作也会按连接器的清理计划自动运行。} other {移除源中已不存在或已超出连接器范围的已索引文档。}}",
+          "tooltip": {
+            "pruning": "清理已在运行"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "无法解决：{message}",
         "runsResolved": "已将 {count, plural, other {# 次运行}}标记为已解决。",
         "permissionSyncStarted": "已开始同步权限",
-        "permissionSyncFailed": "无法开始同步权限"
+        "permissionSyncFailed": "无法开始同步权限",
+        "pruneQueued": "清理已加入队列。后台工作进程空闲时开始。",
+        "pruneFailed": "无法开始清理"
       },
       "backButton": {
         "label": "所有连接器"

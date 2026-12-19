@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "Uma sincronização de permissões já está na fila ou em andamento"
           }
+        },
+        "prune": {
+          "label": "Limpar documentos agora",
+          "description": "{state, select, running {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector (já em andamento).} scheduled {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector. Isso também é executado automaticamente na programação de limpeza do conector.} other {Remove os documentos indexados que não existem mais na fonte ou saíram do escopo do conector.}}",
+          "tooltip": {
+            "pruning": "Uma limpeza já está em andamento"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "Não foi possível resolver: {message}",
         "runsResolved": "{count, plural, one {# execução marcada como resolvida} other {# execuções marcadas como resolvidas}}.",
         "permissionSyncStarted": "Sincronização de permissões iniciada",
-        "permissionSyncFailed": "Não foi possível iniciar a sincronização de permissões"
+        "permissionSyncFailed": "Não foi possível iniciar a sincronização de permissões",
+        "pruneQueued": "Limpeza na fila. Ela começa quando um worker em segundo plano estiver livre.",
+        "pruneFailed": "Não foi possível iniciar a limpeza"
       },
       "backButton": {
         "label": "Todos os conectores"
