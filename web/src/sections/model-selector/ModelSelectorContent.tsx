@@ -618,6 +618,7 @@ export default function ModelSelectorContent({
     if (
       !modelPaging ||
       isLoading ||
+      modelPaging.isLoading ||
       detailOption ||
       autofillCountRef.current >= AUTOFILL_CAP
     ) {
