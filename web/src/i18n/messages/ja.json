@@ -9877,6 +9877,7 @@
       },
       "workspace": {
         "title": "ワークスペースの上限",
+        "shortTitle": "ワークスペース",
         "pool": {
           "title": "共有予算",
           "description": "リセット期間ごとに全員で共有する上限です。コスト上限、トークン上限、またはその両方を設定します。",
@@ -9892,6 +9893,7 @@
       },
       "groups": {
         "title": "グループの上限",
+        "shortTitle": "グループ",
         "picker": {
           "placeholder": "グループを選択"
         },

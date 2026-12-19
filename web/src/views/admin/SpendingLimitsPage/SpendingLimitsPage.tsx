@@ -94,21 +94,11 @@ export default function SpendingLimitsPage() {
           onValueChange={(value) => setSection(value as SectionId)}
         >
           <Tabs.List>
-            {SECTIONS.map(({ id, icon }) => {
-              const title = t(`${id}.title`);
-              const iconOnly = isMobile && id !== section;
-              return (
-                <Tabs.Trigger
-                  key={id}
-                  value={id}
-                  icon={icon}
-                  aria-label={title}
-                  tooltip={iconOnly ? title : undefined}
-                >
-                  {iconOnly ? "" : title}
-                </Tabs.Trigger>
-              );
-            })}
+            {SECTIONS.map(({ id, icon }) => (
+              <Tabs.Trigger key={id} value={id} icon={icon}>
+                {t(isMobile ? `${id}.shortTitle` : `${id}.title`)}
+              </Tabs.Trigger>
+            ))}
           </Tabs.List>
         </Tabs>
       )}
@@ -119,7 +109,6 @@ export default function SpendingLimitsPage() {
     return (
       <SettingsLayouts.Root
         width="lg"
-        narrowGutters
         loading={!error}
         error={error ? t("page.loadFailed") : false}
       >
@@ -206,7 +195,7 @@ export default function SpendingLimitsPage() {
   }
 
   return (
-    <SettingsLayouts.Root width="lg" narrowGutters>
+    <SettingsLayouts.Root width="lg">
       {header}
       <SettingsLayouts.Body paddingTop={2}>
         {SECTIONS.map(({ id, icon }) => {

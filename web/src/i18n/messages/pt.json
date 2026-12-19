@@ -9877,6 +9877,7 @@
       },
       "workspace": {
         "title": "Limites do espaço de trabalho",
+        "shortTitle": "Espaço de trabalho",
         "pool": {
           "title": "Orçamento compartilhado",
           "description": "Limite compartilhado entre todos por período de redefinição. Defina um limite de custo ou de tokens, ou ambos.",
@@ -9892,6 +9893,7 @@
       },
       "groups": {
         "title": "Limites de grupo",
+        "shortTitle": "Grupos",
         "picker": {
           "placeholder": "Selecione um grupo"
         },
