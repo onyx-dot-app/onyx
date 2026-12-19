@@ -718,6 +718,44 @@ describe("MultiModelSelector", () => {
       expect(updateTemperature).toHaveBeenLastCalledWith(1);
     });
 
+    test("an open pane disables its sliders when the settings withdraw them", async () => {
+      mockUser = { preferences: { temperature_override_enabled: true } };
+      const user = setupUser();
+      const temperatureManager: TemperatureManager = {
+        temperature: 0.5,
+        updateTemperature: jest.fn(),
+        maxTemperature: 1,
+        hasTemperatureOverride: true,
+      };
+      const { rerender } = render(
+        <Harness
+          initial={[selected("Model E")]}
+          temperatureManager={temperatureManager}
+        />
+      );
+
+      await openFromAdd(user);
+      await user.click(groupHeader("Provider"));
+      await user.click(settingsButton("Model G"));
+      const enabledSliders = () =>
+        within(openPopper())
+          .queryAllByRole("slider")
+          .filter((slider) => !slider.hasAttribute("data-disabled"));
+      expect(enabledSliders()).toHaveLength(1);
+
+      // Withdraw both, so no manager is left to rebuild the view.
+      mockUser = { preferences: { temperature_override_enabled: false } };
+      mockSettings = { ...DEFAULT_SETTINGS, reasoning_override_enabled: false };
+      rerender(
+        <Harness
+          initial={[selected("Model E")]}
+          temperatureManager={temperatureManager}
+        />
+      );
+      expectPane("Model G");
+      expect(enabledSliders()).toHaveLength(0);
+    });
+
     // The default group follows the first group holding a selected model; it
     // must not re-apply while the closing content fades out.
     test("the fading content keeps an expanded group", async () => {

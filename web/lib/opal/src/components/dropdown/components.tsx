@@ -413,9 +413,9 @@ interface DropdownDataBaseProps {
   /** What the list says when it has no rows at all. Opal's own text when left out. */
   emptyText?: string | RichStr;
   /**
-   * The rows scrolled near their end. `shown` is the options on show, a
-   * folded group's rows left out, so a caller pages in only what is being
-   * read.
+   * The root view's rows scrolled near their end. `shown` is the options
+   * on show, a folded group's rows left out, so a caller pages in only what
+   * is being read. A pushed view does not call it.
    */
   onReachEnd?: (shown: DropdownOption[]) => void;
   /**

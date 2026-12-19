@@ -753,8 +753,10 @@ export default function ModelSelectorContent({
   }
 
   const views = useMemo<Record<string, DropdownView> | undefined>(() => {
-    if (!detailOption || !modelDetail) return undefined;
-    return { detail: buildDetailView(detailOption, modelDetail) };
+    if (!detailOption) return undefined;
+    // Keep the key registered when a setting withdraws the last control:
+    // otherwise Opal shows the pushed view, whose controls still write.
+    return { detail: buildDetailView(detailOption, modelDetail ?? {}) };
   }, [detailOption, modelDetail]);
 
   return (
