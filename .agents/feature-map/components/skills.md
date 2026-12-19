@@ -748,7 +748,7 @@ integration's `/name` is its display name and can hold spaces. The `/` menu
 (`lib/skills/picker.ts:PickerSections`) lists the skills, then the agent's
 connected integrations (`useAgentChatIntegrations`), each matched by a word
 of its name. A click on a row of the input bar's Integrations menu
-(`sections/plugins/ChatIntegrationsPopover.tsx`) appends the same mention. The picker opens at
+(`lib/integrations/hooks.tsx:useChatIntegrationsView`) appends the same mention. The picker opens at
 a word start (`lib/skills/picker.ts:detectPickerTrigger`), but a tile can sit
 against any text. An edit sends the recorded mentions that its text still
 has, and a resend or regeneration sends the recorded mentions. The agent preview passes its skill mentions to

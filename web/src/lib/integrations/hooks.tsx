@@ -12,13 +12,30 @@ import {
 } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { useSWRConfig } from "swr";
-import { Button } from "@opal/components";
+import {
+  Button,
+  Text,
+  type DropdownMenuItem,
+  type DropdownView,
+} from "@opal/components";
 import {
   ConfirmationModalLayout,
+  Section,
   toast,
   type ToastAction,
 } from "@opal/layouts";
-import { SvgPlus, SvgSettings, SvgUnplug, SvgXCircle } from "@opal/icons";
+import {
+  SvgChevronLeft,
+  SvgLink,
+  SvgPlus,
+  SvgSettings,
+  SvgUnplug,
+  SvgXCircle,
+} from "@opal/icons";
+import { IconLoader } from "@opal/loaders";
+import { useNavigation } from "@opal/navigation";
+import { customizeTabHref } from "@/lib/customize/paths";
+import { useAppPosition } from "@/lib/navigation/hooks";
 import {
   errorHandlingFetcher,
   skipRetryOnAuthError,
@@ -38,7 +55,11 @@ import {
   opensOAuthInSystemBrowser,
 } from "@/lib/oauth/launch";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { useAvailableTools } from "@/lib/tools/hooks";
+import {
+  useAvailableTools,
+  type ToolConfigurationHandle,
+} from "@/lib/tools/hooks";
+import { noProp } from "@/lib/utils";
 import { withChatAccess } from "@/lib/integrations/chat";
 import {
   connectStep,
@@ -971,5 +992,172 @@ export function useMyAccountConnection(
     credentials,
     focusRef,
     disconnectModal,
+  };
+}
+
+/** The key of the integrations view in the tools dropdown's `views`. */
+export const CHAT_INTEGRATIONS_VIEW = "integrations";
+
+export interface ChatIntegrationsViewOptions {
+  agentId: number;
+  toolConfiguration: ToolConfigurationHandle;
+  /** The integrations a chat of the agent uses for the user. */
+  catalog: AgentChatIntegrations;
+  disabled?: boolean;
+  /** A click on a row: mentions the integration in the message. */
+  onPick: (integration: MemberIntegration) => void;
+}
+
+/**
+ * The view of the tools dropdown that lists the connected integrations a
+ * chat of the agent uses. A click mentions one in the message. Customize
+ * turns an integration on or off; a chat has no switch of its own.
+ */
+export function useChatIntegrationsView({
+  agentId,
+  toolConfiguration,
+  catalog,
+  disabled = false,
+  onPick,
+}: ChatIntegrationsViewOptions): DropdownView {
+  const t = useTranslations("plugins.chat.popover");
+  const tCommon = useTranslations("common");
+  const { integrations, isLoading, error, refresh } = catalog;
+  const appPosition = useAppPosition();
+  const browseHref = useNavigation().linkTo(
+    customizeTabHref("integrations")
+  ).href;
+  const [search, setSearch] = useState("");
+
+  const connected = integrations.filter(
+    (integration) => integration.status.state === "connected"
+  );
+  const matching = connected.filter((integration) =>
+    integration.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  );
+
+  function note(id: string, text: string): DropdownMenuItem {
+    return {
+      kind: "custom",
+      id,
+      pinned: true,
+      disabled: true,
+      render: ({ props }) => (
+        <Section alignItems="start" height="auto" padding={2} {...props}>
+          <Text font="secondary-body" color="text-03">
+            {text}
+          </Text>
+        </Section>
+      ),
+    };
+  }
+
+  const items: DropdownMenuItem[] = [
+    {
+      kind: "action",
+      id: "back",
+      title: tCommon("backButton.label"),
+      icon: SvgChevronLeft,
+      pinned: true,
+      onSelect: (views) => views.pop(),
+    },
+  ];
+  if (isLoading) {
+    items.push({
+      kind: "custom",
+      id: "loading",
+      pinned: true,
+      disabled: true,
+      render: ({ props }) => (
+        <Section
+          flexDirection="row"
+          justifyContent="start"
+          height="auto"
+          gap={2}
+          padding={2}
+          {...props}
+        >
+          <IconLoader size={16} />
+          <Text font="secondary-body" color="text-03">
+            {t("loading")}
+          </Text>
+        </Section>
+      ),
+    });
+  }
+  if (error) {
+    items.push({
+      kind: "custom",
+      id: "error",
+      pinned: true,
+      keepOpen: true,
+      onActivate: () => void refresh(),
+      render: ({ props }) => (
+        <Section
+          alignItems="start"
+          height="auto"
+          gap={2}
+          padding={2}
+          {...props}
+        >
+          <Text font="secondary-body" color="status-error-05">
+            {t("loadError")}
+          </Text>
+          <Button
+            size="sm"
+            prominence="secondary"
+            onClick={noProp(() => void refresh())}
+          >
+            {t("retry.label")}
+          </Button>
+        </Section>
+      ),
+    });
+  }
+  for (const integration of connected) {
+    items.push({
+      kind: "action",
+      id: `integration-${integration.id}`,
+      title: integration.name,
+      icon: SvgLink,
+      disabled,
+      onSelect: (views) => {
+        views.close();
+        onPick(integration);
+      },
+    });
+  }
+  if (!isLoading && !error && matching.length === 0) {
+    items.push(note("empty", t(search ? "searchEmpty" : "empty")));
+  }
+  items.push({
+    kind: "group",
+    items: [
+      {
+        kind: "action",
+        id: "browse",
+        title: t("browse.label"),
+        icon: SvgLink,
+        pinned: true,
+        href: browseHref,
+        onSelect: () => {
+          // A chat that is not saved yet keeps its tool choices for the
+          // chat the user starts after the visit to Customize.
+          if (appPosition.chat() === null) {
+            toolConfiguration.handOffToNewChatWith(
+              agentId,
+              appPosition.project()
+            );
+          }
+        },
+      },
+    ],
+  });
+
+  return {
+    key: CHAT_INTEGRATIONS_VIEW,
+    search: { placeholder: t("search.placeholder"), onChange: setSearch },
+    maxHeight: "20rem",
+    items,
   };
 }

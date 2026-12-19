@@ -285,14 +285,6 @@
         "description": "차단됨: Onyx가 이 작업을 실행하지 않습니다."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "뒤로"
-      },
-      "toggle": {
-        "ariaLabel": "{name} 전환"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "도구를 사용할 수 없음"

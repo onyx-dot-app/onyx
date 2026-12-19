@@ -285,14 +285,6 @@
         "description": "ブロック: Onyx はこのアクションを実行しません。"
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "戻る"
-      },
-      "toggle": {
-        "ariaLabel": "{name} を切り替える"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "ツールを利用できません"
