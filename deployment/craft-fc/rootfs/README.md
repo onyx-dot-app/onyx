@@ -165,9 +165,11 @@ the deployment CA.
 
 ## Delivery to nodes
 
-The release audit converts the runtime by digest without `--ca`, scans the files on the
-drive and stages the image by digest. Manual runs of `.github/workflows/sandbox-rootfs.yml`
-resolve the source tag to a digest and run the same audit.
+The build converts the runtime by digest without `--ca` and stages an untagged root drive image.
+The release audit pulls the image by digest, runs the installer, checks the installed drive
+against the manifest and scans the files on that drive.
+Manual runs of `.github/workflows/sandbox-rootfs.yml` resolve the source tag to a digest
+and run the same build and audit.
 Before tagging `onyxdotapp/craft-fc-artifacts:rootfs-<version>`, the publisher pulls
 the audited digest and runs the installer.
 It checks the installed drive against the manifest and verifies that a second install skips the copy.

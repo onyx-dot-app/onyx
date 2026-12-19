@@ -9,6 +9,7 @@ on:
       - "deployment/craft-fc/**"
       - ".github/workflows/sandbox-host-agent.yml"
       - ".github/actions/validate-sandbox-host-agent/**"
+      - ".github/actions/build-sandbox-host-agent/**"
       - ".github/actions/audit-sandbox-host-agent/**"
       - ".github/scripts/check-sandbox-go.sh"
       - ".github/workflows/pr-sandbox-host-agent-tests.yml"
@@ -51,6 +52,9 @@ jobs:
 
       - id: versions
         uses: ./.github/actions/validate-sandbox-host-agent
+
+      - name: Scan the Go module with govulncheck
+        run: bash .github/scripts/check-sandbox-go.sh
 
   build:
     name: Build Sandbox Host Agent

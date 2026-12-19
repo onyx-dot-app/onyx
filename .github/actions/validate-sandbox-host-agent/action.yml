@@ -1,5 +1,5 @@
 name: Validate sandbox host agent
-description: Check the kernel and Firecracker pins and scan the microvm module with the installed Go toolchain.
+description: Check the kernel and Firecracker pins against the host agent Dockerfile.
 outputs:
   artifacts-tag:
     description: Published or candidate artifacts tag from the host agent Dockerfile.
@@ -28,7 +28,3 @@ runs:
         fi
         echo "artifacts-tag=${tag}" >> "$GITHUB_OUTPUT"
         echo "Artifacts tag: ${tag}"
-
-    - name: Scan the Go module with govulncheck
-      shell: bash
-      run: bash .github/scripts/check-sandbox-go.sh

@@ -660,7 +660,8 @@ Harness sandboxes (the agent harness runs outside the sandbox):
   not reset existing deadlines. PR audits scan vulnerabilities without update-policy access.
   Deployment audits enforce freshness and fail if policy is missing. Missing inventory fails every audit.
   Stale observations warn while recorded deadlines remain enforced.
-  The release audit gate scans both final images by digest before tagging. The container
+  The release workflow scans both final images by digest. The `audit-gate` job requires
+  every selected audit to pass before any release tag is applied. The container
   audit checks the shared Chrome inventory and supplies the sandbox SARIF report.
   CVE Alerts and local ODS scan the runtime, container and converted guest filesystem.
   `.github/workflows/cve-tracking.yml` observes releases independently of pin PRs.

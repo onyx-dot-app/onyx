@@ -35,15 +35,23 @@ env:
   ROOTFS_DIR: deployment/craft-fc/rootfs
 
 jobs:
-  # Tag builds already ran the same action in deployment.yml.
-  audit-gate:
-    name: Audit Sandbox Rootfs
+  # Manual runs stage and audit the image here. Releases use the digest from deployment.yml.
+  build-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    uses: ./.github/workflows/build-ods-audit.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    name: Build Sandbox Rootfs
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
       - volume=80gb
-      - run-id=${{ github.run_id }}-sandbox-rootfs-audit
+      - run-id=${{ github.run_id }}-sandbox-rootfs-build
       - extras=ecr-cache
     timeout-minutes: 60
     environment: release
@@ -51,7 +59,7 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      digest: ${{ steps.audit.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -69,7 +77,7 @@ jobs:
             exit 1
           fi
 
-      - uses: ./.github/actions/setup-sandbox-registry
+      - uses: ./.github/actions/setup-release-registry
         with:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
@@ -78,12 +86,6 @@ jobs:
         with:
           go-version-file: microvm/go.mod
           cache: false
-
-      - name: Build audit from this revision
-        working-directory: tools/ods
-        run: |
-          go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
-          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
 
       - name: Pin the manual source tag
         id: source
@@ -100,19 +102,54 @@ jobs:
           digest="$(current_digest "${SOURCE_IMAGE}")"
           echo "image=${runtime_repo}@${digest:?Source image not found}" >> "$GITHUB_OUTPUT"
 
-      - id: audit
-        uses: ./.github/actions/audit-sandbox-rootfs
+      - id: build
+        uses: ./.github/actions/build-sandbox-rootfs
         with:
           version: ${{ inputs.version }}
           source-image: ${{ steps.source.outputs.image }}
 
+  audit-gate:
+    name: Audit Sandbox Rootfs
+    needs: [build, build-audit]
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: ./.github/actions/install-ods-audit
+        with:
+          artifact-id: ${{ needs.build-audit.outputs.artifact-id }}
+
+      - uses: ./.github/actions/audit-sandbox-rootfs
+        with:
+          digest: ${{ needs.build.outputs.digest }}
+
   publish:
     name: Publish Sandbox Rootfs
-    needs: audit-gate
+    needs: [build, audit-gate]
     if: >-
       !cancelled() &&
-      ((inputs.release-tag != '' && needs.audit-gate.result == 'skipped') ||
-       (inputs.release-tag == '' && needs.audit-gate.result == 'success'))
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success'))
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -130,7 +167,7 @@ jobs:
       id-token: write
     env:
       IMAGE_TAG: rootfs-${{ inputs.release-tag || inputs.version }}
-      DIGEST: ${{ inputs.audited-digest || needs.audit-gate.outputs.digest }}
+      DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -152,7 +189,7 @@ jobs:
             exit 1
           fi
 
-      - uses: ./.github/actions/setup-sandbox-registry
+      - uses: ./.github/actions/setup-release-registry
         with:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}

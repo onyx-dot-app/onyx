@@ -492,7 +492,8 @@ The agent takes the build output as files: `--rootfs-dir` is a directory with `r
 `manifest.json`. Put it on the data dir file system, so the copy into the template is a reflink.
 
 CI checks the Firecracker and kernel version pins and runs `govulncheck` for Linux x86-64.
-The release audit builds the host agent, stages it by digest and scans the image and the pins.
+The host agent build checks the pins and stages an untagged image.
+The release audit pulls it by digest, checks for reachable Go vulnerabilities and scans the image and the pins.
 The publisher pulls that digest, checks the agent and disk tools, then tags the checked image.
 Manual runs of `.github/workflows/sandbox-host-agent.yml` use the same audit.
 

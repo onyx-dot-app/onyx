@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -38,8 +39,9 @@ func newAuditGateCommand() *cobra.Command {
 
 Check dependencies, Dependabot alerts, Actions, application bases and the
 sandbox images built from this checkout. Scan the sandbox browser inventory
-once and enforce its update policy. Check the host Go module and the guest
-kernel and Firecracker pins. Critical image findings, high or critical pin
+once and enforce its update policy. Check the kernel and Firecracker pins when
+the branch builds a host agent. Run its Go vulnerability check on branches
+that ship the check. Critical image findings, high or critical pin
 findings, reachable Go vulnerabilities and failed scans stop the gate.
 
 Run from the repository root with Docker, Go, gh and registry access.
@@ -123,14 +125,19 @@ func runAuditGate(opts *AuditGateOptions, stdout, stderr io.Writer) error {
 		}
 		blocking += len(res.Blocking)
 	}
-	if hasContainer {
-		check := exec.Command("bash", filepath.Join(filepath.Dir(opts.Script), "check-sandbox-go.sh"))
-		check.Stdout, check.Stderr = stdout, stderr
-		if err := check.Run(); err != nil {
-			return failf("Sandbox Go vulnerability check failed: %v", err)
-		}
-	}
 	if hasHost {
+		// Release v6.0 has the host agent but predates both the Go check
+		// and the separate container. Newer releases require the helper.
+		helper := filepath.Join(filepath.Dir(opts.Script), "check-sandbox-go.sh")
+		if _, err := os.Stat(helper); !hasContainer && errors.Is(err, os.ErrNotExist) {
+			_, _ = fmt.Fprintln(stderr, "Skipping sandbox Go check: this branch predates the helper")
+		} else {
+			check := exec.Command("bash", helper)
+			check.Stdout, check.Stderr = stdout, stderr
+			if err := check.Run(); err != nil {
+				return failf("Sandbox Go vulnerability check failed: %v", err)
+			}
+		}
 		if err := runAuditCraftFC(&AuditCraftFCOptions{FailOn: "high", Format: "text", IgnoreURL: opts.IgnoreURL}, stdout, stderr); err != nil {
 			return err
 		}

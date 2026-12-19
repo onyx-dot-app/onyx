@@ -26,6 +26,20 @@ current_digest() {
 
 runtime_repo=onyxdotapp/craft-runtime
 
+runtime_repository() {
+  case "$1" in
+    false) echo "$runtime_repo" ;;
+    true)
+      if [[ -z "${RUNS_ON_ECR_CACHE:-}" ]]; then
+        echo "::error::Missing test registry" >&2
+        return 1
+      fi
+      echo "$RUNS_ON_ECR_CACHE"
+      ;;
+    *) echo "::error::Missing test run classification" >&2; return 1 ;;
+  esac
+}
+
 # Both audited variants must come from the same release build.
 sandbox_build() {
   docker buildx imagetools inspect "$runtime_repo@$1" --format '{{json .Image}}' |

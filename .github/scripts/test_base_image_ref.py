@@ -134,19 +134,15 @@ class ImageResolverTests(unittest.TestCase):
         runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
             "  publish-sandbox-host-agent:\n", 1
         )[0]
-        gate = workflow.split("  audit-gate:\n", 1)[1].split(
-            "  check-version-tag:\n", 1
-        )[0]
-        self.assertEqual(workflow.count("Build audit from this revision"), 1)
-        self.assertIn("id: sandbox-audit", gate)
-        self.assertIn("uses: ./.github/actions/audit-sandbox-host-agent", gate)
-        self.assertIn("uses: ./.github/actions/audit-sandbox-rootfs", gate)
+        self.assertEqual(
+            workflow.count("uses: ./.github/workflows/build-ods-audit.yml"), 1
+        )
+        self.assertIn("uses: ./.github/actions/audit-sandbox-host-agent", workflow)
+        self.assertIn("uses: ./.github/actions/audit-sandbox-rootfs", workflow)
         self.assertNotIn("ods-audit", runtime)
         self.assertLess(
             runtime.index("check-container.sh"), runtime.index("publish_runtime ")
         )
-        for name in ("runtime", "container", "host-agent", "rootfs"):
-            self.assertIn(f"needs.audit-gate.outputs.{name}-digest", workflow)
         self.assertIn("needs.audit-gate.result == 'failure'", workflow)
         runtime_ref = "onyxdotapp/craft-runtime@sha256:" + "a" * 64
         container_ref = "onyxdotapp/craft-runtime@sha256:" + "b" * 64
@@ -178,6 +174,7 @@ class ImageResolverTests(unittest.TestCase):
                     root = Path(directory)
                     scripts = root / ".github/scripts"
                     scripts.mkdir(parents=True)
+                    shutil.copy(SCRIPT.with_name("runtime-tags.sh"), scripts)
                     shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
                     (scripts / SCRIPT.name).chmod(0o755)
                     for name, body in {
@@ -196,8 +193,11 @@ echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{
                         env={
                             **os.environ,
                             "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "RUNNER_TEMP": directory,
                             "FAIL_IMAGE": failure,
-                            "RUNTIME_IMAGE": runtime_ref,
+                            "TEST_RUN": "false",
+                            "RUNTIME_DIGEST": runtime_ref.split("@")[1],
+                            "CONTAINER_DIGEST": container_ref.split("@")[1],
                             "CONTAINER_IMAGE": container_ref,
                             "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
                             "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",

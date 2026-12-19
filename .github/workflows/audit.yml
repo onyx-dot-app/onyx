@@ -31,6 +31,7 @@ on:
       - ".github/scripts/test_base_image_ref.py"
       - ".github/scripts/test_sandbox_images.py"
       - ".github/scripts/test_cve_alerts.py"
+      - ".github/scripts/test_release_gate.py"
       - "deployment/craft-fc/rootfs/build-rootfs.sh"
       - ".github/scripts/*supported*release*"
       - "deployment/craft-runtime/Dockerfile"
@@ -173,6 +174,7 @@ jobs:
           python3 -m unittest discover -s .github/scripts -p test_base_image_ref.py -v
           python3 -m unittest discover -s .github/scripts -p test_sandbox_images.py -v
           python3 -m unittest discover -s .github/scripts -p test_cve_alerts.py -v
+          python3 -m unittest discover -s .github/scripts -p test_release_gate.py -v
           python3 -m unittest discover -s .github/scripts -p test_browser_update_pr.py -v
           python3 -m unittest discover -s .github/scripts -p test_backend_playwright_update.py -v
           python3 -m unittest discover -s .github/scripts -p test_supported_release_branches.py -v

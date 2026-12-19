@@ -45,7 +45,7 @@ const alertIssueLimit = 500
 // alertMarker is the hidden line ending a tracking issue body that ties it to
 // a package and records the advisory ids it has already alerted on. Keys can
 // hold spaces ("GitHub Actions/..."), so the key match is lazy.
-var alertMarker = regexp.MustCompile(`<!-- cve-alert:(.+?) ids=(\S*)(?: images=(\S+))? -->`)
+var alertMarker = regexp.MustCompile(`<!-- cve-alert:(.+?) ids=(\S*)(?: images=(\S+))?(?: reports=(\S+))? -->`)
 
 // branchUnsafe matches runs of characters a fix branch name leaves out.
 var branchUnsafe = regexp.MustCompile(`[^A-Za-z0-9._/-]+`)
@@ -90,6 +90,8 @@ type Alert struct {
 	Advisories       []Advisory `json:"advisories"`
 	Versions         []string   `json:"versions,omitempty"`
 	Manifests        []string   `json:"manifests,omitempty"`
+	// reports tracks the named image reports needed to close this issue.
+	reports []string
 	// Branch is where the workflow pushes the fix when Dependabot has no open
 	// PR for the package, and whose PR a sync closes with the issue.
 	Branch   string      `json:"branch"`
@@ -105,6 +107,8 @@ type trackedIssue struct {
 	Key     string
 	IDs     []string
 	Images  []string
+	Reports []string
+	Body    string
 	Pending bool
 }
 
@@ -114,6 +118,8 @@ type alertPlan struct {
 	// announcement. All three get announced.
 	Create []Alert
 	Update []Alert
+	// Refresh records additional image coverage without announcing a known advisory.
+	Refresh []trackedIssue
 	// Known holds alerts with an open issue and nothing new to announce.
 	Known []Alert
 	Retry []Alert
@@ -156,12 +162,16 @@ type SyncResult struct {
 func Sync(opts SyncAlertsOptions) (SyncResult, error) {
 	var blocking, scanned []Finding
 	var packages []ScannedPackage
+	reports := map[string]bool{}
 	for _, path := range opts.ResultFiles {
 		res, err := readResult(path)
 		if err != nil {
 			return SyncResult{}, err
 		}
 		image := resultImage(path)
+		if image != "" {
+			reports[image] = true
+		}
 		for _, f := range res.Blocking {
 			f.Image = cmp.Or(f.Image, image)
 			blocking = append(blocking, f)
@@ -188,7 +198,7 @@ func Sync(opts SyncAlertsOptions) (SyncResult, error) {
 			covered[alertKey(Finding{Ecosystem: p.Ecosystem, Package: p.Package})] = true
 		}
 	}
-	plan := planAlerts(alerts, open, covered)
+	plan := planAlerts(alerts, open, covered, reports)
 
 	if opts.DryRun {
 		logPlan(plan)
@@ -281,6 +291,11 @@ func applyPlan(plan alertPlan, scope string) ([]Alert, error) {
 		}
 		log.Infof("Updated issue #%d for %s", a.Issue, a.Key)
 		announced = append(announced, a)
+	}
+	for _, is := range plan.Refresh {
+		if _, err := ghOutput(is.Body, "issue", "edit", strconv.Itoa(is.Number), "--body-file", "-"); err != nil {
+			errs = append(errs, fmt.Errorf("failed to record image reports on issue #%d: %w", is.Number, err))
+		}
 	}
 	announced = append(announced, plan.Retry...)
 	for _, is := range plan.Close {
@@ -475,8 +490,9 @@ func unionAdvisory(a, b Advisory) Advisory {
 }
 
 // planAlerts decides the issue changes that bring the open issues in line with
-// the current alerts. An issue closes only when its ecosystem is covered.
-func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) alertPlan {
+// the current alerts. Closing an issue requires coverage of its package or
+// ecosystem and every image report that found the blocker.
+func planAlerts(alerts []Alert, open []trackedIssue, covered, reports map[string]bool) alertPlan {
 	byKey := make(map[string]trackedIssue, len(open))
 	for _, is := range open {
 		byKey[is.Key] = is
@@ -487,6 +503,17 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) al
 	for _, a := range alerts {
 		seen[a.Key] = true
 		is, ok := byKey[a.Key]
+		// An older workflow can rerun on this branch with fewer reports.
+		// Preserve past evidence even if it updates the issue with new findings.
+		a.reports = slices.Clone(is.Reports)
+		for _, adv := range a.Advisories {
+			for _, image := range adv.Images {
+				if reports[image] {
+					a.reports = appendUnique(a.reports, image)
+				}
+			}
+		}
+		sort.Strings(a.reports)
 		if !ok {
 			a.Reason = AlertNew
 			plan.Create = append(plan.Create, a)
@@ -506,6 +533,15 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) al
 		default:
 			plan.Known = append(plan.Known, a)
 		}
+		if a.Reason != AlertGrown && len(a.reports) > len(is.Reports) {
+			// A partial scan must not replace the existing advisory list.
+			is.Body = alertMarker.ReplaceAllStringFunc(is.Body, func(marker string) string {
+				prefix := strings.TrimSuffix(marker, " -->")
+				prefix = strings.TrimSuffix(prefix, " reports="+strings.Join(is.Reports, ","))
+				return prefix + " reports=" + strings.Join(a.reports, ",") + " -->"
+			})
+			plan.Refresh = append(plan.Refresh, is)
+		}
 	}
 	for _, is := range open {
 		if seen[is.Key] {
@@ -513,6 +549,10 @@ func planAlerts(alerts []Alert, open []trackedIssue, covered map[string]bool) al
 		}
 		if eco, _, _ := strings.Cut(is.Key, "/"); !covered[eco] && !covered[is.Key] {
 			log.Warnf("Keeping issue #%d for %s open: no scan covered this package or reported a %s finding", is.Number, is.Key, eco)
+			continue
+		}
+		if slices.ContainsFunc(is.Reports, func(image string) bool { return !reports[image] }) {
+			log.Warnf("Keeping issue #%d for %s open: missing an affected image report", is.Number, is.Key)
 			continue
 		}
 		plan.Close = append(plan.Close, is)
@@ -549,6 +589,9 @@ func logPlan(plan alertPlan) {
 	}
 	for _, a := range plan.Update {
 		log.Infof("[dry run] would update issue #%d for %s (%s)", a.Issue, a.Key, advisoryIDs(a))
+	}
+	for _, is := range plan.Refresh {
+		log.Infof("[dry run] would record image reports on issue #%d for %s", is.Number, is.Key)
 	}
 	for _, a := range plan.Retry {
 		log.Infof("[dry run] would announce pending issue #%d for %s again", a.Issue, a.Key)
@@ -608,6 +651,9 @@ func renderAlertBody(a Alert) string {
 		}
 		fmt.Fprintf(&b, " images=%s", strings.Join(names, ","))
 	}
+	if len(a.reports) > 0 {
+		fmt.Fprintf(&b, " reports=%s", strings.Join(a.reports, ","))
+	}
 	b.WriteString(" -->\n")
 	return b.String()
 }
@@ -634,7 +680,10 @@ func parseTrackedIssue(number int, url, body string, pending bool) (trackedIssue
 		return trackedIssue{}, false
 	}
 	m := all[len(all)-1]
-	is := trackedIssue{Number: number, URL: url, Key: m[1], Pending: pending}
+	is := trackedIssue{Number: number, URL: url, Key: m[1], Body: body, Pending: pending}
+	if m[4] != "" {
+		is.Reports = strings.Split(m[4], ",")
+	}
 	if m[3] != "" {
 		is.Images = strings.Split(m[3], ",")
 	}

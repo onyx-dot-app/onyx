@@ -14,7 +14,7 @@ IMAGES = {
     "backend",
     "model-server",
     "node-images",
-    "sandbox",
+    "sandbox-runtime",
     "sandbox-container",
     "craft-fc-host-agent",
     "sandbox-rootfs",
@@ -79,7 +79,10 @@ test "$1" = node-images
                     if component == "craft-fc":
                         self.assertIn("craft-fc --fail-on=high", args)
                     elif component != "node-images":
-                        self.assertIn(f"image fixture:{component} ", args)
+                        target = (
+                            "sandbox" if component == "sandbox-runtime" else component
+                        )
+                        self.assertIn(f"image fixture:{target} ", args)
                         self.assertIn("--strict", args)
 
     def test_sync_requires_every_report(self) -> None:

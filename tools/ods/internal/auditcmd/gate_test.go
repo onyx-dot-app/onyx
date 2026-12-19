@@ -249,3 +249,41 @@ echo "$1"`)
 		})
 	}
 }
+
+func TestRunAuditGate_hostGoCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		container, helper, wantFailure bool
+	}{
+		{"v6.0 host without Go helper", false, false, false},
+		{"host with failing Go helper", false, true, true},
+		{"current branch missing Go helper", true, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := writeGateScript(t, `
+case "$1" in
+  sandbox-container|sandbox-rootfs)
+    if [ -z "$HAS_CONTAINER" ]; then
+      echo "unknown component: $1" >&2
+      exit 2
+    fi;;
+esac
+echo img`)
+			t.Setenv("HAS_CONTAINER", "")
+			if tc.container {
+				t.Setenv("HAS_CONTAINER", "yes")
+			}
+			if tc.helper {
+				if err := os.WriteFile(filepath.Join(filepath.Dir(script), "check-sandbox-go.sh"), []byte("exit 1"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stubCraftFC(t, &audit.Result{}, nil)
+			fakeGateScans(t, &audit.Result{}, nil, map[string]*audit.Result{"img": {}}, nil)
+			err := runAuditGate(&AuditGateOptions{Script: script}, &bytes.Buffer{}, &bytes.Buffer{})
+			if (err != nil) != tc.wantFailure || (err != nil && !strings.Contains(err.Error(), "Sandbox Go vulnerability check failed")) {
+				t.Fatalf("unexpected gate result: %v", err)
+			}
+		})
+	}
+}

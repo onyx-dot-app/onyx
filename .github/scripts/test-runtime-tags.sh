@@ -164,3 +164,11 @@ for workflow in deployment docker-tag-latest docker-tag-beta; do
   fi
   grep -qx '  queue: max' <<< "$header"
 done
+
+# Build, audit and publication select the same repository. A test without
+# its own registry must fail before any Docker Hub operation.
+source .github/scripts/runtime-tags.sh
+[[ "$(runtime_repository false)" == onyxdotapp/craft-runtime ]] || exit 1
+[[ "$(RUNS_ON_ECR_CACHE=registry:5000/test runtime_repository true)" == registry:5000/test ]] || exit 1
+if RUNS_ON_ECR_CACHE="" runtime_repository true; then exit 1; fi
+if runtime_repository ""; then exit 1; fi

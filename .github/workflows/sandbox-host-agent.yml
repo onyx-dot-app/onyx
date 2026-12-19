@@ -31,14 +31,22 @@ env:
   AGENT_DIR: microvm
 
 jobs:
-  # Tag builds already ran the same action in deployment.yml.
-  audit-gate:
-    name: Audit Sandbox Host Agent
+  # Manual runs stage and audit the image here. Releases use the digest from deployment.yml.
+  build-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    uses: ./.github/workflows/build-ods-audit.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    name: Build Sandbox Host Agent
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
-      - run-id=${{ github.run_id }}-sandbox-host-agent-audit
+      - run-id=${{ github.run_id }}-sandbox-host-agent-build
       - extras=ecr-cache
     timeout-minutes: 60
     environment: release
@@ -46,7 +54,7 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      digest: ${{ steps.audit.outputs.digest }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -64,7 +72,38 @@ jobs:
             exit 1
           fi
 
-      - uses: ./.github/actions/setup-sandbox-registry
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - id: build
+        uses: ./.github/actions/build-sandbox-host-agent
+        with:
+          version: ${{ inputs.version }}
+
+  audit-gate:
+    name: Audit Sandbox Host Agent
+    needs: [build, build-audit]
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
         with:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
@@ -74,24 +113,21 @@ jobs:
           go-version-file: microvm/go.mod
           cache: false
 
-      - name: Build audit from this revision
-        working-directory: tools/ods
-        run: |
-          go build -o "${RUNNER_TEMP}/ods-audit" ./odsaudit
-          echo "${RUNNER_TEMP}" >> "$GITHUB_PATH"
-
-      - id: audit
-        uses: ./.github/actions/audit-sandbox-host-agent
+      - uses: ./.github/actions/install-ods-audit
         with:
-          version: ${{ inputs.version }}
+          artifact-id: ${{ needs.build-audit.outputs.artifact-id }}
+
+      - uses: ./.github/actions/audit-sandbox-host-agent
+        with:
+          digest: ${{ needs.build.outputs.digest }}
 
   publish:
     name: Publish Sandbox Host Agent
-    needs: audit-gate
+    needs: [build, audit-gate]
     if: >-
       !cancelled() &&
-      ((inputs.release-tag != '' && needs.audit-gate.result == 'skipped') ||
-       (inputs.release-tag == '' && needs.audit-gate.result == 'success'))
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success'))
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64
@@ -104,7 +140,7 @@ jobs:
       id-token: write
     env:
       IMAGE_TAG: ${{ inputs.release-tag || inputs.version }}
-      DIGEST: ${{ inputs.audited-digest || needs.audit-gate.outputs.digest }}
+      DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -126,7 +162,7 @@ jobs:
             exit 1
           fi
 
-      - uses: ./.github/actions/setup-sandbox-registry
+      - uses: ./.github/actions/setup-release-registry
         with:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
