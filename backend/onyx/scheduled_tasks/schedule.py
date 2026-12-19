@@ -25,7 +25,8 @@ import heapq
 import re
 from collections.abc import Iterable, Iterator, Sequence
 from datetime import UTC, date, datetime, time, timedelta
-from itertools import chain, islice
+from itertools import chain, islice, pairwise
+from math import gcd, lcm
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -50,7 +51,10 @@ from pydantic import (
     model_validator,
 )
 
-from onyx.configs.app_configs import SCHEDULED_TASK_FIRE_WINDOW_SECONDS
+from onyx.configs.app_configs import (
+    SCHEDULED_TASK_FIRE_WINDOW_SECONDS,
+    SCHEDULED_TASK_MIN_INTERVAL_MINUTES,
+)
 from onyx.utils.datetime import datetime_to_utc, is_known_timezone
 
 EditorMode = Literal["interval", "daily_weekly", "advanced"]
@@ -342,6 +346,38 @@ def _effective_parts(line: RuleLine, dtstart: datetime) -> RuleLine:
     )
 
 
+def _day_matches(line: RuleLine, parts: RuleLine, day: date) -> bool:
+    """Whether the day filters of ``line`` (BYMONTH, BYMONTHDAY, BYDAY with
+    its ordinal) let it fire on ``day``. ``parts`` is the line with its
+    effective parts. The INTERVAL is not checked here."""
+    days_in_month = calendar.monthrange(day.year, day.month)[1]
+    in_year = line.freq == YEARLY and not line.bymonth
+    position = day.timetuple().tm_yday if in_year else day.day
+    length = (366 if calendar.isleap(day.year) else 365) if in_year else days_in_month
+    return (
+        (not parts.bymonth or day.month in parts.bymonth)
+        and (
+            not parts.bymonthday
+            or any(
+                (d if d > 0 else days_in_month + d + 1) == day.day
+                for d in parts.bymonthday
+            )
+        )
+        and (
+            not parts.byday
+            or any(
+                wd == day.weekday()
+                and (
+                    ordinal is None
+                    or (ordinal > 0 and (position - 1) // 7 + 1 == ordinal)
+                    or (ordinal < 0 and (length - position) // 7 + 1 == -ordinal)
+                )
+                for wd, ordinal in parts.byday
+            )
+        )
+    )
+
+
 def _line_fires(
     line: RuleLine, dtstart: datetime, floor: datetime, end: datetime
 ) -> Iterator[datetime]:
@@ -359,43 +395,12 @@ def _line_fires(
     start_day = dtstart.date()
     day = max(floor.date(), start_day)
     while datetime.combine(day, time()) <= until:
-        days_in_month = calendar.monthrange(day.year, day.month)[1]
-        in_year = line.freq == YEARLY and not line.bymonth
-        position = day.timetuple().tm_yday if in_year else day.day
-        length = (
-            (366 if calendar.isleap(day.year) else 365) if in_year else days_in_month
-        )
-        if (
-            {
-                YEARLY: day.year - start_day.year,
-                MONTHLY: (day.year - start_day.year) * 12 + day.month - start_day.month,
-                WEEKLY: (day - start_day + timedelta(days=start_day.weekday())).days
-                // 7,
-                DAILY: (day - start_day).days,
-            }.get(line.freq, 0)
-            % line.interval
-            == 0
-            and (not parts.bymonth or day.month in parts.bymonth)
-            and (
-                not parts.bymonthday
-                or any(
-                    (d if d > 0 else days_in_month + d + 1) == day.day
-                    for d in parts.bymonthday
-                )
-            )
-            and (
-                not parts.byday
-                or any(
-                    wd == day.weekday()
-                    and (
-                        ordinal is None
-                        or (ordinal > 0 and (position - 1) // 7 + 1 == ordinal)
-                        or (ordinal < 0 and (length - position) // 7 + 1 == -ordinal)
-                    )
-                    for wd, ordinal in parts.byday
-                )
-            )
-        ):
+        if {
+            YEARLY: day.year - start_day.year,
+            MONTHLY: (day.year - start_day.year) * 12 + day.month - start_day.month,
+            WEEKLY: (day - start_day + timedelta(days=start_day.weekday())).days // 7,
+            DAILY: (day - start_day).days,
+        }.get(line.freq, 0) % line.interval == 0 and _day_matches(line, parts, day):
             day_start = datetime.combine(day, time())
             day_end = min(day_start + timedelta(days=1, microseconds=-1), until)
             if line.freq in (MINUTELY, HOURLY):
@@ -640,7 +645,8 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     names one instant also in an hour that occurs two times.
 
     Raises ``ValueError`` for an unknown time zone, a rule that is not
-    supported, or a rule that has no fire in the window after ``now``.
+    supported, a rule that has no fire in the window after ``now``, or a rule
+    with two fires closer than ``SCHEDULED_TASK_MIN_INTERVAL_MINUTES``.
     """
     _check_timezone(timezone)
     recurrence = parse_rrule(rrule_text)
@@ -667,7 +673,167 @@ def validate_rrule(rrule_text: str, timezone: str, now: datetime) -> str:
     if not next_fires(stored, timezone, now, 1):
         one_time = len(recurrence.lines) == 1 and recurrence.lines[0].count == 1
         raise ValueError(_ONE_TIME_PASSED if one_time else _NO_RUN_IN_WINDOW)
+    _check_min_interval(clocked)
     return stored
+
+
+# The number of periods of a line with an INTERVAL above 1 after which the
+# weekdays and leap years of its periods repeat: 28 years, 28 * 12 months,
+# and 1461 weeks (28 years).
+_REPEAT_PERIODS = {YEARLY: 28, MONTHLY: 28 * 12, WEEKLY: 1461}
+# Dates and weekdays repeat every 400 years of the Gregorian calendar.
+_GREGORIAN_CYCLE_DAYS = 146097
+
+
+def _next_day_fires(line: RuleLine, parts: RuleLine, dtstart: datetime) -> bool:
+    """Whether the day filters of ``line`` can let it fire on two consecutive
+    dates. ``parts`` is the line with its effective parts. A line that fires
+    in every week, month or year checks each date of 28 years, after which
+    dates and weekdays repeat (in 1901-2099). A line with an INTERVAL above 1
+    checks only the periods that it fires in, from ``dtstart``; two of them
+    are never next to each other."""
+    if line.freq == DAILY and line.interval > 1:
+        return False
+
+    def pair_in(first: date, days: int) -> bool:
+        dates = [first + timedelta(days=n) for n in range(days)]
+        return any(
+            _day_matches(line, parts, today) and _day_matches(line, parts, tomorrow)
+            for today, tomorrow in pairwise(dates)
+        )
+
+    periods = _REPEAT_PERIODS.get(line.freq)
+    if line.interval == 1 or periods is None:
+        return pair_in(date(2001, 1, 1), 28 * 366)
+    start = dtstart.date()
+    for n in range(0, periods * line.interval, line.interval):
+        try:
+            if line.freq == YEARLY:
+                begin = date(start.year + n, 1, 1)
+                end = date(begin.year + 1, 1, 1)
+            elif line.freq == MONTHLY:
+                month = start.year * 12 + start.month - 1 + n
+                begin = date(month // 12, month % 12 + 1, 1)
+                end = date((month + 1) // 12, (month + 1) % 12 + 1, 1)
+            else:
+                begin = start - timedelta(days=start.weekday()) + timedelta(weeks=n)
+                end = begin + timedelta(weeks=1)
+        except (ValueError, OverflowError):
+            # The periods pass the year 9999.
+            break
+        if pair_in(begin, (end - begin).days):
+            return True
+    return False
+
+
+def _grid_min_gap(line: RuleLine, parts: RuleLine, dtstart: datetime) -> int | None:
+    """The smallest gap of a MINUTELY or HOURLY line. The interval grid and
+    the day repeat together after ``period`` minutes, so the fires in one
+    period give each gap that the line can make. There are at most 1440.
+
+    Day ``n`` of the period holds the times of each date ``n`` days (modulo
+    the period) after the date of ``dtstart``. With day filters, only the days
+    that a matching date can fall on count. The matching dates repeat every
+    400 years, so a date ``m`` days after ``dtstart`` in the first 400 years
+    falls on each day ``n`` with ``n = m`` modulo the GCD of the two periods.
+    """
+    step = line.interval * (60 if line.freq == HOURLY else 1)
+    period = lcm(step, 24 * 60)
+    days = period // (24 * 60)
+    start = 60 * dtstart.hour + (dtstart.minute if line.freq == MINUTELY else 0)
+    grid = [(start + k * step) % period for k in range(period // step)]
+    if line.freq == HOURLY:
+        times = {t + m for t in grid for m in parts.byminute}
+    else:
+        times = {t for t in grid if not parts.byminute or t % 60 in parts.byminute}
+    fires = sorted(t for t in times if not parts.byhour or t // 60 % 24 in parts.byhour)
+    if not fires:
+        return None
+    if not (parts.bymonth or parts.bymonthday or parts.byday):
+        gaps = [b - a for a, b in pairwise(fires)]
+        return min([*gaps, period - fires[-1] + fires[0]])
+    by_day: dict[int, list[int]] = {}
+    for t in fires:
+        by_day.setdefault(t // 1440, []).append(t)
+    # One more date than the cycle gives the pair across its end.
+    matched: list[bool] = []
+    for n in range(_GREGORIAN_CYCLE_DAYS + 1):
+        try:
+            matched.append(
+                _day_matches(line, parts, dtstart.date() + timedelta(days=n))
+            )
+        except OverflowError:
+            break
+    shared = gcd(days, _GREGORIAN_CYCLE_DAYS)
+    run_classes = {n % shared for n, ok in enumerate(matched[:-1]) if ok}
+    # A gap to a later day that is not the next is more than one day, which
+    # is more than the largest minimum.
+    next_classes = {n % shared for n, (a, b) in enumerate(pairwise(matched)) if a and b}
+    gaps = [
+        b - a
+        for n, times_of_day in by_day.items()
+        if n % shared in run_classes
+        for a, b in pairwise(times_of_day)
+    ]
+    for n, today in by_day.items():
+        tomorrow = by_day.get((n + 1) % days)
+        if tomorrow and n % shared in next_classes:
+            # One fire a day on a one-day grid is a full day apart, not zero.
+            gaps.append((tomorrow[0] - today[-1]) % period or period)
+    return min(gaps, default=None)
+
+
+def _min_gap_minutes(line: RuleLine, dtstart: datetime) -> int | None:
+    """The smallest number of minutes between two fires of ``line`` that its
+    parts allow, or None when it finds no pair. It reads the rule parts, not
+    the fires: it does not see a pair from two lines or from a change of the
+    clock offset."""
+    if line.count == 1:
+        return None
+    parts = _effective_parts(line, dtstart)
+    if line.freq in (HOURLY, MINUTELY):
+        return _grid_min_gap(line, parts, dtstart)
+    minutes, hours = parts.byminute, parts.byhour
+    hour_steps = [60 * (b - a) for a, b in pairwise(hours)]
+    if _next_day_fires(line, parts, dtstart):
+        hour_steps.append(60 * (24 - hours[-1] + hours[0]))
+    gaps = [b - a for a, b in pairwise(minutes)]
+    gaps += [step - (minutes[-1] - minutes[0]) for step in hour_steps]
+    return min(gaps, default=None)
+
+
+def _check_min_interval(recurrence: Recurrence) -> None:
+    """Raises ``ValueError`` when a line of the rule can fire two times closer
+    than ``SCHEDULED_TASK_MIN_INTERVAL_MINUTES``."""
+    minimum = SCHEDULED_TASK_MIN_INTERVAL_MINUTES
+    if minimum <= 0:
+        return
+    for line in recurrence.lines:
+        gap = _min_gap_minutes(line, recurrence.dtstart)
+        if gap is None or gap >= minimum:
+            continue
+        if line.count is not None or line.until is not None:
+            # A line that ends has a pair only when its real fires have one.
+            fires = list(
+                islice(
+                    _line_fires(
+                        line.model_copy(update={"count": None}),
+                        recurrence.dtstart,
+                        recurrence.dtstart - timedelta(seconds=1),
+                        recurrence.dtstart + _HORIZON,
+                    ),
+                    min(line.count or MAX_COUNT + 1, MAX_COUNT + 1),
+                )
+            )
+            if len(fires) <= MAX_COUNT and all(
+                b - a >= timedelta(minutes=minimum) for a, b in pairwise(fires)
+            ):
+                continue
+        raise ValueError(
+            f"An automation can run at most one time every {minimum} "
+            f"minutes. Choose a schedule with at least {minimum} minutes "
+            "between runs."
+        )
 
 
 def offset_seconds(task_id: UUID) -> int:

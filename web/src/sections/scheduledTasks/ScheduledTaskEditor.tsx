@@ -9,6 +9,7 @@ import {
   InputTextArea,
   InputTypeIn,
   LinkButton,
+  MessageCard,
   Text,
 } from "@opal/components";
 import { richNodes } from "@opal/utils";
@@ -321,6 +322,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
   >(null);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
+  // The server's reason for the last failed save. The user's next edit
+  // clears it; a background update of the integrations does not.
+  const [saveError, setSaveError] = useState<string | null>(null);
   // State updates land on the next render; the ref stops a second click
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
@@ -403,6 +407,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   }
 
   function changeSchedule(nextMode: EditorMode, next: EditorPayload) {
+    setSaveError(null);
     setMode(nextMode);
     setPayload(next);
   }
@@ -468,7 +473,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
       }
       navigation.go(scheduledTaskHref(saved.id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toasts.saveFailed"));
+      setSaveError(err instanceof Error ? err.message : t("toasts.saveFailed"));
       savingRef.current = false;
       setSaving(false);
     }
@@ -515,11 +520,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
         inert={saving}
         data-testid="scheduled-task-form"
       >
+        {saveError && (
+          <div role="alert">
+            <MessageCard
+              variant="error"
+              title={t("toasts.saveFailed")}
+              description={saveError}
+            />
+          </div>
+        )}
         <DetailSection title={t("detailsTitle")}>
           <InputVertical withLabel title={t("fields.name.label")}>
             <InputTypeIn
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setName(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, name: true }))}
               placeholder={t("fields.name.placeholder")}
               variant={touched.name && nameError ? "error" : undefined}
@@ -538,7 +555,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
           >
             <InputTextArea
               value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setPrompt(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
               placeholder={t("fields.prompt.placeholder")}
               rows={6}
@@ -650,6 +670,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
           taskId={task?.id ?? null}
           value={integrations}
           onChange={changeIntegrations}
+          onEdit={() => setSaveError(null)}
           url={
             task
               ? SWR_KEYS.chatScheduledTaskActionPolicies(task.id)

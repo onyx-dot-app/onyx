@@ -261,8 +261,23 @@ weekday, gives two lines),
 from cron, and `describe_rrule` gives `human_readable_schedule`.
 `validate_rrule` is the one check at save: it rejects a rule that is not
 supported or has no fire in the window, rejects a COUNT whose fires do not
-fit in the window, and stores COUNT as the UTC instant (`UNTIL=...Z`) of its
-last fire.
+fit in the window, rejects a rule with two fires closer than
+`SCHEDULED_TASK_MIN_INTERVAL_MINUTES` (default 60, at most 1440; 0 or a value
+that is not an integer turns it off). `_min_gap_minutes` reads the rule shape
+of each line (FREQ, INTERVAL, BYHOUR, BYMINUTE, and the wrap to the next hour
+and to the next day when the day filters (BYMONTH, BYMONTHDAY, BYDAY) let two
+consecutive dates fire). For a MINUTELY or HOURLY line it lists the minutes of day that the
+INTERVAL grid from DTSTART reaches over one grid period (at most 1440 fires)
+and takes the smallest gap. With day filters it counts only the grid days
+that a matching date can fall on: it checks the dates of one 400-year
+calendar cycle and maps each to its grid day modulo the GCD of the two
+periods. A line with COUNT or UNTIL that finds a close pair
+this way is checked again on its real fires when it has at most 1000. Other
+lines do not scan calendar fires. So a
+close pair from two lines (a cron with both day fields) or from a clock change
+can pass. It stores COUNT as the UTC
+instant (`UNTIL=...Z`) of its last fire. A saved rule is checked again only when its
+schedule changes, so a faster task saved before the limit keeps running.
 Evaluation (`next_fires`) looks `_HORIZON` ahead and checks days itself, so
 its cost does not grow with the age of the rule; a rule with no fire in that
 window is treated as a rule with no future fire. A pure interval (MINUTELY or HOURLY with no BY
@@ -282,7 +297,8 @@ the browser zone only when the user changed the schedule.
 mounted at `/scheduled-tasks`. It compiles the editor payload to a rule and
 calls `scheduled_tasks/operations.py` (create, list, get, update, delete, run
 now), which the agent tools call too; each operation commits its own change
-and raises `OnyxError`.
+and raises `OnyxError`. The editor shows a refused save in the form until the
+next edit.
 `POST /scheduled-tasks/schedule-preview` gives the next runs of an unsaved
 editor schedule, compiled and checked as a save would (the form shows them
 under the schedule fields). `GET /scheduled-tasks/action-policies` is the new-task catalog (each

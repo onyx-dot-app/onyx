@@ -128,11 +128,13 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   __esModule: true,
   default: function MockPolicies({
     onChange,
+    onEdit,
     onRedirect,
     url,
     restored,
   }: {
     onChange: (value: unknown[]) => void;
+    onEdit?: () => void;
     onRedirect?: (integrationId: number) => boolean | void;
     url: string;
     restored?: { links: unknown[] | null } | null;
@@ -142,7 +144,21 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
     mockRedirect = onRedirect;
     const links = restored?.links ?? [];
     useEffect(() => onChange(links), [onChange]);
-    return <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>;
+    const link = { integration_id: 3, tool_policies: {} };
+    return (
+      <>
+        <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>
+        <button onClick={() => onChange([link])}>background sync</button>
+        <button
+          onClick={() => {
+            onEdit?.();
+            onChange([]);
+          }}
+        >
+          turn off integration
+        </button>
+      </>
+    );
   },
 }));
 
@@ -184,6 +200,41 @@ it("creates a task in the browser time zone and runs it", async () => {
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/automations/task")
   );
+});
+
+it("shows the reason for a refused save in the form until the next edit", async () => {
+  const user = setupUser();
+  const reason =
+    "An automation can run at most one time every 15 minutes. Choose a schedule with at least 15 minutes between runs.";
+  jest.mocked(createScheduledTask).mockRejectedValue(new Error(reason));
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  expect(
+    screen.getByText("Could not save the automation.")
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("scheduled-task-form")).not.toHaveAttribute(
+    "inert"
+  );
+
+  // A background update of the integrations is not an edit.
+  await user.click(screen.getByText("background sync"));
+  expect(screen.getByRole("alert")).toHaveTextContent(reason);
+  await user.click(screen.getByText("turn off integration"));
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+
+  // Undoing the edit does not bring back the old error.
+  await user.type(screen.getByTestId("scheduled-task-name"), "{Backspace}");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
 });
 
 it("says when a name is too long and does not save", async () => {

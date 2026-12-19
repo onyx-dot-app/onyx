@@ -91,6 +91,8 @@ let mockMembers: MemberIntegration[] = [];
 const mockSave = jest.fn();
 let fetchSpy: jest.SpyInstance;
 
+const mockEdit = jest.fn();
+
 function Form({
   taskId = null,
   problems,
@@ -109,6 +111,7 @@ function Form({
         taskId={taskId}
         value={value}
         onChange={setValue}
+        onEdit={mockEdit}
         url={
           taskId
             ? SWR_KEYS.chatScheduledTaskActionPolicies(taskId)
@@ -159,6 +162,7 @@ beforeEach(() => {
   mockData = [integrationView()];
   mockMembers = [];
   mockSave.mockClear();
+  mockEdit.mockClear();
   fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url === "/api/integrations")
@@ -318,6 +322,8 @@ it("connects an integration from the connect modal and adds it to the task", asy
     }),
   ];
   await renderLoaded();
+  refetch(mockData);
+  expect(mockEdit).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("button", { name: "Connect one" }));
   expect(
@@ -334,6 +340,44 @@ it("connects an integration from the connect modal and adds it to the task", asy
   await screen.findByRole("switch", {
     name: "Enable Jira for this automation",
   });
+  // The user asked for Jira, so its arrival counts as an edit.
+  expect(mockEdit).toHaveBeenCalled();
+  await expectSaved(user, link(7), link(9));
+});
+
+it("counts a reconnect of an integration that left the list as an edit", async () => {
+  const user = setupUser();
+  const jira = integrationView({ id: 9, name: "Jira" });
+  mockData = [integrationView(), jira];
+  mockMembers = [
+    makeMemberIntegration({
+      id: 9,
+      name: "Jira",
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    }),
+  ];
+  await renderLoaded();
+  refetch([integrationView()]);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("switch", { name: "Enable Jira for this automation" })
+    ).not.toBeInTheDocument()
+  );
+  expect(mockEdit).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Connect one" }));
+  mockData = [integrationView(), jira];
+  await user.click(screen.getByRole("button", { name: "Connect Jira" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this automation",
+  });
+  expect(mockEdit).toHaveBeenCalled();
   await expectSaved(user, link(7), link(9));
 });
 
@@ -723,6 +767,32 @@ it("offers Connect and the task switch on a row whose integration needs sign-in"
   // The owner can take an integration that cannot run off the task.
   await user.click(enableSwitch("Linear"));
   await expectSaved(user);
+});
+
+it("counts a connect from a row whose integration needs sign-in as an edit", async () => {
+  const user = setupUser();
+  // The member can connect without a sign-in page, so the connect ends here.
+  mockMembers = [
+    makeMemberIntegration({
+      id: 7,
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    }),
+  ];
+  mockData = [
+    integrationView({ status: { state: "not_connected", reason: null } }),
+  ];
+  render(<Form taskId="task-1" />);
+
+  const connect = await screen.findByRole("button", { name: "Connect Linear" });
+  expect(mockEdit).not.toHaveBeenCalled();
+  mockData = [integrationView()];
+  await user.click(connect);
+  await waitFor(() => expect(mockEdit).toHaveBeenCalled());
 });
 
 it("offers a retry on a signed-out row when the member data fails to load", async () => {

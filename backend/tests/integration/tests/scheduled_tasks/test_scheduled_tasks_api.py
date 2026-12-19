@@ -292,7 +292,7 @@ def test_a_rename_keeps_the_schedule_and_its_timezone(
     response = _create_task(
         admin_user,
         editor_mode="interval",
-        editor_payload={"unit": "minutes", "every": 45},
+        editor_payload={"unit": "minutes", "every": 90},
         timezone="Asia/Tokyo",
     )
     response.raise_for_status()
@@ -831,3 +831,32 @@ def test_a_paused_task_rejects_a_cron_with_no_future_run(
     )
     assert patch.status_code == 400
     assert "no run in the next 10 years" in patch.json()["detail"]
+
+
+def test_a_schedule_faster_than_the_minimum_interval_is_refused(
+    admin_user: DATestUser,
+) -> None:
+    """The API and the agent tools save through the same check, so a user
+    cannot fill the run history with a fire each minute."""
+    too_fast = _create_task(admin_user, editor_payload={"unit": "minutes", "every": 5})
+    assert too_fast.status_code == 400
+    assert "at most one time every 60 minutes" in too_fast.json()["detail"]
+    cron = _create_task(
+        admin_user,
+        editor_mode="advanced",
+        editor_payload={"cron": "*/5 * * * *"},
+    )
+    assert cron.status_code == 400
+
+    created = _create_task(admin_user, editor_payload={"unit": "minutes", "every": 60})
+    created.raise_for_status()
+    patch = _patch_task(
+        admin_user,
+        UUID(created.json()["id"]),
+        {
+            "editor_mode": "interval",
+            "editor_payload": {"unit": "minutes", "every": 1},
+        },
+    )
+    assert patch.status_code == 400
+    assert "at most one time every 60 minutes" in patch.json()["detail"]
