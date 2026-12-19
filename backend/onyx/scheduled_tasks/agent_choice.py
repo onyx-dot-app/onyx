@@ -18,6 +18,7 @@ from onyx.db.scheduled_task import (
     CHAT_IN_FLIGHT,
     fail_and_pause_run__no_commit,
     get_run,
+    lock_task_of_run,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -100,7 +101,10 @@ def check_run_agent_and_model(
     if problem is None:
         return
     # The turn rolls back its own transaction, so the run fails in another.
+    # The task lock comes first, as at run start: the pause skips a task that
+    # another transaction holds, and nothing retries it for a failed run.
     with get_session_with_current_tenant() as run_session:
+        lock_task_of_run(run_session, run.id)
         locked_run = get_run(db_session=run_session, run_id=run.id, for_update=True)
         if locked_run.status in CHAT_IN_FLIGHT:
             fail_and_pause_run__no_commit(

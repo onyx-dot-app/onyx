@@ -1,15 +1,21 @@
 """A run uses the agent and the model of its task, and fails when the owner
 can no longer use them."""
 
+import contextvars
+import time
 from collections.abc import Generator
 from datetime import datetime
+from threading import Thread
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.chat import create_chat_session__no_commit
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
@@ -25,9 +31,15 @@ from onyx.db.models import (
     ScheduledTask,
     User,
 )
-from onyx.db.scheduled_task import create_scheduled_task, insert_run
+from onyx.db.scheduled_task import create_scheduled_task, get_run, insert_run
+from onyx.error_handling.exceptions import OnyxError
 from onyx.scheduled_tasks import executor, operations
-from onyx.scheduled_tasks.agent_choice import MODEL_UNAVAILABLE, agent_or_model_problem
+from onyx.scheduled_tasks.agent_choice import (
+    MODEL_UNAVAILABLE,
+    agent_or_model_problem,
+    check_run_agent_and_model,
+    task_llm_override,
+)
 from onyx.scheduled_tasks.executor import run_scheduled_task_logic
 from onyx.server.manage.llm.models import (
     LLMProviderUpsertRequest,
@@ -383,4 +395,85 @@ def test_a_model_deleted_after_the_run_starts_fails_the_turn(
         task.runs[0].error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
     )
     assert task.runs[0].error_detail == MODEL_UNAVAILABLE
+    assert task.status == ScheduledTaskStatus.PAUSED
+
+
+def test_a_turn_check_waits_for_an_edit_and_pauses_the_task(
+    db_session: Session, owner: User, cleanup: list[object]
+) -> None:
+    """The pause skips a task that another transaction holds, and nothing
+    retries it after the run fails, so the turn check waits for the task."""
+    private_model = _model(db_session, cleanup, is_public=False)
+    task = create_scheduled_task(
+        db_session=db_session,
+        user_id=owner.id,
+        name="Daily digest",
+        prompt="Summarize my day",
+        rrule="DTSTART:20260101T000000\nRRULE:FREQ=DAILY;BYHOUR=9;BYMINUTE=0",
+        timezone="UTC",
+        editor_mode="advanced",
+        model_configuration_id=private_model,
+    )
+    run = insert_run(
+        db_session=db_session,
+        task_id=task.id,
+        trigger_source=ScheduledTaskTriggerSource.MANUAL_RUN_NOW,
+    )
+    chat = create_chat_session__no_commit(
+        db_session,
+        description=task.name,
+        user_id=owner.id,
+        persona_id=DEFAULT_PERSONA_ID,
+        llm_override=task_llm_override(private_model),
+    )
+    db_session.flush()
+    run.chat_session_id = chat.id
+    run.status = ScheduledTaskRunStatus.RUNNING
+    db_session.commit()
+    run_id, chat_id = run.id, chat.id
+    errors: list[Exception] = []
+
+    def turn() -> None:
+        with get_session_with_current_tenant() as turn_session:
+            try:
+                check_run_agent_and_model(
+                    turn_session,
+                    turn_session.get_one(User, owner.id),
+                    turn_session.get_one(ChatSession, chat_id),
+                    get_run(db_session=turn_session, run_id=run_id),
+                    None,
+                )
+            except OnyxError as error:
+                errors.append(error)
+
+    with get_session_with_current_tenant() as edit_session:
+        # An edit holds the task row as `get_scheduled_task(lock=True)` does.
+        edit_session.execute(
+            select(ScheduledTask)
+            .where(ScheduledTask.id == task.id)
+            .with_for_update(key_share=True)
+        )
+        thread = Thread(target=contextvars.copy_context().run, args=(turn,))
+        thread.start()
+        deadline = time.monotonic() + 10
+        while thread.is_alive() and time.monotonic() < deadline:
+            # The statistics views keep one snapshot for each transaction.
+            edit_session.execute(text("SELECT pg_stat_clear_snapshot()"))
+            waiting = edit_session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                )
+            )
+            if waiting:
+                break
+            thread.join(timeout=0.05)
+        edit_session.commit()
+    thread.join(timeout=10)
+
+    assert not thread.is_alive()
+    assert len(errors) == 1
+    db_session.expire_all()
+    assert run.status == ScheduledTaskRunStatus.FAILED
+    assert run.error_class == ScheduledTaskErrorClass.AGENT_OR_MODEL_UNAVAILABLE
     assert task.status == ScheduledTaskStatus.PAUSED
