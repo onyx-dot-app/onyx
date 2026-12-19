@@ -1,7 +1,7 @@
 """add persona_id to chat_message
 
 Revision ID: 129539374fe2
-Revises: 60e708be4c35
+Revises: 24e784f85a01
 Create Date: 2026-12-15 12:38:15.267378
 
 """
@@ -13,7 +13,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "129539374fe2"
-down_revision = "60e708be4c35"
+down_revision = "24e784f85a01"
 branch_labels = None
 depends_on = None
 
