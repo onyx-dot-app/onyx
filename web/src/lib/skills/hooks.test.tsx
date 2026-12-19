@@ -1,4 +1,4 @@
-import type { SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import useSWR, { SWRConfig } from "swr";
 import {
   act,
@@ -294,6 +294,30 @@ describe("useEntryPicker", () => {
     expect(result.current.open).toBe(true);
     act(() => result.current.onSelect(SKILLS.skills[1]!));
     expect(onQueryChange.mock.calls.slice(4)).toEqual([["p"], [null]]);
+  });
+
+  test("a fresh trigger after Esc reports its query when Esc cleared the entries", () => {
+    const onQueryChange = jest.fn();
+    // The host loads its entries per query, so a null query clears them.
+    const { result } = renderHook(() => {
+      const [query, setQuery] = useState<string | null>(null);
+      return useEntryPicker({
+        trigger: "@",
+        entries: query === null ? NONE : SKILLS,
+        filter: byName,
+        onSelect: jest.fn(),
+        onQueryChange: (next) => {
+          onQueryChange(next);
+          setQuery(next);
+        },
+      });
+    });
+    type(result, "@la");
+    expect(result.current.open).toBe(true);
+    act(() => result.current.onEscape());
+    type(result, "");
+    type(result, "@");
+    expect(onQueryChange).toHaveBeenLastCalledWith("");
   });
 
   test("spaces lets the query hold a space", () => {
