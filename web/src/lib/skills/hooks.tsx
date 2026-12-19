@@ -469,7 +469,9 @@ export function useEntryPicker({
           const dismissed =
             current.suppressed && match?.triggerIndex === current.triggerIndex;
           reportQuery(match && !dismissed ? match.query : null);
-          if (hasEntries) matchText(input, caret, text, match);
+          // Also without entries: a host that loads them per query has
+          // none after Esc, and the session must still see its trigger go.
+          matchText(input, caret, text, match);
         } else reportQuery(null);
       }
       pendingRef.current =
