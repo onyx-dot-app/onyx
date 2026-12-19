@@ -29,7 +29,7 @@ func TestGroupAlerts_mergesSourcesPerPackage(t *testing.T) {
 		{ID: "GHSA-a", Ecosystem: "npm", Package: "lodash", Severity: SeverityLow},
 	}
 
-	got := groupAlerts(findings, scanned, "main")
+	got := groupAlerts(findings, scanned, "main", nil)
 
 	want := []Alert{
 		{
@@ -571,7 +571,7 @@ func TestGroupAlertsKeepsBothImageAndLockfileOwners(t *testing.T) {
 		{[]Finding{lockfile, image}, false, true},
 		{[]Finding{lockfile}, false, false},
 	} {
-		got := groupAlerts(tc.findings, nil, "main")[0]
+		got := groupAlerts(tc.findings, nil, "main", nil)[0]
 		if got.ImageOnly != tc.only || got.PinnedImagesOnly != (tc.only && tc.pinned) || (len(got.PinnedImages) > 0) != tc.pinned || slices.Contains(got.ImageFamilies, "node") != tc.pinned {
 			t.Fatalf("wrong repair owners: %+v", got)
 		}
@@ -580,19 +580,19 @@ func TestGroupAlertsKeepsBothImageAndLockfileOwners(t *testing.T) {
 
 func TestTrackingIssueGrowsWhenAnotherImageShipsTheSameAdvisory(t *testing.T) {
 	finding := Finding{ID: "CVE-fixture", Ecosystem: "npm", Package: "example", Image: "node:24@sha256:aaa"}
-	original := groupAlerts([]Finding{finding}, nil, "main")[0]
+	original := groupAlerts([]Finding{finding}, nil, "main", nil)[0]
 	issue, ok := parseTrackedIssue(1, "url", renderAlertBody(original), false)
 	if !ok {
 		t.Fatal("could not read tracking issue")
 	}
 	finding.Image = "node:24@sha256:bbb"
-	rotated := groupAlerts([]Finding{finding}, nil, "main")
+	rotated := groupAlerts([]Finding{finding}, nil, "main", nil)
 	if got := planAlerts(rotated, []trackedIssue{issue}, scanCoverage{}); len(got.Known) != 1 {
 		t.Fatalf("digest rotation generated an update: %+v", got)
 	}
 	other := finding
 	other.Image = "dhi.io/node:24-dev@sha256:ccc"
-	grown := groupAlerts([]Finding{finding, other}, nil, "main")
+	grown := groupAlerts([]Finding{finding, other}, nil, "main", nil)
 	if got := planAlerts(grown, []trackedIssue{issue}, scanCoverage{}); len(got.Update) != 1 {
 		t.Fatalf("new affected image went unreported: %+v", got)
 	}
@@ -746,6 +746,75 @@ func TestSyncPartialGrowthKeepsEarlierEvidence(t *testing.T) {
 	for _, call := range calls()[before:] {
 		if call[1] == "close" {
 			t.Fatalf("closed without node report: %v", call)
+		}
+	}
+}
+
+func TestSyncRequeuesNewOwnersOnce(t *testing.T) {
+	for _, first := range []string{"deps.json", "image-sandbox-npm.json"} {
+		t.Run(first, func(t *testing.T) {
+			bin := fakeBinDir(t)
+			chdirNewRepo(t)
+			dir := t.TempDir()
+			f := Finding{ID: "GHSA-tar", Aliases: []string{"CVE-tar"}, Ecosystem: "npm", Package: "tar", Severity: SeverityCritical}
+			app := writeResultFile(t, dir, "deps.json", f)
+			f.ID = "CVE-tar"
+			f.Aliases = []string{"GHSA-tar"}
+			image := writeResultFile(t, dir, "image-sandbox-npm.json", f)
+			syncIssue := func(body string, partial bool, files ...string) []Alert {
+				t.Helper()
+				var issues []map[string]any
+				if body != "" {
+					issues = append(issues, map[string]any{"number": 7, "body": body})
+				}
+				fakeIssueGH(t, bin, issues)
+				res, err := Sync(SyncAlertsOptions{ResultFiles: files, KeepOpen: partial})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return res.Announce
+			}
+			read := func(file string) string {
+				t.Helper()
+				b, err := os.ReadFile(filepath.Join(bin, file))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return string(b)
+			}
+			legacy := "<!-- cve-alert:npm/tar ids=GHSA-tar -->"
+			if got := syncIssue(legacy, false, filepath.Join(dir, first)); len(got) != 0 {
+				t.Fatal("reannounced a legacy alert")
+			}
+			if got := syncIssue(read("body-edit-7"), false, app, image); len(got) != 1 {
+				t.Fatal("legacy issue missed a new owner")
+			}
+			alerts := syncIssue("", true, filepath.Join(dir, first))
+			if len(alerts) != 1 || alerts[0].ImageOnly != (first != "deps.json") {
+				t.Fatalf("initial alert: %+v", alerts)
+			}
+			if got := syncIssue(read("body-create"), true, app, image); len(got) != 0 {
+				t.Fatal("replaced work on partial scan")
+			}
+			got := syncIssue(read("body-edit-7"), false, app, image)
+			if len(got) != 1 || got[0].Reason != AlertGrown || got[0].ImageOnly || len(got[0].Advisories) != 1 || !slices.Contains(got[0].Advisories[0].Images, "sandbox-npm") {
+				t.Fatalf("missing mixed remediation: %+v", got)
+			}
+			if again := syncIssue(read("body-edit-7"), false, image, app); len(again) != 0 {
+				t.Fatalf("duplicate remediation: %+v", again)
+			}
+		})
+	}
+}
+
+func TestOwnersExcludeSuppressedAndNonblockingFindings(t *testing.T) {
+	app := Finding{ID: "GHSA-app", Ecosystem: "npm", Package: "tar"}
+	image := Finding{ID: "GHSA-image", Ecosystem: "npm", Package: "tar", Image: "sandbox-npm"}
+	scanned := Finding{ID: "CVE-image", Aliases: []string{image.ID}, Ecosystem: "npm", Package: "tar"}
+	for _, tc := range []struct{ ignore, owner string }{{app.ID, "image"}, {scanned.ID, "app"}} {
+		got := groupAlerts([]Finding{app, image}, []Finding{scanned}, "main", []IgnoreEntry{{ID: tc.ignore}})
+		if len(got) != 1 || !slices.Equal(got[0].owners(), []string{tc.owner}) {
+			t.Fatalf("ignoring %s: %+v", tc.ignore, got)
 		}
 	}
 }
