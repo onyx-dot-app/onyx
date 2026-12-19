@@ -8,8 +8,8 @@
   prior run is QUEUED or RUNNING.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
-- ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): fails runs that
-  stayed QUEUED, and cancels runs that waited for approval for 24 hours.
+- ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): drops runs that
+  stayed QUEUED (FAILED, ``no_worker``, no notification), and cancels runs that waited for approval for 24 hours.
   The wait counts from the latest approval request of the run's chat. A run
   that waits for an integration is cancelled 7 days after it started, and
   its task pauses.
@@ -42,6 +42,7 @@ from onyx.db.models import ScheduledTask
 from onyx.db.scheduled_task import (
     advance_next_run_at,
     claim_due_scheduled_tasks,
+    drop_run_without_response,
     fail_queued_run__no_commit,
     find_stuck_runs,
     get_run_response,
@@ -124,13 +125,7 @@ def _sync_chat_runs(db_session: Session, tenant_id: str, now: datetime) -> None:
                 responses.get(run.id) is None
                 and run.started_at < now - NO_RESPONSE_OLDER_THAN
             ):
-                mark_run_status(
-                    db_session=db_session,
-                    run_id=run.id,
-                    status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
-                    error_detail="no chat response",
-                )
+                drop_run_without_response(db_session, run.id)
             else:
                 sync_chat_run__no_commit(db_session, run)
         except Exception:
@@ -385,7 +380,7 @@ def cleanup_stuck_scheduled_runs(self: Task, *, tenant_id: str) -> int:
                     db_session=db_session,
                     run_id=run.id,
                     status=ScheduledTaskRunStatus.FAILED,
-                    error_class=ScheduledTaskErrorClass.STUCK,
+                    error_class=ScheduledTaskErrorClass.NO_WORKER,
                     error_detail=detail,
                 )
                 marked += 1

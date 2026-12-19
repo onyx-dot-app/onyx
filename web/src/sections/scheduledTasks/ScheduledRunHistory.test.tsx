@@ -290,3 +290,92 @@ it("names why a run failed on, skipped for or waited for an integration", async 
     screen.getByText("Skipped: the previous run was still running.")
   ).toBeInTheDocument();
 });
+
+it("marks a run that used all its steps as stopped early, not succeeded", async () => {
+  serverRuns = [
+    run("limit", {
+      error_class: "step_limit",
+      summary: "Found two of the three reports.",
+    }),
+    run("bare", { error_class: "step_limit" }),
+    run("done", { summary: "All three reports." }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findAllByText("Stopped early")).toHaveLength(2);
+  expect(screen.getAllByText("Succeeded")).toHaveLength(1);
+  expect(
+    screen.getByText("Found two of the three reports.")
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Stopped early: the run used all its steps before it finished."
+    )
+  ).toBeInTheDocument();
+});
+
+it("marks a run that no worker ran as dropped, with its reason", async () => {
+  serverRuns = [
+    run("queued", { status: "FAILED", error_class: "no_worker" }),
+    run("stopped", { status: "FAILED", error_class: "worker_stopped" }),
+    run("broken", { status: "FAILED", error_class: "timeout" }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  expect(await screen.findAllByText("Dropped")).toHaveLength(2);
+  expect(screen.getAllByText("Failed")).toHaveLength(1);
+  expect(
+    screen.getByText(
+      "Dropped: no worker started this run. Ask your admin to check the automation workers."
+    )
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText(
+      "Dropped: the run got no response in 15 minutes. Use Run once to try again."
+    )
+  ).toBeInTheDocument();
+});
+
+it("shows the full reason of a dropped run with no chat on a tap", async () => {
+  const user = setupUser();
+  const reason =
+    "Dropped: no worker started this run. Ask your admin to check the automation workers.";
+  serverRuns = [
+    run("queued", {
+      status: "FAILED",
+      error_class: "no_worker",
+      chat_session_id: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  const detail = await screen.findByText(reason);
+  await user.pointer({ keys: "[TouchA]", target: detail });
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(1);
+  expect(screen.queryByText(NO_CHAT)).not.toBeInTheDocument();
+});
+
+it("lets the keyboard reach the reason of a dropped run with no chat", async () => {
+  const user = setupUser();
+  const reason =
+    "Dropped: the run got no response in 15 minutes. Use Run once to try again.";
+  serverRuns = [
+    run("stopped", {
+      status: "FAILED",
+      error_class: "worker_stopped",
+      chat_session_id: null,
+    }),
+  ];
+  render(<ScheduledRunHistory taskId="task" />);
+
+  await screen.findByText(reason);
+  await user.tab();
+  while (
+    document.activeElement !== document.body &&
+    !document.activeElement?.closest("[data-run-closed]")
+  ) {
+    await user.tab();
+  }
+  expect(document.activeElement?.closest("[data-run-closed]")).not.toBeNull();
+  expect((await screen.findAllByText(reason)).length).toBeGreaterThan(1);
+});

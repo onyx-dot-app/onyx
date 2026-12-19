@@ -18053,6 +18053,10 @@
   "scheduledTasks": {
     "unviewedResults": "Nouveaux résultats",
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
+    "runStoppedEarly": "Arrêtée avant la fin",
+    "runStoppedEarlyTooltip": "L’exécution a utilisé toutes ses étapes avant de terminer. Ouvrez le chat pour voir le résultat et continuer.",
+    "runDropped": "Abandonnée",
+    "runDroppedTooltip": "Un problème de worker a arrêté cette exécution. Une exécution abandonnée ne compte pas comme un échec de l’automatisation.",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
     "schedule": {
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
@@ -18110,7 +18114,7 @@
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
       "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause.} needs_integration {Échec : une intégration nécessite une connexion.} other {Échouée : {errorClass}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Abandonnée : un problème de worker a arrêté cette exécution.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause.} needs_integration {Échec : une intégration nécessite une connexion.} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} other {Échouée : {errorClass}}}",
       "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
       "retiredDetail": "N’est plus disponible",
       "errorDetail": "Échec : {detail}",

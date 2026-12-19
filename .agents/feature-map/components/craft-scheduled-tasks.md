@@ -87,12 +87,20 @@ runs of every task the user owns
 (`db/scheduled_task.py:unread_run_counts_for_user` has no kind filter). Opening the run's chat
 marks the run viewed. "Mark all viewed" marks every run of the task.
 
-A failed run sends an INFO notification. A fire that overlaps a run that still
+A failed run sends an INFO notification. A dropped run (FAILED with
+`no_worker` or `worker_stopped`; older rows `stuck`) sends none: the run
+history shows a Dropped badge and the reason (`web/src/sections/scheduledTasks/StatusBadges.tsx:RunStatusBadge`).
+A fire that overlaps a run that still
 runs is recorded as skipped. There are no automatic retries. When the last 5
 non-skipped runs of an active task failed, `mark_run_status` pauses the task and
 notifies the owner (`_pause_after_failures__no_commit`; no Celery task). A
 task that another transaction holds then is not paused; the next failure
-checks again.
+checks again. Runs
+that failed with `no_worker`, `worker_stopped` or `stuck` (a worker outage is
+not the task's fault), or with `rate_limited` or `provider_unavailable` (the
+response failed with a passing provider error: `llm_error.error_code`
+`RATE_LIMIT` or `SERVICE_UNAVAILABLE`) do not count (`_PASSING_ERROR_CLASSES`),
+and their failure does not start the check.
 
 A run starts without a check of its integrations. Its chat has the connector
 directory functions, so when it needs an integration of the task that it
@@ -208,7 +216,7 @@ Approval in the chat -> the turn resumes on an API server; the next dispatch
 tick moves the run to RUNNING and then to its end status.
 
 Beat (per tenant, hourly, primary queue)
-  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (stuck)
+  cleanup_stuck_scheduled_runs  QUEUED too long -> FAILED (no_worker)
                                 AWAITING_APPROVAL, no approval request in
                                 24 h -> CANCELLED (approval_timeout)
                                 AWAITING_APPROVAL of a deleted task, or a
@@ -219,8 +227,11 @@ Beat (per tenant, hourly, primary queue)
 **Run status.** `db/scheduled_task.py:sync_chat_run__no_commit` maps the
 status of the run's first chat response (`get_run_response`):
 running → RUNNING, suspended → AWAITING_APPROVAL (FAILED with
-`needs_integration` when it waits at a connect card), complete or limit →
-SUCCEEDED with a summary, cancelled → CANCELLED, error → FAILED. It notifies
+`needs_integration` when it waits at a connect card), complete →
+SUCCEEDED with a summary, limit (the agent used all its steps and wanted to
+go on) → SUCCEEDED with a summary and `error_class` `step_limit`, which the
+run history shows as a "Stopped early" warning badge, cancelled → CANCELLED,
+error → FAILED. It notifies
 on FAILED and AWAITING_APPROVAL. It converges, so the executor and every
 dispatch tick can call it.
 
@@ -370,10 +381,10 @@ desktop launcher's Ask send none (UTC).
    The dispatcher and Run once both send through
    `scheduled_tasks/enqueue.py:send_scheduled_run`, which expires after
    `SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS` (3 h), which is also the
-   stuck-queued threshold of `cleanup_stuck_scheduled_runs`. While a run is
+   age at which `cleanup_stuck_scheduled_runs` drops it (`no_worker`). While a run is
    QUEUED, `started_at` is its queue clock. `_start_run` sets it to the real
-   start, and `_sync_chat_runs` fails a started run with no chat response
-   after `NO_RESPONSE_OLDER_THAN` (15 min).
+   start, and `_sync_chat_runs` drops a started run with no chat response
+   after `NO_RESPONSE_OLDER_THAN` (15 min, `worker_stopped`).
 4. `link-session-before-turn` **The response is the run's source of truth.**
    Write run status only through `sync_chat_run__no_commit` or a cancel.
    The turn can end on any API server after an approval, so nothing at the
@@ -396,7 +407,8 @@ desktop launcher's Ask send none (UTC).
 7. `executor-never-reraises` **Do not re-raise from the executor.** A Celery
    retry would run the prompt and its side effects twice.
 8. `failure-paths-notify` **New failure paths must notify.** Use
-   `notify_run_owner__no_commit`. The stuck sweep does not notify.
+   `notify_run_owner__no_commit`. Dropped runs (`no_worker`,
+   `worker_stopped`) stay silent and show only in the run history.
 9. `dispatch-on-primary` **Keep the dispatcher and sweeper on the primary
    queue.** Long executor runs on `scheduled_tasks` would stall dispatch.
 10. `cancel-before-fire` **A fire cancels a parked run, not a running one.**
@@ -439,7 +451,10 @@ desktop launcher's Ask send none (UTC).
   one hour). The run then ends FAILED with `timeout`. A response whose worker
   died is interrupted through `interrupt_ownerless_responses`.
 - **Skip, not queue, an overlapping fire.** A slow task cannot pile up runs.
-- **No retries.** A partly done run may have acted on external integrations.
+- **No run retries.** A partly done run may have acted on external
+  integrations. The LLM layer retries transient provider errors before the
+  first chunk (`LitellmLLM.stream_raw`). A usage limit and a provider outage do
+  not count toward the pause.
 
 ---
 
@@ -499,7 +514,8 @@ desktop launcher's Ask send none (UTC).
   time. Each dispatch tick samples the tenant's oldest QUEUED run for the
   `onyx_scheduled_task_oldest_queued_age_seconds` gauge.
 - `investigate-silent-failure` **Investigate "my run failed and I got no
-  notification".** `STUCK` is silent by design. For other
+  notification".** A dropped run (`no_worker`, `worker_stopped`, older
+  `stuck`) is silent by design; its run history row gives the reason. For other
   classes, search the logs for `Failed to create scheduled-task notification`.
 - `setup-task-policy-test` **Set up a task-policy test.** Give the task one
   integration with an action on Ask. Run once: the run parks as

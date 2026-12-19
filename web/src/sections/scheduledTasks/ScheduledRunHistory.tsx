@@ -15,7 +15,7 @@ import {
   type TableColumn,
 } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
-import { SvgAlertTriangle } from "@opal/icons";
+import { SvgAlertTriangle, SvgXCircle } from "@opal/icons";
 import { SvgLongWait } from "@opal/illustrations";
 import { useScreenSize } from "@opal/hooks";
 import UnseenMarker from "@/refresh-components/UnseenMarker";
@@ -36,7 +36,10 @@ import type {
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
-import { RunStatusBadge } from "@/sections/scheduledTasks/StatusBadges";
+import {
+  isDroppedRun,
+  RunStatusBadge,
+} from "@/sections/scheduledTasks/StatusBadges";
 import { answerPlainText } from "@/lib/chatFind/match";
 
 const RUNS_PAGE_SIZE = 50;
@@ -62,7 +65,7 @@ interface ClosedCellProps {
 }
 
 function ClosedCell({ run, children }: ClosedCellProps) {
-  const t = useTranslations("scheduledTasks.runs.closed");
+  const t = useTranslations("scheduledTasks.runs");
   const reason = closedReason(run);
   const cellRef = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState(false);
@@ -85,10 +88,13 @@ function ClosedCell({ run, children }: ClosedCellProps) {
     // own hover, so the whole cell shows it, and a tap shows it on touch.
     <Tooltip
       tooltip={
-        // A sign-in skip names what to fix, which the cell can cut off.
+        // A sign-in skip and a dropped run name what to do next, which the
+        // cell can cut off.
         run.skip_reason === "needs_sign_in" && run.error_detail
           ? run.error_detail
-          : t(reason)
+          : run.error_class && isDroppedRun(run.status, run.error_class)
+            ? t("errorClass", { errorClass: run.error_class })
+            : t(`closed.${reason}`)
       }
       side="top"
       open={hovered || tapped}
@@ -322,7 +328,7 @@ export default function ScheduledRunHistory({
             alignItems="start"
             data-run-status={status}
           >
-            <RunStatusBadge status={status} />
+            <RunStatusBadge status={status} errorClass={row.error_class} />
           </Section>
         </ClosedCell>
       ),
@@ -345,8 +351,8 @@ export default function ScheduledRunHistory({
             height="auto"
             gap={1}
           >
-            {/* The keyboard reaches a skip reason that the cell cuts off; the
-                cell's own tooltip says why the run does not open. */}
+            {/* The keyboard reaches a skip or drop reason that the cell cuts
+                off; the cell's own tooltip opens only on hover and tap. */}
             {row.status === "SKIPPED" && runDetail(row) && (
               <IconTooltip
                 icon={SvgAlertTriangle}
@@ -354,6 +360,10 @@ export default function ScheduledRunHistory({
                 tooltip={runDetail(row)}
               />
             )}
+            {closedReason(row) !== null &&
+              isDroppedRun(row.status, row.error_class) && (
+                <IconTooltip icon={SvgXCircle} tooltip={runDetail(row)} />
+              )}
             <Text
               as="p"
               font="main-ui-body"
