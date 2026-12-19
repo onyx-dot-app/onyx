@@ -87,23 +87,50 @@ export function useFoldedGroups({
   });
 
   const prevSearchingByViewRef = useRef<Map<string, boolean>>(new Map());
+  const seenCustomIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
+    const seen = new Set<string>();
     const customIds = new Set<string>();
     for (const group of latestGroups.current) {
       for (const row of group.rows) {
-        if (row.kind === "custom" && row.selected) {
-          customIds.add(row.id);
+        if (row.kind === "custom") {
+          seen.add(row.id);
+          if (row.selected) customIds.add(row.id);
         }
       }
     }
+    seenCustomIdsRef.current = seen;
     setSessionCustomSelectedIds(customIds);
     setToggledByView(new Map());
     prevSearchingByViewRef.current = new Map([
       [latestViewKey.current, latestSearching.current],
     ]);
   }, [isOpen]);
+
+  // Custom rows that arrive mid-session (e.g. after async provider loading)
+  // capture their initial selected state on first sight without letting a
+  // keep-open deselection of an already-seen row collapse its group.
+  useEffect(() => {
+    if (!isOpen) return;
+    const newlySelected: string[] = [];
+    for (const group of groups) {
+      for (const row of group.rows) {
+        if (row.kind === "custom" && !seenCustomIdsRef.current.has(row.id)) {
+          seenCustomIdsRef.current.add(row.id);
+          if (row.selected) newlySelected.push(row.id);
+        }
+      }
+    }
+    if (newlySelected.length > 0) {
+      setSessionCustomSelectedIds((prev) => {
+        const next = new Set(prev);
+        for (const id of newlySelected) next.add(id);
+        return next;
+      });
+    }
+  }, [isOpen, groups]);
 
   useEffect(() => {
     if (!isOpen) return;

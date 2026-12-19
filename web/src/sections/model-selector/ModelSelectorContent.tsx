@@ -181,8 +181,9 @@ function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
     paneRef.current
       ?.querySelector<HTMLButtonElement>("button")
       ?.focus({ preventScroll: true });
-    return onClose;
-  }, [onClose]);
+  }, []);
+
+  useEffect(() => onClose, [onClose]);
   // Backend pins temperature to 1 (or omits it) for reasoning models, so
   // the slider is locked at 1.
   const temperatureManager = managers.temperature;

@@ -1249,6 +1249,19 @@ export class ChatPage {
     await expect(this.modelPopover).toBeHidden();
   }
 
+  /** Searches the model picker for `query`, returns unique trimmed option texts, and closes it. */
+  async getModelOptionTexts(query: string): Promise<string[]> {
+    if (await this.modelPopover.isVisible()) {
+      await this.closeModelPicker();
+    }
+    await this.openModelList(query);
+    const optionTexts = await this.modelPopover
+      .getByRole("option")
+      .allTextContents();
+    await this.closeModelPicker();
+    return Array.from(new Set(optionTexts.map((text) => text.trim())));
+  }
+
   /** The settings button shows only while its row is hovered. */
   async openModelSettings(modelName: string): Promise<void> {
     await this.modelPill(modelName).click();
