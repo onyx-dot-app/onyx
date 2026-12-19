@@ -45,6 +45,9 @@ JIRA_USER_EMAIL_KEY = "jira_user_email"
 JIRA_API_TOKEN_KEY = "jira_api_token"
 
 _MAX_RESULTS_FETCH_IDS = 5000
+# Jira Service Management service desk listing: page size and request timeout.
+_SERVICEDESK_PAGE_SIZE = 100
+_SERVICEDESK_TIMEOUT_SECONDS = 30
 # https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/
 _JIRA_BULK_FETCH_LIMIT = 100
 _GROUP_PICKER_MAX_RESULTS = 9999
@@ -491,6 +494,44 @@ class JiraSourceOperations(SourceOperations):
                     "maxResults": max_results,
                 },
             )
+
+    @source_operation(
+        capabilities={CredentialCapability.INDEXING},
+        consumes=OperationConsumes.CREDENTIAL,
+        untested=(
+            "Reads the Service Management API; only the Jira Service Management "
+            "connector's settings validation calls it."
+        ),
+    )
+    def list_service_desks(self, *, fast: bool = False) -> list[dict[str, Any]]:
+        """The Jira Service Management service desks the credential can see.
+
+        Reads every page of ``rest/servicedeskapi/servicedesk``. That endpoint
+        is not part of the Jira platform REST API, so it is called with the
+        client's session against the site (or the scoped-token gateway URL)
+        instead of the SDK's ``_get_json``."""
+        client: JIRA = self._client(fast=fast)
+        url = self._api_url().rstrip("/") + "/rest/servicedeskapi/servicedesk"
+        timeout = _FAST_TIMEOUT_SECONDS if fast else _SERVICEDESK_TIMEOUT_SECONDS
+        desks: list[dict[str, Any]] = []
+        start = 0
+        with _translate_errors(fast=fast):
+            while True:
+                response: requests.Response = client._session.get(  # ty: ignore[unresolved-attribute]
+                    url,
+                    params={"start": start, "limit": _SERVICEDESK_PAGE_SIZE},
+                    timeout=timeout,
+                )
+                response.raise_for_status()
+                payload: dict[str, Any] = response.json()
+                values: Any = payload.get("values", [])
+                if not isinstance(values, list):
+                    break
+                desks.extend(value for value in values if isinstance(value, dict))
+                if payload.get("isLastPage", True) or not values:
+                    break
+                start += len(values)
+        return desks
 
 
 def is_cloud_gateway(gateway: JiraSourceOperations) -> bool:

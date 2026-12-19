@@ -357,6 +357,7 @@ def process_jira_issue(
     comment_email_blacklist: tuple[str, ...] = (),
     labels_to_skip: set[str] | None = None,
     parent_hierarchy_raw_node_id: str | None = None,
+    source: DocumentSource = DocumentSource.JIRA,
 ) -> Document | None:
     issue_key: str = _issue_key(issue)
     issue_labels: list[str] = get_issue_field(issue, _FIELD_LABELS) or []
@@ -446,7 +447,7 @@ def process_jira_issue(
     return Document(
         id=page_url,
         sections=[TextSection(link=page_url, text=ticket_content)],
-        source=DocumentSource.JIRA,
+        source=source,
         semantic_identifier=f"{issue_key}: {summary}",
         title=f"{issue_key} {summary}",
         doc_updated_at=time_str_to_utc(get_issue_field(issue, _FIELD_UPDATED)),
@@ -475,6 +476,9 @@ class JiraConnector(
     Resolver,
 ):
     slim_listing_honors_indexing_start = True
+    # Source recorded on every document. A subclass for a Jira-based product
+    # (e.g. Jira Service Management) overrides it.
+    document_source: DocumentSource = DocumentSource.JIRA
 
     def __init__(
         self,
@@ -798,6 +802,7 @@ class JiraConnector(
             comment_email_blacklist=self.comment_email_blacklist,
             labels_to_skip=self.labels_to_skip,
             parent_hierarchy_raw_node_id=parent_hierarchy_raw_node_id,
+            source=self.document_source,
         ):
             if include_permissions:
                 document.external_access = self._get_issue_permissions(
