@@ -576,7 +576,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       ? state.currentSessionId
       : null
   );
-  useOpenArtifactFromUrl(loadedChatId, CHAT_FILES_PANEL.openFile);
+  // The new-chat page opens with its panel closed; a link can open a file
+  // there (`useOpenArtifactFromUrl`), and the first send keeps it.
+  const onNewSession = appPosition.isNewSession();
+  useEffect(() => {
+    if (onNewSession) useChatSessionStore.getState().resetNewChatRightPanel();
+  }, [onNewSession]);
+  // A chat left for the new-chat page is still current for a moment.
+  useOpenArtifactFromUrl(
+    onNewSession ? null : loadedChatId,
+    CHAT_FILES_PANEL.openFile,
+    { newSession: onNewSession && storeSessionId === null }
+  );
   const filesPanel = useMemo(
     () => ({ ...CHAT_FILES_PANEL, chatId: storeSessionId }),
     [storeSessionId]
