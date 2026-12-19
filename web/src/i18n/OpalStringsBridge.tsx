@@ -113,6 +113,7 @@ export default function OpalStringsBridge({
       imageEdit: t("inputImage.edit"),
       imageRemove: t("inputImage.remove"),
       imageDropRejected: t("inputImage.dropRejected"),
+      colorPick: t("inputColor.pick"),
       comboBoxOpen: t("comboBox.open"),
       comboBoxClose: t("comboBox.close"),
       comboBoxNoOptions: t("comboBox.noOptions"),

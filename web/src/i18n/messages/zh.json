@@ -8691,14 +8691,15 @@
           "label": "对比度"
         },
         "enterpriseTooltip": "主题颜色是 Enterprise 方案的功能。",
-        "picker": {
-          "tooltip": "选择颜色"
-        },
         "previewMode": {
           "dark": "深色",
           "description": "以浅色或深色模式显示此页面。您自己的模式设置不会改变。",
           "label": "预览模式",
           "light": "浅色"
+        },
+        "userColors": {
+          "description": "允许每位用户在其设置中设置自己的基础色、强调色和对比度。关闭后，所有用户都使用此主题。",
+          "label": "个人主题颜色"
         }
       },
       "consent": {
@@ -15733,6 +15734,9 @@
       "outOfRange": "请输入 {min, number} 到 {max, number} 之间的数字",
       "belowMin": "请输入不小于 {min, number} 的数字",
       "aboveMax": "请输入不大于 {max, number} 的数字"
+    },
+    "inputColor": {
+      "pick": "选择颜色"
     }
   },
   "settings": {
@@ -15925,9 +15929,6 @@
           "title": "对比度"
         },
         "description": "您自己的颜色。留空的字段沿用工作区的颜色。",
-        "picker": {
-          "tooltip": "选择颜色"
-        },
         "reset": "重置",
         "title": "颜色"
       }

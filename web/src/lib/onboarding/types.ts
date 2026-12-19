@@ -14,7 +14,6 @@ export enum OnboardingStep {
 
 export interface OnboardingData {
   userName?: string;
-  llmProviders?: string[];
   llmApiKey?: string;
 }
 

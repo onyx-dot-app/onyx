@@ -1415,9 +1415,20 @@ def theme_colors_of(preferences: UserPreferencesModel) -> ThemeColors:
     )
 
 
+def user_theme_colors_allowed() -> bool:
+    """The admin's switch on the theme page; off without the EE settings."""
+    settings = fetch_ee_implementation_or_noop(
+        "onyx.server.enterprise_settings.store", "load_settings", None
+    )()
+    return settings is not None and settings.allow_user_theme_colors
+
+
 def effective_theme_colors(preferences: UserPreferencesModel) -> ThemeColors:
-    # Below Enterprise the saved colors stay stored but do not apply.
-    if tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+    # Below Enterprise, or with the admin's switch off, the saved colors stay
+    # stored but do not apply.
+    if tier_at_least(get_current_tier(), Tier.ENTERPRISE) and (
+        user_theme_colors_allowed()
+    ):
         return theme_colors_of(preferences)
     return ThemeColors()
 
@@ -1462,11 +1473,17 @@ def update_user_theme_colors_api(
     db_session: Session = Depends(get_session),
 ) -> None:
     saved = theme_colors_of(fetch_user_preferences(user, db_session))
-    if body != saved and not tier_at_least(get_current_tier(), Tier.ENTERPRISE):
-        raise OnyxError(
-            OnyxErrorCode.FEATURE_NOT_AVAILABLE,
-            "Theme settings require the Enterprise plan.",
-        )
+    if body != saved:
+        if not tier_at_least(get_current_tier(), Tier.ENTERPRISE):
+            raise OnyxError(
+                OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+                "Theme settings require the Enterprise plan.",
+            )
+        if not user_theme_colors_allowed():
+            raise OnyxError(
+                OnyxErrorCode.FEATURE_NOT_AVAILABLE,
+                "An admin has not allowed users to set their own theme colors.",
+            )
     upsert_user_preferences__no_commit(db_session, user.id, **body.model_dump())
     db_session.commit()
     set_appearance_cookie(request, response, fetch_user_preferences(user, db_session))

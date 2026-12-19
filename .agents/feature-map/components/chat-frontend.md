@@ -14,10 +14,11 @@
 
 - **A new user meets first-run onboarding** on the chat page. A user with no
   name gives one. An admin also connects an LLM provider, then sees optional
-  setup cards and a final step. The chat input stays locked until the optional
-  setup step. An admin who leaves part way resumes at the saved step, or at the
+  setup cards and a final step. The chat input is locked only while there is
+  no provider. An admin who leaves part way resumes at the saved step, or at the
   optional setup step when the required steps are done. Finishing or hiding
-  the steps, or sending a message, ends onboarding in that browser.
+  the steps ends onboarding in that browser. A sent message does not: the chat
+  hides the steps, and they show again on the next new session.
 - **A user sends a message** and watches it work: reasoning, search and other
   tool steps appear as a timeline, then the answer streams with citation chips.
   The user can stop the answer until its stop packet arrives. The partial
@@ -1652,10 +1653,10 @@ progress, or with no provider and no chat sessions, does.
 Without saved progress, either flow starts at the intro: a step is never skipped
 because it is already done (Connect LLM then shows done, with Next on). Only a
 saved step resumes mid-way.
+The intro is saved as a step too, so a reload there shows it again.
 Dismissal and an admin's saved step live in `localStorage`, keyed by user id,
-so another browser starts again. The input lock holds only for a panel that first showed while the current agent
-had no provider, and is kept per user. It is `useOnboardingInputLock`, a comparison against
-`STEP_CONFIG[OnboardingStep.OptionalSetup].index`; a change to the step order must keep it.
+so another browser starts again. Onboarding does not lock the input bar: only a missing
+provider (or the playground's read-only week) does, so the bar opens when a provider is connected.
 
 **Action preference.** At send time `onSubmit` filters the selected Action through
 `web/src/lib/tools/chat.ts:effectiveChatPreference`, which keeps a built-in

@@ -2,6 +2,7 @@
 
 import { memo, useState } from "react";
 import { Presence, type PresenceSwapDirection } from "@opal/components";
+import { StickyBox } from "@opal/layouts";
 import OnboardingHeader from "@/lib/onboarding/components/OnboardingHeader";
 import NameStep from "@/lib/onboarding/components/NameStep";
 import LLMStep from "@/lib/onboarding/components/LLMStep";
@@ -69,15 +70,19 @@ const OnboardingFlowInner = ({
 
   return (
     <div
-      className="flex flex-col items-center justify-center w-full gap-2"
+      className="flex flex-col items-stretch justify-center w-full gap-2"
       aria-label="onboarding-flow"
     >
-      <OnboardingHeader
-        state={onboardingState}
-        actions={onboardingActions}
-        handleHideOnboarding={handleHideOnboarding}
-        handleFinishOnboarding={handleFinishOnboarding}
-      />
+      {/* The step counter and its Back and Next stay in reach while a long
+          step scrolls under them. */}
+      <StickyBox.Item stick="top" shadow>
+        <OnboardingHeader
+          state={onboardingState}
+          actions={onboardingActions}
+          handleHideOnboarding={handleHideOnboarding}
+          handleFinishOnboarding={handleFinishOnboarding}
+        />
+      </StickyBox.Item>
       <Presence.Swap
         swapKey={onboardingState.currentStep}
         direction={direction}

@@ -262,11 +262,7 @@ export default function AzureModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: AzureModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.AZURE,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.AZURE, existingLlmProvider),
     target_uri: buildTargetUri(existingLlmProvider),
     deployment_serves_images:
       existingLlmProvider?.deployment_serves_images ?? false,
@@ -335,22 +331,14 @@ export default function AzureModal({
 
       <APIKeyField providerName="Azure" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <AzureModelSelection existingLlmProvider={existingLlmProvider} />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

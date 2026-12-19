@@ -15,6 +15,7 @@ import { SourceMetadata, ValidSources } from "@/lib/connectors/types/source";
 import { loginPath } from "@/lib/auth/paths";
 import { endIncognitoSession } from "@/app/app/services/lib";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHeldValue } from "@opal/hooks";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { MENTION_TRIGGER } from "@/lib/chat/mentions";
 import { useLlmManager } from "@/lib/hooks";
@@ -104,11 +105,7 @@ import { DEFAULT_AGENT_ID } from "@/lib/constants";
 import { useSuggestedQuestions } from "@/lib/suggestedQuestions/hooks";
 import { isFilePending, resendFiles } from "@/lib/projects/utils";
 import { OnboardingFlow } from "@/lib/onboarding/components";
-import {
-  useOnboardingInputLock,
-  useOnboardingLayout,
-  useShowOnboarding,
-} from "@/lib/onboarding/hooks";
+import { useOnboardingLayout, useShowOnboarding } from "@/lib/onboarding/hooks";
 import { SvgChevronDown } from "@opal/icons";
 import { Badge, Button, Presence, ShadowDiv, Spacer } from "@opal/components";
 import { ChatInputLoader, PageLoader } from "@opal/loaders";
@@ -651,7 +648,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
           ? multiModel.selectedModels
           : undefined,
       });
-      if (showOnboarding || !onboardingDismissed) {
+      // A message must not end onboarding that is still in progress: the
+      // chat hides its steps, and they show again on the next new session.
+      // Only the user ends it. A user who never got onboarding is done.
+      if (!showOnboarding && !onboardingDismissed) {
         finishOnboarding();
       }
     },
@@ -887,14 +887,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     !onboardingDismissed;
   const { laidOut: onboardingLaidOut, onExited: handleOnboardingExited } =
     useOnboardingLayout(onboardingVisible, isReady);
-  const noProvider =
-    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false;
-  const onboardingLocksInput = useOnboardingInputLock({
-    visible: onboardingVisible,
-    noProvider,
-    userId: user?.id,
-    stepIndex: onboardingState.stepIndex,
-  });
+  // The input bar's lock is not known until the providers load one time:
+  // a placeholder holds the bar's place until then, so the bar never shows
+  // without the mask it is about to get. After that, a reload of the
+  // providers keeps the last answer. The agent decides whose providers
+  // count, so the agents load first.
+  const [providersLoaded, setProvidersLoaded] = useState(false);
+  if (!isLoadingAgents && !llmManager.isLoadingProviders && !providersLoaded)
+    setProvidersLoaded(true);
+  const noProvider = useHeldValue(
+    !llmManager.isLoadingProviders && llmManager.hasAnyProvider === false,
+    llmManager.isLoadingProviders
+  );
 
   const modelProviderLookup = useMemo(
     () => buildModelProviderLookup(llmManager.llmProviders),
@@ -917,7 +921,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // share it.
   const composerDisabled =
     noProvider ||
-    onboardingLocksInput ||
     playgroundReadOnly ||
     (mode === "mock" && loadedChatId !== currentChatSessionId);
   const hasSuggestedQuestions =
@@ -986,7 +989,13 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         </RootLayout.RightPanel>
       </ShownOnly>
 
-      <div className="w-full h-full overflow-hidden">
+      {/* The input bar can sit at the very end of the page. The extra
+          1.25rem is the main area's bleed under the footer, so the bar's
+          shadow is not cut there; the page's content keeps its height. */}
+      <div
+        data-bleed-bottom
+        className="w-full h-full box-content pb-5 -mb-5 overflow-hidden"
+      >
         <Dropzone
           disabled={example}
           onDrop={(acceptedFiles) =>
@@ -1240,9 +1249,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     // a short screen scrolls the steps instead of overflowing.
                     <ShadowDiv
                       variant="mask"
-                      // 8px of side room: onboarding steps slide in from the
-                      // end side without being clipped or scrolling sideways.
-                      className="overscroll-contain -mx-2 px-2 overflow-x-hidden"
+                      // The fade is as tall as the room above the header.
+                      shadowHeight={5}
+                      // 1.25rem of room at the top and the sides: the pinned
+                      // header card casts its shadow there, and onboarding
+                      // steps slide in from the end side, without being
+                      // clipped or scrolling sideways. A sticky box pins inside
+                      // the padding, so the header stays below the top room,
+                      // and steps that pass it fade out there.
+                      // Contained only with steps to scroll: a contained
+                      // area that fits still bounces under a trackpad.
+                      className="data-[overflowing]:overscroll-contain -mx-5 px-5 -mt-5 pt-5 overflow-x-hidden"
                     >
                       <Presence
                         show={onboardingVisible}
@@ -1265,7 +1282,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                 composer={
                   example ? null : (
                     <>
-                      {onboardingPending ? (
+                      {onboardingPending ||
+                      // Only a new session waits: an open chat keeps its
+                      // bar, which holds Stop for a running answer.
+                      (!providersLoaded && !currentChatSessionId) ? (
                         <ChatInputLoader controls={!isSearchMode} />
                       ) : currentChatSessionId && shownSubagentId ? (
                         <SubagentBar
@@ -1288,6 +1308,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                             handleFileUpload={handleMessageSpecificFileUpload}
                             setPresentingDocument={setPresentingDocument}
                             disabled={composerDisabled}
+                            onboarding={onboardingVisible}
                           />
                         </>
                       )}

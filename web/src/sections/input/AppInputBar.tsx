@@ -5,6 +5,7 @@ import { useManagesModels, useNoModelsTooltip } from "@/lib/common/hooks";
 
 import { useKeptPageShown, useNavigation } from "@opal/navigation";
 import { Section } from "@opal/layouts";
+import { useHeldValue } from "@opal/hooks";
 import { IconLoader } from "@opal/loaders";
 import React, {
   useCallback,
@@ -53,6 +54,7 @@ import {
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
+  trimComposedMessage,
 } from "@/lib/chat/mentions";
 import { useAgentChatIntegrations } from "@/lib/integrations/hooks";
 import type { MemberIntegration } from "@/lib/integrations/types";
@@ -171,6 +173,11 @@ export interface AppInputBarProps {
    */
   lockedTooltip?: string;
   /**
+   * The onboarding flow shows. It sets up the model, so the locked bar does
+   * not offer a second way to do it.
+   */
+  onboarding?: boolean;
+  /**
    * Owned by the surface rather than read here, because the send path reads
    * the same one and two instances would drift.
    */
@@ -254,6 +261,7 @@ const AppInputBar = React.memo(function AppInputBar({
   setPresentingDocument,
   disabled = false,
   lockedTooltip,
+  onboarding = false,
   toolConfiguration,
   ref,
   tabReadingEnabled,
@@ -469,7 +477,11 @@ const AppInputBar = React.memo(function AppInputBar({
   const combinedSettingsData = useSettings();
   // Without a model the composer is locked; its tooltip says who can fix it.
   // In the playground's read-only week it is locked too, with that reason.
-  const noModels = !llmManager.isLoadingProviders && !llmManager.hasAnyProvider;
+  // A reload of the providers keeps the last answer.
+  const noModels = useHeldValue(
+    !llmManager.isLoadingProviders && !llmManager.hasAnyProvider,
+    llmManager.isLoadingProviders
+  );
   const readOnly = usePlaygroundReadOnly();
   const readOnlyHandoff = useSalesHandoff("read-only");
   // Always given, so the lock's tooltip stays mounted and a change of
@@ -480,8 +492,10 @@ const AppInputBar = React.memo(function AppInputBar({
     : readOnly
       ? withSalesTail(t("appInputBar.readOnly.tooltip"), readOnlyHandoff)
       : noModelsTooltip("chat");
-  // Locked only for the missing model: the bar offers the way to set one up.
-  const offersSetUp = disabled && noModels && !lockedTooltip && !readOnly;
+  // Locked only for the missing model: the bar offers the way to set one up,
+  // unless the onboarding flow is that way.
+  const offersSetUp =
+    disabled && noModels && !lockedTooltip && !readOnly && !onboarding;
 
   const activePlaceholder = readOnly
     ? t("appInputBar.input.readOnlyPlaceholder")
@@ -770,14 +784,7 @@ const AppInputBar = React.memo(function AppInputBar({
 
   function submitMessage(composed: ComposedMessage) {
     if (!composed.message.trim()) return;
-    // The editor reads the browser's filler line break as a newline, and
-    // the bubble would show it as an empty line. Only the end goes: a
-    // mention's index counts from the start of the text. The space after a
-    // mention at the end stays.
-    const trimmed = composed.message.trimEnd();
-    const submitted = composed.message.slice(trimmed.length).includes("\n")
-      ? { ...composed, message: trimmed }
-      : composed;
+    const submitted = trimComposedMessage(composed);
     // An edit resends its message, so it waits for the chat to be idle.
     const route = editing
       ? chatState === "input"
@@ -1015,12 +1022,7 @@ const AppInputBar = React.memo(function AppInputBar({
     if (delivery === "interrupt") stopTTS({ manual: true });
     clearMessage();
     clearChatDraft();
-    if (
-      await userText.submit(
-        { ...composed, message: composed.message.trim() },
-        { delivery }
-      )
-    )
+    if (await userText.submit(trimComposedMessage(composed), { delivery }))
       return;
     returnText(sessionId, composed);
   }

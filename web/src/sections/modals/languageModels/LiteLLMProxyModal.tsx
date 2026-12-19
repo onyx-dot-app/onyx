@@ -36,12 +36,10 @@ interface LiteLLMProxyModalValues extends BaseLLMFormValues {
 
 interface LiteLLMProxyModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function LiteLLMProxyModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: LiteLLMProxyModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const tPlaceholders = useTranslations("common.placeholders");
@@ -72,12 +70,8 @@ function LiteLLMProxyModalInternals({
 
       <APIKeyField providerName="LiteLLM Proxy" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -85,12 +79,8 @@ function LiteLLMProxyModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -110,11 +100,7 @@ export default function LiteLLMProxyModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: LiteLLMProxyModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.LITELLM_PROXY,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.LITELLM_PROXY, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as LiteLLMProxyModalValues;
 
@@ -156,10 +142,7 @@ export default function LiteLLMProxyModal({
         });
       }}
     >
-      <LiteLLMProxyModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <LiteLLMProxyModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

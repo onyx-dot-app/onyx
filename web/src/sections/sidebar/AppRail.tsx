@@ -76,17 +76,17 @@ export default function AppRail() {
   };
 
   // Only the shown window's tab peeks, and it peeks that window's sidebar.
-  const peekTab = (windowName: SidebarWindow, child: ReactNode) =>
-    windowName === activeWindow ? (
-      <SidebarLayouts.RailPeek
-        peekKey={windowName}
-        data-testid={`AppRail/${windowName}`}
-      >
-        {child}
-      </SidebarLayouts.RailPeek>
-    ) : (
-      <div data-testid={`AppRail/${windowName}`}>{child}</div>
-    );
+  // Each tab has the same wrapper, so a change of window does not mount the
+  // tabs again.
+  const peekTab = (windowName: SidebarWindow, child: ReactNode) => (
+    <SidebarLayouts.RailPeek
+      peekKey={windowName}
+      disabled={windowName !== activeWindow}
+      data-testid={`AppRail/${windowName}`}
+    >
+      {child}
+    </SidebarLayouts.RailPeek>
+  );
 
   return (
     <SidebarLayouts.Rail

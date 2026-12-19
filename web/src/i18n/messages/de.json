@@ -8691,14 +8691,15 @@
           "label": "Kontrast"
         },
         "enterpriseTooltip": "Designfarben sind eine Funktion des Enterprise-Plans.",
-        "picker": {
-          "tooltip": "Farbe auswählen"
-        },
         "previewMode": {
           "dark": "Dunkel",
           "description": "Zeigt diese Seite im hellen oder dunklen Modus. Ihre eigene Moduseinstellung ändert sich nicht.",
           "label": "Vorschaumodus",
           "light": "Hell"
+        },
+        "userColors": {
+          "description": "Jeder Benutzer kann in seinen Einstellungen eine eigene Grundfarbe, Akzentfarbe und einen eigenen Kontrast festlegen. Wenn deaktiviert, folgen alle Benutzer diesem Design.",
+          "label": "Persönliche Designfarben"
         }
       },
       "consent": {
@@ -15733,6 +15734,9 @@
       "outOfRange": "Geben Sie eine Zahl von {min, number} bis {max, number} ein",
       "belowMin": "Geben Sie eine Zahl von mindestens {min, number} ein",
       "aboveMax": "Geben Sie eine Zahl von höchstens {max, number} ein"
+    },
+    "inputColor": {
+      "pick": "Farbe auswählen"
     }
   },
   "settings": {
@@ -15925,9 +15929,6 @@
           "title": "Kontrast"
         },
         "description": "Ihre eigenen Farben. Ein leeres Feld übernimmt die Farben des Workspace.",
-        "picker": {
-          "tooltip": "Farbe auswählen"
-        },
         "reset": "Zurücksetzen",
         "title": "Farben"
       }

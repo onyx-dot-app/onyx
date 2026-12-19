@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
-import { InputKeyValue, type KeyValue } from "@opal/components";
+import { InputKeyValueList, type KeyValue } from "@opal/components";
 
-describe("InputKeyValue", () => {
+describe("InputKeyValueList", () => {
   it("keeps keys and values as plain text by default", () => {
     render(
-      <InputKeyValue
+      <InputKeyValueList
         items={[{ key: "Authorization", value: "Bearer {api_key}" }]}
         onChange={jest.fn()}
       />
@@ -27,7 +27,7 @@ describe("InputKeyValue", () => {
     const user = setupUser();
     const onChange = jest.fn();
     render(
-      <InputKeyValue
+      <InputKeyValueList
         valueType="password"
         items={[{ key: "api_key", value: "sk-original-secret" }]}
         onChange={onChange}
@@ -63,7 +63,7 @@ describe("InputKeyValue", () => {
         { key: "api_key", value: "sk-original-secret" },
       ]);
       return (
-        <InputKeyValue
+        <InputKeyValueList
           valueType="password"
           items={items}
           onChange={(next) => {
@@ -121,7 +121,11 @@ describe("InputKeyValue", () => {
         { key: "client_secret", value: "second-secret" },
       ]);
       return (
-        <InputKeyValue valueType="password" items={items} onChange={setItems} />
+        <InputKeyValueList
+          valueType="password"
+          items={items}
+          onChange={setItems}
+        />
       );
     }
 
@@ -152,7 +156,7 @@ describe("InputKeyValue", () => {
         { key: "client_secret", value: "second-secret" },
       ];
       const { rerender } = render(
-        <InputKeyValue
+        <InputKeyValueList
           valueType="password"
           items={items}
           onChange={jest.fn()}
@@ -164,7 +168,7 @@ describe("InputKeyValue", () => {
       expect(screen.getByLabelText("Value 1")).toHaveAttribute("type", "text");
 
       rerender(
-        <InputKeyValue
+        <InputKeyValueList
           valueType="password"
           items={
             change === "replacement"
@@ -190,7 +194,11 @@ describe("InputKeyValue", () => {
     function Harness() {
       const [items, setItems] = useState([{ key: "api_key", value: "secret" }]);
       return (
-        <InputKeyValue valueType="password" items={items} onChange={setItems} />
+        <InputKeyValueList
+          valueType="password"
+          items={items}
+          onChange={setItems}
+        />
       );
     }
     render(<Harness />);

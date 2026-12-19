@@ -17441,6 +17441,11 @@ export interface components {
             custom_help_link_url?: string | null;
             /** Custom Help Link Label */
             custom_help_link_label?: string | null;
+            /**
+             * Allow User Theme Colors
+             * @default false
+             */
+            allow_user_theme_colors: boolean;
         };
         /**
          * EntitySpecResponse
