@@ -159,9 +159,10 @@ function selectionIcon(selected: boolean): IconFunctionComponent {
 interface ModelDetailPaneProps {
   option: LLMOption;
   managers: ModelDetailManagers;
+  onClose: () => void;
 }
 
-function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
+function ModelDetailPane({ option, managers, onClose }: ModelDetailPaneProps) {
   const t = useTranslations("chat.modelSelector");
   const views = useDropdownViews();
   const { user } = useUser();
@@ -171,7 +172,8 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
     paneRef.current
       ?.querySelector<HTMLButtonElement>("button")
       ?.focus({ preventScroll: true });
-  }, []);
+    return onClose;
+  }, [onClose]);
   // Backend pins temperature to 1 (or omits it) for reasoning models, so
   // the slider is locked at 1.
   const temperatureManager = managers.temperature;
@@ -422,7 +424,8 @@ function ModelRowSettingsButton({
 
 function buildDetailView(
   option: LLMOption,
-  managers: ModelDetailManagers
+  managers: ModelDetailManagers,
+  onClose: () => void
 ): DropdownView {
   return {
     key: "detail",
@@ -436,7 +439,11 @@ function buildDetailView(
         keepOpen: true,
         render: ({ props }) => (
           <div {...props}>
-            <ModelDetailPane option={option} managers={managers} />
+            <ModelDetailPane
+              option={option}
+              managers={managers}
+              onClose={onClose}
+            />
           </div>
         ),
       },
@@ -640,14 +647,16 @@ export default function ModelSelectorContent({
     baseOptions.length,
   ]);
 
+  const closeDetail = useCallback(() => setDetailOption(null), []);
+
   const openDetail = useCallback(
     (option: LLMOption, views: DropdownViews) => {
       if (!modelDetail) return;
       onDetailSelect?.(option);
       setDetailOption(option);
-      views.push(buildDetailView(option, modelDetail));
+      views.push(buildDetailView(option, modelDetail, closeDetail));
     },
-    [modelDetail, onDetailSelect]
+    [modelDetail, onDetailSelect, closeDetail]
   );
 
   const buildModelRow = (option: LLMOption): DropdownCustom => {
@@ -785,8 +794,8 @@ export default function ModelSelectorContent({
 
   const views = useMemo<Record<string, DropdownView> | undefined>(() => {
     if (!detailOption || !modelDetail) return undefined;
-    return { detail: buildDetailView(detailOption, modelDetail) };
-  }, [detailOption, modelDetail]);
+    return { detail: buildDetailView(detailOption, modelDetail, closeDetail) };
+  }, [detailOption, modelDetail, closeDetail]);
 
   return (
     <Dropdown.Data
