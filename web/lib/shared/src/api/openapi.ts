@@ -22231,7 +22231,6 @@ export interface components {
             search_start_date?: string | null;
             /** Label Ids */
             label_ids?: number[] | null;
-            installation_policy?: components["schemas"]["PluginInstallationPolicy"] | null;
             /** Display Priority */
             display_priority?: number | null;
             /** User File Ids */

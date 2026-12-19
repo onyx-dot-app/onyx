@@ -517,4 +517,23 @@ describe("agents", () => {
   test("an agent the user cannot add is hidden", () => {
     expect(place({ owner: colleague }, false, undefined)).toBeNull();
   });
+
+  test("a guest sees each agent in its From section, with no action or note", () => {
+    const guestPlace = (over: Partial<MinimalAgent>) =>
+      placeItem({
+        kind: "agent",
+        agent: { ...base, ...over },
+        mine: false,
+        state: undefined,
+        guest: true,
+      });
+    const none = { active: false, notes: [], primary: null, removable: false };
+    expect(guestPlace({ owner: colleague })).toEqual({
+      ...none,
+      section: "organization",
+      needsYou: false,
+      source: { kind: "sharedBy", name: colleague.email },
+    });
+    expect(guestPlace({})).toMatchObject({ ...none, section: "onyx" });
+  });
 });

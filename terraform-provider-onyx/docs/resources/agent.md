@@ -98,7 +98,7 @@ resource "onyx_agent" "onboarding" {
 - `document_set_ids` (Set of String) Ids of the document sets the agent can search, e.g. `[onyx_document_set.handbook.id]`.
 - `groups` (Set of Number) User group ids that may use the agent when it is not public. Enterprise Edition only.
 - `icon_name` (String) Name of the built-in icon shown on the agent's card.
-- `installation_policy` (String) How users with access get a public agent: `REQUIRED` (on for everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) or `AVAILABLE` (a user adds it, the Onyx default). Setting it requires organization-wide agent-management permission; left out, Terraform does not send it and keeps the stored value. Onyx versions before agent availability do not return it, so it reads as null there.
+- `installation_policy` (String) How users with access get a public agent: `REQUIRED` (on for everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) or `AVAILABLE` (a user adds it, the Onyx default). Onyx sets this through its own endpoint, which needs organization-wide agent-management permission, so Terraform applies it as a second call after the agent is written. Left out, Terraform does not change it. Onyx versions before agent availability do not return it, so it reads as null there.
 - `is_listed` (Boolean) Whether the agent appears in the assistant list. A hidden agent still works for anyone holding a link to it. Onyx sets this through its own endpoint, so Terraform applies it as a second call after the agent is written.
 - `is_public` (Boolean) Whether every user can use the agent. When `false`, only `users` and `groups` can.
 - `label_ids` (Set of Number) Ids of the labels the agent is filed under. Manage labels with `onyx_agent_label`.

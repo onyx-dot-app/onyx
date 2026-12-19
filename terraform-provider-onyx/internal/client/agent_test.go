@@ -55,7 +55,7 @@ func TestCreateAgentSendsFullBody(t *testing.T) {
 	// "null means leave unchanged" never applies.
 	for _, field := range []string{
 		"name", "description", "document_set_ids", "tool_ids", "system_prompt",
-		"task_prompt", "datetime_aware", "is_public", "installation_policy", "starter_messages",
+		"task_prompt", "datetime_aware", "is_public", "starter_messages",
 		"label_ids", "users", "groups",
 	} {
 		if _, ok := body[field]; !ok {

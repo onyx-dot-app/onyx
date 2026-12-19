@@ -54,7 +54,6 @@ class PersonaManager:
             label_ids=label_ids or [],
             user_file_ids=user_file_ids or [],
             display_priority=display_priority,
-            installation_policy=installation_policy,
         )
 
         response = client.post(
@@ -64,6 +63,10 @@ class PersonaManager:
         )
         response.raise_for_status()
         persona_data = response.json()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona_data["id"], installation_policy, user_performing_action
+            )
 
         return DATestPersona(
             id=persona_data["id"],
@@ -83,6 +86,18 @@ class PersonaManager:
                 installation_policy or PluginInstallationPolicy.AVAILABLE
             ),
         )
+
+    @staticmethod
+    def set_installation_policy(
+        persona_id: int,
+        installation_policy: PluginInstallationPolicy,
+        user_performing_action: DATestUser,
+    ) -> None:
+        client.patch(
+            f"{API_SERVER_URL}/admin/persona/{persona_id}/installation-policy",
+            json={"installation_policy": installation_policy},
+            headers=user_performing_action.headers,
+        ).raise_for_status()
 
     @staticmethod
     def edit(
@@ -120,7 +135,6 @@ class PersonaManager:
             users=[UUID(user) for user in (users or persona.users)],
             groups=groups or persona.groups,
             label_ids=label_ids or persona.label_ids,
-            installation_policy=installation_policy,
         )
 
         response = client.patch(
@@ -129,6 +143,15 @@ class PersonaManager:
             headers=user_performing_action.headers,
         )
         response.raise_for_status()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona.id, installation_policy, user_performing_action
+            )
+            response = client.get(
+                f"{API_SERVER_URL}/persona/{persona.id}",
+                headers=user_performing_action.headers,
+            )
+            response.raise_for_status()
         updated_persona_data = response.json()
 
         return DATestPersona(

@@ -10997,6 +10997,7 @@
         "toasts": {
           "accessRemoved": "Acceso quitado.",
           "ownershipTransferred": "Propiedad transferida.",
+          "policyNotSaved": "Se actualizó el uso compartido, pero no se guardó la disponibilidad: {error}",
           "sharingUpdated": "Uso compartido actualizado."
         },
         "transfer": {

@@ -56,7 +56,6 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_access import (
-    check_agent_installation_policy,
     write_persona_preferences__no_commit,
 )
 from onyx.db.persona_sharing import (
@@ -640,13 +639,6 @@ def create_update_persona(
             else None
         )
 
-        if create_persona_request.installation_policy is not None:
-            if not has_global_permission(user, Permission.MANAGE_AGENTS):
-                raise ValueError(
-                    "Only users with agent management permissions can set the access policy of an agent"
-                )
-            check_agent_installation_policy(create_persona_request.installation_policy)
-
         # Convert incoming string UUIDs to UUID objects for DB operations
         converted_user_file_ids = None
         if create_persona_request.user_file_ids is not None:
@@ -679,7 +671,6 @@ def create_update_persona(
             remove_image=create_persona_request.remove_image,
             search_start_date=create_persona_request.search_start_date,
             label_ids=create_persona_request.label_ids,
-            installation_policy=create_persona_request.installation_policy,
             user_file_ids=converted_user_file_ids,
             commit=False,
             hierarchy_node_ids=create_persona_request.hierarchy_node_ids,

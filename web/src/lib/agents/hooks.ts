@@ -127,10 +127,14 @@ export function useAdminAgents(
   return { agents, totalItems, error, isLoading, refresh: mutate };
 }
 
-/** The agents the user can add, by id, with whether each is on. */
+/** The agents the user can add, by id, with whether each is on. A guest
+ * has no states: the route needs a signed-in user, and a guest turns
+ * nothing on. */
 export function useAgentStates() {
+  const { user, userResolution } = useUser();
+  const guest = !!user?.is_anonymous_user;
   const { data, error, isLoading, mutate } = useSWR<AgentUserState[], Error>(
-    SWR_KEYS.agentStates,
+    guest || userResolution === "loading" ? null : SWR_KEYS.agentStates,
     errorHandlingFetcher,
     { revalidateOnFocus: false }
   );
@@ -138,15 +142,36 @@ export function useAgentStates() {
     () => new Map((data ?? []).map((state) => [state.persona_id, state])),
     [data]
   );
-  return { states, error, isLoading, refresh: mutate };
+  // The server has no state for a local example agent. It shows as one the
+  // user can add; its actions are disabled.
+  const stateOf = useCallback(
+    (agentId: number): AgentUserState | undefined =>
+      states.get(agentId) ??
+      (isFixtureId(agentId)
+        ? {
+            persona_id: agentId,
+            installation_policy: "AVAILABLE",
+            active: false,
+            can_toggle: true,
+          }
+        : undefined),
+    [states]
+  );
+  return {
+    states,
+    stateOf,
+    guest,
+    error,
+    isLoading: isLoading || userResolution === "loading",
+    refresh: mutate,
+  };
 }
 
 /**
  * The agents pinned to the sidebar, and the writes that reorder or toggle them.
  *
- * A user with no pins has none — there is no featured-agent fallback here.
- * Featured agents reach a new user by seeding their pins at account creation,
- * server-side, so by the time this reads them they are ordinary pins.
+ * A user with no pins has none. {@link useSessionAgent} falls back to the
+ * agents that are on for the user.
  *
  * Writes apply locally before the server confirms. That optimistic copy lives
  * per hook instance rather than in shared state, so between a toggle and the
@@ -319,11 +344,11 @@ export function usePinChatAgent() {
  *
  * 1. the open session's agent. The URL's agent (`?agentId=N`) is the chip's.
  * 2. the Assistant, when eligible — the plain-chat default
- * 3. the first pinned agent. A new user's pins are seeded from the featured
- *    agents at account creation, which is what "Set featured agents to help new
- *    users get started" means — by the time this runs they are ordinary pins.
- *    A user who has unpinned everything has nothing here and falls to step 4.
- * 4. anything eligible
+ * 3. the first pinned agent. A user who has unpinned everything has nothing
+ *    here and falls to step 4.
+ * 4. the first agent that is on for the user (Required, On by default, or
+ *    added), so a new user with no pins gets an agent the organization chose
+ * 5. anything eligible
  *
  * "Always Start with an Agent" (`disable_default_assistant`) is a constraint,
  * not a preference: with it on the Assistant is never a valid answer, so it
@@ -346,6 +371,7 @@ export function useSessionAgent(): MinimalAgent | undefined {
   const seeds = useSeeds();
   const examples = path === "/app" ? seeds.agents : undefined;
   const { pinnedAgents } = usePinnedAgents();
+  const { states } = useAgentStates();
   const settings = useSettings();
   const { currentChatSession } = useChatSessions();
 
@@ -370,8 +396,18 @@ export function useSessionAgent(): MinimalAgent | undefined {
     const pinned = pinnedAgents.find((pinnedAgent) =>
       eligible.some((agent) => agent.id === pinnedAgent.id)
     );
-    return pinned ?? eligible[0];
-  }, [agents, examples, assistantDisabled, pinnedAgents, sessionAgentId]);
+    if (pinned) return pinned;
+
+    const active = eligible.find((agent) => states.get(agent.id)?.active);
+    return active ?? eligible[0];
+  }, [
+    agents,
+    examples,
+    assistantDisabled,
+    pinnedAgents,
+    states,
+    sessionAgentId,
+  ]);
 }
 
 const useAgentChipStore = create<{

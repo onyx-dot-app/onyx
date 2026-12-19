@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 
 import { apiFetch } from "@/api/client";
 import { QUERY_KEYS } from "@/api/query-keys";
@@ -7,12 +8,16 @@ import {
   DEFAULT_AGENT_ID,
   MinimalAgent,
   resolvePinnedAgents,
+  withUserPolicies,
 } from "@/chat/agents";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useSession } from "@/state/session";
 
+// The agents the user can read. For a signed-in user, each carries the
+// user's own setting; a guest has no states and keeps the organization's.
 export function useAgents() {
   const serverUrl = useSession((state) => state.serverUrl);
+  const { data: user } = useCurrentUser();
   const query = useQuery({
     queryKey: QUERY_KEYS.agents(serverUrl),
     // No serverUrl → `getBaseUrl()` throws, so stay idle until connected.
@@ -20,7 +25,21 @@ export function useAgents() {
     queryFn: ({ signal }) => apiFetch<MinimalAgent[]>("/persona", { signal }),
     refetchInterval: 60_000,
   });
-  return { ...query, agents: query.data ?? [] };
+  const states = useQuery({
+    queryKey: QUERY_KEYS.agentStates(serverUrl),
+    enabled: serverUrl !== null && !!user && !user.is_anonymous_user,
+    queryFn: ({ signal }) =>
+      apiFetch<AgentUserState[]>("/persona/states", { signal }),
+    refetchInterval: 60_000,
+  });
+  const agents = useMemo(
+    () =>
+      query.data && states.data
+        ? withUserPolicies(query.data, states.data)
+        : (query.data ?? []),
+    [query.data, states.data],
+  );
+  return { ...query, agents };
 }
 
 // Sidebar rail agents (see resolvePinnedAgents) + an auto-pin action.

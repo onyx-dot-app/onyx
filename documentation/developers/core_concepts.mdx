@@ -71,7 +71,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
     | `GET /persona/states` | Lists the Agents that the user can turn on, each with `persona_id`, `installation_policy`, `active`, and `can_toggle`. |
     | `PUT /persona/{persona_id}/preference` | Turns the Agent on or off for the user with `{"enabled": true}` or `{"enabled": false}`. Turning off a **Required** Agent returns 400. An Agent that the user cannot turn on returns 404. |
 
-    `POST /persona` and `PATCH /persona/{persona_id}` also accept `installation_policy`. Only an agent manager can set it. Each `group_shares` item of an Agent has its own `installation_policy`. `NOT_AVAILABLE` is not a valid value for an Agent.
+    `POST /persona` and `PATCH /persona/{persona_id}` do not change `installation_policy`. Use the `installation-policy` endpoint. Each `group_shares` item of an Agent has its own `installation_policy`. `NOT_AVAILABLE` is not a valid value for an Agent.
   </Accordion>
 </AccordionGroup>
 

@@ -145,6 +145,16 @@ def get_active_persona_ids_for_user(user_id: UUID, db_session: Session) -> list[
     ]
 
 
+def lock_user_agent_choices__no_commit(user_id: UUID, db_session: Session) -> None:
+    """Serialize a user's pin writes and Add or Disable, so a reorder cannot
+    restore a pin that a concurrent Disable removed."""
+    db_session.execute(
+        select(User.__table__.c.id)
+        .where(User.__table__.c.id == user_id)
+        .with_for_update()
+    )
+
+
 def write_persona_preferences__no_commit(
     user_id: UUID, persona_ids: Iterable[int], enabled: bool, db_session: Session
 ) -> None:
@@ -179,6 +189,7 @@ def write_persona_preferences__no_commit(
 def set_persona_preference__no_commit(
     user_id: UUID, persona_id: int, enabled: bool, db_session: Session
 ) -> None:
+    lock_user_agent_choices__no_commit(user_id, db_session)
     states = load_user_persona_states(user_id, db_session, [persona_id])
     if not states:
         raise OnyxError(

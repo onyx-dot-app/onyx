@@ -10997,6 +10997,7 @@
         "toasts": {
           "accessRemoved": "已移除访问权限。",
           "ownershipTransferred": "所有权已转移。",
+          "policyNotSaved": "共享已更新，但可用性未保存：{error}",
           "sharingUpdated": "分享设置已更新。"
         },
         "transfer": {

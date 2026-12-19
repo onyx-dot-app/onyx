@@ -3,8 +3,11 @@ Available, for the organization and for each group. A pin adds an agent, and
 Disable removes its pin. The `@` list still holds every agent the user can
 use."""
 
+import os
 from collections.abc import Callable
 from typing import Any
+
+import pytest
 
 from onyx.db.enums import PluginInstallationPolicy
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -66,6 +69,10 @@ def _listed_ids(user: DATestUser) -> set[int]:
     return {persona["id"] for persona in response.json()}
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="User groups are enterprise only",
+)
 def test_group_setting_wins_for_members_only(
     admin_user: DATestUser, user_factory: Callable[[], DATestUser]
 ) -> None:

@@ -76,12 +76,14 @@ type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
   | { kind: "integration"; integration: MemberIntegration }
-  /** `mine`: the user owns it. `state`: none when the user cannot add it. */
+  /** `mine`: the user owns it. `state`: none when the user cannot add it.
+   * `guest`: an anonymous user, who has no states and turns nothing on. */
   | {
       kind: "agent";
       agent: MinimalAgent;
       mine: boolean;
       state: AgentUserState | undefined;
+      guest?: boolean;
     };
 
 /** The organization's item, also for its owner: its library's, or a
@@ -300,13 +302,14 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
 }
 
 /** An agent, placed as a plugin is. Your agents also holds the user's own
- * agents that are off. */
+ * agents that are off. A guest sees each agent they can read in its From
+ * section, with no action and no state. */
 function placeAgent(
   agent: MinimalAgent,
   mine: boolean,
-  state: AgentUserState | undefined
+  state: AgentUserState | undefined,
+  guest: boolean
 ): Placement | null {
-  if (!state && !mine) return null;
   // The API blanks the email of an owner it hides from the user.
   const source: PlacementSource = mine
     ? { kind: "you" }
@@ -315,6 +318,17 @@ function placeAgent(
       : agent.owner || agent.owner_group
         ? { kind: "organization" }
         : { kind: "onyx" };
+  if (guest)
+    return {
+      section: source.kind === "onyx" ? "onyx" : "organization",
+      active: false,
+      needsYou: false,
+      source,
+      notes: [],
+      primary: null,
+      removable: false,
+    };
+  if (!state && !mine) return null;
   const active = state?.active ?? false;
   const required = state?.installation_policy === "REQUIRED";
   const notes: PlacementNote[] = [
@@ -350,7 +364,7 @@ function placeAgent(
  *   are not API items of a tab, so the Integrations tab places them there. */
 export function placeItem(item: PlacementItem): Placement | null {
   if (item.kind === "agent")
-    return placeAgent(item.agent, item.mine, item.state);
+    return placeAgent(item.agent, item.mine, item.state, !!item.guest);
   return item.kind === "integration"
     ? placeIntegration(item.integration)
     : placeSkill(item.skill, item.kind === "plugin");

@@ -176,9 +176,6 @@ class PersonaUpsertRequest(BaseModel):
     icon_name: str | None = None
     search_start_date: datetime | None = None
     label_ids: list[int] | None = None
-    # The organization setting of a public agent. None preserves the stored
-    # value; only an agent manager can set it.
-    installation_policy: PluginInstallationPolicy | None = None
     display_priority: int | None = None
     user_file_ids: list[str] | None = None
     # Hierarchy nodes (folders, spaces, channels) attached for scoped search.

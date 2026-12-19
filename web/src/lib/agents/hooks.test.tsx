@@ -8,7 +8,9 @@ import {
   useAgents,
   useNewChatChipLifetime,
   usePinnedAgents,
+  useSessionAgent,
 } from "@/lib/agents/hooks";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import { pinAgents } from "@/lib/agents/svc";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useUser } from "@/providers/UserProvider";
@@ -21,11 +23,13 @@ const agents = [
   { id: 3, name: "Three" },
 ] as unknown as MinimalAgent[];
 
+let mockStates: AgentUserState[] = [];
+
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
   __esModule: true,
-  default: () => ({
-    data: agents,
+  default: (key: string | null) => ({
+    data: key === "/api/persona/states" ? mockStates : agents,
     error: undefined,
     isLoading: false,
     mutate: jest.fn(),
@@ -324,5 +328,26 @@ it("New Session on the same URL drops a new chat's agent pick", () => {
   } finally {
     mockAgentParam = String(examples[1]!.id);
     act(() => setAgentChip(null, null));
+it("with no pins, starts a new chat with an agent that is on for the user", () => {
+  signedIn("resolved", []);
+  mockStates = [
+    {
+      persona_id: 2,
+      installation_policy: "AVAILABLE",
+      active: false,
+      can_toggle: true,
+    },
+    {
+      persona_id: 3,
+      installation_policy: "REQUIRED",
+      active: true,
+      can_toggle: false,
+    },
+  ];
+  try {
+    const { result } = renderHook(() => useSessionAgent());
+    expect(result.current).toBe(agents[2]);
+  } finally {
+    mockStates = [];
   }
 });

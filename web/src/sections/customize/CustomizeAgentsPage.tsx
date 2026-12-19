@@ -75,7 +75,8 @@ export default function CustomizeAgentsPage() {
       kind: "agent",
       agent,
       mine: checkUserOwnsAgent(user, agent),
-      state: agentStates.states.get(agent.id),
+      state: agentStates.stateOf(agent.id),
+      guest: agentStates.guest,
     });
     if (!placement) return [];
     return [

@@ -1,3 +1,5 @@
+import type { AgentUserState } from "@onyx-ai/shared/api";
+
 import type { DocumentSource } from "@/chat/sources";
 import type { ToolSnapshot } from "@/chat/tools";
 
@@ -27,6 +29,8 @@ export interface MinimalAgent {
   icon_name: string | null;
   is_public: boolean;
   is_listed: boolean;
+  /** The organization's setting from `/persona`. `withUserPolicies` replaces
+   * it with the signed-in user's own setting. */
   installation_policy: AgentInstallationPolicy;
   builtin_persona: boolean;
   display_priority: number | null;
@@ -41,6 +45,26 @@ export function isRecommendedAgent(agent: MinimalAgent): boolean {
     agent.installation_policy === "REQUIRED" ||
     agent.installation_policy === "DEFAULT"
   );
+}
+
+// The signed-in user's own setting of each agent, from `/persona/states`: a
+// group can make an agent Required that is Available for everyone. An agent
+// with no state is one the user cannot turn on, so it is not recommended.
+export function withUserPolicies(
+  agents: MinimalAgent[],
+  states: AgentUserState[],
+): MinimalAgent[] {
+  const policies = new Map(
+    states.map((state) => [state.persona_id, state.installation_policy]),
+  );
+  return agents.map((a) => {
+    const policy = policies.get(a.id);
+    return {
+      ...a,
+      installation_policy:
+        policy === "REQUIRED" || policy === "DEFAULT" ? policy : "AVAILABLE",
+    };
+  });
 }
 
 // Explicit `pinned_assistants` (in order, unknown ids dropped), or — when null/undefined —
@@ -69,7 +93,7 @@ export interface LiveAgentInputs {
 }
 
 // Precedence: existing session's persona → explicit selection → default (id 0 when enabled,
-// else first pinned/available).
+// else first pinned, then first recommended, then first available).
 export function resolveLiveAgent({
   agents,
   pinnedAgents,
@@ -93,17 +117,27 @@ export function resolveLiveAgent({
     }
   }
 
+  const recommended = agents.find(
+    (a) => a.id !== DEFAULT_AGENT_ID && isRecommendedAgent(a),
+  );
+
   if (disableDefaultAssistant) {
     const nonDefaultPinned = pinnedAgents.filter(
       (a) => a.id !== DEFAULT_AGENT_ID,
     );
     const nonDefaultAvailable = agents.filter((a) => a.id !== DEFAULT_AGENT_ID);
-    return nonDefaultPinned[0] ?? nonDefaultAvailable[0] ?? agents[0] ?? null;
+    return (
+      nonDefaultPinned[0] ??
+      recommended ??
+      nonDefaultAvailable[0] ??
+      agents[0] ??
+      null
+    );
   }
 
   const unified = agents.find((a) => a.id === DEFAULT_AGENT_ID);
   if (unified) return unified;
-  return pinnedAgents[0] ?? agents[0] ?? null;
+  return pinnedAgents[0] ?? recommended ?? agents[0] ?? null;
 }
 
 export function agentMatchesSearch(

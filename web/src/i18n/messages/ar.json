@@ -10997,6 +10997,7 @@
         "toasts": {
           "accessRemoved": "تمت إزالة صلاحية الوصول.",
           "ownershipTransferred": "تم نقل الملكية.",
+          "policyNotSaved": "تم تحديث المشاركة، لكن لم يتم حفظ الإتاحة: {error}",
           "sharingUpdated": "تم تحديث المشاركة."
         },
         "transfer": {

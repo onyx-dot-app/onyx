@@ -27,9 +27,10 @@ BREAKING CHANGES:
   plan time. Onyx already rejected these values on write.
 * resource/onyx_agent: `installation_policy` (`REQUIRED`, `DEFAULT` or `AVAILABLE`) replaces
   `is_featured`, which Onyx removed. Replace `is_featured = true` with
-  `installation_policy = "DEFAULT"`: Onyx made each featured agent On by default. Setting it
-  needs organization-wide agent-management permission. Left out, it keeps the stored value,
-  and it reads as null on an Onyx version that has no agent availability.
+  `installation_policy = "DEFAULT"`: Onyx made each featured agent On by default. Terraform
+  sets it with a second call that needs organization-wide agent-management permission. Left
+  out, it keeps the stored value, and it reads as null on an Onyx version that has no agent
+  availability.
 
 FEATURES:
 
