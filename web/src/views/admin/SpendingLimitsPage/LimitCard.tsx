@@ -204,7 +204,11 @@ export default function LimitCard({
             >
               {percent !== null && (
                 <>
-                  {!isMobile && (
+                  {isMobile ? (
+                    <span className="sr-only">
+                      {t("card.summary.used", { percent: Math.round(percent) })}
+                    </span>
+                  ) : (
                     <Text
                       font="main-ui-muted"
                       color={over ? "status-error-05" : "text-03"}
