@@ -57,9 +57,9 @@ Click any plugin to open its detail page. Tabs that have no content do not appea
 
 | Tab | What it shows |
 | --- | --- |
-| **Overview** | Description, skills (ten per page), and the first three needed integrations. Click a skill to view its instructions and supporting files. Beside the main list, metadata shows **Owner**, **Source**, **Audience**, **Groups**, **Integrations** (for example **3 of 5 integrations available**), and for uploaded plugins, the `plugin.json` version, author, homepage, license, and unsupported parts. A single-skill plugin available in chat also shows **Use in chat** with a copy button. |
-| **Integrations** | Every integration the uploaded plugin references, ten per page, with your connection state and next action. |
-| **Hooks** | Every hook declared by the plugin, ten per page, with its event, matcher, and **Runs** or **Skipped** status. See [Plugin hooks](/overview/core_features/plugin_hooks). |
+| **Overview** | Description, skills, and the first three needed integrations. Click a skill to view its instructions and supporting files. Beside the main list, metadata shows **Owner**, **Source**, **Audience**, **Groups**, **Integrations** (for example **3 of 5 integrations available**), and for uploaded plugins, the `plugin.json` version, author, homepage, license, and unsupported parts. A single-skill plugin available in chat also shows **Use in chat** with a copy button. |
+| **Integrations** | Every integration the uploaded plugin references, with your connection state and next action. |
+| **Hooks** | Every hook declared by the plugin, with its event, matcher, and **Runs** or **Skipped** status. See [Plugin hooks](/overview/core_features/plugin_hooks). |
 | **Files** | Folder tree of the plugin files for owners and editors. Select any version from the version picker, click folders to expand, click files to inspect (rendered Markdown with a **Raw markdown** toggle and formatted JSON), drag the divider to resize, or click **Download ZIP**. |
 | **Versions** | Table of saved versions for owners and editors (**Version**, **Version in plugin.json**, **Author**, **Saved**). Click **Restore** to copy an older version into a new version. Open a row's **...** menu for **View files**, **Download ZIP**, and **Compare with current** (diff modal for older versions). |
 | **Activity** | Reverse-chronological history for owners, editors, and plugin managers: added versions, publish requests, approvals, and denials (including the admin's reason when given). Only plugin managers see which admin made a decision; other viewers see "An admin". Publishes that require no review are not listed. |
@@ -119,7 +119,7 @@ To upload a version from an existing plugin page, open **...** in the header and
 
 ## Needed integrations
 
-A plugin never grants access to an integration. Onyx matches each MCP server URL declared by a plugin to your available integrations. Scheme and host comparisons are case-insensitive, and trailing slashes, default ports, and a `client` query parameter are ignored. Other query parameters must match. A plugin still runs its skills even when some integrations are unavailable.
+A plugin never grants access to an integration. Onyx matches each MCP server URL in the plugin to the integrations that you can use. A plugin still runs its skills when some of its integrations are unavailable.
 
 Open the **Integrations** tab on a plugin page to see each required server and act on it:
 
@@ -148,7 +148,7 @@ A marketplace is a GitHub repository with a `.claude-plugin/marketplace.json` fi
     Enter `owner/repo` or the GitHub URL. To add Anthropic's official catalog, click **Use Anthropic's official marketplace** (fills `anthropics/claude-plugins-official`). Optionally set **Folder** if `.claude-plugin/marketplace.json` is in a subdirectory, and set **Branch, Tag or Commit** to pin a specific ref. Click **Continue**.
   </Step>
   <Step title="Review the entries">
-    Inspect the resolved repository, ref, commit, and the table of plugins (ten per page). Filter by status (**Will install**, **With skipped parts**, **Cannot use**, **All**) or search by name. Click any row to view its skills, integrations, and skipped parts.
+    Inspect the resolved repository, ref, commit, and the table of plugins. Filter by status (**Will install**, **With skipped parts**, **Cannot use**, **All**) or search by name. Click any row to view its skills, integrations, and skipped parts.
   </Step>
   <Step title="Start the sync">
     Click **Add marketplace**. Onyx starts the initial sync and opens the marketplace page. Synced plugins appear on **Customize → Plugins** when the sync completes.
@@ -191,8 +191,8 @@ Each row's **...** menu provides:
 
 Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login.
 
-- **Scheduled resyncs**: by default, Onyx resyncs a marketplace when its last sync is older than 24 hours. Operators can configure the interval with the `MARKETPLACE_RESYNC_INTERVAL_HOURS` environment variable (positive integer hours, default `24`). An invalid value disables scheduled syncs and logs an error while keeping manual **Sync now** available. Onyx Lite supports manual syncs only.
-- **Large marketplaces and timeouts**: a single sync runs for up to 30 minutes and up to the per-user skill storage limit. If a limit stops a sync after reading at least one plugin, Onyx automatically schedules a continuation sync for the remaining entries.
+- **Scheduled resyncs**: by default, Onyx resyncs a marketplace when its last sync is older than 24 hours. Self-hosted operators can change the interval with the `MARKETPLACE_RESYNC_INTERVAL_HOURS` environment variable.
+- **Large marketplaces**: if a time or storage limit stops a sync, Onyx schedules another sync for the remaining entries.
 - **Content-locked plugins**: plugins synced from a marketplace cannot be edited, version-uploaded, restored, published, or deleted individually in Onyx. Update the source repository in GitHub and sync the marketplace instead. Removing an entry from `marketplace.json` deletes that plugin and its settings on the next sync.
 
 <CardGroup cols={2}>
@@ -204,7 +204,7 @@ Onyx syncs a marketplace when you add it, when you click **Sync now**, and after
     Connect MCP servers, custom APIs, and built-in apps with approval controls.
   </Card>
 
-  <Card title="Plugin hooks" icon="bolt" href="/overview/core_features/plugin_hooks">
+  <Card title="Plugin hooks" icon="gears" href="/overview/core_features/plugin_hooks">
     Run sandbox commands or server-side presets at fixed points in a chat.
   </Card>
 
