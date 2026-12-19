@@ -283,6 +283,8 @@ interface Setup {
   pruneRuns?: CCPairRun[];
   /** The answer to a Prune Docs POST. */
   pruneResponse?: Response;
+  /** The prune-only read never answers. */
+  pruneRunsPending?: boolean;
 }
 
 function jsonResponse(body: unknown): Response {
@@ -309,6 +311,7 @@ function stubApi({
   chartData = true,
   pruneRuns = runs.filter((run) => run.kind === "pruning"),
   pruneResponse = jsonResponse({ success: true }),
+  pruneRunsPending = false,
 }: Setup) {
   global.fetch = jest.fn((input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
@@ -324,6 +327,7 @@ function stubApi({
       path === `${base}/runs` &&
       url.searchParams.getAll("kinds").join() === "pruning"
     ) {
+      if (pruneRunsPending) return new Promise<Response>(() => {});
       return Promise.resolve(jsonResponse(runsResponse(pruneRuns)));
     }
     if (path === `${base}/runs`) {
@@ -840,6 +844,34 @@ describe("Manage Index menu by state", () => {
       `/api/manage/admin/cc-pair/${CC_PAIR_ID}/prune`,
       { method: "POST" }
     );
+  });
+
+  it("Prune Docs Now reads the latest prune again once the server takes the request", async () => {
+    jest.spyOn(toast, "success").mockReturnValue("toast");
+    await renderPage();
+    const items = await openMenu();
+    const pruneReads = () =>
+      (global.fetch as jest.Mock).mock.calls.filter(([input]) =>
+        String(input).includes("kinds=pruning")
+      ).length;
+    await waitFor(() => expect(pruneReads()).toBeGreaterThan(0));
+    const before = pruneReads();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    await setupUser().click(pruneItem);
+    await waitFor(() => expect(pruneReads()).toBeGreaterThan(before));
+  });
+
+  it("Prune Docs Now stays disabled until the latest prune is read", async () => {
+    await renderPage({ pruneRunsPending: true });
+    await loaded();
+    await settle();
+    const items = await openMenu();
+    const pruneItem = items.find((item) =>
+      item.textContent?.includes(copy(MENU.prune))
+    ) as HTMLElement;
+    expect(pruneItem).toHaveAttribute("aria-disabled", "true");
   });
 
   it("Prune Docs Now shows the server's reason when the server refuses", async () => {

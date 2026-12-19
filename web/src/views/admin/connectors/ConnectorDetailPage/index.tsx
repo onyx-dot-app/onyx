@@ -174,7 +174,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
     ccPair !== undefined && isPermSynced(ccPair.access_type),
     CC_PAIR_STATUS_POLL_MS
   );
-  const { data: latestPrune } = useLatestCCPairRun(
+  const { data: latestPrune, mutate: refreshLatestPrune } = useLatestCCPairRun(
     ccPairId,
     "pruning",
     ccPair !== undefined,
@@ -346,6 +346,8 @@ function Main({ ccPairId }: { ccPairId: number }) {
     }
     toast.success(t("toasts.pruneQueued"));
     refresh();
+    // A prune the route sent at once has its run already, so the item disables now and not at the next poll.
+    void refreshLatestPrune();
   };
 
   useEffect(() => {
@@ -510,6 +512,8 @@ function Main({ ccPairId }: { ccPairId: number }) {
   const pruneOpen =
     latestPruneRun?.kind === "pruning" &&
     latestPruneRun.attempt.status === "in_progress";
+  // Until the first read, a running prune would look startable.
+  const pruneUnknown = latestPrune === undefined;
   // A pair with no indexed docs has nothing to prune.
   const pruneItems: DropdownMenuItem[] =
     !isDeleting && hasIndexed(ccPair)
@@ -529,7 +533,7 @@ function Main({ ccPairId }: { ccPairId: number }) {
             tooltip: pruneOpen
               ? t("manageMenu.prune.tooltip.pruning")
               : undefined,
-            disabled: busy || pruneOpen,
+            disabled: busy || pruneOpen || pruneUnknown,
             onSelect: () => void prune(),
           },
         ]
