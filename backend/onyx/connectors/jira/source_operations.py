@@ -18,6 +18,7 @@ import contextlib
 import threading
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
+from urllib.parse import urlparse
 
 import requests
 from jira import JIRA
@@ -506,6 +507,10 @@ def service_desk_fetcher(
     """Use a guarded Jira session and its resolved (possibly scoped) site."""
     with _translate_errors(fast=fast):
         server = gateway._api_url()
+        # The session carries the credential on every request, so refuse
+        # plaintext HTTP (a Data Center site) before it is built (CWE-319).
+        if urlparse(server).scheme.lower() != "https":
+            raise ValueError("Jira Service Management requires an https:// site URL.")
         client = gateway._build_client(server, fast=fast, service_desk=True)
 
     def fetch(path: str, params: dict[str, int | str]) -> dict[str, Any]:

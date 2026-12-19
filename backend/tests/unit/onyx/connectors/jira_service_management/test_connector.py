@@ -17,6 +17,7 @@ _TICKET = {
     "issueKey": "HELP-10",
     "issueId": "123",
     "serviceDeskId": "7",
+    "_links": {"web": f"{_SITE}/servicedesk/customer/portal/3/HELP-10"},
     "summary": "Lost access",
     "createdDate": {"iso8601": "2025-01-02T03:04:05+0000"},
     "currentStatus": {"status": "Closed"},
@@ -66,7 +67,7 @@ def test_load_and_slim_agree_without_fetching_slim_comments() -> None:
         [[slim]] = connector.retrieve_all_slim_docs()
     assert isinstance(doc, Document)
     assert doc.source == DocumentSource.JIRA_SERVICE_MANAGEMENT
-    assert doc.id == slim.id == f"{_SITE}/servicedesk/customer/portal/7/HELP-10"
+    assert doc.id == slim.id == f"{_SITE}/servicedesk/customer/portal/3/HELP-10"
     assert doc.semantic_identifier == "HELP-10: Lost access"
     assert doc.metadata["status"] == "Closed"
     assert doc.doc_created_at is not None
@@ -86,3 +87,13 @@ def test_invalid_token() -> None:
     with patch.object(JiraSourceOperations, "_build_client", side_effect=error):
         with pytest.raises(CredentialExpiredError):
             _connector().validate_connector_settings()
+
+
+def test_service_desk_fetcher_rejects_http_before_building_client() -> None:
+    from onyx.connectors.jira.source_operations import service_desk_fetcher
+
+    gateway = Mock()
+    gateway._api_url.return_value = "http://jira.example.com"
+    with pytest.raises(ValueError, match="https"):
+        service_desk_fetcher(gateway, fast=True)
+    gateway._build_client.assert_not_called()

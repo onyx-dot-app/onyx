@@ -1,4 +1,6 @@
+import re
 from typing import Any
+from urllib.parse import urlparse
 
 from more_itertools import chunked
 
@@ -38,6 +40,7 @@ from onyx.connectors.models import (
 from onyx.indexing.indexing_heartbeat import IndexingHeartbeatInterface
 
 _SOURCE = DocumentSource.JIRA_SERVICE_MANAGEMENT
+_PORTAL_ID_RE = re.compile(r"/servicedesk/customer/portal/(\d+)(?:/|$)")
 
 
 class JiraServiceManagementConnector(LoadConnector, SlimConnector):
@@ -98,9 +101,15 @@ class JiraServiceManagementConnector(LoadConnector, SlimConnector):
 
     def _url(self, ticket: dict[str, Any]) -> str:
         # Keep portal documents distinct from the Jira connector's /browse/ URLs.
+        # serviceDeskId need not equal the portal ID (older projects), so take
+        # the portal ID from the request's own portal link. Documents and slim
+        # documents both use this, so pruning sees the same IDs.
+        web = (ticket.get("_links") or {}).get("web") or ""
+        match = _PORTAL_ID_RE.search(urlparse(web).path)
+        portal_id = match.group(1) if match else ticket["serviceDeskId"]
         return (
             f"{self.config.jira_base_url}/servicedesk/customer/portal/"
-            f"{ticket['serviceDeskId']}/{ticket['issueKey']}"
+            f"{portal_id}/{ticket['issueKey']}"
         )
 
     def _document(
