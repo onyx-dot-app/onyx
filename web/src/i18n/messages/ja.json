@@ -11187,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "アクセス権を削除しました。",
           "ownershipTransferred": "オーナー権限を譲渡しました。",
+          "policyNotSaved": "共有を更新しましたが、利用可否は保存されませんでした: {error}",
           "sharingUpdated": "共有設定を更新しました。"
         },
         "transfer": {

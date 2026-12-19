@@ -11187,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "Zugriff entfernt.",
           "ownershipTransferred": "Eigentum übertragen.",
+          "policyNotSaved": "Freigabe aktualisiert, aber die Verfügbarkeit wurde nicht gespeichert: {error}",
           "sharingUpdated": "Freigabe aktualisiert."
         },
         "transfer": {

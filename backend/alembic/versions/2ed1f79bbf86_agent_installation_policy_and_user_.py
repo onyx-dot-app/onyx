@@ -46,29 +46,35 @@ def upgrade() -> None:
         op.get_bind(), change_persona, "Adding the agent installation policy"
     )
 
-    op.create_table(
-        "user_persona_preference",
-        sa.Column(
-            "user_id",
-            sa.Uuid(),
-            sa.ForeignKey("user.id", ondelete="CASCADE"),
-            primary_key=True,
-        ),
-        sa.Column(
-            "persona_id",
-            sa.Integer(),
-            sa.ForeignKey("persona.id", ondelete="CASCADE"),
-            primary_key=True,
-        ),
-        sa.Column(
-            "enabled", sa.Boolean(), nullable=False, server_default=sa.text("true")
-        ),
-        sa.Column("enabled_at", sa.DateTime(timezone=True), nullable=True),
-    )
-    op.create_index(
-        "ix_user_persona_preference_persona_id",
-        "user_persona_preference",
-        ["persona_id"],
+    # The foreign keys lock user and persona.
+    def create_preferences() -> None:
+        op.create_table(
+            "user_persona_preference",
+            sa.Column(
+                "user_id",
+                sa.Uuid(),
+                sa.ForeignKey("user.id", ondelete="CASCADE"),
+                primary_key=True,
+            ),
+            sa.Column(
+                "persona_id",
+                sa.Integer(),
+                sa.ForeignKey("persona.id", ondelete="CASCADE"),
+                primary_key=True,
+            ),
+            sa.Column(
+                "enabled", sa.Boolean(), nullable=False, server_default=sa.text("true")
+            ),
+            sa.Column("enabled_at", sa.DateTime(timezone=True), nullable=True),
+        )
+        op.create_index(
+            "ix_user_persona_preference_persona_id",
+            "user_persona_preference",
+            ["persona_id"],
+        )
+
+    with_bounded_lock_wait(
+        op.get_bind(), create_preferences, "Creating user_persona_preference"
     )
     # Each pin becomes an added agent.
     op.execute(
@@ -83,8 +89,8 @@ def downgrade() -> None:
     def restore_persona() -> None:
         op.drop_column("persona__user_group", "installation_policy")
         op.execute(
-            "UPDATE persona SET is_featured = TRUE "
-            "WHERE installation_policy IN ('DEFAULT', 'REQUIRED')"
+            "UPDATE persona SET is_featured = "
+            "installation_policy IN ('DEFAULT', 'REQUIRED')"
         )
         op.drop_column("persona", "installation_policy")
 

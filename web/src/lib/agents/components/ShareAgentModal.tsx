@@ -183,7 +183,10 @@ async function refreshAgentShareCaches(agentId: number) {
     mutate(SWR_KEYS.agent(agentId)),
     mutate(SWR_KEYS.agentStates),
     mutate(
-      (key) => typeof key === "string" && key.startsWith(SWR_KEYS.adminAgents)
+      (key) =>
+        typeof key === "string" &&
+        (key.startsWith(SWR_KEYS.adminAgents) ||
+          key.startsWith(SWR_KEYS.adminPersona))
     ),
   ]);
 }
@@ -348,9 +351,13 @@ export function ShareAgentModal({
   const storedPolicy = agent?.installation_policy ?? "AVAILABLE";
   const policy = policyEdit ?? storedPolicy;
   const policyOptions = usePolicyOptions({ levels: AGENT_POLICIES });
+  // A group of a private agent gets Available, whatever the stored setting.
   const groupPolicyOptions = usePolicyOptions({
     levels: AGENT_POLICIES,
-    inherit: { scope: "group", policy },
+    inherit: {
+      scope: "group",
+      policy: effectiveState.isPublic ? policy : "AVAILABLE",
+    },
   });
   const storedGroupPolicy = (groupId: number): PolicyChoice =>
     agent?.group_shares.find((share) => share.group_id === groupId)
@@ -547,46 +554,62 @@ export function ShareAgentModal({
         return;
       }
 
-      const error =
-        (sharesDirty
-          ? await updateAgentShares(
-              agentId,
-              {
-                group_shares: effectiveState.groupShares
-                  .filter((share) => share.group_id !== agent?.owner_group?.id)
-                  .map((share) => ({
-                    group_id: share.group_id,
-                    permission: share.permission,
-                  })),
-                is_public: effectiveState.isPublic,
-                label_ids: labelIds.length > 0 ? labelIds : undefined,
-                public_permission: effectiveState.publicPermission,
-                user_shares: effectiveState.userShares
-                  .filter((share) => share.user.id !== agent?.owner?.id)
-                  .map((share) => ({
-                    permission: share.permission,
-                    user_id: share.user.id,
-                  })),
-              },
-              isPaidEnterpriseFeaturesEnabled
-            )
-          : null) ||
-        (policyDirty
-          ? await setAgentInstallationPolicy(agentId, {
-              installation_policy: policy !== storedPolicy ? policy : null,
-              group_settings: groupSettingChanges,
-            }).then(
-              () => null,
-              (policyError: Error) => policyError.message
-            )
-          : null);
-
-      if (error) {
-        toast.error(error);
+      const shareError = sharesDirty
+        ? await updateAgentShares(
+            agentId,
+            {
+              group_shares: effectiveState.groupShares
+                .filter((share) => share.group_id !== agent?.owner_group?.id)
+                .map((share) => ({
+                  group_id: share.group_id,
+                  permission: share.permission,
+                })),
+              is_public: effectiveState.isPublic,
+              label_ids: labelIds.length > 0 ? labelIds : undefined,
+              public_permission: effectiveState.publicPermission,
+              user_shares: effectiveState.userShares
+                .filter((share) => share.user.id !== agent?.owner?.id)
+                .map((share) => ({
+                  permission: share.permission,
+                  user_id: share.user.id,
+                })),
+            },
+            isPaidEnterpriseFeaturesEnabled
+          )
+        : null;
+      if (shareError) {
+        toast.error(shareError);
         return;
       }
 
+      const policyError = policyDirty
+        ? await setAgentInstallationPolicy(agentId, {
+            installation_policy: policy !== storedPolicy ? policy : null,
+            group_settings: groupSettingChanges,
+          }).then(
+            () => null,
+            (error: Error) => error.message
+          )
+        : null;
+
       await refreshAgentShareCaches(agentId);
+      if (policyError) {
+        // The shares are saved. Keep the setting edits so Save retries only
+        // them.
+        if (sharesDirty) {
+          setDraftState(effectiveState);
+          setModalInitialState(effectiveState);
+          setStagedUsers([]);
+          setStagedGroups([]);
+        }
+        toast.error(
+          sharesDirty
+            ? t("shareAgent.toasts.policyNotSaved", { error: policyError })
+            : policyError
+        );
+        return;
+      }
+
       toast.success(t("shareAgent.toasts.sharingUpdated"));
       closeModal();
     } finally {

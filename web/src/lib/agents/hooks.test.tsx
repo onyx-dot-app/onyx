@@ -1,7 +1,13 @@
 import { act, deferred, renderHook } from "@tests/setup/test-utils";
 import { SeedContext } from "@/lib/dev/hooks";
 import { agents as examples } from "@/lib/dev/catalogExamples";
-import { useActiveAgent, useAgents, usePinnedAgents } from "@/lib/agents/hooks";
+import {
+  useActiveAgent,
+  useAgents,
+  usePinnedAgents,
+  useSessionAgent,
+} from "@/lib/agents/hooks";
+import type { AgentUserState } from "@onyx-ai/shared/api";
 import { pinAgents } from "@/lib/agents/svc";
 import { useUser } from "@/providers/UserProvider";
 import type { UserResolution } from "@/providers/UserProvider";
@@ -13,11 +19,13 @@ const agents = [
   { id: 3, name: "Three" },
 ] as unknown as MinimalAgent[];
 
+let mockStates: AgentUserState[] = [];
+
 jest.mock("swr", () => ({
   ...jest.requireActual<typeof import("swr")>("swr"),
   __esModule: true,
-  default: () => ({
-    data: agents,
+  default: (key: string | null) => ({
+    data: key === "/api/persona/states" ? mockStates : agents,
     error: undefined,
     isLoading: false,
     mutate: jest.fn(),
@@ -256,5 +264,29 @@ it("offers no chip outside the app's chat pages, so the extension keeps its agen
   } finally {
     mockAgentParam = String(examples[1]!.id);
     mockAgentPath = "/app";
+  }
+});
+
+it("with no pins, starts a new chat with an agent that is on for the user", () => {
+  signedIn("resolved", []);
+  mockStates = [
+    {
+      persona_id: 2,
+      installation_policy: "AVAILABLE",
+      active: false,
+      can_toggle: true,
+    },
+    {
+      persona_id: 3,
+      installation_policy: "REQUIRED",
+      active: true,
+      can_toggle: false,
+    },
+  ];
+  try {
+    const { result } = renderHook(() => useSessionAgent());
+    expect(result.current).toBe(agents[2]);
+  } finally {
+    mockStates = [];
   }
 });

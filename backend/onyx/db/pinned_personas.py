@@ -15,7 +15,10 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.models import User, User__PinnedPersona
 from onyx.db.persona import user_can_access_persona
-from onyx.db.persona_access import write_persona_preferences__no_commit
+from onyx.db.persona_access import (
+    lock_user_agent_choices__no_commit,
+    write_persona_preferences__no_commit,
+)
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -50,6 +53,7 @@ def set_pinned_personas(
 
     A new pin also adds the agent.
     """
+    lock_user_agent_choices__no_commit(user.id, db_session)
     seen: set[int] = set()
     accepted: list[int] = []
     for persona_id in persona_ids:

@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, userEvent } from "@tests/setup/test-utils";
 import {
   ShareAgentModal,
   type ShareAgentModalProps,
@@ -129,6 +129,32 @@ describe("ShareAgentModal", () => {
       await screen.findByText("Anyone in your organization")
     ).toBeInTheDocument();
     expect(screen.queryByText("Only those invited")).not.toBeInTheDocument();
+  });
+
+  it("names Available for a group of a private agent that follows everyone", async () => {
+    mockAgentOverride = {
+      installation_policy: "REQUIRED",
+      group_shares: [
+        {
+          group_id: 7,
+          group_name: "Eng",
+          permission: "VIEWER",
+          installation_policy: null,
+        },
+      ],
+      permissions: { set_policy: true },
+    };
+    renderShareAgentModal();
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Update access for Eng" })
+    );
+    expect(
+      await screen.findByText("Same as everyone (Available)")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Same as everyone (Required)")
+    ).not.toBeInTheDocument();
   });
 
   it("renders the new share view", async () => {

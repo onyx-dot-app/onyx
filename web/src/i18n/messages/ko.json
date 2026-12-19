@@ -11187,6 +11187,7 @@
         "toasts": {
           "accessRemoved": "액세스 권한이 제거되었습니다.",
           "ownershipTransferred": "소유권이 이전되었습니다.",
+          "policyNotSaved": "공유가 업데이트되었지만 사용 가능 여부는 저장되지 않았습니다: {error}",
           "sharingUpdated": "공유 설정이 업데이트되었습니다."
         },
         "transfer": {

@@ -30,12 +30,13 @@ function AgentPanel({ agent }: { agent: FullAgent }) {
   const navigation = useNavigation();
   const tab = useSearchParams().get("tab") === "api" ? "api" : "overview";
   const { user } = useUser();
-  const { states } = useAgentStates();
+  const { stateOf, guest } = useAgentStates();
   const placement = placeItem({
     kind: "agent",
     agent,
     mine: checkUserOwnsAgent(user, agent),
-    state: states.get(agent.id),
+    state: stateOf(agent.id),
+    guest,
   });
   const actions = useAgentActions(agent, placement);
   const chatHref = `/app?${SEARCH_PARAM_NAMES.AGENT_ID}=${agent.id}` as const;

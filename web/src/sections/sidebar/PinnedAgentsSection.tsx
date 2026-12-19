@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import {
   DndContext,
@@ -34,6 +34,8 @@ interface PinnedAgentRowProps {
   pinned: boolean;
   current: boolean;
   selected: boolean;
+  canWritePins: boolean;
+  togglePin: (agent: MinimalAgent, pin: boolean) => void;
 }
 
 function PinnedAgentRow({
@@ -41,10 +43,11 @@ function PinnedAgentRow({
   pinned,
   current,
   selected,
+  canWritePins,
+  togglePin,
 }: PinnedAgentRowProps) {
   const t = useTranslations("agents.modals");
   const mounted = useOnMount();
-  const { togglePinnedAgent, canWritePins } = usePinnedAgents();
   const link = useAppPosition().linkToAgent(agent.id);
   const { attributes, listeners, setNodeRef, transform, isDragging } =
     useSortable({ id: agent.id, disabled: isFixtureId(agent.id) });
@@ -67,7 +70,7 @@ function PinnedAgentRow({
           href={link.href}
           onClick={(event) => {
             link.onClick(event);
-            if (!pinned && canWritePins) void togglePinnedAgent(agent, true);
+            if (!pinned && canWritePins) togglePin(agent, true);
           }}
           selected={selected}
           rightChildren={
@@ -79,7 +82,7 @@ function PinnedAgentRow({
                   prominence="internal"
                   size="sm"
                   disabled={!canWritePins || isFixtureId(agent.id)}
-                  onClick={noProp(() => togglePinnedAgent(agent, false))}
+                  onClick={noProp(() => togglePin(agent, false))}
                   tooltip={t("agentButton.unpin.tooltip")}
                 />
               </Hoverable.Item>
@@ -105,9 +108,49 @@ export default function PinnedAgentsSection({
   const t = useTranslations();
   const activeAgent = useActiveAgent();
   const appPosition = useAppPosition();
-  const { pinnedAgents, updatePinnedAgents, isLoading } = usePinnedAgents();
-  // A drop still fires a click on the link under it; this swallows that click.
+  const {
+    pinnedAgents: savedPins,
+    updatePinnedAgents,
+    canWritePins,
+    isLoading,
+  } = usePinnedAgents();
+  // A pointer drop fires one click on the link under it; this swallows it.
   const dragged = useRef(false);
+  // Each write sends the whole list, so the writes go one at a time, in the
+  // order they were made: an earlier one that arrived late would put its older
+  // list back. Until the last one settles, the list shows the newest write.
+  const [queuedPins, setQueuedPins] = useState<MinimalAgent[] | null>(null);
+  const latestPins = useRef<MinimalAgent[] | null>(null);
+  const pinSaves = useRef<Promise<void>>(Promise.resolve());
+  const lastPinSave = useRef(0);
+  const pinnedAgents = queuedPins ?? savedPins;
+
+  function savePins(list: MinimalAgent[]) {
+    latestPins.current = list;
+    setQueuedPins(list);
+    const saveId = ++lastPinSave.current;
+    pinSaves.current = pinSaves.current.then(async () => {
+      try {
+        await updatePinnedAgents(list);
+      } catch {
+        toast.error(t("agents.card.pinFailed.message"));
+      } finally {
+        if (saveId === lastPinSave.current) {
+          latestPins.current = null;
+          setQueuedPins(null);
+        }
+      }
+    });
+  }
+
+  function togglePin(agent: MinimalAgent, pin: boolean) {
+    // Opening a chat pins quietly, so a refused pin is skipped quietly.
+    if (!canWritePins || isFixtureId(agent.id)) return;
+    const current = latestPins.current ?? savedPins;
+    savePins(
+      pin ? [...current, agent] : current.filter((a) => a.id !== agent.id)
+    );
+  }
 
   const isPinned = (id: number) => pinnedAgents.some((a) => a.id === id);
   const unpinnedCurrent =
@@ -133,9 +176,7 @@ export default function PinnedAgentsSection({
     const newPins = arrayMove(visibleAgents, from, to).filter(
       (agent) => agent !== unpinnedCurrent || agent.id === active.id
     );
-    updatePinnedAgents(newPins).catch(() =>
-      toast.error(t("agents.card.pinFailed.message"))
-    );
+    savePins(newPins);
   }
 
   if (!isLoading && visibleAgents.length === 0) return null;
@@ -147,7 +188,9 @@ export default function PinnedAgentsSection({
         dragged.current = false;
       }}
       onClickCapture={(event) => {
-        if (!dragged.current) return;
+        // A keyboard click (detail 0) never comes from a drop.
+        if (!dragged.current || event.detail === 0) return;
+        dragged.current = false;
         event.preventDefault();
         event.stopPropagation();
       }}
@@ -159,6 +202,9 @@ export default function PinnedAgentsSection({
           dragged.current = true;
         }}
         onDragEnd={handleDragEnd}
+        onDragCancel={() => {
+          dragged.current = false;
+        }}
       >
         <SidebarLayouts.Section
           title={t("sidebar.appSidebar.pinnedAgents.title")}
@@ -177,6 +223,8 @@ export default function PinnedAgentsSection({
                     highlightable &&
                     (urlAgentId ?? activeAgent?.id) === agent.id
                   }
+                  canWritePins={canWritePins}
+                  togglePin={togglePin}
                 />
               ))
             )}

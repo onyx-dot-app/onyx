@@ -39,7 +39,6 @@ type AgentWrite struct {
 	DatetimeAware               bool             `json:"datetime_aware"`
 	ReplaceBaseSystemPrompt     bool             `json:"replace_base_system_prompt"`
 	IsPublic                    *bool            `json:"is_public"`
-	InstallationPolicy          *string          `json:"installation_policy"`
 	IconName                    *string          `json:"icon_name"`
 	DisplayPriority             *int64           `json:"display_priority"`
 	StarterMessages             []StarterMessage `json:"starter_messages"`
@@ -228,6 +227,17 @@ type isListedRequest struct {
 func (c *Client) SetAgentListed(ctx context.Context, id int64, isListed bool) error {
 	path := fmt.Sprintf("/admin/persona/%d/listed", id)
 	return c.doJSON(ctx, http.MethodPatch, path, isListedRequest{IsListed: isListed}, nil)
+}
+
+type installationPolicyRequest struct {
+	InstallationPolicy string `json:"installation_policy"`
+}
+
+// SetAgentInstallationPolicy sets how users with access get a public agent.
+// This is its own endpoint and needs organization-wide agent management.
+func (c *Client) SetAgentInstallationPolicy(ctx context.Context, id int64, policy string) error {
+	path := fmt.Sprintf("/admin/persona/%d/installation-policy", id)
+	return c.doJSON(ctx, http.MethodPatch, path, installationPolicyRequest{InstallationPolicy: policy}, nil)
 }
 
 type displayPriorityRequest struct {

@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -15,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/onyx-dot-app/onyx/terraform-provider-onyx/internal/client"
 )
@@ -165,10 +167,11 @@ func (r *agentResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 				},
 				MarkdownDescription: "How users with access get a public agent: `REQUIRED` (on for " +
 					"everyone, users cannot turn it off), `DEFAULT` (on until a user turns it off) " +
-					"or `AVAILABLE` (a user adds it, the Onyx default). Setting it requires " +
-					"organization-wide agent-management permission; left out, Terraform does not " +
-					"send it and keeps the stored value. Onyx versions before agent availability " +
-					"do not return it, so it reads as null there.",
+					"or `AVAILABLE` (a user adds it, the Onyx default). Onyx sets this through its " +
+					"own endpoint, which needs organization-wide agent-management permission, so " +
+					"Terraform applies it as a second call after the agent is written. Left out, " +
+					"Terraform does not change it. Onyx versions before agent availability do not " +
+					"return it, so it reads as null there.",
 			},
 			"display_priority": schema.Int64Attribute{
 				Optional: true,
@@ -291,18 +294,15 @@ func (r *agentResource) writeFromModel(
 
 	isPublic := model.IsPublic.ValueBool()
 	return client.AgentWrite{
-		Name:                    model.Name.ValueString(),
-		Description:             model.Description.ValueString(),
-		DocumentSetIDs:          documentSetIDs,
-		ToolIDs:                 toolIDs,
-		SystemPrompt:            model.SystemPrompt.ValueString(),
-		TaskPrompt:              model.TaskPrompt.ValueString(),
-		DatetimeAware:           model.DatetimeAware.ValueBool(),
-		ReplaceBaseSystemPrompt: model.ReplaceBaseSystemPrompt.ValueBool(),
-		IsPublic:                &isPublic,
-		// Only an organization-wide agent manager may set it. An unset value
-		// goes as null, which keeps the stored value.
-		InstallationPolicy:          stringPointer(model.InstallationPolicy),
+		Name:                        model.Name.ValueString(),
+		Description:                 model.Description.ValueString(),
+		DocumentSetIDs:              documentSetIDs,
+		ToolIDs:                     toolIDs,
+		SystemPrompt:                model.SystemPrompt.ValueString(),
+		TaskPrompt:                  model.TaskPrompt.ValueString(),
+		DatetimeAware:               model.DatetimeAware.ValueBool(),
+		ReplaceBaseSystemPrompt:     model.ReplaceBaseSystemPrompt.ValueBool(),
+		IsPublic:                    &isPublic,
 		IconName:                    stringPointer(model.IconName),
 		DisplayPriority:             int64Pointer(model.DisplayPriority),
 		StarterMessages:             starterMessages,
@@ -438,6 +438,26 @@ func (r *agentResource) applyListed(ctx context.Context, id int64, desired bool,
 	return nil
 }
 
+// applyInstallationPolicy applies installation_policy through its own
+// endpoint, which needs organization-wide agent management. It reads the
+// configuration, not the plan: the plan holds the computed state value when
+// the attribute is left out, and an owner without that right must still be
+// able to update the agent.
+func (r *agentResource) applyInstallationPolicy(ctx context.Context, id int64, config tfsdk.Config, remote *client.Agent) error {
+	var configured types.String
+	if diags := config.GetAttribute(ctx, path.Root("installation_policy"), &configured); diags.HasError() {
+		return fmt.Errorf("read installation_policy from the configuration")
+	}
+	if configured.IsNull() || configured.IsUnknown() || remote.InstallationPolicy == configured.ValueString() {
+		return nil
+	}
+	if err := r.client.SetAgentInstallationPolicy(ctx, id, configured.ValueString()); err != nil {
+		return err
+	}
+	remote.InstallationPolicy = configured.ValueString()
+	return nil
+}
+
 // applyDisplayPriority applies display_priority, which the upsert ignores once
 // the agent exists, and reports the value that ended up stored.
 //
@@ -480,6 +500,9 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	// is_listed is a follow-up call. A failure is reported after the state is
 	// written, so the agent that now exists stays tracked.
 	listedErr := r.applyListed(ctx, remote.ID, plan.IsListed.ValueBool(), remote)
+	if listedErr == nil {
+		listedErr = r.applyInstallationPolicy(ctx, remote.ID, req.Config, remote)
+	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {
 		// Record the id even so. Names are unique, so an agent left out of
@@ -490,7 +513,7 @@ func (r *agentResource) Create(ctx context.Context, req resource.CreateRequest, 
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, plan)...)
 	if listedErr != nil {
-		resp.Diagnostics.AddError("Failed to set whether the new Onyx agent is listed", listedErr.Error())
+		resp.Diagnostics.AddError("Failed to finish creating the Onyx agent", listedErr.Error())
 	}
 }
 
@@ -549,6 +572,9 @@ func (r *agentResource) Update(ctx context.Context, req resource.UpdateRequest, 
 	listedErr := r.applyListed(ctx, id, plan.IsListed.ValueBool(), remote)
 	if listedErr == nil {
 		listedErr = r.applyDisplayPriority(ctx, id, plan.DisplayPriority, remote)
+	}
+	if listedErr == nil {
+		listedErr = r.applyInstallationPolicy(ctx, id, req.Config, remote)
 	}
 
 	if !applyRemoteAgent(ctx, &plan, remote, &resp.Diagnostics) {

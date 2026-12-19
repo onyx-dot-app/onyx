@@ -1,5 +1,7 @@
-import { render, screen } from "@tests/setup/test-utils";
-import { SidebarStateProvider } from "@opal/layouts";
+import { KeyboardSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { fireEvent, render, screen, waitFor } from "@tests/setup/test-utils";
+import { SidebarStateProvider, toast } from "@opal/layouts";
 import type { MinimalAgent } from "@/lib/agents/types";
 import { agents } from "@/lib/dev/catalogExamples";
 import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
@@ -22,13 +24,19 @@ const [assistant, first, second, current] = [
 
 let mockPinned: MinimalAgent[] = [];
 let mockActive: MinimalAgent | undefined;
+const mockUpdatePins = jest.fn();
+const mockLinkClick = jest.fn();
+
+jest.mock("@opal/layouts", () => ({
+  ...jest.requireActual("@opal/layouts"),
+  toast: { error: jest.fn() },
+}));
 
 jest.mock("@/lib/agents/hooks", () => ({
   useActiveAgent: () => mockActive,
   usePinnedAgents: () => ({
     pinnedAgents: mockPinned,
-    updatePinnedAgents: jest.fn(),
-    togglePinnedAgent: jest.fn(),
+    updatePinnedAgents: mockUpdatePins,
     canWritePins: true,
     isLoading: false,
   }),
@@ -41,7 +49,10 @@ jest.mock("@/lib/navigation/hooks", () => ({
     isNewSession: () => true,
     isChat: () => false,
     isSharedChat: () => false,
-    linkToAgent: (id: number) => ({ href: `/app?agentId=${id}` }),
+    linkToAgent: (id: number) => ({
+      href: `/app?agentId=${id}`,
+      onClick: mockLinkClick,
+    }),
   }),
 }));
 
@@ -85,4 +96,41 @@ test.each([
   expect(screen.queryByTestId("AppSidebar/pinned-agents") !== null).toBe(
     names.length > 0
   );
+});
+
+function KeyboardSection() {
+  const sensors = useSensors(
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+  return <PinnedAgentsSection sensors={sensors} />;
+}
+
+test("a drag does not block a later keyboard click on a row", () => {
+  mockPinned = [first, second];
+  render(
+    <SidebarStateProvider>
+      <KeyboardSection />
+    </SidebarStateProvider>
+  );
+  const [row] = screen.getAllByTestId("PinnedAgentRow");
+  if (!row) throw new Error("No row.");
+  row.focus();
+  fireEvent.keyDown(row, { code: "Space" });
+  fireEvent.keyDown(row, { code: "Space" });
+  fireEvent.click(screen.getByRole("link", { name: /First/ }), { detail: 0 });
+  expect(mockLinkClick).toHaveBeenCalledTimes(1);
+});
+
+test("a failed unpin shows an error", async () => {
+  mockUpdatePins.mockRejectedValueOnce(new Error("PATCH failed"));
+  rowNames([first, second]);
+  const [unpin] = screen
+    .getAllByRole("button")
+    .filter((element) => element.tagName === "BUTTON");
+  if (!unpin) throw new Error("No unpin button.");
+  fireEvent.click(unpin);
+  await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+  expect(mockUpdatePins).toHaveBeenCalledWith([second]);
 });

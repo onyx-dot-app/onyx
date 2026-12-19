@@ -8,6 +8,7 @@ import {
   resolveLiveAgent,
   resolvePinnedAgents,
   splitAgentsForGallery,
+  withUserPolicies,
 } from "@/chat/agents";
 
 function agent(
@@ -146,6 +147,62 @@ describe("resolveLiveAgent", () => {
         sessionPersonaId: null,
       })?.id,
     ).toBe(2);
+  });
+});
+
+describe("resolveLiveAgent with no pins", () => {
+  const agents = [
+    agent({ id: 2 }),
+    agent({ id: 1, installation_policy: "DEFAULT" }),
+  ];
+
+  it("prefers a recommended agent when the default is disabled", () => {
+    expect(
+      resolveLiveAgent({
+        agents,
+        pinnedAgents: [],
+        disableDefaultAssistant: true,
+        selectedAgentId: null,
+        sessionPersonaId: null,
+      })?.id,
+    ).toBe(1);
+  });
+
+  it("prefers a recommended agent when there is no id-0 agent", () => {
+    expect(
+      resolveLiveAgent({
+        agents,
+        pinnedAgents: [],
+        disableDefaultAssistant: false,
+        selectedAgentId: null,
+        sessionPersonaId: null,
+      })?.id,
+    ).toBe(1);
+  });
+});
+
+describe("withUserPolicies", () => {
+  const state = (
+    persona_id: number,
+    installation_policy: "REQUIRED" | "DEFAULT" | "AVAILABLE",
+  ) => ({ persona_id, installation_policy, active: true, can_toggle: true });
+
+  it("recommends an agent that the user's group requires", () => {
+    const agents = withUserPolicies(
+      [agent({ id: 1 }), agent({ id: 2, installation_policy: "DEFAULT" })],
+      [state(1, "REQUIRED"), state(2, "AVAILABLE")],
+    );
+    const { recommended, all } = splitAgentsForGallery(agents, "");
+    expect(recommended.map((a) => a.id)).toEqual([1]);
+    expect(all.map((a) => a.id)).toEqual([2]);
+  });
+
+  it("does not recommend an agent the user cannot turn on", () => {
+    const [only] = withUserPolicies(
+      [agent({ id: 3, installation_policy: "REQUIRED" })],
+      [],
+    );
+    expect(only?.installation_policy).toBe("AVAILABLE");
   });
 });
 

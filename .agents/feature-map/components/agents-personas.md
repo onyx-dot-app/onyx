@@ -127,9 +127,8 @@ When it fails:
   cannot use, returns a 400 that names the problem.
 - A name that the creator already uses returns a 400 that asks for a rename.
 - An editor who is not the owner can save the form, but a change to public
-  status is dropped without an error. A request from a non-manager that sets
-  `installation_policy` returns a 400 ([[#editor-fields-dropped]]). Listed
-  status changes only through the admin listed route.
+  status is dropped without an error ([[#editor-fields-dropped]]). Listed
+  status and the install setting change only through their admin routes.
 - `NOT_AVAILABLE` for an agent returns a 400 that says to make the agent
   private. Disable of a Required agent returns a 400; Add or Disable of an
   agent the user cannot turn on returns a 404.
@@ -234,13 +233,12 @@ Disable.
 2. `editor-fields-dropped` **Some fields are dropped, not rejected, for
    editors.** On update, `upsert_persona` ignores `is_public` unless the caller
    can delete the agent (`backend/onyx/db/persona.py:can_delete_persona`: owner, owner group or global
-   `MANAGE_AGENTS`). It ignores `is_listed` and `installation_policy` unless
-   the caller has global `MANAGE_AGENTS`. Before that,
-   `backend/onyx/db/persona.py:create_update_persona` returns a 400 to a
-   non-manager who sends `installation_policy`, on create and on update.
-   `PersonaUpsertRequest` has no `is_listed` field and no group settings, so
-   the create and update routes never change them; the admin `listed` and
-   `installation-policy` routes do.
+   `MANAGE_AGENTS`). It ignores `is_listed` unless the caller has global
+   `MANAGE_AGENTS`. `PersonaUpsertRequest` has no `is_listed` and no
+   `installation_policy`, so the create and update routes never change them;
+   the admin `listed` and `installation-policy` routes do. Those routes check
+   the token's scope, which an upsert field could not. Seeding sets the
+   install setting through `ee/onyx/server/seeding.py:PersonaSeed`.
 3. `display-priority-reorder-only` **`display_priority` changes only through
    the reorder route.** `upsert_persona` stores it only when the stored value
    is null, and the web form (`web/src/lib/agents/svc.ts`) always sends null.
@@ -396,8 +394,8 @@ Disable.
   `upsert_persona` ([[#update-replaces-whole-agent]]),
   `web/src/lib/agents/types.ts`, and `buildAgentUpsertRequest` in
   `web/src/lib/agents/svc.ts`. If search needs it, follow
-  [[#persona-search-info-detached]]. If an editor must not set it, gate it like
-  `installation_policy` ([[#editor-fields-dropped]]).
+  [[#persona-search-info-detached]]. If an editor must not set it, give it an
+  admin route like `is_listed` ([[#editor-fields-dropped]]).
 - `add-audience-write` **Add a write that changes an agent's audience.** Copy
   `mark_persona_as_deleted`: change the row, then call
   `mark_persona_user_files_for_sync` (or `_mark_files_need_persona_sync`) for
