@@ -36,10 +36,17 @@ export function getNewSessionNavigation(): number {
 
 type AppPositionType =
   // Chat ids are opaque; agent and project ids are rows.
-  | { location: "chat"; id: string; scheduledTaskId?: string }
+  // `artifactId` opens one of the chat's files in the right panel.
+  | {
+      location: "chat";
+      id: string;
+      scheduledTaskId?: string;
+      artifactId?: string;
+    }
   | { location: "agent" | "project"; id: number }
-  // A prompt fills the new session's input without sending it.
-  | { location: "new-session"; userPrompt?: string }
+  // A prompt fills the new session's input without sending it, and
+  // `artifactId` opens a file in its right panel.
+  | { location: "new-session"; userPrompt?: string; artifactId?: string }
   // A chat someone shared, opened read-only.
   | { location: "shared-chat"; id: string }
   | {
@@ -69,6 +76,7 @@ function hrefFor(value: AppPositionType): Route {
       return routeWithQuery("/app", {
         [SEARCH_PARAM_NAMES.CHAT_ID]: value.id,
         [SEARCH_PARAM_NAMES.SCHEDULED_TASK_ID]: value.scheduledTaskId,
+        [SEARCH_PARAM_NAMES.ARTIFACT_ID]: value.artifactId,
       });
     case "agent":
       return routeWithQuery("/app", {
@@ -91,10 +99,11 @@ function hrefFor(value: AppPositionType): Route {
       // the user may open (`useWindowHomes`).
       return "/admin/ai-providers";
     case "new-session":
-      return value.userPrompt === undefined
+      return value.userPrompt === undefined && value.artifactId === undefined
         ? "/app"
         : routeWithQuery("/app", {
             [SEARCH_PARAM_NAMES.USER_PROMPT]: value.userPrompt,
+            [SEARCH_PARAM_NAMES.ARTIFACT_ID]: value.artifactId,
           });
     case "shared-chat":
       return routeWithQuery("/app", {
@@ -106,7 +115,7 @@ function hrefFor(value: AppPositionType): Route {
 /** Every /app position renders its query on the client, so `go` is shallow. */
 type AppNavigationOptions = Omit<NavigationOptions, "shallow">;
 
-class AppPosition {
+export class AppPosition {
   constructor(
     private value: AppPositionType,
     private navigation: Navigation
@@ -161,8 +170,8 @@ class AppPosition {
   // switches at once instead of waiting on a server render. Spread both onto
   // the link; a caller with its own click handling calls `onClick` first.
 
-  linkToChat(chatSessionId: string): AppLinkProps {
-    return this.linkTo({ location: "chat", id: chatSessionId });
+  linkToChat(chatSessionId: string, artifactId?: string): AppLinkProps {
+    return this.linkTo({ location: "chat", id: chatSessionId, artifactId });
   }
 
   linkToSharedChat(chatSessionId: string): AppLinkProps {
@@ -177,8 +186,12 @@ class AppPosition {
     return this.linkTo({ location: "project", id: projectId });
   }
 
-  linkToNewSession(userPrompt?: string): AppLinkProps {
-    const link = this.linkTo({ location: "new-session", userPrompt });
+  linkToNewSession(userPrompt?: string, artifactId?: string): AppLinkProps {
+    const link = this.linkTo({
+      location: "new-session",
+      userPrompt,
+      artifactId,
+    });
     return {
       href: link.href,
       onClick: (event) => {
