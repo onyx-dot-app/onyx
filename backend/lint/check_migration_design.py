@@ -152,6 +152,56 @@ def _call_name(call: ast.Call) -> str:
     return func.attr if isinstance(func, ast.Attribute) else ""
 
 
+# PostgreSQL allows DROP and RENAME to omit COLUMN.
+_DESTRUCTIVE_SQL = re.compile(
+    r"\bDROP\s+TABLE\b|\bALTER\s+TABLE\b[^;]*?\b(?:"
+    r"DROP(?!\s+(?:CONSTRAINT|DEFAULT|NOT|IDENTITY|EXPRESSION)\b)"
+    r"|RENAME(?!\s+CONSTRAINT\b))\s+",
+    re.IGNORECASE,
+)
+
+
+def _upgrade_nodes(tree: ast.Module) -> Iterator[ast.AST]:
+    # A module-level helper may belong only to downgrade. Lock wrappers also
+    # take helpers as callbacks, so follow name references, not just calls.
+    functions = {f.name: f for f in tree.body if isinstance(f, ast.FunctionDef)}
+    pending = ["upgrade"]
+    while pending:
+        function = functions.pop(pending.pop(), None)
+        if function is None:
+            continue
+        for node in ast.walk(function):
+            if isinstance(node, ast.Name) and node.id in functions:
+                pending.append(node.id)
+            yield node
+
+
+def destructive_lines(tree: ast.Module) -> list[int]:
+    """Find table and column removals in Alembic calls and literal upgrade SQL."""
+    lines: set[int] = set()
+    for node in _upgrade_nodes(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _call_name(node)
+        if name in {"drop_table", "drop_column", "rename_table"} or (
+            name == "alter_column" and _argument(node, "new_column_name") is not None
+        ):
+            lines.add(node.lineno)
+        if name not in {"execute", "exec_driver_sql", "text", "DDL"}:
+            continue
+        sql = _argument(node, "sqltext", 0)
+        if isinstance(sql, ast.JoinedStr):
+            statement = "".join(
+                str(part.value) if isinstance(part, ast.Constant) else "_"
+                for part in sql.values
+            )
+        else:
+            statement = _literal(sql)
+        if isinstance(statement, str) and _DESTRUCTIVE_SQL.search(statement):
+            lines.add(node.lineno)
+    return sorted(lines)
+
+
 def _is_deferrable(call: ast.Call) -> bool:
     return (
         _call_name(call) in _SA_CONSTRAINTS or _op_name(call).startswith("create_")

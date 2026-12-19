@@ -89,6 +89,30 @@ number of revisions increases.
   and attach it with `ADD CONSTRAINT ... USING INDEX` inside `with_bounded_lock_wait`. For a
   primary key, set the columns to NOT NULL first using a validated CHECK constraint.
 
+### Removing a table or column
+
+Cloud migrates while old API pods and workers still serve traffic. Split the change across releases.
+
+1. Stop all reads and writes to the old object. For a rename, add the new column or table first.
+   Keep old writes valid during the transition. Backfill and synchronize data as needed.
+   Give a retained NOT NULL column a server default if new writers omit it. Update the kept
+   objects in `alembic/env.py` when the model drops a mapping.
+2. In the same PR, write the cleanup as a separate Alembic revision with its own ID, upgrade
+   and downgrade. Put it in `pending/` beside the chain's `versions/` directory. Use exactly
+   `down_revision = None`. Keep the revision self-contained. Describe which reads and writes
+   stopped in the docstring. Test it locally against the current head before moving it to
+   `pending/`. Alembic does not run pending files.
+3. The daily **Review deferred migration drops** workflow opens a draft PR for pending files
+   that match the live Cloud tag. It sets each parent to the current head. A change to a
+   pending file must ship again. A beta tag alone does not establish Cloud compatibility.
+4. Before merging, check all API and worker versions, the rollback plan, and self-hosted
+   upgrade paths. Remove obsolete exclusions from `env.py`. If another revision merged,
+   rebase the cleanup by changing only its parent. Cancel a cleanup by deleting its pending file.
+
+The local hook checks common Alembic calls and SQL. Database Tests also compare PostgreSQL
+tables and columns before and after each changed upgrade in both chains. These checks cannot
+prove that old writers still satisfy new constraints or that a backfill preserves data.
+
 ## Tests
 
 Run pytest from the repo root with `uv run`:

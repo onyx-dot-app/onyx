@@ -1,5 +1,6 @@
 """Exercise the migration hook with historical DDL shapes and new revisions."""
 
+import ast
 from pathlib import Path
 from textwrap import indent
 
@@ -139,6 +140,46 @@ def _revision(directory: Path, revision: str, parent: str | None, body: str) -> 
         encoding="utf-8",
     )
     return path
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        'op.drop_column("token_rate_limit", "model_configuration_id")',
+        'op.drop_table("events")',
+        'op.rename_table("events", "log")',
+        'batch_op.alter_column("name", new_column_name="title")',
+        'batch_op.drop_column("name")',
+        'op.execute("DROP TABLE IF EXISTS events")',
+        'op.execute(sa.text("ALTER TABLE t DROP COLUMN IF EXISTS value"))',
+        'conn.exec_driver_sql(f"alter table {name} drop old")',
+        'op.execute(f"ALTER TABLE {name} RENAME TO log")',
+        'op.execute("ALTER TABLE t RENAME COLUMN value TO amount")',
+        'op.execute("ALTER TABLE t RENAME value TO amount")',
+    ],
+)
+def test_destructive_upgrade_in_lock_helper(statement: str) -> None:
+    tree = ast.parse(f"def upgrade():\n    def change():\n        {statement}")
+    assert check_migration_design.destructive_lines(tree) == [3]
+
+
+def test_safe_upgrade_and_destructive_downgrade() -> None:
+    tree = ast.parse(
+        '''"""DROP TABLE events"""
+def upgrade():
+    op.drop_index("ix_old")
+    op.alter_column("events", "name", nullable=True)
+    op.execute("ALTER INDEX ix_old RENAME TO ix_new")
+    op.execute("ALTER TABLE t RENAME CONSTRAINT old TO new")
+    op.execute("ALTER TABLE t DROP CONSTRAINT old")
+    op.execute("ALTER TABLE t ALTER COLUMN value DROP DEFAULT")
+    op.execute("ALTER TABLE t ALTER COLUMN value DROP NOT NULL")
+def downgrade():
+    op.drop_table("events")
+    op.execute("ALTER TABLE t DROP COLUMN value")
+'''
+    )
+    assert check_migration_design.destructive_lines(tree) == []
 
 
 @pytest.mark.parametrize(("rule", "bad", "clean"), _CASES)
@@ -366,3 +407,17 @@ def test_table_replacement_respects_schema(
     if blocked:
         assert len(failures) == 1
         assert "blocking-index:" in failures[0]
+
+
+def test_drops_only_in_helpers_reachable_from_upgrade() -> None:
+    tree = ast.parse("""
+def upgrade():
+    with_bounded_lock_wait(bind, change, "cleanup")
+def change():
+    op.drop_column("items", "old")
+def downgrade():
+    restore()
+def restore():
+    op.drop_column("items", "new")
+""")
+    assert check_migration_design.destructive_lines(tree) == [5]
