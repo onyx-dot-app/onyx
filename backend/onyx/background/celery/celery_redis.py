@@ -5,10 +5,10 @@ import threading
 from typing import Any, cast
 
 from celery import Celery
-from pydantic import BaseModel
 from redis import Redis
 
 from onyx.background.celery.configs.base import CELERY_SEPARATOR
+from onyx.background.celery.models import QueuePeek
 from onyx.configs.app_configs import (
     REDIS_DB_NUMBER_CELERY,
     REDIS_HEALTH_CHECK_INTERVAL,
@@ -153,14 +153,6 @@ def _priority_list_names(queue: str) -> list[str]:
         f"{queue}{CELERY_SEPARATOR}{priority}" if priority > 0 else queue
         for priority in range(len(OnyxCeleryPriority))
     ]
-
-
-class QueuePeek(BaseModel):
-    waiting_count: int
-    # The oldest message of each priority list that has one.
-    oldest_messages: list[dict[str, Any]]
-    # The oldest messages, in the order that a worker reads them.
-    messages: list[dict[str, Any]]
 
 
 def celery_peek_queue(queue: str, r: Redis, limit: int) -> QueuePeek:

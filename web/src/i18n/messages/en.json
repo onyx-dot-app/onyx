@@ -10692,6 +10692,10 @@
         "title": "Background Workers",
         "summary": "{workers, plural, one {# worker answered} other {# workers answered}} · {queues, plural, =0 {no tasks wait} one {tasks wait in # queue} other {tasks wait in # queues}}",
         "loadFailed": "Could not read the background workers. Check that Redis is reachable.",
+        "stale": {
+          "title": "Showing the last good read",
+          "description": "The latest read of the workers failed. These numbers are from {time}."
+        },
         "noWorkers": {
           "title": "No worker answered",
           "description": "Tasks wait in their queues until a worker starts. Check that the background worker containers run."

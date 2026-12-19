@@ -287,10 +287,22 @@ function WorkersBody({ status }: WorkersBodyProps) {
 /** The background workers, the queues each one reads, and the tasks that wait for a worker. */
 export default function WorkersSection() {
   const t = useTranslations("admin.serviceStatus.workers");
+  const locale = useLocale();
   const { data, error } = useWorkerStatus();
   return (
     <Section gap={2} alignItems="stretch" width="full">
       <Content font="main-content-emphasis" title={t("title")} />
+      {data && error && (
+        <MessageCard
+          variant="warning"
+          title={t("stale.title")}
+          description={t("stale.description", {
+            time: new Intl.DateTimeFormat(locale, {
+              timeStyle: "medium",
+            }).format(new Date(data.checked_at)),
+          })}
+        />
+      )}
       {data ? (
         <WorkersBody status={data} />
       ) : error ? (

@@ -10692,6 +10692,10 @@
         "title": "Workers em segundo plano",
         "summary": "{workers, plural, one {# worker respondeu} other {# workers responderam}} · {queues, plural, =0 {nenhuma tarefa em espera} one {há tarefas em espera em # fila} other {há tarefas em espera em # filas}}",
         "loadFailed": "Não foi possível ler os workers em segundo plano. Verifique se o Redis está acessível.",
+        "stale": {
+          "title": "Mostrando a última leitura bem-sucedida",
+          "description": "A última leitura dos workers falhou. Estes números são de {time}."
+        },
         "noWorkers": {
           "title": "Nenhum worker respondeu",
           "description": "As tarefas esperam nas filas até que um worker seja iniciado. Verifique se os contêineres dos workers em segundo plano estão em execução."

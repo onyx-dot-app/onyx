@@ -1,5 +1,6 @@
 import type { CeleryStatus } from "@onyx-ai/shared/api";
-import { render, screen } from "@tests/setup/test-utils";
+import { act, render, screen } from "@tests/setup/test-utils";
+import { useSWRConfig, type ScopedMutator } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import WorkersSection from "@/views/admin/ServiceStatusPage/WorkersSection";
 
@@ -130,4 +131,35 @@ test("shows the server's reason when the read fails", async () => {
   expect(
     screen.getByText("This deployment runs without background workers.")
   ).toBeInTheDocument();
+});
+
+test("keeps the last good read and warns when a later read fails", async () => {
+  const fetchSpy = serve(status());
+  let revalidate: ScopedMutator | undefined;
+  // The test wrapper gives each test its own SWR cache, so the read again goes through it.
+  function CacheHandle() {
+    revalidate = useSWRConfig().mutate;
+    return null;
+  }
+  render(
+    <>
+      <WorkersSection />
+      <CacheHandle />
+    </>
+  );
+  expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
+
+  fetchSpy.mockResolvedValue({
+    ok: false,
+    status: 503,
+    json: jest.fn().mockResolvedValue({ detail: "Redis is down." }),
+  } as unknown as Response);
+  await act(async () => {
+    await revalidate?.(SWR_KEYS.serviceStatusWorkers);
+  });
+
+  expect(
+    await screen.findByText("Showing the last good read")
+  ).toBeInTheDocument();
+  expect(screen.getByText("heavy@pod-1")).toBeInTheDocument();
 });

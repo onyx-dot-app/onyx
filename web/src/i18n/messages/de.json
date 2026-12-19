@@ -10692,6 +10692,10 @@
         "title": "Hintergrund-Worker",
         "summary": "{workers, plural, one {# Worker hat geantwortet} other {# Worker haben geantwortet}} · {queues, plural, =0 {keine wartenden Aufgaben} one {Aufgaben warten in # Warteschlange} other {Aufgaben warten in # Warteschlangen}}",
         "loadFailed": "Die Hintergrund-Worker konnten nicht gelesen werden. Prüfen Sie, ob Redis erreichbar ist.",
+        "stale": {
+          "title": "Letzter erfolgreicher Stand",
+          "description": "Das letzte Lesen der Worker ist fehlgeschlagen. Diese Zahlen stammen von {time}."
+        },
         "noWorkers": {
           "title": "Kein Worker hat geantwortet",
           "description": "Aufgaben warten in ihren Warteschlangen, bis ein Worker startet. Prüfen Sie, ob die Container der Hintergrund-Worker laufen."

@@ -10692,6 +10692,10 @@
         "title": "백그라운드 워커",
         "summary": "{workers, plural, other {워커 #개 응답}} · {queues, plural, =0 {대기 중인 작업 없음} other {큐 #개에서 작업 대기 중}}",
         "loadFailed": "백그라운드 워커를 읽을 수 없습니다. Redis에 연결할 수 있는지 확인하세요.",
+        "stale": {
+          "title": "마지막으로 성공한 읽기 표시 중",
+          "description": "워커의 최근 읽기에 실패했습니다. 이 수치는 {time} 기준입니다."
+        },
         "noWorkers": {
           "title": "응답한 워커가 없습니다",
           "description": "워커가 시작될 때까지 작업이 큐에서 대기합니다. 백그라운드 워커 컨테이너가 실행 중인지 확인하세요."

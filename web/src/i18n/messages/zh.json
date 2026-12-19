@@ -10692,6 +10692,10 @@
         "title": "后台工作进程",
         "summary": "{workers, plural, other {# 个工作进程已响应}} · {queues, plural, =0 {没有等待的任务} other {# 个队列中有等待的任务}}",
         "loadFailed": "无法读取后台工作进程。请检查 Redis 是否可访问。",
+        "stale": {
+          "title": "显示上次成功读取的数据",
+          "description": "最近一次读取工作进程失败。这些数据来自 {time}。"
+        },
         "noWorkers": {
           "title": "没有工作进程响应",
           "description": "任务会在队列中等待，直到有工作进程启动。请检查后台工作进程的容器是否正在运行。"

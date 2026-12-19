@@ -43,7 +43,13 @@ def _read_workers(app: Celery) -> list[CeleryWorker]:
     if not stats:
         return []
 
-    inspect = app.control.inspect(timeout=INSPECT_TIMEOUT_SECONDS, limit=len(stats))
+    # Only the workers that answered get these calls, so a worker that missed
+    # the first deadline cannot take the place of one that answered it.
+    inspect = app.control.inspect(
+        timeout=INSPECT_TIMEOUT_SECONDS,
+        destination=list(stats),
+        limit=len(stats),
+    )
     active_queues = inspect.active_queues() or {}
     active = inspect.active() or {}
     reserved = inspect.reserved() or {}

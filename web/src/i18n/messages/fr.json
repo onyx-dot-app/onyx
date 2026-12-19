@@ -10692,6 +10692,10 @@
         "title": "Workers en arrière-plan",
         "summary": "{workers, plural, one {# worker a répondu} other {# workers ont répondu}} · {queues, plural, =0 {aucune tâche en attente} one {des tâches attendent dans # file} other {des tâches attendent dans # files}}",
         "loadFailed": "Impossible de lire les workers en arrière-plan. Vérifiez que Redis est accessible.",
+        "stale": {
+          "title": "Dernière lecture réussie",
+          "description": "La dernière lecture des workers a échoué. Ces chiffres datent de {time}."
+        },
         "noWorkers": {
           "title": "Aucun worker n'a répondu",
           "description": "Les tâches attendent dans leurs files jusqu'au démarrage d'un worker. Vérifiez que les conteneurs des workers en arrière-plan fonctionnent."
