@@ -181,6 +181,37 @@ describe("resolveLiveAgent with no pins", () => {
   });
 });
 
+describe("resolveLiveAgent with the user's states", () => {
+  it("skips an On by default agent the user turned off", () => {
+    const agents = withUserPolicies(
+      [agent({ id: 1, installation_policy: "DEFAULT" }), agent({ id: 2 })],
+      [
+        {
+          persona_id: 1,
+          installation_policy: "DEFAULT",
+          active: false,
+          can_toggle: true,
+        },
+        {
+          persona_id: 2,
+          installation_policy: "AVAILABLE",
+          active: true,
+          can_toggle: true,
+        },
+      ],
+    );
+    expect(
+      resolveLiveAgent({
+        agents,
+        pinnedAgents: [],
+        disableDefaultAssistant: true,
+        selectedAgentId: null,
+        sessionPersonaId: null,
+      })?.id,
+    ).toBe(2);
+  });
+});
+
 describe("withUserPolicies", () => {
   const state = (
     persona_id: number,
