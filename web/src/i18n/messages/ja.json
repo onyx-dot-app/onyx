@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> は {appName} から完全に削除されます。セッション履歴もすべて削除されます。削除は元に戻せません。",
+        "description": "<strong>{email}</strong> は {appName} から完全に削除されます。セッション履歴もすべて削除されます。ライブラリのファイルも削除されます。削除は元に戻せません。",
         "submit": {
           "label": "削除"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "フォルダー"
+      },
       "processing": {
         "description": "処理中..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "ファイルを公開できませんでした"
+            },
+            "unchanged": {
+              "status": "保存する変更はありません",
+              "named": {
+                "status": "**{name}** に変更はありません"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "オートメーション"
+      },
+      "library": {
+        "label": "ライブラリ"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, other {#件のアクションが管理者によってブロックされています。}}",
     "taskPolicyCountsOffInChats": "許可 {allow} ·確認 {ask} · ブロック {blocked} · チャットではオフ"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "名前",
+        "updated": "変更日",
+        "location": "場所"
+      },
+      "open": "{name} を開く",
+      "menu": "{name} のその他の操作",
+      "details": "{modified} · {size}",
+      "units": "件",
+      "modified": {
+        "justNow": "たった今",
+        "minutesAgo": "{count}分前",
+        "today": "今日 {time}"
+      }
+    },
+    "sidebar": {
+      "title": "ライブラリ",
+      "all": "すべて",
+      "myFiles": "マイファイル"
+    },
+    "folder": {
+      "loading": "ライブラリ",
+      "loadError": "フォルダーを読み込めませんでした。",
+      "retry": "再試行",
+      "childrenError": "このフォルダー内の項目を読み込めませんでした。",
+      "new": "新規",
+      "newFolder": "新しいフォルダー",
+      "empty": {
+        "myFilesTitle": "まだファイルがありません",
+        "folderTitle": "このフォルダーは空です",
+        "editDescription": "ファイルをアップロードするか、フォルダを作成するか、Onyx に作成を依頼します。",
+        "folderDescription": "ここにファイルをアップロードするか、フォルダを作成します。",
+        "askOnyx": "Onyx に作成を依頼",
+        "askOnyxPrompt": "ドキュメントを作成してライブラリに保存してください: "
+      },
+      "notFound": {
+        "title": "フォルダーが見つかりません",
+        "description": "このフォルダーは存在しないか、リンクが正しくありません。",
+        "back": "マイファイルに戻る"
+      }
+    },
+    "newFolder": {
+      "title": "新しいフォルダー",
+      "name": {
+        "title": "名前",
+        "placeholder": "フォルダーに名前を付ける"
+      },
+      "cancel": "キャンセル",
+      "create": "作成",
+      "error": "フォルダーを作成できませんでした。"
+    },
+    "actions": {
+      "download": "ダウンロード",
+      "rename": "名前を変更",
+      "searchable": "検索対象",
+      "searchableDescription": "Onyx が検索時に見つけられます。",
+      "searchableOffByFolder": "フォルダー {folder} が検索対象外のため、オフです。",
+      "searchableError": "検索設定を変更できませんでした。",
+      "open": "開く",
+      "move": "移動",
+      "versionHistory": "バージョン履歴",
+      "delete": "削除",
+      "deleted": "{count, plural, other {# 件のアイテムを削除しました}}",
+      "deleteError": "アイテムを削除できませんでした。",
+      "deleteOneTitle": "{name} を削除しますか?",
+      "deleteFileDescription": "ファイルとそのすべてのバージョンが完全に削除されます。この操作は元に戻せません。",
+      "deleteFolderDescription": "フォルダーとその中のすべてが完全に削除されます。この操作は元に戻せません。"
+    },
+    "rename": {
+      "title": "{name} の名前を変更",
+      "name": "名前",
+      "cancel": "キャンセル",
+      "save": "名前を変更",
+      "error": "項目の名前を変更できませんでした。"
+    },
+    "move": {
+      "titleOne": "{name} を移動",
+      "columns": {
+        "name": "名前"
+      },
+      "pick": "{name} を選択",
+      "open": "{name} を開く",
+      "moveHere": "ここに移動",
+      "moveInto": "{name} に移動",
+      "cancel": "キャンセル",
+      "moved": "{count, plural, one {# 件} other {# 件}}を {folder} に移動しました",
+      "error": "項目を移動できませんでした。",
+      "loadError": "フォルダーを読み込めませんでした。",
+      "empty": "フォルダーはありません",
+      "tableLabel": "フォルダー",
+      "alreadyHere": "項目はすでにこのフォルダーにあります。",
+      "pickHint": "フォルダーを選ぶか、フォルダーを開いて「ここに移動」を選択してください。",
+      "movingFolder": "このフォルダーを移動しています。",
+      "currentFolder": "現在のフォルダー",
+      "openFolder": "フォルダーを開く",
+      "undo": "元に戻す",
+      "movedBack": "{count, plural, other {# 件の項目}}を元の場所に戻しました",
+      "undoError": "項目を元の場所に戻せませんでした。"
+    },
+    "file": {
+      "loadError": "ファイルを読み込めませんでした。",
+      "askOnyx": "Onyx に質問",
+      "tabs": {
+        "details": "詳細",
+        "versions": "バージョン"
+      },
+      "details": {
+        "location": "場所",
+        "modified": "更新日時",
+        "size": "サイズ",
+        "version": "バージョン",
+        "versionValue": "v{version}",
+        "searchable": "検索対象",
+        "yes": "はい",
+        "no": "いいえ",
+        "noByFolder": "いいえ: フォルダー {folder} は検索対象外です",
+        "openChat": "作成元のチャットを開く",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "バージョンが見つかりません",
+        "description": "このバージョンは存在しないか、開く権限がありません。",
+        "openNewest": "最新バージョンを開く"
+      },
+      "versionLoadError": "バージョンを読み込めませんでした。",
+      "retry": "再試行",
+      "openMyFiles": "マイファイルを開く",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "最新",
+        "onyx": "Onyx",
+        "unknownAuthor": "不明",
+        "byline": "{author} · {time}",
+        "open": "開く",
+        "openAriaLabel": "バージョン {version} を開く",
+        "loadError": "バージョンを読み込めませんでした。",
+        "retry": "再試行",
+        "restore": {
+          "label": "復元",
+          "ariaLabel": "バージョン {version} を復元",
+          "successToast": "v{version} を v{newVersion} として復元しました。",
+          "failedToast": "バージョンを復元できませんでした。"
+        },
+        "stale": {
+          "title": "開いた後に変更されました",
+          "description": "ファイルに新しいバージョンがあります。再読み込みして確認してから、もう一度復元してください。",
+          "reload": "再読み込み"
+        },
+        "restoredFrom": "v{version} から復元",
+        "onyxFor": "Onyx（{who, select, you {あなたのため} other {{name} のため}}）",
+        "shown": "表示中",
+        "shownTooltip": "このページはこのバージョンを表示しています。",
+        "ownAuthor": "あなた",
+        "openChat": "チャットを開く",
+        "openChatAriaLabel": "バージョン {version} を作成したチャットを開く",
+        "compare": {
+          "label": "比較",
+          "ariaLabel": "バージョン {version} とバージョン {other} を比較",
+          "title": "v{from} と v{to} を比較",
+          "description": "赤い行は v{from} にのみあります。緑の行は v{to} にのみあります。",
+          "diffTitle": "v{from} → v{to}",
+          "same": "2 つのバージョンのテキストは同じです。",
+          "notText": "これらのバージョンはテキストとして比較できません。",
+          "loadError": "バージョンを読み込めませんでした。",
+          "retry": "再試行"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} / {newest}",
+        "tooltip": "バージョン履歴"
+      },
+      "menu": {
+        "label": "その他の操作",
+        "details": "詳細"
+      },
+      "drawer": {
+        "close": "閉じる"
+      },
+      "meta": {
+        "onyx": "<chat>Onyx が {who, select, you {あなたのために} other {{owner} のために}}作成</chat> · {date}",
+        "person": "{who, select, you {あなた} other {{author}}} · {date}"
+      },
+      "view": {
+        "copy": "コピー",
+        "slides": {
+          "label": "スライド",
+          "counter": "{current} / {total}",
+          "previous": "前のスライド",
+          "next": "次のスライド",
+          "thumbnail": "スライド {number}",
+          "filmstrip": "すべてのスライド"
+        }
+      },
+      "live": {
+        "onyx": "Onyx がこのファイルを変更しました",
+        "onyxFor": "Onyx が {who, select, you {あなたのために} other {{name} のために}}このファイルを変更しました",
+        "person": "{author} が新しいバージョンを保存しました",
+        "ownSave": "新しいバージョンを保存しました",
+        "ownRestore": "v{version} を復元しました",
+        "personRestore": "{author} が v{version} を復元しました",
+        "unknown": "このファイルに新しいバージョンがあります",
+        "arrived": "{count, plural, other {新しいバージョンが # 件届きました。これが最新です。}}",
+        "newer": "このファイルにはより新しいバージョンがあります",
+        "showChanges": "変更の一覧を表示",
+        "hideChanges": "変更の一覧を非表示",
+        "dismiss": "閉じる",
+        "removedMark": "ここでテキストが削除されました",
+        "changes": {
+          "title": "v{version} の変更",
+          "wholeFile": "ファイルが変更されました",
+          "kind": {
+            "added": "追加",
+            "removed": "削除",
+            "changed": "変更"
+          },
+          "more": "{count, plural, other {ほか # 件の変更}}",
+          "before": "変更前",
+          "after": "変更後"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "v{version} を復元",
+        "restoreAriaLabel": "この変更の前のバージョンであるバージョン {version} を復元",
+        "legend": "ファイル内のマーク:"
+      },
+      "olderVersion": {
+        "title": "{newest} 件中のバージョン {version} を表示しています",
+        "restore": "このバージョンを復元",
+        "openNewest": "最新を開く"
+      }
+    },
+    "upload": {
+      "upload": "アップロード",
+      "inputLabel": "ファイルをアップロード",
+      "pickerLabel": "アップロードするファイルを選択",
+      "dropLabel": "ファイルをドロップして {folder} にアップロード",
+      "trayLabel": "アップロード",
+      "title": {
+        "running": "{count, plural, other {# 件のファイルをアップロード中}}",
+        "uploaded": "{count, plural, other {# 件アップロード済み}}",
+        "refused": "{count, plural, other {# 件拒否}}",
+        "failed": "{count, plural, other {# 件失敗}}",
+        "cancelled": "{count, plural, other {# 件キャンセル}}"
+      },
+      "close": "閉じる",
+      "cancel": "アップロードをキャンセル",
+      "cancelFile": "{name} のアップロードをキャンセル",
+      "collapse": "アップロードを折りたたむ",
+      "expand": "アップロードを展開",
+      "announce": "{name}: {status}",
+      "progress": "{name} のアップロードの進行状況",
+      "failed": "ファイルをアップロードできませんでした。",
+      "status": {
+        "queued": "待機中",
+        "uploading": "アップロード中",
+        "asking": "同じ名前のファイルがあります",
+        "uploaded": "アップロード済み",
+        "uploadedAs": "{name} としてアップロード済み",
+        "replaced": "新しいバージョンとして追加済み",
+        "stale": "開いた後に変更されました: v{version}",
+        "cancelled": "キャンセル済み"
+      },
+      "clash": {
+        "title": "同じ名前のファイルがあります",
+        "description": "このフォルダにはすでに「{name}」という名前のファイルがあります。置き換えると、そのファイルの新しいバージョンとして追加されます。両方保持すると、新しい名前で追加されます。",
+        "applyToAll": "すべてに適用",
+        "cancel": "キャンセル",
+        "keepBoth": "両方保持",
+        "replace": "置き換え",
+        "changedTitle": "開いた後に変更されました",
+        "changedDescription": "「{name}」は開いた後に変更されました。現在は v{version} です。置き換えると、アップロードを v{version} の次の新しいバージョンとして追加します。両方を保持すると、新しい名前で追加します。",
+        "changedDescriptionBy": "「{name}」は開いた後に変更されました。現在は {author} による v{version} です。置き換えると、アップロードを v{version} の次の新しいバージョンとして追加します。両方を保持すると、新しい名前で追加します。"
+      }
+    },
+    "views": {
+      "loadError": "一覧を読み込めませんでした。",
+      "all": {
+        "emptyTitle": "最近のファイルはありません",
+        "emptyDescription": "開いた、アップロードした、または変更したファイルがここに表示されます。"
+      }
+    },
+    "home": {
+      "searchPlaceholder": "ライブラリ内の名前を検索",
+      "suggested": "おすすめ",
+      "suggestedError": "おすすめのファイルを読み込めませんでした。",
+      "location": "{drive} / {folder}",
+      "newIn": "{place} に新規",
+      "updatedByIn": "{author} が {place} で更新",
+      "updatedByYouIn": "{place} であなたが更新",
+      "updatedIn": "{place} で更新",
+      "onyx": "Onyx",
+      "resultsFor": "「{query}」の検索結果",
+      "noResultsTitle": "一致なし",
+      "noResultsDescription": "ライブラリの検索はファイル名とフォルダー名だけを対象にします。この名前のファイルやフォルダーはありません。",
+      "openSuggested": "おすすめのファイル {name} を開く",
+      "recent": "最近",
+      "askOnyxSearch": "内容の検索を Onyx に依頼",
+      "askOnyxSearchPrompt": "ライブラリのファイルの内容から次を検索してください: {query}"
+    },
+    "tabs": {
+      "label": "開いているファイル",
+      "library": "ライブラリ",
+      "close": "{name} を閉じる",
+      "untitled": "ファイル",
+      "notFound": "見つかりません"
+    },
+    "notFound": {
+      "title": "このライブラリのページは存在しません",
+      "description": "リンクが正しいことを確認してください。",
+      "openMyFiles": "マイファイルを開く"
+    }
   }
 }

@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> wird dauerhaft aus {appName} entfernt. Der gesamte Sitzungsverlauf wird gelöscht. Das Löschen kann nicht rückgängig gemacht werden.",
+        "description": "<strong>{email}</strong> wird dauerhaft aus {appName} entfernt. Der gesamte Sitzungsverlauf wird gelöscht. Auch die Dateien in der Bibliothek werden gelöscht. Das Löschen kann nicht rückgängig gemacht werden.",
         "submit": {
           "label": "Löschen"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "Ordner"
+      },
       "processing": {
         "description": "Wird verarbeitet..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "Dateien konnten nicht veröffentlicht werden"
+            },
+            "unchanged": {
+              "status": "Nichts Neues zu speichern",
+              "named": {
+                "status": "**{name}** ist unverändert"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "Automatisierungen"
+      },
+      "library": {
+        "label": "Bibliothek"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, one {# Aktion ist von Ihrem Administrator blockiert.} other {# Aktionen sind von Ihrem Administrator blockiert.}}",
     "taskPolicyCountsOffInChats": "{allow} erlauben · {ask} fragen · {blocked} blockiert · in Ihren Chats aus"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "Name",
+        "updated": "Geändert am",
+        "location": "Speicherort"
+      },
+      "open": "{name} öffnen",
+      "menu": "Mehr für {name}",
+      "details": "{modified} · {size}",
+      "units": "Elemente",
+      "modified": {
+        "justNow": "Gerade eben",
+        "minutesAgo": "vor {count} Min.",
+        "today": "Heute {time}"
+      }
+    },
+    "sidebar": {
+      "title": "Bibliothek",
+      "all": "Alle",
+      "myFiles": "Meine Dateien"
+    },
+    "folder": {
+      "loading": "Bibliothek",
+      "loadError": "Der Ordner konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "childrenError": "Die Elemente in diesem Ordner konnten nicht geladen werden.",
+      "new": "Neu",
+      "newFolder": "Neuer Ordner",
+      "empty": {
+        "myFilesTitle": "Noch keine Dateien",
+        "folderTitle": "Dieser Ordner ist leer",
+        "editDescription": "Laden Sie Dateien hoch, erstellen Sie einen Ordner oder lassen Sie Onyx etwas erstellen.",
+        "folderDescription": "Laden Sie hier Dateien hoch oder erstellen Sie einen Ordner.",
+        "askOnyx": "Onyx etwas erstellen lassen",
+        "askOnyxPrompt": "Erstelle ein Dokument und speichere es in meiner Bibliothek: "
+      },
+      "notFound": {
+        "title": "Ordner nicht gefunden",
+        "description": "Dieser Ordner existiert nicht, oder sein Link ist nicht korrekt.",
+        "back": "Zurück zu Meine Dateien"
+      }
+    },
+    "newFolder": {
+      "title": "Neuer Ordner",
+      "name": {
+        "title": "Name",
+        "placeholder": "Ordner benennen"
+      },
+      "cancel": "Abbrechen",
+      "create": "Erstellen",
+      "error": "Der Ordner konnte nicht erstellt werden."
+    },
+    "actions": {
+      "download": "Herunterladen",
+      "rename": "Umbenennen",
+      "searchable": "Durchsuchbar",
+      "searchableDescription": "Onyx kann es bei der Suche finden.",
+      "searchableOffByFolder": "Aus, weil der Ordner {folder} nicht durchsuchbar ist.",
+      "searchableError": "Die Sucheinstellung konnte nicht geändert werden.",
+      "open": "Öffnen",
+      "move": "Verschieben",
+      "versionHistory": "Versionsverlauf",
+      "delete": "Löschen",
+      "deleted": "{count, plural, one {# Element gelöscht} other {# Elemente gelöscht}}",
+      "deleteError": "Die Elemente konnten nicht gelöscht werden.",
+      "deleteOneTitle": "{name} löschen?",
+      "deleteFileDescription": "Die Datei und alle ihre Versionen werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
+      "deleteFolderDescription": "Der Ordner und sein gesamter Inhalt werden endgültig gelöscht. Dies kann nicht rückgängig gemacht werden."
+    },
+    "rename": {
+      "title": "{name} umbenennen",
+      "name": "Name",
+      "cancel": "Abbrechen",
+      "save": "Umbenennen",
+      "error": "Das Element konnte nicht umbenannt werden."
+    },
+    "move": {
+      "titleOne": "{name} verschieben",
+      "columns": {
+        "name": "Name"
+      },
+      "pick": "{name} auswählen",
+      "open": "{name} öffnen",
+      "moveHere": "Hierher verschieben",
+      "moveInto": "Nach {name} verschieben",
+      "cancel": "Abbrechen",
+      "moved": "{count, plural, one {# Element} other {# Elemente}} nach {folder} verschoben",
+      "error": "Die Elemente konnten nicht verschoben werden.",
+      "loadError": "Die Ordner konnten nicht geladen werden.",
+      "empty": "Hier sind keine Ordner",
+      "tableLabel": "Ordner",
+      "alreadyHere": "Die Elemente befinden sich bereits in diesem Ordner.",
+      "pickHint": "Wählen Sie einen Ordner aus, oder öffnen Sie einen Ordner und wählen Sie Hierher verschieben.",
+      "movingFolder": "Sie verschieben diesen Ordner.",
+      "currentFolder": "Aktueller Ordner",
+      "openFolder": "Ordner öffnen",
+      "undo": "Rückgängig",
+      "movedBack": "{count, plural, one {# Element} other {# Elemente}} zurückverschoben",
+      "undoError": "Die Elemente konnten nicht zurückverschoben werden."
+    },
+    "file": {
+      "loadError": "Die Datei konnte nicht geladen werden.",
+      "askOnyx": "Onyx fragen",
+      "tabs": {
+        "details": "Details",
+        "versions": "Versionen"
+      },
+      "details": {
+        "location": "Speicherort",
+        "modified": "Geändert",
+        "size": "Größe",
+        "version": "Version",
+        "versionValue": "v{version}",
+        "searchable": "Durchsuchbar",
+        "yes": "Ja",
+        "no": "Nein",
+        "noByFolder": "Nein: Der Ordner {folder} ist nicht durchsuchbar",
+        "openChat": "Chat öffnen, der sie erstellt hat",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "Version nicht gefunden",
+        "description": "Diese Version der Datei existiert nicht, oder Sie können sie nicht öffnen.",
+        "openNewest": "Neueste Version öffnen"
+      },
+      "versionLoadError": "Die Version konnte nicht geladen werden.",
+      "retry": "Erneut versuchen",
+      "openMyFiles": "Meine Dateien öffnen",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "Neueste",
+        "onyx": "Onyx",
+        "unknownAuthor": "Unbekannt",
+        "byline": "{author} · {time}",
+        "open": "Öffnen",
+        "openAriaLabel": "Version {version} öffnen",
+        "loadError": "Die Versionen konnten nicht geladen werden.",
+        "retry": "Erneut versuchen",
+        "restore": {
+          "label": "Wiederherstellen",
+          "ariaLabel": "Version {version} wiederherstellen",
+          "successToast": "v{version} als v{newVersion} wiederhergestellt.",
+          "failedToast": "Die Version konnte nicht wiederhergestellt werden."
+        },
+        "stale": {
+          "title": "Seit dem Öffnen geändert",
+          "description": "Die Datei hat eine neuere Version. Laden Sie neu, um sie zu sehen, und stellen Sie dann erneut wieder her.",
+          "reload": "Neu laden"
+        },
+        "restoredFrom": "Wiederhergestellt aus v{version}",
+        "onyxFor": "Onyx {who, select, you {für Sie} other {für {name}}}",
+        "shown": "Angezeigt",
+        "shownTooltip": "Die Seite zeigt diese Version.",
+        "ownAuthor": "Sie",
+        "openChat": "Chat öffnen",
+        "openChatAriaLabel": "Chat öffnen, der Version {version} erstellt hat",
+        "compare": {
+          "label": "Vergleichen",
+          "ariaLabel": "Version {version} mit Version {other} vergleichen",
+          "title": "v{from} mit v{to} vergleichen",
+          "description": "Rote Zeilen gibt es nur in v{from}. Grüne Zeilen gibt es nur in v{to}.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "Die beiden Versionen haben denselben Text.",
+          "notText": "Diese Versionen können nicht als Text verglichen werden.",
+          "loadError": "Die Versionen konnten nicht geladen werden.",
+          "retry": "Erneut versuchen"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} von {newest}",
+        "tooltip": "Versionsverlauf"
+      },
+      "menu": {
+        "label": "Weitere Aktionen",
+        "details": "Details"
+      },
+      "drawer": {
+        "close": "Schließen"
+      },
+      "meta": {
+        "onyx": "<chat>Von Onyx {who, select, you {für Sie} other {für {owner}}} entworfen</chat> · {date}",
+        "person": "{who, select, you {Von Ihnen} other {Von {author}}} · {date}"
+      },
+      "view": {
+        "copy": "Kopieren",
+        "slides": {
+          "label": "Folien",
+          "counter": "{current} / {total}",
+          "previous": "Vorherige Folie",
+          "next": "Nächste Folie",
+          "thumbnail": "Folie {number}",
+          "filmstrip": "Alle Folien"
+        }
+      },
+      "live": {
+        "onyx": "Onyx hat diese Datei geändert",
+        "onyxFor": "Onyx hat diese Datei {who, select, you {für Sie} other {für {name}}} geändert",
+        "person": "{author} hat eine neue Version gespeichert",
+        "ownSave": "Sie haben eine neue Version gespeichert",
+        "ownRestore": "Sie haben v{version} wiederhergestellt",
+        "personRestore": "{author} hat v{version} wiederhergestellt",
+        "unknown": "Diese Datei hat eine neue Version",
+        "arrived": "{count, plural, other {# neue Versionen sind eingetroffen. Dies ist die neueste.}}",
+        "newer": "Diese Datei hat eine neuere Version",
+        "showChanges": "Liste der Änderungen anzeigen",
+        "hideChanges": "Liste der Änderungen ausblenden",
+        "dismiss": "Schließen",
+        "removedMark": "Hier wurde Text entfernt",
+        "changes": {
+          "title": "Änderungen in v{version}",
+          "wholeFile": "Die Datei wurde geändert",
+          "kind": {
+            "added": "Hinzugefügt",
+            "removed": "Entfernt",
+            "changed": "Geändert"
+          },
+          "more": "{count, plural, one {und # weitere Änderung} other {und # weitere Änderungen}}",
+          "before": "Vorher",
+          "after": "Nachher"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "v{version} wiederherstellen",
+        "restoreAriaLabel": "Version {version} wiederherstellen, die Version vor dieser Änderung",
+        "legend": "Markierungen in der Datei:"
+      },
+      "olderVersion": {
+        "title": "Sie sehen Version {version} von {newest}",
+        "restore": "Diese Version wiederherstellen",
+        "openNewest": "Neueste öffnen"
+      }
+    },
+    "upload": {
+      "upload": "Hochladen",
+      "inputLabel": "Dateien hochladen",
+      "pickerLabel": "Dateien zum Hochladen auswählen",
+      "dropLabel": "Dateien hier ablegen, um sie in {folder} hochzuladen",
+      "trayLabel": "Uploads",
+      "title": {
+        "running": "{count, plural, one {# Datei wird hochgeladen} other {# Dateien werden hochgeladen}}",
+        "uploaded": "{count, plural, other {# hochgeladen}}",
+        "refused": "{count, plural, other {# abgelehnt}}",
+        "failed": "{count, plural, other {# fehlgeschlagen}}",
+        "cancelled": "{count, plural, other {# abgebrochen}}"
+      },
+      "close": "Schließen",
+      "cancel": "Upload abbrechen",
+      "cancelFile": "Upload von {name} abbrechen",
+      "collapse": "Uploads einklappen",
+      "expand": "Uploads ausklappen",
+      "announce": "{name}: {status}",
+      "progress": "Upload-Fortschritt von {name}",
+      "failed": "Die Datei konnte nicht hochgeladen werden.",
+      "status": {
+        "queued": "Wartet",
+        "uploading": "Wird hochgeladen",
+        "asking": "Eine Datei hat diesen Namen",
+        "uploaded": "Hochgeladen",
+        "uploadedAs": "Hochgeladen als {name}",
+        "replaced": "Als neue Version hinzugefügt",
+        "stale": "Geändert, seit Sie sie geöffnet haben: v{version}",
+        "cancelled": "Abgebrochen"
+      },
+      "clash": {
+        "title": "Eine Datei mit diesem Namen existiert",
+        "description": "Dieser Ordner enthält bereits eine Datei namens „{name}“. Ersetzen fügt den Upload als neue Version dieser Datei hinzu. Beide behalten fügt ihn mit einem neuen Namen hinzu.",
+        "applyToAll": "Auf alle anwenden",
+        "cancel": "Abbrechen",
+        "keepBoth": "Beide behalten",
+        "replace": "Ersetzen",
+        "changedTitle": "Geändert, seit Sie sie geöffnet haben",
+        "changedDescription": "„{name}“ wurde geändert, seit Sie sie geöffnet haben. Sie ist jetzt v{version}. Ersetzen fügt den Upload als neue Version nach v{version} hinzu. Beide behalten fügt ihn mit einem neuen Namen hinzu.",
+        "changedDescriptionBy": "„{name}“ wurde geändert, seit Sie sie geöffnet haben. Sie ist jetzt v{version} von {author}. Ersetzen fügt den Upload als neue Version nach v{version} hinzu. Beide behalten fügt ihn mit einem neuen Namen hinzu."
+      }
+    },
+    "views": {
+      "loadError": "Die Liste konnte nicht geladen werden.",
+      "all": {
+        "emptyTitle": "Keine zuletzt verwendeten Dateien",
+        "emptyDescription": "Dateien, die Sie öffnen, hochladen oder ändern, erscheinen hier."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "Namen in der Bibliothek suchen",
+      "suggested": "Vorgeschlagen",
+      "suggestedError": "Die vorgeschlagenen Dateien konnten nicht geladen werden.",
+      "location": "{drive} / {folder}",
+      "newIn": "Neu in {place}",
+      "updatedByIn": "Aktualisiert von {author} in {place}",
+      "updatedByYouIn": "Von Ihnen aktualisiert in {place}",
+      "updatedIn": "Aktualisiert in {place}",
+      "onyx": "Onyx",
+      "resultsFor": "Ergebnisse für „{query}“",
+      "noResultsTitle": "Keine Treffer",
+      "noResultsDescription": "Die Bibliothekssuche prüft nur Datei- und Ordnernamen. Keine Datei und kein Ordner hat diesen Namen.",
+      "openSuggested": "Vorgeschlagene Datei {name} öffnen",
+      "recent": "Zuletzt verwendet",
+      "askOnyxSearch": "Onyx im Inhalt suchen lassen",
+      "askOnyxSearchPrompt": "Durchsuche den Inhalt meiner Bibliotheksdateien nach: {query}"
+    },
+    "tabs": {
+      "label": "Geöffnete Dateien",
+      "library": "Bibliothek",
+      "close": "{name} schließen",
+      "untitled": "Datei",
+      "notFound": "Nicht gefunden"
+    },
+    "notFound": {
+      "title": "Diese Bibliotheksseite gibt es nicht",
+      "description": "Prüfen Sie, ob der Link richtig ist.",
+      "openMyFiles": "Meine Dateien öffnen"
+    }
   }
 }

@@ -9068,7 +9068,7 @@
         }
       },
       "deleteModal": {
-        "description": "<strong>{email}</strong> se eliminará de {appName} de forma permanente. Se borrará todo su historial de sesiones. La eliminación no se puede deshacer.",
+        "description": "<strong>{email}</strong> se eliminará de {appName} de forma permanente. Se borrará todo su historial de sesiones. También se borrarán sus archivos de la Biblioteca. La eliminación no se puede deshacer.",
         "submit": {
           "label": "Eliminar"
         },
@@ -11891,6 +11891,9 @@
   },
   "cards": {
     "file": {
+      "folder": {
+        "description": "Carpeta"
+      },
       "processing": {
         "description": "Procesando..."
       },
@@ -13116,6 +13119,12 @@
             },
             "failed": {
               "status": "No se pudieron publicar los archivos"
+            },
+            "unchanged": {
+              "status": "Nada nuevo que guardar",
+              "named": {
+                "status": "**{name}** no cambió"
+              }
             }
           },
           "browser": {
@@ -16529,6 +16538,9 @@
       },
       "scheduled": {
         "label": "Automatizaciones"
+      },
+      "library": {
+        "label": "Biblioteca"
       }
     },
     "appSidebar": {
@@ -18561,5 +18573,319 @@
     },
     "adminBlocked": "{count, plural, one {Tu administrador bloqueó # acción.} other {Tu administrador bloqueó # acciones.}}",
     "taskPolicyCountsOffInChats": "{allow} permitir · {ask} preguntar · {blocked} bloqueadas · desactivada en tus chats"
+  },
+  "library": {
+    "table": {
+      "columns": {
+        "name": "Nombre",
+        "updated": "Modificado",
+        "location": "Ubicación"
+      },
+      "open": "Abrir {name}",
+      "menu": "Más para {name}",
+      "details": "{modified} · {size}",
+      "units": "elementos",
+      "modified": {
+        "justNow": "Justo ahora",
+        "minutesAgo": "hace {count} min",
+        "today": "Hoy {time}"
+      }
+    },
+    "sidebar": {
+      "title": "Biblioteca",
+      "all": "Todo",
+      "myFiles": "Mis archivos"
+    },
+    "folder": {
+      "loading": "Biblioteca",
+      "loadError": "No se pudo cargar la carpeta.",
+      "retry": "Intentar de nuevo",
+      "childrenError": "No se pudieron cargar los elementos de esta carpeta.",
+      "new": "Nuevo",
+      "newFolder": "Nueva carpeta",
+      "empty": {
+        "myFilesTitle": "Aún no hay archivos",
+        "folderTitle": "Esta carpeta está vacía",
+        "editDescription": "Sube archivos, crea una carpeta o pide a Onyx que cree algo.",
+        "folderDescription": "Sube archivos o crea una carpeta aquí.",
+        "askOnyx": "Pedir a Onyx que cree algo",
+        "askOnyxPrompt": "Crea un documento y guárdalo en mi biblioteca: "
+      },
+      "notFound": {
+        "title": "No se encontró la carpeta",
+        "description": "Esta carpeta no existe o su enlace no es correcto.",
+        "back": "Volver a Mis archivos"
+      }
+    },
+    "newFolder": {
+      "title": "Nueva carpeta",
+      "name": {
+        "title": "Nombre",
+        "placeholder": "Pon nombre a la carpeta"
+      },
+      "cancel": "Cancelar",
+      "create": "Crear",
+      "error": "No se pudo crear la carpeta."
+    },
+    "actions": {
+      "download": "Descargar",
+      "rename": "Cambiar nombre",
+      "searchable": "Buscable",
+      "searchableDescription": "Onyx puede encontrarlo al buscar.",
+      "searchableOffByFolder": "Desactivado porque la carpeta {folder} no se puede buscar.",
+      "searchableError": "No se pudo cambiar la configuración de búsqueda.",
+      "open": "Abrir",
+      "move": "Mover",
+      "versionHistory": "Historial de versiones",
+      "delete": "Eliminar",
+      "deleted": "{count, plural, one {Se eliminó # elemento} other {Se eliminaron # elementos}}",
+      "deleteError": "No se pudieron eliminar los elementos.",
+      "deleteOneTitle": "¿Eliminar {name}?",
+      "deleteFileDescription": "El archivo y todas sus versiones se eliminan de forma permanente. No puedes deshacer esta acción.",
+      "deleteFolderDescription": "La carpeta y todo su contenido se eliminan de forma permanente. No puedes deshacer esta acción."
+    },
+    "rename": {
+      "title": "Cambiar nombre de {name}",
+      "name": "Nombre",
+      "cancel": "Cancelar",
+      "save": "Cambiar nombre",
+      "error": "No se pudo cambiar el nombre del elemento."
+    },
+    "move": {
+      "titleOne": "Mover {name}",
+      "columns": {
+        "name": "Nombre"
+      },
+      "pick": "Elegir {name}",
+      "open": "Abrir {name}",
+      "moveHere": "Mover aquí",
+      "moveInto": "Mover a {name}",
+      "cancel": "Cancelar",
+      "moved": "{count, plural, one {# elemento movido} other {# elementos movidos}} a {folder}",
+      "error": "No se pudieron mover los elementos.",
+      "loadError": "No se pudieron cargar las carpetas.",
+      "empty": "No hay carpetas aquí",
+      "tableLabel": "Carpetas",
+      "alreadyHere": "Los elementos ya están en esta carpeta.",
+      "pickHint": "Elige una carpeta, o abre una y selecciona Mover aquí.",
+      "movingFolder": "Estás moviendo esta carpeta.",
+      "currentFolder": "Carpeta actual",
+      "openFolder": "Abrir carpeta",
+      "undo": "Deshacer",
+      "movedBack": "{count, plural, one {# elemento devuelto} other {# elementos devueltos}} a su lugar",
+      "undoError": "No se pudieron devolver los elementos a su lugar."
+    },
+    "file": {
+      "loadError": "No se pudo cargar el archivo.",
+      "askOnyx": "Preguntar a Onyx",
+      "tabs": {
+        "details": "Detalles",
+        "versions": "Versiones"
+      },
+      "details": {
+        "location": "Ubicación",
+        "modified": "Modificado",
+        "size": "Tamaño",
+        "version": "Versión",
+        "versionValue": "v{version}",
+        "searchable": "Buscable",
+        "yes": "Sí",
+        "no": "No",
+        "noByFolder": "No: la carpeta {folder} no se puede buscar",
+        "openChat": "Abrir el chat que lo creó",
+        "locationSeparator": " › "
+      },
+      "versionNotFound": {
+        "title": "Versión no encontrada",
+        "description": "Esta versión del archivo no existe o no puede abrirla.",
+        "openNewest": "Abrir la versión más reciente"
+      },
+      "versionLoadError": "No se pudo cargar la versión.",
+      "retry": "Intentar de nuevo",
+      "openMyFiles": "Abrir Mis archivos",
+      "versions": {
+        "versionLabel": "v{version}",
+        "newestBadge": "Más reciente",
+        "onyx": "Onyx",
+        "unknownAuthor": "Desconocido",
+        "byline": "{author} · {time}",
+        "open": "Abrir",
+        "openAriaLabel": "Abrir la versión {version}",
+        "loadError": "No se pudieron cargar las versiones.",
+        "retry": "Intentar de nuevo",
+        "restore": {
+          "label": "Restaurar",
+          "ariaLabel": "Restaurar la versión {version}",
+          "successToast": "v{version} restaurada como v{newVersion}.",
+          "failedToast": "No se pudo restaurar la versión."
+        },
+        "stale": {
+          "title": "Cambió desde que lo abriste",
+          "description": "El archivo tiene una versión más reciente. Recarga para verla y vuelve a restaurar.",
+          "reload": "Recargar"
+        },
+        "restoredFrom": "Restaurada desde la v{version}",
+        "onyxFor": "Onyx {who, select, you {para ti} other {para {name}}}",
+        "shown": "Mostrada",
+        "shownTooltip": "La página muestra esta versión.",
+        "ownAuthor": "Tú",
+        "openChat": "Abrir chat",
+        "openChatAriaLabel": "Abrir el chat que creó la versión {version}",
+        "compare": {
+          "label": "Comparar",
+          "ariaLabel": "Comparar la versión {version} con la versión {other}",
+          "title": "Comparar v{from} con v{to}",
+          "description": "Las líneas rojas solo están en v{from}. Las líneas verdes solo están en v{to}.",
+          "diffTitle": "v{from} → v{to}",
+          "same": "Las dos versiones tienen el mismo texto.",
+          "notText": "Estas versiones no se pueden comparar como texto.",
+          "loadError": "No se pudieron cargar las versiones.",
+          "retry": "Reintentar"
+        }
+      },
+      "chip": {
+        "version": "v{version}",
+        "older": "v{version} de {newest}",
+        "tooltip": "Historial de versiones"
+      },
+      "menu": {
+        "label": "Más acciones",
+        "details": "Detalles"
+      },
+      "drawer": {
+        "close": "Cerrar"
+      },
+      "meta": {
+        "onyx": "<chat>Redactado por Onyx {who, select, you {para ti} other {para {owner}}}</chat> · {date}",
+        "person": "{who, select, you {Por ti} other {Por {author}}} · {date}"
+      },
+      "view": {
+        "copy": "Copiar",
+        "slides": {
+          "label": "Diapositivas",
+          "counter": "{current} / {total}",
+          "previous": "Diapositiva anterior",
+          "next": "Diapositiva siguiente",
+          "thumbnail": "Diapositiva {number}",
+          "filmstrip": "Todas las diapositivas"
+        }
+      },
+      "live": {
+        "onyx": "Onyx cambió este archivo",
+        "onyxFor": "Onyx cambió este archivo {who, select, you {para ti} other {para {name}}}",
+        "person": "{author} guardó una versión nueva",
+        "ownSave": "Guardaste una versión nueva",
+        "ownRestore": "Restauraste la v{version}",
+        "personRestore": "{author} restauró la v{version}",
+        "unknown": "Este archivo tiene una versión nueva",
+        "arrived": "{count, plural, other {Llegaron # versiones nuevas. Esta es la más reciente.}}",
+        "newer": "Este archivo tiene una versión más reciente",
+        "showChanges": "Mostrar lista de cambios",
+        "hideChanges": "Ocultar lista de cambios",
+        "dismiss": "Descartar",
+        "removedMark": "Aquí se eliminó texto",
+        "changes": {
+          "title": "Cambios en la v{version}",
+          "wholeFile": "El archivo cambió",
+          "kind": {
+            "added": "Añadido",
+            "removed": "Eliminado",
+            "changed": "Cambiado"
+          },
+          "more": "{count, plural, one {y # cambio más} other {y # cambios más}}",
+          "before": "Antes",
+          "after": "Después"
+        },
+        "versionTime": "v{version} · {time}",
+        "restore": "Restaurar v{version}",
+        "restoreAriaLabel": "Restaurar la versión {version}, la versión anterior a este cambio",
+        "legend": "Marcas en el archivo:"
+      },
+      "olderVersion": {
+        "title": "Estás viendo la versión {version} de {newest}",
+        "restore": "Restaurar esta versión",
+        "openNewest": "Abrir la más reciente"
+      }
+    },
+    "upload": {
+      "upload": "Subir",
+      "inputLabel": "Subir archivos",
+      "pickerLabel": "Elegir archivos para subir",
+      "dropLabel": "Suelta archivos para subirlos a {folder}",
+      "trayLabel": "Subidas",
+      "title": {
+        "running": "{count, plural, one {Subiendo # archivo} other {Subiendo # archivos}}",
+        "uploaded": "{count, plural, one {# subido} other {# subidos}}",
+        "refused": "{count, plural, one {# rechazado} other {# rechazados}}",
+        "failed": "{count, plural, other {# con error}}",
+        "cancelled": "{count, plural, one {# cancelado} other {# cancelados}}"
+      },
+      "close": "Cerrar",
+      "cancel": "Cancelar subida",
+      "cancelFile": "Cancelar la subida de {name}",
+      "collapse": "Contraer subidas",
+      "expand": "Expandir subidas",
+      "announce": "{name}: {status}",
+      "progress": "Progreso de la subida de {name}",
+      "failed": "No se pudo subir el archivo.",
+      "status": {
+        "queued": "En espera",
+        "uploading": "Subiendo",
+        "asking": "Ya hay un archivo con este nombre",
+        "uploaded": "Subido",
+        "uploadedAs": "Subido como {name}",
+        "replaced": "Añadido como versión nueva",
+        "stale": "Cambió desde que lo abriste: v{version}",
+        "cancelled": "Cancelado"
+      },
+      "clash": {
+        "title": "Ya existe un archivo con este nombre",
+        "description": "Esta carpeta ya tiene un archivo llamado \"{name}\". Reemplazar añade la subida como una versión nueva de ese archivo. Conservar ambos la añade con otro nombre.",
+        "applyToAll": "Aplicar a todos",
+        "cancel": "Cancelar",
+        "keepBoth": "Conservar ambos",
+        "replace": "Reemplazar",
+        "changedTitle": "Cambió desde que lo abriste",
+        "changedDescription": "\"{name}\" cambió desde que lo abriste. Ahora es la v{version}. Reemplazar agrega la carga como una nueva versión después de la v{version}. Conservar ambos la agrega con un nombre nuevo.",
+        "changedDescriptionBy": "\"{name}\" cambió desde que lo abriste. Ahora es la v{version}, de {author}. Reemplazar agrega la carga como una nueva versión después de la v{version}. Conservar ambos la agrega con un nombre nuevo."
+      }
+    },
+    "views": {
+      "loadError": "No se pudo cargar la lista.",
+      "all": {
+        "emptyTitle": "No hay archivos recientes",
+        "emptyDescription": "Aquí aparecen los archivos que abres, subes o cambias."
+      }
+    },
+    "home": {
+      "searchPlaceholder": "Buscar nombres en la biblioteca",
+      "suggested": "Sugeridos",
+      "suggestedError": "No se pudieron cargar los archivos sugeridos.",
+      "location": "{drive} / {folder}",
+      "newIn": "Nuevo en {place}",
+      "updatedByIn": "Actualizado por {author} en {place}",
+      "updatedByYouIn": "Actualizado por ti en {place}",
+      "updatedIn": "Actualizado en {place}",
+      "onyx": "Onyx",
+      "resultsFor": "Resultados para «{query}»",
+      "noResultsTitle": "Sin coincidencias",
+      "noResultsDescription": "La búsqueda de la biblioteca solo mira los nombres de archivos y carpetas. Ningún archivo o carpeta tiene este nombre.",
+      "openSuggested": "Abrir el archivo sugerido {name}",
+      "recent": "Recientes",
+      "askOnyxSearch": "Pedir a Onyx que busque en el contenido",
+      "askOnyxSearchPrompt": "Busca en el contenido de los archivos de mi biblioteca: {query}"
+    },
+    "tabs": {
+      "label": "Archivos abiertos",
+      "library": "Biblioteca",
+      "close": "Cerrar {name}",
+      "untitled": "Archivo",
+      "notFound": "No encontrado"
+    },
+    "notFound": {
+      "title": "Esta página de la biblioteca no existe",
+      "description": "Comprueba que el enlace es correcto.",
+      "openMyFiles": "Abrir Mis archivos"
+    }
   }
 }
