@@ -133,7 +133,7 @@ test("a new version of a file updates its tile in place", () => {
   expect(screen.getByRole("button", { name: "Open Q4 report" })).toBe(tile);
 });
 
-test("a file's preview renders HTML in a sandboxed frame with its own actions", async () => {
+test("a file's preview renders HTML in a sandboxed frame with its download", async () => {
   jest
     .mocked(fetchChatFile)
     .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
@@ -154,8 +154,8 @@ test("a file's preview renders HTML in a sandboxed frame with its own actions", 
   );
   expect(within(preview).getByRole("link", { name: "Download" })).toBeVisible();
   expect(
-    within(preview).getByRole("button", { name: "Show source" })
-  ).toBeVisible();
+    within(preview).queryByRole("button", { name: "Show source" })
+  ).toBeNull();
 });
 
 test("a text tile shows the start of its file once it nears the view", async () => {
