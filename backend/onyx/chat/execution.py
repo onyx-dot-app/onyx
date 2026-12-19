@@ -1610,22 +1610,28 @@ def _delegate_builder(
     root_tools: Sequence[Tool],
     on_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
 ) -> DelegateBuilder:
-    """Builds a delegated agent's child on the sandbox turn of `root_tools`.
-    `on_tools` gets the agent's address and the child's tools, for the run
+    """Builds a delegated agent's child on the sandbox turn of `root_tools`,
+    which also copies the agent's files. `on_tools` gets the agent's address and the child's tools, for the run
     store's approvals."""
 
     def build(address: str | None) -> DelegatedChild:
-        definition, child_setup, llm = delegated_child_setup(setup, user, address)
+        definition, child_setup, llm, vm_chat_files = delegated_child_setup(
+            setup, user, address
+        )
+        sandbox_turn = next(
+            (tool.turn for tool in root_tools if isinstance(tool, SandboxTool)),
+            None,
+        )
+        if sandbox_turn is not None:
+            # delegated_child_setup checked the user's access to the agent.
+            sandbox_turn.add_vm_chat_files(vm_chat_files)
         tools, _, attach_tool_hooks = construct_chat_tools(
             child_setup,
             user,
             0,
             CancellationSignal(),
             load_settings().auto_detect_search_filters is not False,
-            sandbox_turn=next(
-                (tool.turn for tool in root_tools if isinstance(tool, SandboxTool)),
-                None,
-            ),
+            sandbox_turn=sandbox_turn,
         )
         if on_tools is not None:
             on_tools(address, tools)

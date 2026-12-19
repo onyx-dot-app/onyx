@@ -1127,7 +1127,7 @@ def test_a_file_that_an_older_cleanup_deleted_is_copied_by_the_next_turn(
         _wait_until(deleting.is_set)
         listed = len(node.agent.list_requests)
         new_turn(chat_files)
-        _wait_until(lambda: len(node.agent.list_requests) == listed + 5)
+        _wait_until(lambda: len(node.agent.list_requests) == listed + 6)
     finally:
         release.set()
     _wait_until(idle)
@@ -1146,7 +1146,8 @@ def test_the_models_own_trees_in_attachments_are_not_listed(
 ) -> None:
     """A large tree that the model makes in attachments/ (an npm install)
     costs the listing nothing: the copy lists the session directory and
-    each directory of chat files one level deep."""
+    each directory of chat files one level deep (and attachments/agents/,
+    with each agent directory in it)."""
     file_id = store_file(b"a")
     chat_files = [_file(file_id, "attachments/a.txt")]
     _, ref = new_turn(chat_files)
@@ -1166,6 +1167,7 @@ def test_the_models_own_trees_in_attachments_are_not_listed(
         ("attachments/project", False),
         ("attachments/agent", False),
         ("attachments/tools", False),
+        ("attachments/agents", False),
     ]
 
 
@@ -1898,3 +1900,104 @@ def test_pod_shutdown_stops_the_copies(
     # A copy after shutdown starts nothing.
     new_turn([_file(b, "attachments/late.txt")], uuid4())
     assert idle()
+
+
+def test_a_called_agents_files_are_copied_in_the_turn_and_cleaned_up_next_turn(
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    store_file: StoreFile,
+    idle: Idle,
+) -> None:
+    """Files that the turn adds after its first copy (a called agent's) are
+    copied. The next turn's cleanup deletes them unless it adds them again.
+    The model's other files in attachments/agents/ stay."""
+    upload, agent = store_file(b"upload"), store_file(b"agent")
+    path = "attachments/agents/5/a.txt"
+    turn, ref = new_turn([_file(upload, "attachments/upload.txt")])
+    _wait_until(idle)
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+    files = node.agent.files
+    assert files[_key(ref, path)] == b"agent"
+    line = _status(turn)
+    assert line is not None and path in line, line
+    files[_key(ref, "attachments/agents/notes.txt")] = b"mine"
+    files[_key(ref, "attachments/agents/5/work/inner.txt")] = b"mine"
+
+    turn, _ = new_turn([_file(upload, "attachments/upload.txt")])
+    _wait_until(idle)
+    assert _key(ref, path) not in files
+    assert _deletes(node) == [path]
+    for kept in ("attachments/agents/notes.txt", "attachments/agents/5/work/inner.txt"):
+        assert files[_key(ref, kept)] == b"mine"
+
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+    assert files[_key(ref, path)] == b"agent"
+
+    for bad in ("attachments/agents/a.txt", "attachments/agents/x/a.txt"):
+        with pytest.raises(SandboxPathError):
+            TurnFileCopies(ref, sandbox, [_file(agent, bad)], generation=0)
+
+
+def test_a_file_added_during_the_first_cleanup_is_not_lost(
+    monkeypatch: pytest.MonkeyPatch,
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    sandbox: FirecrackerHarnessSandbox,
+    store_file: StoreFile,
+    idle: Idle,
+) -> None:
+    """The turn calls the agent of an earlier turn while its first copy
+    deletes that agent's file; the copy of the added file runs after the
+    cleanup and writes the file again."""
+    agent = store_file(b"agent")
+    path = "attachments/agents/5/a.txt"
+    turn, ref = new_turn([])
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+    assert node.agent.files[_key(ref, path)] == b"agent"
+    turns: list[SandboxTurn] = []
+
+    class _AddsOnDelete(_Wrapped):
+        def delete(self, path: str) -> bool:
+            turns[0].add_vm_chat_files([_file(agent, path)])
+            return super().delete(path)
+
+    _wrap(monkeypatch, sandbox, _AddsOnDelete)
+    turns.append(new_turn([])[0])
+    _wait_until(idle)
+    assert _deletes(node) == [path]
+    assert node.agent.files[_key(ref, path)] == b"agent"
+
+
+@pytest.mark.parametrize(
+    "link,reason",
+    [
+        ("attachments/agents/5", "attachments/agents/5 is not a directory"),
+        ("attachments/agents", "attachments/agents is not a directory"),
+    ],
+)
+def test_a_link_in_place_of_an_agents_directory_is_left_alone(
+    link: str,
+    reason: str,
+    new_turn: NewTurn,
+    node: RunningFakeAgent,
+    store_file: StoreFile,
+    idle: Idle,
+) -> None:
+    """The copy does not write through a link that the model made in place
+    of the directory of a called agent's files."""
+    agent = store_file(b"agent")
+    path = "attachments/agents/5/a.txt"
+    turn, ref = new_turn([])
+    _wait_until(idle)
+    node.agent.links[_key(ref, link)] = "../work"
+
+    turn.add_vm_chat_files([_file(agent, path)])
+    _wait_until(idle)
+    assert _key(ref, path) not in node.agent.files
+    assert node.agent.write_paths == []
+    line = _status(turn)
+    assert line is not None and f"{path} ({reason})" in line, line
