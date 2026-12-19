@@ -44,6 +44,9 @@ const TEXT_MIME_TYPES = [
 ];
 const TEXT_EXTENSIONS = /\.(txt|log|conf|tsv)$/i;
 
+// Longer markdown shows as plain text, which renders in linear time
+export const MAX_RENDERED_MARKDOWN_CHARACTERS = 200_000;
+
 /** An SVG's text as an image URL. */
 export function svgDataUrl(text: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(text)}`;
