@@ -51,6 +51,8 @@ import type { PickerEntry } from "@/lib/skills/picker";
 import type { CaretText } from "@/lib/contentEditable";
 import {
   filterMentionEntries,
+  isLibraryMention,
+  LIBRARY_TRIGGER,
   MENTION_TRIGGER,
   mentionKey,
   placeMentions,
@@ -67,7 +69,10 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
+import { useActiveProject, useProjects } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
+import { LibraryAttachmentChip } from "@/sections/library/LibraryChatItems";
+import { useLibraryAttachments } from "@/sections/input/useLibraryAttachments";
 import {
   cancelUpload,
   dropHeldUploads,
@@ -191,6 +196,7 @@ export interface AppInputBarProps {
   queue: ChatSessionQueue;
 }
 
+// The mentions of a draft also hold its attached Library files and folders.
 interface ChatDraft extends ComposedMessage {
   // Uploaded files only; a file still uploading has no stable id.
   files?: ProjectFile[];
@@ -234,8 +240,13 @@ function toStoredChatDraft(
 }
 
 function isChatDraftEmpty(draft: StoredChatDraft): boolean {
-  const { message, files, edit } = toChatDraft(draft);
-  return !message.trim() && !files?.length && !edit;
+  const { message, mentions, files, edit } = toChatDraft(draft);
+  return (
+    !message.trim() &&
+    !files?.length &&
+    !mentions.some(isLibraryMention) &&
+    !edit
+  );
 }
 
 /**
@@ -344,6 +355,7 @@ const AppInputBar = React.memo(function AppInputBar({
     clearMessage,
     insertMentionTile,
     appendMentionTile,
+    deleteToken,
     handleInput,
     handleCompositionStart,
     handleCompositionEnd,
@@ -370,6 +382,17 @@ const AppInputBar = React.memo(function AppInputBar({
     disabled,
   });
 
+  // The Library files and folders attached with the `@` menu or a link.
+  const {
+    attached: libraryMentions,
+    setAttached: setLibraryMentions,
+    attach: attachLibraryMentions,
+    detach: detachLibraryMention,
+    withAttached: withLibraryMentions,
+    open: openLibraryAttachment,
+    pickedMentions,
+    picker: libraryPicker,
+  } = useLibraryAttachments({ message, mentions, deleteToken });
   // Something is mentioned only when picked from the `/` menu, which puts a
   // mention tile in the input. The tiles are the mentions: undo, cut and
   // code that replaces the text all change them with the text.
@@ -390,20 +413,21 @@ const AppInputBar = React.memo(function AppInputBar({
     const integrations = integrationCatalog.integrations
       .filter((integration) => integration.status.state === "connected")
       .map((integration) => ({ kind: "integration" as const, integration }));
-    const picked = new Set(mentions.map(mentionKey));
-    if (picked.size < MAX_MENTIONS_PER_MESSAGE)
+    if (pickedMentions.size < MAX_MENTIONS_PER_MESSAGE)
       return { skills: chatSkills.entries.skills, integrations };
     return {
       skills: chatSkills.entries.skills.filter((skill) =>
-        picked.has(`skill:${skill.name}`)
+        pickedMentions.has(`skill:${skill.name}`)
       ),
       integrations: integrations.filter(({ integration }) =>
-        picked.has(`integration:${integration.id}`)
+        pickedMentions.has(`integration:${integration.id}`)
       ),
     };
-  }, [chatSkills.entries, integrationCatalog.integrations, mentions]);
+  }, [chatSkills.entries, integrationCatalog.integrations, pickedMentions]);
   const insertMention = useCallback(
     (entry: PickerEntry, token: CaretText) => {
+      // The `/` menu offers no Library items.
+      if (entry.kind === "library") return;
       // Each mention kind maps its picker entry kind.
       insertMentionTile(
         entry.kind === "skill"
@@ -426,15 +450,14 @@ const AppInputBar = React.memo(function AppInputBar({
         integration_id: integration.id,
         name: integration.name,
       };
-      const picked = new Set(mentions.map(mentionKey));
       if (
-        !picked.has(mentionKey(mention)) &&
-        picked.size >= MAX_MENTIONS_PER_MESSAGE
+        !pickedMentions.has(mentionKey(mention)) &&
+        pickedMentions.size >= MAX_MENTIONS_PER_MESSAGE
       )
         return;
       appendMentionTile(mention);
     },
-    [mentions, appendMentionTile]
+    [pickedMentions, appendMentionTile]
   );
   const mentionPicker = useEntryPicker({
     trigger: MENTION_TRIGGER,
@@ -562,6 +585,8 @@ const AppInputBar = React.memo(function AppInputBar({
   const setCurrentMessageFiles = disabled
     ? keepFiles
     : projects.setCurrentMessageFiles;
+
+  const pickerOpen = mentionPicker.open || libraryPicker.open;
   const draftSeededRef = useRef(false);
   const skipNextDraftSaveRef = useRef(false);
   const previousScopeRef = useRef(editorScope);
@@ -598,27 +623,40 @@ const AppInputBar = React.memo(function AppInputBar({
     setEditing(null);
     clearMessage();
     setCurrentMessageFiles([]);
-  }, [editorScope, disabled, clearMessage, setCurrentMessageFiles]);
+    setLibraryMentions([]);
+  }, [
+    editorScope,
+    disabled,
+    clearMessage,
+    setCurrentMessageFiles,
+    setLibraryMentions,
+  ]);
 
   // A link's content fills the composer once it takes input and the `/`
   // menu offers each skill it picks, with the caret at its end. It runs
   // after the scope reset above, so a composer that stays mounted fills
   // for the new chat. Text the user typed while it waited stays, and the
-  // link fills nothing.
+  // link fills nothing. A draft that was there when the link came gives way
+  // with its files, as on a page load: a kept page still shows its draft.
   const seededContent = useRef<string | null>(null);
+  const textAtLink = useRef<{ key: string; text: string } | null>(null);
   useEffect(() => {
     if (!initialContent) {
       seededContent.current = null;
       return;
     }
     const key = JSON.stringify([editorScope, initialContent]);
-    if (disabled || seededContent.current === key) return;
+    if (seededContent.current === key) return;
     // The editor's own text: `message` can still hold the text the scope
     // reset above just cleared.
-    if (inputRef.current?.textContent?.trim()) {
+    const text = inputRef.current?.textContent?.trim() ?? "";
+    if (textAtLink.current?.key !== key) textAtLink.current = { key, text };
+    if (disabled) return;
+    if (text && text !== textAtLink.current.text) {
       seededContent.current = key;
       return;
     }
+    const replacesDraft = Boolean(text);
     const offered = initialContent.mentions.every(
       (mention) =>
         mention.type !== "skill" ||
@@ -626,8 +664,24 @@ const AppInputBar = React.memo(function AppInputBar({
     );
     if (!offered) return;
     seededContent.current = key;
-    setMessage(initialContent.message, initialContent.mentions);
-  }, [disabled, initialContent, editorScope, chatSkills.entries, setMessage]);
+    // A Library file or folder the link attaches joins the attachments, as an
+    // upload does.
+    const attached = initialContent.mentions.filter(isLibraryMention);
+    if (replacesDraft) setCurrentMessageFiles([]);
+    attachLibraryMentions(attached, replacesDraft);
+    setMessage(
+      initialContent.message,
+      initialContent.mentions.filter((mention) => !isLibraryMention(mention))
+    );
+  }, [
+    disabled,
+    initialContent,
+    editorScope,
+    chatSkills.entries,
+    setMessage,
+    setCurrentMessageFiles,
+    attachLibraryMentions,
+  ]);
 
   // Restore once read: a URL prompt wins and a non-empty input is never
   // clobbered.
@@ -636,17 +690,33 @@ const AppInputBar = React.memo(function AppInputBar({
     draftSeededRef.current = true;
     const draft = chatDraft === null ? null : toChatDraft(chatDraft);
     const hasMessage = Boolean(composedRef.current.message.trim());
-    skipNextDraftSaveRef.current = !hasMessage;
+    // A link fills the composer once the `/` menu loads. Until then the
+    // composer is the link's: no draft text or files, nor files left by
+    // another composer.
+    const linkPending =
+      initialContent !== null && seededContent.current === null;
+    skipNextDraftSaveRef.current = !hasMessage && !linkPending;
     // Files left by a composer of another chat (e.g. before a visit to
     // Settings) give way to this chat's draft files.
     const ownsFiles = attachmentsScope === editorScope;
     attachmentsScope = editorScope;
     setCurrentMessageFiles((files) =>
-      ownsFiles && (files.length > 0 || hasMessage)
-        ? files
-        : (draft?.files ?? [])
+      linkPending
+        ? []
+        : ownsFiles && (files.length > 0 || hasMessage)
+          ? files
+          : (draft?.files ?? [])
     );
-    if (draft && !hasMessage) {
+    // The attached Library items live in this composer, so a composer that
+    // mounts finds none but those a link attached.
+    setLibraryMentions((current) =>
+      linkPending
+        ? []
+        : current.length > 0 || hasMessage
+          ? current
+          : (draft?.mentions.filter(isLibraryMention) ?? [])
+    );
+    if (draft && !hasMessage && !linkPending) {
       setMessage(draft.message, draft.mentions, { focus: false });
       setEditing(draft.edit ?? null);
     }
@@ -654,8 +724,10 @@ const AppInputBar = React.memo(function AppInputBar({
     chatDraftLoaded,
     chatDraft,
     editorScope,
+    initialContent,
     setMessage,
     setCurrentMessageFiles,
+    setLibraryMentions,
   ]);
 
   const handleRecordingChange = useCallback((nextIsRecording: boolean) => {
@@ -667,13 +739,21 @@ const AppInputBar = React.memo(function AppInputBar({
   // starting a turn, also while a foreground part of the response runs.
   // An answer takes no files, so the composer holds a message with files.
   const questionWaits = useWaitingQuestionIds().length > 0;
-  const questionRefusesFiles = questionWaits && currentMessageFiles.length > 0;
+  const hasAttachments =
+    currentMessageFiles.length > 0 || libraryMentions.length > 0;
+  const questionRefusesFiles = questionWaits && hasAttachments;
   const userText = useSubmitUserText({
     chatState,
     queue,
     isMultiModelActive: Boolean(isMultiModelActive),
     llmManager,
   });
+
+  /** Fills the composer: the text, its tiles and its Library items. */
+  function setComposed(composed: ComposedMessage) {
+    setMessage(composed.message, composed.mentions);
+    setLibraryMentions(composed.mentions.filter(isLibraryMention));
+  }
 
   function beginEdit(
     messageId: number,
@@ -685,11 +765,13 @@ const AppInputBar = React.memo(function AppInputBar({
     setEditing({
       messageId,
       stash: editing?.stash ?? {
-        ...(composerHistory.heldDraft ?? composedRef.current),
+        ...withLibraryMentions(
+          composerHistory.heldDraft ?? composedRef.current
+        ),
         files: currentMessageFiles,
       },
     });
-    setMessage(edited.message, edited.mentions);
+    setComposed(edited);
     setCurrentMessageFiles(files);
     setCursorToEnd();
   }
@@ -711,7 +793,7 @@ const AppInputBar = React.memo(function AppInputBar({
   function endEdit(stash: ChatDraft) {
     setHeldSendKey(null);
     setEditing(null);
-    setMessage(stash.message, stash.mentions);
+    setComposed(stash);
     setCurrentMessageFiles(releaseUploads(stash.files ?? []));
   }
 
@@ -758,10 +840,20 @@ const AppInputBar = React.memo(function AppInputBar({
       skipNextDraftSaveRef.current = false;
       return;
     }
-    saveChatDraft(toStoredChatDraft(draftToSave, currentMessageFiles, editing));
+    saveChatDraft(
+      toStoredChatDraft(
+        {
+          ...draftToSave,
+          mentions: [...draftToSave.mentions, ...libraryMentions],
+        },
+        currentMessageFiles,
+        editing
+      )
+    );
   }, [
     draftToSave,
     currentMessageFiles,
+    libraryMentions,
     chatDraftLoaded,
     draftGeneration,
     saveChatDraft,
@@ -790,7 +882,7 @@ const AppInputBar = React.memo(function AppInputBar({
       ? chatState === "input"
         ? "send"
         : null
-      : userText.route(currentMessageFiles.length > 0);
+      : userText.route(hasAttachments);
     if (route === "answer") {
       void answerQuestion(submitted);
       return;
@@ -803,13 +895,16 @@ const AppInputBar = React.memo(function AppInputBar({
     // Stop TTS first to prevent overlapping voices.
     stopTTS();
     if (editing) {
-      onSubmit({ ...submitted, messageIdToResend: editing.messageId });
+      onSubmit({
+        ...withLibraryMentions(submitted),
+        messageIdToResend: editing.messageId,
+      });
       endEdit(editing.stash);
       return;
     }
     void userText.submit(submitted, {
       send: async (composed) => {
-        onSubmit(composed);
+        onSubmit(withLibraryMentions(composed));
         clearChatDraft();
         return true;
       },
@@ -822,6 +917,7 @@ const AppInputBar = React.memo(function AppInputBar({
       dropHeldUploads(editing?.stash.files ?? []);
       setEditing(null);
       clearMessage();
+      setLibraryMentions([]);
       clearChatDraft();
     },
     restore: (unsent: UnsentMessage) => {
@@ -830,8 +926,8 @@ const AppInputBar = React.memo(function AppInputBar({
         return;
       }
       // Keep a draft the user started while the failed send was pending.
-      if (message.trim() || currentMessageFiles.length > 0) return;
-      setMessage(unsent.message, unsent.mentions);
+      if (message.trim() || hasAttachments) return;
+      setComposed(unsent);
       setCurrentMessageFiles(unsent.files);
       setCursorToEnd();
       // A send that created the chat moved to its URL, so the composer
@@ -865,7 +961,7 @@ const AppInputBar = React.memo(function AppInputBar({
       pasteClipboard(data);
     },
     recall: (direction: "previous" | "next") => {
-      if (disabled || editing || mentionPicker.open) return;
+      if (disabled || editing || pickerOpen) return;
       inputRef.current?.focus();
       setCursorToEnd();
       composerHistory.recall(direction);
@@ -944,14 +1040,14 @@ const AppInputBar = React.memo(function AppInputBar({
     canStopGeneration &&
     (hasPendingInput || (questionWaits && Boolean(message.trim())));
   const canSubmitPending =
-    !isSearchMode && userText.route(currentMessageFiles.length > 0) === "queue";
+    !isSearchMode && userText.route(hasAttachments) === "queue";
 
   const pendingMessageHint = t(
     incognitoEnabled
       ? "appInputBar.pendingMessages.incognitoHint"
       : !queue.enabled
         ? "appInputBar.pendingMessages.waitHint"
-        : currentMessageFiles.length > 0
+        : hasAttachments
           ? "appInputBar.pendingMessages.attachmentsHint"
           : queue.needsResponseSelection
             ? "appInputBar.pendingMessages.chooseResponseHint"
@@ -976,7 +1072,10 @@ const AppInputBar = React.memo(function AppInputBar({
         : null;
     if (!isOpen && !key) return;
     const newer: ChatDraft = isOpen
-      ? { ...composedRef.current, files: currentMessageFiles }
+      ? {
+          ...withLibraryMentions(composedRef.current),
+          files: currentMessageFiles,
+        }
       : toChatDraft((key && readDraft<StoredChatDraft>(key, "local")) || "");
     const offset = returned.message.length + 2;
     const combined: ComposedMessage = newer.message.trim()
@@ -1100,22 +1199,30 @@ const AppInputBar = React.memo(function AppInputBar({
 
   // Animate attached files wrapper to its content height so CSS transitions
   // can interpolate between concrete pixel values (0px ↔ Npx).
-  const showFiles = !isSearchMode && currentMessageFiles.length > 0;
+  const showFiles = !isSearchMode && hasAttachments;
   useEffect(() => {
     const wrapper = filesWrapperRef.current;
     const content = filesContentRef.current;
     if (!wrapper || !content) return;
 
-    if (showFiles) {
+    if (!showFiles) {
+      wrapper.style.height = "0px";
+      return;
+    }
+    const fit = () => {
       // The wrapper's own padding (`p-1`), above and below the content.
       const rem = parseFloat(
         getComputedStyle(document.documentElement).fontSize
       );
       wrapper.style.height = `${content.offsetHeight + 2 * 0.25 * rem}px`;
-    } else {
-      wrapper.style.height = "0px";
-    }
-  }, [showFiles, currentMessageFiles]);
+    };
+    fit();
+    // A kept page that is hidden measures 0, so measure again when the page
+    // shows, and when the cards wrap to a new width.
+    const observer = new ResizeObserver(fit);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [showFiles, currentMessageFiles, libraryMentions]);
 
   function pasteClipboard(data: DataTransfer) {
     const pastedFiles = getPastedFilesIfNoText(data);
@@ -1152,8 +1259,9 @@ const AppInputBar = React.memo(function AppInputBar({
     (event: React.SyntheticEvent<HTMLDivElement>) => {
       handleInput(event);
       mentionPicker.onInput(event);
+      libraryPicker.onInput(event);
     },
-    [handleInput, mentionPicker.onInput]
+    [handleInput, mentionPicker.onInput, libraryPicker.onInput]
   );
 
   const shouldCompactImages = useMemo(() => {
@@ -1599,6 +1707,14 @@ const AppInputBar = React.memo(function AppInputBar({
                     compactImages={shouldCompactImages}
                   />
                 ))}
+                {libraryMentions.map((mention) => (
+                  <LibraryAttachmentChip
+                    key={mentionKey(mention)}
+                    attachment={mention}
+                    onOpen={() => openLibraryAttachment(mention)}
+                    onRemove={() => detachLibraryMention(mention)}
+                  />
+                ))}
               </div>
             </div>
 
@@ -1668,7 +1784,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     if (handleInputNavKeys(event, queueNav, handleTileKeyDown))
                       return;
                     if (
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !editing &&
                       composerHistory.handleKeyDown(event)
                     )
@@ -1677,7 +1793,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     if (
                       event.key === "Escape" &&
                       editing &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.nativeEvent.isComposing
                     ) {
                       event.preventDefault();
@@ -1689,7 +1805,7 @@ const AppInputBar = React.memo(function AppInputBar({
                     // to browser default: inserts <br>).
                     if (
                       event.key === "Enter" &&
-                      !mentionPicker.open &&
+                      !pickerOpen &&
                       !event.shiftKey &&
                       !event.nativeEvent.isComposing
                     ) {
@@ -1770,6 +1886,16 @@ const AppInputBar = React.memo(function AppInputBar({
               onDismiss={mentionPicker.reset}
               trigger={MENTION_TRIGGER}
               onManageSkills={() => navigation.go(customizeTabHref("skills"))}
+            />
+            <EntryPickerPopover
+              open={libraryPicker.open}
+              anchorRect={libraryPicker.anchorRect}
+              query={libraryPicker.query}
+              sections={libraryPicker.sections}
+              onSelect={libraryPicker.onSelect}
+              onEscape={libraryPicker.onEscape}
+              onDismiss={libraryPicker.reset}
+              trigger={LIBRARY_TRIGGER}
             />
           </div>
         </Disabled>

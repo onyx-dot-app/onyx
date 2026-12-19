@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "統合"
         },
+        "libraryGroup": {
+          "label": "ライブラリ"
+        },
         "manageSkills": {
           "label": "スキルを管理"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {**{name}** を編集中...} failed {**{name}** を編集できませんでした} other {**{name}** を編集しました}}} other {{phase, select, running {**{name}** を作成中...} failed {**{name}** を保存できませんでした} other {**{name}** を作成しました}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {ドキュメントを編集中...} failed {ドキュメントを編集できませんでした} other {ドキュメントを編集しました}}} other {{phase, select, running {ドキュメントを作成中...} failed {ドキュメントを保存できませんでした} other {ドキュメントを作成しました}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** を開いています} failed {**{target}** を開けませんでした} canceled {キャンセルしました} other {**{target}** を開きました}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "{name} をプレビュー"
+        },
+        "openInLibrary": {
+          "tooltip": "ライブラリで開く"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "今すぐ承認し、コマンドが終了するまでこの操作を再確認せずに許可します"
       },
       "approveOnce": {
-        "ariaLabel": "このアクションを1回だけ承認",
         "button": "1回だけ承認"
       },
       "approveSession": {

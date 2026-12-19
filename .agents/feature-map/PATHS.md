@@ -50,6 +50,8 @@ covers new files that match it.
 | `backend/onyx/chat/tool_questions.py`, `backend/onyx/db/question_request.py` | mcp-and-custom-tools, tools-framework |
 | `backend/onyx/db/chat_response.py`, `backend/onyx/db/chat_subagents.py`, `backend/onyx/db/chat_inputs.py` | chat-persistence |
 | `backend/onyx/db/chat.py`, `backend/onyx/db/chat_search.py`, `backend/onyx/db/feedback.py` | chat-persistence |
+| `backend/onyx/db/library_*.py`, `backend/onyx/server/features/library/`, `backend/onyx/library/` | library |
+| `backend/onyx/db/library_versions.py`, `backend/onyx/db/library_backfill.py` | library, file-store-and-user-files |
 | `backend/ee/onyx/background/celery/tasks/ttl_management/` | chat-persistence, background-jobs |
 | `backend/onyx/server/query_and_chat/chat_backend.py`, `backend/onyx/server/query_and_chat/models.py`, `backend/onyx/server/query_and_chat/session_loading.py`, `backend/onyx/server/query_and_chat/chat_utils.py` | core-chat-loop, chat-persistence |
 | `backend/onyx/server/query_and_chat/streaming_models.py`, `backend/onyx/server/query_and_chat/placement.py`, `backend/onyx/server/query_and_chat/acp_stream.py` | streaming-protocol |
@@ -139,7 +141,8 @@ covers new files that match it.
 | `backend/ee/onyx/db/cc_pair_data_access.py`, `backend/ee/onyx/db/connector_manage_access.py` | cc-pairs-and-creds, access-control |
 | `backend/onyx/db/document.py`, `backend/onyx/db/chunk.py`, `backend/onyx/db/tag.py` | indexing-pipeline, document-index |
 | `backend/onyx/file_processing/`, `backend/onyx/file_store/`, `backend/onyx/db/file_record.py`, `backend/onyx/db/file_content.py`, `backend/onyx/db/user_file.py` | file-store-and-user-files |
-| `backend/onyx/background/celery/tasks/user_file_processing/`, `backend/onyx/background/celery/tasks/chat_artifact_indexing/` | file-store-and-user-files |
+| `backend/onyx/background/celery/tasks/user_file_processing/` | file-store-and-user-files |
+| `backend/onyx/background/celery/tasks/chat_artifact_indexing/` | file-store-and-user-files, library |
 | `backend/onyx/server/documents/` | cc-pairs-and-creds, indexing-pipeline |
 
 ## Backend: configuration surfaces
@@ -283,6 +286,8 @@ covers new files that match it.
 | `web/src/sections/model-selector/` | chat-frontend, llm-providers |
 | `web/src/lib/search/streamingUtils.ts`, `web/src/app/app/services/streamingModels.ts` | streaming-protocol |
 | `web/src/app/app/components/files/`, `web/src/sections/modals/UserFilesModal.tsx`, `web/src/sections/cards/FileCard.tsx` | file-store-and-user-files |
+| `web/src/sections/library/`, `web/src/lib/library/`, `web/src/app/app/library/` | library |
+| `web/tests/e2e/library/`, `web/tests/e2e/utils/library.ts`, `backend/tests/integration/tests/library/`, `backend/tests/integration/common_utils/managers/library.py`, `backend/tests/unit/onyx/library/` | library |
 | `web/src/sections/modals/PreviewModal/`, `web/src/sections/file-preview/`, `web/src/lib/filePreview/` | chat-frontend |
 | `web/src/sections/Suggestions.tsx` | chat-frontend |
 | `web/src/lib/richInputTile.ts`, `web/src/lib/contentEditable.ts`, `web/src/lib/richInputMarks.ts` | chat-frontend |
@@ -297,6 +302,7 @@ covers new files that match it.
 | `web/src/lib/settings/`, `web/src/providers/SettingsProvider.tsx` | chat-preferences, whitelabelling-and-theme |
 | `web/src/providers/VoiceModeProvider.tsx`, `web/src/hooks/useVoiceRecorder.ts`, `web/src/hooks/useVoicePlayback.ts`, `web/src/hooks/useVoiceStatus.ts`, `web/src/lib/streamingTTS.ts`, `web/src/sections/input/MicrophoneButton.tsx`, `web/src/components/voice/` | voice |
 | `web/src/lib/projects/` | projects |
+| `web/src/lib/upload/` | file-store-and-user-files, projects |
 | `web/src/lib/tools/` | plugins |
 | `web/src/lib/tools/components/ToolsPopover.tsx` | plugins, chat-frontend |
 | `web/lib/opal/src/hooks/useHoverPopover.ts` | chat-frontend |

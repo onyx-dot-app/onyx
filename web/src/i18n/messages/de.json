@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "Integrationen"
         },
+        "libraryGroup": {
+          "label": "Bibliothek"
+        },
         "manageSkills": {
           "label": "Skills verwalten"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {**{name}** wird bearbeitet...} failed {**{name}** konnte nicht bearbeitet werden} other {**{name}** bearbeitet}}} other {{phase, select, running {**{name}** wird geschrieben...} failed {**{name}** konnte nicht gespeichert werden} other {**{name}** geschrieben}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {Dokument wird bearbeitet...} failed {Dokument konnte nicht bearbeitet werden} other {Dokument bearbeitet}}} other {{phase, select, running {Dokument wird geschrieben...} failed {Dokument konnte nicht gespeichert werden} other {Dokument geschrieben}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {**{target}** wird geöffnet} failed {**{target}** konnte nicht geöffnet werden} canceled {Abgebrochen} other {**{target}** geöffnet}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Vorschau von {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "In der Bibliothek öffnen"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "Jetzt freigeben und diese Aktion ohne erneute Nachfrage erlauben, bis der Befehl endet"
       },
       "approveOnce": {
-        "ariaLabel": "Diese Aktion einmalig genehmigen",
         "button": "Einmalig genehmigen"
       },
       "approveSession": {

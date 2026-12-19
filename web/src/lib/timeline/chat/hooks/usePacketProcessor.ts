@@ -202,7 +202,8 @@ export function usePacketProcessor(
 
     isComplete:
       state.stopPacketSeen &&
-      (renderComplete ||
+      (state.arrivedComplete ||
+        renderComplete ||
         displayGroups.length === 0 ||
         displayGroups.at(-1)?.packets[0]?.obj.type === PacketType.USER_MESSAGE),
 

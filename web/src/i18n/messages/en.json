@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "Integrations"
         },
+        "libraryGroup": {
+          "label": "Library"
+        },
         "manageSkills": {
           "label": "Manage skills"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {Editing **{name}**...} failed {Could not edit **{name}**} other {Edited **{name}**}}} other {{phase, select, running {Writing **{name}**...} failed {Could not save **{name}**} other {Wrote **{name}**}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {Editing the document...} failed {Could not edit the document} other {Edited the document}}} other {{phase, select, running {Writing the document...} failed {Could not save the document} other {Wrote the document}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {Opening **{target}**} failed {Could not open **{target}**} canceled {Canceled} other {Opened **{target}**}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "Preview {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "Open in Library"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "Approve now and allow this action without asking again until the command ends"
       },
       "approveOnce": {
-        "ariaLabel": "Approve this action once",
         "button": "Approve once"
       },
       "approveSession": {

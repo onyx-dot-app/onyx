@@ -12186,6 +12186,9 @@
         "integrationsGroup": {
           "label": "التكاملات"
         },
+        "libraryGroup": {
+          "label": "المكتبة"
+        },
         "manageSkills": {
           "label": "إدارة المهارات"
         }
@@ -13127,6 +13130,14 @@
               }
             }
           },
+          "document": {
+            "named": {
+              "status": "{action, select, edit {{phase, select, running {جارٍ تعديل **{name}**...} failed {تعذّر تعديل **{name}**} other {تم تعديل **{name}**}}} other {{phase, select, running {جارٍ كتابة **{name}**...} failed {تعذّر حفظ **{name}**} other {تمت كتابة **{name}**}}}}"
+            },
+            "unnamed": {
+              "status": "{action, select, edit {{phase, select, running {جارٍ تعديل المستند...} failed {تعذّر تعديل المستند} other {تم تعديل المستند}}} other {{phase, select, running {جارٍ كتابة المستند...} failed {تعذّر حفظ المستند} other {تمت كتابة المستند}}}}"
+            }
+          },
           "browser": {
             "open": {
               "status": "{phase, select, running {جارٍ فتح **{target}**} failed {تعذّر فتح **{target}**} canceled {أُلغي} other {فُتح **{target}**}}"
@@ -14030,6 +14041,9 @@
       "card": {
         "preview": {
           "ariaLabel": "معاينة {name}"
+        },
+        "openInLibrary": {
+          "tooltip": "فتح في المكتبة"
         }
       },
       "panel": {
@@ -15102,7 +15116,6 @@
         "tooltip": "وافق الآن واسمح بهذا الإجراء دون السؤال مرة أخرى حتى ينتهي الأمر"
       },
       "approveOnce": {
-        "ariaLabel": "الموافقة على هذا الإجراء مرة واحدة",
         "button": "الموافقة مرة واحدة"
       },
       "approveSession": {

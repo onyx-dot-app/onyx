@@ -68,7 +68,7 @@ import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   PublishedFilesPanelContext,
   type PublishedFilesPanel,
-} from "@/sections/chat/PublishedFileCards";
+} from "@/lib/chat/filesPanel";
 import { useLocale, useTranslations } from "next-intl";
 
 export interface SharedAppPageProps {

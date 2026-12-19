@@ -18,6 +18,8 @@ import {
 import { WorkspaceHome } from "@/sections/output-panel/WorkspaceHome";
 import { OutputTileFrame } from "@/sections/output-panel/OutputTile";
 import { useChatFilePreview } from "@/lib/filePreview/hooks";
+import { textFilePreview } from "@/lib/filePreview/loadChatFilePreview";
+import { useDocumentDraft } from "@/lib/chat/hooks";
 import {
   FilePreviewBody,
   FilePreviewScope,
@@ -146,3 +148,43 @@ export const PublishedFilePreview = memo(function PublishedFilePreview({
     </FilePreviewScope>
   );
 });
+
+interface DocumentDraftPreviewProps {
+  id: string;
+  name: string;
+}
+
+/**
+ * A document that the model writes, while its text streams: the preview of
+ * a stored file of its name, from the text so far.
+ */
+export function DocumentDraftPreview({ id, name }: DocumentDraftPreviewProps) {
+  const t = useTranslations("chat.publishedFiles");
+  const text = useDocumentDraft(id)?.text ?? "";
+  const preview = useMemo(
+    () => ({
+      data: textFilePreview(name, text),
+      error: undefined,
+      isLoading: false,
+      url: "",
+      keepPrevious: false,
+      retry: () => {},
+      convert: async () => {},
+    }),
+    [name, text]
+  );
+  return (
+    <Section
+      tabIndex={-1}
+      role="region"
+      aria-label={t("panel.preview.ariaLabel", { name })}
+      aria-busy
+      gap={0}
+      justifyContent="start"
+      alignItems="stretch"
+      className="outline-none"
+    >
+      <FilePreviewBody preview={preview} fileName={name} />
+    </Section>
+  );
+}

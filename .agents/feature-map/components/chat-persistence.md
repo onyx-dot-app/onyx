@@ -48,15 +48,18 @@
   In usage-only mode the conversation lives in Redis until the tab closes or
   an hour of idle time passes, and the chat never gets a title.
 - **An EE admin** sets a retention window in days. A chat with no activity for
-  that long is deleted with no warning. A CE deployment never deletes chats on
-  its own.
+  that long is deleted with no warning. Its files in the Library stay
+  ([[library]]). A CE deployment never deletes chats on its own.
 - **An API caller** reads a session with `GET /chat/get-chat-session/{id}`. The
   response holds the messages and, for each answer, the packets that rebuild
   it. A latest-page load and a shared chat's load also hold
-  `published_files`: the latest version of each artifact (every publish of
-  one path) that the chat owns, on every branch. The list follows the owning
-  chat: it holds the versions that other chats add to this chat's files, and
-  leaves out the versions that this chat adds to other chats' files. A send
+  `published_files`: for each file that the chat made a version of, on every
+  branch, the latest version that this chat made. Versions that other chats
+  add are left out. A reader who is not the chat owner sees only the files in
+  the chat owner's My files, the ones that the version rule lets it open. For
+  the chat owner, `artifact_files` holds each listed file as
+  `GET /chat/artifacts/{id}` gives its newest version
+  (`backend/onyx/server/query_and_chat/chat_backend.py:chat_artifact_file`). A send
   that names a
   parent off the active branch fails with "not on the latest mainline".
 
@@ -78,7 +81,9 @@ owns the run, its records and the checkpoint data model; this component stores
 them. [[context-assembly]] turns saved history into a prompt and owns
 compaction. [[citations]] owns the numbers that `ChatMessage.citations` stores.
 [[auth-and-identity]] stores the security settings that hold incognito
-availability and the record mode; this component applies them.
+availability and the record mode; this component applies them. [[library]]
+owns where a chat's published files live after the chat, and who can open
+them.
 
 ---
 
@@ -119,11 +124,11 @@ GET /chat/get-chat-session/{id}
   get_chat_messages_by_session             that page, or all branches without
                                            `limit`; two ToolCall levels
   get_chat_published_files                 latest-page and shared loads only; one
-                                           query of the chat's chat_artifact rows
-                                           (by chat_session_id: the root chat,
-                                           which subagents share) joined to
+                                           query of the chat_artifact rows with a
+                                           version the chat made
+                                           (chat_artifact_version.chat_session_id) joined to
                                            their versions and file records: the
-                                           latest version of each artifact
+                                           latest such version of each artifact
                                            (a LATERAL newest-version subquery,
                                            db/chat_artifact_sql.py:newest_available_version,
                                            which library_list shares), by first
@@ -455,15 +460,17 @@ Hard delete
 parameter, since its per-user image limit counts the images of the user's chats,
 see [[rate-and-usage-limits]]) runs
 `db/chat.py:delete_messages_and_files_from_chat_session` over the session and
-its child sessions: first the files, thumbnails and preview PDFs of the root
-session's `chat_artifact` versions, through `delete_chat_artifact_files` (this covers a
-response that ended without its save, such as an interrupted parked one),
+its child sessions: first the files, thumbnails and preview PDFs of the
+versions of the root session's `chat_artifact` rows that are not in a Library
+folder, through `delete_chat_artifact_files` (this covers a
+response that ended without its save, such as an interrupted parked one; a
+Library file outlives its chat, [[library]]),
 then message files (`save_chat_turn` also adds each
 publishing call's `PublishedFiles` to the response's `ChatMessage.files`
-in its one save), except a file that is still a `chat_artifact_version` file
-or thumbnail: this chat's versions are gone by then, so it belongs to another
-chat's artifact that a replace from this chat versioned, and that chat's
-delete deletes it (one query per message batch). Deleting the owning chat
+in its one save), except a file that is still a `chat_artifact_version` file,
+thumbnail or preview: it belongs to a Library file of this chat, which keeps
+it, or to another chat's artifact that a replace from this chat versioned,
+and that chat's delete deletes it (one query per message batch). Deleting the owning chat
 deletes such a version, and the other chat's card then gets not-found. Then
 the files that saved tool results list (`CustomToolCallSummary.files`, the
 media of an MCP result, also inside code mode cells,
@@ -764,6 +771,8 @@ Community downgrade clears it ([[billing]]).
 - [[multi-tenancy]]: every table and Redis key is tenant-scoped.
 - [[auth-and-identity]]: the security settings for incognito availability and
   record mode.
+- [[library]]: the folder placement that decides which published files a
+  chat delete keeps, and the version rule for shared-chat readers.
 
 ---
 

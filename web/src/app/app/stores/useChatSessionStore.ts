@@ -34,6 +34,7 @@ import {
 import type { ChatToolOptions } from "@/lib/tools/types";
 import {
   addLoadedPublishedFiles,
+  cacheLoadedArtifactFiles,
   type ChatLoad,
   NO_LOADED_PUBLISHED_FILES,
   type LoadedPublishedFiles,
@@ -368,6 +369,7 @@ export const useChatSessionStore = create<ChatSessionStore>()((set, get) => ({
     chatLoad: ChatLoad,
     updates: Partial<ChatSessionData>
   ) => {
+    cacheLoadedArtifactFiles(loaded);
     get().updateSessionData(sessionId, {
       approvalsVersion: loaded.approvals_version,
       loadedPublishedFiles: addLoadedPublishedFiles(

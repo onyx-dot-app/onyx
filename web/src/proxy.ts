@@ -8,6 +8,7 @@ import {
   SIGNUP_CODE_COOKIE_NAME,
   SIGNUP_CODE_PARAM,
 } from "@/lib/auth/paths";
+import { artifactLinkHref } from "@/lib/library/artifactRedirect";
 import {
   DESKTOP_HANDOFF_PATH,
   isDesktopOAuthCallback,
@@ -168,6 +169,15 @@ export async function proxy(request: NextRequest) {
     const newUrl = new URL(`/ee${pathname}`, request.url);
     return withSecurityHeaders(
       NextResponse.rewrite(newUrl, { request: { headers: requestHeaders } })
+    );
+  }
+
+  // A page redirect under the /app loading boundary streams as a 200, so the
+  // redirect of artifact links happens here.
+  const artifactHref = await artifactLinkHref(request);
+  if (artifactHref) {
+    return withSecurityHeaders(
+      NextResponse.redirect(new URL(artifactHref, request.url))
     );
   }
 

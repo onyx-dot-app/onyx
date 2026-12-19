@@ -14,6 +14,7 @@ import {
   isCodeInterpreterToolType,
   IMAGE_GENERATION_TOOL_TYPE,
   SHOW_WIDGET_TOOL_TYPE,
+  LIBRARY_WRITE_TOOL_TYPE,
 } from "@/app/app/services/streamingModels";
 import { CitationMap } from "@/app/app/types";
 import { OnyxDocument } from "@/lib/search/types";
@@ -114,6 +115,9 @@ export interface ProcessorState {
 
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
+  // The first packets held the stop: a saved message. Nothing of it
+  // animates, so it is complete without waiting for its renderers.
+  arrivedComplete: boolean;
   stopReason: StopReason | undefined;
 
   toolProcessingDuration: number | undefined;
@@ -160,6 +164,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     savedSkillIds: [],
     finalAnswerComing: false,
     stopPacketSeen: false,
+    arrivedComplete: false,
     stopReason: undefined,
     toolProcessingDuration: undefined,
     toolGroups: [],
@@ -232,7 +237,8 @@ function hasContentPackets(packets: Packet[]): boolean {
       return (
         isCodeInterpreterToolType(toolType) ||
         toolType === IMAGE_GENERATION_TOOL_TYPE ||
-        toolType === SHOW_WIDGET_TOOL_TYPE
+        toolType === SHOW_WIDGET_TOOL_TYPE ||
+        toolType === LIBRARY_WRITE_TOOL_TYPE
       );
     }
     return CONTENT_PACKET_TYPES_SET.has(type);
@@ -682,6 +688,9 @@ export function processPackets(
       state,
       state.displayGroupKeys
     );
+  }
+  if (prevProcessedIndex === 0 && state.stopPacketSeen) {
+    state.arrivedComplete = true;
   }
 
   return state;
