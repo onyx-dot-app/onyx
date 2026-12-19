@@ -13585,12 +13585,6 @@
       "copyButton": {
         "tooltip": "Inhalt kopieren"
       },
-      "sourceButton": {
-        "tooltip": "Quelltext anzeigen"
-      },
-      "previewButton": {
-        "tooltip": "Vorschau anzeigen"
-      },
       "downloadButton": {
         "label": "Datei herunterladen",
         "tooltip": "Herunterladen"
@@ -13633,6 +13627,9 @@
         },
         "actualSize": {
           "label": "Originalgröße"
+        },
+        "fit": {
+          "label": "An Fenster anpassen"
         }
       },
       "pdf": {
@@ -13661,6 +13658,14 @@
         "error": {
           "description": "Die PDF-Datei konnte nicht geladen werden."
         }
+      },
+      "notReady": {
+        "title": "Noch keine Vorschau",
+        "description": "Onyx kann eine Vorschau dieser Datei erstellen. Das kann bis zu einer Minute dauern.",
+        "error": "Die Vorschau konnte nicht erstellt werden. Versuchen Sie es erneut."
+      },
+      "makePreviewButton": {
+        "label": "Vorschau erstellen"
       }
     },
     "modelSelector": {

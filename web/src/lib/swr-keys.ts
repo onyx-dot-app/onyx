@@ -106,7 +106,8 @@ export const SWR_KEYS = {
   adminSecurityPinnedFields: "/api/admin/security/pinned-fields",
   adminAuditStatus: "/api/admin/security/audit-status",
   incognitoAvailability: "/api/chat/incognito-availability",
-  chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
+  chatFilePreview: (fileId: string, variant?: string) =>
+    `chat-file-preview:${fileId}${variant ? `:${variant}` : ""}`,
   chatFileTileText: (fileId: string) => `chat-file-tile-text:${fileId}`,
   chatArtifact: (artifactId: string, version: number | null) =>
     `/api/chat/artifacts/${artifactId}${
