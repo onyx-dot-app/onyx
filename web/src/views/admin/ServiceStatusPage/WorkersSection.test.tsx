@@ -1,5 +1,5 @@
 import type { CeleryStatus } from "@onyx-ai/shared/api";
-import { act, render, screen } from "@tests/setup/test-utils";
+import { act, render, screen, waitFor } from "@tests/setup/test-utils";
 import { useSWRConfig, type ScopedMutator } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import WorkersSection from "@/views/admin/ServiceStatusPage/WorkersSection";
@@ -13,6 +13,7 @@ function status(overrides: Partial<CeleryStatus> = {}): CeleryStatus {
       {
         name: "heavy@pod-1",
         concurrency: 1,
+        queues_known: true,
         queues: ["connector_doc_permissions_sync", "connector_pruning"],
         running: [
           {
@@ -96,7 +97,9 @@ test("shows each worker's queues and running tasks, and the tasks that wait", as
   expect(queues[0]).toHaveTextContent("40m");
   expect(queues[0]).not.toHaveTextContent("No worker");
   expect(queues[1]).toHaveTextContent("No worker");
-  expect(queues[1]).toHaveTextContent("Counted from the oldest 200 tasks");
+  expect(queues[1]).toHaveTextContent(
+    "Counted from 200 tasks, highest priority first"
+  );
   expect(queues[1]).toHaveTextContent("2d");
 
   expect(screen.getByText("No worker reads some queues")).toBeInTheDocument();
@@ -162,4 +165,58 @@ test("keeps the last good read and warns when a later read fails", async () => {
     await screen.findByText("Showing the last good read")
   ).toBeInTheDocument();
   expect(screen.getByText("heavy@pod-1")).toBeInTheDocument();
+});
+
+test("hides the section when the deployment runs no workers", async () => {
+  jest.spyOn(global, "fetch").mockResolvedValue({
+    ok: false,
+    status: 400,
+    json: jest.fn().mockResolvedValue({
+      error_code: "FEATURE_DISABLED",
+      detail: "This deployment runs without background workers.",
+    }),
+  } as unknown as Response);
+  const { container } = render(<WorkersSection />);
+
+  // The title shows while the read is pending, and goes once it is refused.
+  expect(screen.getByText("Background Workers")).toBeInTheDocument();
+  await waitFor(() => expect(container).toBeEmptyDOMElement());
+});
+
+test("does not claim a queue has no worker when a worker did not list its queues", async () => {
+  const base = status();
+  serve(
+    status({
+      workers: [
+        ...base.workers,
+        {
+          name: "light@pod-2",
+          concurrency: 4,
+          queues_known: false,
+          queues: [],
+          running: [],
+          reserved_count: 0,
+        },
+      ],
+    })
+  );
+  render(<WorkersSection />);
+
+  expect(
+    await screen.findByText("Some workers did not list their queues")
+  ).toBeInTheDocument();
+  expect(screen.getByText("Queues not known")).toBeInTheDocument();
+  expect(
+    screen.queryByText("No worker reads some queues")
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText("No worker")).not.toBeInTheDocument();
+});
+
+test("warns with the last read's time after a failed Refresh", async () => {
+  serve(status());
+  render(<WorkersSection refreshFailed />);
+
+  expect(
+    await screen.findByText("Showing the last good read")
+  ).toBeInTheDocument();
 });

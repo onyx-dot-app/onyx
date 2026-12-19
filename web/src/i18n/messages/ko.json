@@ -10704,6 +10704,10 @@
           "title": "어떤 워커도 읽지 않는 큐가 있습니다",
           "description": "{queues}의 작업은 이 큐를 읽는 워커를 시작할 때까지 대기합니다."
         },
+        "late": {
+          "title": "일부 워커가 큐를 보고하지 않았습니다",
+          "description": "{workers}이(가) 제시간에 큐를 보고하지 않아 큐가 잘못하여 워커 없음으로 표시될 수 있습니다. 다음 읽기에서 다시 확인합니다."
+        },
         "waitingTitle": "대기 중인 작업",
         "waiting": "대기 중",
         "oldest": "가장 오래됨",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "대기 중인 작업이 있는 큐가 없습니다.",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count}(만료 {expired})",
-        "readNote": "가장 오래된 작업 {count}개에서 집계",
+        "readNote": "{count}개 작업에서 집계(우선순위 높은 순)",
         "workersTitle": "워커",
         "running": "실행 중",
         "queues": "큐",
+        "queuesUnknown": "큐 알 수 없음",
         "concurrency": "한 번에 최대 {count, plural, other {#개 작업}} 실행",
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",

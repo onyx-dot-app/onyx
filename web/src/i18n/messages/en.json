@@ -10704,6 +10704,10 @@
           "title": "No worker reads some queues",
           "description": "Tasks in {queues} wait until you start a worker that reads these queues."
         },
+        "late": {
+          "title": "Some workers did not list their queues",
+          "description": "{workers} did not list their queues in time, so a queue can show no worker by mistake. The next read checks again."
+        },
         "waitingTitle": "Waiting Tasks",
         "waiting": "Waiting",
         "oldest": "Oldest",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "No tasks wait in a queue.",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count} ({expired} expired)",
-        "readNote": "Counted from the oldest {count} tasks",
+        "readNote": "Counted from {count} tasks, highest priority first",
         "workersTitle": "Workers",
         "running": "Running",
         "queues": "Queues",
+        "queuesUnknown": "Queues not known",
         "concurrency": "Runs up to {count, plural, one {# task} other {# tasks}} at a time",
         "runningCount": "{running} of {concurrency}",
         "runningTask": "{task} · {age}",

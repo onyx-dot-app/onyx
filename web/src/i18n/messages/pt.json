@@ -10704,6 +10704,10 @@
           "title": "Nenhum worker lê algumas filas",
           "description": "As tarefas em {queues} esperam até que você inicie um worker que leia essas filas."
         },
+        "late": {
+          "title": "Alguns workers não listaram suas filas",
+          "description": "{workers} não listou suas filas a tempo, então uma fila pode aparecer sem worker por engano. A próxima leitura verifica de novo."
+        },
         "waitingTitle": "Tarefas em espera",
         "waiting": "Em espera",
         "oldest": "Mais antiga",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "Nenhuma tarefa espera em uma fila.",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count} ({expired} expiradas)",
-        "readNote": "Contado a partir das {count} tarefas mais antigas",
+        "readNote": "Contado a partir de {count} tarefas, maior prioridade primeiro",
         "workersTitle": "Workers",
         "running": "Em execução",
         "queues": "Filas",
+        "queuesUnknown": "Filas desconhecidas",
         "concurrency": "Executa até {count, plural, one {# tarefa} other {# tarefas}} ao mesmo tempo",
         "runningCount": "{running} de {concurrency}",
         "runningTask": "{task} · {age}",

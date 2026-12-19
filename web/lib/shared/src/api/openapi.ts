@@ -14567,6 +14567,8 @@ export interface components {
             name: string;
             /** Concurrency */
             concurrency: number | null;
+            /** Queues Known */
+            queues_known: boolean;
             /** Queues */
             queues: string[];
             /** Running */

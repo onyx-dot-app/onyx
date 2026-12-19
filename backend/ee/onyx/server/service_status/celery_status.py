@@ -62,6 +62,7 @@ def _read_workers(app: Celery) -> list[CeleryWorker]:
             CeleryWorker(
                 name=name,
                 concurrency=concurrency if isinstance(concurrency, int) else None,
+                queues_known=name in active_queues,
                 queues=sorted(queue["name"] for queue in active_queues.get(name, [])),
                 running=[
                     RunningTask(

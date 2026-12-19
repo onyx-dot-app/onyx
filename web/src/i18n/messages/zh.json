@@ -10704,6 +10704,10 @@
           "title": "有些队列没有工作进程读取",
           "description": "{queues} 中的任务会一直等待，直到你启动读取这些队列的工作进程。"
         },
+        "late": {
+          "title": "部分工作进程未列出其队列",
+          "description": "{workers} 未及时列出其队列，因此某个队列可能会被误显示为没有工作进程。下次读取时会再次检查。"
+        },
         "waitingTitle": "等待的任务",
         "waiting": "等待中",
         "oldest": "最早",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "没有队列中有等待的任务。",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count}（{expired} 个已过期）",
-        "readNote": "按最早的 {count} 个任务统计",
+        "readNote": "按 {count} 个任务统计（优先级从高到低）",
         "workersTitle": "工作进程",
         "running": "运行中",
         "queues": "队列",
+        "queuesUnknown": "队列未知",
         "concurrency": "最多同时运行 {count, plural, other {# 个任务}}",
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",

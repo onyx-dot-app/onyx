@@ -13,6 +13,9 @@ class CeleryWorker(BaseModel):
     name: str
     # The most tasks that the worker runs at the same time.
     concurrency: int | None
+    # False when the worker answered `stats` but not `active_queues` in time.
+    # Its queues are then unknown, so a queue it reads can show no reader.
+    queues_known: bool
     queues: list[str]
     running: list[RunningTask]
     # Tasks that the worker took from its queues and did not start yet.

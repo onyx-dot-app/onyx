@@ -10704,6 +10704,10 @@
           "title": "どのワーカーも読み取らないキューがあります",
           "description": "{queues} のタスクは、これらのキューを読み取るワーカーを起動するまで待機します。"
         },
+        "late": {
+          "title": "一部のワーカーがキューを報告しませんでした",
+          "description": "{workers} が時間内にキューを報告しなかったため、キューが誤ってワーカーなしと表示される場合があります。次回の読み取りで再確認します。"
+        },
         "waitingTitle": "待機中のタスク",
         "waiting": "待機中",
         "oldest": "最古",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "待機中のタスクがあるキューはありません。",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count}（期限切れ {expired}）",
-        "readNote": "最も古い {count} 件のタスクから集計",
+        "readNote": "{count} 件のタスクから集計（優先度の高い順）",
         "workersTitle": "ワーカー",
         "running": "実行中",
         "queues": "キュー",
+        "queuesUnknown": "キュー不明",
         "concurrency": "同時に最大 {count, plural, other {# 件のタスク}}を実行",
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",

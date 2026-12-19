@@ -92,8 +92,10 @@ the admin Service Status page also lists them
 cached 30 seconds): `inspect` broadcasts give each live worker's concurrency,
 queues, and running and reserved tasks (after `stats`, each call stops when
 every worker that answered it has replied); the broker lists give each queue's waiting
-count, the oldest `enqueued_at`, and the task names of the 200 oldest messages
-in worker order. A queue with waiting tasks and no reader gets a warning. The
+count, the oldest `enqueued_at`, and the task names of the first 200 messages
+in worker order (highest priority first). A queue with waiting tasks and no reader gets a warning,
+unless a worker answered `stats` but not `active_queues` (`queues_known`
+false): its queues are then unknown. The
 route refuses Cloud and the Postgres cache backend (no broker).
 
 **Beat.** `background/celery/apps/beat.py:DynamicTenantScheduler` generates the

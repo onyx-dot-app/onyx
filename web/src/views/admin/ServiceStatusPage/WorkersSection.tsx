@@ -5,10 +5,12 @@ import type {
   CeleryStatus,
   CeleryWorker,
 } from "@onyx-ai/shared/api";
+import { useEffect } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Badge, Card, MessageCard, Text } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import { CardLoader } from "@opal/loaders";
+import { FetchError } from "@/lib/fetcher";
 import { useWorkerStatus } from "@/lib/service-status/hooks";
 import ColumnLabels from "@/views/admin/ServiceStatusPage/ColumnLabels";
 import { formatAge } from "@/views/admin/ServiceStatusPage/format";
@@ -21,9 +23,11 @@ function secondsBefore(checkedAt: string, at: string): number {
 interface QueueRowsProps {
   queues: CeleryQueue[];
   checkedAt: string;
+  /** Every worker listed its queues, so a queue with no reader has none. */
+  readersKnown: boolean;
 }
 
-function QueueRows({ queues, checkedAt }: QueueRowsProps) {
+function QueueRows({ queues, checkedAt, readersKnown }: QueueRowsProps) {
   const t = useTranslations("admin.serviceStatus.workers");
   const locale = useLocale();
   return (
@@ -68,7 +72,7 @@ function QueueRows({ queues, checkedAt }: QueueRowsProps) {
                     <Text as="p" font="main-ui-action" color="text-04">
                       {queue.name}
                     </Text>
-                    {queue.worker_names.length === 0 && (
+                    {readersKnown && queue.worker_names.length === 0 && (
                       <Badge color="warning" title={t("noReader")} />
                     )}
                   </Section>
@@ -219,6 +223,11 @@ function WorkerRows({ workers, checkedAt }: WorkerRowsProps) {
                 width="full"
                 className="min-w-0"
               >
+                {!worker.queues_known && (
+                  <Text as="p" font="secondary-body" color="text-03">
+                    {t("queuesUnknown")}
+                  </Text>
+                )}
                 {worker.queues.map((queue) => (
                   <Text
                     key={queue}
@@ -248,7 +257,11 @@ function WorkersBody({ status }: WorkersBodyProps) {
   const t = useTranslations("admin.serviceStatus.workers");
   const locale = useLocale();
   const waiting = status.queues.filter((queue) => queue.waiting_count > 0);
-  const unread = waiting.filter((queue) => queue.worker_names.length === 0);
+  const late = status.workers.filter((worker) => !worker.queues_known);
+  const readersKnown = late.length === 0;
+  const unread = readersKnown
+    ? waiting.filter((queue) => queue.worker_names.length === 0)
+    : [];
   return (
     <Section gap={2} alignItems="stretch" width="full">
       <Text as="p" font="secondary-body" color="text-03">
@@ -263,6 +276,16 @@ function WorkersBody({ status }: WorkersBodyProps) {
           title={t("noWorkers.title")}
           description={t("noWorkers.description")}
         />
+      ) : !readersKnown ? (
+        <MessageCard
+          variant="warning"
+          title={t("late.title")}
+          description={t("late.description", {
+            workers: new Intl.ListFormat(locale).format(
+              late.map((worker) => worker.name)
+            ),
+          })}
+        />
       ) : (
         unread.length > 0 && (
           <MessageCard
@@ -276,7 +299,11 @@ function WorkersBody({ status }: WorkersBodyProps) {
           />
         )
       )}
-      <QueueRows queues={waiting} checkedAt={status.checked_at} />
+      <QueueRows
+        queues={waiting}
+        checkedAt={status.checked_at}
+        readersKnown={readersKnown}
+      />
       {status.workers.length > 0 && (
         <WorkerRows workers={status.workers} checkedAt={status.checked_at} />
       )}
@@ -284,15 +311,36 @@ function WorkersBody({ status }: WorkersBodyProps) {
   );
 }
 
+/** The deployment runs no workers, so the route refuses the read by design. */
+export function workersDisabled(error: unknown): boolean {
+  return (
+    error instanceof FetchError && error.info?.error_code === "FEATURE_DISABLED"
+  );
+}
+
+interface WorkersSectionProps {
+  /** The page's last Refresh of the workers failed. */
+  refreshFailed?: boolean;
+  /** Called after each successful read. */
+  onRead?: () => void;
+}
+
 /** The background workers, the queues each one reads, and the tasks that wait for a worker. */
-export default function WorkersSection() {
+export default function WorkersSection({
+  refreshFailed = false,
+  onRead,
+}: WorkersSectionProps) {
   const t = useTranslations("admin.serviceStatus.workers");
   const locale = useLocale();
   const { data, error } = useWorkerStatus();
+  useEffect(() => {
+    if (data) onRead?.();
+  }, [data, onRead]);
+  if (workersDisabled(error)) return null;
   return (
     <Section gap={2} alignItems="stretch" width="full">
       <Content font="main-content-emphasis" title={t("title")} />
-      {data && error && (
+      {data && (error || refreshFailed) && (
         <MessageCard
           variant="warning"
           title={t("stale.title")}

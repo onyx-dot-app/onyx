@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { useSWRConfig } from "swr";
 import { useTranslations } from "next-intl";
 import { Button, MessageCard, SelectButton, Spacer } from "@opal/components";
@@ -21,7 +21,9 @@ import IssuesPanel, {
   hasVisibleIssues,
 } from "@/views/admin/ServiceStatusPage/IssuesPanel";
 import SearchActivityCard from "@/views/admin/ServiceStatusPage/SearchActivityCard";
-import WorkersSection from "@/views/admin/ServiceStatusPage/WorkersSection";
+import WorkersSection, {
+  workersDisabled,
+} from "@/views/admin/ServiceStatusPage/WorkersSection";
 import PanelPageBody from "@/views/admin/connectors/shared/PanelPageBody";
 
 const route = ADMIN_ROUTES.SERVICE_STATUS;
@@ -34,6 +36,13 @@ export default function ServiceStatusPage() {
   const { data, error, mutate } = useClusterStatus();
   const { mutate: mutateSwr } = useSWRConfig();
   const [refreshing, setRefreshing] = useState(false);
+  // A failed Refresh does not set the workers hook's error, so the section
+  // gets it from here until a later read succeeds.
+  const [workersRefreshFailed, setWorkersRefreshFailed] = useState(false);
+  const clearWorkersRefreshFailed = useCallback(
+    () => setWorkersRefreshFailed(false),
+    []
+  );
   // Unset until the admin toggles it: the panel then shows when an issue
   // shows, not counting dismissed warnings.
   const [panelOpen, setPanelOpen] = useState<boolean | null>(null);
@@ -51,7 +60,14 @@ export default function ServiceStatusPage() {
           revalidate: false,
         }),
       ]);
-      if (results.some((result) => result.status === "rejected")) {
+      const [, , workers] = results;
+      const workersFailed =
+        workers?.status === "rejected" && !workersDisabled(workers.reason);
+      setWorkersRefreshFailed(workersFailed);
+      if (
+        workersFailed ||
+        results.slice(0, 2).some((result) => result.status === "rejected")
+      ) {
         toast.error(t("page.refreshFailed"));
       }
     } finally {
@@ -87,7 +103,10 @@ export default function ServiceStatusPage() {
             <Section gap={2} alignItems="stretch" height="fit">
               <MessageCard variant="error" title={t("page.loadFailed")} />
               <Spacer rem={0.5} />
-              <WorkersSection />
+              <WorkersSection
+                refreshFailed={workersRefreshFailed}
+                onRead={clearWorkersRefreshFailed}
+              />
             </Section>
           )}
         </SettingsLayouts.Body>
@@ -136,7 +155,10 @@ export default function ServiceStatusPage() {
             <Spacer rem={0.5} />
             <IndexesList />
             <Spacer rem={0.5} />
-            <WorkersSection />
+            <WorkersSection
+              refreshFailed={workersRefreshFailed}
+              onRead={clearWorkersRefreshFailed}
+            />
           </Section>
         </PanelPageBody>
       )}

@@ -10704,6 +10704,10 @@
           "title": "Kein Worker liest einige Warteschlangen",
           "description": "Aufgaben in {queues} warten, bis Sie einen Worker starten, der diese Warteschlangen liest."
         },
+        "late": {
+          "title": "Einige Worker haben ihre Queues nicht gemeldet",
+          "description": "{workers} hat die Queues nicht rechtzeitig gemeldet, daher kann eine Queue fälschlich ohne Worker erscheinen. Das nächste Lesen prüft erneut."
+        },
         "waitingTitle": "Wartende Aufgaben",
         "waiting": "Wartend",
         "oldest": "Älteste",
@@ -10711,10 +10715,11 @@
         "noneWaiting": "In keiner Warteschlange warten Aufgaben.",
         "taskCount": "{task} · {count}",
         "taskCountExpired": "{task} · {count} ({expired} abgelaufen)",
-        "readNote": "Gezählt aus den ältesten {count} Aufgaben",
+        "readNote": "Gezählt aus {count} Tasks, höchste Priorität zuerst",
         "workersTitle": "Worker",
         "running": "Laufend",
         "queues": "Warteschlangen",
+        "queuesUnknown": "Queues unbekannt",
         "concurrency": "Führt bis zu {count, plural, one {# Aufgabe} other {# Aufgaben}} gleichzeitig aus",
         "runningCount": "{running} von {concurrency}",
         "runningTask": "{task} · {age}",

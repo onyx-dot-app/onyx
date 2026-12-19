@@ -111,6 +111,7 @@ def test_shows_workers_their_queues_and_tasks_that_no_worker_reads(
 
     assert [w.name for w in status.workers] == [WORKER_NAME]
     found = status.workers[0]
+    assert found.queues_known
     assert found.queues == [READ_QUEUE]
     assert found.concurrency == 2
     assert [task.task_name for task in found.running] == [BLOCKING_TASK]
