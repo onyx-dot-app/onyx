@@ -20,7 +20,7 @@ export async function createAgent(page: Page, params: AgentParams) {
     await page.goto("/app");
   }
 
-  await new AppShellPage(page).clickRailTab("agents");
+  await new AppShellPage(page).openAgents();
   await page.getByLabel("AgentsPage/new-agent-button").click();
 
   await page.locator('input[name="name"]').fill(name);
@@ -32,37 +32,6 @@ export async function createAgent(page: Page, params: AgentParams) {
   await page.getByRole("button", { name: "Create" }).click();
 
   await verifyAgentIsChosen(page, name);
-}
-
-// Pin an assistant by its visible name in the sidebar list.
-// If already pinned, this will leave it pinned (no-op).
-export async function pinAgentByName(
-  page: Page,
-  agentName: string
-): Promise<void> {
-  const row = page
-    .locator('[data-testid^="assistant-["]')
-    .filter({ hasText: agentName })
-    .first();
-
-  await row.waitFor({ state: "visible", timeout: 10000 });
-  await row.hover();
-
-  const button = row.locator("button").first();
-  await button.hover();
-
-  // Tooltip indicates pin vs unpin; use it if available
-  const pinTooltip = page.getByText("Pin this assistant to the sidebar");
-  const unpinTooltip = page.getByText("Unpin this assistant from the sidebar");
-
-  try {
-    await expect(pinTooltip.or(unpinTooltip)).toBeVisible({ timeout: 2000 });
-  } catch {}
-
-  if (await pinTooltip.isVisible().catch(() => false)) {
-    await button.click();
-    await page.waitForTimeout(300);
-  }
 }
 
 /**

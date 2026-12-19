@@ -34,7 +34,7 @@ test.describe("Live Agent Tests", () => {
 
     await verifyDefaultAgentIsChosen(page);
 
-    await new AppShellPage(page).clickRailTab("agents");
+    await new AppShellPage(page).openAgents();
     await page.getByLabel("AgentsPage/new-agent-button").click();
     await page.locator('input[name="name"]').click();
     await page.locator('input[name="name"]').fill("Test Assistant");

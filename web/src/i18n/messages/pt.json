@@ -11241,11 +11241,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "Nenhuma ação"
-          },
-          "title": "Ações e ferramentas",
-          "noAccess": "Você não pode usar esta integração. Um chat com este agente funciona sem ela."
+          "title": "Ações e ferramentas"
         },
         "conversationStarters": {
           "title": "Iniciadores de conversa"
@@ -11261,61 +11257,33 @@
           "title": "Instruções"
         },
         "knowledge": {
-          "empty": {
-            "title": "Nenhum conhecimento"
-          },
           "title": "Conhecimento"
         },
         "knowledgeCutoff": {
           "description": "Documentos com data da última atualização anterior a esta serão ignorados.",
           "title": "Data de corte do conhecimento"
         },
-        "moreInfo": {
-          "title": "Mais informações"
-        },
         "overwritePrompts": {
           "description": "Remove o prompt de sistema base, que inclui instruções úteis (por exemplo, \"Você pode usar tabelas Markdown\"). Isso pode afetar a qualidade das respostas.",
           "title": "Substituir os prompts de sistema"
         },
-        "promptReminders": {
-          "title": "Lembretes de prompt"
-        },
         "public": {
           "label": "Disponível para a sua organização"
+        },
+        "links": {
+          "chat": "Chat",
+          "copyLink": "Copiar link",
+          "copyAgentId": "Copiar ID do agente",
+          "apiDocs": "Documentação da API"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "Os agentes que você cria e os compartilhados com você aparecem aqui.",
-        "filteredDescription": "Nenhum agente corresponde aos filtros selecionados.",
-        "item": "agentes"
-      },
-      "header": {
-        "title": "Agentes"
-      },
       "newAgent": {
         "label": "Novo",
         "noPermission": {
           "tooltip": "Você não tem permissão para criar agentes. Entre em contato com seu administrador para solicitar acesso."
         }
-      },
-      "page": {
-        "ariaLabel": "Página de agentes"
-      },
-      "sections": {
-        "featured": {
-          "title": "Destaques"
-        },
-        "mine": {
-          "title": "Criados por você"
-        },
-        "others": {
-          "title": "Criados por outros"
-        }
-      },
-      "search": {
-        "placeholder": "Pesquisar agentes"
       }
     },
     "userVariables": {
@@ -11323,16 +11291,19 @@
         "tooltip": "Inserir variável de usuário"
       }
     },
-    "row": {
-      "source": {
-        "mine": "por você",
-        "owner": "por {email}",
-        "group": "por {group}",
-        "onyx": "pela Onyx"
+    "page": {
+      "owner": "Proprietário",
+      "access": "Acesso",
+      "private": "Pessoas com quem foi compartilhado",
+      "none": "Nenhum",
+      "files": "{count, plural, one {# arquivo enviado} other {# arquivos enviados}}",
+      "unusable": {
+        "label": "Indisponível para você",
+        "value": "{names}. Um chat com este agente funciona sem elas."
       },
-      "subtitle": "{source} · {description}",
-      "menu": "Mais opções para {name}",
-      "viewDetails": "Ver detalhes"
+      "agentId": "ID do agente",
+      "link": "Link do chat",
+      "api": "Usar com a API"
     }
   },
   "auth": {
@@ -16521,9 +16492,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "Agentes"
-      },
       "chat": {
         "label": "Conversas"
       },
@@ -16534,12 +16502,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "Painel de administração"
-      },
-      "agents": {
-        "title": "Agentes"
-      },
-      "exploreAgents": {
-        "label": "Explorar agentes"
       },
       "moveChatError": {
         "message": "Falha ao mover o chat. Tente novamente."
@@ -17847,7 +17809,8 @@
     "tabs": {
       "skills": "Habilidades",
       "integrations": "Integrações",
-      "plugins": "Plugins"
+      "plugins": "Plugins",
+      "agents": "Agentes"
     },
     "skills": {
       "loadFailed": "Não foi possível carregar suas habilidades.",
@@ -17935,7 +17898,7 @@
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "notFound": "Indisponível",
-      "notFoundMessage": "{kind, select, skill {Esta habilidade não está disponível} plugin {Este plugin não está disponível} integration {Esta integração não está disponível} other {Este item não está disponível}} para você, ou foi removido.",
+      "notFoundMessage": "{kind, select, skill {Esta habilidade não está disponível} plugin {Este plugin não está disponível} integration {Esta integração não está disponível} agent {Este agente não está disponível} other {Este item não está disponível}} para você, ou foi removido.",
       "source": {
         "label": "Origem",
         "status": "Status"
@@ -18036,7 +17999,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} other {Seus plugins}}",
+          "yours": "{tab, select, skills {Seus skills} integrations {Suas integrações} agents {Seus agentes} other {Seus plugins}}",
           "organization": "Da sua organização",
           "marketplaces": "Dos seus marketplaces",
           "onyx": "Do Onyx"
@@ -18055,6 +18018,7 @@
         },
         "notes": {
           "off": "Desativado",
+          "notPinned": "Não fixado",
           "shared": "Compartilhado",
           "waitingForReview": "Aguardando revisão",
           "signInExpired": "Login expirado",
@@ -18065,6 +18029,7 @@
         },
         "actions": {
           "enableName": "Ativar {name}",
+          "pinName": "Fixar {name}",
           "enable": "Ativar",
           "connect": "Conectar {name}",
           "reconnect": "Reconectar",
@@ -18095,6 +18060,22 @@
     },
     "builtinNames": {
       "pptx": "Apresentações"
+    },
+    "agents": {
+      "description": "Assistentes com instruções, conhecimento e ferramentas próprios.",
+      "search": "Pesquisar agentes",
+      "item": "agentes",
+      "loadFailed": "Não foi possível carregar os agentes.",
+      "empty": {
+        "title": "Nenhum agente ainda",
+        "description": "Os agentes que você cria e os compartilhados com você aparecem aqui."
+      },
+      "noMatches": {
+        "title": "Nenhum agente correspondente",
+        "description": "Tente outra pesquisa.",
+        "clear": "Limpar pesquisa"
+      },
+      "adminSettings": "Gerenciar agentes da sua organização"
     }
   },
   "scheduledTasks": {

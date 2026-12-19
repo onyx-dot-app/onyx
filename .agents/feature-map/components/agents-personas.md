@@ -31,8 +31,8 @@ adds group shares, group ownership and per-agent usage stats.
   that is already stored. Auto is not an agent setting: it is the approval
   mode of a chat ([[mcp-and-custom-tools]] Policy order). Each action shows the value that applies
   (`effectiveSetting`, the backend policy order without the user's grant).
-  An agent gives no access: the agent viewer marks an integration the viewer
-  cannot use. Save
+  An agent gives no access: the agent's page lists the integrations the viewer
+  cannot use under "Not Available to You". Save
   sends each action id as loaded, so a stored
   `{"default": "blocked", "actions": {"<id>": "inherit"}}` stays as it is, and
   `tool_ids` holds only built-in tools.
@@ -82,9 +82,32 @@ adds group shares, group ownership and per-agent usage stats.
   ([[#group-share-needs-manage-agents]]). A new sharee gets a notification
   once. A sharee can leave the share list. The owner can transfer ownership;
   the previous owner stays on as an editor.
-- **Pins.** Each user pins agents to the sidebar in their own order. A new
-  account starts with the agents that an admin featured. Featuring an agent
-  later does not change the pins of existing users.
+- **Users find agents in Customize → Agents** (`/app/customize/agents`); old
+  `/app/agents` URLs redirect. The other Customize pages sit in the signed-in
+  `(personal)` route group; a guest's Customize shows only Agents, and so
+  does a user whose `userResolution` is still `"loading"`
+  (`lib/customize/hooks.ts:useAgentsOnlyCustomize`, read by the Customize
+  tabs, the home link and the rail link, which skips a saved signed-in page),
+  so a guest never follows a link into the signed-in guard.
+  Agents is a fourth Customize catalog tab
+  (`web/src/sections/customize/CustomizeAgentsPage.tsx` on `CustomizeCatalog`),
+  placed by `lib/customize/placement.ts:placeItem` like the other tabs: a pin
+  adds an agent, as Enable adds a skill. Your agents holds the pinned agents
+  and the user's own (an unpinned own one is Not active, reads Not pinned, and
+  has a "+" that pins it; a local example agent cannot be pinned); From your organization holds the other agents with an owner or an
+  owner group; From Onyx those with neither. A featured agent has a badge and
+  leads its section. An
+  agent's page (`web/src/sections/customize/CustomizeAgentPage.tsx`, a
+  `CustomizePanel`) has Chat, the editor gear, Share, the Agent ID and chat link
+  (`/app?agentId=<id>`) with copy buttons, and an API example. The editor
+  (`web/src/views/AgentEditorPage/page.tsx`) renders in place at `/new` and
+  `/<id>/edit`; a save still opens a chat with the agent. The tab's layout
+  stays mounted across agents, so the editor is keyed by agent id: without the
+  key, Formik keeps the last agent's values and saves them onto the next.
+- **Pins.** Each user pins agents in their own order. A new account starts
+  with the agents that an admin featured. Featuring an agent later does not
+  change the pins of existing users. The web lists no pins; they drive the
+  mobile agent sidebar and `useSessionAgent` when the default assistant is off.
 - **Admins** feature, unlist, reorder, delete and restore agents. EE shows
   daily messages and unique users for each agent.
 - **The default "Assistant"** is the agent for every chat that names no agent.

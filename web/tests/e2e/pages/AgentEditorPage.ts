@@ -16,6 +16,7 @@ export class AgentEditorPage {
   readonly instructionsInput: Locator;
   readonly descriptionInput: Locator;
   readonly createButton: Locator;
+  readonly saveButton: Locator;
   readonly defaultModelTrigger: Locator;
   readonly defaultModelListbox: Locator;
 
@@ -25,6 +26,7 @@ export class AgentEditorPage {
     this.instructionsInput = page.locator('textarea[name="instructions"]');
     this.descriptionInput = page.locator('textarea[name="description"]');
     this.createButton = page.getByRole("button", { name: "Create" });
+    this.saveButton = page.getByRole("button", { name: "Save" });
     // The Default Model picker is a select inside its labelled row; its
     // list is portalled, so the listbox is found from the page.
     this.defaultModelTrigger = page
@@ -38,8 +40,8 @@ export class AgentEditorPage {
   }
 
   async goto(): Promise<void> {
-    await this.page.goto("/app/agents/create");
-    await this.page.waitForURL("**/app/agents/create**");
+    await this.page.goto("/app/customize/agents/new");
+    await this.page.waitForURL("**/app/customize/agents/new**");
     await expect(this.nameInput).toBeVisible();
   }
 
@@ -49,17 +51,16 @@ export class AgentEditorPage {
         response.url().includes(`/api/llm/persona/${agentId}/providers`) &&
         response.ok()
     );
-    await this.page.goto(`/app/agents/edit/${agentId}`);
+    await this.page.goto(`/app/customize/agents/${agentId}/edit`);
     await providerResponse;
     await expect(this.nameInput).toBeVisible();
   }
 
   /** Navigate from the chat sidebar (the path a basic user takes). */
   async openFromSidebar(): Promise<void> {
-    await new AppShellPage(this.page).clickRailTab("agents");
-    await this.page.waitForURL("**/app/agents");
+    await new AppShellPage(this.page).openAgents();
     await this.page.getByLabel("AgentsPage/new-agent-button").click();
-    await this.page.waitForURL("**/app/agents/create");
+    await this.page.waitForURL("**/app/customize/agents/new");
     await expect(this.nameInput).toBeVisible();
   }
 
@@ -150,6 +151,11 @@ export class AgentEditorPage {
       this.page.getByRole("option", { name: setting, exact: true })
     ).toHaveCount(0);
     await this.page.keyboard.press("Escape");
+  }
+
+  async save(): Promise<void> {
+    await this.saveButton.click();
+    await this.page.waitForURL(/\/app\?agentId=\d+/);
   }
 
   /** Submit the form and return the new agent's id (from the resulting URL). */

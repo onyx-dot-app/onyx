@@ -11241,11 +11241,7 @@
       },
       "viewer": {
         "actions": {
-          "empty": {
-            "title": "无操作"
-          },
-          "title": "操作与工具",
-          "noAccess": "你无法使用此集成。与此智能体的对话将在没有它的情况下运行。"
+          "title": "操作与工具"
         },
         "conversationStarters": {
           "title": "对话开场白"
@@ -11261,61 +11257,33 @@
           "title": "指令"
         },
         "knowledge": {
-          "empty": {
-            "title": "无知识"
-          },
           "title": "知识"
         },
         "knowledgeCutoff": {
           "description": "最后更新日期早于此日期的文档将被忽略。",
           "title": "知识截止日期"
         },
-        "moreInfo": {
-          "title": "更多信息"
-        },
         "overwritePrompts": {
           "description": "移除包含实用指令的基础系统提示词（例如“您可以使用 Markdown 表格”）。这可能影响回复质量。",
           "title": "覆盖系统提示词"
         },
-        "promptReminders": {
-          "title": "提示词提醒"
-        },
         "public": {
           "label": "对您的组织可用"
+        },
+        "links": {
+          "chat": "聊天",
+          "copyLink": "复制链接",
+          "copyAgentId": "复制智能体 ID",
+          "apiDocs": "API 文档"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "你创建的智能体以及与你共享的智能体会显示在这里。",
-        "filteredDescription": "没有符合所选筛选条件的智能体。",
-        "item": "智能体"
-      },
-      "header": {
-        "title": "智能体"
-      },
       "newAgent": {
         "label": "新建",
         "noPermission": {
           "tooltip": "您没有创建智能体的权限。请联系管理员申请访问权限。"
         }
-      },
-      "page": {
-        "ariaLabel": "智能体页面"
-      },
-      "sections": {
-        "featured": {
-          "title": "精选"
-        },
-        "mine": {
-          "title": "由你创建"
-        },
-        "others": {
-          "title": "由他人创建"
-        }
-      },
-      "search": {
-        "placeholder": "搜索智能体"
       }
     },
     "userVariables": {
@@ -11323,16 +11291,19 @@
         "tooltip": "插入用户变量"
       }
     },
-    "row": {
-      "source": {
-        "mine": "由你创建",
-        "owner": "由 {email} 创建",
-        "group": "由 {group} 创建",
-        "onyx": "由 Onyx 创建"
+    "page": {
+      "owner": "所有者",
+      "access": "访问权限",
+      "private": "与之共享的用户",
+      "none": "无",
+      "files": "{count, plural, other {# 个已上传文件}}",
+      "unusable": {
+        "label": "你无法使用",
+        "value": "{names}。与此智能体的对话将在没有它们的情况下运行。"
       },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} 的更多操作",
-      "viewDetails": "查看详情"
+      "agentId": "智能体 ID",
+      "link": "聊天链接",
+      "api": "通过 API 使用"
     }
   },
   "auth": {
@@ -16521,9 +16492,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "智能体"
-      },
       "chat": {
         "label": "聊天"
       },
@@ -16534,12 +16502,6 @@
     "appSidebar": {
       "adminPanel": {
         "label": "管理面板"
-      },
-      "agents": {
-        "title": "智能体"
-      },
-      "exploreAgents": {
-        "label": "探索智能体"
       },
       "moveChatError": {
         "message": "移动对话失败。请重试。"
@@ -17847,7 +17809,8 @@
     "tabs": {
       "skills": "技能",
       "integrations": "集成",
-      "plugins": "插件"
+      "plugins": "插件",
+      "agents": "智能体"
     },
     "skills": {
       "loadFailed": "无法加载你的技能。",
@@ -17935,7 +17898,7 @@
       "description": "描述",
       "noDescription": "没有描述。",
       "notFound": "不可用",
-      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} other {项目}}对你不可用，或已被移除。",
+      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} agent {智能体} other {项目}}对你不可用，或已被移除。",
       "source": {
         "label": "来源",
         "status": "状态"
@@ -18036,7 +17999,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {你的技能} integrations {你的集成} other {你的插件}}",
+          "yours": "{tab, select, skills {你的技能} integrations {你的集成} agents {你的智能体} other {你的插件}}",
           "organization": "来自你的组织",
           "marketplaces": "来自你的市场",
           "onyx": "来自 Onyx"
@@ -18055,6 +18018,7 @@
         },
         "notes": {
           "off": "已关闭",
+          "notPinned": "未固定",
           "shared": "已共享",
           "waitingForReview": "等待审核",
           "signInExpired": "登录已过期",
@@ -18065,6 +18029,7 @@
         },
         "actions": {
           "enableName": "启用 {name}",
+          "pinName": "固定 {name}",
           "enable": "启用",
           "connect": "连接 {name}",
           "reconnect": "重新连接",
@@ -18095,6 +18060,22 @@
     },
     "builtinNames": {
       "pptx": "演示文稿"
+    },
+    "agents": {
+      "description": "拥有自己的指令、知识和工具的助手。",
+      "search": "搜索智能体",
+      "item": "智能体",
+      "loadFailed": "无法加载智能体。",
+      "empty": {
+        "title": "还没有智能体",
+        "description": "你创建的智能体以及与你共享的智能体会显示在这里。"
+      },
+      "noMatches": {
+        "title": "没有匹配的智能体",
+        "description": "请尝试其他搜索。",
+        "clear": "清除搜索"
+      },
+      "adminSettings": "管理你组织的智能体"
     }
   },
   "scheduledTasks": {

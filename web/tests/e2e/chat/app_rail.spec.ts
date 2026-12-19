@@ -14,9 +14,7 @@ test("the rail switches windows and the sidebar follows", async ({ page }) => {
   await shell.expectCustomizeSidebar();
   await shell.expectChatSidebar(false);
 
-  await shell.clickRailTab("agents");
-  await shell.expectUrl(/\/app\/agents$/);
-  await shell.expectAgentsSidebar();
+  await shell.expectNoAgentsRailTab();
 
   await shell.clickRailTab("scheduled");
   await shell.expectUrl(/\/app\/automations$/);
@@ -58,19 +56,18 @@ test("folded, hovering the rail shows the shown window's sidebar and clicking a 
   await shell.expectCustomizeSidebar();
 
   // Another window's tab does not switch the peek.
-  await shell.hoverRailTab("agents");
+  await shell.hoverRailTab("scheduled");
   await shell.expectCustomizeSidebar();
-  await shell.expectAgentsSidebar(false);
+  await shell.expectScheduledSidebar(false);
   // The peek does not navigate.
   await shell.expectUrl(/\/app\/customize\/skills$/);
 
   await shell.hoverPage("Search");
   await shell.expectCustomizeSidebar(false);
 
-  await shell.clickRailTab("agents");
-  await shell.expectUrl(/\/app\/agents$/);
-  await shell.hoverPage("Search agents");
-  await shell.expectAgentsSidebar();
+  await shell.clickRailTab("scheduled");
+  await shell.expectUrl(/\/app\/automations$/);
+  await shell.expectScheduledSidebar();
   await shell.expectSidebarOpen();
 });
 
@@ -141,17 +138,16 @@ test("in the admin panel, the logo returns to the open chat", async ({
   }
 });
 
-test("an agent's page stays in the Agents window", async ({ page }) => {
+test("an agent's bookmark opens in the Chats window", async ({ page }) => {
   const api = new OnyxApiClient(page.request);
   // Private, so tests running as other users never see it.
-  const agentId = await api.createAgent("Rail agent page", "Stays in Agents", {
+  const agentId = await api.createAgent("Rail agent page", "Opens in Chats", {
     isPublic: false,
   });
   const shell = new AppShellPage(page);
   try {
     await shell.goto(`/app?agentId=${agentId}`);
-    await shell.expectAgentsSidebar();
-    await shell.expectChatSidebar(false);
+    await shell.expectChatSidebar();
   } finally {
     await api.deleteAgent(agentId);
   }

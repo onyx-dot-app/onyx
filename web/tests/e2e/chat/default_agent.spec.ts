@@ -108,7 +108,7 @@ test.describe("Default Agent Tests", () => {
       );
       expect(greetingElement).toBeTruthy();
 
-      await new AppShellPage(page).clickRailTab("agents");
+      await new AppShellPage(page).openAgents();
       await page.getByLabel("AgentsPage/new-agent-button").click();
       await page
         .locator('input[name="name"]')
@@ -146,7 +146,7 @@ test.describe("Default Agent Tests", () => {
     test("custom agents should show name and icon instead of logo", async ({
       page,
     }) => {
-      await new AppShellPage(page).clickRailTab("agents");
+      await new AppShellPage(page).openAgents();
       await page.getByLabel("AgentsPage/new-agent-button").click();
       await page
         .locator('input[name="name"]')
@@ -186,7 +186,7 @@ test.describe("Default Agent Tests", () => {
     });
 
     test("custom agents should display starter messages", async ({ page }) => {
-      await new AppShellPage(page).clickRailTab("agents");
+      await new AppShellPage(page).openAgents();
       await page.getByLabel("AgentsPage/new-agent-button").click();
       await page
         .locator('input[name="name"]')
@@ -227,7 +227,7 @@ test.describe("Default Agent Tests", () => {
     test("default agent should NOT appear in agent selector", async ({
       page,
     }) => {
-      await new AppShellPage(page).clickRailTab("agents");
+      await new AppShellPage(page).openAgents();
 
       await page
         .getByLabel("AgentsPage/new-agent-button")
@@ -252,7 +252,7 @@ test.describe("Default Agent Tests", () => {
     test("should be able to switch from default to custom agent", async ({
       page,
     }) => {
-      await new AppShellPage(page).clickRailTab("agents");
+      await new AppShellPage(page).openAgents();
       await page.getByLabel("AgentsPage/new-agent-button").click();
       await page
         .locator('input[name="name"]')

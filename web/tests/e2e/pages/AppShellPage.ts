@@ -4,8 +4,9 @@
  */
 
 import { expect, type Locator, type Page } from "@playwright/test";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 
-export type RailWindow = "chat" | "agents" | "scheduled" | "customize";
+export type RailWindow = "chat" | "scheduled" | "customize";
 
 export class AppShellPage {
   readonly page: Page;
@@ -13,7 +14,6 @@ export class AppShellPage {
   private readonly newSession: Locator;
   private readonly exploreScheduledTasks: Locator;
   private readonly integrationsLink: Locator;
-  private readonly exploreAgentsLink: Locator;
   private readonly adminSearch: Locator;
   private readonly openSidebarButton: Locator;
   private readonly closeSidebarButton: Locator;
@@ -28,10 +28,6 @@ export class AppShellPage {
     });
     this.integrationsLink = page.getByRole("link", {
       name: "Integrations",
-      exact: true,
-    });
-    this.exploreAgentsLink = page.getByRole("link", {
-      name: "Explore Agents",
       exact: true,
     });
     this.adminSearch = page.getByPlaceholder("Search...");
@@ -76,6 +72,11 @@ export class AppShellPage {
   /** Moves the pointer onto the page, away from the rail and the sidebar. */
   async hoverPage(searchboxName: string): Promise<void> {
     await this.page.getByRole("searchbox", { name: searchboxName }).hover();
+  }
+
+  async openAgents(): Promise<void> {
+    await this.clickRailTab("customize");
+    await new CustomizePage(this.page).openTab("Agents");
   }
 
   async foldSidebar(): Promise<void> {
@@ -131,13 +132,14 @@ export class AppShellPage {
     else await expect(this.integrationsLink).toBeHidden();
   }
 
-  async expectAgentsSidebar(visible = true): Promise<void> {
-    if (visible) await expect(this.exploreAgentsLink).toBeVisible();
-    else await expect(this.exploreAgentsLink).toBeHidden();
+  async expectScheduledSidebar(visible = true): Promise<void> {
+    if (visible) await expect(this.exploreScheduledTasks).toBeVisible();
+    else await expect(this.exploreScheduledTasks).toBeHidden();
   }
 
-  async expectScheduledSidebar(): Promise<void> {
-    await expect(this.exploreScheduledTasks).toBeVisible();
+  async expectNoAgentsRailTab(): Promise<void> {
+    await expect(this.railTab("customize")).toBeVisible();
+    await expect(this.page.getByTestId("AppRail/agents")).toHaveCount(0);
   }
 
   async expectAdminSidebar(): Promise<void> {
