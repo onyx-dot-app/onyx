@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "Une synchronisation des autorisations est déjà en file d'attente ou en cours"
           }
+        },
+        "prune": {
+          "label": "Élaguer les documents maintenant",
+          "description": "{state, select, running {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur (déjà en cours).} scheduled {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur. Cela s'exécute aussi automatiquement selon le calendrier d'élagage du connecteur.} other {Supprime les documents indexés absents de la source ou hors du périmètre du connecteur.}}",
+          "tooltip": {
+            "pruning": "Un élagage est déjà en cours"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "Impossible de résoudre : {message}",
         "runsResolved": "{count, plural, one {# exécution marquée comme résolue} other {# exécutions marquées comme résolues}}.",
         "permissionSyncStarted": "Synchronisation des autorisations lancée",
-        "permissionSyncFailed": "Impossible de lancer la synchronisation des autorisations"
+        "permissionSyncFailed": "Impossible de lancer la synchronisation des autorisations",
+        "pruneQueued": "Élagage en file d'attente. Il démarre dès qu'un worker en arrière-plan est libre.",
+        "pruneFailed": "Impossible de lancer l'élagage"
       },
       "backButton": {
         "label": "Tous les connecteurs"
@@ -9878,6 +9887,7 @@
       },
       "workspace": {
         "title": "Limites de l'espace de travail",
+        "shortTitle": "Espace de travail",
         "pool": {
           "title": "Budget partagé",
           "description": "Limite partagée entre tous par période de réinitialisation. Définissez une limite de coût ou de jetons, ou les deux.",
@@ -9893,6 +9903,7 @@
       },
       "groups": {
         "title": "Limites de groupe",
+        "shortTitle": "Groupes",
         "picker": {
           "placeholder": "Sélectionnez un groupe"
         },
@@ -10038,7 +10049,7 @@
         "errors": {
           "budgetRequired": "Définissez une limite de coût, de jetons, ou les deux.",
           "duplicate": "Une limite existe déjà pour ces modèles et cette période de réinitialisation.",
-          "costOutOfRange": "Définissez un coût d'au moins 0,01 $.",
+          "costOutOfRange": "Définissez un coût supérieur à 0 $.",
           "tokensOutOfRange": "Définissez une limite de jetons de 1K à 1 000 milliards de jetons.",
           "unpriced": "Onyx n’a pas de prix pour {models}, donc l’utilisation n’atteint jamais une limite de coût. Définissez un prix personnalisé dans [Modèles par défaut](/admin/default-models) ou utilisez une limite de jetons."
         }
@@ -10688,6 +10699,43 @@
           "description": "L'état omet ce que ces nœuds n'ont pas signalé, comme leur disque et leur mémoire. Vérifiez que chaque nœud de données fonctionne, puis actualisez."
         },
         "dismiss": "Ignorer"
+      },
+      "workers": {
+        "title": "Workers en arrière-plan",
+        "summary": "{workers, plural, one {# worker a répondu} other {# workers ont répondu}} · {queues, plural, =0 {aucune tâche en attente} one {des tâches attendent dans # file} other {des tâches attendent dans # files}}",
+        "loadFailed": "Impossible de lire les workers en arrière-plan. Vérifiez que Redis est accessible.",
+        "stale": {
+          "title": "Dernière lecture réussie",
+          "description": "La dernière lecture des workers a échoué. Ces chiffres datent de {time}."
+        },
+        "noWorkers": {
+          "title": "Aucun worker n'a répondu",
+          "description": "Les tâches attendent dans leurs files jusqu'au démarrage d'un worker. Vérifiez que les conteneurs des workers en arrière-plan fonctionnent."
+        },
+        "unread": {
+          "title": "Aucun worker ne lit certaines files",
+          "description": "Les tâches de {queues} attendent que vous démarriez un worker qui lit ces files."
+        },
+        "late": {
+          "title": "Certains workers n'ont pas listé leurs files",
+          "description": "{workers} n'a pas listé ses files à temps : une file peut donc apparaître sans worker par erreur. La prochaine lecture vérifie de nouveau."
+        },
+        "waitingTitle": "Tâches en attente",
+        "waiting": "En attente",
+        "oldest": "Plus ancienne",
+        "noReader": "Aucun worker",
+        "noneWaiting": "Aucune tâche n'attend dans une file.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expirées)",
+        "readNote": "Compté sur {count} tâches, priorité la plus haute d'abord",
+        "workersTitle": "Workers",
+        "running": "En cours",
+        "queues": "Files",
+        "queuesUnknown": "Files inconnues",
+        "concurrency": "Exécute jusqu'à {count, plural, one {# tâche} other {# tâches}} à la fois",
+        "runningCount": "{running} sur {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} prises, non démarrées"
       }
     },
     "sandboxStatus": {
@@ -18044,6 +18092,10 @@
   "scheduledTasks": {
     "unviewedResults": "Nouveaux résultats",
     "runStatus": "{status, select, QUEUED {En file d'attente} RUNNING {En cours} AWAITING_APPROVAL {En attente d'approbation} SUCCEEDED {Réussie} FAILED {Échouée} CANCELLED {Annulée} SKIPPED {Ignorée} other {Inconnu}}",
+    "runStoppedEarly": "Arrêtée avant la fin",
+    "runStoppedEarlyTooltip": "L’exécution a utilisé toutes ses étapes avant de terminer. Ouvrez le chat pour voir le résultat et continuer.",
+    "runDropped": "Abandonnée",
+    "runDroppedTooltip": "Un problème de worker a arrêté cette exécution. Une exécution abandonnée ne compte pas comme un échec de l’automatisation.",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Terminée} other {En pause}}",
     "schedule": {
       "everyMinutes": "{count, plural, one {Toutes les minutes} other {Toutes les # minutes}}",
@@ -18079,6 +18131,11 @@
       "toasts": {
         "runQueued": "Une exécution de « {name} » a démarré.",
         "runFailed": "Impossible de démarrer l'exécution.",
+        "runInProgress": "« {name} » a déjà une exécution en cours. Attendez qu’elle se termine, puis relancez-la.",
+        "runInProgressTitle": "Une exécution est déjà en cours",
+        "runUnconfirmed": "Onyx n'a pas pu confirmer le démarrage de l'exécution de \"{name}\". Consultez l'historique des exécutions avant de la relancer.",
+        "runUnconfirmedTitle": "Exécution non confirmée",
+        "viewRun": "Voir l’exécution",
         "resumed": "Automatisation reprise.",
         "paused": "Automatisation mise en pause.",
         "completed": "Cette automatisation n'a plus d'exécution prévue, elle est donc terminée.",
@@ -18100,11 +18157,11 @@
       "loadMore": "Charger plus",
       "markAllViewed": "Tout marquer comme vu",
       "markAllViewedFailed": "Impossible de marquer les exécutions comme vues. Réessayez.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Exécuter une fois} other {Planification}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation.} agent_exception {Échec : l’exécution a rencontré une erreur.} stuck {Échec : l’exécution n’a pas démarré à temps.} timeout {Échec : l’exécution a atteint la limite d’une heure.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter, l’automatisation est donc en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause.} needs_integration {Échec : une intégration nécessite une connexion.} other {Échouée : {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attend une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours.} other {Ignorée.}}",
-      "retiredDetail": "N’est plus disponible",
-      "errorDetail": "Échec : {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manuel} other {Planifiée}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Annulée : l'exécution planifiée suivante l'a remplacée pendant qu'elle attendait une approbation.} approval_timeout {Annulée : personne n'a répondu à l'approbation dans les 24 heures. Pour ignorer l'approbation, réglez l'action sur Autoriser dans Paramètres d’approbation. Si Autoriser n’est pas disponible, répondez à la prochaine approbation dans les 24 heures.} user_cancelled {Arrêtée par vous.} agent_permission_required {Une action nécessitait une approbation. Vérifiez les paramètres d'approbation, puis relancez l'automatisation.} agent_exception {{hasChat, select, true {Échec : l’exécution a rencontré une erreur. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : l’exécution a rencontré une erreur. Utilisez Exécuter une fois pour réessayer.}}} stuck {Abandonnée : un problème de worker a arrêté cette exécution. Utilisez « Exécuter une fois » pour réessayer.} no_worker {Abandonnée : aucun worker n’a démarré cette exécution. Demandez à votre admin de vérifier les workers d’automatisation.} worker_stopped {Abandonnée : l’exécution n’a reçu aucune réponse en 15 minutes. Utilisez « Exécuter une fois » pour réessayer.} timeout {Échec : l’exécution a atteint la limite de durée d’un tour de chat. Divisez le prompt en automatisations plus petites.} chat_deleted {Annulée : le chat de cette exécution a été supprimé.} owner_cannot_chat {Échec : vous ne pouvez plus discuter. Demandez l’accès au chat à un administrateur, puis reprenez l’automatisation si elle est en pause.} rate_limited {Échec : la limite d’utilisation a été atteinte. Utilisez Exécuter une fois après la réinitialisation de la limite.} provider_unavailable {Échec : le fournisseur du modèle d’IA n’était pas disponible. Utilisez Exécuter une fois plus tard pour réessayer.} integration_wait_timeout {Annulée : une intégration n'a pas fonctionné pendant 7 jours, l'automatisation a donc été mise en pause. Corrigez l'intégration dans Personnaliser, puis reprenez l'automatisation.} needs_integration {{hasChat, select, true {Échec : une intégration nécessite une connexion. Ouvrez le chat pour la connecter.} other {Échec : une intégration nécessite une connexion. Connectez-la dans Personnaliser, puis utilisez Exécuter une fois.}}} step_limit {Arrêtée avant la fin : l’exécution a utilisé toutes ses étapes avant de terminer.} other {{hasChat, select, true {L’exécution ne s’est pas terminée. Ouvrez le chat pour voir ce qui s’est passé.} other {L’exécution ne s’est pas terminée. Utilisez Exécuter une fois pour réessayer.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Ignorée : une exécution précédente attendait la connexion d'une intégration.} prior_in_flight {Ignorée : l'exécution précédente était encore en cours. Pour rattraper cette exécution, utilisez « Exécuter une fois » quand l’exécution précédente est terminée.} other {Ignorée : l'exécution n'a pas démarré. Utilisez « Exécuter une fois » pour réessayer.}}",
+      "retiredDetail": "Cette exécution date d’avant le passage des automatisations au chat, elle ne peut donc pas s’ouvrir.",
+      "errorDetail": "{hasChat, select, true {Échec : {detail}. Ouvrez le chat pour voir ce qui s’est passé, ou utilisez Exécuter une fois pour réessayer.} other {Échec : {detail}. Utilisez Exécuter une fois pour réessayer.}}",
       "needsIntegration": "Échec : connectez {names} dans le chat de l'exécution pour terminer cette exécution.",
       "columns": {
         "started": "Début",
@@ -18164,6 +18221,10 @@
         "created": "Automatisation créée.",
         "createdAndRun": "Automatisation créée. La première exécution a démarré.",
         "updated": "Automatisation mise à jour.",
+        "updatedAndRun": "Automatisation mise à jour. Une exécution a démarré.",
+        "updatedRunInProgress": "Une exécution est déjà en cours, donc aucune nouvelle exécution n’a démarré.",
+        "updatedRunFailed": "Automatisation mise à jour, mais l’exécution n’a pas démarré.",
+        "updatedRunUnconfirmed": "Onyx n'a pas pu confirmer le démarrage d'une exécution. Consultez l'historique des exécutions avant de la relancer.",
         "saveFailed": "Impossible d'enregistrer l'automatisation."
       },
       "fields": {
@@ -18185,10 +18246,11 @@
           "completed": "Cette automatisation est terminée. Sa planification ne prévoit plus d'exécution.",
           "nextRuns": "Prochaines exécutions ({timeZone}) : {runs}"
         }
-      }
+      },
+      "detailsTitle": "Détails"
     },
     "banner": {
-      "title": "Exécution planifiée de {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Exécution manuelle de {task}} other {Exécution planifiée de {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Cette exécution vous attend ci-dessous.} other {Cette exécution est en cours.}}",
       "startedAt": "Démarrée {time}",
       "viewTask": "Voir l'automatisation"
@@ -18206,7 +18268,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Prochaine exécution {time}",
-        "add": "Ajouter"
+        "add": "Ajouter",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisations",
       "noTasks": "Aucune automatisation",
@@ -18298,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "Répéter toutes les",
-        "unitLabel": "Unité"
+        "unitLabel": "Unité",
+        "minimum": "Les automatisations s'exécutent au plus une fois {unit, select, hours {{count, plural, one {par heure} other {toutes les # heures}}} other {{count, plural, one {par minute} other {toutes les # minutes}}}}."
       },
       "intervalUnits": {
         "days": "jours",
@@ -18320,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "L'intervalle doit être un nombre entier d'au moins 1.",
-        "dayIntervalTimeRequired": "Choisissez une heure pour les intervalles en jours.",
+        "intervalBelowMinimum": "Choisissez un intervalle d'au moins {unit, select, hours {{count, plural, one {# heure} other {# heures}}} other {{count, plural, one {# minute} other {# minutes}}}}.",
+        "dayIntervalTimeRequired": "Choisissez l’heure à laquelle l’exécution démarre.",
         "timeRequired": "Choisissez une heure.",
-        "weekdayOutOfRange": "Les jours de la semaine doivent être compris entre 0 et 6 (dim..sam).",
+        "weekdayOutOfRange": "Choisissez des jours du dimanche au samedi.",
         "cronRequired": "Saisissez une expression cron.",
         "cronFieldCount": "Cron doit comporter exactement 5 champs (minute heure jour mois jour de la semaine)."
       },

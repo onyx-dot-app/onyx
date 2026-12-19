@@ -1098,6 +1098,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/scheduled-tasks/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Schedule
+         * @description The description and next fires of an editor schedule before a save,
+         *     or the reason that a save would refuse it.
+         */
+        post: operations["preview_schedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/scheduled-tasks/chat-sessions/{chat_session_id}/run": {
         parameters: {
             query?: never;
@@ -1113,27 +1134,6 @@ export interface paths {
         get: operations["get_chat_session_run"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/scheduled-tasks/schedule-preview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Preview Schedule
-         * @description The next fires of a schedule that the editor has not saved, compiled
-         *     and checked as a save would, so the form can show them.
-         */
-        post: operations["preview_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11309,6 +11309,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/service-status/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Worker Status
+         * @description The background workers, the queues each one reads, and the tasks that
+         *     wait in each queue.
+         */
+        get: operations["read_worker_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/enterprise-settings/refresh-token": {
         parameters: {
             query?: never;
@@ -14512,6 +14533,48 @@ export interface components {
             user_files: components["schemas"]["UserFileSnapshot"][];
             /** Rejected Files */
             rejected_files: components["schemas"]["RejectedFile"][];
+        };
+        /** CeleryQueue */
+        CeleryQueue: {
+            /** Name */
+            name: string;
+            /** Waiting Count */
+            waiting_count: number;
+            /** Oldest Enqueued At */
+            oldest_enqueued_at: string | null;
+            /** Waiting Tasks */
+            waiting_tasks: components["schemas"]["WaitingTaskCount"][];
+            /** Read Count */
+            read_count: number;
+            /** Worker Names */
+            worker_names: string[];
+        };
+        /** CeleryStatus */
+        CeleryStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Workers */
+            workers: components["schemas"]["CeleryWorker"][];
+            /** Queues */
+            queues: components["schemas"]["CeleryQueue"][];
+        };
+        /** CeleryWorker */
+        CeleryWorker: {
+            /** Name */
+            name: string;
+            /** Concurrency */
+            concurrency: number | null;
+            /** Queues Known */
+            queues_known: boolean;
+            /** Queues */
+            queues: string[];
+            /** Running */
+            running: components["schemas"]["RunningTask"][];
+            /** Reserved Count */
+            reserved_count: number;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -23216,6 +23279,13 @@ export interface components {
             /** Viewed Revision */
             viewed_revision: number | null;
         };
+        /** RunningTask */
+        RunningTask: {
+            /** Task Name */
+            task_name: string;
+            /** Started At */
+            started_at: string | null;
+        };
         /** RunsViewedRequest */
         RunsViewedRequest: {
             /** Revisions */
@@ -23502,14 +23572,26 @@ export interface components {
             /** Use Port Flow */
             use_port_flow?: boolean | null;
         };
-        /** SchedulePreview */
+        /**
+         * SchedulePreview
+         * @description An editor schedule that is not saved: its description and next fires,
+         *     or the reason that a save would refuse it.
+         */
         SchedulePreview: {
+            /** Human Readable Schedule */
+            human_readable_schedule: string | null;
             /** Next Runs */
             next_runs: string[];
+            /** Error */
+            error: string | null;
+            /** Min Interval Minutes */
+            min_interval_minutes: number;
         };
         /**
          * SchedulePreviewRequest
-         * @description Request body for ``POST /scheduled-tasks/schedule-preview``.
+         * @description Request body for ``POST /scheduled-tasks/schedule-preview``. The
+         *     payload stays raw: a payload that a save refuses is a preview result,
+         *     not a request error.
          */
         SchedulePreviewRequest: {
             /**
@@ -23518,7 +23600,9 @@ export interface components {
              */
             editor_mode: "interval" | "daily_weekly" | "advanced";
             /** Editor Payload */
-            editor_payload: components["schemas"]["IntervalPayload"] | components["schemas"]["DailyWeeklyPayload"] | components["schemas"]["AdvancedPayload"];
+            editor_payload: {
+                [key: string]: unknown;
+            };
             /**
              * Timezone
              * @default UTC
@@ -23537,6 +23621,7 @@ export interface components {
             /** Task Name */
             task_name: string;
             status: components["schemas"]["ScheduledTaskRunStatus"];
+            trigger_source: components["schemas"]["ScheduledTaskTriggerSource"];
             /**
              * Started At
              * Format: date-time
@@ -28120,6 +28205,15 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** WaitingTaskCount */
+        WaitingTaskCount: {
+            /** Task Name */
+            task_name: string;
+            /** Count */
+            count: number;
+            /** Expired Count */
+            expired_count: number;
+        };
         /** WebContentProviderConfig */
         WebContentProviderConfig: {
             /** Timeout Seconds */
@@ -28885,6 +28979,9 @@ export type CatalogProductInput = components['schemas']['CatalogProductInput'];
 export type CatalogProductView = components['schemas']['CatalogProductView'];
 export type CatalogSetupStep = components['schemas']['CatalogSetupStep'];
 export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSnapshot'];
+export type CeleryQueue = components['schemas']['CeleryQueue'];
+export type CeleryStatus = components['schemas']['CeleryStatus'];
+export type CeleryWorker = components['schemas']['CeleryWorker'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
 export type ChannelConfig = components['schemas']['ChannelConfig'];
@@ -29499,6 +29596,7 @@ export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
 export type RunStatus = components['schemas']['RunStatus'];
 export type RunSummary = components['schemas']['RunSummary'];
+export type RunningTask = components['schemas']['RunningTask'];
 export type RunsViewedRequest = components['schemas']['RunsViewedRequest'];
 export type SsoDiscoveryRequest = components['schemas']['SSODiscoveryRequest'];
 export type SsoDiscoveryResponse = components['schemas']['SSODiscoveryResponse'];
@@ -29803,6 +29901,7 @@ export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSettingsUpdateRequest = components['schemas']['VoiceSettingsUpdateRequest'];
 export type VoiceStatusResponse = components['schemas']['VoiceStatusResponse'];
 export type WsTokenResponse = components['schemas']['WSTokenResponse'];
+export type WaitingTaskCount = components['schemas']['WaitingTaskCount'];
 export type WebContentProviderConfig = components['schemas']['WebContentProviderConfig'];
 export type WebContentProviderTestRequest = components['schemas']['WebContentProviderTestRequest'];
 export type WebContentProviderType = components['schemas']['WebContentProviderType'];
@@ -31545,37 +31644,6 @@ export interface operations {
             };
         };
     };
-    get_chat_session_run: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                chat_session_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ScheduledRunContextResponse"] | null;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     preview_schedule: {
         parameters: {
             query?: never;
@@ -31596,6 +31664,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_chat_session_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                chat_session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduledRunContextResponse"] | null;
                 };
             };
             /** @description Validation Error */
@@ -50909,6 +51008,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchActivity"];
+                };
+            };
+        };
+    };
+    read_worker_status: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeleryStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

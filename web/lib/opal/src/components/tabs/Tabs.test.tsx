@@ -29,12 +29,12 @@ it("allocates grid columns only for visible tabs as conditional tabs change", as
   const user = setupUser();
   const { rerender } = render(<ConditionalTabs showPermissions={false} />);
   expect(screen.getByRole("tablist")).toHaveStyle({
-    gridTemplateColumns: "repeat(1, 1fr)",
+    gridTemplateColumns: "repeat(1, minmax(0, 1fr))",
   });
   expect(screen.getAllByRole("tab")).toHaveLength(1);
   await act(async () => rerender(<ConditionalTabs showPermissions />));
   expect(screen.getByRole("tablist")).toHaveStyle({
-    gridTemplateColumns: "repeat(2, 1fr)",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
   });
   await user.click(screen.getByRole("tab", { name: "Permissions" }));
   expect(screen.getByRole("tabpanel")).toHaveTextContent("Tool permissions");

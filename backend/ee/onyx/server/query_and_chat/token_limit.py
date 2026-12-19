@@ -14,9 +14,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from onyx.configs.constants import TokenRateLimitAction, TokenRateLimitScope
-from onyx.db.api_key import is_api_key_email_address
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccountType
 from onyx.db.models import User
 from onyx.db.token_limit import (
     fetch_pool_usage_baselines,
@@ -33,6 +31,7 @@ from onyx.server.query_and_chat.token_limit import (
     checked_windows,
     exhausted_windows,
     fetch_member_allowance,
+    is_shared_spend_principal,
     latest_reset,
     notify_reached_alerts,
     raise_rate_limited,
@@ -43,16 +42,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
 logger = setup_logger()
-
-
-def is_shared_spend_principal(user: User) -> bool:
-    """Shared principals carry traffic for many callers, so only the workspace
-    pool applies to them."""
-    return (
-        user.is_anonymous
-        or user.account_type == AccountType.SERVICE_ACCOUNT
-        or is_api_key_email_address(user.email)
-    )
 
 
 def _check_spend_limits(user: User, model_configuration_id: int | None) -> None:

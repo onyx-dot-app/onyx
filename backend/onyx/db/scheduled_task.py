@@ -32,7 +32,7 @@ from sqlalchemy import (
 from sqlalchemy.engine.cursor import CursorResult
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from onyx.agents.models import RunFailureKind, RunStatus
+from onyx.agents.models import RunFailure, RunFailureKind, RunStatus
 from onyx.configs.constants import MessageType, NotificationType
 from onyx.db.chat import get_selected_branch
 from onyx.db.chat_connections import follow_up_due, unmet_needs
@@ -528,8 +528,12 @@ def mark_run_status(
     summary: str | None = None,
     started_at: datetime | None = None,
     clear_chat_session: bool = False,
+    clear_error_detail: bool = False,
 ) -> ScheduledTaskRun:
     """Update a run row's status + optional fields.
+
+    A ``None`` field keeps the stored value. ``clear_error_detail`` writes
+    ``error_detail`` as given, ``None`` included.
 
     A QUEUED run's ``started_at`` is its queue clock; the move to RUNNING
     passes ``started_at`` so it becomes the real start.
@@ -572,7 +576,7 @@ def mark_run_status(
         run.skip_reason = skip_reason
     if error_class is not None:
         run.error_class = error_class
-    if error_detail is not None:
+    if clear_error_detail or error_detail is not None:
         run.error_detail = error_detail
     if missing_integration_ids is not None:
         run.missing_integration_ids = missing_integration_ids
@@ -594,20 +598,40 @@ def mark_run_status(
 
 FAILED_RUNS_BEFORE_PAUSE = 5
 
+# Failures that say nothing about the task: no worker ran the run (a dropped
+# run), the usage limit of the owner, or a model provider that was down. They
+# do not count toward the pause.
+_PASSING_ERROR_CLASSES = (
+    ScheduledTaskErrorClass.NO_WORKER,
+    ScheduledTaskErrorClass.WORKER_STOPPED,
+    ScheduledTaskErrorClass.STUCK,
+    ScheduledTaskErrorClass.RATE_LIMITED,
+    ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE,
+)
+
 
 def _pause_after_failures__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> None:
     """Pause an active task whose last ``FAILED_RUNS_BEFORE_PAUSE`` runs all
-    failed, and tell the owner. A skipped fire is not a run."""
+    failed, and tell the owner. A skipped fire is not a run, and a run that
+    failed with a passing error does not count."""
     task = run.task
-    if task.status != ScheduledTaskStatus.ACTIVE or task.deleted:
+    if (
+        task.status != ScheduledTaskStatus.ACTIVE
+        or task.deleted
+        or run.error_class in _PASSING_ERROR_CLASSES
+    ):
         return
     statuses = db_session.scalars(
         select(ScheduledTaskRun.status)
         .where(
             ScheduledTaskRun.task_id == task.id,
             ScheduledTaskRun.status != ScheduledTaskRunStatus.SKIPPED,
+            or_(
+                ScheduledTaskRun.error_class.is_(None),
+                ScheduledTaskRun.error_class.not_in(_PASSING_ERROR_CLASSES),
+            ),
         )
         .order_by(desc(ScheduledTaskRun.started_at), desc(ScheduledTaskRun.id))
         .limit(FAILED_RUNS_BEFORE_PAUSE)
@@ -924,6 +948,26 @@ def missing_chat_session_ids(
     return set(chat_session_ids) - present
 
 
+def drop_run_without_response(db_session: Session, run_id: UUID) -> None:
+    """Drop a started run that made no chat response (``worker_stopped``).
+    The caller saw the run in an unlocked read. Under the row lock, a run
+    that ended or made its response since then keeps its outcome, because a
+    drop does not count toward the pause."""
+    run = get_run(db_session=db_session, run_id=run_id, for_update=True)
+    if run.status.is_terminal() or (
+        run.chat_session_id is not None
+        and get_run_response(db_session, run.chat_session_id) is not None
+    ):
+        return
+    mark_run_status(
+        db_session=db_session,
+        run_id=run_id,
+        status=ScheduledTaskRunStatus.FAILED,
+        error_class=ScheduledTaskErrorClass.WORKER_STOPPED,
+        error_detail="no chat response",
+    )
+
+
 def get_run_response(db_session: Session, chat_session_id: UUID) -> ChatMessage | None:
     """The run's latest response: the response to the task prompt, or a
     hidden follow-up of it, such as the turn that a Connect answer on the
@@ -1053,6 +1097,23 @@ def notify_run_owner__no_commit(
         )
 
 
+# The model provider errors that pass: a rate limit or an outage (HTTP 503).
+# Sign-in, quota, request and configuration errors fail the same way on each
+# try. A connection error (a wrong endpoint too) and a generic API error (an
+# HTTP 402 for no credits too) can also persist, so they count toward the
+# pause. The LLM layer retries the passing errors before the first streamed
+# chunk; a run that still fails with one is `provider_unavailable`.
+_PASSING_LLM_ERROR_CODES = frozenset({"RATE_LIMIT", "SERVICE_UNAVAILABLE"})
+
+
+def provider_unavailable(failure: RunFailure | None) -> bool:
+    return (
+        failure is not None
+        and failure.llm_error is not None
+        and failure.llm_error.error_code in _PASSING_LLM_ERROR_CODES
+    )
+
+
 def sync_chat_run__no_commit(
     db_session: Session, run: ScheduledTaskRun
 ) -> ScheduledTaskRunStatus | None:
@@ -1132,10 +1193,14 @@ def sync_chat_run__no_commit(
             if needed
             else ScheduledTaskErrorClass.TIMEOUT
             if timed_out
+            else ScheduledTaskErrorClass.PROVIDER_UNAVAILABLE
+            if status == ScheduledTaskRunStatus.FAILED and provider_unavailable(failure)
             else ScheduledTaskErrorClass.AGENT_EXCEPTION
             if status == ScheduledTaskRunStatus.FAILED
             else ScheduledTaskErrorClass.USER_CANCELLED
             if status == ScheduledTaskRunStatus.CANCELLED
+            else ScheduledTaskErrorClass.STEP_LIMIT
+            if response.response_status == RunStatus.LIMIT
             else None
         ),
         missing_integration_ids=[

@@ -843,11 +843,6 @@ op.create_foreign_key(None, 'user__external_user_group_id', 'connector_credentia
 
 op.create_foreign_key(None, 'user__external_user_group_id', 'user', ['user_id'], ['id'])
 
-op.alter_column('user__user_group', 'is_curator',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
 op.alter_column('user__user_group', 'user_id',
            existing_type=sa.UUID(),
            nullable=True)

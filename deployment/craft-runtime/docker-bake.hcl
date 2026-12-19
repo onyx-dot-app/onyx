@@ -19,7 +19,7 @@ variable "GO_IMAGE" {
 }
 
 variable "NPM_VERSION" {
-  default = "11.17.0"
+  default = "11.21.3"
 }
 
 variable "AGENT_BROWSER_VERSION" {

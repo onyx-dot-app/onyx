@@ -1,12 +1,10 @@
+import type { SchedulePreview } from "@onyx-ai/shared/api";
 import type {
-  SchedulePreview,
-  SchedulePreviewRequest,
-} from "@onyx-ai/shared/api";
-import type {
+  SchedulePreviewBody,
   ScheduledTaskCreateBody,
   ScheduledTaskPatchBody,
 } from "@/lib/scheduledTasks/taskTypes";
-import { errorHandlingFetcher, parseErrorDetail } from "@/lib/fetcher";
+import { errorHandlingFetcher, fetchErrorWithDetail } from "@/lib/fetcher";
 import type {
   ScheduledRunListResponse,
   ScheduledRunStatus,
@@ -17,7 +15,7 @@ import type {
 type RequestBody =
   | ScheduledTaskCreateBody
   | ScheduledTaskPatchBody
-  | SchedulePreviewRequest
+  | SchedulePreviewBody
   | { revisions: Record<string, number> };
 
 async function request(
@@ -32,9 +30,7 @@ async function request(
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    throw new Error(
-      await parseErrorDetail(res, `Request failed (${res.status})`)
-    );
+    throw await fetchErrorWithDetail(res, `Request failed (${res.status})`);
   }
   return res;
 }
@@ -55,11 +51,12 @@ function scheduledTasksClient(apiBase: string) {
   }
 
   return {
-    /** The next run times of a schedule that is not saved. */
-    async previewSchedule(body: SchedulePreviewRequest): Promise<string[]> {
-      const res = await request(`${tasksUrl}/schedule-preview`, "POST", body);
-      const preview: SchedulePreview = await res.json();
-      return preview.next_runs;
+    /** What a save of a schedule that is not saved would store: its next
+     * runs, or the reason that a save refuses it. */
+    async previewSchedule(body: SchedulePreviewBody): Promise<SchedulePreview> {
+      return (
+        await request(`${tasksUrl}/schedule-preview`, "POST", body)
+      ).json();
     },
 
     async createScheduledTask(

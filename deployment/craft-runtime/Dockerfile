@@ -115,6 +115,8 @@ RUN useradd --uid 1000 --create-home --shell /bin/bash sandbox && \
     cp /home/sandbox/.config/gh/config.yml /root/.config/gh/config.yml && \
     chown -R sandbox:sandbox /home/sandbox /workspace && \
     chown root:root /workspace/managed
+RUN --mount=type=bind,source=deployment/craft-runtime/npm-inventory.sh,target=/tmp/npm-inventory.sh \
+    bash /tmp/npm-inventory.sh > /opt/onyx/npm.cdx.json
 COPY deployment/craft-runtime/templates/pptx/ /workspace/templates/pptx/
 COPY deployment/craft-runtime/smoke-test.sh /opt/onyx/check-runtime
 ARG IMAGE_VERSION

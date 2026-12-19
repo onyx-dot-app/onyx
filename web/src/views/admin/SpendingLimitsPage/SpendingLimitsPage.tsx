@@ -1,13 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Dropdown,
-  EmptyMessageCard,
-  SelectButton,
-} from "@opal/components";
+import { Button, Dropdown, EmptyMessageCard, Tabs } from "@opal/components";
+import { useScreenSize } from "@opal/hooks";
 import { Section, SettingsLayouts } from "@opal/layouts";
 import { SvgOrganization, SvgPlus, SvgUser, SvgUsers } from "@opal/icons";
 import useGroups from "@/hooks/useGroups";
@@ -49,9 +45,11 @@ export default function SpendingLimitsPage() {
   const t = useTranslations("admin.spendingLimits");
   const adminRouteTitle = useAdminRouteTitle();
   const { data, error, mutate } = useSpendingLimits();
+  const { isMobile } = useScreenSize();
   const { data: groups = [] } = useGroups(false, false);
   const modelOptions = useModelOptions();
   const [section, setSection] = useState<SectionId>("workspace");
+  const tabsId = useId();
   const [adding, setAdding] = useState<AddId | null>(null);
   const ready = data !== undefined && !error;
 
@@ -91,26 +89,26 @@ export default function SpendingLimitsPage() {
       }
     >
       {ready && (
-        <Section
-          flexDirection="row"
-          justifyContent="start"
-          height="auto"
-          gap={0.5}
-          wrap
+        <Tabs
+          variant="contained"
+          value={section}
+          onValueChange={(value) => setSection(value as SectionId)}
         >
-          {SECTIONS.map(({ id, icon }) => (
-            <SelectButton
-              key={id}
-              icon={icon}
-              rounding="full"
-              state={section === id ? "selected" : "empty"}
-              aria-pressed={section === id}
-              onClick={() => setSection(id)}
-            >
-              {t(`${id}.title`)}
-            </SelectButton>
-          ))}
-        </Section>
+          <Tabs.List>
+            {SECTIONS.map(({ id, icon }) => (
+              <Tabs.Trigger
+                key={id}
+                value={id}
+                icon={icon}
+                // The panels live in the page body, outside this Tabs root.
+                id={`${tabsId}-tab-${id}`}
+                aria-controls={`${tabsId}-panel-${id}`}
+              >
+                {t(isMobile ? `${id}.shortTitle` : `${id}.title`)}
+              </Tabs.Trigger>
+            ))}
+          </Tabs.List>
+        </Tabs>
       )}
     </SettingsLayouts.Header>
   );
@@ -211,24 +209,26 @@ export default function SpendingLimitsPage() {
         {SECTIONS.map(({ id, icon }) => {
           const shown = cards(id);
           return (
-            <Section
+            <div
               key={id}
-              gap={2}
-              alignItems="stretch"
-              height="auto"
-              className={section === id ? undefined : "hidden"}
+              role="tabpanel"
+              id={`${tabsId}-panel-${id}`}
+              aria-labelledby={`${tabsId}-tab-${id}`}
+              hidden={section !== id}
             >
-              {shown.length > 0 ? (
-                shown
-              ) : (
-                <EmptyMessageCard
-                  sizePreset="main-ui"
-                  icon={icon}
-                  title={t(`${id}.empty`)}
-                  description={t(`${id}.emptyDescription`)}
-                />
-              )}
-            </Section>
+              <Section gap={2} alignItems="stretch" height="auto">
+                {shown.length > 0 ? (
+                  shown
+                ) : (
+                  <EmptyMessageCard
+                    sizePreset="main-ui"
+                    icon={icon}
+                    title={t(`${id}.empty`)}
+                    description={t(`${id}.emptyDescription`)}
+                  />
+                )}
+              </Section>
+            </div>
           );
         })}
       </SettingsLayouts.Body>

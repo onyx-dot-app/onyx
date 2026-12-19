@@ -88,6 +88,13 @@ API key                                     -> its SERVICE_ACCOUNT user, only if
                                                a key with restrict_personas gets token_scopes = [write:chat]
 ```
 
+**API key users.** An API key's service account has the address
+`API_KEY__<name>@<uuid>onyxapikey.ai`. Test an address with
+`db/api_key_email.py:is_api_key_email_address`, or in SQL with
+`api_key_email_clause`. Both need the prefix and the domain. A check on the
+domain alone also matches a person such as `user@notonyxapikey.ai`, and then
+seat counts and reports disagree.
+
 **API key chat scope.** `ApiKey.restrict_personas` with `api_key__persona`
 holds a key to a list of agents, and `ApiKey.can_read_chat_history` decides
 whether it can list and search its chats (`db/api_key.py:ApiKeyChatScope`).

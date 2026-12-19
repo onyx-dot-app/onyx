@@ -37,6 +37,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   ChatDragProvider,
+  ChatDropTargetsMeasure,
   projectIdOfChatList,
   projectIdOfOrderDrag,
   projectOrderDragId,
@@ -475,7 +476,7 @@ export default function AppSidebar() {
   return (
     // The chat shortcuts also read the drag state: they jump to the chats as
     // Recents shows them.
-    <ChatDragProvider value={chatDrag.state}>
+    <ChatDragProvider value={chatDrag.state} overId={chatDrag.overId}>
       {/* One menu for every window, so a peek docking or a window switch keeps
         an open search; the Chat sidebar shows its trigger. */}
       <ChatSearchCommandMenu>
@@ -590,6 +591,7 @@ export default function AppSidebar() {
                     chatDrag.cancel();
                   }}
                 >
+                  <ChatDropTargetsMeasure />
                   {/* As the list a dragged chat is over: the list that a
                       dragged project moves in shows its fill. */}
                   <div

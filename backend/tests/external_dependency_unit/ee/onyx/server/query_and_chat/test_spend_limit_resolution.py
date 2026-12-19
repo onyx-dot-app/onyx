@@ -575,6 +575,81 @@ def test_removing_a_model_clears_resets_and_merges_limits_left_alike(
     ).all()
 
 
+def test_a_merge_keeps_the_enforcing_limit_and_hides_none(
+    db_session: Session, created: _Created
+) -> None:
+    """A disabled limit that merges into an enabled one must not keep its id:
+    an edit or reset still aimed at it would change the budget that enforces."""
+    group = _group(db_session, created)
+    kept, deleted = _model(db_session, created), _model(db_session, created)
+    hidden = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        10,
+        group_id=group,
+        model_configuration_ids=[kept, deleted],
+    )
+    hidden.enabled = False
+    hidden_id = hidden.id
+    enforcing_id = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        50,
+        group_id=group,
+        model_configuration_id=kept,
+    ).id
+    db_session.commit()
+
+    model = db_session.get(ModelConfiguration, deleted)
+    assert model is not None
+    remove_llm_provider(db_session, model.llm_provider_id)
+    db_session.expire_all()
+
+    assert db_session.get(TokenRateLimit, hidden_id) is None
+    merged = db_session.get(TokenRateLimit, enforcing_id)
+    assert merged is not None
+    assert merged.enabled and merged.cost_budget_cents == 50
+    with pytest.raises(OnyxError) as exc_info:
+        reset_token_rate_limit_usage(db_session, hidden_id, datetime.now(timezone.utc))
+    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+
+
+def test_a_disabled_limit_the_card_hides_cannot_change(
+    db_session: Session, created: _Created
+) -> None:
+    """A card with enabled limits shows only those, so a disabled one on it is
+    not there for an edit or a reset."""
+    group = _group(db_session, created)
+    hidden = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        10,
+        group_id=group,
+    )
+    hidden.enabled = False
+    hidden_id = hidden.id
+    db_session.commit()
+    _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        WEEKLY,
+        50,
+        group_id=group,
+    )
+
+    with pytest.raises(OnyxError) as exc_info:
+        reset_token_rate_limit_usage(db_session, hidden_id, datetime.now(timezone.utc))
+    assert exc_info.value.error_code is OnyxErrorCode.NOT_FOUND
+    db_session.rollback()
+
+
 def test_a_model_removal_holds_the_card_lock_a_save_takes(
     db_session: Session, created: _Created
 ) -> None:
@@ -920,3 +995,87 @@ def test_a_model_alert_alone_turns_on_the_check_before_the_model(
         assert enforced_token_rate_limit_exists(db_session, is_model_limit=False)
     finally:
         db_session.rollback()
+
+
+def test_deactivated_group_manager_does_not_receive_alert(
+    db_session: Session, created: _Created
+) -> None:
+    from onyx.db.token_limit import fetch_group_manager_ids
+
+    active_mgr = _user(db_session, created)
+    inactive_mgr = _user(db_session, created)
+    inactive_mgr.is_active = False
+    db_session.commit()
+    group_id = _group(db_session, created, active_mgr, inactive_mgr)
+    db_session.execute(
+        update(User__UserGroup)
+        .where(User__UserGroup.user_group_id == group_id)
+        .values(is_manager=True)
+    )
+    db_session.commit()
+
+    managers = set(fetch_group_manager_ids(db_session, group_id))
+    assert active_mgr.id in managers
+    assert inactive_mgr.id not in managers
+
+
+def test_reset_alert_only_limit_fires_again_in_same_period(
+    db_session: Session, created: _Created
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+    alert = _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.GLOBAL,
+        DAILY,
+        100,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    now = datetime(2026, 12, 18, 12, tzinfo=timezone.utc)
+    token_limit._notified_alerts.clear()
+    first_window = BudgetWindow(
+        period=DAILY,
+        unit=BudgetUnit.COST,
+        budget=100,
+        limit_id=alert.id,
+        action=TokenRateLimitAction.ALERT_ONLY,
+    )
+    token_limit.notify_reached_alerts([(first_window, now)], now)
+    reset_window = first_window.model_copy(
+        update={"usage_reset_at": datetime(2026, 12, 18, 13, tzinfo=timezone.utc)}
+    )
+    token_limit.notify_reached_alerts([(reset_window, now)], now)
+
+    rows = db_session.scalars(
+        select(Notification).where(
+            Notification.notif_type == NotificationType.SPENDING_LIMIT_ALERT,
+            Notification.additional_data["limit_id"].as_integer() == alert.id,
+            Notification.user_id == admin.id,
+        )
+    ).all()
+    assert len(rows) == 2
+
+
+def test_service_account_usage_budget_ignores_per_user_and_group_limits(
+    db_session: Session, created: _Created
+) -> None:
+    from onyx.db.enums import AccountType
+
+    service = _user(db_session, created)
+    service.account_type = AccountType.SERVICE_ACCOUNT
+    db_session.commit()
+    group_id = _group(db_session, created, service)
+    _limit(db_session, created, TokenRateLimitScope.USER, DAILY, 50)
+    _limit(
+        db_session,
+        created,
+        TokenRateLimitScope.USER_GROUP,
+        DAILY,
+        75,
+        group_id=group_id,
+    )
+    _limit(db_session, created, TokenRateLimitScope.GLOBAL, DAILY, 500)
+
+    budget = _user_cost_budget(db_session, str(service.id))
+    assert budget is not None
+    assert budget.budget_cents == pytest.approx(500.0)

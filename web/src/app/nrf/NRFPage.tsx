@@ -379,7 +379,8 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
 
   const handleChatInputSubmit = useCallback(
     async (composed: ComposerSubmission) => {
-      if (!composed.message.trim()) return;
+      // Attached files are a message by themselves.
+      if (!composed.message.trim() && currentMessageFiles.length === 0) return;
 
       const additionalContext =
         tabReading && tabReadingEnabled && currentTabUrl
@@ -409,8 +410,9 @@ export default function NRFPage({ isSidePanel = false }: NRFPageProps) {
       // - Route to search (sets phase to "searching"/"search-results" and shows SearchUI)
       // - Route to chat (calls onChat callback)
       // Search cannot use mentions, so a message with mentions routes to chat.
+      // Files with no text also do: there is no query to search for.
       await submitQuery(composed.message, onChat, {
-        chatOnly: composed.mentions.length > 0,
+        chatOnly: composed.mentions.length > 0 || !composed.message,
       });
     },
     [

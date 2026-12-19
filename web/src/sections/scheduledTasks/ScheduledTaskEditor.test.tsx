@@ -3,8 +3,11 @@ import { toast } from "@opal/layouts";
 import { handedOffChatPrompt } from "@/lib/chat/promptHandoff";
 import { draftKey } from "@/hooks/useDraft";
 import ScheduledTaskEditor from "@/sections/scheduledTasks/ScheduledTaskEditor";
+import { FetchError } from "@/lib/fetcher";
 import {
   createScheduledTask,
+  previewSchedule,
+  runScheduledTaskNow,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import { duplicateScheduledTaskHref } from "@/lib/scheduledTasks/paths";
@@ -62,7 +65,10 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@/lib/scheduledTasks/svc", () => ({
   createScheduledTask: jest.fn(),
+  runScheduledTaskNow: jest.fn(),
   updateScheduledTask: jest.fn(),
+  // No answer unless a test gives one.
+  previewSchedule: jest.fn(() => new Promise(() => {})),
 }));
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   ...jest.requireActual("@/lib/scheduledTasks/hooks"),
@@ -95,14 +101,26 @@ jest.mock("@/sections/scheduledTasks/ScheduleEditor", () => ({
     onChange,
     timeZone,
     savedRuns,
+    error,
+    preview,
+    minIntervalMinutes,
   }: {
     payload: unknown;
     onChange: (mode: string, payload: unknown) => void;
     timeZone: string;
     savedRuns?: string[];
+    error?: string | null;
+    preview?: { error: string | null } | null;
+    minIntervalMinutes?: number;
   }) {
     return (
       <>
+        <output data-testid="schedule-editor-error">
+          {error || preview?.error}
+        </output>
+        <output data-testid="schedule-editor-minimum">
+          {minIntervalMinutes}
+        </output>
         <output data-testid="schedule-saved-runs">
           {JSON.stringify(savedRuns ?? null)}
         </output>
@@ -125,11 +143,13 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
   __esModule: true,
   default: function MockPolicies({
     onChange,
+    onEdit,
     onRedirect,
     url,
     restored,
   }: {
     onChange: (value: unknown[]) => void;
+    onEdit?: () => void;
     onRedirect?: (integrationId: number) => boolean | void;
     url: string;
     restored?: { links: unknown[] | null } | null;
@@ -139,7 +159,21 @@ jest.mock("@/sections/scheduledTasks/TaskActionPolicies", () => ({
     mockRedirect = onRedirect;
     const links = restored?.links ?? [];
     useEffect(() => onChange(links), [onChange]);
-    return <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>;
+    const link = { integration_id: 3, tool_policies: {} };
+    return (
+      <>
+        <button onClick={() => onRedirect?.(9)}>sign in in this tab</button>
+        <button onClick={() => onChange([link])}>background sync</button>
+        <button
+          onClick={() => {
+            onEdit?.();
+            onChange([]);
+          }}
+        >
+          turn off integration
+        </button>
+      </>
+    );
   },
 }));
 
@@ -148,6 +182,7 @@ beforeEach(() => {
   mockValidating = false;
   jest.mocked(createScheduledTask).mockReset();
   jest.mocked(updateScheduledTask).mockReset();
+  jest.mocked(runScheduledTaskNow).mockReset();
   window.history.replaceState(null, "", "/app/automations/new");
 });
 
@@ -164,8 +199,8 @@ it("creates a task in the browser time zone and runs it", async () => {
     expect(createScheduledTask).toHaveBeenCalledWith({
       name: "Digest",
       prompt: "Summarize",
-      editor_mode: "interval",
-      editor_payload: { unit: "hours", every: 1 },
+      editor_mode: "daily_weekly",
+      editor_payload: { time_of_day: "09:00", weekdays: [1, 2, 3, 4, 5] },
       timezone: mockBrowserZone,
       integrations: [],
       run_immediately: true,
@@ -180,6 +215,41 @@ it("creates a task in the browser time zone and runs it", async () => {
   await waitFor(() =>
     expect(window.location.pathname).toBe("/app/automations/task")
   );
+});
+
+it("shows the reason for a refused save in the form until the next edit", async () => {
+  const user = setupUser();
+  const reason =
+    "An automation can run at most one time every 15 minutes. Choose a schedule with at least 15 minutes between runs.";
+  jest.mocked(createScheduledTask).mockRejectedValue(new Error(reason));
+  render(<ScheduledTaskEditor />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  expect(
+    screen.getByText("Could not save the automation.")
+  ).toBeInTheDocument();
+  expect(screen.getByTestId("scheduled-task-form")).not.toHaveAttribute(
+    "inert"
+  );
+
+  // A background update of the integrations is not an edit.
+  await user.click(screen.getByText("background sync"));
+  expect(screen.getByRole("alert")).toHaveTextContent(reason);
+  await user.click(screen.getByText("turn off integration"));
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+
+  await user.click(screen.getByTestId("save-scheduled-task"));
+  expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
+
+  // Undoing the edit does not bring back the old error.
+  await user.type(screen.getByTestId("scheduled-task-name"), "{Backspace}");
+  expect(screen.queryByText(reason)).not.toBeInTheDocument();
 });
 
 it("says when a name is too long and does not save", async () => {
@@ -244,6 +314,50 @@ it("sends no schedule when the user only renames a task", async () => {
       integrations: [],
     })
   );
+});
+
+it("saves an edited task, then runs it", async () => {
+  const user = setupUser();
+  const success = jest.spyOn(toast, "success");
+  mockTask = savedTask({});
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockResolvedValue({ run_id: "run-1", status: "QUEUED" });
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+
+  await waitFor(() => expect(runScheduledTaskNow).toHaveBeenCalledWith("task"));
+  expect(
+    jest.mocked(updateScheduledTask).mock.invocationCallOrder[0]
+  ).toBeLessThan(jest.mocked(runScheduledTaskNow).mock.invocationCallOrder[0]!);
+  expect(success).toHaveBeenCalledWith(
+    "Automation updated. A run started.",
+    expect.objectContaining({
+      action: expect.objectContaining({ label: "View run" }),
+    })
+  );
+});
+
+it("keeps the edit and says so when a run is already in progress", async () => {
+  const user = setupUser();
+  const warning = jest.spyOn(toast, "warning");
+  mockTask = savedTask({});
+  jest.mocked(updateScheduledTask).mockResolvedValue(mockTask);
+  jest
+    .mocked(runScheduledTaskNow)
+    .mockRejectedValue(new FetchError("in progress", 409, null));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.click(screen.getByTestId("save-and-run-scheduled-task"));
+
+  await waitFor(() =>
+    expect(warning).toHaveBeenCalledWith("Automation updated.", {
+      description: "A run is already in progress, so no new run started.",
+    })
+  );
+  expect(updateScheduledTask).toHaveBeenCalled();
 });
 
 it("gives the schedule editor the task's zone, then the browser's after a change", async () => {
@@ -739,4 +853,98 @@ it("drops the placeholder hint when no placeholder is left", async () => {
   expect(
     screen.queryByTestId("scheduled-task-placeholders")
   ).not.toBeInTheDocument();
+});
+
+function preview(fields: { error?: string | null; min?: number }) {
+  return {
+    human_readable_schedule: null,
+    next_runs: [],
+    error: fields.error ?? null,
+    min_interval_minutes: fields.min ?? 60,
+  };
+}
+
+it("does not save a schedule that the server check refuses", async () => {
+  const user = setupUser();
+  const reason = "The day of week field '8' is not valid. Use 0-7 or SUN-SAT.";
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(preview({ error: reason }));
+  render(<ScheduledTaskEditor />);
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+      reason
+    )
+  );
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+  expect(screen.getByTestId("save-and-run-scheduled-task")).toBeDisabled();
+});
+
+it("refuses an interval under the server's minimum before a check", async () => {
+  const user = setupUser();
+  jest.mocked(previewSchedule).mockResolvedValueOnce(preview({ min: 60 }));
+  render(<ScheduledTaskEditor />);
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-minimum")).toHaveTextContent(
+      "60"
+    )
+  );
+  await user.type(screen.getByTestId("scheduled-task-name"), "Digest");
+  await user.type(screen.getByTestId("scheduled-task-prompt"), "Summarize");
+
+  await user.click(screen.getByText("every 15 minutes"));
+
+  expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+    "Choose an interval of at least 1 hour."
+  );
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+});
+
+it("refuses a save of an unchanged schedule saved before the minimum", async () => {
+  const reason =
+    "An automation can run at most one time every 60 minutes. Choose a schedule with at least 60 minutes between runs.";
+  mockTask = savedTask({
+    rrule: "DTSTART:20260101T000000\nRRULE:FREQ=MINUTELY;INTERVAL=15",
+    editor_state: {
+      mode: "interval",
+      payload: { unit: "minutes", every: 15 },
+    },
+  });
+  jest
+    .mocked(previewSchedule)
+    .mockResolvedValueOnce(preview({ error: reason }));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  // The check gives the minimum, so the form then names it itself.
+  await waitFor(() =>
+    expect(screen.getByTestId("schedule-editor-error")).toHaveTextContent(
+      "Choose an interval of at least 1 hour."
+    )
+  );
+  expect(screen.getByTestId("save-scheduled-task")).toBeDisabled();
+});
+
+it("saves a rename of a task whose saved cron is over the create limit", async () => {
+  const user = setupUser();
+  const cron = `${"0,".repeat(130)}0 9 * * *`;
+  expect(cron.length).toBeGreaterThan(256);
+  mockTask = savedTask({
+    editor_mode: "advanced",
+    editor_state: { mode: "advanced", payload: { cron } },
+  });
+  jest.mocked(updateScheduledTask).mockResolvedValue(savedTask({}));
+  render(<ScheduledTaskEditor taskId="task" />);
+
+  await user.type(screen.getByTestId("scheduled-task-name"), "s");
+  await user.click(screen.getByTestId("save-scheduled-task"));
+
+  expect(previewSchedule).not.toHaveBeenCalled();
+  expect(updateScheduledTask).toHaveBeenCalledWith(
+    "task",
+    expect.not.objectContaining({ editor_payload: expect.anything() })
+  );
 });

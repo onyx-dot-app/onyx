@@ -9,6 +9,7 @@ import {
   InputTextArea,
   InputTypeIn,
   LinkButton,
+  MessageCard,
   Text,
 } from "@opal/components";
 import { richNodes } from "@opal/utils";
@@ -19,7 +20,10 @@ import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
-import { scheduleError } from "@/lib/scheduledTasks/schedule";
+import {
+  minimumIntervalArgs,
+  scheduleError,
+} from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
@@ -30,7 +34,9 @@ import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   revalidateScheduledRunViews,
   useBrowserTimeZone,
+  useSchedulePreview,
   useScheduledTaskFormat,
+  useStartScheduledRun,
   useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
 import {
@@ -48,6 +54,7 @@ import {
   SCHEDULED_TASK_TEMPLATES,
   templateIntegration,
   type TemplateIntegration,
+  WEEKDAYS,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
@@ -70,9 +77,10 @@ function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
 
+// A user who keeps the default schedule gets five runs a week, not one an hour.
 const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
-  mode: "interval",
-  payload: { unit: "hours", every: 1 },
+  mode: "daily_weekly",
+  payload: { time_of_day: "09:00", weekdays: WEEKDAYS },
 };
 
 /** The form as a sign-in redirect left it, kept in session storage until
@@ -236,11 +244,11 @@ interface TaskFormProps {
 function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
-  const tActions = useTranslations("scheduledTasks.actions");
   const tBuild = useTranslations("scheduledTasks.buildWithChat");
   const { appName } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
+  const startRun = useStartScheduledRun();
   const format = useFormatter();
   const timeFormat = useScheduledTaskFormat();
   // A new task, or a save that changes the schedule, takes the browser's time zone.
@@ -320,13 +328,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
   >(null);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
+  // The server's reason for the last failed save. The user's next edit
+  // clears it; a background update of the integrations does not.
+  const [saveError, setSaveError] = useState<string | null>(null);
   // State updates land on the next render; the ref stops a second click
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
 
+  // The server's shortest time between two runs, from the last schedule
+  // check; 0 until one returns.
+  const [minIntervalMinutes, setMinIntervalMinutes] = useState(0);
   const scheduleProblem = scheduleReadOnly
     ? null
-    : scheduleError(mode, payload);
+    : scheduleError(mode, payload, minIntervalMinutes);
   const nameError = !name.trim()
     ? t("errors.nameRequired")
     : charCount(name) > NAME_MAX_CHARS
@@ -344,6 +358,28 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !scheduleReadOnly &&
     (mode !== initial.mode ||
       JSON.stringify(payload) !== JSON.stringify(initial.payload));
+  const scheduleTimeZone =
+    loaded && !scheduleChanged ? loaded.timeZone : timeZone;
+  // An unchanged schedule is checked too: a task saved before a longer
+  // minimum interval must show why a save refuses it. A saved rule can
+  // decode to a cron over the create limit; a save does not send it, so the
+  // limit does not block other edits.
+  const longSavedCron =
+    !scheduleChanged &&
+    "cron" in payload &&
+    payload.cron.length > CRON_MAX_CHARS;
+  const preview = useSchedulePreview(
+    scheduleReadOnly || scheduleProblem || longSavedCron
+      ? null
+      : {
+          editor_mode: mode,
+          editor_payload: payload,
+          timezone: scheduleTimeZone,
+        }
+  );
+  if (preview !== null && preview.min_interval_minutes !== minIntervalMinutes) {
+    setMinIntervalMinutes(preview.min_interval_minutes);
+  }
   // A draft restored after a sign-in holds edits that no save has kept,
   // whatever they changed.
   // The edits that the chat entry loses: the chat gets only the prompt.
@@ -402,6 +438,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   }
 
   function changeSchedule(nextMode: EditorMode, next: EditorPayload) {
+    setSaveError(null);
     setMode(nextMode);
     setPayload(next);
   }
@@ -414,6 +451,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !nameError &&
     !promptError &&
     !scheduleProblem &&
+    // A refusal blocks the save only while it is for the current schedule.
+    // Without one, the save checks the schedule again.
+    !preview?.error &&
     integrations !== null &&
     !saving;
 
@@ -445,14 +485,29 @@ function TaskForm({ task, draft }: TaskFormProps) {
         mutate(SWR_KEYS.chatScheduledTaskActionPolicies(saved.id)),
         revalidateScheduledRunViews(saved.id),
       ]);
-      toast.success(
-        task
-          ? t("toasts.updated")
-          : t(runNow ? "toasts.createdAndRun" : "toasts.created")
-      );
+      if (task && runNow) {
+        await startRun(saved.id, {
+          started: t("toasts.updatedAndRun"),
+          inProgress: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunInProgress"),
+          },
+          failed: t("toasts.updatedRunFailed"),
+          unconfirmed: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunUnconfirmed"),
+          },
+        });
+      } else {
+        toast.success(
+          task
+            ? t("toasts.updated")
+            : t(runNow ? "toasts.createdAndRun" : "toasts.created")
+        );
+      }
       navigation.go(scheduledTaskHref(saved.id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toasts.saveFailed"));
+      setSaveError(err instanceof Error ? err.message : t("toasts.saveFailed"));
       savingRef.current = false;
       setSaving(false);
     }
@@ -469,24 +524,20 @@ function TaskForm({ task, draft }: TaskFormProps) {
               ]
             : [tasksCrumb]
         }
-        title={task ? tActions("edit") : t("newTitle")}
+        title={task ? t("editTitle") : t("newTitle")}
         description={t("description")}
         divider
         stackActionsOnMobile
         actions={[
-          ...(task
-            ? []
-            : [
-                <Button
-                  key="run"
-                  prominence="secondary"
-                  disabled={!canSave}
-                  onClick={() => void save(true)}
-                  data-testid="save-and-run-scheduled-task"
-                >
-                  {t("saveAndRun")}
-                </Button>,
-              ]),
+          <Button
+            key="run"
+            prominence="secondary"
+            disabled={!canSave}
+            onClick={() => void save(true)}
+            data-testid="save-and-run-scheduled-task"
+          >
+            {t("saveAndRun")}
+          </Button>,
           <Button
             key="save"
             disabled={!canSave}
@@ -503,11 +554,23 @@ function TaskForm({ task, draft }: TaskFormProps) {
         inert={saving}
         data-testid="scheduled-task-form"
       >
-        <DetailSection title={task ? t("editTitle") : t("newTitle")}>
+        {saveError && (
+          <div role="alert">
+            <MessageCard
+              variant="error"
+              title={t("toasts.saveFailed")}
+              description={saveError}
+            />
+          </div>
+        )}
+        <DetailSection title={t("detailsTitle")}>
           <InputVertical withLabel title={t("fields.name.label")}>
             <InputTypeIn
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setName(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, name: true }))}
               placeholder={t("fields.name.placeholder")}
               variant={touched.name && nameError ? "error" : undefined}
@@ -526,7 +589,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
           >
             <InputTextArea
               value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setPrompt(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
               placeholder={t("fields.prompt.placeholder")}
               rows={6}
@@ -603,13 +669,16 @@ function TaskForm({ task, draft }: TaskFormProps) {
                 onChange={changeSchedule}
                 error={
                   scheduleProblem
-                    ? tScheduleEditor(`errors.${scheduleProblem}`)
+                    ? tScheduleEditor(
+                        `errors.${scheduleProblem}`,
+                        minimumIntervalArgs(minIntervalMinutes)
+                      )
                     : null
                 }
                 allowAdvanced
-                timeZone={
-                  loaded && !scheduleChanged ? loaded.timeZone : timeZone
-                }
+                timeZone={scheduleTimeZone}
+                preview={preview}
+                minIntervalMinutes={minIntervalMinutes}
                 savedRuns={scheduleChanged ? undefined : savedRuns}
                 paused={task?.status === "PAUSED"}
               />
@@ -638,6 +707,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
           taskId={task?.id ?? null}
           value={integrations}
           onChange={changeIntegrations}
+          onEdit={() => setSaveError(null)}
           url={
             task
               ? SWR_KEYS.chatScheduledTaskActionPolicies(task.id)

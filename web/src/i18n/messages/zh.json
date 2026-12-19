@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "权限同步已在排队或运行"
           }
+        },
+        "prune": {
+          "label": "立即清理文档",
+          "description": "{state, select, running {移除源中已不存在或已超出连接器范围的已索引文档（正在运行）。} scheduled {移除源中已不存在或已超出连接器范围的已索引文档。此操作也会按连接器的清理计划自动运行。} other {移除源中已不存在或已超出连接器范围的已索引文档。}}",
+          "tooltip": {
+            "pruning": "清理已在运行"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "无法解决：{message}",
         "runsResolved": "已将 {count, plural, other {# 次运行}}标记为已解决。",
         "permissionSyncStarted": "已开始同步权限",
-        "permissionSyncFailed": "无法开始同步权限"
+        "permissionSyncFailed": "无法开始同步权限",
+        "pruneQueued": "清理已加入队列。后台工作进程空闲时开始。",
+        "pruneFailed": "无法开始清理"
       },
       "backButton": {
         "label": "所有连接器"
@@ -9878,6 +9887,7 @@
       },
       "workspace": {
         "title": "工作区上限",
+        "shortTitle": "工作区",
         "pool": {
           "title": "共享预算",
           "description": "每个重置周期内所有人共享的限额。设置费用限额、令牌限额或两者。",
@@ -9893,6 +9903,7 @@
       },
       "groups": {
         "title": "组上限",
+        "shortTitle": "组",
         "picker": {
           "placeholder": "选择组"
         },
@@ -10038,7 +10049,7 @@
         "errors": {
           "budgetRequired": "请设置成本上限、令牌上限或两者。",
           "duplicate": "这些模型和此重置周期已有上限。",
-          "costOutOfRange": "请将费用设置为至少 0.01 美元。",
+          "costOutOfRange": "请将费用设置为大于 0 美元。",
           "tokensOutOfRange": "请将令牌限额设置在 1K 到 1 万亿令牌之间。",
           "unpriced": "Onyx 没有 {models} 的价格，因此用量永远不会达到费用上限。请在[默认模型](/admin/default-models)中设置价格覆盖，或改用令牌上限。"
         }
@@ -10688,6 +10699,43 @@
           "description": "状态中缺少这些节点未报告的信息，例如磁盘和内存。请确认所有数据节点都在运行，然后刷新。"
         },
         "dismiss": "忽略"
+      },
+      "workers": {
+        "title": "后台工作进程",
+        "summary": "{workers, plural, other {# 个工作进程已响应}} · {queues, plural, =0 {没有等待的任务} other {# 个队列中有等待的任务}}",
+        "loadFailed": "无法读取后台工作进程。请检查 Redis 是否可访问。",
+        "stale": {
+          "title": "显示上次成功读取的数据",
+          "description": "最近一次读取工作进程失败。这些数据来自 {time}。"
+        },
+        "noWorkers": {
+          "title": "没有工作进程响应",
+          "description": "任务会在队列中等待，直到有工作进程启动。请检查后台工作进程的容器是否正在运行。"
+        },
+        "unread": {
+          "title": "有些队列没有工作进程读取",
+          "description": "{queues} 中的任务会一直等待，直到你启动读取这些队列的工作进程。"
+        },
+        "late": {
+          "title": "部分工作进程未列出其队列",
+          "description": "{workers} 未及时列出其队列，因此某个队列可能会被误显示为没有工作进程。下次读取时会再次检查。"
+        },
+        "waitingTitle": "等待的任务",
+        "waiting": "等待中",
+        "oldest": "最早",
+        "noReader": "无工作进程",
+        "noneWaiting": "没有队列中有等待的任务。",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}（{expired} 个已过期）",
+        "readNote": "按 {count} 个任务统计（优先级从高到低）",
+        "workersTitle": "工作进程",
+        "running": "运行中",
+        "queues": "队列",
+        "queuesUnknown": "队列未知",
+        "concurrency": "最多同时运行 {count, plural, other {# 个任务}}",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} 个已领取，未开始"
       }
     },
     "sandboxStatus": {
@@ -18044,6 +18092,10 @@
   "scheduledTasks": {
     "unviewedResults": "新结果",
     "runStatus": "{status, select, QUEUED {排队中} RUNNING {运行中} AWAITING_APPROVAL {等待批准} SUCCEEDED {成功} FAILED {失败} CANCELLED {已取消} SKIPPED {已跳过} other {未知}}",
+    "runStoppedEarly": "提前停止",
+    "runStoppedEarlyTooltip": "运行在完成前用完了所有步骤。打开聊天查看结果并继续。",
+    "runDropped": "已丢弃",
+    "runDroppedTooltip": "工作进程问题使此次运行停止。已丢弃的运行不计为自动化失败。",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
     "schedule": {
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
@@ -18079,6 +18131,11 @@
       "toasts": {
         "runQueued": "已开始运行“{name}”。",
         "runFailed": "无法开始运行。",
+        "runInProgress": "“{name}”已有一次运行正在进行。请等它结束后再运行。",
+        "runInProgressTitle": "已有运行正在进行",
+        "runUnconfirmed": "Onyx 无法确认“{name}”的运行已启动。请先查看运行历史，再重新运行。",
+        "runUnconfirmedTitle": "无法确认运行",
+        "viewRun": "查看运行",
         "resumed": "自动化已恢复。",
         "paused": "自动化已暂停。",
         "completed": "此自动化没有更多运行，因此已完成。",
@@ -18100,11 +18157,11 @@
       "loadMore": "加载更多",
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
-      "trigger": "{source, select, MANUAL_RUN_NOW {运行一次} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：下一次计划运行取代了此运行。} approval_timeout {已取消：24 小时内无人回应批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。} agent_exception {失败：运行时出错。} stuck {失败：运行未能按时开始。} timeout {失败：运行达到了一小时的上限。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天，因此自动化已暂停。} rate_limited {失败：已达到使用上限。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。} needs_integration {失败：某个集成需要登录。} other {失败：{errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成。} prior_in_flight {已跳过：上一次运行仍在进行中。} other {已跳过。}}",
-      "retiredDetail": "已不可用",
-      "errorDetail": "失败：{detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {手动} other {计划}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
+      "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成登录。} prior_in_flight {已跳过：上一次运行仍在进行中。要补上这次运行，请在上一次运行结束后使用“运行一次”。} other {已跳过：运行未开始。使用“运行一次”重试。}}",
+      "retiredDetail": "此运行早于自动化迁移到聊天，因此无法打开。",
+      "errorDetail": "{hasChat, select, true {失败：{detail}。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：{detail}。使用运行一次重试。}}",
       "needsIntegration": "失败：在运行的聊天中连接 {names} 以完成此运行。",
       "columns": {
         "started": "开始时间",
@@ -18164,6 +18221,10 @@
         "created": "自动化已创建。",
         "createdAndRun": "自动化已创建。第一次运行已开始。",
         "updated": "自动化已更新。",
+        "updatedAndRun": "自动化已更新。已开始一次运行。",
+        "updatedRunInProgress": "已有运行正在进行，因此未开始新的运行。",
+        "updatedRunFailed": "自动化已更新，但运行未开始。",
+        "updatedRunUnconfirmed": "Onyx 无法确认运行已启动。请先查看运行历史，再重新运行。",
         "saveFailed": "无法保存自动化。"
       },
       "fields": {
@@ -18185,10 +18246,11 @@
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
         }
-      }
+      },
+      "detailsTitle": "详细信息"
     },
     "banner": {
-      "title": "{task} 的计划运行",
+      "title": "{source, select, MANUAL_RUN_NOW {{task} 的手动运行} other {{task} 的计划运行}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {此运行正在下方等待您。} other {此运行正在进行中。}}",
       "startedAt": "开始于 {time}",
       "viewTask": "查看自动化"
@@ -18206,7 +18268,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 下次运行 {time}",
-        "add": "添加"
+        "add": "添加",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
       "noTasks": "没有自动化",
@@ -18298,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "重复间隔",
-        "unitLabel": "单位"
+        "unitLabel": "单位",
+        "minimum": "自动化最多每 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 运行一次。"
       },
       "intervalUnits": {
         "days": "天",
@@ -18320,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "间隔必须是不小于 1 的整数。",
-        "dayIntervalTimeRequired": "请为按天的间隔选择一天中的时间。",
+        "intervalBelowMinimum": "请选择至少 {unit, select, hours {{count, plural, other {# 小时}}} other {{count, plural, other {# 分钟}}}} 的间隔。",
+        "dayIntervalTimeRequired": "选择运行开始的时间。",
         "timeRequired": "请选择一天中的时间。",
-        "weekdayOutOfRange": "星期值必须为 0-6（周日..周六）。",
+        "weekdayOutOfRange": "请选择周日到周六之间的日期。",
         "cronRequired": "请输入 cron 表达式。",
         "cronFieldCount": "Cron 必须正好有 5 个字段（分钟 小时 日 月 星期）。"
       },

@@ -1,6 +1,7 @@
 import type {
   AdvancedPayload,
   ScheduledTaskListItem as TaskListView,
+  SchedulePreviewRequest,
   ActionSettings,
   TaskActionView,
 } from "@onyx-ai/shared/api";
@@ -149,6 +150,11 @@ export interface ScheduledTaskCreateBody {
   run_immediately?: boolean;
   integrations?: TaskIntegrationLink[];
 }
+
+export type SchedulePreviewBody = Omit<
+  SchedulePreviewRequest,
+  "editor_payload"
+> & { editor_payload: EditorPayload };
 
 export interface ScheduledTaskPatchBody {
   name?: string;

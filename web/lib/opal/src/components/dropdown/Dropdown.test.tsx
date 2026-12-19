@@ -1016,3 +1016,235 @@ test("secondary row sizing is opt-in and preserves the default typography", () =
   );
   expect(screen.getByText("Files")).toHaveClass("font-secondary-body");
 });
+
+describe("Dropdown custom rows and view maxHeight", () => {
+  test("custom row selected opens its foldable group and sets aria-selected", async () => {
+    const user = setupUser();
+    const items: DropdownItem[] = [
+      {
+        kind: "group",
+        id: "first",
+        title: "First",
+        foldable: true,
+        items: [
+          {
+            kind: "custom",
+            id: "a",
+            render: ({ props }) => <div {...props}>Alpha</div>,
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "second",
+        title: "Second",
+        foldable: true,
+        items: [
+          {
+            kind: "custom",
+            id: "b",
+            selected: true,
+            render: ({ props }) => <div {...props}>Beta</div>,
+          },
+        ],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Pick</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Items"
+          items={items}
+          value="b"
+          onSelect={() => {}}
+        />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(screen.queryByRole("option", { name: "Alpha" })).toBeNull();
+    const beta = screen.getByRole("option", { name: "Beta" });
+    expect(beta).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("view maxHeight overrides list maxHeight and preserves folds across push/pop", async () => {
+    const user = setupUser();
+    const items: DropdownMenuItem[] = [
+      {
+        kind: "group",
+        id: "g1",
+        title: "Group 1",
+        foldable: true,
+        items: [
+          {
+            kind: "action",
+            id: "open-detail",
+            title: "Open detail",
+            onSelect: (views) =>
+              views.push({
+                key: "detail",
+                maxHeight: "none",
+                items: [
+                  {
+                    kind: "action",
+                    id: "back",
+                    title: "Back",
+                    onSelect: (v) => v.pop(),
+                  },
+                ],
+              }),
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "g2",
+        title: "Group 2",
+        foldable: true,
+        items: [{ kind: "action", id: "second", title: "Second item" }],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Menu</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data label="Menu" items={items} maxHeight="20rem" />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    const scroller = () =>
+      document.querySelector<HTMLElement>(".opal-dropdown-scroll");
+
+    expect(scroller()?.style.maxHeight).toBe("20rem");
+
+    // Expand both groups, then push detail view from Group 1.
+    await user.click(screen.getByText("Group 1"));
+    await user.click(screen.getByText("Group 2"));
+    expect(
+      screen.getByRole("menuitem", { name: "Second item" })
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("menuitem", { name: "Open detail" }));
+    expect(scroller()?.style.maxHeight).toBe("none");
+
+    await user.click(screen.getByRole("menuitem", { name: "Back" }));
+    expect(scroller()?.style.maxHeight).toBe("20rem");
+    expect(
+      screen.getByRole("menuitem", { name: "Second item" })
+    ).toBeInTheDocument();
+  });
+
+  test("a search keeps the root view's folds across a push and pop", async () => {
+    const user = setupUser();
+    const items: DropdownMenuItem[] = [
+      {
+        kind: "group",
+        id: "g1",
+        title: "Group 1",
+        foldable: true,
+        items: [
+          {
+            kind: "action",
+            id: "open-detail",
+            title: "Open detail",
+            onSelect: (views) =>
+              views.push({
+                key: "detail",
+                items: [
+                  {
+                    kind: "action",
+                    id: "back",
+                    title: "Back",
+                    onSelect: (v) => v.pop(),
+                  },
+                ],
+              }),
+          },
+        ],
+      },
+      {
+        kind: "group",
+        id: "g2",
+        title: "Group 2",
+        foldable: true,
+        items: [{ kind: "action", id: "second", title: "Second item" }],
+      },
+    ];
+
+    render(
+      <Dropdown>
+        <Dropdown.Trigger asChild>
+          <Button>Menu</Button>
+        </Dropdown.Trigger>
+        <Dropdown.Data
+          label="Menu"
+          items={items}
+          search={{ placeholder: "Search menu" }}
+        />
+      </Dropdown>
+    );
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.type(
+      screen.getByRole("searchbox", { name: "Search menu" }),
+      "i"
+    );
+    await user.click(screen.getByText("Group 2"));
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    await user.click(screen.getByRole("menuitem", { name: "Open detail" }));
+    await user.click(screen.getByRole("menuitem", { name: "Back" }));
+    expect(screen.getByRole("menuitem", { name: "Open detail" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Second item" })).toBeNull();
+
+    // A new search starts the groups afresh: open, to show their matches.
+    const search = screen.getByRole("searchbox", { name: "Search menu" });
+    await user.clear(search);
+    await user.type(search, "s");
+    expect(screen.getByRole("menuitem", { name: "Second item" })).toBeVisible();
+  });
+
+  test("a close by the parent returns focus from the search field to the trigger", async () => {
+    const user = setupUser();
+    function Controlled() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Dropdown open={open} onOpenChange={setOpen}>
+          <Dropdown.Trigger asChild>
+            <Button>Pick</Button>
+          </Dropdown.Trigger>
+          <Dropdown.Data
+            label="Items"
+            items={[
+              {
+                kind: "custom",
+                id: "a",
+                keepOpen: true,
+                onActivate: () => setOpen(false),
+                render: ({ props }) => <div {...props}>Alpha</div>,
+              },
+            ]}
+            values={new Set<string>()}
+            closeOnSelect={false}
+            onSelect={() => {}}
+            search={{ placeholder: "Search items" }}
+          />
+        </Dropdown>
+      );
+    }
+    render(<Controlled />);
+
+    await user.click(screen.getByRole("button", { name: "Pick" }));
+    expect(
+      screen.getByRole("searchbox", { name: "Search items" })
+    ).toHaveFocus();
+    await user.click(screen.getByRole("option", { name: "Alpha" }));
+    expect(screen.getByRole("button", { name: "Pick" })).toHaveFocus();
+  });
+});

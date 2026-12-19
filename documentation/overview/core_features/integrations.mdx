@@ -36,9 +36,11 @@ Onyx includes six built-in catalog apps:
 
 ## Browse and connect integrations
 
-{/* SCREENSHOT PLACEHOLDER: Customize, Integrations tab, with a few connected integrations under Your integrations. When the file exists, replace this comment with:
-  <img className="rounded-image" src="/assets/overview/core_features/integrations.webp" alt="The Integrations tab of Customize with connected integrations" />
-  */}
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/integrations.webp"
+  alt="The Integrations tab of Customize with connected integrations"
+/>
 
 Click **Customize → Integrations** in the left rail. Integrations are grouped into sections:
 
@@ -153,7 +155,7 @@ The web app, mobile app, website widget, and Onyx CLI all display approval cards
 
 ### Approve sandbox command requests
 
-When an agent runs a command or script in the chat sandbox that calls a custom API action with the **Ask** policy, the command pauses and shows an approval card listing the custom API, action, HTTP method, origin, path, and request body (or body size for large or non-JSON payloads):
+A command or script in the chat sandbox can call a custom API action that has the **Ask** policy. The command then pauses, and Onyx shows an approval card with the custom API, the action, the HTTP method, the origin, the path, and the request body:
 
 | Option | Effect |
 | --- | --- |
@@ -161,7 +163,7 @@ When an agent runs a command or script in the chat sandbox that calls a custom A
 | **Approve for this command** | Lets this request and later requests to the same action in the same command proceed without prompting (not available for actions that always ask). |
 | **Reject** | Fails the request and returns an error to the command. |
 
-Sandbox command requests wait up to 3 minutes (180 seconds) by default before timing out. Only foreground commands that the current response is waiting on can prompt for approval; background commands, subagents, and non-streaming API chats fail **Ask** requests and instruct the agent to call the integration tool directly.
+By default, a sandbox command request waits up to 3 minutes for your decision. Only a command that the current response waits on can ask for approval. In background commands, subagents, and non-streaming API chats, an **Ask** request fails, and Onyx tells the agent to call the integration action directly.
 
 ## Built-in actions
 

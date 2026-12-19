@@ -32,8 +32,10 @@ uv --version
 gh --version
 fc-match Carlito
 python - <<'PY'
+import json
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import cryptography
 import defusedxml
@@ -47,6 +49,20 @@ import requests
 from docx import Document
 from PIL import Image
 from pptx import Presentation
+
+# Compare the npm query result with the manifests that made it into the image.
+installed = set()
+for root in (Path("/usr/local/lib/node_modules"), Path("/opt/onyx/browser-service/node_modules")):
+    for manifest in root.rglob("package.json"):
+        parent = manifest.parent.parent
+        if parent.name.startswith("@"):
+            parent = parent.parent
+        if parent.name == "node_modules":
+            package = json.loads(manifest.read_text())
+            installed.add(f"pkg:npm/{quote(package['name'])}@{quote(package['version'])}")
+inventory = json.loads(Path("/opt/onyx/npm.cdx.json").read_text())
+purls = [item["purl"] for item in inventory["components"]]
+assert len(purls) == len(installed) and set(purls) == installed, installed ^ set(purls)
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt

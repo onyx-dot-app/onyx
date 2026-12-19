@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "A permission sync is already queued or running"
           }
+        },
+        "prune": {
+          "label": "Prune Docs Now",
+          "description": "{state, select, running {Remove indexed docs that are gone from the source or out of the connector's scope (already running).} scheduled {Remove indexed docs that are gone from the source or out of the connector's scope. This also runs automatically on the connector's pruning schedule.} other {Remove indexed docs that are gone from the source or out of the connector's scope.}}",
+          "tooltip": {
+            "pruning": "A prune is already running"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "Could not resolve: {message}",
         "runsResolved": "Marked {count, plural, one {# run} other {# runs}} resolved.",
         "permissionSyncStarted": "Permission sync started",
-        "permissionSyncFailed": "Failed to start the permission sync"
+        "permissionSyncFailed": "Failed to start the permission sync",
+        "pruneQueued": "Prune queued. It starts when a background worker is free.",
+        "pruneFailed": "Failed to start the prune"
       },
       "backButton": {
         "label": "All Connectors"
@@ -9878,6 +9887,7 @@
       },
       "workspace": {
         "title": "Workspace Limits",
+        "shortTitle": "Workspace",
         "pool": {
           "title": "Shared Budget",
           "description": "Shared limit across everyone per reset period. Set a cost or token limit, or both.",
@@ -9893,6 +9903,7 @@
       },
       "groups": {
         "title": "Group Limits",
+        "shortTitle": "Groups",
         "picker": {
           "placeholder": "Select a group"
         },
@@ -10038,7 +10049,7 @@
         "errors": {
           "budgetRequired": "Set a cost limit, a token limit, or both.",
           "duplicate": "A limit already uses these models and this reset period.",
-          "costOutOfRange": "Set a cost of at least $0.01.",
+          "costOutOfRange": "Set a cost above $0.",
           "tokensOutOfRange": "Set a token limit from 1K to 1 trillion tokens.",
           "unpriced": "Onyx has no price for {models}, so usage never reaches a cost limit. Set a cost override on [Default Models](/admin/default-models), or use a token limit."
         }
@@ -10688,6 +10699,43 @@
           "description": "The status leaves out what those nodes did not report, such as their disk and memory. Check that every data node is running, then refresh."
         },
         "dismiss": "Dismiss"
+      },
+      "workers": {
+        "title": "Background Workers",
+        "summary": "{workers, plural, one {# worker answered} other {# workers answered}} · {queues, plural, =0 {no tasks wait} one {tasks wait in # queue} other {tasks wait in # queues}}",
+        "loadFailed": "Could not read the background workers. Check that Redis is reachable.",
+        "stale": {
+          "title": "Showing the last good read",
+          "description": "The latest read of the workers failed. These numbers are from {time}."
+        },
+        "noWorkers": {
+          "title": "No worker answered",
+          "description": "Tasks wait in their queues until a worker starts. Check that the background worker containers run."
+        },
+        "unread": {
+          "title": "No worker reads some queues",
+          "description": "Tasks in {queues} wait until you start a worker that reads these queues."
+        },
+        "late": {
+          "title": "Some workers did not list their queues",
+          "description": "{workers} did not list their queues in time, so a queue can show no worker by mistake. The next read checks again."
+        },
+        "waitingTitle": "Waiting Tasks",
+        "waiting": "Waiting",
+        "oldest": "Oldest",
+        "noReader": "No worker",
+        "noneWaiting": "No tasks wait in a queue.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} expired)",
+        "readNote": "Counted from {count} tasks, highest priority first",
+        "workersTitle": "Workers",
+        "running": "Running",
+        "queues": "Queues",
+        "queuesUnknown": "Queues not known",
+        "concurrency": "Runs up to {count, plural, one {# task} other {# tasks}} at a time",
+        "runningCount": "{running} of {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} taken, not started"
       }
     },
     "sandboxStatus": {
@@ -18044,6 +18092,10 @@
   "scheduledTasks": {
     "unviewedResults": "New results",
     "runStatus": "{status, select, QUEUED {Queued} RUNNING {Running} AWAITING_APPROVAL {Awaiting approval} SUCCEEDED {Succeeded} FAILED {Failed} CANCELLED {Cancelled} SKIPPED {Skipped} other {Unknown}}",
+    "runStoppedEarly": "Stopped early",
+    "runStoppedEarlyTooltip": "The run used all its steps before it finished. Open the chat to see the result and continue.",
+    "runDropped": "Dropped",
+    "runDroppedTooltip": "A worker problem stopped this run. A dropped run does not count as a failure of the automation.",
     "taskStatus": "{status, select, ACTIVE {Active} COMPLETED {Completed} other {Paused}}",
     "schedule": {
       "everyMinutes": "{count, plural, one {Every minute} other {Every # minutes}}",
@@ -18079,6 +18131,11 @@
       "toasts": {
         "runQueued": "Started a run of \"{name}\".",
         "runFailed": "Could not start the run.",
+        "runInProgress": "\"{name}\" already has a run in progress. Wait for it to end, then run it again.",
+        "runInProgressTitle": "A run is already in progress",
+        "runUnconfirmed": "Onyx could not confirm that the run of \"{name}\" started. Check the run history before you run it again.",
+        "runUnconfirmedTitle": "Run not confirmed",
+        "viewRun": "View run",
         "resumed": "Automation resumed.",
         "paused": "Automation paused.",
         "completed": "This automation has no more runs, so it is completed.",
@@ -18100,11 +18157,11 @@
       "loadMore": "Load more",
       "markAllViewed": "Mark all viewed",
       "markAllViewedFailed": "Could not mark the runs as viewed. Try again.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Run once} other {Schedule}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one.} approval_timeout {Cancelled: nobody answered the approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval.} agent_exception {Failed: the run hit an error.} stuck {Failed: the run did not start in time.} timeout {Failed: the run reached the one-hour limit.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat, so the automation is paused.} rate_limited {Failed: the usage limit was reached.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused.} needs_integration {Failed: an integration needs sign-in.} other {Failed: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run waits for an integration.} prior_in_flight {Skipped: the previous run was still running.} other {Skipped.}}",
-      "retiredDetail": "No longer available",
-      "errorDetail": "Failed: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manual} other {Scheduled}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Cancelled: the next scheduled run replaced this one while it waited for approval.} approval_timeout {Cancelled: nobody answered the approval within 24 hours. To skip approval, set the action to Allow in Approval settings. If Allow is not available, answer the next approval within 24 hours.} user_cancelled {Stopped by you.} agent_permission_required {An action needed approval. Review approval settings, then run the automation again.} agent_exception {{hasChat, select, true {Failed: the run hit an error. Open the chat to see what happened, or use Run once to try again.} other {Failed: the run hit an error. Use Run once to try again.}}} stuck {Dropped: a worker problem stopped this run. Use Run once to try again.} no_worker {Dropped: no worker started this run. Ask your admin to check the automation workers.} worker_stopped {Dropped: the run got no response in 15 minutes. Use Run once to try again.} timeout {Failed: the run reached the time limit of a chat turn. Split the prompt into smaller automations.} chat_deleted {Cancelled: the chat of this run was deleted.} owner_cannot_chat {Failed: you can no longer chat. Ask an admin for chat access, then resume the automation if it is paused.} rate_limited {Failed: the usage limit was reached. Use Run once after the limit resets.} provider_unavailable {Failed: the AI model provider was not available. Use Run once later to try again.} integration_wait_timeout {Cancelled: an integration did not work for 7 days, so the automation was paused. Fix the integration in Customize, then resume the automation.} needs_integration {{hasChat, select, true {Failed: an integration needs sign-in. Open the chat to connect it.} other {Failed: an integration needs sign-in. Connect it in Customize, then use Run once.}}} step_limit {Stopped early: the run used all its steps before it finished.} other {{hasChat, select, true {The run did not finish. Open the chat to see what happened.} other {The run did not finish. Use Run once to try again.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Skipped: an earlier run was waiting for an integration sign-in.} prior_in_flight {Skipped: the previous run was still running. To make up this run, use Run once after the previous run ends.} other {Skipped: the run did not start. Use Run once to try again.}}",
+      "retiredDetail": "This run is from before automations moved to chat, so it cannot open.",
+      "errorDetail": "{hasChat, select, true {Failed: {detail}. Open the chat to see what happened, or use Run once to try again.} other {Failed: {detail}. Use Run once to try again.}}",
       "needsIntegration": "Failed: connect {names} in the run chat to finish this run.",
       "columns": {
         "started": "Started",
@@ -18150,6 +18207,7 @@
       "newTitle": "New Automation",
       "userLoadFailed": "Could not load your account. Reload the page to try again.",
       "editTitle": "Edit Automation",
+      "detailsTitle": "Details",
       "description": "Each run sends the prompt to a new chat with the default agent.",
       "loadFailed": "Could not load this automation.",
       "save": "Save",
@@ -18164,6 +18222,10 @@
         "created": "Automation created.",
         "createdAndRun": "Automation created. The first run started.",
         "updated": "Automation updated.",
+        "updatedAndRun": "Automation updated. A run started.",
+        "updatedRunInProgress": "A run is already in progress, so no new run started.",
+        "updatedRunFailed": "Automation updated, but the run did not start.",
+        "updatedRunUnconfirmed": "Onyx could not confirm that a run started. Check the run history before you run it again.",
         "saveFailed": "Could not save the automation."
       },
       "fields": {
@@ -18188,7 +18250,7 @@
       }
     },
     "banner": {
-      "title": "Scheduled run of {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Manual run of {task}} other {Scheduled run of {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {This run waits for you below.} other {This run is in progress.}}",
       "startedAt": "Started {time}",
       "viewTask": "View automation"
@@ -18206,7 +18268,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Next run {time}",
-        "add": "Add"
+        "add": "Add",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automations",
       "noTasks": "No automations",
@@ -18298,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "Repeat every",
-        "unitLabel": "Unit"
+        "unitLabel": "Unit",
+        "minimum": "Automations run at most once every {unit, select, hours {{count, plural, one {hour} other {# hours}}} other {{count, plural, one {minute} other {# minutes}}}}."
       },
       "intervalUnits": {
         "days": "days",
@@ -18320,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "Interval must be a whole number of at least 1.",
-        "dayIntervalTimeRequired": "Pick a time of day for day-cadence intervals.",
+        "intervalBelowMinimum": "Choose an interval of at least {unit, select, hours {{count, plural, one {# hour} other {# hours}}} other {{count, plural, one {# minute} other {# minutes}}}}.",
+        "dayIntervalTimeRequired": "Pick the time of day when the run starts.",
         "timeRequired": "Pick a time of day.",
-        "weekdayOutOfRange": "Weekday values must be 0-6 (Sun..Sat).",
+        "weekdayOutOfRange": "Pick days from Sunday to Saturday.",
         "cronRequired": "Enter a cron expression.",
         "cronFieldCount": "Cron must have exactly 5 fields (minute hour day month weekday)."
       },

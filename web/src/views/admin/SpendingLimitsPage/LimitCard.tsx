@@ -5,12 +5,14 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Card,
+  Divider,
   Dropdown,
   LineItemButton,
   ProgressRing,
   Text,
   type SelectOption,
 } from "@opal/components";
+import { useScreenSize } from "@opal/hooks";
 import { ContentAction, Section, toast } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import {
@@ -109,6 +111,7 @@ export default function LimitCard({
   "data-testid": testId,
 }: LimitCardProps) {
   const t = useTranslations("admin.spendingLimits");
+  const { isMobile } = useScreenSize();
   const summarize = useLimitSummary();
   const modelsLabel = useModelsLabel(modelOptions);
   // The path, not the part: the modal must see the card as last fetched.
@@ -202,15 +205,27 @@ export default function LimitCard({
               : undefined
           }
           rightChildren={
-            <Section flexDirection="row" gap={1} width="fit" height="auto">
+            <Section
+              flexDirection="row"
+              gap={1}
+              width="fit"
+              height="auto"
+              className="self-start"
+            >
               {percent !== null && (
                 <>
-                  <Text
-                    font="main-ui-muted"
-                    color={over ? "status-error-05" : "text-03"}
-                  >
-                    {t("card.summary.used", { percent: Math.round(percent) })}
-                  </Text>
+                  {isMobile ? (
+                    <span className="sr-only">
+                      {t("card.summary.used", { percent: Math.round(percent) })}
+                    </span>
+                  ) : (
+                    <Text
+                      font="main-ui-muted"
+                      color={over ? "status-error-05" : "text-03"}
+                    >
+                      {t("card.summary.used", { percent: Math.round(percent) })}
+                    </Text>
+                  )}
                   <Section
                     gap={0}
                     width={1.25}
@@ -227,11 +242,19 @@ export default function LimitCard({
                 </>
               )}
               {editable && (
-                <SvgChevronRight
-                  size={16}
-                  className="stroke-text-02"
-                  aria-hidden
-                />
+                <Section
+                  gap={0}
+                  width={1.5}
+                  height={1.5}
+                  alignItems="center"
+                  justifyContent="center"
+                >
+                  <SvgChevronRight
+                    size={16}
+                    className="stroke-text-02"
+                    aria-hidden
+                  />
+                </Section>
               )}
             </Section>
           }
@@ -289,6 +312,7 @@ export default function LimitCard({
       rounding={4}
       border="solid"
       color={allOff ? "background-tint-02" : "background-tint-00"}
+      className="overflow-hidden"
       data-testid={testId ?? `spending-limit-card-${parts[0]?.path}`}
     >
       <Section gap={0} alignItems="stretch" height="auto" padding={2}>
@@ -298,7 +322,13 @@ export default function LimitCard({
           title={title}
           description={allOff ? t("card.inactive") : description}
           rightChildren={
-            <Section flexDirection="row" gap={1} width="fit" height="auto">
+            <Section
+              flexDirection="row"
+              gap={1}
+              width="fit"
+              height="auto"
+              className="self-start"
+            >
               {onAdd && parts.some((part) => part.canEdit) && (
                 <Button
                   icon={SvgPlusCircle}
@@ -313,6 +343,15 @@ export default function LimitCard({
             </Section>
           }
         />
+      </Section>
+      <Divider paddingParallel={0} paddingPerpendicular={0} />
+      <Section
+        gap={0}
+        alignItems="stretch"
+        height="auto"
+        padding={[2, 2, 2, 8]}
+        className={allOff ? undefined : "bg-background-tint-01"}
+      >
         {filled
           .filter((part) => !part.canEdit && part.readOnlyNote)
           .map((part) => (

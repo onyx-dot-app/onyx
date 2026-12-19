@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import Permission, ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.enums import (
+    Permission,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
+)
 from onyx.db.models import ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     get_run_of_chat_session,
@@ -40,6 +45,7 @@ from onyx.scheduled_tasks.models import (
     RunSummary,
     ScheduledTaskDetail,
     ScheduledTaskListItem,
+    SchedulePreview,
     TaskCreate,
     TaskName,
     TaskPrompt,
@@ -51,8 +57,6 @@ from onyx.scheduled_tasks.schedule import (
     EditorPayload,
     TimezoneName,
     compile_to_rrule,
-    next_fires,
-    validate_rrule,
 )
 from onyx.server.features.scheduled_tasks.models import TaskIntegrationView
 from onyx.tools.models import IntegrationLinkConfiguration
@@ -138,6 +142,16 @@ class ScheduledTaskPatch(_Forbid):
         return self
 
 
+class SchedulePreviewRequest(_Forbid):
+    """Request body for ``POST /scheduled-tasks/schedule-preview``. The
+    payload stays raw: a payload that a save refuses is a preview result,
+    not a request error."""
+
+    editor_mode: EditorMode
+    editor_payload: dict[str, Any]
+    timezone: TimezoneName = "UTC"
+
+
 class ScheduledRunContextResponse(BaseModel):
     """The run of a scheduled-run session, for the banner above its chat."""
 
@@ -145,6 +159,7 @@ class ScheduledRunContextResponse(BaseModel):
     task_id: str
     task_name: str
     status: ScheduledTaskRunStatus
+    trigger_source: ScheduledTaskTriggerSource
     started_at: datetime
     finished_at: datetime | None
     revision: int
@@ -157,6 +172,7 @@ class ScheduledRunContextResponse(BaseModel):
             task_id=str(run.task_id),
             task_name=run.task.name,
             status=run.status,
+            trigger_source=run.trigger_source,
             started_at=run.started_at,
             finished_at=run.finished_at,
             revision=run.version,
@@ -228,6 +244,21 @@ def list_new_task_action_policies(
     return list_task_integration_views(db_session, user, None)
 
 
+@router.post("/schedule-preview")
+def preview_schedule(
+    request: SchedulePreviewRequest,
+    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> SchedulePreview:
+    """The description and next fires of an editor schedule before a save,
+    or the reason that a save would refuse it."""
+    return operations.preview_schedule(
+        request.editor_mode,
+        request.editor_payload,
+        request.timezone,
+        datetime.now(tz=UTC),
+    )
+
+
 @router.get("/chat-sessions/{chat_session_id}/run")
 def get_chat_session_run(
     chat_session_id: UUID,
@@ -264,43 +295,6 @@ def create_task(
             run_immediately=request.run_immediately,
             integrations=request.integrations,
         ),
-    )
-
-
-class SchedulePreviewRequest(_Forbid):
-    """Request body for ``POST /scheduled-tasks/schedule-preview``."""
-
-    editor_mode: EditorMode
-    editor_payload: EditorPayload
-    timezone: TimezoneName = "UTC"
-
-    _dispatch = model_validator(mode="before")(_dispatch_editor_payload)
-
-
-class SchedulePreview(BaseModel):
-    next_runs: list[datetime]
-
-
-@router.post("/schedule-preview")
-def preview_schedule(
-    request: SchedulePreviewRequest,
-    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
-) -> SchedulePreview:
-    """The next fires of a schedule that the editor has not saved, compiled
-    and checked as a save would, so the form can show them."""
-    now = datetime.now(tz=UTC)
-    try:
-        rule = validate_rrule(
-            compile_to_rrule(request.editor_payload, request.timezone, now),
-            request.timezone,
-            now,
-        )
-    except ValueError as e:
-        raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(e)) from e
-    return SchedulePreview(
-        next_runs=next_fires(
-            rule, request.timezone, now, operations.NEXT_RUNS_PREVIEW_COUNT
-        )
     )
 
 

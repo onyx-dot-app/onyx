@@ -26,6 +26,14 @@ This check does not boot Firecracker.
 Environment variables override those values.
 Use `--set runtime.secret=id=build_ca_bundle,src=/path/to/ca-bundle.crt` for a custom build CA.
 
+### Installed npm packages
+
+The build writes `/opt/onyx/npm.cdx.json` from the global install and browser service.
+It records each installed npm package version once, including bundled and transitive dependencies.
+The offline smoke test compares this inventory with the installed package manifests.
+ODS requires an OSV result for every listed version. The runtime tests, release audit,
+local gate and CVE Alerts check the shared inventory once per run.
+
 ### Browser runtime
 
 `install-browser.sh` pins Chrome for Testing and verifies the archive hash
@@ -268,23 +276,29 @@ The image has no runtime capability manifest; the OCI version label and rootfs m
 ## Release versioning
 
 The runtime uses the Onyx application release tag.
-The release workflow builds the runtime and its `-container` variant after the application audit passes.
-It audits both images before it pushes either one. The container inherits Chrome from the runtime.
-The container audit checks the shared browser inventory and update policy once.
-Before either push, the publisher runs `check-container.sh` on the container image to verify
-the guest daemon's permissions and egress restrictions.
-A failed audit or isolation check blocks the root drive build, edge promotion and Cloud dispatch.
-Other application images can still publish.
+Release builds stage application and sandbox images in parallel by digest without tags.
+The root drive build starts when the runtime digest is available.
+Each audit job uses the same `ods-audit` binary built from the release commit.
+The runtime audit scans both images and checks the shared Chrome and npm inventories once on the container.
+It applies update deadlines to Chrome.
+For Firecracker releases, separate audits check the host agent, guest kernel, Firecracker
+and the installed root drive. The `audit-gate` job checks that each selected audit passed.
+A failed or skipped required audit blocks release tags for all components.
+
+The runtime publisher runs `check-container.sh` on the audited container digest to verify
+the guest daemon's permissions and egress restrictions before it tags either image.
+If a publisher fails after the gate passes, rerun failed jobs to reuse the audited digests.
+A full rerun can produce new digests that conflict with immutable host agent or root drive tags.
 
 Edge candidates and test runs attempt a Security tab upload only when they reach
-the sandbox audit. An application-only tag or a failed application audit leaves
+the sandbox audit. An application-only tag or a failed runtime build leaves
 the previous sandbox report in place. Check the run and commit before using that report.
 
-The upload covers the container and Chrome. The publisher log includes both image scans.
+The upload covers the container, Chrome and npm packages. The runtime audit log includes both image scans.
 If the image build fails before the audit, the release workflow still requests a CVE scan.
 Manual test runs and cancelled workflows skip this request.
-CVE Alerts scans the smaller OS target and links to the release run.
-If the sandbox audit fails, check both scans and report any finding that CVE Alerts missed.
+CVE Alerts rebuilds the sandbox images from the selected branch and links to the release run.
+Use the individual audit logs for findings on the exact release digests.
 
 Sandbox Runtime Tests runs the VM tests separately. Before tagging the pushed images,
 the host agent publisher checks the agent command and disk tools, and the root drive

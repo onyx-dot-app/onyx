@@ -8,6 +8,7 @@ from celery import Celery
 from redis import Redis
 
 from onyx.background.celery.configs.base import CELERY_SEPARATOR
+from onyx.background.celery.models import QueuePeek
 from onyx.configs.app_configs import (
     REDIS_DB_NUMBER_CELERY,
     REDIS_HEALTH_CHECK_INTERVAL,
@@ -145,6 +146,50 @@ def celery_get_queue_length(queue: str, r: Redis) -> int:
         total_length += cast(int, length)
 
     return total_length
+
+
+def _priority_list_names(queue: str) -> list[str]:
+    return [
+        f"{queue}{CELERY_SEPARATOR}{priority}" if priority > 0 else queue
+        for priority in range(len(OnyxCeleryPriority))
+    ]
+
+
+def celery_peek_queue(queue: str, r: Redis, limit: int) -> QueuePeek:
+    """Reads a queue without changing it. `messages` holds at most `limit`
+    messages, highest priority first. A message that is not JSON is skipped."""
+    names = _priority_list_names(queue)
+    pipe = r.pipeline(transaction=False)
+    for name in names:
+        pipe.llen(name)
+        pipe.lindex(name, -1)
+    replies = pipe.execute()
+    lengths = [cast(int, length) for length in replies[0::2]]
+
+    def parse(raw: bytes | None) -> dict[str, Any] | None:
+        if raw is None:
+            return None
+        try:
+            message = json.loads(raw)
+        except ValueError:
+            return None
+        return message if isinstance(message, dict) else None
+
+    oldest = [m for raw in replies[1::2] if (m := parse(raw)) is not None]
+
+    # kombu pushes on the left and workers pop from the right, so the oldest
+    # messages are at the end of each list.
+    read: list[dict[str, Any]] = []
+    for name, length in zip(names, lengths, strict=True):
+        if len(read) >= limit:
+            break
+        if length == 0:
+            continue
+        count = min(length, limit - len(read))
+        raws = cast(list[bytes], r.lrange(name, -count, -1))
+        read.extend(m for raw in reversed(raws) if (m := parse(raw)) is not None)
+
+    return QueuePeek(waiting_count=sum(lengths), oldest_messages=oldest, messages=read)
 
 
 def celery_find_task(task_id: str, queue: str, r: Redis) -> int:

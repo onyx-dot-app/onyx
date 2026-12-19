@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "권한 동기화가 이미 대기 중이거나 실행 중입니다"
           }
+        },
+        "prune": {
+          "label": "지금 문서 정리",
+          "description": "{state, select, running {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다 (이미 실행 중).} scheduled {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다. 커넥터의 정리 일정에 따라 자동으로도 실행됩니다.} other {소스에서 사라졌거나 커넥터 범위를 벗어난 색인된 문서를 제거합니다.}}",
+          "tooltip": {
+            "pruning": "정리가 이미 실행 중입니다"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "해결하지 못했습니다: {message}",
         "runsResolved": "{count, plural, other {실행 #개}}를 해결됨으로 표시했습니다.",
         "permissionSyncStarted": "권한 동기화를 시작했습니다",
-        "permissionSyncFailed": "권한 동기화를 시작하지 못했습니다"
+        "permissionSyncFailed": "권한 동기화를 시작하지 못했습니다",
+        "pruneQueued": "정리가 대기열에 추가되었습니다. 백그라운드 워커가 비면 시작됩니다.",
+        "pruneFailed": "정리를 시작하지 못했습니다"
       },
       "backButton": {
         "label": "모든 커넥터"
@@ -9878,6 +9887,7 @@
       },
       "workspace": {
         "title": "워크스페이스 한도",
+        "shortTitle": "워크스페이스",
         "pool": {
           "title": "공유 예산",
           "description": "초기화 기간마다 모두가 공유하는 한도입니다. 비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
@@ -9893,6 +9903,7 @@
       },
       "groups": {
         "title": "그룹 한도",
+        "shortTitle": "그룹",
         "picker": {
           "placeholder": "그룹 선택"
         },
@@ -10038,7 +10049,7 @@
         "errors": {
           "budgetRequired": "비용 한도, 토큰 한도 또는 둘 다 설정하세요.",
           "duplicate": "이 모델 조합과 초기화 주기에 이미 한도가 있습니다.",
-          "costOutOfRange": "비용은 0.01달러 이상으로 설정하세요.",
+          "costOutOfRange": "비용은 0달러보다 크게 설정하세요.",
           "tokensOutOfRange": "토큰 한도는 1K에서 1조 토큰 사이로 설정하세요.",
           "unpriced": "Onyx에 {models}의 가격이 없으므로 사용량이 비용 한도에 도달하지 않습니다. [기본 모델](/admin/default-models)에서 가격 재정의를 설정하거나 토큰 한도를 사용하세요."
         }
@@ -10688,6 +10699,43 @@
           "description": "상태에는 이 노드들이 보고하지 않은 디스크와 메모리 같은 정보가 빠져 있습니다. 모든 데이터 노드가 실행 중인지 확인한 다음 새로 고치세요."
         },
         "dismiss": "닫기"
+      },
+      "workers": {
+        "title": "백그라운드 워커",
+        "summary": "{workers, plural, other {워커 #개 응답}} · {queues, plural, =0 {대기 중인 작업 없음} other {큐 #개에서 작업 대기 중}}",
+        "loadFailed": "백그라운드 워커를 읽을 수 없습니다. Redis에 연결할 수 있는지 확인하세요.",
+        "stale": {
+          "title": "마지막으로 성공한 읽기 표시 중",
+          "description": "워커의 최근 읽기에 실패했습니다. 이 수치는 {time} 기준입니다."
+        },
+        "noWorkers": {
+          "title": "응답한 워커가 없습니다",
+          "description": "워커가 시작될 때까지 작업이 큐에서 대기합니다. 백그라운드 워커 컨테이너가 실행 중인지 확인하세요."
+        },
+        "unread": {
+          "title": "어떤 워커도 읽지 않는 큐가 있습니다",
+          "description": "{queues}의 작업은 이 큐를 읽는 워커를 시작할 때까지 대기합니다."
+        },
+        "late": {
+          "title": "일부 워커가 큐를 보고하지 않았습니다",
+          "description": "{workers}이(가) 제시간에 큐를 보고하지 않아 큐가 잘못하여 워커 없음으로 표시될 수 있습니다. 다음 읽기에서 다시 확인합니다."
+        },
+        "waitingTitle": "대기 중인 작업",
+        "waiting": "대기 중",
+        "oldest": "가장 오래됨",
+        "noReader": "워커 없음",
+        "noneWaiting": "대기 중인 작업이 있는 큐가 없습니다.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count}(만료 {expired})",
+        "readNote": "{count}개 작업에서 집계(우선순위 높은 순)",
+        "workersTitle": "워커",
+        "running": "실행 중",
+        "queues": "큐",
+        "queuesUnknown": "큐 알 수 없음",
+        "concurrency": "한 번에 최대 {count, plural, other {#개 작업}} 실행",
+        "runningCount": "{running} / {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count}개 받음, 시작 안 됨"
       }
     },
     "sandboxStatus": {
@@ -18044,6 +18092,10 @@
   "scheduledTasks": {
     "unviewedResults": "새 결과",
     "runStatus": "{status, select, QUEUED {대기 중} RUNNING {실행 중} AWAITING_APPROVAL {승인 대기 중} SUCCEEDED {성공} FAILED {실패} CANCELLED {취소됨} SKIPPED {건너뜀} other {알 수 없음}}",
+    "runStoppedEarly": "조기 중지됨",
+    "runStoppedEarlyTooltip": "실행이 끝나기 전에 모든 단계를 사용했습니다. 채팅을 열어 결과를 확인하고 계속하세요.",
+    "runDropped": "누락됨",
+    "runDroppedTooltip": "워커 문제로 이 실행이 중지되었습니다. 누락된 실행은 자동화 실패로 계산되지 않습니다.",
     "taskStatus": "{status, select, ACTIVE {활성} COMPLETED {완료됨} other {일시 중지됨}}",
     "schedule": {
       "everyMinutes": "{count, plural, other {#분마다}}",
@@ -18079,6 +18131,11 @@
       "toasts": {
         "runQueued": "\"{name}\" 실행을 시작했습니다.",
         "runFailed": "실행을 시작하지 못했습니다.",
+        "runInProgress": "\"{name}\"은(는) 이미 실행 중입니다. 끝난 후 다시 실행하세요.",
+        "runInProgressTitle": "이미 실행 중입니다",
+        "runUnconfirmed": "Onyx에서 \"{name}\" 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
+        "runUnconfirmedTitle": "실행을 확인할 수 없음",
+        "viewRun": "실행 보기",
         "resumed": "자동화를 재개했습니다.",
         "paused": "자동화를 일시 중지했습니다.",
         "completed": "이 자동화는 남은 실행이 없으므로 완료되었습니다.",
@@ -18100,11 +18157,11 @@
       "loadMore": "더 보기",
       "markAllViewed": "모두 확인함으로 표시",
       "markAllViewedFailed": "실행을 확인함으로 표시하지 못했습니다. 다시 시도하세요.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {한 번 실행} other {일정}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다.} agent_exception {실패: 실행 중 오류가 발생했습니다.} stuck {실패: 실행이 제때 시작되지 않았습니다.} timeout {실패: 실행이 1시간 제한에 도달했습니다.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없어 자동화가 일시 중지되었습니다.} rate_limited {실패: 사용 한도에 도달했습니다.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다.} needs_integration {실패: 통합에 로그인해야 합니다.} other {실패: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합을 기다리고 있습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다.} other {건너뜀.}}",
-      "retiredDetail": "더 이상 사용할 수 없음",
-      "errorDetail": "실패: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {수동} other {예약}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {취소됨: 승인을 기다리는 동안 다음 예약 실행이 이 실행을 대체했습니다.} approval_timeout {취소됨: 24시간 이내에 아무도 승인에 응답하지 않았습니다. 승인을 건너뛰려면 승인 설정에서 작업을 허용으로 설정하세요. 허용을 사용할 수 없으면 다음 승인에 24시간 이내에 응답하세요.} user_cancelled {사용자가 중지했습니다.} agent_permission_required {작업에 승인이 필요했습니다. 승인 설정을 검토한 다음 자동화를 다시 실행하세요.} agent_exception {{hasChat, select, true {실패: 실행 중 오류가 발생했습니다. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: 실행 중 오류가 발생했습니다. 한 번 실행으로 다시 시도하세요.}}} stuck {누락됨: 워커 문제로 이 실행이 중지되었습니다. '한 번 실행'으로 다시 시도하세요.} no_worker {누락됨: 이 실행을 시작한 워커가 없습니다. 관리자에게 자동화 워커를 확인하도록 요청하세요.} worker_stopped {누락됨: 15분 동안 실행에 응답이 없었습니다. '한 번 실행'으로 다시 시도하세요.} timeout {실패: 실행이 채팅 턴의 시간 제한에 도달했습니다. 프롬프트를 더 작은 자동화로 나누세요.} chat_deleted {취소됨: 이 실행의 채팅이 삭제되었습니다.} owner_cannot_chat {실패: 더 이상 채팅할 수 없습니다. 관리자에게 채팅 액세스를 요청한 다음, 자동화가 일시 중지된 경우 재개하세요.} rate_limited {실패: 사용 한도에 도달했습니다. 한도가 재설정된 후 한 번 실행을 사용하세요.} provider_unavailable {실패: AI 모델 제공업체를 사용할 수 없었습니다. 나중에 한 번 실행으로 다시 시도하세요.} integration_wait_timeout {취소됨: 통합이 7일 동안 작동하지 않아 자동화를 일시 중지했습니다. 사용자 지정에서 통합을 수정한 다음 자동화를 재개하세요.} needs_integration {{hasChat, select, true {실패: 통합에 로그인해야 합니다. 채팅을 열어 연결하세요.} other {실패: 통합에 로그인해야 합니다. 사용자 지정에서 연결한 다음 한 번 실행을 사용하세요.}}} step_limit {조기 중지됨: 실행이 끝나기 전에 모든 단계를 사용했습니다.} other {{hasChat, select, true {실행이 완료되지 않았습니다. 채팅을 열어 무슨 일이 있었는지 확인하세요.} other {실행이 완료되지 않았습니다. 한 번 실행으로 다시 시도하세요.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {건너뜀: 이전 실행이 통합 로그인을 기다리고 있었습니다.} prior_in_flight {건너뜀: 이전 실행이 아직 진행 중이었습니다. 이 실행을 보충하려면 이전 실행이 끝난 후 '한 번 실행'을 사용하세요.} other {건너뜀: 실행이 시작되지 않았습니다. '한 번 실행'으로 다시 시도하세요.}}",
+      "retiredDetail": "이 실행은 자동화가 채팅으로 옮겨지기 전의 실행이므로 열 수 없습니다.",
+      "errorDetail": "{hasChat, select, true {실패: {detail}. 채팅을 열어 무슨 일이 있었는지 확인하거나 한 번 실행으로 다시 시도하세요.} other {실패: {detail}. 한 번 실행으로 다시 시도하세요.}}",
       "needsIntegration": "실패: 이 실행을 완료하려면 실행 채팅에서 {names}을(를) 연결하세요.",
       "columns": {
         "started": "시작",
@@ -18164,6 +18221,10 @@
         "created": "자동화를 만들었습니다.",
         "createdAndRun": "자동화를 만들었습니다. 첫 번째 실행이 시작되었습니다.",
         "updated": "자동화를 업데이트했습니다.",
+        "updatedAndRun": "자동화를 업데이트했습니다. 실행을 시작했습니다.",
+        "updatedRunInProgress": "이미 실행 중이므로 새 실행을 시작하지 않았습니다.",
+        "updatedRunFailed": "자동화를 업데이트했지만 실행이 시작되지 않았습니다.",
+        "updatedRunUnconfirmed": "Onyx에서 실행이 시작되었는지 확인할 수 없습니다. 다시 실행하기 전에 실행 기록을 확인하세요.",
         "saveFailed": "자동화를 저장하지 못했습니다."
       },
       "fields": {
@@ -18185,10 +18246,11 @@
           "completed": "이 자동화는 완료되었습니다. 일정에 남은 실행이 없습니다.",
           "nextRuns": "다음 실행({timeZone}): {runs}"
         }
-      }
+      },
+      "detailsTitle": "세부 정보"
     },
     "banner": {
-      "title": "{task}의 예약 실행",
+      "title": "{source, select, MANUAL_RUN_NOW {{task}의 수동 실행} other {{task}의 예약 실행}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {이 실행은 아래에서 사용자를 기다리고 있습니다.} other {이 실행은 진행 중입니다.}}",
       "startedAt": "{time}에 시작됨",
       "viewTask": "자동화 보기"
@@ -18206,7 +18268,8 @@
       },
       "row": {
         "nextRun": "{schedule} · 다음 실행 {time}",
-        "add": "추가"
+        "add": "추가",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "자동화",
       "noTasks": "자동화가 없습니다",
@@ -18298,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "반복 간격",
-        "unitLabel": "단위"
+        "unitLabel": "단위",
+        "minimum": "자동화는 최대 {unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}}에 한 번 실행됩니다."
       },
       "intervalUnits": {
         "days": "일",
@@ -18320,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "간격은 1 이상의 정수여야 합니다.",
-        "dayIntervalTimeRequired": "일 단위 간격에는 시간을 선택하세요.",
+        "intervalBelowMinimum": "{unit, select, hours {{count, plural, other {#시간}}} other {{count, plural, other {#분}}}} 이상의 간격을 선택하세요.",
+        "dayIntervalTimeRequired": "실행이 시작되는 시간을 선택하세요.",
         "timeRequired": "시간을 선택하세요.",
-        "weekdayOutOfRange": "요일 값은 0-6(일..토)이어야 합니다.",
+        "weekdayOutOfRange": "일요일부터 토요일까지의 요일을 선택하세요.",
         "cronRequired": "Cron 표현식을 입력하세요.",
         "cronFieldCount": "Cron에는 정확히 5개의 필드(분 시 일 월 요일)가 있어야 합니다."
       },

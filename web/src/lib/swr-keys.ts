@@ -89,6 +89,7 @@ export const SWR_KEYS = {
   health: "/api/health",
   serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
   serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
+  serviceStatusWorkers: "/api/admin/service-status/workers",
   version: "/api/version",
 
   suggestedQuestions: (agentId: number, seed: number) =>

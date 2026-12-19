@@ -785,6 +785,8 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
         chatOnly:
           incognitoEnabledRef.current ||
           composed.mentions.length > 0 ||
+          // Files with no text: there is no query to search for.
+          !composed.message ||
           (composed.message === prefilledPrompt &&
             !("appMode" in state && state.appMode === "search")),
       });
@@ -1331,7 +1333,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                       from="none"
                       height="full"
                     >
-                      <div className="w-full max-w-(--app-page-main-content-width) h-full overflow-y-auto overscroll-y-none mx-auto">
+                      {/* Over the row's side gutter, so the list's scrollbar
+                          is at the edge of the page. */}
+                      <div className="h-full min-h-0 -mx-2 sm:-mx-4">
                         <LastProject current={appPosition.isProject()}>
                           <ProjectChatSessionList />
                         </LastProject>

@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import user_counts_toward_seats
-from onyx.db.api_key import is_api_key_email_address
+from onyx.db.api_key_email import is_api_key_email_address
 from onyx.db.enums import SystemUsageAttribution
 from onyx.db.system_usage import (
     UNATTRIBUTED_SYSTEM_USAGE_CATEGORY,

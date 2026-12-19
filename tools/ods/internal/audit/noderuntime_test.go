@@ -66,7 +66,7 @@ func TestNodeTrackingReportsEveryFixAndSeparatesReleasePolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	alerts := groupAlerts(report.Blocking, report.Findings, "main")
+	alerts := groupAlerts(report.Blocking, report.Findings, "main", nil)
 	if len(alerts) != 1 {
 		t.Fatalf("got alerts %+v", alerts)
 	}

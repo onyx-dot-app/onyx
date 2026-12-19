@@ -8,15 +8,12 @@ on:
       - "microvm/**"
       - "deployment/craft-fc/**"
       - ".github/workflows/sandbox-host-agent.yml"
+      - ".github/actions/validate-sandbox-host-agent/**"
+      - ".github/actions/build-sandbox-host-agent/**"
+      - ".github/actions/audit-sandbox-host-agent/**"
+      - ".github/scripts/check-sandbox-go.sh"
       - ".github/workflows/pr-sandbox-host-agent-tests.yml"
   workflow_call:
-    inputs:
-      validate-only:
-        type: boolean
-        default: false
-    outputs:
-      artifacts-tag:
-        value: ${{ jobs.validate.outputs.artifacts-tag }}
 
 permissions:
   contents: read
@@ -48,41 +45,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Read pinned versions
-        id: versions
-        run: |
-          set -euo pipefail
-          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' "${AGENT_DIR}/Dockerfile")"
-          if [ -z "${tag}" ]; then
-            echo "::error::No ARTIFACTS_TAG in ${AGENT_DIR}/Dockerfile."
-            exit 1
-          fi
-          # The same tag that sandbox-artifacts.yml derives (no revision suffix).
-          kernel_tag="$(sed -n 's/^ARG KERNEL_TAG=//p' "${FIRECRACKER_DIR}/Dockerfile.artifacts")"
-          fc_version="$(sed -n 's/^ARG FC_VERSION=//p' "${FIRECRACKER_DIR}/Dockerfile.artifacts")"
-          kernel="$(sed -E 's/^(microvm-)?kernel[0-9.]*-//' <<<"${kernel_tag}")"
-          derived="${kernel%.amzn2023}-fc${fc_version#v}"
-          if [ "${tag%-r[0-9]*}" != "${derived}" ]; then
-            echo "::error::ARTIFACTS_TAG ${tag} does not match Dockerfile.artifacts (${derived})."
-            exit 1
-          fi
-          echo "artifacts-tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "Artifacts tag: ${tag}"
-
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
         with:
           go-version-file: ${{ env.AGENT_DIR }}/go.mod
           cache: false
 
-      # Fails on a vulnerability that the code reaches. Same pin as release-cli.yml.
+      - id: versions
+        uses: ./.github/actions/validate-sandbox-host-agent
+
       - name: Scan the Go module with govulncheck
-        working-directory: ${{ env.AGENT_DIR }}
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.3.0 ./...
+        run: bash .github/scripts/check-sandbox-go.sh
 
   build:
     name: Build Sandbox Host Agent
     needs: validate
-    if: ${{ !inputs.validate-only }}
     runs-on:
       - runs-on
       - runner=8cpu-linux-x64

@@ -5,7 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import {
   BasicModalFooter,
   Button,
-  Divider,
+  Collapsible,
   InputCurrency,
   InputNumber,
   InputSingleSelect,
@@ -14,7 +14,13 @@ import {
   Text,
   type SelectOption,
 } from "@opal/components";
-import { InputErrorText, InputVertical, Section, toast } from "@opal/layouts";
+import {
+  Content,
+  InputErrorText,
+  InputVertical,
+  Section,
+  toast,
+} from "@opal/layouts";
 import { markdown } from "@opal/utils";
 import type { IconFunctionComponent } from "@opal/types";
 import { SvgTrash } from "@opal/icons";
@@ -35,8 +41,10 @@ import {
   spendingLimitModelIds,
 } from "@/lib/spendingLimits/types";
 import {
+  COST_PRECISION,
   MAX_TOKEN_BUDGET_THOUSANDS,
   draftError,
+  freePeriod,
   draftRequest,
   sharesBucket,
   newDraft,
@@ -49,7 +57,10 @@ import {
   KIND_ICON,
   groupCardPath,
 } from "@/views/admin/SpendingLimitsPage/GroupLimitCards";
-import { limitModels } from "@/views/admin/SpendingLimitsPage/summary";
+import {
+  formatUsdCents,
+  limitModels,
+} from "@/views/admin/SpendingLimitsPage/summary";
 import { SimpleModelSelector } from "@/lib/languageModels/components";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
@@ -108,11 +119,22 @@ export default function LimitModal({
     isGroup ? target.kinds[0]! : GroupCardKind.POOL
   );
   const [row, setRow] = useState(() => {
-    const limits = isGroup ? [] : target.card.limits;
+    const initialCards =
+      isGroup && target.groupId !== undefined
+        ? target.cardsOf(target.groupId)
+        : undefined;
+    const limits = isGroup
+      ? ((target.kinds[0] === GroupCardKind.POOL
+          ? initialCards?.pool.limits
+          : initialCards?.per_member.limits) ?? [])
+      : target.card.limits;
     const saved = limits.find((limit) => limit.id === limitId);
     return saved ? toDraft(saved) : newDraft(limits);
   });
   const [edited, setEdited] = useState(limitId !== undefined);
+  // Until the admin picks a period, a new group limit takes the first period
+  // free on the card that the group and type pickers point to.
+  const [periodPicked, setPeriodPicked] = useState(false);
   const [busy, setBusy] = useState(false);
   // State updates land after the click, so a fast second click needs a ref.
   const inFlight = useRef(false);
@@ -139,9 +161,17 @@ export default function LimitModal({
   const error = draftError(row, others, unpricedModelIds);
   const shownError = edited ? error : undefined;
   const ids = row.modelConfigurationIds;
-  const update = (change: Partial<DraftLimit>) => {
+  // An input settles its value in its own Enter handler, before the Enter
+  // that saves reaches this modal; the ref holds that settled draft. Every
+  // change goes through `change`, so the ref never lags the state.
+  const rowRef = useRef(row);
+  const change = (fields: Partial<DraftLimit>) => {
+    rowRef.current = { ...rowRef.current, ...fields };
+    setRow(rowRef.current);
+  };
+  const update = (fields: Partial<DraftLimit>) => {
     setEdited(true);
-    setRow({ ...row, ...change });
+    change(fields);
   };
   const pickable = filterModelConfigurations(llmProviders ?? []).map((p) => ({
     ...p,
@@ -149,6 +179,20 @@ export default function LimitModal({
       (m) => m.id === undefined || !ids.includes(m.id)
     ),
   }));
+
+  const retarget = (
+    nextGroupId: number | undefined,
+    nextKind: GroupCardKind
+  ) => {
+    if (!isGroup || saved || periodPicked || nextGroupId === undefined) return;
+    const cards = target.cardsOf(nextGroupId);
+    const limits =
+      (nextKind === GroupCardKind.POOL
+        ? cards?.pool.limits
+        : cards?.per_member.limits) ?? [];
+    const { modelConfigurationIds, action } = rowRef.current;
+    change({ period: freePeriod(modelConfigurationIds, action, limits) });
+  };
 
   // A request in flight closes the modal when it ends, so the modal stays
   // open until then: an earlier request must never close a later editor.
@@ -184,13 +228,13 @@ export default function LimitModal({
       (p) =>
         saved
           ? updateSpendingLimit(saved.id, {
-              ...draftRequest(row),
+              ...draftRequest(rowRef.current),
               expected_period: saved.period,
               expected_model_configuration_ids: [
                 ...spendingLimitModelIds(saved),
               ],
             })
-          : createSpendingLimit(p, draftRequest(row)),
+          : createSpendingLimit(p, draftRequest(rowRef.current)),
       t("card.saved"),
       "card.saveFailed"
     );
@@ -209,9 +253,8 @@ export default function LimitModal({
           target.showUsage &&
             current.cost_budget_cents !== null && [
               t("modal.spent"),
-              format.number((current.used_cost_cents ?? 0) / 100, {
-                style: "currency",
-                currency: "USD",
+              formatUsdCents(format, current.used_cost_cents ?? 0, {
+                stripWholeZeroCents: false,
               }),
             ],
           target.showUsage &&
@@ -245,46 +288,66 @@ export default function LimitModal({
           }
           onClose={dismiss}
         />
-        <Modal.Body twoTone={false} padding={2} gap={2} alignItems="stretch">
+        <Modal.Body gap={3} alignItems="stretch">
           {isGroup && (
             <Section
               flexDirection="row"
+              wrap
               alignItems="start"
               gap={1}
               height="auto"
             >
               {target.groupId === undefined && (
-                <InputSingleSelect
-                  value={groupId === undefined ? "" : String(groupId)}
-                  onValueChange={(v) =>
-                    setGroupId(v === "" ? undefined : Number(v))
-                  }
-                  placeholder={t("groups.picker.placeholder")}
-                  options={target.groups.map((group) => ({
-                    value: String(group.id),
-                    title: group.name,
-                    description: t("groups.members", {
-                      count: group.memberCount,
-                    }),
-                  }))}
-                  search
-                />
+                <Section
+                  width="auto"
+                  height="auto"
+                  alignItems="stretch"
+                  className="min-w-44 flex-1"
+                >
+                  <InputSingleSelect
+                    value={groupId === undefined ? "" : String(groupId)}
+                    onValueChange={(v) => {
+                      const next = v === "" ? undefined : Number(v);
+                      setGroupId(next);
+                      retarget(next, groupKind);
+                    }}
+                    placeholder={t("groups.picker.placeholder")}
+                    options={target.groups.map((group) => ({
+                      value: String(group.id),
+                      title: group.name,
+                      description: t("groups.members", {
+                        count: group.memberCount,
+                      }),
+                    }))}
+                    search
+                  />
+                </Section>
               )}
-              <InputSingleSelect
-                value={groupKind}
-                onValueChange={(v) => {
-                  const picked = target.kinds.find((kind) => kind === v);
-                  if (picked) setGroupKind(picked);
-                }}
-                defaultOption={target.kinds[0]}
-                placeholder={t("groups.kind.placeholder")}
-                options={target.kinds.map((kind) => ({
-                  value: kind,
-                  title: t(`groups.${kind}.title`),
-                  description: t(`groups.${kind}.description`),
-                  icon: KIND_ICON[kind],
-                }))}
-              />
+              <Section
+                width="auto"
+                height="auto"
+                alignItems="stretch"
+                className="min-w-44 flex-1"
+              >
+                <InputSingleSelect
+                  value={groupKind}
+                  onValueChange={(v) => {
+                    const picked = target.kinds.find((kind) => kind === v);
+                    if (picked) {
+                      setGroupKind(picked);
+                      retarget(groupId, picked);
+                    }
+                  }}
+                  defaultOption={target.kinds[0]}
+                  placeholder={t("groups.kind.placeholder")}
+                  options={target.kinds.map((kind) => ({
+                    value: kind,
+                    title: t(`groups.${kind}.title`),
+                    description: t(`groups.${kind}.description`),
+                    icon: KIND_ICON[kind],
+                  }))}
+                />
+              </Section>
             </Section>
           )}
           <InputVertical
@@ -344,7 +407,10 @@ export default function LimitModal({
               value={row.period}
               onValueChange={(v) => {
                 const period = PERIODS.find((p) => p === v);
-                if (period) update({ period });
+                if (period) {
+                  setPeriodPicked(true);
+                  update({ period });
+                }
               }}
               defaultOption={row.period}
               placeholder={t("row.period.placeholder")}
@@ -380,7 +446,27 @@ export default function LimitModal({
           {shownError === "duplicate" && (
             <InputErrorText>{t("row.errors.duplicate")}</InputErrorText>
           )}
-          <Section gap={1} alignItems="stretch" height="auto">
+          <Section
+            gap={1}
+            alignItems="stretch"
+            height="auto"
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.nativeEvent.isComposing &&
+                e.target instanceof HTMLInputElement &&
+                e.target.value.trim() !== "" &&
+                document.activeElement === e.target &&
+                path !== null &&
+                draftError(rowRef.current, others, unpricedModelIds) ===
+                  undefined &&
+                !busy
+              ) {
+                e.preventDefault();
+                void save();
+              }
+            }}
+          >
             <Section
               flexDirection="row"
               wrap
@@ -399,6 +485,7 @@ export default function LimitModal({
                   <InputCurrency
                     value={row.costDollars}
                     onChange={(costDollars) => update({ costDollars })}
+                    precision={COST_PRECISION}
                     placeholder={t("row.cost.placeholder")}
                     suffix={t("row.cost.suffix")}
                     disabled={busy}
@@ -461,36 +548,45 @@ export default function LimitModal({
             )}
           </Section>
           {usageLines && (
-            <Divider title={t("modal.usage")} foldable>
-              <Section gap={1} alignItems="stretch" height="auto">
-                {usageLines.map(([label, value]) => (
-                  <Section
-                    key={label}
-                    flexDirection="row"
-                    justifyContent="between"
-                    gap={1}
-                    height="auto"
-                  >
-                    <Text font="secondary-body" color="text-03">
-                      {label}
-                    </Text>
-                    <Text font="secondary-action" color="text-04">
-                      {value}
-                    </Text>
+            <Collapsible.Root defaultOpen={false}>
+              <Collapsible.Header name={t("modal.usage")}>
+                <Content
+                  font="main-ui-action"
+                  title={t("modal.usage")}
+                  titleColor="text-03"
+                />
+              </Collapsible.Header>
+              <Collapsible.Content paddingTop={2}>
+                <Section gap={1} alignItems="stretch" height="auto">
+                  {usageLines.map(([label, value]) => (
+                    <Section
+                      key={label}
+                      flexDirection="row"
+                      justifyContent="between"
+                      gap={1}
+                      height="auto"
+                    >
+                      <Text font="secondary-body" color="text-03">
+                        {label}
+                      </Text>
+                      <Text font="secondary-action" color="text-04">
+                        {value}
+                      </Text>
+                    </Section>
+                  ))}
+                  <Section gap={0} alignItems="start" height="auto">
+                    <Button
+                      prominence="secondary"
+                      size="md"
+                      disabled={busy}
+                      onClick={() => current && void resetUsage(current)}
+                    >
+                      {t("row.resetUsage.label")}
+                    </Button>
                   </Section>
-                ))}
-                <Section gap={0} alignItems="start" height="auto">
-                  <Button
-                    prominence="secondary"
-                    size="md"
-                    disabled={busy}
-                    onClick={() => current && void resetUsage(current)}
-                  >
-                    {t("row.resetUsage.label")}
-                  </Button>
                 </Section>
-              </Section>
-            </Divider>
+              </Collapsible.Content>
+            </Collapsible.Root>
           )}
         </Modal.Body>
         <Modal.Footer>

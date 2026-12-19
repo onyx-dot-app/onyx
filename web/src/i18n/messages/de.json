@@ -1740,6 +1740,13 @@
           "tooltip": {
             "syncing": "Eine Berechtigungssynchronisierung ist bereits geplant oder läuft"
           }
+        },
+        "prune": {
+          "label": "Dokumente jetzt bereinigen",
+          "description": "{state, select, running {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind (läuft bereits).} scheduled {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind. Dies läuft auch automatisch nach dem Bereinigungsplan des Connectors.} other {Indexierte Dokumente entfernen, die in der Quelle fehlen oder nicht mehr im Umfang des Connectors sind.}}",
+          "tooltip": {
+            "pruning": "Eine Bereinigung läuft bereits"
+          }
         }
       },
       "reEnableModal": {
@@ -1940,7 +1947,9 @@
         "runResolveFailed": "Konnte nicht als behoben markiert werden: {message}",
         "runsResolved": "{count, plural, one {# Lauf} other {# Läufe}} als behoben markiert.",
         "permissionSyncStarted": "Berechtigungssynchronisierung gestartet",
-        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden"
+        "permissionSyncFailed": "Die Berechtigungssynchronisierung konnte nicht gestartet werden",
+        "pruneQueued": "Bereinigung eingereiht. Sie startet, sobald ein Hintergrund-Worker frei ist.",
+        "pruneFailed": "Die Bereinigung konnte nicht gestartet werden"
       },
       "backButton": {
         "label": "Alle Konnektoren"
@@ -9878,6 +9887,7 @@
       },
       "workspace": {
         "title": "Arbeitsbereichslimits",
+        "shortTitle": "Arbeitsbereich",
         "pool": {
           "title": "Gemeinsames Budget",
           "description": "Gemeinsames Limit für alle pro Zurücksetzungszeitraum. Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
@@ -9893,6 +9903,7 @@
       },
       "groups": {
         "title": "Gruppenlimits",
+        "shortTitle": "Gruppen",
         "picker": {
           "placeholder": "Gruppe auswählen"
         },
@@ -10038,7 +10049,7 @@
         "errors": {
           "budgetRequired": "Legen Sie ein Kosten- oder Tokenlimit fest, oder beides.",
           "duplicate": "Für diese Modelle und diesen Rücksetzzeitraum gibt es bereits ein Limit.",
-          "costOutOfRange": "Legen Sie Kosten von mindestens 0,01 $ fest.",
+          "costOutOfRange": "Legen Sie Kosten über 0 $ fest.",
           "tokensOutOfRange": "Legen Sie ein Tokenlimit von 1K bis 1 Billion Tokens fest.",
           "unpriced": "Onyx kennt keinen Preis für {models}, daher erreicht die Nutzung nie ein Kostenlimit. Legen Sie unter [Standardmodelle](/admin/default-models) einen Preis fest oder verwenden Sie ein Token-Limit."
         }
@@ -10688,6 +10699,43 @@
           "description": "Der Status lässt aus, was diese Knoten nicht gemeldet haben, etwa ihren Speicherplatz und Arbeitsspeicher. Prüfen Sie, ob alle Datenknoten laufen, und aktualisieren Sie dann."
         },
         "dismiss": "Ausblenden"
+      },
+      "workers": {
+        "title": "Hintergrund-Worker",
+        "summary": "{workers, plural, one {# Worker hat geantwortet} other {# Worker haben geantwortet}} · {queues, plural, =0 {keine wartenden Aufgaben} one {Aufgaben warten in # Warteschlange} other {Aufgaben warten in # Warteschlangen}}",
+        "loadFailed": "Die Hintergrund-Worker konnten nicht gelesen werden. Prüfen Sie, ob Redis erreichbar ist.",
+        "stale": {
+          "title": "Letzter erfolgreicher Stand",
+          "description": "Das letzte Lesen der Worker ist fehlgeschlagen. Diese Zahlen stammen von {time}."
+        },
+        "noWorkers": {
+          "title": "Kein Worker hat geantwortet",
+          "description": "Aufgaben warten in ihren Warteschlangen, bis ein Worker startet. Prüfen Sie, ob die Container der Hintergrund-Worker laufen."
+        },
+        "unread": {
+          "title": "Kein Worker liest einige Warteschlangen",
+          "description": "Aufgaben in {queues} warten, bis Sie einen Worker starten, der diese Warteschlangen liest."
+        },
+        "late": {
+          "title": "Einige Worker haben ihre Queues nicht gemeldet",
+          "description": "{workers} hat die Queues nicht rechtzeitig gemeldet, daher kann eine Queue fälschlich ohne Worker erscheinen. Das nächste Lesen prüft erneut."
+        },
+        "waitingTitle": "Wartende Aufgaben",
+        "waiting": "Wartend",
+        "oldest": "Älteste",
+        "noReader": "Kein Worker",
+        "noneWaiting": "In keiner Warteschlange warten Aufgaben.",
+        "taskCount": "{task} · {count}",
+        "taskCountExpired": "{task} · {count} ({expired} abgelaufen)",
+        "readNote": "Gezählt aus {count} Tasks, höchste Priorität zuerst",
+        "workersTitle": "Worker",
+        "running": "Laufend",
+        "queues": "Warteschlangen",
+        "queuesUnknown": "Queues unbekannt",
+        "concurrency": "Führt bis zu {count, plural, one {# Aufgabe} other {# Aufgaben}} gleichzeitig aus",
+        "runningCount": "{running} von {concurrency}",
+        "runningTask": "{task} · {age}",
+        "reserved": "{count} übernommen, nicht gestartet"
       }
     },
     "sandboxStatus": {
@@ -18044,6 +18092,10 @@
   "scheduledTasks": {
     "unviewedResults": "Neue Ergebnisse",
     "runStatus": "{status, select, QUEUED {In Warteschlange} RUNNING {Läuft} AWAITING_APPROVAL {Wartet auf Genehmigung} SUCCEEDED {Erfolgreich} FAILED {Fehlgeschlagen} CANCELLED {Abgebrochen} SKIPPED {Übersprungen} other {Unbekannt}}",
+    "runStoppedEarly": "Vorzeitig beendet",
+    "runStoppedEarlyTooltip": "Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war. Öffnen Sie den Chat, um das Ergebnis zu sehen und fortzufahren.",
+    "runDropped": "Verworfen",
+    "runDroppedTooltip": "Ein Worker-Problem hat diese Ausführung gestoppt. Eine verworfene Ausführung zählt nicht als Fehler der Automatisierung.",
     "taskStatus": "{status, select, ACTIVE {Aktiv} COMPLETED {Abgeschlossen} other {Pausiert}}",
     "schedule": {
       "everyMinutes": "{count, plural, one {Jede Minute} other {Alle # Minuten}}",
@@ -18079,6 +18131,11 @@
       "toasts": {
         "runQueued": "Eine Ausführung von „{name}“ wurde gestartet.",
         "runFailed": "Die Ausführung konnte nicht gestartet werden.",
+        "runInProgress": "„{name}“ hat bereits einen laufenden Lauf. Warten Sie, bis er endet, und starten Sie ihn dann erneut.",
+        "runInProgressTitle": "Ein Lauf ist bereits aktiv",
+        "runUnconfirmed": "Onyx konnte nicht bestätigen, dass der Lauf von \"{name}\" gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
+        "runUnconfirmedTitle": "Lauf nicht bestätigt",
+        "viewRun": "Lauf anzeigen",
         "resumed": "Automatisierung fortgesetzt.",
         "paused": "Automatisierung pausiert.",
         "completed": "Diese Automatisierung hat keine weiteren Ausführungen und ist daher abgeschlossen.",
@@ -18100,11 +18157,11 @@
       "loadMore": "Mehr laden",
       "markAllViewed": "Alle als gesehen markieren",
       "markAllViewedFailed": "Die Ausführungen konnten nicht als gesehen markiert werden. Versuchen Sie es erneut.",
-      "trigger": "{source, select, MANUAL_RUN_NOW {Einmal ausführen} other {Zeitplan}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung.} agent_exception {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten.} stuck {Fehlgeschlagen: Die Ausführung hat nicht rechtzeitig begonnen.} timeout {Fehlgeschlagen: Die Ausführung hat das Limit von einer Stunde erreicht.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten, daher ist die Automatisierung pausiert.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert.} needs_integration {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung.} other {Fehlgeschlagen: {errorClass}}}",
-      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartet auf eine Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch.} other {Übersprungen.}}",
-      "retiredDetail": "Nicht mehr verfügbar",
-      "errorDetail": "Fehlgeschlagen: {detail}",
+      "trigger": "{source, select, MANUAL_RUN_NOW {Manuell} other {Geplant}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {Abgebrochen: Die nächste geplante Ausführung hat diese ersetzt, während sie auf eine Genehmigung wartete.} approval_timeout {Abgebrochen: Niemand hat die Genehmigung innerhalb von 24 Stunden beantwortet. Um die Genehmigung zu überspringen, setzen Sie die Aktion in Genehmigungseinstellungen auf Erlauben. Wenn Erlauben nicht verfügbar ist, beantworten Sie die nächste Genehmigung innerhalb von 24 Stunden.} user_cancelled {Von Ihnen gestoppt.} agent_permission_required {Eine Aktion benötigte eine Genehmigung. Prüfen Sie die Genehmigungseinstellungen und führen Sie die Automatisierung dann erneut aus.} agent_exception {{hasChat, select, true {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: Bei der Ausführung ist ein Fehler aufgetreten. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}} stuck {Verworfen: Ein Worker-Problem hat diese Ausführung gestoppt. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} no_worker {Verworfen: Kein Worker hat diese Ausführung gestartet. Bitten Sie Ihren Admin, die Automatisierungs-Worker zu prüfen.} worker_stopped {Verworfen: Die Ausführung hat in 15 Minuten keine Antwort erhalten. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.} timeout {Fehlgeschlagen: Die Ausführung hat das Zeitlimit eines Chat-Durchgangs erreicht. Teilen Sie den Prompt auf kleinere Automatisierungen auf.} chat_deleted {Abgebrochen: Der Chat dieser Ausführung wurde gelöscht.} owner_cannot_chat {Fehlgeschlagen: Sie können nicht mehr chatten. Bitten Sie einen Admin um Chat-Zugriff und setzen Sie die Automatisierung dann fort, wenn sie pausiert ist.} rate_limited {Fehlgeschlagen: Das Nutzungslimit wurde erreicht. Verwenden Sie Einmal ausführen, nachdem das Limit zurückgesetzt wurde.} provider_unavailable {Fehlgeschlagen: Der KI-Modellanbieter war nicht verfügbar. Verwenden Sie später Einmal ausführen, um es erneut zu versuchen.} integration_wait_timeout {Abgebrochen: Eine Integration hat 7 Tage lang nicht funktioniert, daher wurde die Automatisierung pausiert. Beheben Sie die Integration in Anpassen und setzen Sie die Automatisierung dann fort.} needs_integration {{hasChat, select, true {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Öffnen Sie den Chat, um sie zu verbinden.} other {Fehlgeschlagen: Eine Integration erfordert eine Anmeldung. Verbinden Sie sie in Anpassen und verwenden Sie dann Einmal ausführen.}}} step_limit {Vorzeitig beendet: Die Ausführung hat alle Schritte verbraucht, bevor sie fertig war.} other {{hasChat, select, true {Die Ausführung wurde nicht abgeschlossen. Öffnen Sie den Chat, um zu sehen, was passiert ist.} other {Die Ausführung wurde nicht abgeschlossen. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}}}",
+      "skipReason": "{reason, select, needs_sign_in {Übersprungen: Eine frühere Ausführung wartete auf die Anmeldung bei einer Integration.} prior_in_flight {Übersprungen: Die vorherige Ausführung lief noch. Um diese Ausführung nachzuholen, verwenden Sie „Einmal ausführen“, nachdem die vorherige Ausführung beendet ist.} other {Übersprungen: Die Ausführung hat nicht begonnen. Verwenden Sie „Einmal ausführen“, um es erneut zu versuchen.}}",
+      "retiredDetail": "Diese Ausführung stammt aus der Zeit, bevor Automatisierungen in den Chat umgezogen sind, und kann daher nicht geöffnet werden.",
+      "errorDetail": "{hasChat, select, true {Fehlgeschlagen: {detail}. Öffnen Sie den Chat, um zu sehen, was passiert ist, oder verwenden Sie Einmal ausführen, um es erneut zu versuchen.} other {Fehlgeschlagen: {detail}. Verwenden Sie Einmal ausführen, um es erneut zu versuchen.}}",
       "needsIntegration": "Fehlgeschlagen: Verbinden Sie {names} im Chat der Ausführung, um diese Ausführung abzuschließen.",
       "columns": {
         "started": "Gestartet",
@@ -18164,6 +18221,10 @@
         "created": "Automatisierung erstellt.",
         "createdAndRun": "Automatisierung erstellt. Die erste Ausführung wurde gestartet.",
         "updated": "Automatisierung aktualisiert.",
+        "updatedAndRun": "Automatisierung aktualisiert. Ein Lauf wurde gestartet.",
+        "updatedRunInProgress": "Ein Lauf ist bereits aktiv, daher wurde kein neuer Lauf gestartet.",
+        "updatedRunFailed": "Automatisierung aktualisiert, aber der Lauf wurde nicht gestartet.",
+        "updatedRunUnconfirmed": "Onyx konnte nicht bestätigen, dass ein Lauf gestartet wurde. Prüfen Sie den Verlauf der Läufe, bevor Sie ihn erneut ausführen.",
         "saveFailed": "Die Automatisierung konnte nicht gespeichert werden."
       },
       "fields": {
@@ -18185,10 +18246,11 @@
           "completed": "Diese Automatisierung ist abgeschlossen. Ihr Zeitplan hat keine weiteren Ausführungen.",
           "nextRuns": "Nächste Ausführungen in {timeZone}: {runs}"
         }
-      }
+      },
+      "detailsTitle": "Details"
     },
     "banner": {
-      "title": "Geplante Ausführung von {task}",
+      "title": "{source, select, MANUAL_RUN_NOW {Manuelle Ausführung von {task}} other {Geplante Ausführung von {task}}}",
       "inFlight": "{status, select, AWAITING_APPROVAL {Diese Ausführung wartet unten auf Sie.} other {Diese Ausführung läuft.}}",
       "startedAt": "Gestartet {time}",
       "viewTask": "Automatisierung anzeigen"
@@ -18206,7 +18268,8 @@
       },
       "row": {
         "nextRun": "{schedule} · Nächste Ausführung {time}",
-        "add": "Hinzufügen"
+        "add": "Hinzufügen",
+        "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "Automatisierungen",
       "noTasks": "Keine Automatisierungen",
@@ -18298,7 +18361,8 @@
       },
       "interval": {
         "everyLabel": "Wiederholen alle",
-        "unitLabel": "Einheit"
+        "unitLabel": "Einheit",
+        "minimum": "Automatisierungen laufen höchstens einmal {unit, select, hours {{count, plural, one {pro Stunde} other {alle # Stunden}}} other {{count, plural, one {pro Minute} other {alle # Minuten}}}}."
       },
       "intervalUnits": {
         "days": "Tage",
@@ -18320,9 +18384,10 @@
       },
       "errors": {
         "intervalNotPositiveInteger": "Das Intervall muss eine ganze Zahl von mindestens 1 sein.",
-        "dayIntervalTimeRequired": "Wählen Sie eine Uhrzeit für Intervalle in Tagen.",
+        "intervalBelowMinimum": "Wählen Sie ein Intervall von mindestens {unit, select, hours {{count, plural, one {# Stunde} other {# Stunden}}} other {{count, plural, one {# Minute} other {# Minuten}}}}.",
+        "dayIntervalTimeRequired": "Wählen Sie die Uhrzeit, zu der die Ausführung beginnt.",
         "timeRequired": "Wählen Sie eine Uhrzeit.",
-        "weekdayOutOfRange": "Wochentagswerte müssen zwischen 0 und 6 liegen (So..Sa).",
+        "weekdayOutOfRange": "Wählen Sie Tage von Sonntag bis Samstag.",
         "cronRequired": "Geben Sie einen Cron-Ausdruck ein.",
         "cronFieldCount": "Cron muss genau 5 Felder haben (Minute Stunde Tag Monat Wochentag)."
       },

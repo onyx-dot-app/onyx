@@ -2,19 +2,30 @@
 import { useSeedRows, useSeeds } from "@/lib/dev/hooks";
 
 import type {
-  SchedulePreviewRequest,
+  SchedulePreview,
   UnviewedTaskCountResponse,
 } from "@onyx-ai/shared/api";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR, { mutate } from "swr";
 import { useDeadline, useDebouncedValue } from "@opal/hooks";
-import { usePathname, useSearchParams } from "@opal/navigation";
+import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
+import { SvgArrowRight } from "@opal/icons";
+import { toast } from "@opal/layouts";
 import { subscribeToNothing } from "@/lib/app/hooks";
 import { locationKey } from "@/lib/routes";
 import type { SettingsTrailItem } from "@opal/layouts";
-import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
+import { useAppPosition } from "@/lib/navigation/hooks";
+import {
+  SCHEDULED_TASKS_PATH,
+  scheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
+import {
+  listScheduledTaskRuns,
+  runScheduledTaskNow,
+} from "@/lib/scheduledTasks/svc";
 import type {
+  SchedulePreviewBody,
   TaskIntegrationProblem,
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -24,8 +35,9 @@ import type {
   ScheduledTaskListResponse,
 } from "@/lib/scheduledTasks/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { errorHandlingFetcher } from "@/lib/fetcher";
+import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { previewSchedule } from "@/lib/scheduledTasks/svc";
+import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
 
 const UNVIEWED_COUNT_REFRESH_INTERVAL_MS = 30000;
 export const RUN_IN_FLIGHT_REFRESH_INTERVAL_MS = 5000;
@@ -57,6 +69,90 @@ export async function revalidateScheduledRunViews(taskId: string) {
     mutate(SWR_KEYS.chatScheduledTask(taskId)),
     mutate((key) => typeof key === "string" && key.startsWith(runsKey)),
   ]);
+}
+
+/** The toast texts of a run start. Each one names the task. */
+/** A toast title stays on one line, so a full sentence goes in the
+ * description. */
+export interface RunStartToast {
+  title: string;
+  description: string;
+}
+
+export interface RunStartMessages {
+  started: string;
+  inProgress: RunStartToast;
+  failed: string;
+  /** No answer came back, so the run can have started. */
+  unconfirmed: RunStartToast;
+}
+
+/** Starts a run of a task, refreshes its views, and shows a toast. The
+ * toast of a started run links to the run: to its chat once the worker
+ * created it, else to the run history, where the queued run shows. */
+// A proxy in front of the API can answer with these after the API queued
+// the run, so they do not tell whether the run started.
+const GATEWAY_ERROR_STATUSES = new Set([502, 503, 504]);
+
+export function useStartScheduledRun() {
+  const t = useTranslations("scheduledTasks.actions.toasts");
+  const appPosition = useAppPosition();
+  const navigation = useNavigation();
+  const { requestNavigation } = useUnsavedChangesNavigation();
+
+  async function openRun(taskId: string, runId: string) {
+    const runs = await listScheduledTaskRuns(taskId, { limit: 10 }).catch(
+      () => null
+    );
+    const chatId = runs?.items.find((run) => run.id === runId)?.chat_session_id;
+    requestNavigation(() => {
+      if (chatId) appPosition.openScheduledRun(taskId, chatId);
+      else navigation.go(scheduledTaskHref(taskId));
+    });
+  }
+
+  return async function startRun(
+    taskId: string,
+    messages: RunStartMessages
+  ): Promise<void> {
+    let runId: string | null = null;
+    let error: unknown = null;
+    try {
+      runId = (await runScheduledTaskNow(taskId)).run_id;
+    } catch (err) {
+      error = err;
+    }
+    // Before the toast: a caller that navigates when this returns must not
+    // replace the page that View run opened.
+    await revalidateScheduledRunViews(taskId);
+    if (runId !== null) {
+      const started = runId;
+      const toastId = toast.success(messages.started, {
+        action: {
+          icon: SvgArrowRight,
+          label: t("viewRun"),
+          showLabel: true,
+          onClick: () => {
+            toast.dismiss(toastId);
+            void openRun(taskId, started);
+          },
+        },
+      });
+    } else if (error instanceof FetchError && error.status === 409) {
+      toast.warning(messages.inProgress.title, {
+        description: messages.inProgress.description,
+      });
+    } else if (
+      error instanceof FetchError &&
+      !GATEWAY_ERROR_STATUSES.has(error.status)
+    ) {
+      toast.error(messages.failed, { description: error.message });
+    } else {
+      toast.warning(messages.unconfirmed.title, {
+        description: messages.unconfirmed.description,
+      });
+    }
+  };
 }
 
 /** How often task pages refetch a task, whose runs and next run move in
@@ -123,14 +219,14 @@ const SCHEDULE_PREVIEW_DELAY_MS = 300;
 // that already looks passed on the browser clock (for example, clock skew).
 const SCHEDULE_PREVIEW_OVERDUE_RETRY_MS = 30_000;
 
-/** The next run times of the schedule in the editor, from the server, which
- * compiles it as a save does. Null until the answer to this editor's request
- * for this schedule arrives, when the schedule has an error, and when the
- * server refuses it. An answer expires at its first run, and the editor then
- * asks again. */
+/** What a save of the schedule in the editor would store, from the server,
+ * which compiles it as a save does: its next runs, or the reason that a save
+ * refuses it. Null until the answer to this editor's request for this
+ * schedule arrives, when `schedule` is null, and when the check fails. An
+ * answer expires at its first run, and the editor then asks again. */
 export function useSchedulePreview(
-  schedule: SchedulePreviewRequest | null
-): string[] | null {
+  schedule: SchedulePreviewBody | null
+): SchedulePreview | null {
   const key = schedule ? JSON.stringify(schedule) : null;
   // One object per schedule, so the debounce sees a value change only when
   // the schedule changes.
@@ -141,7 +237,7 @@ export function useSchedulePreview(
   // that the editor drops, sets nothing.
   const [answer, setAnswer] = useState<{
     key: string;
-    runs: string[];
+    preview: SchedulePreview;
     refreshAt: number | null;
   } | null>(null);
   const [round, setRound] = useState(0);
@@ -149,16 +245,17 @@ export function useSchedulePreview(
     if (settled === null || settledKey === null) return;
     let live = true;
     previewSchedule(settled).then(
-      (runs) => {
+      (preview) => {
         if (!live) return;
-        const firstMs = runs[0] ? Date.parse(runs[0]) : Number.NaN;
+        const firstRun = preview.next_runs[0];
+        const firstMs = firstRun ? Date.parse(firstRun) : Number.NaN;
         const now = Date.now();
         const refreshAt = Number.isFinite(firstMs)
           ? firstMs > now
             ? firstMs
             : now + SCHEDULE_PREVIEW_OVERDUE_RETRY_MS
           : null;
-        setAnswer({ key: settledKey, runs, refreshAt });
+        setAnswer({ key: settledKey, preview, refreshAt });
       },
       () => {
         if (live) setAnswer(null);
@@ -170,7 +267,7 @@ export function useSchedulePreview(
     };
   }, [settledKey, round]);
   useDeadline(answer?.refreshAt ?? null, () => setRound((was) => was + 1));
-  return answer && answer.key === key ? answer.runs : null;
+  return answer && answer.key === key ? answer.preview : null;
 }
 
 /** Formats task schedules and run times in the user's locale and time zone. */
@@ -280,9 +377,10 @@ export function useScheduledTaskFormat() {
         timeZone: zone,
       });
     },
-    relative(iso: string): string {
+    /** Pass `now` from `useNowMinute` when the label must move on. */
+    relative(iso: string, now: number = Date.now()): string {
       return format.relativeTime(new Date(iso), {
-        now: new Date(),
+        now: new Date(now),
         style: "narrow",
       });
     },
