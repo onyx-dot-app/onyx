@@ -172,6 +172,7 @@ test("the row menu shows every item without a scroll cap", async () => {
 test("a row whose move is pending disables its membership actions", async () => {
   render(
     <ChatDragProvider
+      overId={null}
       value={{
         drag: null,
         moves: [
