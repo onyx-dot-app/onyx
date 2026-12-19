@@ -36,7 +36,7 @@ from onyx.db.user_usage import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.cost import has_effective_image_price, has_effective_price
-from onyx.llm.cost_overrides import get_override
+from onyx.llm.cost_overrides import get_override, invalidate_override_cache
 from onyx.llm.model_capabilities import model_identity_names
 
 
@@ -207,9 +207,13 @@ def _check_models(
 
 
 def _check_prices(db_session: Session, model_ids: Collection[int]) -> None:
-    """A cost budget on these models can be reached: each has a price."""
+    """A cost budget on these models can be reached: each has a price. Reads
+    the cost overrides from the database: this process's snapshot can still
+    hold one that another process deleted, and a save stays after the snapshot
+    expires."""
     if not model_ids:
         return
+    invalidate_override_cache()
     unpriced = sorted(name for _, name in _unpriced_models(db_session, model_ids))
     if unpriced:
         raise OnyxError(

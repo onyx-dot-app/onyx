@@ -119,25 +119,35 @@ export default function LimitCard({
   const toggles = filled.filter((part) => part.canEdit);
   const allOff = filled.length > 0 && filled.every((p) => !p.card.enabled);
 
-  async function setEnabled(part: LimitCardPart, enabled: boolean) {
+  /** Returns whether the switch saved. */
+  async function setEnabled(
+    part: LimitCardPart,
+    enabled: boolean
+  ): Promise<boolean> {
     setSaving(true);
     try {
       await setSpendingLimitCardEnabled(part.path, enabled);
       toast.success(t("card.saved"));
       onSaved();
+      return true;
     } catch (error) {
       toast.error(
         t("card.saveFailed", {
           error: error instanceof Error ? error.message : String(error),
         })
       );
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
+  // Stops at the first refusal, so a refused part never leaves the next part
+  // turned on behind a success message.
   async function enableAll() {
-    for (const part of toggles) await setEnabled(part, true);
+    for (const part of toggles) {
+      if (!(await setEnabled(part, true))) return;
+    }
   }
 
   function rows(part: LimitCardPart) {
