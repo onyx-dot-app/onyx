@@ -1,5 +1,9 @@
 import mime from "mime";
-import { joinChunks, readBoundedResponseChunks } from "@/lib/fetchUtils";
+import {
+  joinChunks,
+  readBoundedBytes,
+  readBoundedResponseChunks,
+} from "@/lib/fetchUtils";
 import { fetchChatFile } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
 import { parseSpreadsheetPreview } from "@/lib/csv";
@@ -16,14 +20,14 @@ import {
 const MB = 1024 * 1024;
 // The most bytes a preview of a stored file reads. A larger file shows a
 // download instead.
-export const PREVIEW_BYTE_LIMITS = {
+const PREVIEW_BYTE_LIMITS = {
   text: 5 * MB,
   pdf: 100 * MB,
 };
 
 // The server cannot make a PDF of a Word or PowerPoint file
-export const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
-export const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
+const PREVIEW_UNAVAILABLE_ERROR_CODE = "PREVIEW_UNAVAILABLE";
+const PREVIEW_NOT_READY_ERROR_CODE = "PREVIEW_NOT_READY";
 
 // A larger Word file previews from its PDF, not in the browser
 const MAX_BROWSER_DOCX_BYTES = 20 * MB;
@@ -129,15 +133,8 @@ async function loadOfficeInBrowser(
   if (!BROWSER_DOCX_NAME.test(identity.name)) return null;
   try {
     const response = await fetchChatFile(fileId, "original", signal);
-    const body = await readBoundedResponseChunks(
-      response,
-      MAX_BROWSER_DOCX_BYTES
-    );
-    if (body.kind === "tooLarge") return null;
-    const bytes =
-      body.kind === "chunks"
-        ? joinChunks(body.chunks, body.size)
-        : new Uint8Array(0);
+    const bytes = await readBoundedBytes(response, MAX_BROWSER_DOCX_BYTES);
+    if (!bytes) return null;
     return { ...identity, kind: "docx", buffer: bytes.buffer };
   } catch (error) {
     // A failed read falls back to the PDF; a closed preview stops.

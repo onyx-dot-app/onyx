@@ -1003,23 +1003,17 @@ describe("page variant and host slots", () => {
     expect(within(chrome).getByText("hello")).toBeVisible();
   });
 
-  test("a host replaces the fallback card, and its retry loads again", async () => {
+  test("a page shows a drawing that the browser cannot draw as the error card", async () => {
     jest
       .mocked(fetchChatFile)
-      .mockRejectedValueOnce(new Error("offline"))
-      .mockResolvedValue(fileResponse("hello", "text/plain", "notes.txt"));
-    renderPage("notes.txt", {
-      renderFallback: ({ reason, retry }) => (
-        <button type="button" onClick={retry}>
-          {`Host card: ${reason}`}
-        </button>
-      ),
-    });
+      .mockResolvedValue(
+        fileResponse("<svg><broken", "image/svg+xml", "bad.svg")
+      );
+    const view = renderPage("bad.svg");
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Host card: loadError" })
-    );
-    expect(await screen.findByText("hello")).toBeVisible();
+    fireEvent.error(await screen.findByRole("img", { name: "bad.svg" }));
+    expect(await screen.findByText("Cannot preview this file")).toBeVisible();
+    expect(view.container.querySelector("code")).toBeNull();
   });
 
   test("the default card shows the host's action after its download", async () => {
@@ -1054,15 +1048,16 @@ describe("page variant and host slots", () => {
     expect(image).toHaveClass("object-contain");
   });
 
-  test("with keepPrevious, the old version stays on screen while the new one loads", async () => {
+  test("with keepPreviousData, the old version stays on screen while the new one loads", async () => {
     function Versioned({ fileId }: { fileId: string }) {
-      const preview = useChatFilePreview(fileId, "notes.txt", true);
+      const preview = useChatFilePreview(fileId, "notes.txt", {
+        keepPreviousData: true,
+      });
       return (
         <FilePreviewBody
           preview={preview}
           fileName="notes.txt"
           variant="page"
-          keepPrevious
         />
       );
     }
@@ -1098,7 +1093,7 @@ describe("page variant and host slots", () => {
 
 describe("office files loaded without a conversion", () => {
   function StoredOnly({ name }: { name: string }) {
-    const preview = useChatFilePreview("file-1", name, false, {
+    const preview = useChatFilePreview("file-1", name, {
       autoConvert: false,
     });
     return <FilePreviewBody preview={preview} fileName={name} />;
@@ -1129,7 +1124,7 @@ describe("office files loaded without a conversion", () => {
     expect(fetchChatFile).toHaveBeenLastCalledWith(
       "file-1",
       "convertPdf",
-      undefined
+      expect.any(AbortSignal)
     );
   });
 

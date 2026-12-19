@@ -22,7 +22,7 @@ const TEXT_THUMBNAIL_CHARACTERS = 4000;
  * loader returns null for a thumbnail that fails: SWR keeps no errors in its
  * cache, so a thumbnail that mounts again would fetch the whole file again.
  */
-export const FILE_THUMBNAIL_SWR_OPTIONS = {
+const FILE_THUMBNAIL_SWR_OPTIONS = {
   revalidateOnFocus: false,
   revalidateOnReconnect: false,
   revalidateIfStale: false,
@@ -129,14 +129,6 @@ interface FileThumbnailProps {
   file: FileThumbnailFile;
   // Shown when the file has no thumbnail, such as its type icon
   fallback: ReactNode;
-  // How a picture fills the frame: whole, or cropped from the bottom
-  fit?: "contain" | "cover-top";
-  /**
-   * A host's own thumbnail for the file, tried after the stored thumbnail
-   * and an image, before the text kinds. Return null to skip. Draw it with
-   * `LazyFileThumbnail`.
-   */
-  renderKind?: (file: FileThumbnailFile) => ReactNode | null;
 }
 
 /**
@@ -145,12 +137,7 @@ interface FileThumbnailProps {
  * SVG drawn from its source. Anything else shows the fallback. Content loads
  * once the frame nears the view.
  */
-export function FileThumbnail({
-  file,
-  fallback,
-  fit = "contain",
-  renderKind,
-}: FileThumbnailProps) {
+export function FileThumbnail({ file, fallback }: FileThumbnailProps) {
   const isImage =
     resolveFilePreviewFormat(
       file.name,
@@ -163,13 +150,9 @@ export function FileThumbnail({
           isImage ? file.fileId : (file.thumbnailFileId ?? file.fileId)
         )}
         fallback={fallback}
-        fit={fit}
         lazy
       />
     );
-
-  const hosted = renderKind?.(file);
-  if (hosted !== null && hosted !== undefined) return hosted;
 
   const format = textThumbnailFormat(file);
   if (

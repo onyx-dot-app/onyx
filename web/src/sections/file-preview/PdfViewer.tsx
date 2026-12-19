@@ -196,6 +196,9 @@ function SteadyPage({
     >
       {drawings.map((drawing) => {
         const isFront = drawingKey(drawing) === drawingKey(front);
+        // Only an error of the drawing to show fails the page.
+        const failPage =
+          drawingKey(drawing) === drawingKey(wanted) ? onError : undefined;
         return (
           <div
             key={drawingKey(drawing)}
@@ -215,8 +218,8 @@ function SteadyPage({
                 onPageSize(viewport.width, viewport.height);
               }}
               onRenderSuccess={() => setShown(drawing)}
-              onLoadError={onError}
-              onRenderError={onError}
+              onLoadError={failPage}
+              onRenderError={failPage}
               loading={isFront ? loader : null}
               error={isFront ? error : null}
             />
