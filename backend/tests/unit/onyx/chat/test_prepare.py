@@ -416,6 +416,10 @@ def _mock_chat_preparation(
     )
     monkeypatch.setattr("onyx.chat.process_message.get_tools", lambda *_args: [])
     monkeypatch.setattr(
+        "onyx.chat.process_message.delegated_agent_definitions",
+        lambda *_args: (),
+    )
+    monkeypatch.setattr(
         "onyx.chat.process_message.find_summary_for_branch",
         lambda *_args, **_kwargs: None,
     )

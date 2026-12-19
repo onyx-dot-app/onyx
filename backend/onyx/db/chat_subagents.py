@@ -69,6 +69,7 @@ from onyx.db.models import (
     SearchDoc as StoredSearchDoc,
 )
 from onyx.llm.models import Message, UserMessage
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
 
 MAX_AGENT_HISTORY_BYTES = 16 * 1024 * 1024
 
@@ -544,6 +545,7 @@ def _load_history(
         agent_id=str(agent.id),
         configuration=agent.restoration_config,
         agent_type=agent.agent_type,
+        owner=delegated_owners(db_session, [agent.id]).get(agent.id),
         messages=messages,
         previous_run_id=str(responses[0].id) if responses else None,
     )
@@ -638,6 +640,41 @@ def agent_run_summaries(
         row.id: (row.model_display_name, row.processing_duration_seconds)
         for row in rows
     }
+
+
+def delegated_agents_by_session(
+    db_session: Session, session_ids: Collection[UUID]
+) -> dict[UUID, int | None]:
+    """The agent id of each child session that a delegated agent runs."""
+    rows = db_session.execute(
+        select(ChatSession.id, ChatSession.persona_id).where(
+            ChatSession.id.in_(session_ids),
+            ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+        )
+    )
+    return dict(rows.tuples().all())
+
+
+def delegated_owners(
+    db_session: Session, agent_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """The delegated agent (`agent:<id>`) whose resources each agent uses:
+    its own type, or its parent's. Only a root delegates, and a delegated
+    agent's child is at MAX_CHILD_DEPTH, so no other ancestor can be one."""
+    spawner = aliased(ChatMessage)
+    parent = aliased(ChatSession)
+    rows = db_session.execute(
+        select(ChatSession.id, ChatSession.agent_type, parent.agent_type)
+        .outerjoin(spawner, spawner.id == ChatSession.spawned_by_message_id)
+        .outerjoin(parent, parent.id == spawner.chat_session_id)
+        .where(ChatSession.id.in_(agent_ids))
+    )
+    owners: dict[UUID, str] = {}
+    for agent_id, own, parents in rows.tuples():
+        owner = own if delegated_persona_id(own) is not None else parents
+        if owner is not None and delegated_persona_id(owner) is not None:
+            owners[agent_id] = owner
+    return owners
 
 
 def load_session_agent_metadata(

@@ -60,6 +60,23 @@ document does not repeat it.
   suspended run saves the address in its `ChatFeatureState`. Both restore
   paths rebuild the agent from the definition that the code ships now
   (`skills/built_in.py:built_in_agent_definition`).
+- **Delegated agents.** An Onyx root turn outside a project also offers, as
+  type `agent:<persona id>`, the agents that turn on `allow_delegation` and
+  that are active for the user (`chat/delegation.py`,
+  `db/persona_access.py:get_active_persona_ids_for_user`). A reminder lists
+  them, with each description capped and framed as data. Only the root gets the
+  `delegate` builder (`chat/execution.py:_delegate_builder`). It checks the
+  agent again on each start, restore and inbox start, and builds the child's
+  turn setup, model and tools from that agent, on the root's sandbox turn.
+  The builder adds the agent's files to that turn
+  (`SandboxTurn.add_vm_chat_files`, in attachments/agents/<persona id>/), and
+  the child's session file list names them. The next turn's copy deletes
+  them.
+  The run store gates the child's tools too. The agent's own children use
+  its resources: `db/chat_subagents.py:delegated_owners` finds the owner of
+  a restored agent. A failed check raises `DelegatedAgentUnavailableError`,
+  whose message ends the queued or resumed run, so Onyx receives it as the
+  child's result.
   Later turns use the branch-scoped directory and run store to access children. Before a model
   call the runtime reads submitted messages and finished child results through
   `RunOwnership.receive_inputs`; chat reads both with one query and formats results with
@@ -255,7 +272,8 @@ call waits in a saved `NestedInputWait`
 cancels its saved rejections and question cancellations, then cancels it,
 under the run's execution lock. `chat/run_store.py:ChatRunStore.restore_agent`
 loads a saved child for a new run, and `chat/restoration.py:restore_subagent`
-rebuilds it with the current request's tools and settings. It rebuilds chat
+rebuilds it with the current request's tools and settings, or a delegated
+agent's own ones (see Delegated agents under Callers). It rebuilds chat
 children only, and raises `ValueError` for a research agent of a saved deep
 research response, and for a child whose agent type the code no longer
 ships. A suspended run of such a child ends with the message that Onyx was

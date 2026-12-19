@@ -1,0 +1,261 @@
+"""Agents that Onyx calls as subagents: the agents that turn on
+`allow_delegation`. A child runs with its own agent's prompt, model, tools,
+search filter and files, and with the user's document access. Each start and
+restore checks the agent again. The agent's files go into the chat's sandbox
+in attachments/agents/<agent ID>/ for the rest of the turn."""
+
+from collections.abc import Callable, Sequence
+from functools import partial
+from typing import NamedTuple
+
+from sqlalchemy.orm import Session
+
+from onyx.chat.files import (
+    build_session_files_prompt,
+    determine_search_params,
+    extract_context_files,
+    resolve_context_user_files,
+)
+from onyx.chat.incognito import incognito_llm_request_policy
+from onyx.chat.models import ChatTurnSetup, PersonaPromptConfig, ReservedChatResponse
+from onyx.chat.prompt_utils import calculate_reserved_tokens, combine_chat_instructions
+from onyx.configs.chat_configs import CODE_MODE_ENABLED
+from onyx.configs.constants import DEFAULT_PERSONA_ID
+from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.models import Persona, User
+from onyx.db.persona import get_delegated_personas_for_user, get_persona_for_chat_turn
+from onyx.db.tools import capture_persona_tool_configuration
+from onyx.db.user_file import capture_user_file_metadata
+from onyx.db.user_preferences import fetch_user_preferences
+from onyx.file_store.models import SessionFile, SessionFileSource
+from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
+from onyx.llm.interfaces import LLM
+from onyx.prompts.chat_prompts import (
+    DELEGATED_AGENT_FILES_LINE,
+    DELEGATED_AGENTS_PROMPT,
+    SUBAGENT_SPAWN_LINE,
+)
+from onyx.server.features.sandbox.harness_base import (
+    chat_file_name,
+    delegated_agent_files_dir,
+)
+from onyx.server.query_and_chat.token_limit import check_model_spend_limits
+from onyx.server.usage_limits import check_llm_cost_limit_for_provider
+from onyx.skills.models import AgentDefinition
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX, delegated_persona_id
+from onyx.tools.interface import Tool
+from onyx.tools.models import ToolOptions
+from onyx.tools.tool_implementations.sandbox.models import VmChatFile
+from shared_configs.contextvars import get_current_tenant_id
+
+
+class DelegatedAgentUnavailableError(ValueError):
+    """Its message is written for the user and the model."""
+
+
+class DelegatedSetup(NamedTuple):
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    # The agent's files for the chat's sandbox.
+    vm_chat_files: list[VmChatFile]
+
+
+class DelegatedChild(NamedTuple):
+    definition: AgentDefinition
+    setup: ChatTurnSetup
+    llm: LLM
+    tools: list[Tool]
+    attach_tool_hooks: Callable[[Sequence[Tool]], None] | None
+
+
+# Builds a child of the agent at this address (`agent:<id>`).
+DelegateBuilder = Callable[[str | None], DelegatedChild]
+
+
+# The creator writes the description, so Onyx reads only this much of it.
+MAX_DELEGATED_DESCRIPTION_CHARS = 300
+
+
+def _definition(persona: Persona) -> AgentDefinition:
+    return AgentDefinition(
+        address=f"{DELEGATED_AGENT_PREFIX}{persona.id}",
+        name=f"agent-{persona.id}",
+        # A name right after the address made models send "agent:3: Name" as
+        # the type.
+        description=f"{_capped(persona.description)} (The {persona.name} agent.)",
+        prompt=SUBAGENT_SPAWN_LINE,
+    )
+
+
+def _capped(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) <= MAX_DELEGATED_DESCRIPTION_CHARS:
+        return text
+    return text[: MAX_DELEGATED_DESCRIPTION_CHARS - 1].rstrip() + "…"
+
+
+def delegated_agents_reminder(definitions: Sequence[AgentDefinition]) -> str | None:
+    """The reminder that lists the delegated agents among `definitions`."""
+    lines = [
+        f"- {definition.address}: {definition.description}"
+        for definition in definitions
+        if delegated_persona_id(definition.address) is not None
+    ]
+    return DELEGATED_AGENTS_PROMPT.format(agents="\n".join(lines)) if lines else None
+
+
+def delegated_agent_definitions(
+    db_session: Session, user: User, persona_id: int, project_id: int | None
+) -> tuple[AgentDefinition, ...]:
+    """Only an Onyx turn outside a project can delegate."""
+    if persona_id != DEFAULT_PERSONA_ID or project_id is not None:
+        return ()
+    return tuple(
+        _definition(persona)
+        for persona in get_delegated_personas_for_user(db_session, user)
+    )
+
+
+def check_delegated_access(
+    db_session: Session, user: User, address: str | None
+) -> None:
+    """The message names no agent: the user may no longer see its name."""
+    persona_id = delegated_persona_id(address) or 0
+    if not get_delegated_personas_for_user(db_session, user, persona_id):
+        raise DelegatedAgentUnavailableError(
+            "This agent is not available. It was deleted, Onyx can no longer "
+            "call it, or you can no longer use it."
+        )
+
+
+def delegated_child_setup(
+    setup: ChatTurnSetup, user: User, address: str | None
+) -> DelegatedSetup:
+    """The root's `setup` with the agent's own configuration. The child's file
+    list adds the agent's files to the chat's."""
+    persona_id = delegated_persona_id(address) or 0
+    with get_session_with_current_tenant() as db_session:
+        check_delegated_access(db_session, user, address)
+        persona = get_persona_for_chat_turn(db_session, persona_id)
+        llm = get_llm_for_persona(
+            persona=persona,
+            user=user,
+            user_defaults=fetch_user_preferences(user, db_session).chat_defaults,
+            additional_headers=setup.litellm_additional_headers,
+            policy_fn=partial(
+                incognito_llm_request_policy, setup.incognito_record_mode
+            ),
+        )
+        check_llm_cost_limit_for_provider(
+            db_session=db_session,
+            tenant_id=get_current_tenant_id(),
+            llm_provider_api_key=llm.config.api_key,
+            provider=llm.config.model_provider,
+            custom_config=llm.config.custom_config,
+        )
+        check_model_spend_limits(user, llm.config.model_configuration_id)
+        agent_files = capture_user_file_metadata(
+            resolve_context_user_files(persona, None, user.id, db_session).agent
+        )
+        tool_configuration = capture_persona_tool_configuration(persona, db_session)
+        definition = _definition(persona)
+        listed = {file.file_id for file in setup.session_files}
+        session_files = [
+            *setup.session_files,
+            *(
+                SessionFile(
+                    file_id=str(file.id),
+                    filename=file.name,
+                    source=SessionFileSource.AGENT,
+                )
+                for file in agent_files
+                if str(file.id) not in listed
+            ),
+        ]
+        files_dir = delegated_agent_files_dir(persona_id)
+        session_files_prompt = build_session_files_prompt(
+            setup.chat_session_id, session_files
+        )
+        if session_files_prompt and agent_files and setup.sandbox_tools:
+            session_files_prompt += "\n" + DELEGATED_AGENT_FILES_LINE.format(
+                directory=files_dir
+            )
+        prompt = PersonaPromptConfig(
+            system_prompt=persona.system_prompt,
+            task_prompt=persona.task_prompt,
+            datetime_aware=persona.datetime_aware,
+            replace_base_system_prompt=persona.replace_base_system_prompt,
+        )
+        custom_prompt = combine_chat_instructions(
+            None, prompt.system_prompt, prompt.replace_base_system_prompt
+        )
+        # The child's fixed input comes first; its files get the rest.
+        reserved_tokens = calculate_reserved_tokens(
+            db_session=db_session,
+            persona_system_prompt=(
+                (prompt.system_prompt or "")
+                if prompt.replace_base_system_prompt
+                else ""
+            )
+            + (custom_prompt or "")
+            + (session_files_prompt or ""),
+            base_system_prompt=setup.base_system_prompt,
+            token_counter=get_llm_token_counter(llm),
+            tool_family=llm.config.tool_family,
+            sandbox_tools=setup.sandbox_tools,
+            browser_target=setup.browser_target,
+            user_memory_context=setup.user_memory_context,
+        )
+    files = extract_context_files(
+        user_files=agent_files,
+        llm_max_context_window=llm.config.max_input_tokens,
+        reserved_token_count=reserved_tokens,
+    )
+    available_files = setup.available_files
+    options = setup.new_msg_req.tool_options
+    child_setup = setup.model_copy(
+        update={
+            # The user's tool picks and search filters for Onyx would
+            # replace the agent's own tools and knowledge. The chat's
+            # approval mode applies.
+            "new_msg_req": setup.new_msg_req.model_copy(
+                update={
+                    "tool_options": ToolOptions(approval_mode=options.approval_mode)
+                }
+            )
+            if options is not None
+            else setup.new_msg_req,
+            "persona_id": persona_id,
+            "persona": prompt,
+            "custom_agent_prompt": custom_prompt,
+            "tool_configuration": tool_configuration,
+            "responses": [
+                ReservedChatResponse(
+                    llm=llm,
+                    message_id=setup.responses[0].message_id,
+                    display_name=llm.config.model_name,
+                )
+            ],
+            "extracted_context_files": files,
+            "session_files": session_files,
+            "session_files_prompt": session_files_prompt,
+            "search_params": determine_search_params(
+                persona_id, None, files, code_mode=CODE_MODE_ENABLED
+            ),
+            "available_files": available_files.model_copy(
+                update={
+                    "user_file_ids": available_files.user_file_ids
+                    + [file.id for file in agent_files]
+                }
+            ),
+        }
+    )
+    vm_chat_files = [
+        VmChatFile(
+            file_id=file.file_id,
+            path=f"{files_dir}/{chat_file_name(file.file_id, file.name)}",
+        )
+        for file in agent_files
+    ]
+    return DelegatedSetup(definition, child_setup, llm, vm_chat_files)

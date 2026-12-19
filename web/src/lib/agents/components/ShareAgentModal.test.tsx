@@ -63,6 +63,7 @@ jest.mock("@/lib/agents/hooks", () => ({
       ownership_vacant: false,
       public_permission: "VIEWER",
       replace_base_system_prompt: false,
+      allow_delegation: false,
       search_start_date: null,
       sharing_status: "PRIVATE",
       starter_messages: null,

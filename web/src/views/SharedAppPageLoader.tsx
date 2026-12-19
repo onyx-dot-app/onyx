@@ -42,6 +42,7 @@ function sharedChatAgent(name: string, id: number): Agent {
     task_prompt: null,
     datetime_aware: true,
     replace_base_system_prompt: false,
+    allow_delegation: false,
   };
 }
 

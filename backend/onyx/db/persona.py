@@ -38,6 +38,8 @@ from onyx.db.integration_policy import (
     write_persona_integration_links__no_commit,
 )
 from onyx.db.models import (
+    ChatMessage,
+    ChatSession,
     Document,
     DocumentSet,
     HierarchyNode,
@@ -57,6 +59,7 @@ from onyx.db.models import (
 from onyx.db.notification import create_notification
 from onyx.db.permissions import SKIP_USER_PERMISSIONS
 from onyx.db.persona_access import (
+    get_active_persona_ids_for_user,
     write_persona_preferences__no_commit,
 )
 from onyx.db.persona_sharing import (
@@ -83,6 +86,7 @@ from onyx.server.features.persona.models import (
 from onyx.server.features.tool.tool_visibility import (
     should_expose_tool_to_fe,
 )
+from onyx.skills.naming import DELEGATED_AGENT_PREFIX
 from onyx.utils.logger import setup_logger
 from onyx.utils.variable_functionality import fetch_versioned_implementation
 
@@ -661,6 +665,7 @@ def create_update_persona(
             task_prompt=create_persona_request.task_prompt,
             datetime_aware=create_persona_request.datetime_aware,
             replace_base_system_prompt=create_persona_request.replace_base_system_prompt,
+            allow_delegation=create_persona_request.allow_delegation,
             uploaded_image_id=create_persona_request.uploaded_image_id,
             icon_name=create_persona_request.icon_name,
             display_priority=create_persona_request.display_priority,
@@ -1573,6 +1578,7 @@ def upsert_persona(
     hierarchy_node_ids: list[int] | None = None,
     document_ids: list[str] | None = None,
     replace_base_system_prompt: bool = False,
+    allow_delegation: bool | None = None,
 ) -> Persona:
     """
     NOTE: This operation cannot update persona configuration options that
@@ -1806,6 +1812,8 @@ def upsert_persona(
         if datetime_aware is not None:
             existing_persona.datetime_aware = datetime_aware
         existing_persona.replace_base_system_prompt = replace_base_system_prompt
+        if allow_delegation is not None or recycling_deleted:
+            existing_persona.allow_delegation = bool(allow_delegation)
 
         # Do not delete any associations manually added unless
         # a new updated list is provided
@@ -1854,6 +1862,7 @@ def upsert_persona(
             task_prompt=task_prompt or "",
             datetime_aware=(datetime_aware if datetime_aware is not None else True),
             replace_base_system_prompt=replace_base_system_prompt,
+            allow_delegation=bool(allow_delegation),
             document_sets=document_sets or [],
             default_model_configuration_id=default_model_configuration_id,
             starter_messages=starter_messages,
@@ -1875,6 +1884,8 @@ def upsert_persona(
         if user_files:
             _mark_files_need_persona_sync(db_session, [uf.id for uf in user_files])
         persona = new_persona
+    if persona.allow_delegation and not persona.description.strip():
+        raise ValueError("An agent that Onyx can call needs a description.")
     # flush the session so that the persona has an ID
     db_session.flush()
     if integration_links is not None or tool_ids is not None:
@@ -2288,6 +2299,41 @@ def update_default_assistant_configuration(
 
     db_session.commit()
     return persona
+
+
+def get_delegated_personas_for_user(
+    db_session: Session,
+    user: User,
+    persona_id: int | None = None,
+    *,
+    called_in_chat: UUID | None = None,
+) -> Sequence[Persona]:
+    """The agents with `allow_delegation` on that are active for the user (the
+    user added them, or their setting turns them on); with `persona_id`, only
+    that one; with `called_in_chat`, only those that Onyx called in that
+    chat."""
+    # A concurrent save can clear the description of an agent that has it on.
+    stmt = select(Persona).where(
+        Persona.allow_delegation.is_(True),
+        Persona.deleted.is_(False),
+        func.trim(Persona.description) != "",
+        Persona.id.in_(get_active_persona_ids_for_user(user.id, db_session)),
+    )
+    if persona_id is not None:
+        stmt = stmt.where(Persona.id == persona_id)
+    if called_in_chat is not None:
+        stmt = stmt.where(
+            Persona.id.in_(
+                select(ChatSession.persona_id)
+                .join(ChatMessage, ChatMessage.id == ChatSession.spawned_by_message_id)
+                .where(
+                    ChatMessage.chat_session_id == called_in_chat,
+                    ChatSession.agent_type.startswith(DELEGATED_AGENT_PREFIX),
+                )
+            )
+        )
+    stmt = _add_user_filters(stmt, user, get_editable=False).order_by(Persona.id)
+    return db_session.scalars(stmt).unique().all()
 
 
 def get_persona_for_chat_turn(db_session: Session, persona_id: int) -> Persona:

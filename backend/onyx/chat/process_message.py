@@ -38,6 +38,7 @@ from onyx.chat.chat_utils import (
     convert_chat_history,
     create_chat_session_from_request,
 )
+from onyx.chat.delegation import delegated_agent_definitions
 from onyx.chat.errors import chat_error
 from onyx.chat.execution import chat_turn_work, host_agent_work, start_chat_turn
 from onyx.chat.files import (
@@ -1410,6 +1411,14 @@ def prepare_chat_turn(
                         "integration_links": [],
                     }
                 )
+            # A search-only turn offers no agents to call.
+            delegated_agents = (
+                ()
+                if search_only
+                else delegated_agent_definitions(
+                    db_session, user, persona.id, chat_session.project_id
+                )
+            )
             previous_run_id = (
                 next(
                     (
@@ -1636,6 +1645,7 @@ def prepare_chat_turn(
             search_only=search_only,
             chat_skills=turn_skills,
             skill_authoring=skill_authoring,
+            delegated_agents=delegated_agents,
             agent_definitions=built_in_agent_definitions(
                 skill.built_in_skill_id
                 for skill in chat_skills

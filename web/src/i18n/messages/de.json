@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} liest die Beschreibung, um zu entscheiden, wann dieser Agent aufgerufen wird. Diese Einstellung braucht eine Beschreibung.",
+          "title": "{appName} darf diesen Agenten aufrufen"
+        },
         "description": "Feinabstimmung der Prompts und des Wissens des Agenten.",
         "overwritePrompt": {
           "suffix": "(Nicht empfohlen)",

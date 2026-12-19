@@ -44,7 +44,7 @@ import {
   SEARCH_TOOL_ID,
   OPEN_URL_TOOL_ID,
 } from "@/lib/tools/constants";
-import { Collapsible, Text } from "@opal/components";
+import { Collapsible, InputSwitch, Text } from "@opal/components";
 import { InputSwitchField } from "@opal/form";
 import { useDocumentSets } from "@/app/admin/documents/sets/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
@@ -559,6 +559,7 @@ export default function AgentEditorPage({
       : null,
     replace_base_system_prompt:
       existingAgent?.replace_base_system_prompt ?? false,
+    allow_delegation: existingAgent?.allow_delegation ?? false,
     reminders: existingAgent?.task_prompt ?? "",
     // For new agents, default to false for optional tools to avoid
     // "Tool not available" errors when the tool isn't configured.
@@ -702,6 +703,8 @@ export default function AgentEditorPage({
 
         system_prompt: values.instructions,
         replace_base_system_prompt: values.replace_base_system_prompt,
+        allow_delegation:
+          values.allow_delegation && values.description.trim() !== "",
         task_prompt: values.reminders || "",
         datetime_aware: existingAgent ? existingAgent.datetime_aware : false,
       };
@@ -1430,6 +1433,30 @@ export default function AgentEditorPage({
                                 )}
                               >
                                 <InputSwitchField name="replace_base_system_prompt" />
+                              </InputHorizontal>
+                              <InputHorizontal
+                                withLabel="allow_delegation"
+                                title={t(
+                                  "editor.advanced.allowDelegation.title",
+                                  { appName }
+                                )}
+                                description={t(
+                                  "editor.advanced.allowDelegation.description",
+                                  { appName }
+                                )}
+                                disabled={values.description.trim() === ""}
+                              >
+                                {/* Without a description, save turns it off. */}
+                                {values.description.trim() === "" ? (
+                                  <InputSwitch
+                                    id="allow_delegation"
+                                    name="allow_delegation"
+                                    checked={false}
+                                    disabled
+                                  />
+                                ) : (
+                                  <InputSwitchField name="allow_delegation" />
+                                )}
                               </InputHorizontal>
                             </Section>
                           </Card>

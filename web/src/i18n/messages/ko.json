@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName}은(는) 설명을 읽고 이 에이전트를 호출할 시점을 결정합니다. 이 설정에는 설명이 필요합니다.",
+          "title": "{appName}이(가) 이 에이전트를 호출하도록 허용"
+        },
         "description": "에이전트 프롬프트와 지식을 세밀하게 조정합니다.",
         "overwritePrompt": {
           "suffix": "(권장하지 않음)",

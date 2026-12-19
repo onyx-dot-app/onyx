@@ -27,6 +27,7 @@ from onyx.chat.citation_utils import (
 )
 from onyx.chat.connections import ChatConnections
 from onyx.chat.context_snapshot import step_context
+from onyx.chat.delegation import DelegateBuilder, delegated_agents_reminder
 from onyx.chat.errors import EMPTY_LLM_RESPONSE_CODE, build_empty_llm_response_error
 from onyx.chat.models import (
     ChatFeatureState,
@@ -86,6 +87,7 @@ from onyx.prompts.chat_prompts import (
 )
 from onyx.prompts.connector_tools import CONNECTED_NOTICE
 from onyx.server.query_and_chat.models import MessageOrigin
+from onyx.skills.built_in import built_in_agent_definition
 from onyx.skills.models import AgentDefinition, ChatSkill
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles
 from onyx.tools.interface import Tool
@@ -302,6 +304,9 @@ class ChatFeature(AgentFeature):
             UserMessage(content=session_files_prompt) if session_files_prompt else None
         )
         self.additional_context = additional_context
+        self.delegated_agents_reminder = delegated_agents_reminder(
+            [agent_type.definition for agent_type in agent_types]
+        )
         self.context_files = context_files.model_copy(deep=True)
         self.file_metadata = all_injected_file_metadata
         # The tools the chat is configured with; restored and child agents receive
@@ -928,14 +933,24 @@ class ChatFeature(AgentFeature):
             renders_diagrams=self.renders_diagrams,
             timezone=self.timezone,
         )
+        request_context = "\n\n".join(
+            part
+            for part in (
+                ADDITIONAL_CONTEXT_PROMPT.format(
+                    additional_context=self.additional_context
+                )
+                if self.additional_context
+                else None,
+                self.delegated_agents_reminder,
+            )
+            if part
+        )
         request_context_message = (
             UserMessage(
-                content=ADDITIONAL_CONTEXT_PROMPT.format(
-                    additional_context=self.additional_context
-                ),
+                content=request_context,
                 metadata=PromptMetadata(is_reminder=True),
             )
-            if self.additional_context
+            if request_context
             else None
         )
         input_messages = list(received.messages)
@@ -1120,9 +1135,13 @@ def build_chat_agent(
     definition: AgentDefinition | None = None,
     connections: ChatConnections | None = None,
     has_unread_agent_result: Callable[[], bool] | None = None,
+    delegate: DelegateBuilder | None = None,
+    owned: tuple[DelegateBuilder, str] | None = None,
 ) -> tuple[Agent, ChatFeature]:
     """Build a chat conversation independently of the current root's feature.
-    `definition`: as `ChatFeature` takes it.
+    `definition`: as `ChatFeature` takes it. Only a root gets `delegate`.
+    `owned`: the builder and address of the delegated agent that owns this
+    agent, whose children it builds again (`owned_subagents`).
 
     `with_subagents` adds the agent tools. Only callers that deliver follow-up
     responses, such as the web chat, enable them. `depth` counts levels below
@@ -1133,29 +1152,36 @@ def build_chat_agent(
         with_subagents = False
         question_tool = None
         schedule_tools = None
+    if owned is not None:
+        create_subagent, agent_types = owned_subagents(
+            *owned,
+            setup.agent_definitions,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+        )
+    else:
+        create_subagent = chat_subagent_factory(
+            setup=setup,
+            llm=llm,
+            tools=tools,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+            attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
+        )
+        agent_types = chat_agent_types(
+            setup=setup,
+            llm=llm,
+            tools=tools,
+            inject_memories=inject_memories,
+            depth=depth + 1,
+            attach_tool_hooks=attach_tool_hooks,
+            connections=connections,
+            delegate=delegate,
+        )
     feature = ChatFeature(
-        create_subagent=chat_subagent_factory(
-            setup=setup,
-            llm=llm,
-            tools=tools,
-            inject_memories=inject_memories,
-            depth=depth + 1,
-            attach_tool_hooks=attach_tool_hooks,
-            connections=connections,
-        )
-        if with_subagents
-        else None,
-        agent_types=chat_agent_types(
-            setup=setup,
-            llm=llm,
-            tools=tools,
-            inject_memories=inject_memories,
-            depth=depth + 1,
-            attach_tool_hooks=attach_tool_hooks,
-            connections=connections,
-        )
-        if with_subagents
-        else (),
+        create_subagent=create_subagent if with_subagents else None,
+        agent_types=agent_types if with_subagents else (),
         definition=definition,
         chat_session_id=setup.chat_session_id,
         can_spawn=depth < MAX_CHILD_DEPTH,
@@ -1242,9 +1268,10 @@ def chat_agent_types(
     depth: int,
     attach_tool_hooks: Callable[[Sequence[Tool]], None] | None = None,
     connections: ChatConnections | None = None,
+    delegate: DelegateBuilder | None = None,
 ) -> tuple[AgentType, ...]:
     """The typed agents that an agent of the turn can start at `depth`."""
-    return tuple(
+    built_in = tuple(
         AgentType(
             definition,
             chat_subagent_factory(
@@ -1259,4 +1286,87 @@ def chat_agent_types(
             ),
         )
         for definition in setup.agent_definitions
+    )
+    if delegate is None:
+        return built_in
+    return built_in + tuple(
+        AgentType(
+            definition,
+            partial(
+                delegated_chat_agent,
+                delegate,
+                definition.address,
+                AgentState(),
+                None,
+                None,
+                inject_memories=inject_memories,
+                depth=depth,
+                role=definition.address,
+            ),
+        )
+        for definition in setup.delegated_agents
+    )
+
+
+def delegated_chat_agent(
+    delegate: DelegateBuilder,
+    owner: str | None,
+    state: AgentState,
+    agent_id: str | None,
+    previous_run_id: str | None,
+    *,
+    inject_memories: bool,
+    depth: int,
+    role: str | None,
+) -> Agent:
+    """An agent with the resources of the delegated agent `owner`: that
+    agent itself (`role` is `owner`), or its child of type `role`."""
+    child = delegate(owner)
+    definition = child.definition
+    if role != owner:
+        definition = None if role is None else built_in_agent_definition(role)
+    return build_chat_agent(
+        state,
+        agent_id,
+        previous_run_id,
+        setup=child.setup,
+        llm=child.llm,
+        tools=child.tools,
+        inject_memories=inject_memories,
+        with_subagents=True,
+        is_subagent=True,
+        depth=depth,
+        attach_tool_hooks=child.attach_tool_hooks,
+        definition=definition,
+        owned=(delegate, owner) if owner is not None else None,
+    )[0]
+
+
+def owned_subagents(
+    delegate: DelegateBuilder,
+    owner: str,
+    definitions: Sequence[AgentDefinition],
+    *,
+    inject_memories: bool,
+    depth: int,
+) -> tuple[Callable[[], Agent], tuple[AgentType, ...]]:
+    """The untyped and typed children at `depth` of an agent that the
+    delegated agent `owner` owns. Each start builds the owner again, so it
+    checks the user's access and reads the agent's current settings."""
+
+    def child(role: str | None) -> Callable[[], Agent]:
+        return partial(
+            delegated_chat_agent,
+            delegate,
+            owner,
+            AgentState(),
+            None,
+            None,
+            inject_memories=inject_memories,
+            depth=depth,
+            role=role,
+        )
+
+    return child(None), tuple(
+        AgentType(definition, child(definition.address)) for definition in definitions
     )

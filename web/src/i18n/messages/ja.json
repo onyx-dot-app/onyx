@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} は説明を読んで、このエージェントを呼び出すタイミングを判断します。この設定には説明が必要です。",
+          "title": "{appName} がこのエージェントを呼び出せるようにする"
+        },
         "description": "エージェントのプロンプトと知識を微調整します。",
         "overwritePrompt": {
           "suffix": "（非推奨）",

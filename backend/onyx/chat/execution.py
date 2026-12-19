@@ -37,6 +37,11 @@ from onyx.chat.chat_processing_checker import (
     ChatTurnAdmission,
 )
 from onyx.chat.connections import ChatConnections
+from onyx.chat.delegation import (
+    DelegateBuilder,
+    DelegatedChild,
+    delegated_child_setup,
+)
 from onyx.chat.emitter import Emitter
 from onyx.chat.errors import chat_error
 from onyx.chat.files import session_files_fit_in_prompt
@@ -74,7 +79,7 @@ from onyx.configs.constants import DEFAULT_PERSONA_ID, DocumentSource
 from onyx.db.chat_checkpoint import chat_has_checkpoint, resumable_parked_runs
 from onyx.db.chat_inputs import has_unread_agent_result, pause_chat_queue__no_commit
 from onyx.db.chat_response import read_suspended_response_replay
-from onyx.db.chat_subagents import load_chat_branch
+from onyx.db.chat_subagents import delegated_owners, load_chat_branch
 from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
@@ -149,6 +154,7 @@ from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SANDBOX_TOOLS,
     LoadSkillTool,
+    SandboxTool,
 )
 from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
@@ -794,6 +800,11 @@ class ChatTurnExecution:
                     cancellation,
                     self._auto_filters,
                     with_subagents=with_subagents,
+                    on_delegated_tools=lambda owner, child_tools: (
+                        store.add_tool_identities(callable_tools(child_tools), owner)
+                        if store is not None
+                        else None
+                    ),
                 )
                 if resumed_id is None
                 else None
@@ -1058,6 +1069,14 @@ def bind_run_store(
     declared them; `on_root_restored` receives its feature."""
     tenant_id = get_current_tenant_id()
     connections = _chat_connections(setup, user, response_id)
+    delegate = _delegate_builder(
+        setup,
+        user,
+        tools,
+        lambda owner, child_tools: store.add_tool_identities(
+            callable_tools(child_tools), owner
+        ),
+    )
     branch = load_chat_branch(response_id)
     if branch.chat_session_id != setup.chat_session_id:
         raise ValueError("Response belongs to another chat session")
@@ -1078,6 +1097,7 @@ def bind_run_store(
             inject_memories=setup.use_memories,
             attach_tool_hooks=attach_tool_hooks,
             connections=connections,
+            delegate=delegate,
         ),
         root_response=root_response,
         on_child_released=on_child_released,
@@ -1143,7 +1163,10 @@ def bind_run_store(
                 depth=depth,
                 attach_tool_hooks=attach_tool_hooks,
                 connections=connections,
+                delegate=delegate if depth == 1 else None,
             ),
+            delegate=delegate,
+            delegated_owner=_delegated_owner,
         ),
     )
     for info in store.list_agents():
@@ -1248,12 +1271,14 @@ def construct_chat_tools(
     response_index: int,
     cancellation: CancellationSignal,
     auto_detect_search_filters: bool,
+    sandbox_turn: SandboxTurn | None = None,
 ) -> tuple[list[Tool], SandboxTurn | None, ToolHookAttacher | None]:
     """The configured tools of one response, the sandbox turn that its
     root agent's runs end (its on_drained hook) when the turn offers the
     sandbox tools, and what gives the PreToolUse plugin hooks to tools that
     an agent adds (None: no hook matches a tool). Restored and child agents
-    receive the same tools."""
+    receive the same tools. A delegated agent's child gets its own tools, on
+    the root's `sandbox_turn`."""
     llm = setup.responses[response_index].llm
     if not llm.config.supports_tools:
         return [], None, None
@@ -1371,7 +1396,7 @@ def construct_chat_tools(
         sandbox_tools: list[Tool] = []
         if setup.sandbox_tools:
             sandbox = SANDBOX_TOOLS[llm.config.tool_family]
-            turn = SandboxTurn(
+            turn = sandbox_turn or SandboxTurn(
                 tenant_id=get_current_tenant_id(),
                 user_id=user.id,
                 chat_session_id=setup.chat_session_id,
@@ -1517,8 +1542,11 @@ def create_chat_agent(
     auto_detect_search_filters: bool,
     *,
     with_subagents: bool,
+    on_delegated_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
 ) -> tuple[Agent, ChatFeature]:
-    """The root agent of a new response, and its feature."""
+    """The root agent of a new response, and its feature.
+    `on_delegated_tools` gets the address and tools of each delegated agent's
+    child."""
     tools, turn, attach_tool_hooks = construct_chat_tools(
         setup, user, response_index, cancellation, auto_detect_search_filters
     )
@@ -1567,4 +1595,46 @@ def create_chat_agent(
             setup.chat_session_id,
             setup.responses[response_index].message_id,
         ),
+        delegate=_delegate_builder(setup, user, tools, on_delegated_tools),
     )
+
+
+def _delegated_owner(agent_id: str) -> str | None:
+    with get_session_with_current_tenant() as db_session:
+        return delegated_owners(db_session, [UUID(agent_id)]).get(UUID(agent_id))
+
+
+def _delegate_builder(
+    setup: ChatTurnSetup,
+    user: User,
+    root_tools: Sequence[Tool],
+    on_tools: Callable[[str | None, Sequence[Tool]], None] | None = None,
+) -> DelegateBuilder:
+    """Builds a delegated agent's child on the sandbox turn of `root_tools`,
+    which also copies the agent's files. `on_tools` gets the agent's address and the child's tools, for the run
+    store's approvals."""
+
+    def build(address: str | None) -> DelegatedChild:
+        definition, child_setup, llm, vm_chat_files = delegated_child_setup(
+            setup, user, address
+        )
+        sandbox_turn = next(
+            (tool.turn for tool in root_tools if isinstance(tool, SandboxTool)),
+            None,
+        )
+        if sandbox_turn is not None:
+            # delegated_child_setup checked the user's access to the agent.
+            sandbox_turn.add_vm_chat_files(vm_chat_files)
+        tools, _, attach_tool_hooks = construct_chat_tools(
+            child_setup,
+            user,
+            0,
+            CancellationSignal(),
+            load_settings().auto_detect_search_filters is not False,
+            sandbox_turn=sandbox_turn,
+        )
+        if on_tools is not None:
+            on_tools(address, tools)
+        return DelegatedChild(definition, child_setup, llm, tools, attach_tool_hooks)
+
+    return build

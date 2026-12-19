@@ -793,6 +793,8 @@ class SavedAgentContext(BaseModel):
     configuration: ResearchConfiguration | ChatConfiguration | None
     # The name of the agent definition that the agent was started with.
     agent_type: str | None = None
+    # The delegated agent (`agent:<id>`) whose resources it uses, if any.
+    owner: str | None = None
     messages: list[Message]
     checkpoint: CompactionCheckpoint | None = None
     previous_run_id: str | None = None
@@ -1252,6 +1254,8 @@ class ChatTurnSetup(BaseModel):
     # The agent definitions the turn's agents can start, by name: those of
     # the built-ins whose skills the user had as the turn started.
     agent_definitions: tuple[AgentDefinition, ...] = ()
+    # The agents that the root can call as subagents (`chat/delegation.py`).
+    delegated_agents: tuple[AgentDefinition, ...] = ()
     cache: CacheBackend
     admission: ChatTurnAdmission
     slack_context: SlackContext | None

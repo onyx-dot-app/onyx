@@ -85,6 +85,8 @@ import { HEADER_END_INSET, PANEL_TOGGLE_ROOM } from "@/lib/outputPanel/layout";
 import PlaygroundReadOnlyRegion from "@/sections/playground-trial/PlaygroundReadOnlyRegion";
 import ReadOnlyExplainer from "@/sections/playground-trial/ReadOnlyExplainer";
 import TitleCrumbs, { type TitleCrumb } from "@/layouts/chromes/TitleCrumbs";
+import { useAgent } from "@/lib/agents/hooks";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 
 interface ChatTitleProps {
   sessionId: string;
@@ -105,6 +107,7 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
   const agent = shownId
     ? agents.find((candidate) => candidate.id === shownId)
     : undefined;
+  const { agent: persona } = useAgent(agent?.persona_id ?? null);
 
   const crumbs: TitleCrumb[] = [
     ...(project
@@ -124,7 +127,14 @@ function ChatTitle({ sessionId, title }: ChatTitleProps) {
       truncate: true,
     },
     ...(agent
-      ? [{ key: "subagent", label: subagentName(agent.path), truncate: false }]
+      ? [
+          {
+            key: "subagent",
+            label: persona?.name ?? subagentName(agent.path),
+            icon: persona && <AgentAvatar agent={persona} size={16} />,
+            truncate: false,
+          },
+        ]
       : []),
   ];
 

@@ -10838,6 +10838,10 @@
         }
       },
       "advanced": {
+        "allowDelegation": {
+          "description": "{appName} 会根据描述决定何时调用此智能体。此设置需要描述。",
+          "title": "允许 {appName} 调用此智能体"
+        },
         "description": "微调智能体的提示词和知识。",
         "overwritePrompt": {
           "suffix": "（不推荐）",

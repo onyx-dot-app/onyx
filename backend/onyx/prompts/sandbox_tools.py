@@ -4,6 +4,7 @@ from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
+    DELEGATED_AGENTS_FILES_DIR,
     ONYX_VM_FILES_ROOT,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
@@ -24,7 +25,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
 CHAT_FILES_LAYOUT = (
     f"{CHAT_FILES_DIR}/ has copies of the chat's files: the user's uploads, "
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
-    f"{AGENT_FILES_DIR}/. Each name starts with a short file ID. Onyx can "
+    f"{AGENT_FILES_DIR}/. The files of the agents that Onyx called in this "
+    f"turn are in {DELEGATED_AGENTS_FILES_DIR}/<agent ID>/. Each name starts "
+    "with a short file ID. Onyx can "
     f"put back the original files at any turn, so changes in {CHAT_FILES_DIR}/ "
     f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/. "
     f"Files that tools returned are in {TOOL_FILES_DIR}/; a file from the "

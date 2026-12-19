@@ -52,6 +52,7 @@ RESERVED_NAME_DETAIL: Final = (
 UPLOADS_SOURCE: Final = "uploads"
 _MARKETPLACE_SUFFIX: Final = "marketplace"
 _USER_SUFFIX: Final = "user"
+DELEGATED_AGENT_PREFIX: Final = "agent:"
 _RESERVED_SOURCES: Final = frozenset({ONYX_NAMESPACE, UPLOADS_SOURCE})
 _SEPARATOR: Final = ":"
 _FOLDER_SEPARATOR: Final = "--"
@@ -138,6 +139,13 @@ def built_in_agent_address(built_in_name: str, agent_name: str) -> str:
     """``onyx:<built-in>:<agent>``, the name of an agent definition that a
     built-in ships."""
     return _SEPARATOR.join((ONYX_NAMESPACE, built_in_name, agent_name))
+
+
+def delegated_persona_id(address: str | None) -> int | None:
+    """The agent id of ``agent:<id>``, the address of an agent that Onyx can
+    call as a subagent; None for another address."""
+    suffix = (address or "").removeprefix(DELEGATED_AGENT_PREFIX)
+    return int(suffix) if suffix != address and suffix.isdigit() else None
 
 
 def _source(state: UserPluginState) -> tuple[str, str]:
