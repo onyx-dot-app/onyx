@@ -1065,7 +1065,10 @@ view) opens the version once the chat has loaded, pinned when the URL names
 a version, then drops the parameters. On the new-chat page
 (`linkToNewSession(prompt, artifactId)`) it opens the file in that page's own
 panel (`useChatSessionStore`'s `newChatRightPanel`), whatever its chat is; the
-first send hands that panel to the new chat (`takeNewChatRightPanel`). Any other user gets not-found. `parseArtifactLink` and the
+first send hands that panel to the new chat (`takeNewChatRightPanel`). The
+panel closes when the user leaves the new-chat page or starts another new chat
+(`useNewChatRightPanelReset`), so the file does not follow the user to an agent
+or project page. Any other user gets not-found. `parseArtifactLink` and the
 backend's `parse_artifact_url` read the same example links
 (`backend/tests/unit/onyx/tools/sandbox/artifact_links.json`).
 The right panel (`sections/chat/ChatRightPanel.tsx`)
@@ -1197,7 +1200,7 @@ each document tab with its document), width, the Files search (`search`),
 the Sources search (`sourcesSearch`) and seen files. All tabs follow the
 shared tab rules (`lib/outputPanel/tabs.ts:openPanelTab`, `closePanelTab`,
 with their options off: a tab after the active one, a tab cap and a close to
-the neighbour are for other panels);
+the neighbor are for other panels);
 the history holds only the Files list and content tabs (`isFilesTab`). The
 browser's pages show as tabs in the
 browser's place while `tabs` holds it (`openBrowser`; `closeTab` of
