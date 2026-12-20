@@ -208,14 +208,16 @@ def _extract_onyx_metadata(line: str) -> dict | None:
         match = pattern.search(line)
         if not match:
             continue
+        # The HTML pattern can match text inside a hashtag value, so a
+        # failed candidate falls through to the next form.
         try:
             metadata, end = decoder.raw_decode(line, match.end())
         except json.JSONDecodeError:
-            return None
+            continue
         if not isinstance(metadata, dict):
-            return None
+            continue
         if needs_comment_end and not _HTML_COMMENT_END_RE.match(line, end):
-            return None
+            continue
         return metadata
 
     return None

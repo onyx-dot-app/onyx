@@ -27,6 +27,11 @@ from onyx.file_processing.extract_file_text import (
             {"link": "https://x.io/{id}"},
         ),
         ('#ONYX_METADATA={"a": {"b": 1}}', {"a": {"b": 1}}),
+        # A comment-like value must not hide the hashtag form.
+        (
+            '#ONYX_METADATA={"title":"<!-- ONYX_METADATA={"}',
+            {"title": "<!-- ONYX_METADATA={"},
+        ),
         ("#ONYX_METADATA={}", {}),
     ],
 )
