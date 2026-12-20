@@ -135,7 +135,13 @@ Without credentials, expect `401 Unauthorized` and a `WWW-Authenticate` challeng
 
 ## Authentication and access
 
-OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search`, `read:chat` and `write:chat`, even when the client asks for only some of them. Together they give the client the signed-in user's search access, let it query their chat history, and let it run the user's skills in new chats. A skill run uses the agent's actions. An OAuth client can only start new chats, and in them an action that needs approval is refused, and the skills editing tools and the user's own Chrome are not available. Connections approved before `write:chat` was added keep their scopes until the user connects again. OAuth does not grant administrator access or bypass document permissions. To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
+OAuth lets a user sign in to Onyx in their browser and approve an app's access without copying a token into that app. Each approval grants `read:search`, `read:chat` and `write:chat`, even when the client asks for only some of them. Together they give the client the signed-in user's search access, let it query their chat history, and let it run the user's skills in new chats.
+
+A skill run uses the agent's actions. An OAuth client can only start new chats, and in them an action that needs approval is refused, and the skills editing tools and the user's own Chrome are not available.
+
+Connections approved before `write:chat` was added keep their scopes until the user connects again. OAuth does not grant administrator access or bypass document permissions.
+
+To authorize an OAuth connection, the user must have an active standard account with **Search** and **Create User Access Token** permissions. Check these permissions if a user cannot approve a connection.
 
 For clients that accept bearer tokens instead of OAuth, use a [personal access token](/developers/overview#personal-access-tokens) or an [API key](/admins/user_management/api_keys). A personal token is appropriate when access should follow an individual user. If the Onyx API is down, a personal access token or API key request returns `503`, so the client can retry. It does not return `401`.
 
