@@ -158,9 +158,24 @@ def test_iter_json_objects_keeps_nested_and_order() -> None:
     assert [obj for _, _, obj in iter_json_objects_with_spans(text)] == [
         {"name": "t", "arguments": {"q": 1}},
         {"q": 1},
+        {"z": "}"},
         {"w": {}},
         {},
     ]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ('{"only": "}"}', [{"only": "}"}]),
+        ('{"only": "{"}', [{"only": "{"}]),
+        ('He said "hi {" then {"a": 1}', [{"a": 1}]),
+    ],
+)
+def test_iter_json_objects_skips_braces_in_strings(
+    text: str, expected: list[dict[str, Any]]
+) -> None:
+    assert [obj for _, _, obj in iter_json_objects_with_spans(text)] == expected
 
 
 @pytest.mark.parametrize(

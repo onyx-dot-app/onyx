@@ -157,16 +157,37 @@ _JSON_DECODE_BUDGET_PER_CHAR = 16
 
 
 def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
-    """Return (start, end) spans of balanced braces, ordered by start, in one pass."""
-    spans: list[tuple[int, int]] = []
+    """Return (start, end) spans of balanced braces, ordered by start.
+
+    Braces inside a JSON string are skipped, and the plain brace count is
+    kept as well, so an unbalanced quote in prose cannot hide a JSON object."""
+    spans: set[tuple[int, int]] = set()
     open_positions: list[int] = []
     for match in _BRACE_RE.finditer(text):
         if match.group() == "{":
             open_positions.append(match.start())
         elif open_positions:
-            spans.append((open_positions.pop(), match.end()))
-    spans.sort()
-    return spans
+            spans.add((open_positions.pop(), match.end()))
+
+    open_positions = []
+    in_string = False
+    escaped = False
+    for position, char in enumerate(text):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+        elif char == '"':
+            in_string = True
+        elif char == "{":
+            open_positions.append(position)
+        elif char == "}" and open_positions:
+            spans.add((open_positions.pop(), position + 1))
+
+    return sorted(spans)
 
 
 def iter_json_objects_with_spans(
