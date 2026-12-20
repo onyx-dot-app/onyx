@@ -7,6 +7,7 @@ from celery.signals import celeryd_init, worker_init, worker_ready, worker_shutd
 import onyx.background.celery.apps.app_base as app_base
 from onyx.configs.constants import POSTGRES_CELERY_WORKER_HEAVY_APP_NAME
 from onyx.db.engine.sql_engine import SqlEngine
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.server.metrics.celery_task_metrics import (
     on_celery_task_postrun,
     on_celery_task_prerun,
@@ -89,6 +90,7 @@ def on_celeryd_init(sender: str, conf: Any = None, **kwargs: Any) -> None:
 @worker_init.connect
 def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     logger.info("worker_init signal received.")
+    preload_litellm()
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_HEAVY_APP_NAME)
     pool_size = cast(int, sender.concurrency)  # ty: ignore[unresolved-attribute]

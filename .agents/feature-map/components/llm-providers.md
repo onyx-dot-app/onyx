@@ -513,6 +513,12 @@ voice row holds the Scribe model.
     that it has not validated: JSON that does not parse, or that a token
     limit cuts off, ends as a call with `argument_error`, and the model gets an
     error result.
+19. `preload-litellm-before-threads` **A process that calls an LLM loads LiteLLM
+    before it serves work.** Code imports LiteLLM lazily from many submodules.
+    Two threads that make the first import together can deadlock, and then
+    each LiteLLM import in that process fails. The API lifespan and the
+    `worker_init` of each Celery worker that makes LLM calls call
+    `llm/litellm_preload.py:preload_litellm`; a new such worker must too.
 
 ---
 
