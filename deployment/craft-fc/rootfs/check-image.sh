@@ -129,7 +129,7 @@ EOF
   mkdir -p "${work}/bad-ref-out"
   cp --sparse=always "${work}/out/rootfs.ext4" "${work}/bad-ref-out/rootfs.ext4"
   sed 's/craft-runtime:check@/craft-runtime@/' "${work}/out/manifest.json" >"${work}/bad-ref-out/manifest.json"
-  if make_context "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>/dev/null; then
+  if bash "${here}/check-image.sh" --context-from "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>/dev/null; then
     echo "make_context accepted a manifest with an untagged source_image.ref" >&2
     exit 1
   fi
