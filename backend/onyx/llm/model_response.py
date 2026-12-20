@@ -40,6 +40,7 @@ from onyx.llm.models import (
 from onyx.llm.tool_parsing import (
     XmlToolCallContentFilter,
     extract_tool_calls_from_response_text,
+    looks_like_named_tool_call_payload,
     looks_like_xml_tool_call_payload,
 )
 from onyx.utils.logger import setup_logger
@@ -828,6 +829,8 @@ def recover_tool_calls(
         choice == ToolChoiceOptions.REQUIRED
         or isinstance(choice, NamedToolChoice)
         or bool(message.thinking and not message.text)
+        or looks_like_named_tool_call_payload(message.text)
+        or looks_like_named_tool_call_payload(message.thinking)
         or looks_like_xml_tool_call_payload(message.text)
         or looks_like_xml_tool_call_payload(message.thinking)
     )

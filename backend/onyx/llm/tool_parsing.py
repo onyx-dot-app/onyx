@@ -27,6 +27,11 @@ _FUNCTION_CALLS_OPEN_RE = re.compile(
 _FUNCTION_CALLS_CLOSE_RE = re.compile(r"</function_calls>", re.IGNORECASE | re.ASCII)
 _SPACES = " \t"
 
+_NAMED_TOOL_CALL_RE = re.compile(
+    r"\[Tool Call\]\s+name=(?P<name>\S+)(?:\s+id=\S+)?\s+args=",
+    re.IGNORECASE,
+)
+
 
 class XmlToolCallContentFilter:
     """Streaming filter that strips XML-style tool call payload blocks from text.
@@ -132,6 +137,11 @@ def looks_like_xml_tool_call_payload(text: str | None) -> bool:
     return "<function_calls" in lowered and "<invoke" in lowered
 
 
+def looks_like_named_tool_call_payload(text: str | None) -> bool:
+    """Detect a textual tool call in the format Onyx writes into prompts."""
+    return bool(text and _NAMED_TOOL_CALL_RE.search(text))
+
+
 def extract_tool_calls_from_response_text(
     response_text: str | None,
     tool_definitions: Sequence[ToolDefinition],
@@ -142,8 +152,8 @@ def extract_tool_calls_from_response_text(
 
     This is a fallback mechanism for when the LLM was expected to return tool calls
     but didn't use the proper tool call format. It searches for tool calls embedded
-    in response text (JSON first, then XML-like invoke blocks) that match available
-    tool definitions.
+    in response text (named ``[Tool Call]`` lines first, then JSON, then XML-like
+    invoke blocks) that match available tool definitions.
 
     Args:
         response_text: The LLM's text response to search for tool calls
@@ -157,6 +167,13 @@ def extract_tool_calls_from_response_text(
         return []
 
     tool_name_to_def = {tool.name: tool for tool in tool_definitions}
+
+    named_tool_calls = _extract_named_tool_calls_from_response_text(
+        response_text=response_text,
+        tool_name_to_def=tool_name_to_def,
+    )
+    if named_tool_calls is not None:
+        return _to_tool_calls(named_tool_calls)
 
     matched_tool_calls: list[tuple[str, dict[str, Any]]] = []
     matched_end = -1
@@ -181,10 +198,47 @@ def extract_tool_calls_from_response_text(
             tool_name_to_def=tool_name_to_def,
         )
 
+    return _to_tool_calls(matched_tool_calls)
+
+
+def _to_tool_calls(
+    matched_tool_calls: list[tuple[str, dict[str, Any]]],
+) -> list[ToolCall]:
     return [
         ToolCall(id=f"extracted_{uuid.uuid4().hex[:8]}", name=name, arguments=args)
         for name, args in matched_tool_calls
     ]
+
+
+def _extract_named_tool_calls_from_response_text(
+    response_text: str,
+    tool_name_to_def: dict[str, ToolDefinition],
+) -> list[tuple[str, dict[str, Any]]] | None:
+    """Extract ``[Tool Call] name=<tool> id=<id> args=<json>`` calls, or None
+    when the text has no such marker. An unregistered name or unparsable
+    arguments yield no call, but the format is still recognized so the
+    arguments are not matched again as an unnamed call."""
+    matches = list(_NAMED_TOOL_CALL_RE.finditer(response_text))
+    if not matches:
+        return None
+
+    decoder = json.JSONDecoder()
+    matched_tool_calls: list[tuple[str, dict[str, Any]]] = []
+    for index, match in enumerate(matches):
+        end = (
+            matches[index + 1].start()
+            if index + 1 < len(matches)
+            else len(response_text)
+        )
+        raw_arguments = response_text[match.end() : end].lstrip()
+        try:
+            arguments, _ = decoder.raw_decode(raw_arguments)
+        except json.JSONDecodeError:
+            continue
+        tool_name = match.group("name")
+        if tool_name in tool_name_to_def and isinstance(arguments, dict):
+            matched_tool_calls.append((tool_name, arguments))
+    return matched_tool_calls
 
 
 def _extract_xml_tool_calls_from_response_text(
