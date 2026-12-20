@@ -519,7 +519,7 @@ jobs:
           digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
 
   verify-sandbox-rootfs:
-    needs: [determine-builds, build-sandbox-rootfs]
+    needs: [determine-builds, build-sandbox-rootfs, audit-sandbox-rootfs]
     if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
     runs-on:
       - runs-on

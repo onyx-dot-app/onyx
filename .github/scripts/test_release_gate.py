@@ -106,6 +106,7 @@ class ReleaseGateTests(unittest.TestCase):
         verify_rootfs = job("verify-sandbox-rootfs")
         self.assertNotIn("audit-gate", verify_rootfs)
         self.assertIn("build-sandbox-rootfs", verify_rootfs)
+        self.assertIn("audit-sandbox-rootfs", verify_rootfs)
         self.assertIn("verify-sandbox-rootfs", job("audit-gate"))
         self.assertIn("verified: true", job("publish-sandbox-rootfs"))
         for name in ("create-release", "publish-docs"):
