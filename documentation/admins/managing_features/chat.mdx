@@ -4,7 +4,7 @@ description: "Set organization-wide chat defaults, models, tools, and limits"
 icon: "comment"
 ---
 
-The **Chat Preferences** page in the Admin Panel sets the default chat behavior, models, and capabilities for your organization. Open **Admin Panel → Chat Preferences** (`/admin/chat-preferences`). These defaults apply to all users unless a user overrides them in their personal settings. The page is available in all editions.
+The **Chat Preferences** page sets the default chat behavior and capabilities for your organization. Open **Admin Panel → Chat Preferences**. These defaults apply to all users unless a user overrides them in their personal settings. The page is available in all editions.
 
 <img
   className="rounded-image"
@@ -91,9 +91,34 @@ This section lists the sources that Internal Search uses in the default chat. Se
 
 Use the **Browser** and **Memory** cards to set these options for your workspace.
 
-- **Browser**: Lets the agent use a web browser in the user's sandbox. In the chat panel, the user can watch the browser live, open pages, and take control of a tab. Sign-ins stay in the user's browser across all of that user's chats. Only the chat's owner can see it, and only where chat sandboxes run. After the user takes control of a tab, the browser can hold the user's sign-ins, so from then on Onyx asks the user before the agent uses each site. The approval is for the site of the page that the agent opens or uses (the top-level site), not for each site that the page loads. Frames from other sites in an approved page are not checked separately. Onyx also asks for a browser that kept data from an earlier Onyx version, since it can hold sign-ins. The user can approve a site once, approve it for the chat, or reject it. These approvals are separate from the approvals for the user's Chrome. Onyx stops asking when the user selects **Clear browser data**. A bot that runs with no one to approve gets an error for each call that needs an approval, and its run continues. A scheduled task stops at the first site that needs an approval and waits for the user. The sandbox browser and sandbox commands cannot open the web address of your Onyx deployment (`WEB_DOMAIN`), so the agent cannot sign in to Onyx as the user.
-- **Use the User's Chrome**: Lets a chat use the user's own Chrome with the [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome). The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site. The chat's activity menu shows the agent's tab, with a button that brings it to the front in Chrome. Page text, page URLs and form values go to Onyx and to the model provider. This switch is off by default. It shows only when **Browser** is on. It does not need chat sandboxes. Users choose their default browser in their own settings, and turn Chrome on or off for each chat. Chats in the extension side panel use Chrome, except incognito and multi-model chats, which get no browser.
-- **Memory**: Lets the agent remember facts about each user across chats. Users can see their memory and turn it off for themselves. With this off, chats do not read or update memory, and users do not see their memory settings. **Search Past Chats** stays on: it is each user's own setting, and you cannot turn it off, so the agent can still find facts in a user's earlier chats. Once a day, memory also reviews the last 25 hours of chats of each user who has **Update Memories** on at that time. It adds facts that the chats missed and updates entries that are out of date. It also merges duplicate entries and removes stale ones without asking the user first, so memory does not only grow. Each user sees the result in their memory. It skips a user who is over a usage limit, and its cost counts against each user's usage limits. It also runs on Onyx Lite, which has no background workers. To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
+### Browser
+
+**Browser** lets the agent use a web browser in the user's sandbox. It works only where chat sandboxes run.
+
+- In the chat panel, the user can watch the browser live, open pages, and take control of a tab. Only the chat's owner can see the browser.
+- Sign-ins stay in the user's browser across all of that user's chats.
+- After the user takes control of a tab, the browser can hold the user's sign-ins. From then on, Onyx asks the user before the agent uses each site. Onyx also asks for a browser that kept data from an earlier Onyx version. The user can approve a site once, approve it for the chat, or reject it. Onyx stops asking when the user selects **Clear browser data**.
+- An approval covers the site of the page that the agent opens or uses (the top-level site). Frames from other sites in an approved page are not checked separately. These approvals are separate from the approvals for the user's Chrome.
+- A bot that runs with no one to approve gets an error for each call that needs an approval, and its run continues. An automation stops at the first site that needs an approval and waits for the user.
+- The sandbox browser and sandbox commands cannot open the web address of your Onyx deployment (`WEB_DOMAIN`), so the agent cannot sign in to Onyx as the user.
+
+**Use the User's Chrome** lets a chat use the user's own Chrome with the [Onyx Chrome extension](/overview/onyx_anywhere/chrome_extension#let-a-chat-use-your-chrome). It is off by default, shows only when **Browser** is on, and does not need chat sandboxes.
+
+- The agent acts as the user, with the user's sign-ins. Onyx asks the user before the agent uses each site.
+- The chat's activity menu shows the agent's tab, with a button that brings it to the front in Chrome.
+- Page text, page URLs, and form values go to Onyx and to the model provider.
+- Users choose their default browser in their own settings and turn Chrome on or off for each chat. Chats in the extension side panel use Chrome, except incognito and multi-model chats, which get no browser.
+
+### Memory
+
+**Memory** lets the agent remember facts about each user across chats. Users can see their memory and turn it off for themselves.
+
+- With **Memory** off, chats do not read or update memory, and users do not see their memory settings.
+- **Search Past Chats** stays on. It is each user's own setting, and you cannot turn it off, so the agent can still find facts in a user's earlier chats.
+- Once a day, Onyx reviews the last 25 hours of chats of each user who has **Update Memories** on. It adds facts that the chats missed, updates entries that are out of date, merges duplicates, and removes stale entries without asking the user first. Each user sees the result in their memory.
+- The daily review skips a user who is over a usage limit, and its cost counts against each user's usage limits. It also runs on Onyx Lite. To choose its model, see **Memory Model** on the [Default Models](/admins/ai_models/overview#default-models) page.
+
+### Default chat tools
 
 Turn on the tools that the default chat can use:
 
@@ -104,7 +129,7 @@ Turn on the tools that the default chat can use:
 
 Where chat sandboxes run, the default chat also gets the sandbox tools. With them, the model runs commands and Python code in the user's sandbox. You cannot turn them off here. See [chat sandboxes on Docker Compose](/deployment/local/docker#chat-sandboxes) and [on Kubernetes](/deployment/local/kubernetes#chat-sandboxes).
 
-To add MCP servers and OpenAPI actions to the default chat, configure them in **Admin Panel → Integrations**. See [Plugins](/admins/plugins/overview).
+To add MCP servers and OpenAPI actions to the default chat, configure them in **Admin Panel → Integrations**. See [Integrations and Plugins](/admins/plugins/overview).
 
 <Note>
   The Internal Search, Image Generation, Web Search, and Open URL switches do not apply to [Agents](/admins/agents/overview). Configure knowledge and tools for each Agent on its own page.

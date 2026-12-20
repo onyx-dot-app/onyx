@@ -8,7 +8,9 @@ icon: "shield"
 
 The **Security & Hardening** page lives under **Admin Panel → Organization** and requires full admin panel access. It collects the security settings you can change at runtime without editing environment variables or restarting Onyx.
 
-Every control saves as soon as you change it. The JWT text fields save when you leave the field. Each setting starts at the value of its environment variable, and a value you set here overrides that default. Clearing a JWT field or a password length box returns it to the environment default. Changes are written to the audit log with the acting admin and the old and new values. Allow Anonymous Users, Restrict Open Sign-Up, Query History Visibility, and Keep Chat History are workspace settings. They are not audited. Only Query History Visibility has an environment default.
+- Every control saves as soon as you change it. The JWT text fields save when you leave the field.
+- Each setting starts at the value of its environment variable. A value you set here overrides that default. Clearing a JWT field or a password length box returns it to the environment default.
+- Onyx writes each change to the audit log with the acting admin and the old and new values. The exceptions are **Allow Anonymous Users**, **Restrict Open Sign-Up**, **Query History Visibility**, and **Keep Chat History**, which are workspace settings and are not audited. Of those four, only **Query History Visibility** has an environment default.
 
 <Note>
   Settings are cached per API server for up to 10 seconds. On deployments with several API servers, a change can take that long to apply everywhere.
@@ -26,7 +28,7 @@ Environment default: `TRACK_EXTERNAL_IDP_EXPIRY`.
 
 ### Relink Accounts After an OIDC Client Change
 
-Onyx recognizes a returning SSO user by the subject ID (`sub`) the provider sends, not by email. Some providers issue a different subject per client. Microsoft Entra does this per app registration, so after you move Onyx to a new app registration every existing user comes back with a subject Onyx has never seen and is refused with the "already exists under a different sign-in method" error.
+Onyx recognizes a returning SSO user by the subject ID (`sub`) the provider sends, not by email. Some providers issue a different subject per client. Microsoft Entra does this per app registration. After you move Onyx to a new app registration, every existing user comes back with a subject that Onyx has never seen. Onyx then refuses them with the "already exists under a different sign-in method" error.
 
 While this setting is on, a login whose subject is unknown but whose email matches an account already linked to the same provider replaces the stored subject on that account and signs the user in. Each relink is written to the API server log with the user ID and the old and new subject. It is not an audit event.
 
