@@ -1,9 +1,12 @@
 "use client";
 
-import { cn } from "@opal/utils";
-import { SvgEdit, SvgPlus, SvgX } from "@opal/icons";
-import { Hoverable } from "@opal/core";
-import { Button } from "@opal/components/buttons/button/components";
+import "@opal/components/inputs/input-image/styles.css";
+import { lazy, Suspense, useState } from "react";
+import { SvgEdit, SvgImage, SvgPlus, SvgTrash } from "@opal/icons";
+import { AvatarButton } from "@opal/components/buttons/avatar-button/components";
+import { Dropdown } from "@opal/components/dropdown/components";
+import type { DropdownMenuItem } from "@opal/components/dropdown/types";
+import { toast } from "@opal/layouts/toast/store";
 import { useOpalStrings } from "@opal/strings";
 import { useImageDropzone } from "@opal/hooks/useImageDropzone";
 import type { RichStr } from "@opal/types";
@@ -12,269 +15,201 @@ import {
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
 
-type ImageState = "empty" | "withImage" | "dragActive";
-type AbledState = "enabled" | "disabled";
+// The crop dialog brings the cropper library, so it loads on first use.
+const InputImageCropModal = lazy(
+  () => import("@opal/components/inputs/input-image/crop-modal")
+);
 
-const inputImageClasses = {
-  container: {
-    empty: {
-      enabled: [
-        "bg-background-neutral-00",
-        "hover:bg-background-tint-02",
-        "active:bg-background-tint-00",
-        "focus-visible:bg-background-tint-01",
-        "focus-visible:hover:bg-background-tint-02",
-        "border-dashed",
-        "hover:border-solid",
-        "active:border-solid",
-        "border-border-01",
-        "hover:border-border-03",
-        "active:border-border-05",
-        "focus-visible:border-border-05",
-      ],
-      disabled: [
-        "bg-background-neutral-00",
-        "border-dashed",
-        "border-border-01",
-        "opacity-50",
-        "cursor-not-allowed",
-      ],
-    },
-    withImage: {
-      enabled: [
-        "bg-background-neutral-00",
-        "hover:bg-background-tint-02",
-        "active:bg-background-tint-00",
-        "focus-visible:bg-background-tint-01",
-        "focus-visible:hover:bg-background-tint-02",
-        "border-solid",
-        "border-border-01",
-        "hover:border-border-03",
-        "active:border-border-05",
-        "focus-visible:border-border-05",
-      ],
-      disabled: [
-        "bg-background-neutral-00",
-        "border-solid",
-        "border-border-01",
-        "opacity-50",
-        "cursor-not-allowed",
-      ],
-    },
-    dragActive: {
-      enabled: [
-        "bg-background-neutral-00",
-        "border-solid",
-        "border-2",
-        "border-action-selection-05",
-      ],
-      disabled: [
-        "bg-background-neutral-00",
-        "border-solid",
-        "border-2",
-        "border-action-selection-05",
-        "opacity-50",
-        "cursor-not-allowed",
-      ],
-    },
-  },
-  placeholder: {
-    empty: {
-      enabled: [
-        "stroke-text-02",
-        "group-hover:stroke-text-03",
-        "group-active:stroke-text-04",
-        "group-focus-visible:stroke-text-02",
-        "group-hover:group-focus-visible:stroke-text-03",
-      ],
-      disabled: ["stroke-text-01"],
-    },
-    withImage: {
-      enabled: [],
-      disabled: [],
-    },
-    dragActive: {
-      enabled: ["stroke-action-selection-05"],
-      disabled: ["stroke-action-selection-05"],
-    },
-  },
-} as const;
+const ACCEPTED_TYPES = {
+  "image/png": [".png"],
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/webp": [".webp"],
+};
+/** The largest file that the crop dialog opens. */
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
 export interface InputImageProps {
+  /** The current image. Without one, the control shows `placeholder`. */
+  src?: string | null;
+  /** Diameter in pixels. @default 120 */
+  size?: number;
+  /**
+   * Shown at `size` while there is no image, e.g. an avatar with initials.
+   * Default: a dashed circle with a plus.
+   */
+  placeholder?: React.ReactNode;
+  /**
+   * The button's accessible name. Default: "Edit image" with an image and
+   * "Upload image" without.
+   */
+  "aria-label"?: string;
   disabled?: boolean;
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
-
-  src?: string;
-  alt?: string;
-
-  onEdit?: () => void;
-  onRemove?: () => void;
-  /** Callback when image is dropped onto the component */
-  onDrop?: (file: File) => void;
-  /** Callback when file is rejected */
-  onDropRejected?: (reason: string) => void;
-
-  /** Whether to show the edit button over the image on hover (default: true) */
-  showEditOverlay?: boolean;
-  /** The edit button's label. Default: "Edit". */
-  editLabel?: string;
-
-  size?: number;
-
-  className?: string;
+  /**
+   * Receives the cropped image: a square PNG. The control shows busy until a
+   * returned promise settles.
+   */
+  onChange: (image: File) => void | Promise<void>;
+  /**
+   * Adds Remove to the menu. The control shows busy until a returned promise
+   * settles.
+   */
+  onRemove?: () => void | Promise<void>;
 }
 
 /**
+ * A round image that the user sets, such as a profile photo or a logo. It
+ * owns the whole flow: the pencil on hover, the menu (edit, replace, remove),
+ * the file picker, a drop of a file, and the crop dialog.
+ *
  * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
  * `disabledTooltip` apply to it too.
  */
 export default function InputImage({
+  src,
+  size = 120,
+  placeholder,
+  "aria-label": ariaLabel,
   disabled: disabledProp,
   tooltip,
-  src,
-  alt,
-  onEdit,
+  onChange,
   onRemove,
-  onDrop,
-  onDropRejected,
-  showEditOverlay = true,
-  editLabel,
-  size = 120,
-  className,
 }: InputImageProps) {
   const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
-  const isInteractive = !disabled && (onEdit || onDrop);
-  const hasImage = !!src;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [toCrop, setToCrop] = useState<File | null>(null);
+  const blocked = disabled || busy;
+
+  async function whileBusy(work: () => void | Promise<void>) {
+    setBusy(true);
+    try {
+      await work();
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const { isDragActive, getRootProps, getInputProps, openFilePicker } =
     useImageDropzone({
+      accept: ACCEPTED_TYPES,
+      disabled: blocked,
       onImageAccepted: (file) => {
-        onDrop?.(file);
+        if (file.size > MAX_FILE_BYTES) {
+          toast.error(strings.imageTooLarge);
+          return;
+        }
+        setToCrop(file);
       },
-      onImageRejected: (rejections) => {
-        const firstRejection = rejections[0];
-        const reason =
-          firstRejection?.errors[0]?.message || strings.imageDropRejected;
-        onDropRejected?.(reason);
-      },
-      disabled: disabled || !onDrop,
+      onImageRejected: () => toast.error(strings.imageInvalidType),
     });
 
-  const handleClick = () => {
-    if (disabled) return;
-    if (onEdit) {
-      onEdit();
-    } else if (onDrop) {
-      openFilePicker();
+  // The crop dialog works on a file, so an edit loads the current image.
+  async function editCurrent() {
+    if (!src) return;
+    setBusy(true);
+    try {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error(`Image request: ${response.status}`);
+      const image = await response.blob();
+      setToCrop(new File([image], "image", { type: image.type }));
+    } catch (error) {
+      console.error(error);
+      toast.error(strings.imageLoadFailed);
+    } finally {
+      setBusy(false);
     }
-  };
+  }
 
-  const imageState: ImageState = isDragActive
-    ? "dragActive"
-    : hasImage
-      ? "withImage"
-      : "empty";
-  const abled: AbledState = disabled ? "disabled" : "enabled";
-
-  const containerClass = inputImageClasses.container[imageState][abled];
-  const placeholderClass = inputImageClasses.placeholder[imageState][abled];
-
-  const dropzoneProps = onDrop ? getRootProps() : {};
+  const items: DropdownMenuItem[] = [
+    {
+      kind: "action",
+      id: "edit",
+      icon: SvgEdit,
+      title: strings.imageEdit,
+      onSelect: () => void editCurrent(),
+    },
+    {
+      kind: "action",
+      id: "replace",
+      icon: SvgImage,
+      title: strings.imageReplace,
+      onSelect: openFilePicker,
+    },
+  ];
+  if (onRemove) {
+    items.push({
+      kind: "action",
+      id: "remove",
+      icon: SvgTrash,
+      danger: true,
+      title: strings.imageRemove,
+      onSelect: () => void whileBusy(onRemove),
+    });
+  }
 
   return (
-    <Hoverable.Root group="inputImage" width="fit">
+    <>
+      {toCrop && (
+        <Suspense fallback={null}>
+          <InputImageCropModal
+            file={toCrop}
+            onCancel={() => setToCrop(null)}
+            onSave={(image) => {
+              setToCrop(null);
+              void whileBusy(() => onChange(image));
+            }}
+          />
+        </Suspense>
+      )}
       <InputTooltip tooltip={tooltip}>
         <div
-          className={cn("relative", className)}
-          style={{ width: size, height: size }}
-          {...dropzoneProps}
+          {...getRootProps()}
+          className="opal-input-image"
+          data-drag-active={isDragActive || undefined}
         >
-          {onDrop && <input {...getInputProps()} />}
-
-          <button
-            type="button"
-            onClick={handleClick}
-            disabled={disabled}
-            className={cn(
-              "group relative w-full h-full rounded-full overflow-hidden",
-              "border flex items-center justify-center",
-              "transition-all duration-150",
-              containerClass
-            )}
-            aria-label={
-              isInteractive
-                ? hasImage
-                  ? strings.imageEdit
-                  : strings.imageUpload
-                : undefined
-            }
+          <input {...getInputProps()} />
+          <Dropdown
+            open={menuOpen}
+            onOpenChange={setMenuOpen}
+            disabled={!src || blocked}
+            width={40}
+            align="end"
           >
-            {hasImage ? (
-              <img
-                src={src}
-                alt={alt ?? strings.image}
-                className="absolute inset-0 w-full h-full object-cover pointer-events-none"
-              />
-            ) : (
-              <SvgPlus
-                className={cn(
-                  "w-6 h-6",
-                  placeholderClass,
-                  "pointer-events-none"
+            <Dropdown.Trigger asChild>
+              <AvatarButton
+                size={size}
+                busy={blocked}
+                {...(src
+                  ? { "aria-label": ariaLabel ?? strings.imageEdit }
+                  : {
+                      // No image: the button opens the file picker, not a menu.
+                      "aria-label": ariaLabel ?? strings.imageUpload,
+                      "aria-haspopup": undefined,
+                      "aria-expanded": undefined,
+                      "aria-controls": undefined,
+                      onClick: () => {
+                        if (!blocked) openFilePicker();
+                      },
+                    })}
+              >
+                {src ? (
+                  <img src={src} alt="" className="opal-input-image-image" />
+                ) : (
+                  (placeholder ?? (
+                    <span className="opal-input-image-empty">
+                      <SvgPlus />
+                    </span>
+                  ))
                 )}
-              />
-            )}
-
-            {isDragActive && (
-              <div className="absolute inset-0 bg-action-selection-05/10 flex items-center justify-center rounded-full pointer-events-none">
-                <SvgPlus className="w-8 h-8 stroke-action-selection-05" />
-              </div>
-            )}
-          </button>
-
-          {/* A sibling of the image button: a button cannot hold a button. */}
-          {showEditOverlay && isInteractive && hasImage && !isDragActive && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <Hoverable.Item group="inputImage" variant="appear-on-hover">
-                <div className="pointer-events-auto">
-                  <Button
-                    prominence="secondary"
-                    icon={SvgEdit}
-                    onClick={handleClick}
-                  >
-                    {editLabel ?? strings.edit}
-                  </Button>
-                </div>
-              </Hoverable.Item>
-            </div>
-          )}
-
-          {/* Remove button - top left corner (only when image is uploaded) */}
-          {isInteractive && hasImage && onRemove && (
-            <div className="absolute top-1 start-1">
-              <Hoverable.Item group="inputImage" variant="appear-on-hover">
-                <button
-                  type="button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onRemove();
-                  }}
-                  aria-label={strings.imageRemove}
-                  className={cn(
-                    "flex h-5 w-5 items-center justify-center rounded-04 p-0.5",
-                    "bg-theme-primary-05 hover:bg-theme-primary-04",
-                    "active:bg-theme-primary-06"
-                  )}
-                >
-                  <SvgX className="h-4 w-4 stroke-theme-primary-foreground" />
-                </button>
-              </Hoverable.Item>
-            </div>
-          )}
+              </AvatarButton>
+            </Dropdown.Trigger>
+            <Dropdown.Data label={strings.imageOptions} items={items} />
+          </Dropdown>
         </div>
       </InputTooltip>
-    </Hoverable.Root>
+    </>
   );
 }

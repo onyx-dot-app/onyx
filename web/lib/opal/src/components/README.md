@@ -32,7 +32,7 @@ The barrel file at `index.ts` re-exports each component and its prop types. Each
 | [InputSingleUpload](./inputs/uploads/input-single-upload/)        | Upload control in the input chrome: pick, drop or paste                   | [README](./inputs/uploads/input-single-upload/README.md)      |
 | [InputMultiUpload](./inputs/uploads/input-multi-upload/)          | Upload control for many files, shown as removable tags                    | [README](./inputs/uploads/input-multi-upload/README.md)       |
 | [InputAvatar](./inputs/input-avatar/)                             | Avatar frame with primary input chrome                                    | [README](./inputs/input-avatar/README.md)                     |
-| [InputImage](./inputs/input-image/)                               | Circular image dropzone with edit overlay                                 | [README](./inputs/input-image/README.md)                      |
+| [InputImage](./inputs/input-image/)                               | Round image picker: menu, file drop and crop dialog                       | [README](./inputs/input-image/README.md)                      |
 | [InputColor](./inputs/input-color/) | Hex color field with a swatch that opens a picker |
 | [InputKeyValue](./inputs/input-key-value/)                        | One key/value pair: two titled fields                                     |
 | [InputKeyValueList](./inputs/input-key-value/)                    | Key/value pair list editor with validation                                |

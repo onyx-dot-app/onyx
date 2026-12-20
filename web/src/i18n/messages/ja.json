@@ -8732,10 +8732,7 @@
         "label": "ログインページのサブタイトル"
       },
       "logo": {
-        "label": "アプリケーションのロゴ",
-        "updateButton": {
-          "label": "更新"
-        }
+        "label": "アプリケーションのロゴ"
       },
       "logoStyle": {
         "both": {
@@ -15694,11 +15691,24 @@
       "select": "ファイルを選択"
     },
     "inputImage": {
-      "alt": "画像",
-      "dropRejected": "ファイルが拒否されました",
+      "upload": "画像をアップロード",
       "edit": "画像を編集",
+      "replace": "画像を置き換える",
       "remove": "画像を削除",
-      "upload": "画像をアップロード"
+      "options": "画像のオプション",
+      "invalidType": "PNG、JPEG、WebP の画像を選択してください。",
+      "tooLarge": "10 MB 以下の画像を選択してください。",
+      "loadFailed": "画像を開けませんでした。もう一度お試しください。",
+      "saveFailed": "画像を保存できませんでした。もう一度お試しください。",
+      "cropTitle": "画像を切り抜く",
+      "cropDescription": "ドラッグするか矢印キーで位置を調整します。スライダーまたはスクロールでズームします。",
+      "cropArea": "切り抜き範囲",
+      "zoom": "ズーム",
+      "zoomIn": "拡大",
+      "zoomOut": "縮小",
+      "reset": "リセット",
+      "cancel": "キャンセル",
+      "save": "保存"
     },
     "keyValue": {
       "addLine": "行を追加",
@@ -16198,14 +16208,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "10 MB 以下の画像を選択してください。",
-          "invalidType": "PNG、JPEG、WebP の画像を選択してください。"
-        },
         "description": "PNG、JPEG、WebP（最大 10 MB）。",
         "toasts": {
-          "updateFailed": "プロフィール写真を更新できませんでした。もう一度お試しください。",
-          "loadFailed": "プロフィール写真を開けませんでした。もう一度お試しください。"
+          "updateFailed": "プロフィール写真を更新できませんでした。もう一度お試しください。"
         },
         "title": "プロフィール写真",
         "editButton": {
@@ -16213,43 +16218,6 @@
         },
         "uploadButton": {
           "ariaLabel": "プロフィール写真をアップロード"
-        },
-        "menu": {
-          "label": "プロフィール写真のオプション",
-          "edit": {
-            "label": "写真を編集する"
-          },
-          "replace": {
-            "label": "写真を置き換える"
-          },
-          "remove": {
-            "label": "削除"
-          }
-        },
-        "cropModal": {
-          "title": "写真を切り抜く",
-          "description": "ドラッグするか矢印キーで位置を調整します。スライダーまたはスクロールでズームします。",
-          "area": {
-            "ariaLabel": "切り抜き範囲"
-          },
-          "zoom": {
-            "ariaLabel": "ズーム"
-          },
-          "zoomIn": {
-            "ariaLabel": "拡大"
-          },
-          "zoomOut": {
-            "ariaLabel": "縮小"
-          },
-          "reset": {
-            "label": "リセット"
-          },
-          "cancel": {
-            "label": "キャンセル"
-          },
-          "save": {
-            "label": "保存"
-          }
         }
       },
       "preferredName": {

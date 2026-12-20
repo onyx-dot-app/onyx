@@ -8732,10 +8732,7 @@
         "label": "Login Page Subtitle"
       },
       "logo": {
-        "label": "Application Logo",
-        "updateButton": {
-          "label": "Update"
-        }
+        "label": "Application Logo"
       },
       "logoStyle": {
         "both": {
@@ -15694,11 +15691,24 @@
       "select": "Select File"
     },
     "inputImage": {
-      "alt": "Image",
-      "dropRejected": "File rejected",
+      "upload": "Upload image",
       "edit": "Edit image",
+      "replace": "Replace image",
       "remove": "Remove image",
-      "upload": "Upload image"
+      "options": "Image options",
+      "invalidType": "Choose a PNG, JPEG, or WebP image.",
+      "tooLarge": "Choose an image of 10 MB or less.",
+      "loadFailed": "Could not open the image. Try again.",
+      "saveFailed": "Could not save the image. Try again.",
+      "cropTitle": "Crop image",
+      "cropDescription": "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
+      "cropArea": "Crop area",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "reset": "Reset",
+      "cancel": "Cancel",
+      "save": "Save"
     },
     "keyValue": {
       "addLine": "Add Line",
@@ -16198,14 +16208,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Choose an image of 10 MB or less.",
-          "invalidType": "Choose a PNG, JPEG, or WebP image."
-        },
         "description": "PNG, JPEG, or WebP, up to 10 MB.",
         "toasts": {
-          "updateFailed": "Could not update your profile photo. Try again.",
-          "loadFailed": "Could not open your profile photo. Try again."
+          "updateFailed": "Could not update your profile photo. Try again."
         },
         "title": "Profile Photo",
         "editButton": {
@@ -16213,43 +16218,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Upload a profile photo"
-        },
-        "menu": {
-          "label": "Profile photo options",
-          "edit": {
-            "label": "Edit photo"
-          },
-          "replace": {
-            "label": "Replace photo"
-          },
-          "remove": {
-            "label": "Remove"
-          }
-        },
-        "cropModal": {
-          "title": "Crop photo",
-          "description": "Drag or use the arrow keys to reposition. Use the slider or scroll to zoom.",
-          "area": {
-            "ariaLabel": "Crop area"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Zoom in"
-          },
-          "zoomOut": {
-            "ariaLabel": "Zoom out"
-          },
-          "reset": {
-            "label": "Reset"
-          },
-          "cancel": {
-            "label": "Cancel"
-          },
-          "save": {
-            "label": "Save"
-          }
         }
       },
       "preferredName": {

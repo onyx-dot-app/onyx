@@ -8732,10 +8732,7 @@
         "label": "로그인 페이지 부제목"
       },
       "logo": {
-        "label": "애플리케이션 로고",
-        "updateButton": {
-          "label": "업데이트"
-        }
+        "label": "애플리케이션 로고"
       },
       "logoStyle": {
         "both": {
@@ -15694,11 +15691,24 @@
       "select": "파일 선택"
     },
     "inputImage": {
-      "alt": "이미지",
-      "dropRejected": "파일이 거부되었습니다",
+      "upload": "이미지 업로드",
       "edit": "이미지 편집",
+      "replace": "이미지 바꾸기",
       "remove": "이미지 제거",
-      "upload": "이미지 업로드"
+      "options": "이미지 옵션",
+      "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요.",
+      "tooLarge": "10MB 이하의 이미지를 선택하세요.",
+      "loadFailed": "이미지를 열지 못했습니다. 다시 시도하세요.",
+      "saveFailed": "이미지를 저장하지 못했습니다. 다시 시도하세요.",
+      "cropTitle": "이미지 자르기",
+      "cropDescription": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
+      "cropArea": "자르기 영역",
+      "zoom": "확대/축소",
+      "zoomIn": "확대",
+      "zoomOut": "축소",
+      "reset": "초기화",
+      "cancel": "취소",
+      "save": "저장"
     },
     "keyValue": {
       "addLine": "줄 추가",
@@ -16198,14 +16208,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "10MB 이하의 이미지를 선택하세요.",
-          "invalidType": "PNG, JPEG 또는 WebP 이미지를 선택하세요."
-        },
         "description": "PNG, JPEG 또는 WebP, 최대 10MB.",
         "toasts": {
-          "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요.",
-          "loadFailed": "프로필 사진을 열지 못했습니다. 다시 시도하세요."
+          "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요."
         },
         "title": "프로필 사진",
         "editButton": {
@@ -16213,43 +16218,6 @@
         },
         "uploadButton": {
           "ariaLabel": "프로필 사진 업로드"
-        },
-        "menu": {
-          "label": "프로필 사진 옵션",
-          "edit": {
-            "label": "사진 편집"
-          },
-          "replace": {
-            "label": "사진 바꾸기"
-          },
-          "remove": {
-            "label": "삭제"
-          }
-        },
-        "cropModal": {
-          "title": "사진 자르기",
-          "description": "드래그하거나 화살표 키로 위치를 조정하세요. 슬라이더나 스크롤로 확대/축소하세요.",
-          "area": {
-            "ariaLabel": "자르기 영역"
-          },
-          "zoom": {
-            "ariaLabel": "확대/축소"
-          },
-          "zoomIn": {
-            "ariaLabel": "확대"
-          },
-          "zoomOut": {
-            "ariaLabel": "축소"
-          },
-          "reset": {
-            "label": "초기화"
-          },
-          "cancel": {
-            "label": "취소"
-          },
-          "save": {
-            "label": "저장"
-          }
         }
       },
       "preferredName": {

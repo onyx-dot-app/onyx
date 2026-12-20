@@ -44,8 +44,8 @@ export class SettingsAccountPage {
     this.editPhotoButton = page.getByRole("button", {
       name: "Change profile photo",
     });
-    this.photoMenu = page.getByRole("menu", { name: "Profile photo options" });
-    this.cropDialog = page.getByRole("dialog", { name: "Crop photo" });
+    this.photoMenu = page.getByRole("menu", { name: "Image options" });
+    this.cropDialog = page.getByRole("dialog", { name: "Crop image" });
     this.fullNameInput = page.getByRole("textbox", { name: /^Full Name/ });
     this.preferredNameInput = page.getByRole("textbox", { name: /^Nickname/ });
     this.workRoleSelect = page.getByRole("combobox", {
@@ -174,12 +174,12 @@ export class SettingsAccountPage {
     await expect(this.photoMenu).toBeVisible();
   }
 
-  /** Choose "Replace photo" and pick `file`; the crop dialog opens for it. */
+  /** Choose "Replace image" and pick `file`; the crop dialog opens for it. */
   async replacePhoto(file: PhotoFile): Promise<void> {
     await this.openPhotoMenu();
     const chooser = this.page.waitForEvent("filechooser");
     await this.photoMenu
-      .getByRole("menuitem", { name: "Replace photo" })
+      .getByRole("menuitem", { name: "Replace image" })
       .click();
     await (await chooser).setFiles(file);
     await expect(this.cropDialog).toBeVisible();

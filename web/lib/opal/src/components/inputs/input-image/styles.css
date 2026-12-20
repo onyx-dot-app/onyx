@@ -1,0 +1,25 @@
+@reference "#reference.css";
+
+.opal-input-image {
+  @apply relative flex w-fit shrink-0 rounded-full;
+}
+
+/* A file is over the control. */
+.opal-input-image[data-drag-active] {
+  outline: 0.125rem solid var(--action-selection-05);
+  outline-offset: 0.125rem;
+}
+
+.opal-input-image-image {
+  @apply size-full object-cover;
+}
+
+.opal-input-image-empty {
+  @apply flex size-full items-center justify-center rounded-full border border-dashed border-border-02 bg-background-neutral-00 text-text-02;
+}
+.opal-input-image-empty svg {
+  width: 40%;
+  height: 40%;
+  max-width: 1.5rem;
+  max-height: 1.5rem;
+}

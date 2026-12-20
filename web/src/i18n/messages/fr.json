@@ -8732,10 +8732,7 @@
         "label": "Sous-titre de la page de connexion"
       },
       "logo": {
-        "label": "Logo de l'application",
-        "updateButton": {
-          "label": "Mettre à jour"
-        }
+        "label": "Logo de l'application"
       },
       "logoStyle": {
         "both": {
@@ -15694,11 +15691,24 @@
       "select": "Sélectionner un fichier"
     },
     "inputImage": {
-      "alt": "Image",
-      "dropRejected": "Fichier refusé",
+      "upload": "Téléverser une image",
       "edit": "Modifier l'image",
+      "replace": "Remplacer l'image",
       "remove": "Supprimer l'image",
-      "upload": "Téléverser une image"
+      "options": "Options de l'image",
+      "invalidType": "Choisissez une image PNG, JPEG ou WebP.",
+      "tooLarge": "Choisissez une image de 10 Mo maximum.",
+      "loadFailed": "Impossible d'ouvrir l'image. Réessayez.",
+      "saveFailed": "Impossible d'enregistrer l'image. Réessayez.",
+      "cropTitle": "Recadrer l'image",
+      "cropDescription": "Faites glisser ou utilisez les touches fléchées pour repositionner. Utilisez le curseur ou la molette pour zoomer.",
+      "cropArea": "Zone de recadrage",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom avant",
+      "zoomOut": "Zoom arrière",
+      "reset": "Réinitialiser",
+      "cancel": "Annuler",
+      "save": "Enregistrer"
     },
     "keyValue": {
       "addLine": "Ajouter une ligne",
@@ -16198,14 +16208,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Choisissez une image de 10 Mo maximum.",
-          "invalidType": "Choisissez une image PNG, JPEG ou WebP."
-        },
         "description": "PNG, JPEG ou WebP, jusqu’à 10 Mo.",
         "toasts": {
-          "updateFailed": "Impossible de mettre à jour votre photo de profil. Réessayez.",
-          "loadFailed": "Impossible d'ouvrir votre photo de profil. Réessayez."
+          "updateFailed": "Impossible de mettre à jour votre photo de profil. Réessayez."
         },
         "title": "Photo de profil",
         "editButton": {
@@ -16213,43 +16218,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Importer une photo de profil"
-        },
-        "menu": {
-          "label": "Options de la photo de profil",
-          "edit": {
-            "label": "Modifier la photo"
-          },
-          "replace": {
-            "label": "Remplacer la photo"
-          },
-          "remove": {
-            "label": "Supprimer"
-          }
-        },
-        "cropModal": {
-          "title": "Recadrer la photo",
-          "description": "Faites glisser ou utilisez les touches fléchées pour repositionner. Utilisez le curseur ou la molette pour zoomer.",
-          "area": {
-            "ariaLabel": "Zone de recadrage"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Zoom avant"
-          },
-          "zoomOut": {
-            "ariaLabel": "Zoom arrière"
-          },
-          "reset": {
-            "label": "Réinitialiser"
-          },
-          "cancel": {
-            "label": "Annuler"
-          },
-          "save": {
-            "label": "Enregistrer"
-          }
         }
       },
       "preferredName": {

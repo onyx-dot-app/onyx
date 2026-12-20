@@ -2,10 +2,46 @@
 
 **Import:** `import { InputImage, type InputImageProps } from "@opal/components";`
 
-A circular image upload control: click or drag-and-drop (via `useImageDropzone` /
-`react-dropzone`), an edit button in the centre of the image on hover (`editLabel` sets its text), and a compact remove button. Empty, filled, and
-drag-active states each carry their own chrome. Labels come from `OpalStrings` (`image*`).
+A round image that the user sets, such as a profile photo or a workspace logo.
+It is the only image picker of the app, and it owns the whole flow. The caller
+gives the current image and saves the result.
 
-`tooltip` (`string | RichStr`) shows on hover, in any state. Inside `InputHorizontal` or
-`InputVertical`, the row's `disabled` also disables it, and its `disabledTooltip` replaces `tooltip`
-while disabled.
+- **No image:** a click opens the file picker.
+- **With an image:** hover or keyboard focus shows a pencil. A click opens a
+  menu: Edit image, Replace image, and Remove image (with `onRemove`).
+- **Edit image** opens the crop dialog on the current image.
+- **Replace image**, or a file dropped on the control, opens the crop dialog on
+  the new file. PNG, JPEG and WebP files of 10 MB or less are accepted.
+- **The crop dialog** moves and zooms the image in a round frame. Save gives
+  `onChange` a square PNG of 512px.
+
+Its labels come from `OpalStrings` (`image*`). It shows a toast for a file of
+the wrong type or size and for an image that does not load. The caller shows
+its own error when the save fails.
+
+## Props
+
+| Prop          | Type                                     | Default           | Description                                                                                     |
+| ------------- | ---------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
+| `src`         | `string \| null`                         | —                 | The current image. Without one, the control shows `placeholder`                                 |
+| `size`        | `number`                                 | `120`             | Diameter in pixels                                                                              |
+| `placeholder` | `ReactNode`                              | A dashed plus     | Shown at `size` while there is no image, e.g. an avatar with initials                           |
+| `aria-label`  | `string`                                 | Edit/Upload image | The button's accessible name                                                                    |
+| `disabled`    | `boolean`                                | `false`           | Blocks the control. A disabled row (`InputHorizontal`/`InputVertical`) sets it too              |
+| `tooltip`     | `string \| RichStr`                      | —                 | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it                    |
+| `onChange`    | `(image: File) => void \| Promise<void>` | —                 | Receives the cropped PNG. The control shows busy until a returned promise settles               |
+| `onRemove`    | `() => void \| Promise<void>`            | —                 | Adds Remove image to the menu. The control shows busy until a returned promise settles          |
+
+## Usage
+
+```tsx
+<InputImage
+  src={photoUrl}
+  size={40}
+  placeholder={<UserAvatar name={name} size={40} />}
+  onChange={async (image) => {
+    await upload(image);
+  }}
+  onRemove={removePhoto}
+/>
+```
