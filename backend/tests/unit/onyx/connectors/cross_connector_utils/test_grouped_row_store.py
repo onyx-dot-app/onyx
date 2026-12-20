@@ -84,6 +84,19 @@ def test_a_read_trims_each_group_with_keep() -> None:
         assert _names(store.groups(0, 2)) == [["a3", "a4"], ["b0"]]
 
 
+def test_a_group_that_folds_to_no_rows_keeps_its_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(grouped_row_store, "GROUP_FOLD_ROWS", 2)
+
+    with _store(keep=lambda _rows: []) as store:
+        store.add([_Row(group="a", name="a0"), _Row(group="a", name="a1")])
+        store.group()
+
+        assert store.groups(0, 1) == [[]]
+        assert list(store.all_groups()) == [[]]
+
+
 def test_a_long_group_is_folded_through_keep_as_it_loads(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
