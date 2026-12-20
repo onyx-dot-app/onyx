@@ -1,0 +1,39 @@
+@reference "#reference.css";
+
+.opal-slider {
+  @apply relative flex w-full cursor-pointer touch-none select-none items-center;
+  height: 1.75rem;
+}
+.opal-slider[data-size="sm"] {
+  height: 1rem;
+}
+
+.opal-slider__track {
+  @apply relative h-1.5 grow overflow-hidden rounded-full bg-background-tint-02 transition-colors;
+}
+.opal-slider:not([data-disabled]):is(:hover, :has(:focus-visible))
+  .opal-slider__track {
+  @apply bg-background-tint-03;
+}
+
+.opal-slider__range {
+  @apply absolute h-full bg-theme-primary-05;
+}
+
+.opal-slider__thumb {
+  @apply block size-3 rounded-full bg-background-neutral-light-00 outline-none;
+  box-shadow: 0 0 2px 1px rgb(0 0 0 / 0.15);
+}
+.opal-slider__thumb:focus-visible {
+  @apply ring-2 ring-border-04;
+}
+
+.opal-slider[data-disabled] {
+  @apply cursor-not-allowed;
+}
+.opal-slider[data-disabled] .opal-slider__range {
+  @apply bg-background-neutral-04;
+}
+.opal-slider[data-disabled] .opal-slider__thumb {
+  @apply bg-background-neutral-03;
+}
