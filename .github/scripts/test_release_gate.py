@@ -52,6 +52,9 @@ class ReleaseGateTests(unittest.TestCase):
                 "audit-sandbox-rootfs": {
                     "result": "success" if firecracker == "true" else "skipped"
                 },
+                "verify-sandbox-rootfs": {
+                    "result": "success" if firecracker == "true" else "skipped"
+                },
             }
             self.assertCountEqual(
                 re.findall(r"^      - ([\w-]+)$", gate, re.MULTILINE), results
@@ -100,6 +103,12 @@ class ReleaseGateTests(unittest.TestCase):
             self.assertIn("audit-gate", publish)
             self.assertIn(f"needs.build-{name}.outputs.", publish)
             self.assertNotIn("ods-audit", publish)
+        verify_rootfs = job("verify-sandbox-rootfs")
+        self.assertNotIn("audit-gate", verify_rootfs)
+        self.assertIn("build-sandbox-rootfs", verify_rootfs)
+        self.assertIn("audit-sandbox-rootfs", verify_rootfs)
+        self.assertIn("verify-sandbox-rootfs", job("audit-gate"))
+        self.assertIn("verified: true", job("publish-sandbox-rootfs"))
         for name in ("create-release", "publish-docs"):
             self.assertIn("audit-gate", job(name))
 

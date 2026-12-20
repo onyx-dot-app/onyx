@@ -518,8 +518,49 @@ jobs:
         with:
           digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
 
-  # A skipped audit is valid only when classification explicitly excluded it.
-  # In particular a failed build skips its audit and must block every tag.
+  verify-sandbox-rootfs:
+    needs: [determine-builds, build-sandbox-rootfs, audit-sandbox-rootfs]
+    if: needs.determine-builds.outputs.publish-sandbox-firecracker == 'true'
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - family=m8i.2xlarge
+      - ram=32
+      - nested-virt=true
+      - spot=false
+      - volume=100gb
+      - run-id=${{ github.run_id }}-verify-sandbox-rootfs
+      - extras=ecr-cache
+    environment: release
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - uses: ./.github/actions/verify-sandbox-rootfs
+        with:
+          digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
+          template-tag: ${{ github.ref_name }}
+
+  # A skipped audit or verification is valid only when classification explicitly
+  # excluded it. In particular a failed build skips its audit/verification and
+  # must block every tag.
   audit-gate:
     needs:
       - determine-builds
@@ -528,6 +569,7 @@ jobs:
       - audit-sandbox-runtime
       - audit-sandbox-host-agent
       - audit-sandbox-rootfs
+      - verify-sandbox-rootfs
     if: always()
     runs-on: ubuntu-slim
     timeout-minutes: 5
@@ -552,7 +594,8 @@ jobs:
               "audit-application-images": "success",
               "audit-sandbox-runtime": $runtime,
               "audit-sandbox-host-agent": $vm,
-              "audit-sandbox-rootfs": $vm
+              "audit-sandbox-rootfs": $vm,
+              "verify-sandbox-rootfs": $vm
             }
           ' <<< "$RESULTS"
 
@@ -2372,6 +2415,7 @@ jobs:
     with:
       audited-digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
       release-tag: ${{ github.ref_name }}
+      verified: true
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
 
@@ -2490,6 +2534,7 @@ jobs:
       - audit-sandbox-runtime
       - audit-sandbox-host-agent
       - audit-sandbox-rootfs
+      - verify-sandbox-rootfs
       - audit-gate
       - create-release
       - build-desktop
