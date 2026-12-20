@@ -204,6 +204,29 @@ def test_deeply_nested_call_has_bounded_decode_work(depth: int) -> None:
     assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
 
 
+def test_nested_call_with_braces_in_query_keeps_its_decode_budget() -> None:
+    query = "{" * 400 + "}" * 400
+    arguments = {"queries": [query]}
+    call = json.dumps({"name": "internal_search", "arguments": arguments})
+    text = '{"wrapped":' * 9 + call + "}" * 9
+
+    with patch("onyx.utils.text_processing.json.loads", wraps=json.loads) as loads:
+        calls = _recover(text)
+
+    assert [c.arguments for c in calls] == [arguments]
+    assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
+
+
+@pytest.mark.parametrize("arguments", ["[" * 2_000 + "0" + "]" * 2_000, "9" * 5_000])
+def test_argument_decoder_limits_do_not_drop_later_calls(arguments: str) -> None:
+    first = json.dumps({"name": "internal_search", "arguments": arguments})
+    second = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+
+    assert [c.arguments for c in _recover(first + " " + second)] == [
+        {"queries": ["ok"]}
+    ]
+
+
 @pytest.mark.parametrize(
     "content,expected",
     [

@@ -291,6 +291,8 @@ def _resolve_tool_arguments(obj: dict[str, Any]) -> dict[str, Any] | None:
             arguments = json.loads(arguments)
         except json.JSONDecodeError:
             arguments = {}
+        except (ValueError, RecursionError):
+            return None
     if isinstance(arguments, dict):
         return arguments
     return None

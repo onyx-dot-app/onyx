@@ -148,6 +148,7 @@ def escape_quotes(original_json_str: str) -> str:
 
 
 _WHITESPACE_RE = re.compile(r"\s*")
+_JSON_OBJECT_START_RE = re.compile(r'\{\s*["}]')
 _CODE_FENCE = "```"
 _JSON_DECODE_BUDGET_PER_DIRECTION = 8
 
@@ -171,7 +172,11 @@ def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
             ends[stacks[parity].pop()] = position + 1
         escaped = False
 
-    return [(start, end) for start, end in ends.items() if end]
+    return [
+        (start, end)
+        for start, end in ends.items()
+        if end and _JSON_OBJECT_START_RE.match(text, start)
+    ]
 
 
 def iter_json_objects_with_spans(
