@@ -43,8 +43,8 @@ for d in tool-results artifacts; do touch /tmp/onyx/$d/p && rm /tmp/onyx/$d/p &&
 // (a work dir the agent container can mount), and the template build inputs
 // (KVM_AGENT_BIN, KVM_AGENT_IMAGE, KVM_DATA_DIR, KVM_ARTIFACTS_DIR).
 // KVM_RD_TEMPLATE_TAG (optional): the SANDBOX_FC_TEMPLATE value that
-// deployments of this drive use. The API finds a template only by that tag,
-// so the template must be named "<tag>-<hash>".
+// deployments of this drive use. The test fails when the API would not select
+// the built template with it (tplbuild.Selects).
 func TestRootfsDeliveryKVM(t *testing.T) {
 	e := loadEnv()
 	_ = newCommand(t, e)
@@ -177,7 +177,7 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	if tpl.GetCaFingerprint() != "" || !tpl.GetCompatible() {
 		t.Fatalf("template %v", tpl)
 	}
-	if want := os.Getenv("KVM_RD_TEMPLATE_TAG"); want != "" && !strings.HasPrefix(tpl.GetVersion(), want+"-") {
+	if want := os.Getenv("KVM_RD_TEMPLATE_TAG"); want != "" && !tplbuild.Selects(want, tpl.GetVersion()) {
 		t.Fatalf("template %s: SANDBOX_FC_TEMPLATE=%s does not select it (root drive source %s)",
 			tpl.GetVersion(), want, rf.Manifest.SourceImage.Ref)
 	}
