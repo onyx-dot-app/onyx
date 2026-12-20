@@ -98,12 +98,17 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
             from litellm import image_edit
 
-            with traced_llm_call(
-                flow=LLMFlow.IMAGE_EDIT,
-                model=normalized_model,
-                provider="openai",
-                image_count=n,
-                input_messages=[{"role": "user", "content": prompt}],
+            from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+
+            with (
+                traced_llm_call(
+                    flow=LLMFlow.IMAGE_EDIT,
+                    model=normalized_model,
+                    provider="openai",
+                    image_count=n,
+                    input_messages=[{"role": "user", "content": prompt}],
+                ),
+                guard_litellm_requests(bool(self._api_base)),
             ):
                 return image_edit(
                     image=[image.data for image in reference_images],
@@ -119,12 +124,17 @@ class OpenAIImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        with traced_llm_call(
-            flow=LLMFlow.IMAGE_GENERATION,
-            model=normalized_model,
-            provider="openai",
-            image_count=n,
-            input_messages=[{"role": "user", "content": prompt}],
+        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+
+        with (
+            traced_llm_call(
+                flow=LLMFlow.IMAGE_GENERATION,
+                model=normalized_model,
+                provider="openai",
+                image_count=n,
+                input_messages=[{"role": "user", "content": prompt}],
+            ),
+            guard_litellm_requests(bool(self._api_base)),
         ):
             return image_generation(
                 prompt=prompt,

@@ -127,13 +127,18 @@ class AzureImageGenerationProvider(ImageGenerationProvider):
 
             from litellm import image_edit
 
-            with traced_llm_call(
-                flow=LLMFlow.IMAGE_EDIT,
-                model=deployment,
-                provider="azure",
-                image_count=n,
-                input_messages=[{"role": "user", "content": prompt}],
-            ) as span:
+            from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+
+            with (
+                traced_llm_call(
+                    flow=LLMFlow.IMAGE_EDIT,
+                    model=deployment,
+                    provider="azure",
+                    image_count=n,
+                    input_messages=[{"role": "user", "content": prompt}],
+                ) as span,
+                guard_litellm_requests(True),
+            ):
                 if catalog_model != deployment:
                     span.span_data.routed_model = catalog_model
                 return image_edit(
@@ -151,13 +156,18 @@ class AzureImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        with traced_llm_call(
-            flow=LLMFlow.IMAGE_GENERATION,
-            model=deployment,
-            provider="azure",
-            image_count=n,
-            input_messages=[{"role": "user", "content": prompt}],
-        ) as span:
+        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+
+        with (
+            traced_llm_call(
+                flow=LLMFlow.IMAGE_GENERATION,
+                model=deployment,
+                provider="azure",
+                image_count=n,
+                input_messages=[{"role": "user", "content": prompt}],
+            ) as span,
+            guard_litellm_requests(True),
+        ):
             if catalog_model != deployment:
                 span.span_data.routed_model = catalog_model
             return image_generation(
