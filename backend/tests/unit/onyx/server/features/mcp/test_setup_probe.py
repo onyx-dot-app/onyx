@@ -103,7 +103,7 @@ def test_public_probe_counts_tools_across_large_pages(
             return httpx2.Response(202)
         if payload["method"] != "tools/list":
             return httpx2.Response(200, json=_rpc_reply(payload))
-        elapsed += 2
+        elapsed += 3
         cursor = (payload.get("params") or {}).get("cursor")
         cursors.append(cursor)
         tool = {
@@ -112,8 +112,8 @@ def test_public_probe_counts_tools_across_large_pages(
             "inputSchema": {"type": "object"},
         }
         result: dict = {"tools": [tool]}
-        if cursor != "p3":
-            result["nextCursor"] = "" if cursor is None else "p3"
+        if cursor != "p4":
+            result["nextCursor"] = "" if cursor is None else f"p{len(cursors) + 1}"
         return httpx2.Response(
             200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result}
         )
@@ -134,10 +134,10 @@ def test_public_probe_counts_tools_across_large_pages(
     assert result.model_dump() == {
         "kind": "public",
         "transport": MCPTransport.STREAMABLE_HTTP,
-        "tool_count": 3,
+        "tool_count": 4,
         "server_name": "Support tools",
     }
-    assert cursors == [None, "", "p3"]
+    assert cursors == [None, "", "p3", "p4"]
 
 
 def test_stream_close_cancels_inflight_probe(monkeypatch: pytest.MonkeyPatch) -> None:

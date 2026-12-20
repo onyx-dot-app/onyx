@@ -11,6 +11,7 @@ from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 from onyx.db.enums import MCPTransport
 from onyx.server.features.mcp.client import (
     MAX_TOOL_LIST_BYTES,
+    MAX_TOOL_LIST_SECONDS,
     _list_all_tools,
     call_mcp_client_function_async,
 )
@@ -27,10 +28,8 @@ from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 
 _CONNECT_TIMEOUT_SECONDS = 5
-_LIST_TOOLS_TIMEOUT_SECONDS = 10
-_PROBE_TIMEOUT_SECONDS = (
-    2 * (_CONNECT_TIMEOUT_SECONDS + _LIST_TOOLS_TIMEOUT_SECONDS) + 15
-)
+_LIST_PAGE_TIMEOUT_SECONDS = 10
+_PROBE_TIMEOUT_SECONDS = 2 * (_CONNECT_TIMEOUT_SECONDS + MAX_TOOL_LIST_SECONDS) + 15
 
 
 class MCPProbeProgress(TypedDict):
@@ -170,12 +169,15 @@ async def _probe_transport(
 
     try:
 
-        async def inspect(session: ClientSession) -> tuple[str, int]:
+        def reset_page_deadline() -> None:
             deadline.reschedule(
-                asyncio.get_running_loop().time() + _LIST_TOOLS_TIMEOUT_SECONDS
+                asyncio.get_running_loop().time() + _LIST_PAGE_TIMEOUT_SECONDS
             )
+
+        async def inspect(session: ClientSession) -> tuple[str, int]:
+            reset_page_deadline()
             await contacted()
-            pages = await _list_all_tools(session)
+            pages = await _list_all_tools(session, on_page=reset_page_deadline)
             # A 2026-07-28 server may leave out its name.
             server_info = session.server_info
             return (
