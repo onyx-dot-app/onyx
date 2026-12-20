@@ -3,10 +3,9 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import Cropper, { type Area, type Point } from "react-easy-crop";
-import { BasicModalFooter, Button, Modal } from "@opal/components";
+import { BasicModalFooter, Button, InputSlider, Modal } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { SvgMinus, SvgPlus } from "@opal/icons";
-import { PaneSlider } from "@/sections/model-selector/setting-controls";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
@@ -131,7 +130,7 @@ export default function ProfilePhotoCropModal({
                   setZoom(Math.max(MIN_ZOOM, zoom - BUTTON_ZOOM_STEP))
                 }
               />
-              <PaneSlider
+              <InputSlider
                 value={zoom}
                 min={MIN_ZOOM}
                 max={MAX_ZOOM}

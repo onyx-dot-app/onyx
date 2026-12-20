@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { InputHorizontal, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
+  InputSlider,
   InputSwitch,
   InputTextArea,
   Text,
@@ -29,7 +30,6 @@ import { Tier } from "@/lib/tiers/types";
 import { useIsSearchModeAvailable, useSettings } from "@/lib/settings/hooks";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   REASONING_STOP_LABEL_KEYS,
   UNSET_REASONING_STOP,
   reasoningStopIndex,
@@ -195,8 +195,8 @@ export default function ChatPreferencesSettings() {
           >
             <Section flexDirection="row" width="fit" height="auto" gap={3}>
               <Section width={8} height="auto">
-                <PaneSlider
-                  compact
+                <InputSlider
+                  size="sm"
                   value={draftTemperature}
                   min={0}
                   max={2}
@@ -233,8 +233,8 @@ export default function ChatPreferencesSettings() {
             >
               <Section flexDirection="row" width="fit" height="auto" gap={3}>
                 <Section width={8} height="auto">
-                  <PaneSlider
-                    compact
+                  <InputSlider
+                    size="sm"
                     value={draftEffortStop}
                     min={0}
                     max={ALL_REASONING_STOPS.length - 1}
@@ -504,8 +504,8 @@ export default function ChatPreferencesSettings() {
         >
           <Section flexDirection="row" width="fit" height="auto" gap={3}>
             <Section width={8} height="auto">
-              <PaneSlider
-                compact
+              <InputSlider
+                size="sm"
                 value={draftVoicePlaybackSpeed}
                 min={0.5}
                 max={2}

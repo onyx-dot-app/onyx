@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Dropdown,
+  InputSlider,
   LineItemButton,
   Text,
   useDropdownViews,
@@ -34,7 +35,6 @@ import {
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   SettingRow,
   UNSET_REASONING_STOP,
   cappedReasoningStop,
@@ -289,7 +289,7 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabled={!temperatureEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
+          <InputSlider
             value={displayTemperature}
             min={0}
             max={maxTemperature}
@@ -327,7 +327,7 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabled={!reasoningEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
+          <InputSlider
             value={localEffortStop}
             min={0}
             max={ALL_REASONING_STOPS.length - 1}
