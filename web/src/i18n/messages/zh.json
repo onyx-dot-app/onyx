@@ -285,14 +285,6 @@
         "description": "已阻止：Onyx 从不运行该操作。"
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "返回"
-      },
-      "toggle": {
-        "ariaLabel": "切换 {name}"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "工具不可用"

@@ -285,14 +285,6 @@
         "description": "محظور: لا ينفذ Onyx الإجراء أبدًا."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "رجوع"
-      },
-      "toggle": {
-        "ariaLabel": "تبديل {name}"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "الأداة غير متاحة"

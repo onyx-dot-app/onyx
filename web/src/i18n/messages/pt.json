@@ -285,14 +285,6 @@
         "description": "Bloqueado: o Onyx nunca executa a ação."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Voltar"
-      },
-      "toggle": {
-        "ariaLabel": "Alternar {name}"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "Ferramenta indisponível"

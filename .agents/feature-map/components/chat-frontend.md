@@ -876,9 +876,9 @@ new-tab and side-panel pages and framed sign-in.
 
 ## Architecture
 
-In the actions menu, Internal Search sources and Integrations open in side panels
-on hover. `web/lib/opal/src/hooks/useHoverPopover.ts` handles hover, keyboard navigation,
-and dismissal for both panels.
+The actions menu (`web/src/lib/tools/components/ToolsPopover.tsx`) is one Opal `Dropdown`.
+Internal Search sources and Integrations are views of it: a view takes the place of the
+first list, and the Back button in its search field, or Escape, returns.
 
 Component, styling, i18n and data fetching rules for this code are in
 `web/AGENTS.md`. This document does not repeat them.

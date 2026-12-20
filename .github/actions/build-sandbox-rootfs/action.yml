@@ -5,7 +5,10 @@ inputs:
     description: Onyx release tag or manual version.
     required: true
   source-image:
-    description: Sandbox runtime pinned by digest.
+    description: >-
+      Sandbox runtime as onyxdotapp/craft-runtime:<tag>@sha256:<digest>. The
+      build pulls the digest. The host agent names each template after the
+      tag, and SANDBOX_FC_TEMPLATE selects templates by that name.
     required: true
 outputs:
   digest:
@@ -29,8 +32,8 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime@sha256:[a-f0-9]{64}$ ]]; then
-          echo "::error::The runtime must be pinned by digest."
+        if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime:[A-Za-z0-9][A-Za-z0-9._-]*@sha256:[a-f0-9]{64}$ ]]; then
+          echo "::error::The runtime must be onyxdotapp/craft-runtime:<tag>@sha256:<digest>."
           exit 1
         fi
         out="${RUNNER_TEMP}/rootfs"
