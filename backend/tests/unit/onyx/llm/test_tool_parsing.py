@@ -1,4 +1,11 @@
-from onyx.llm.models import ToolDefinition
+from onyx.llm.model_response import recover_tool_calls
+from onyx.llm.models import (
+    AssistantMessage,
+    GenerationRequest,
+    TextContent,
+    ThinkingContent,
+    ToolDefinition,
+)
 from onyx.llm.tool_parsing import (
     extract_tool_calls_from_response_text,
     looks_like_named_tool_call_payload,
@@ -97,3 +104,68 @@ def test_looks_like_named_tool_call_payload() -> None:
     )
     assert not looks_like_named_tool_call_payload("an ordinary answer")
     assert not looks_like_named_tool_call_payload(None)
+
+
+def test_named_marker_inside_arguments_stays_literal() -> None:
+    calls = extract_tool_calls_from_response_text(
+        '[Tool Call] name=echo args={"text":"[Tool Call] name=echo args={}"}',
+        [ECHO],
+    )
+    assert [call.arguments for call in calls] == [
+        {"text": "[Tool Call] name=echo args={}"}
+    ]
+
+
+def test_separate_calls_survive_an_unknown_named_call() -> None:
+    calls = extract_tool_calls_from_response_text(
+        '{"name":"echo","arguments":{"text":"before"}}\n'
+        '[Tool Call] name=unknown args={"name":"echo","arguments":{"text":"nested"}}\n'
+        '<function_calls><invoke name="echo">'
+        '<parameter name="text">after</parameter></invoke></function_calls>',
+        [ECHO],
+    )
+    assert [call.arguments for call in calls] == [{"text": "before"}, {"text": "after"}]
+
+
+def test_deep_arguments_do_not_hide_the_next_call() -> None:
+    calls = extract_tool_calls_from_response_text(
+        '[Tool Call] name=echo args={"text":'
+        + "[" * 2000
+        + "]" * 2000
+        + '}\n[Tool Call] name=echo args={"text":"ok"}',
+        [ECHO],
+    )
+    assert [call.arguments for call in calls] == [{"text": "ok"}]
+
+
+def test_missing_arguments_do_not_consume_the_next_call() -> None:
+    calls = extract_tool_calls_from_response_text(
+        '[Tool Call] name=echo args=\n[Tool Call] name=echo args={"text":"next"}',
+        [ECHO],
+    )
+    assert [call.arguments for call in calls] == [{"text": "next"}]
+
+
+def test_explicit_thinking_call_takes_priority_over_inferred_text() -> None:
+    message = recover_tool_calls(
+        AssistantMessage(
+            content=[
+                ThinkingContent(text='[Tool Call] name=echo args={"text":"hi"}'),
+                TextContent(text='{"command":"other"}'),
+            ]
+        ),
+        GenerationRequest(tools=[RUN_COMMAND, ECHO]),
+    )
+    assert [call.name for call in message.tool_calls] == ["echo"]
+
+
+def test_inline_example_does_not_trigger_recovery() -> None:
+    message = recover_tool_calls(
+        AssistantMessage(
+            content=[
+                TextContent(text='Example: [Tool Call] name=echo args={"text":"hi"}')
+            ]
+        ),
+        GenerationRequest(tools=[ECHO]),
+    )
+    assert message.tool_calls == []
