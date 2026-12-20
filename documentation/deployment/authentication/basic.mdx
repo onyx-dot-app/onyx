@@ -14,7 +14,7 @@ Email and password sign-in is on in Onyx by default. On self-hosted Onyx, settin
   The `AUTH_TYPE` environment variable is no longer used. Onyx ignores it and logs a warning at startup. Remove it from your deployment. SSO is configured in the admin panel, not with `AUTH_TYPE`.
 </Note>
 
-## Sign-Up Controls
+## Sign-up controls
 
 Set these in **Admin Panel → Organization → Security & Hardening**, in the **Authentication** section:
 
@@ -22,7 +22,7 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
 - **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To pin this setting at deploy time on self-hosted Onyx, set `PASSWORD_AUTH_ENABLED=false` (or `true`) in the environment. Invalid values fail closed to `false`. When set, the environment variable wins over the Admin Panel setting, disables the toggle in the UI, and skips the check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
 
-## Password Requirements
+## Password requirements
 
 Set the password policy in **Admin Panel → Organization → Security & Hardening**, in the **Password Policy** section. The policy applies to new passwords for email and password accounts only.
 
@@ -37,7 +37,7 @@ Set the password policy in **Admin Panel → Organization → Security & Hardeni
 
 A value you set in the admin panel overrides the environment variable. An empty setting falls back to the environment value.
 
-## Email Verification
+## Email verification
 
 Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
 
@@ -84,7 +84,7 @@ Without verification, the first account to sign up becomes the admin, even if th
 
 If you use Gmail, create an [App Password](https://support.google.com/accounts/answer/185833) and use it as `SMTP_PASS`. Set `SMTP_STARTTLS=false` if your server does not support STARTTLS.
 
-### Send Email Through Amazon SES
+### Send email through Amazon SES
 
 On AWS, Onyx can send email through Amazon SES using the default AWS credential chain of the API server, such as an IAM role for the service account (IRSA) on EKS or an EC2 instance role. You do not store an SMTP password or a SendGrid key.
 
@@ -112,7 +112,7 @@ When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings. If 
 
 The same email settings send invitation emails. Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
 
-## Sign In With an Email Link
+## Sign in with an email link
 
 Set `MAGIC_LINK_ENABLED=true` to add **Get a link by email** to the sign-in page. A user types their email address and Onyx sends a link. One click signs them in. No password is needed.
 
@@ -133,7 +133,7 @@ A session lasts 7 days by default. Set `SESSION_EXPIRE_TIME_SECONDS` to change t
 
 Turn on **Sync Session Expiry with Identity Provider** in **Security & Hardening** to end Onyx sessions when the identity provider session ends. This applies to SSO sign-ins only.
 
-## Next Steps
+## Next steps
 
 - [SSO Providers](/deployment/authentication/sso_providers): add Google, OIDC, or SAML sign-in.
 - [JWT Header Auth](/deployment/authentication/jwt): accept tokens from your own identity provider on API requests.

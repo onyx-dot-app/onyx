@@ -128,9 +128,9 @@ def test_an_uncataloged_base_model_reports_no_limits_of_its_alias() -> None:
                 "Azure",
                 [
                     ModelConfigurationView(
-                        name="gpt-4o",
+                        name="gpt-6-luna",
                         base_model="team-private-model",
-                        display_name="gpt-4o",
+                        display_name="gpt-6-luna",
                         is_enabled=True,
                         supports_image_input=False,
                     )
@@ -144,7 +144,11 @@ def test_an_uncataloged_base_model_reports_no_limits_of_its_alias() -> None:
 
 def test_a_blank_model_name_does_not_break_the_catalog() -> None:
     models = build_gateway_model_catalog(
-        [_provider(4, LlmProviderNames.AZURE, "Azure", [_model(""), _model("gpt-4o")])]
+        [
+            _provider(
+                4, LlmProviderNames.AZURE, "Azure", [_model(""), _model("gpt-6-luna")]
+            )
+        ]
     )
 
-    assert [model.id for model in models][-1] == "4/gpt-4o"
+    assert [model.id for model in models][-1] == "4/gpt-6-luna"

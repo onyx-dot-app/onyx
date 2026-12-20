@@ -16,7 +16,7 @@ You provide an HTTP endpoint; Onyx calls it at the right moment, sends a JSON pa
 
 ## Concepts
 
-### Hook Points
+### Hook points
 
 A hook point is a defined stage in Onyx's pipeline where custom logic can be injected. Each hook point specifies:
 
@@ -35,7 +35,7 @@ Only one hook per hook point is allowed at a time.
 
 If your endpoint is unreachable, times out, or returns an invalid response, Onyx follows the **fail strategy** you configured.
 
-## Adding a Hook
+## Adding a hook
 
 <Steps>
   <Step title="Connect a hook point">
@@ -60,14 +60,14 @@ If your endpoint is unreachable, times out, or returns an invalid response, Onyx
   </Step>
 </Steps>
 
-## Managing a Hook
+## Managing a hook
 
 Once connected, you can:
 
 - **Disconnect Hook** — stop calling the endpoint. Requests in flight finish. Click **Reconnect** to resume
 - **Delete** — remove the hook
 
-## Hook Health
+## Hook health
 
 Onyx monitors your endpoint after the hook is registered and connected, displays its current health status.
 
@@ -127,7 +127,7 @@ It runs immediately after Onyx's internal validation and before the indexing pip
 | Default Fail Strategy | Hard (configurable) |
 | On Hard Fail | The document will not be indexed |
 
-### Input Schema
+### Input schema
 
 Onyx sends a `POST` request to your endpoint once per document with the following JSON body:
 
@@ -178,7 +178,7 @@ Onyx sends a `POST` request to your endpoint once per document with the followin
 | `secondary_owners[].display_name` | string \| null | No | Human-readable name of the owner. |
 | `secondary_owners[].email` | string \| null | No | Email address of the owner. |
 
-#### Metadata Keys by Connector
+#### Metadata keys by connector
 
 The keys present in `metadata` depend on the connector source. Below are a few examples:
 
@@ -220,7 +220,7 @@ The keys present in `metadata` depend on the connector source. Below are a few e
 }
 ```
 
-### Output Schema
+### Output schema
 
 A successful response from your endpoint must return HTTP `200` and a JSON body:
 
@@ -271,7 +271,7 @@ A successful response from your endpoint must return HTTP `200` and a JSON body:
   </Accordion>
 </AccordionGroup>
 
-### Lambda Example
+### Lambda example
 
 You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
@@ -390,7 +390,7 @@ Once the hook is connected, you can validate end-to-end by adding a File connect
 
 ---
 
-## Document Push
+## Document push
 
 The Document Push hook point fires after each document is successfully indexed. Use it to push indexed content to an external destination such as a wiki, data warehouse, or audit log.
 
@@ -407,7 +407,7 @@ Unlike Document Ingestion (which runs before indexing and can modify or drop doc
 | On Soft Fail | The push is skipped; indexing continues |
 | On Hard Fail | The indexing batch will fail |
 
-### Input Schema
+### Input schema
 
 Onyx sends a `POST` request to your endpoint once per successfully indexed document with the following JSON body:
 
@@ -450,11 +450,11 @@ Onyx sends a `POST` request to your endpoint once per successfully indexed docum
 }
 ```
 
-### Output Schema
+### Output schema
 
 The response body is **not used** — any `2xx` status code is treated as success. Your endpoint can return an empty body or any JSON object.
 
-### Lambda Example
+### Lambda example
 
 You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
@@ -505,7 +505,7 @@ curl -X POST https://<your-function-url> \
 
 ---
 
-## Query Processing
+## Query processing
 
 The Query Processing hook point lets you intercept every user query before it enters the Onyx pipeline. Your endpoint receives the raw query and the user's identity, and can rewrite the query, reject it entirely, or pass it through unchanged.
 
@@ -517,7 +517,7 @@ It runs immediately after the user submits a message, before anything is saved t
 | Default Fail Strategy | Hard (configurable) |
 | On Hard Fail | The query will be blocked and the user will see an error message |
 
-### Input Schema
+### Input schema
 
 Onyx sends a `POST` request to your endpoint with the following JSON body:
 
@@ -535,7 +535,7 @@ Onyx sends a `POST` request to your endpoint with the following JSON body:
 | `user_email` | string \| null | Yes | Email of the user submitting the query, or `null` if unauthenticated. |
 | `chat_session_id` | string | Yes | UUID of the chat session. |
 
-### Output Schema
+### Output schema
 
 A successful response from your endpoint must return HTTP `200` and a JSON body:
 
@@ -573,7 +573,7 @@ A successful response from your endpoint must return HTTP `200` and a JSON body:
   </Accordion>
 </AccordionGroup>
 
-### Lambda Example
+### Lambda example
 
 You can use an [AWS Lambda function](https://docs.aws.amazon.com/lambda/latest/dg/getting-started.html) as your hook endpoint by exposing it over HTTPS via a [Lambda Function URL](https://docs.aws.amazon.com/lambda/latest/dg/lambda-urls.html).
 
@@ -660,7 +660,7 @@ Once the hook is connected, you can also validate the logic directly in the Onyx
 
 ---
 
-## Suggesting a New Hook Point
+## Suggesting a new hook point
 
 If your use case requires a pipeline injection point that doesn't exist yet, open a GitHub issue describing:
 

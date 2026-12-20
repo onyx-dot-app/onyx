@@ -281,7 +281,7 @@ def test_a_deployment_or_router_is_priced_like_its_usage(
     deployment = db_session.get(ModelConfiguration, deployment_id)
     router = db_session.get(ModelConfiguration, router_id)
     assert deployment is not None and router is not None
-    deployment.base_model = "gpt-4o"
+    deployment.base_model = "gpt-6-luna"
     db_session.query(LLMProvider).filter(
         LLMProvider.id == deployment.llm_provider_id
     ).update({LLMProvider.provider: "openai"})

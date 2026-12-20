@@ -17,7 +17,6 @@ from onyx.agents.tools import ToolInvocation, ToolOutcome
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CHECKPOINT_PAYLOAD_TYPES, CheckpointSerializer
 from onyx.chat.context_snapshot import (
-    DEFAULT_CACHE_LIFETIME_SECONDS,
     MEMORY_FILES_UNLISTED,
     StepContext,
     cache_lifetime_seconds,
@@ -52,7 +51,6 @@ from onyx.llm.models import (
     ToolResultMessage,
     UserMessage,
 )
-from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
 from onyx.prompts.constants import SYSTEM_REMINDER_TAG_CLOSE, SYSTEM_REMINDER_TAG_OPEN
 from onyx.skills.models import SkillsCatalog, SkillsCatalogEntry
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME
@@ -511,7 +509,11 @@ def test_a_cold_turn_starts_from_a_fresh_prefix_that_the_next_turn_replays() -> 
 
 
 _CONFIG = LLMConfig(
-    model_provider="openai", model_name="gpt-4.1", max_input_tokens=1000, temperature=0
+    model_provider="openai",
+    api_base="https://api.openai.com/v1",
+    model_name="gpt-6-luna",
+    max_input_tokens=1000,
+    temperature=0,
 )
 
 
@@ -520,7 +522,7 @@ def _assistant(
     change: ContextChange | None,
     *,
     age: timedelta = timedelta(),
-    model: str = "gpt-4.1",
+    model: str = "gpt-6-luna",
 ) -> Message:
     return AssistantMessage(
         id=call_id,
@@ -646,8 +648,8 @@ def test_steps_without_a_change_keep_the_last_folded_snapshot() -> None:
 @pytest.mark.parametrize(
     ("model", "age", "baseline"),
     [
-        ("gpt-4.1", timedelta(minutes=4), False),
-        ("gpt-4.1", timedelta(minutes=6), True),
+        ("gpt-6-luna", timedelta(minutes=29), False),
+        ("gpt-6-luna", timedelta(minutes=31), True),
         # Another model has no cache of this chat's prefix.
         ("o3", timedelta(minutes=1), True),
     ],
@@ -655,11 +657,20 @@ def test_steps_without_a_change_keep_the_last_folded_snapshot() -> None:
 def test_a_first_step_is_warm_only_on_the_same_model_within_its_lifetime(
     model: str, age: timedelta, baseline: bool
 ) -> None:
-    adapter = get_provider_adapter(_CONFIG)
-    assert adapter is None or adapter.cache_lifetime_seconds(_CONFIG) is None
-    assert cache_lifetime_seconds(_CONFIG) == DEFAULT_CACHE_LIFETIME_SECONDS == 300
+    assert cache_lifetime_seconds(_CONFIG) == 30 * 60
     history = [_assistant("call-1", _baseline(_ALPHA), age=age, model=model)]
     context = _step_context(history, _ALPHA)
+    assert (context.change is not None and context.change.baseline) is baseline
+
+
+@pytest.mark.parametrize(("minutes", "baseline"), [(4, False), (6, True)])
+def test_a_first_step_uses_the_default_cache_lifetime(
+    minutes: int, baseline: bool
+) -> None:
+    config = _CONFIG.model_copy(update={"api_base": "https://proxy.example.com/v1"})
+    assert cache_lifetime_seconds(config) == 5 * 60
+    history = [_assistant("call-1", _baseline(_ALPHA), age=timedelta(minutes=minutes))]
+    context = _step_context(history, _ALPHA, config=config)
     assert (context.change is not None and context.change.baseline) is baseline
 
 

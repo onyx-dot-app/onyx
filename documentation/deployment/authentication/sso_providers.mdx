@@ -16,9 +16,9 @@ Admins add and manage single sign-on (SSO) providers at **Admin Panel → Organi
 
 For the setup steps for each type, see [Google OAuth](/deployment/authentication/oauth), [OIDC](/deployment/authentication/oidc), and [SAML](/deployment/authentication/saml).
 
-## Managing Providers
+## Managing providers
 
-### Add a Provider
+### Add a provider
 
 <Steps>
   <Step title="Open the Add Provider modal">
@@ -51,11 +51,11 @@ The ACS URL for SAML is shared by all SAML providers:
 https://<your-onyx-domain>/auth/saml/callback
 ```
 
-### Edit a Provider
+### Edit a provider
 
 You can change every field except **Name**. Secret fields show as empty. Leave them empty to keep the stored secret, or enter a new value to replace it.
 
-### Delete a Provider
+### Delete a provider
 
 The delete modal shows how many users signed in with the provider.
 
@@ -63,7 +63,7 @@ The delete modal shows how many users signed in with the provider.
 - Add the replacement provider before you delete the old one.
 - You cannot delete or disable the last enabled provider while **Disable Password Login & Signup** is on.
 
-## How Accounts Match
+## How accounts match
 
 Onyx matches SSO sign-ins to accounts by email.
 
@@ -84,7 +84,7 @@ On Onyx Cloud, the login page shows a **Sign in with SSO** button. Users enter t
 - You must verify each domain before users can sign in through it.
 - SAML providers are not available. Use OIDC.
 
-### Domain Verification
+### Domain verification
 
 When you add a domain, the provider modal shows a **Domain verification** panel with a DNS record for each domain:
 
@@ -102,7 +102,7 @@ When you add a domain, the provider modal shows a **Domain verification** panel 
 
 Verified domains also let Onyx create accounts for new users on first sign-in without an invitation.
 
-## Turning Off Password Login
+## Turning off password login
 
 This section applies to self-hosted Onyx only. On Onyx Cloud, password login stays on.
 

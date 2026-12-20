@@ -285,14 +285,6 @@
         "description": "Blockiert: Onyx führt die Aktion nie aus."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Zurück"
-      },
-      "toggle": {
-        "ariaLabel": "{name} umschalten"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "Tool nicht verfügbar"

@@ -14,7 +14,7 @@ Use the `/chat/send-chat-message` API to send a message to Onyx. It is the same 
   Authenticate with an API key or a Personal Access Token. A limited-access token needs the **Chat — Write** scope. See [Authentication](/developers/overview#authentication).
 </Note>
 
-## Request Parameters
+## Request parameters
 
 | Parameter | Description |
 | --- | --- |
@@ -72,9 +72,9 @@ This request allows only web search and the `listOrders` Action (ID 41) of one I
   `allowed_tool_ids`, `preferred_tool_id` and `forced_tool_id` are no longer supported. A request that sends one of them with a value receives a validation error that names `tool_options`. Use `tool_options.preferred` for an optional preference. Tool invocation is not guaranteed. Deep Research does not accept a preference. An unavailable preferred tool produces an error. Slack also uses a search preference; it does not guarantee a search on every request.
 </Note>
 
-## Response Format
+## Response format
 
-### Streaming Response
+### Streaming response
 
 Onyx returns different packet types in the streaming response, depending on what the Agent does. Each packet is one JSON object with a `type` field.
 
@@ -143,7 +143,7 @@ class StreamingType(Enum):
     PUBLISH_FILES_END = "publish_files_end"
 ```
 
-### Non-streaming Response
+### Non-streaming response
 
 ```python
 class ChatFullResponse(BaseModel):
@@ -170,7 +170,7 @@ class ChatFullResponse(BaseModel):
 
 Each `ToolCallResponse` of a call that published files lists them in `published_files`. The calls that publish are `library_create_library_file` and `library_replace_library_file`, and a publish of the `artifact` tool, which Claude models get. Each entry has the fields `file_id`, `artifact_id`, `version`, `chat_id`, `name`, `title`, `path`, `size`, `mime_type`, and `thumbnail_file_id`. `chat_id` is the chat that owns the artifact, which can differ from the chat that ran the call. Every publish of one `path` in a chat is a version of one artifact. It has the same `artifact_id` and the next `version`, from 1. A replace adds the next version and keeps the file's `artifact_id`, `chat_id`, and `path`. A message saved before files had versions has `artifact_id` and `version` set to null. `thumbnail_file_id` is a JPEG of the first page of a PDF, PowerPoint, or Word file. It is null for other files and for a file that did not render. To show a PowerPoint or Word file as a PDF, call [`GET /chat/file/{file_id}?preview=pdf`](/developers/api_reference/chat/fetch_chat_file). It returns the stored PDF. If the response is 409 with error code `PREVIEW_NOT_READY`, call `POST /chat/file/{file_id}/preview`. It returns the stored PDF, or converts the file, stores the PDF, and returns it. The conversion can take some seconds. Both calls return 404 for a file that you cannot read. A 422 with error code `PREVIEW_UNAVAILABLE` means that the file has no PDF preview. A 503 from the `POST` means that you can try again.
 
-## Tool Approvals
+## Tool approvals
 
 An MCP Action with the **Ask** approval policy does not run until the user approves the call. Every client of this API must handle approvals. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat) for the policies.
 
@@ -337,7 +337,7 @@ A `tool_question_resolved` packet with `question_request_id` ends each question:
 
 A stop of a running response cancels its questions. After the stream ends with `awaiting_user`, a stop does not end the wait. `GET /chat/get-chat-session/{chat_session_id}` returns the question packets of each response, as it does for approvals.
 
-## Sample Request
+## Sample request
 
 <CodeGroup>
 
@@ -391,7 +391,7 @@ echo "Message ID:" $(echo "$RESPONSE" | jq -r '.message_id')
 - To let an external LLM client such as Claude Code or Codex search Onyx, connect it to the [Onyx MCP server](/overview/onyx_anywhere/mcp_server).
 - To call your organization's models through Onyx from your own application, use the [LLM Gateway](/developers/guides/llm_gateway).
 
-## Next Steps
+## Next steps
 
 <CardGroup cols={2}>
   <Card title="Guide: Search with the API" icon="magnifying-glass" href="/developers/guides/search_api_guide">

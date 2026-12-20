@@ -22,7 +22,7 @@ To manage limits, open the **Admin Panel** and select **Spending Limits** under 
   alt="The Spending Limits page with Workspace Limits selected and the workspace cards visible"
 />
 
-## Limit Cards
+## Limit cards
 
 Select **Workspace Limits** or **Group Limits** to see its cards. The page shows only cards that have limits. Each limit is one row with its models, amount, and reset period. Shared budget rows also show the percentage used. On **Workspace Limits**, the **Shared Budget** and **Per-User Limit** cards show the workspace limits. On **Group Limits**, one card shows both the shared budget and the per-member limits of a group.
 
@@ -45,7 +45,7 @@ All periods use UTC.
 | **Weekly** | Every Monday at 00:00 UTC |
 | **Monthly** | On the 1st of every month at 00:00 UTC |
 
-## Create or Change a Limit
+## Create or change a limit
 
 <Steps>
   <Step title="Open the limit">
@@ -91,11 +91,11 @@ On the card, an alert limit shows an **Alert** badge. Alert limits do not count 
 
 Through the API, an alert can also be a share of a limit: set `action` to `ALERT_ONLY` and `threshold_percent` to a value from 1 to 100, and send no `cost_budget_cents` or `token_budget`. The alert uses the budgets, usage and reset of the limit on the same card with the same models and reset period. To reset its usage, reset that limit. When a group's per-member limit replaces that limit for a user, the alert stops for that user too. Change these alerts through the API.
 
-## Turn Off a Card
+## Turn off a card
 
 To pause the limits on a card, click the more actions icon on the card, then click **Turn Off Limits**. On a group card, select the shared budget or the per-member limits. The card keeps its limits and shows that they are off. To turn the limits on again, click **Re-enable**, or use the same menu.
 
-## Reset a Limit's Usage
+## Reset a limit's usage
 
 To let users continue before a limit's next reset, click the limit's row, open **Usage This Period**, and click **Reset Limit Usage Now**.
 
@@ -113,7 +113,7 @@ A reset applies to everyone the limit covers. For a per-user limit, each user's 
 
 Admins can reset any limit, except a percentage alert, which follows the reset of its limit. Group managers can reset the limits on their group's **Shared Group Budget**.
 
-## How Limits Combine
+## How limits combine
 
 Onyx checks these rules before each LLM request. The user must pass all of them:
 
@@ -128,7 +128,7 @@ API keys and other shared accounts use only the workspace shared budget.
   Spending limits count LLM usage from chat, agents, the Slack bot, and the API. Craft adds no new usage, but Craft usage recorded earlier in the current period still counts. Onyx records usage a few seconds after each response, so a user can go slightly over a budget before the block applies.
 </Note>
 
-## Group Pages
+## Group pages
 
 Each group's page under **Groups** has a **Spending Limits** section. One card lists the group's shared budget and per-member limits. Click **Add Limit** on the card to add a limit to that group.
 

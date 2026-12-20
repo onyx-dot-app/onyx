@@ -162,7 +162,7 @@ Each tool starts at **Ask**. A tool that the server marks as read-only (`readOnl
 
 A tool set to **Blocked** is not available anywhere. In Chat, a policy change applies from the next message. An answer in progress keeps the policies it started with, with one exception: a tool that you set to **Blocked** does not run, even if the user approved it for the chat.
 
-### Approvals in Chat
+### Approvals in chat
 
 When an agent in the Onyx web app calls a tool with the **Ask** policy, the answer pauses. An approval card shows the tool name and the arguments of the call. The card shows above the message box. If more requests wait, they show one at a time. A card stays until the user decides it. In a chat that compares models, each card names its model. In the answer, the step of the call shows **Waiting for your approval**. The user selects one of these options:
 
@@ -201,7 +201,7 @@ In some chats, a tool call cannot wait for approval. There, a tool with the **As
 
 The **Auto** approval mode does not change this: the Auto Approval Model does not decide the calls in these chats.
 
-### Forms in Chat
+### Forms in chat
 
 During a tool call, an MCP server can ask the user for more data with a form. Some servers, such as Google's, use forms to confirm sensitive actions. The answer pauses, and a card shows the server name, the server's message, and the fields of the form. The user fills in the fields and clicks **Submit**, or clicks **Decline**. The server gets the answer and continues the call. After the answer, the card becomes a record of the answer, or shows **Declined**.
 

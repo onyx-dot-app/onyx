@@ -10,7 +10,7 @@ from onyx.llm.multi_llm import LitellmLLM
 
 def _make_llm(
     api_base: str = "https://gateway.truefoundry.ai",
-    model_name: str = "openai-main/gpt-4o-mini",
+    model_name: str = "openai-main/gpt-6-luna",
 ) -> LitellmLLM:
     return LitellmLLM(
         api_key="tfy-test-key",
@@ -44,7 +44,7 @@ def test_bare_base_is_not_coerced_to_v1() -> None:
     kwargs = _completion_kwargs(llm)
     assert kwargs["custom_llm_provider"] == "openai"
     assert kwargs["base_url"] == "https://gateway.truefoundry.ai"
-    assert kwargs["model"] == "openai-main/gpt-4o-mini"
+    assert kwargs["model"] == "openai-main/gpt-6-luna"
 
 
 def test_self_hosted_base_keeps_its_path_and_drops_the_trailing_slash() -> None:

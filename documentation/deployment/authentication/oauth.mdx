@@ -14,7 +14,7 @@ Google is one of three provider types. See [SSO Providers](/deployment/authentic
 
 ## Guide
 
-### Step 1: Create a Google Cloud Project
+### Step 1: Create a Google Cloud project
 
 1. Go to the [Google Cloud Console](https://console.cloud.google.com/) and sign in.
 2. Create a new project, or select an existing one.
@@ -30,7 +30,7 @@ Onyx reads the user's name and email from the People API.
 
 ![Enable Google People API](/assets/deployment/gcc_people_api.webp)
 
-### Step 3: Configure the OAuth Consent Screen
+### Step 3: Configure the OAuth consent screen
 
 1. Go to **APIs & Services → OAuth consent screen**.
 2. Choose **Internal** to limit sign-in to users in your Google Workspace. Choose **External** to allow any Google account.
@@ -58,7 +58,7 @@ Use the provider name you plan to enter in Onyx. The example below uses `google`
 
 ![OAuth client details](/assets/deployment/gcc_oauth_client_details.webp)
 
-### Step 5: Add the Provider in Onyx
+### Step 5: Add the provider in Onyx
 
 1. In Onyx, go to **Admin Panel → Organization → SSO Providers**.
 2. Click **Add Provider** and set **Provider Type** to **Google**.
@@ -76,7 +76,7 @@ Use the provider name you plan to enter in Onyx. The example below uses `google`
 
 Users now see a **Sign in with Google** button on the login page.
 
-## Customizing Requested Scopes
+## Customizing requested scopes
 
 By default Onyx requests `openid`, `email`, and `profile`. To request different scopes, edit the provider and set **Scopes**. Leave it empty to use the defaults.
 
@@ -88,7 +88,7 @@ Turn on **Enable PKCE** in the provider form to add Proof Key for Code Exchange 
 
 To force PKCE for every OAuth and OIDC provider on the deployment, set `OIDC_PKCE_ENABLED=true`. The form then shows the switch as on and locked.
 
-## Upgrading from an Older Version
+## Upgrading from an older version
 
 Before v4.4, Google sign-in was set with `AUTH_TYPE=google_oauth`, `OAUTH_CLIENT_ID`, and `OAUTH_CLIENT_SECRET`. When you upgrade, Onyx creates an SSO provider named `google` from these variables. Existing users keep their accounts.
 

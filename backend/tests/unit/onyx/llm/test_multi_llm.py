@@ -1681,7 +1681,7 @@ def test_azure_openai_model_uses_httphandler_client() -> None:
     llm = LitellmLLM(
         api_key="test_key",
         model_provider=LlmProviderNames.AZURE,
-        model_name="gpt-4o",
+        model_name="gpt-6-luna",
         api_base="https://my-resource.openai.azure.com",
         api_version="2024-02-15-preview",
         max_input_tokens=128000,
@@ -1698,7 +1698,7 @@ def test_azure_openai_model_uses_httphandler_client() -> None:
                         index=0,
                     )
                 ],
-                model="gpt-4o",
+                model="gpt-6-luna",
             ),
         ]
         mock_completion.return_value = litellm.stream_chunk_builder(mock_stream_chunks)
@@ -2868,7 +2868,7 @@ def test_raw_none_request_omits_schemas_where_the_adapter_cannot_forbid_calls(
 @pytest.mark.parametrize(
     "model_provider, model_name, expected_choice",
     [
-        (LlmProviderNames.OPENAI, "gpt-4.1", ToolChoiceOptions.NONE),
+        (LlmProviderNames.OPENAI, "gpt-6-luna", ToolChoiceOptions.NONE),
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", ToolChoiceOptions.NONE),
         (LlmProviderNames.VERTEX_AI, "gemini-2.5-pro", ToolChoiceOptions.NONE),
         (LlmProviderNames.BEDROCK, _BEDROCK_CLAUDE, ToolChoiceOptions.AUTO),
@@ -4251,7 +4251,7 @@ def test_track_llm_cost_applies_override_for_its_model_configuration(
     llm = LitellmLLM(
         api_key="managed-key",
         model_provider=LlmProviderNames.OPENAI,
-        model_name="gpt-4o",
+        model_name="gpt-6-luna",
         max_input_tokens=128000,
         model_configuration_id=42,
     )
@@ -4328,7 +4328,7 @@ def test_routed_model_strips_provider_prefix_and_ignores_router_name(
 def test_routed_model_ignored_for_non_router_models(
     default_multi_llm: LitellmLLM,
 ) -> None:
-    assert default_multi_llm._routed_model("gpt-4o-2024-08-06") is None
+    assert default_multi_llm._routed_model("gpt-6-luna") is None
 
 
 def test_track_llm_cost_prices_routed_model(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -4479,7 +4479,7 @@ def test_cancellable_provider_setup_restores_environment_on_failure(
     monkeypatch.setenv(_ENV_LOCK_TEST_KEY, "deployment-value")
     transport = LitellmLLM(
         model_provider=LlmProviderNames.OPENAI,
-        model_name="gpt-5-mini",
+        model_name="gpt-6-luna",
         max_input_tokens=10000,
         api_key="test-key",
         custom_config={_ENV_LOCK_TEST_KEY: "request-value"},
@@ -4507,7 +4507,7 @@ def test_cancellable_provider_setup_restores_environment_on_failure(
         (LlmProviderNames.OPENAI, "gpt-5", True),
         (LlmProviderNames.AZURE, "gpt-5", False),
         (LlmProviderNames.LITELLM_PROXY, "gpt-5", False),
-        (LlmProviderNames.OPENAI, "ft:gpt-4o:example:test", False),
+        (LlmProviderNames.OPENAI, "ft:gpt-6-luna:example:test", False),
         (LlmProviderNames.OPENAI, "unknown-model", False),
         (LlmProviderNames.ANTHROPIC, "claude-sonnet-4-5", False),
         # An OpenAI-compatible server, such as vLLM, serving a non-OpenAI model.

@@ -14,7 +14,7 @@ icon: "sliders"
 
 Onyx Lite is a minimal deployment of Onyx designed for teams that only need the core LLM chat experience without connectors or RAG search. It is ideal for resource-constrained environments, quick evaluations, or use cases where you want to bring your own LLM and tools without ingesting external data sources.
 
-### What's Included
+### What's included
 
 Onyx Lite retains the following capabilities:
 
@@ -25,7 +25,7 @@ Onyx Lite retains the following capabilities:
 - Agent knowledge
 - Agents (without RAG retrieval)
 
-### What's Removed
+### What's removed
 
 Onyx Lite disables or does not use:
 
@@ -36,7 +36,7 @@ Onyx Lite disables or does not use:
 - **Object store / S3 file storage**: PostgreSQL handles file storage instead, even if the object store is running
 - **Connectors**: all data source connectors are disabled
 
-### How It Works
+### How it works
 
 Onyx Lite is not a separate application. It uses the same Onyx images with a configuration that stores files, cache data, and sessions in PostgreSQL and disables vector database access. The key environment variables that drive this are:
 
@@ -146,7 +146,7 @@ Onyx Lite is not a separate application. It uses the same Onyx images with a con
   </Accordion>
 </AccordionGroup>
 
-## Commonly Configured Options
+## Commonly configured options
 
 ### Authentication
 
@@ -168,7 +168,7 @@ Onyx Lite is not a separate application. It uses the same Onyx images with a con
   </Card>
 </CardGroup>
 
-### Custom Domain
+### Custom domain
 
 To host Onyx on a custom domain, set the `WEB_DOMAIN` environment variable and update your DNS records to point to your public Onyx deployment IP.
 
@@ -223,7 +223,7 @@ METRICS_AUTH_TOKEN="<random-secret>"   # scrapers send: Authorization: Bearer <r
 
 If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISABLE_METRICS_AUTH=true` only on networks where the API server is not reachable from outside. For the metrics, the worker ports, and example alerts, see [Monitoring](/deployment/production/monitoring).
 
-## Onyx Environment Variables
+## Onyx environment variables
 
 <Info>
   This is not an exhaustive list of all Onyx environment variables.
@@ -791,7 +791,7 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
   </Accordion>
 </AccordionGroup>
 
-## Enterprise Edition Environment Variables
+## Enterprise Edition environment variables
 
 <AccordionGroup>
   <Accordion title="ENV_SEED_CONFIGURATION">

@@ -71,10 +71,10 @@ The easiest way to find a model ID is in the **Models** section of **Settings â†
 <provider-id>/<model-name>
 ```
 
-For example, `12/gpt-5-mini` means:
+For example, `12/gpt-6-luna` means:
 
 - `12` is the Onyx ID for the configured provider.
-- `gpt-5-mini` is the model name configured for that provider.
+- `gpt-6-luna` is the model name configured for that provider.
 
 Use the copied value exactly as the `model` value in your client. Do not replace the provider ID with the provider name. Only models that are enabled for chat appear. There is no fallback to a default model: an unknown ID returns `404`.
 
@@ -98,7 +98,7 @@ const client = new OpenAI({
 });
 
 const completion = await client.chat.completions.create({
-  model: "12/gpt-5-mini",
+  model: "12/gpt-6-luna",
   messages: [{ role: "user", content: "Write a one-line release note." }],
 });
 
@@ -113,7 +113,7 @@ The gateway also supports the OpenAI Responses API. Use the same base URL and mo
 
 ```ts TypeScript
 const response = await client.responses.create({
-  model: "12/gpt-5-mini",
+  model: "12/gpt-6-luna",
   input: "Summarize the purpose of this service in one sentence.",
 });
 
@@ -167,7 +167,7 @@ Claude Code appends `/v1/messages`, which resolves to the gateway's Anthropic Me
 Create a [Codex profile](https://developers.openai.com/codex) at `~/.codex/onyx.config.toml`:
 
 ```toml
-model = "12/gpt-5-mini"
+model = "12/gpt-6-luna"
 model_provider = "onyx_gateway"
 
 [model_providers.onyx_gateway]
@@ -193,7 +193,7 @@ Add the gateway as an OpenAI-compatible provider in your project's `opencode.jso
 ```json
 {
   "$schema": "https://opencode.ai/config.json",
-  "model": "onyx_gateway/12/gpt-5-mini",
+  "model": "onyx_gateway/12/gpt-6-luna",
   "provider": {
     "onyx_gateway": {
       "npm": "@ai-sdk/openai-compatible",
@@ -203,8 +203,8 @@ Add the gateway as an OpenAI-compatible provider in your project's `opencode.jso
         "apiKey": "{env:ONYX_GATEWAY_API_KEY}"
       },
       "models": {
-        "12/gpt-5-mini": {
-          "name": "GPT-5 mini via Onyx"
+        "12/gpt-6-luna": {
+          "name": "GPT-6 Luna via Onyx"
         }
       }
     }

@@ -122,7 +122,7 @@ def _make_app(db_session: Session, user: _StubUser) -> FastAPI:
 
 
 def test_create_then_update_and_list(db_session: Session) -> None:
-    config_id = _seed_config(db_session, display_name="GPT-4o")
+    config_id = _seed_config(db_session, display_name="GPT-6 Luna")
     client = TestClient(_make_app(db_session, _ADMIN))
 
     create = client.post(
@@ -142,7 +142,7 @@ def test_create_then_update_and_list(db_session: Session) -> None:
     row = rows[0]
     assert row["model_configuration_id"] == config_id
     assert row["model_name"] == "gpt-6-sol"
-    assert row["model_display_name"] == "GPT-4o"
+    assert row["model_display_name"] == "GPT-6 Luna"
     assert row["llm_provider_name"] == "Team OpenAI"
     assert row["provider"] == "openai"
     assert isinstance(row["llm_provider_id"], int)
@@ -206,8 +206,8 @@ def test_update_without_override_404s(db_session: Session) -> None:
 
 
 def test_update_moves_override_to_another_model(db_session: Session) -> None:
-    source = _seed_config(db_session, model="gpt-4o")
-    target = _seed_config(db_session, model="gpt-4.1", provider_name="Team B")
+    source = _seed_config(db_session, model="gpt-6-luna")
+    target = _seed_config(db_session, model="gpt-6-sol", provider_name="Team B")
     client = TestClient(_make_app(db_session, _ADMIN))
     assert (
         client.post(
@@ -223,7 +223,7 @@ def test_update_moves_override_to_another_model(db_session: Session) -> None:
     assert moved.status_code == 200
     body = moved.json()
     assert body["model_configuration_id"] == target
-    assert body["model_name"] == "gpt-4.1"
+    assert body["model_name"] == "gpt-6-sol"
     assert body["input_cost_per_mtok"] == 3.0
 
     listed = client.get(_BASE).json()
@@ -258,8 +258,8 @@ def test_move_to_missing_model_404s(db_session: Session) -> None:
 
 
 def test_move_onto_a_model_with_an_override_conflicts(db_session: Session) -> None:
-    source = _seed_config(db_session, model="gpt-4o")
-    target = _seed_config(db_session, model="gpt-4.1", provider_name="Team B")
+    source = _seed_config(db_session, model="gpt-6-luna")
+    target = _seed_config(db_session, model="gpt-6-sol", provider_name="Team B")
     client = TestClient(_make_app(db_session, _ADMIN))
     for config_id in (source, target):
         client.post(_BASE, json={"model_configuration_id": config_id, **_rates()})
