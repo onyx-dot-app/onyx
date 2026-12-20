@@ -10,11 +10,11 @@ icon: "shield-check"
 
 ## Overview
 
-Onyx emits a normalized, structured **audit-event stream** for security-relevant actions — authentication, user and access-control changes, admin configuration changes, and credential access. Every event is a single JSON object, so you can forward the stream to any SIEM — **Splunk, Microsoft Sentinel, Elastic, Google Chronicle, AWS Security Lake** — with no Onyx-side integration to build.
+Onyx emits a normalized, structured **audit-event stream** for security-relevant actions: authentication, user and access-control changes, admin configuration changes, and credential access. Every event is a single JSON object, so you can forward the stream to any SIEM (**Splunk, Microsoft Sentinel, Elastic, Google Chronicle, AWS Security Lake**) with no Onyx-side integration to build.
 
 Field names and the action taxonomy are shaped toward [**OCSF**](https://schema.ocsf.io) (the Open Cybersecurity Schema Framework), so events map cleanly onto the event classes most SIEMs already understand.
 
-This maps directly onto common compliance controls — **SOC 2 CC7** and the **NIST 800-53 / FedRAMP AU** family (AU-2 auditable events, AU-3 record content, AU-6 review, AU-12 generation).
+This maps directly onto common compliance controls: **SOC 2 CC7** and the **NIST 800-53 / FedRAMP AU** family (AU-2 auditable events, AU-3 record content, AU-6 review, AU-12 generation).
 
 ## What gets captured
 
@@ -50,7 +50,7 @@ This maps directly onto common compliance controls — **SOC 2 CC7** and the **N
 
 ## How it works
 
-Audit events are emitted as `INFO` log records on a dedicated **`onyx.audit`** logger. The message body of each record is a single JSON object — Onyx serializes the event itself, so the audit line is identical regardless of your log format.
+Audit events are emitted as `INFO` log records on a dedicated **`onyx.audit`** logger. The message body of each record is a single JSON object. Onyx serializes the event itself, so the audit line is identical regardless of your log format.
 
 Emission is **fail-safe**: it never interrupts a user request or a connector run. High-volume event classes are de-duplicated within a short window. If de-duplication is unavailable, Onyx still emits the event, so an audit event is never silently dropped (you may see a duplicate).
 
@@ -86,7 +86,7 @@ A change to the security settings, which include these categories, is always rec
 User activity events record metadata: ids, the agent, the model, tool names, and document ids. They do not record what the user typed or what the answer said. To add the user's query text to `chat.message_send` and `search.query`, turn on **Include Query Text** (`audit_include_query_text`). Onyx adds the text only when the query history setting is **normal**. When query history is **anonymized** or **disabled**, events never include query text. Answer text is never recorded.
 
 <Tip>
-  Run Onyx with `LOG_FORMAT=json` so that _all_ log records — not just audit events — are machine-parseable, and request/tenant context is promoted to top-level fields. This makes filtering and parsing in your shipper much simpler.
+  Run Onyx with `LOG_FORMAT=json` so that _all_ log records, not just audit events, are machine-parseable, and request/tenant context is promoted to top-level fields. This makes filtering and parsing in your shipper much simpler.
 </Tip>
 
 ## Event schema
@@ -107,7 +107,7 @@ User activity events record metadata: ids, the agent, the model, tool names, and
 | `source_ip` | string \| null | Client IP (from `X-Forwarded-For`). |
 | `extra` | object \| null | Additional non-secret context. |
 
-The `action` values are a stable, append-only contract — safe to filter and build dashboards against. New actions may be added over time; existing ones do not change meaning. A minor schema version adds fields. Configure your parser to accept fields it does not know.
+The `action` values are a stable, append-only contract, safe to filter and build dashboards against. New actions may be added over time; existing ones do not change meaning. A minor schema version adds fields. Configure your parser to accept fields it does not know.
 
 ### Actor fields
 
@@ -196,7 +196,7 @@ source = '. = parse_json!(.message)'
 </CodeGroup>
 
 <Info>
-  Filter on the `onyx.audit` **prefix** to capture everything. The stream is also split into per-class child loggers — `onyx.audit.authentication`, `onyx.audit.account_change`, `onyx.audit.user_access_management`, `onyx.audit.group_management`, `onyx.audit.api_activity`, and `onyx.audit.credential_access` — if you want to route classes to different destinations.
+  Filter on the `onyx.audit` **prefix** to capture everything. The stream is also split into per-class child loggers (`onyx.audit.authentication`, `onyx.audit.account_change`, `onyx.audit.user_access_management`, `onyx.audit.group_management`, `onyx.audit.api_activity`, and `onyx.audit.credential_access`) if you want to route classes to different destinations.
 </Info>
 
 ## Check that Onyx writes events
@@ -231,7 +231,7 @@ Every `action` value, what triggers it, and the fields most useful for building 
 
 ### User & access management
 
-`ocsf_class: account_change` or `user_access_management` — `resource_type` is `user`.
+`ocsf_class: account_change` or `user_access_management`. `resource_type` is `user`.
 
 | `action` | Triggered when | `resource_id` | Key `extra` fields |
 | --- | --- | --- | --- |
@@ -246,7 +246,7 @@ Every `action` value, what triggers it, and the fields most useful for building 
 
 ### Group management
 
-`ocsf_class: group_management` — `resource_type` is `user_group`.
+`ocsf_class: group_management`. `resource_type` is `user_group`.
 
 | `action` | Triggered when | `resource_id` | Key `extra` fields |
 | --- | --- | --- | --- |
@@ -317,7 +317,7 @@ For example, to see what an MCP client read after a user approved it, filter on 
 
 `onyx.audit.credential_access`
 
-Credential-decrypt events predate the generalized schema and are emitted on a **flat, legacy field set** for backward compatibility. They share the `onyx.audit` logger tree and the same fail-safe / fail-open behavior, but do **not** carry the generalized fields — there is no `action`, `ocsf_class`, `outcome`, `resource_type`/`resource_id`, `extra`, or nested `actor` object, and the client IP is `client_ip` (not `source_ip`). Parse this stream separately; detection rules written against the generalized schema will not match it.
+Credential-decrypt events predate the generalized schema and are emitted on a **flat, legacy field set** for backward compatibility. They share the `onyx.audit` logger tree and the same fail-safe / fail-open behavior, but do **not** carry the generalized fields. There is no `action`, `ocsf_class`, `outcome`, `resource_type`/`resource_id`, `extra`, or nested `actor` object, and the client IP is `client_ip` (not `source_ip`). Parse this stream separately; detection rules written against the generalized schema will not match it.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -341,4 +341,4 @@ The page shows one status line for each source of logs. A line that starts with 
 ## Notes
 
 - **Secrets are never logged.** Actor objects and `extra` context are scrubbed of credential values by design.
-- For **Onyx Cloud** (multi-tenant) deployments, audit-log forwarding is handled differently since you don't control the log pipeline — [contact us](/security/contact_us) to discuss SIEM delivery options.
+- For **Onyx Cloud** (multi-tenant) deployments, audit-log forwarding is handled differently since you don't control the log pipeline. [Contact us](/security/contact_us) to discuss SIEM delivery options.

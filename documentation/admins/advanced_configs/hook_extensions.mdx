@@ -25,7 +25,7 @@ A hook point is a defined stage in Onyx's pipeline where custom logic can be inj
 - **What** response it expects back
 - A default timeout and fail strategy
 
-Hook points are intentional — once a hook point is added, Onyx commits to maintaining its payload structure, response format, and behavior — meaning it won't change in a breaking way without a proper deprecation process.
+Hook points are intentional. After Onyx adds a hook point, Onyx keeps its payload structure, response format, and behavior stable, and does not change them in a breaking way without a deprecation process.
 
 ### Hooks
 
@@ -64,8 +64,8 @@ If your endpoint is unreachable, times out, or returns an invalid response, Onyx
 
 Once connected, you can:
 
-- **Disconnect Hook** — stop calling the endpoint. Requests in flight finish. Click **Reconnect** to resume
-- **Delete** — remove the hook
+- **Disconnect Hook**: stop calling the endpoint. Requests in flight finish. Click **Reconnect** to resume
+- **Delete**: remove the hook
 
 ## Hook health
 
@@ -119,7 +119,7 @@ Each Lambda example below checks this header only when you set the same key in t
 
 The Document Ingestion hook point lets you intercept every document before it enters the Onyx indexing pipeline. Your endpoint receives the fully-formed document and can filter it out, rewrite its content, or pass it through unchanged.
 
-It runs immediately after Onyx's internal validation and before the indexing pipeline begins — no partial writes have occurred yet.
+It runs immediately after Onyx's internal validation and before the indexing pipeline begins, so no partial writes have occurred yet.
 
 | Setting | Value |
 | --- | --- |
@@ -156,7 +156,7 @@ Onyx sends a `POST` request to your endpoint once per document with the followin
 ```
 
 <Note>
-  All input fields are provided for context only. Your endpoint can only influence the pipeline through the output schema — specifically the `sections` field.
+  All input fields are provided for context only. Your endpoint can only influence the pipeline through the output schema, specifically the `sections` field.
 </Note>
 
 | Field | Type | Required | Description |
@@ -165,11 +165,11 @@ Onyx sends a `POST` request to your endpoint once per document with the followin
 | `title` | string \| null | Yes | Title of the document. |
 | `semantic_identifier` | string | Yes | Human-readable identifier used for display (e.g. file name, page title). |
 | `source` | string | Yes | Connector source type. For the full list of possible values, see [`DocumentSource`](https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/configs/constants.py) in the Onyx source code. |
-| `sections` | object[] | Yes | All sections of the document — both text sections and image sections. |
+| `sections` | object[] | Yes | All sections of the document, both text sections and image sections. |
 | `sections[].text` | string \| null | Yes | Text content. Set for text sections, `null` for image sections. |
 | `sections[].link` | string \| null | No | Optional URL associated with this section. |
-| `sections[].image_file_id` | string \| null | No | Opaque image identifier. Set for image sections, `null` for text sections. Image content is not included — hooks can reorder or drop image sections but cannot read or modify the image. |
-| `metadata` | object | Yes | Key-value metadata. Values are always `string[]`. Connector-specific — see below. |
+| `sections[].image_file_id` | string \| null | No | Opaque image identifier. Set for image sections, `null` for text sections. Image content is not included. Hooks can reorder or drop image sections but cannot read or modify the image. |
+| `metadata` | object | Yes | Key-value metadata. Values are always `string[]`. Connector-specific. See below. |
 | `doc_updated_at` | string \| null | Yes | Timestamp of the last update at the source in the format `YYYY-MM-DDTHH:MM:SS.ffffff+00:00`, or `null` if unknown. |
 | `primary_owners` | object[] \| null | Yes | Primary owners of the document, or `null` if not available. |
 | `primary_owners[].display_name` | string \| null | No | Human-readable name of the owner. |
@@ -186,7 +186,7 @@ The keys present in `metadata` depend on the connector source. Below are a few e
 | --- | --- |
 | Confluence | `space`, `labels` |
 | Jira | `key`, `project`, `project_name`, `issuetype`, `status`, `priority`, `assignee`, `assignee_email`, `reporter`, `reporter_email`, `labels`, `created`, `updated`, `duedate`, `resolution`, `resolution_date`, `parent` |
-| File | Arbitrary user-defined tags. You can embed custom key-value pairs directly in the file using an `ONYX_METADATA` block — see the [File connector docs](/admins/connectors/official/file) for details. |
+| File | Arbitrary user-defined tags. You can embed custom key-value pairs directly in the file using an `ONYX_METADATA` block. See the [File connector docs](/admins/connectors/official/file) for details. |
 
 **Example**
 
@@ -368,7 +368,7 @@ curl -X POST https://<your-function-url> \
   }'
 ```
 
-Once the hook is connected, you can validate end-to-end by adding a File connector and uploading a document. After the connector syncs, search for content from that document in the chat window — if the hook is working correctly, the material should not appear in results since file connector documents are being rejected.
+Once the hook is connected, you can validate end-to-end by adding a File connector and uploading a document. After the connector syncs, search for content from that document in the chat window. If the hook is working correctly, the material should not appear in results since file connector documents are being rejected.
 
 <img
   className="rounded-image"
@@ -385,7 +385,7 @@ Once the hook is connected, you can validate end-to-end by adding a File connect
 <img
   className="rounded-image"
   src="/assets/admins/advanced_configs/document_ingestion_test.webp"
-  alt="Document Ingestion Test — File Content Not Found"
+  alt="Document Ingestion Test: File Content Not Found"
 />
 
 ---
@@ -397,7 +397,7 @@ The Document Push hook point fires after each document is successfully indexed. 
 Unlike Document Ingestion (which runs before indexing and can modify or drop documents), this hook fires **after** the document has been written to the index.
 
 <Note>
-  Document Push only fires for **public connectors** in **single-tenant** deployments, and only during **incremental syncs** — it does not fire during an initial index or a full re-index from the beginning.
+  Document Push only fires for **public connectors** on self-hosted deployments, and only during **incremental syncs**. It does not fire during an initial index or a full re-index from the beginning.
 </Note>
 
 | Setting | Value |
@@ -452,7 +452,7 @@ Onyx sends a `POST` request to your endpoint once per successfully indexed docum
 
 ### Output schema
 
-The response body is **not used** — any `2xx` status code is treated as success. Your endpoint can return an empty body or any JSON object.
+The response body is **not used**. Any `2xx` status code is treated as success. Your endpoint can return an empty body or any JSON object.
 
 ### Lambda example
 
@@ -650,7 +650,7 @@ curl -X POST https://<your-function-url> \
   }'
 ```
 
-Once the hook is connected, you can also validate the logic directly in the Onyx chat window. Try sending a query that contains a blocked keyword (e.g. "ssn" or "phone number") — you should see the rejection message instead of a response. Queries without blocked keywords should pass through normally.
+Once the hook is connected, you can also validate the logic directly in the Onyx chat window. Try sending a query that contains a blocked keyword (for example, "ssn" or "phone number"). You should see the rejection message instead of a response. Queries without blocked keywords should pass through normally.
 
 <img
   className="rounded-image"
@@ -665,8 +665,8 @@ Once the hook is connected, you can also validate the logic directly in the Onyx
 If your use case requires a pipeline injection point that doesn't exist yet, open a GitHub issue describing:
 
 - **Where** in the pipeline you need to inject logic (e.g. after retrieval, before document indexing)
-- **What your endpoint would receive** — what context does it need to do its job?
-- **What your endpoint would return** — how should Onyx change its behavior based on your response?
-- **Use cases** — what problem does this solve? Are other customers likely to need the same point?
+- **What your endpoint would receive**: what context does it need to do its job?
+- **What your endpoint would return**: how should Onyx change its behavior based on your response?
+- **Use cases**: what problem does this solve? Are other customers likely to need the same point?
 
-The Onyx team reviews proposals and implements hook points that have broad applicability. Once a hook point is added, Onyx commits to maintaining its payload structure, response format, and behavior — meaning it won't change in a breaking way without a proper deprecation process. Because of this long-term commitment, each proposal is evaluated carefully before being added.
+The Onyx team reviews proposals and implements hook points that have broad applicability. After Onyx adds a hook point, Onyx keeps its payload structure, response format, and behavior stable, and does not change them in a breaking way without a deprecation process. Because of this long-term commitment, each proposal is evaluated carefully before being added.
