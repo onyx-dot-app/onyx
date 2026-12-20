@@ -825,6 +825,26 @@ describe("useSendChatMessageFromURL", () => {
       preview.remove();
     }
   });
+
+  test("send-on-load=false does not send", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.USER_PROMPT]: "hello",
+      [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "false",
+    });
+    global.fetch = jest.fn(async () => new Response("[]", { status: 200 }));
+    const onSubmit = jest.fn();
+
+    renderHook(() =>
+      useSendChatMessageFromURL({
+        onSubmit,
+        toolConfiguration,
+      })
+    );
+
+    await act(async () => {});
+    expect(onSubmit).not.toHaveBeenCalled();
+    mockSearchParams = SEND_ON_LOAD_PARAMS;
+  });
 });
 
 describe("usePublishedFiles", () => {
