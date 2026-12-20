@@ -680,17 +680,19 @@ class SlackRateLimiter:
             return
 
         wait_time = 0
-        while (
-            self.active_question >= self.max_qpm
-            or self.waiting_questions[0] != func_randid
-        ):
-            if wait_time > self.max_wait_time:
-                raise TimeoutError
-            time.sleep(2)
-            wait_time += 2
-            self.refill()
-
-        del self.waiting_questions[0]
+        try:
+            while (
+                self.active_question >= self.max_qpm
+                or self.waiting_questions[0] != func_randid
+            ):
+                if wait_time > self.max_wait_time:
+                    raise TimeoutError
+                time.sleep(2)
+                wait_time += 2
+                self.refill()
+        finally:
+            if func_randid in self.waiting_questions:
+                self.waiting_questions.remove(func_randid)
 
 
 def get_feedback_visibility() -> FeedbackVisibility:
