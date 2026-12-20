@@ -134,6 +134,12 @@ export {
   type InputNumberProps,
 } from "@opal/components/inputs/numbers/input-number/components";
 
+/* InputSlider */
+export {
+  InputSlider,
+  type InputSliderProps,
+} from "@opal/components/inputs/numbers/input-slider/components";
+
 /* InputSingleUpload */
 export {
   default as InputSingleUpload,
