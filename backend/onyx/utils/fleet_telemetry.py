@@ -526,7 +526,8 @@ class FailureCounts:
 
 
 _failure_counts: FailureCounts = FailureCounts()
-os.register_at_fork(after_in_child=_failure_counts.reset)
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_failure_counts.reset)
 
 
 def count_failure(failure: LoginFailure | MCPFailure) -> None:
