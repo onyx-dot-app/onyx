@@ -1,7 +1,17 @@
 from io import BytesIO
 from unittest import mock
 
-from onyx.file_processing.extract_file_text import detect_encoding
+from onyx.file_processing.extract_file_text import detect_encoding, read_text_file
+
+
+def test_utf8_bom_is_not_kept_in_the_text() -> None:
+    """Excel writes a UTF-8 BOM; it is a signature, not the first cell's text."""
+    data = b"\xef\xbb\xbfName,Age\nAlice,30\n"
+    encoding = detect_encoding(BytesIO(data))
+    assert encoding == "utf-8-sig"
+
+    text, _ = read_text_file(BytesIO(data), encoding=encoding)
+    assert text.startswith("Name,Age")
 
 
 def test_utf8_cyrillic_returns_utf8_without_chardet() -> None:
