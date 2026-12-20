@@ -134,6 +134,7 @@ class ReleaseGateTests(unittest.TestCase):
             "build-sandbox-host-agent",
             "build-sandbox-rootfs",
             "verify-sandbox-rootfs",
+            "publish-sandbox-runtime",
             "publish-sandbox-host-agent",
             "publish-sandbox-rootfs",
         ):
