@@ -32,7 +32,7 @@
   large is searched instead ([[projects]]).
 - **Long chats** keep working. When a request reaches about 85% of the model's
   usable input, older history is summarized before the model call. Subagents
-  do the same. The user does not see the summary.
+  do the same. The user sees a "Context compacted" divider, not the summary.
 - **Admins** can override the built-in system prompt on the default assistant.
   A null `system_prompt` inherits the built-in prompt. An empty string is an explicit
   override. An agent can replace the base prompt fully.
