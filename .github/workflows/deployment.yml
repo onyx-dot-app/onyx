@@ -377,7 +377,7 @@ jobs:
         uses: ./.github/actions/build-sandbox-rootfs
         with:
           version: ${{ github.ref_name }}
-          source-image: onyxdotapp/craft-runtime@${{ needs.build-sandbox-runtime.outputs.runtime-digest }}
+          source-image: onyxdotapp/craft-runtime:${{ github.ref_name }}@${{ needs.build-sandbox-runtime.outputs.runtime-digest }}
 
   audit-sandbox-runtime:
     needs: [determine-builds, build-audit, build-sandbox-runtime]

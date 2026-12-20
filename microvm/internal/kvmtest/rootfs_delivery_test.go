@@ -42,6 +42,9 @@ for d in tool-results artifacts; do touch /tmp/onyx/$d/p && rm /tmp/onyx/$d/p &&
 // Inputs: KVM_RD_IMAGE (the root drive image, Dockerfile.image), KVM_RD_DIR
 // (a work dir the agent container can mount), and the template build inputs
 // (KVM_AGENT_BIN, KVM_AGENT_IMAGE, KVM_DATA_DIR, KVM_ARTIFACTS_DIR).
+// KVM_RD_TEMPLATE_TAG (optional): the SANDBOX_FC_TEMPLATE value that
+// deployments of this drive use. The API finds a template only by that tag,
+// so the template must be named "<tag>-<hash>".
 func TestRootfsDeliveryKVM(t *testing.T) {
 	e := loadEnv()
 	_ = newCommand(t, e)
@@ -173,6 +176,10 @@ func TestRootfsDeliveryKVM(t *testing.T) {
 	t.Logf("BENCH template_build_ms=%d built=%v template=%s ca=%q", br.GetBuildMs(), br.GetBuilt(), tpl.GetVersion(), tpl.GetCaFingerprint())
 	if tpl.GetCaFingerprint() != "" || !tpl.GetCompatible() {
 		t.Fatalf("template %v", tpl)
+	}
+	if want := os.Getenv("KVM_RD_TEMPLATE_TAG"); want != "" && !strings.HasPrefix(tpl.GetVersion(), want+"-") {
+		t.Fatalf("template %s: SANDBOX_FC_TEMPLATE=%s does not select it (root drive source %s)",
+			tpl.GetVersion(), want, rf.Manifest.SourceImage.Ref)
 	}
 	v1 := createInit(tpl.GetVersion())
 	expect(v1, "curl, CA 1", rdCurl, "mitm-ok deployment-one example.com", true)
