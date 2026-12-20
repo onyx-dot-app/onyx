@@ -26,7 +26,7 @@ assert m["guest"]["egress"]["ca_install"] == "runtime", m["guest"]["egress"]
 ref = (m.get("source_image") or {}).get("ref", "")
 last_segment = ref.rsplit("@", 1)[0].rsplit("/", 1)[-1]
 tag = last_segment.split(":", 1)[1] if ":" in last_segment else ""
-assert any(c.isalnum() for c in tag), (
+assert any(c.isascii() and c.isalnum() for c in tag), (
     f"source_image.ref must include a tag so the host agent names the template after it: {ref!r}"
 )
 PY
@@ -115,13 +115,16 @@ self_test() {
 EOF
   make_context "${work}/out" "${work}/ctx"
 
+  local err rc
   for bad_ref in \
     "onyxdotapp/craft-runtime@sha256:$(printf '%064d' 0)" \
     "127.0.0.1:5000/craft-runtime" \
     "onyxdotapp/craft-runtime:" \
     "onyxdotapp/craft-runtime:---"; do
-    if bash "${here}/build-rootfs.sh" --image "${bad_ref}" --daemon-bin /bin/true --python-relay 2>/dev/null; then
-      echo "build-rootfs.sh accepted untagged source image: ${bad_ref}" >&2
+    rc=0
+    err=$(bash "${here}/build-rootfs.sh" --image "${bad_ref}" --daemon-bin /bin/true --python-relay 2>&1) || rc=$?
+    if [ "${rc}" -ne 2 ] || ! grep -q -- "--image must include a tag" <<<"${err}"; then
+      echo "build-rootfs.sh did not reject untagged source image with exit 2 (${bad_ref}, rc=${rc}): ${err}" >&2
       exit 1
     fi
   done
@@ -129,8 +132,10 @@ EOF
   mkdir -p "${work}/bad-ref-out"
   cp --sparse=always "${work}/out/rootfs.ext4" "${work}/bad-ref-out/rootfs.ext4"
   sed 's/craft-runtime:check@/craft-runtime@/' "${work}/out/manifest.json" >"${work}/bad-ref-out/manifest.json"
-  if bash "${here}/check-image.sh" --context-from "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>/dev/null; then
-    echo "make_context accepted a manifest with an untagged source_image.ref" >&2
+  rc=0
+  err=$(bash "${here}/check-image.sh" --context-from "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>&1) || rc=$?
+  if [ "${rc}" -eq 0 ] || ! grep -q -- "source_image.ref must include a tag" <<<"${err}"; then
+    echo "make_context did not reject untagged source_image.ref (rc=${rc}): ${err}" >&2
     exit 1
   fi
   docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" -t craft-fc-rootfs-check:local "${work}/ctx" >/dev/null
