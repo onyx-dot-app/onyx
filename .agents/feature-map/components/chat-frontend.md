@@ -645,7 +645,7 @@
   tab, back on its tile, or on the Files tab for a file without one, or the
   active document's tab, then closes the panel. Multi-model turns have no sandbox, so they publish no files.
 - **A user reads a diagram in an answer.** A closed ```` ```mermaid ````
-  fence renders as a diagram in the code panel (`lib/answerText/mermaidBlock.tsx`),
+  fence renders as a diagram in an Opal `DiagramPanel` (`lib/answerText/mermaidBlock.tsx`),
   in every view built on `lib/answerText/remarkPlugins.ts:markdownRemarkPlugins`:
   answers, deep research reports, markdown file previews and `MinimalMarkdown`.
   A plugin list never names the same plugin twice, because unified merges
