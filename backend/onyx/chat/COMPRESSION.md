@@ -45,7 +45,9 @@ Regeneration validates the cutoff against the selected history before using it.
 ## Compaction before the prompt cache expires
 
 A user who returns after the provider's cache entry expires makes the next turn write the whole history to the cache again.
-`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of the write it saves:
+`chat/cache_expiry.py` compacts an idle chat shortly before that happens, when compaction costs at most half of what it saves the next turn.
+The saving is the next turn's first request without compaction less the same request after it, both priced in full, so a compacted request below a long-context price tier saves the tier premium on all of its tokens (`agents/README.md`, "Long-context price tiers").
+The summarized tokens are cl100k counts, so they are scaled by the provider's prompt tokens per counted token on the turn's last request (`provider_token_scale`):
 
 - Only models whose prompt cache adapter gives a lifetime qualify (`cache_lifetime_seconds`), and only a turn that the server starts with the question tool: one model, no bot or incognito chat, and a deployment with Celery workers.
   The light worker consumes the `chat_compaction` queue (`CELERY_WORKER_QUEUES`); a deployment that starts it with its own `-Q` list must include that queue, or the tasks expire unused.

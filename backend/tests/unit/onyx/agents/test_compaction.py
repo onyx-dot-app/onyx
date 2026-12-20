@@ -67,6 +67,7 @@ from onyx.chat.models import (
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.configs.constants import MessageType
+from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
@@ -2125,3 +2126,33 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         messages[0],
         *messages[covered_index + 1 :],
     ]
+
+
+# Haiku's input limit after the safety margin.
+LIMIT = int(1_000_000 * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "recent"),
+    [
+        # Below the tier the tail is 20% of the limit; above it, 20% of the
+        # tier, so the compacted request costs the base rates.
+        (50_000, int(LIMIT * 0.2)),
+        (130_000, 20_000),
+    ],
+)
+def test_context_budget_of_a_model_with_a_price_tier(
+    prompt_tokens: int, recent: int
+) -> None:
+    # Claude Haiku 5.5 bills a whole request above 100K prompt tokens at 5x.
+    model = ContextModel(
+        max_input_tokens=1_000_000,
+        model_provider="anthropic",
+        model_name="claude-haiku-5-5",
+    )
+    budget = context_budget(model, prompt_tokens=prompt_tokens)
+    assert (budget.input_limit, budget.trigger, budget.recent) == (
+        LIMIT,
+        int(LIMIT * 0.85),
+        recent,
+    )
