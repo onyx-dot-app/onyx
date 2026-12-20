@@ -19,6 +19,11 @@ on:
         description: Image digest from the successful release audit.
         type: string
         required: true
+      test-run:
+        description: Tag in the ephemeral ECR cache instead of Docker Hub.
+        type: boolean
+        required: false
+        default: false
     secrets:
       AWS_OIDC_ROLE_ARN:
         required: true
@@ -139,8 +144,9 @@ jobs:
       contents: read
       id-token: write
     env:
-      IMAGE_TAG: ${{ inputs.release-tag || inputs.version }}
+      IMAGE_TAG: ${{ inputs.test-run && format('craft-fc-host-agent-{0}', inputs.release-tag) || inputs.release-tag || inputs.version }}
       DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+      TEST_RUN: ${{ inputs.test-run }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -153,7 +159,12 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          if [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+          if [ "${TEST_RUN}" = "true" ]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::Expected a sanitized test-run tag."
+              exit 1
+            fi
+          elif [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
             echo "::error::Expected an Onyx release or nightly tag."
             exit 1
           fi
@@ -170,11 +181,19 @@ jobs:
       - name: Check the host agent and disk tools by digest
         run: |
           set -euo pipefail
-          docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-          bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}@${DIGEST}"
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
+          docker pull --platform linux/amd64 "${repo}@${DIGEST}"
+          bash "${AGENT_DIR}/check-image.sh" "${repo}@${DIGEST}"
 
       - name: Tag the checked image
         run: |
           set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
           source .github/scripts/runtime-tags.sh
-          tag_sandbox_image "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${DIGEST:?}"
+          tag_sandbox_image "${repo}:${IMAGE_TAG}" "${DIGEST:?}"

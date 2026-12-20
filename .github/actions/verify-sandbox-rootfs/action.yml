@@ -10,10 +10,10 @@ inputs:
       :<tag>). The KVM delivery test verifies that SANDBOX_FC_TEMPLATE selects
       the template built from this root drive.
     required: true
-  registry-image:
-    description: Repository holding the staged rootfs digest.
+  test-run:
+    description: Pull the staged rootfs digest from the ephemeral ECR cache instead of Docker Hub.
     required: false
-    default: onyxdotapp/craft-fc-artifacts
+    default: "false"
 runs:
   using: composite
   steps:
@@ -26,7 +26,7 @@ runs:
     - name: Verify root drive installation by digest
       env:
         DIGEST: ${{ inputs.digest }}
-        REGISTRY_IMAGE: ${{ inputs.registry-image }}
+        TEST_RUN: ${{ inputs.test-run }}
       shell: bash
       run: |
         set -euo pipefail
@@ -34,13 +34,17 @@ runs:
           echo "::error::Missing or invalid staged rootfs digest."
           exit 1
         fi
-        docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-        bash deployment/craft-fc/rootfs/check-image.sh --image "${REGISTRY_IMAGE}@${DIGEST}"
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        docker pull --platform linux/amd64 "${repo}@${DIGEST}"
+        bash deployment/craft-fc/rootfs/check-image.sh --image "${repo}@${DIGEST}"
 
     - name: Boot the verified drive with the host agent
       env:
         DIGEST: ${{ inputs.digest }}
-        REGISTRY_IMAGE: ${{ inputs.registry-image }}
+        TEST_RUN: ${{ inputs.test-run }}
         TEMPLATE_TAG: ${{ inputs.template-tag }}
       shell: bash
       run: |
@@ -50,6 +54,10 @@ runs:
           echo "::error::Missing template selector tag."
           exit 1
         fi
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
         tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
         cid="$(docker create --platform linux/amd64 "onyxdotapp/craft-fc-artifacts:${tag:?}" /none)"
         trap 'docker rm "${cid}" >/dev/null' EXIT
@@ -58,7 +66,7 @@ runs:
         sudo modprobe kvm_intel
         sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY:-}" \
           "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_RD_TEMPLATE_TAG=${selector:?}" \
-          bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
+          bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${repo}@${DIGEST}"
 
     # The boot check runs docker build as root, which leaves a root-owned
     # buildx folder in the Docker config. Subsequent steps run buildx as the
