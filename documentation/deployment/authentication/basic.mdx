@@ -1,6 +1,6 @@
 ---
 title: "Basic Auth"
-description: "Email and password authentication in Onyx"
+description: "Set up email and password sign-in, sign-up controls, password rules, and email verification"
 icon: "user-lock"
 ---
 
@@ -20,7 +20,13 @@ Set these in **Admin Panel → Organization → Security & Hardening**, in the *
 
 - **Restrict Open Sign-Up**: only invited users can create an account.
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
-- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To pin this setting at deploy time on self-hosted Onyx, set `PASSWORD_AUTH_ENABLED=false` (or `true`) in the environment. Invalid values fail closed to `false`. When set, the environment variable wins over the Admin Panel setting, disables the toggle in the UI, and skips the check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
+- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider, unless an admin set it before then. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login).
+
+To pin password login at deploy time on self-hosted Onyx, set `PASSWORD_AUTH_ENABLED=false` (or `true`) in the environment. An invalid value counts as `false`. The environment variable wins over the Admin Panel setting, turns off the toggle in the UI, and skips the check for an enabled SSO provider.
+
+<Warning>
+  Before you set `PASSWORD_AUTH_ENABLED=false`, configure an SSO provider and test sign-in through it. Otherwise nobody can sign in. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
+</Warning>
 
 ## Password requirements
 

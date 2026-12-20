@@ -51,9 +51,26 @@ Onyx has three plugin types. Each type connects to a different kind of external 
     Enter the URL, then click **Continue**. Onyx checks the URL and finds the type of server or API. For an MCP server, it also finds how users sign in.
   </Step>
   <Step title="Set the sign-in and add">
-    Onyx shows one page of cards. The first card holds the URL, the **Name**, and an optional **Description**. Check the name, then click **Continue** again to show the other cards. Then come the **Endpoints** or the **Schema** of an API; the **Sign-in** section with all of its fields, such as the API key or the redirect URI of your OAuth app; **Access**, with the organization access, the groups, and the users; and **Advanced**, with the transport of an MCP server and the scopes and client authentication of an OAuth client. For an MCP server, the **Sign-in** section marks what the check found as **Recommended**. A custom API starts at the API key or OAuth method that its schema declares, and a GraphQL API that needs a key starts at one key for everyone. Other APIs start at **No sign-in**. Select **API key** and **Organization** to enter a shared key. Click **Add**. Onyx saves the integration, the key and the access together, runs a test call, and opens the integration with the result. When each user signs in with their own account, Onyx opens the integration with no test. **Test Connection** in the page header runs the test again. For an API, the test calls the first read-only action that needs no input. A row's **Test** shows only on such an action. For an MCP server, the test lists the tools of each server that is on, and calls no action. When each user signs in with their own account, the test uses your account. Click **Connect my account** in the page header to connect it. **Disconnect my account** removes it. If the server refuses the account (HTTP 401) when you test it, the account shows **Needs reconnect**. If the server refuses only the test request (HTTP 403), the result says that the key may not have permission for it. The account stays connected.
+    Onyx shows one page of cards. The first card holds the URL, the **Name**, and an optional **Description**. Check the name, then click **Continue** again to show the other cards. The other cards are:
+
+    - **Endpoints** or **Schema**: the endpoints or schema of an API.
+    - **Sign-in**: all of the sign-in fields, such as the API key or the redirect URI of your OAuth app.
+    - **Access**: the organization access, the groups, and the users.
+    - **Advanced**: the transport of an MCP server, and the scopes and client authentication of an OAuth client.
+
+    For an MCP server, the **Sign-in** section marks what the check found as **Recommended**. A custom API starts at the API key or OAuth method that its schema declares, and a GraphQL API that needs a key starts at one key for everyone. Other APIs start at **No sign-in**. Select **API key** and **Organization** to enter a shared key.
+  </Step>
+  <Step title="Save and test">
+    Click **Add**. Onyx saves the integration, the key, and the access together, runs a test call, and opens the integration with the result. When each user signs in with their own account, Onyx opens the integration with no test.
   </Step>
 </Steps>
+
+**Test Connection** in the page header runs the test again:
+
+- For an API, the test calls the first read-only action that needs no input. A row's **Test** shows only on such an action.
+- For an MCP server, the test lists the tools of each server that is on, and calls no action.
+- When each user signs in with their own account, the test uses your account. Click **Connect my account** in the page header to connect it. **Disconnect my account** removes it.
+- If the server refuses the account (HTTP 401), the account shows **Needs reconnect**. If the server refuses only the test request (HTTP 403), the result says that the key may not have permission for it, and the account stays connected.
 
 Follow the guide for the type: [MCP](/admins/plugins/mcp), [OpenAPI](/admins/plugins/openapi), or [Apps](/admins/plugins/apps).
 

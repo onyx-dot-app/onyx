@@ -1,12 +1,16 @@
 ---
 title: "SSO Providers"
-description: "Manage multiple SSO providers from the admin panel"
+description: "Add and manage Google, OIDC, and SAML sign-in providers from the Admin Panel"
 icon: "users-gear"
 ---
 
 Admins add and manage single sign-on (SSO) providers at **Admin Panel → Organization → SSO Providers**. Each provider is one way to sign in: Google, OIDC, or SAML. Changes apply at once. No restart or environment variables are needed.
 
-![SSO Providers page](/assets/deployment/sso_providers_page.webp)
+<img
+  className="rounded-image"
+  src="/assets/deployment/sso_providers_page.webp"
+  alt="The SSO Providers page in the Admin Panel with the list of providers"
+/>
 
 | Plan | What you can do |
 | --- | --- |
@@ -37,7 +41,11 @@ For the setup steps for each type, see [Google OAuth](/deployment/authentication
   </Step>
 </Steps>
 
-![Add SSO Provider modal](/assets/deployment/sso_providers_modal.webp)
+<img
+  className="rounded-image"
+  src="/assets/deployment/sso_providers_modal.webp"
+  alt="The Add Provider dialog with Provider Type, Name, Display Name, and Allowed Email Domains"
+/>
 
 The redirect URI for Google and OIDC providers is:
 
