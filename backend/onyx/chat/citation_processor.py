@@ -602,7 +602,10 @@ class DynamicCitationProcessor:
             if self.citation_mode != CitationMode.HYPERLINK:
                 continue
 
-            formatted_citation_parts.append(f"[[{num}]]({link})")
+            # An unpaired parenthesis would end the Markdown destination early
+            # or stop it from parsing as a link at all
+            markdown_link = link.replace("(", "%28").replace(")", "%29")
+            formatted_citation_parts.append(f"[[{num}]]({markdown_link})")
 
             if doc_id in self.recent_cited_documents:
                 continue

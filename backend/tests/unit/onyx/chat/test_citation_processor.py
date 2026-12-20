@@ -2421,3 +2421,26 @@ class TestPossibleCitationPatternReDoS:
                 DynamicCitationProcessor().possible_citation_pattern.search(segment)
                 is None
             ), f"expected {segment!r} to NOT be treated as a possible citation"
+
+
+@pytest.mark.parametrize(
+    "link, encoded_link",
+    [
+        (
+            "https://example.com/1)%20Policies/Spec.pdf",
+            "https://example.com/1%29%20Policies/Spec.pdf",
+        ),
+        (
+            "https://example.com/Spec%20(draft.pdf",
+            "https://example.com/Spec%20%28draft.pdf",
+        ),
+    ],
+)
+def test_citation_link_parentheses_are_encoded(link: str, encoded_link: str) -> None:
+    """Unpaired parentheses in a URL must not break the Markdown link."""
+    processor = DynamicCitationProcessor()
+    processor.update_citation_mapping({1: create_test_search_doc(link=link)})
+
+    output, _ = process_tokens(processor, ["See [1]."])
+
+    assert output == f"See [[1]]({encoded_link})."
