@@ -14831,6 +14831,11 @@ export interface components {
              * @default false
              */
             is_multi_model_response: boolean;
+            /**
+             * Context Compacted
+             * @default false
+             */
+            context_compacted: boolean;
             request_params?: components["schemas"]["GenerationRequestParams"] | null;
         };
         /** ChatMessageIdentifier */
@@ -15980,6 +15985,14 @@ export interface components {
             index: string;
             /** Nginx */
             nginx: string;
+        };
+        /** ContextCompaction */
+        ContextCompaction: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "context_compaction";
         };
         /** ContextualRagModelUpdateResponse */
         ContextualRagModelUpdateResponse: {
@@ -21644,7 +21657,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["ContextCompaction"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -29072,6 +29085,7 @@ export type ConnectorStatus = components['schemas']['ConnectorStatus'];
 export type ConnectorUpdateRequest = components['schemas']['ConnectorUpdateRequest'];
 export type ConnectorWithCredentialCreateRequest = components['schemas']['ConnectorWithCredentialCreateRequest'];
 export type ContainerVersions = components['schemas']['ContainerVersions'];
+export type ContextCompaction = components['schemas']['ContextCompaction'];
 export type ContextualRagModelUpdateResponse = components['schemas']['ContextualRagModelUpdateResponse'];
 export type CostOverride = components['schemas']['CostOverride'];
 export type CostOverrideCreateRequest = components['schemas']['CostOverrideCreateRequest'];

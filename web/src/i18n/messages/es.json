@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "La ejecución programada se detuvo porque nadie respondió a tiempo a su solicitud de aprobación."
+        },
+        "contextCompacted": {
+          "text": "Contexto compactado"
         }
       },
       "callout": {

@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "Der geplante Lauf wurde beendet, weil niemand die Genehmigungsanfrage rechtzeitig beantwortet hat."
+        },
+        "contextCompacted": {
+          "text": "Kontext komprimiert"
         }
       },
       "callout": {

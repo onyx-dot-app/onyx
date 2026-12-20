@@ -115,6 +115,8 @@ export interface ProcessorState {
   finalAnswerComing: boolean;
   stopPacketSeen: boolean;
   stopReason: StopReason | undefined;
+  // The response summarized the chat's older messages while it ran.
+  contextCompacted: boolean;
 
   toolProcessingDuration: number | undefined;
 
@@ -161,6 +163,7 @@ export function createInitialState(nodeId: number): ProcessorState {
     finalAnswerComing: false,
     stopPacketSeen: false,
     stopReason: undefined,
+    contextCompacted: false,
     toolProcessingDuration: undefined,
     toolGroups: [],
     potentialDisplayGroups: [],
@@ -593,6 +596,13 @@ function addPacketToGroup(
 
 function processPacket(state: ProcessorState, packet: Packet): void {
   if (!packet) return;
+
+  // A compaction is no step and no text: it must not open a group or end the
+  // groups before it.
+  if (packet.obj.type === PacketType.CONTEXT_COMPACTION) {
+    state.contextCompacted = true;
+    return;
+  }
 
   // Handle turn transitions (inject SECTION_END for previous groups)
   handleTurnTransition(state, packet);

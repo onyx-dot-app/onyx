@@ -452,7 +452,8 @@ its background task end ([[#pure-asgi-middleware]]).
    load-test parser (`tools/loadtest/onyx_client/stream_parser.py`) and the
    public developer docs (`documentation/developers/`). To find the current
    set, run `git grep -l reasoning_delta`. A
-   missing entry is a silent break.
+   missing entry is a silent break. `context_compaction` is on web only: the other
+   clients ignore it and show no compaction divider.
 2. `old-bytes-across-deploy` **A rename or framing change meets old bytes.**
    `server/query_and_chat/chat_backend.py:resume_chat_stream` yields the
    buffered blocks without re-encoding, so a

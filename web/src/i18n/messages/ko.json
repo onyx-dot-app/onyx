@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "승인 요청에 제때 응답하지 않아 예약된 실행이 중지되었습니다."
+        },
+        "contextCompacted": {
+          "text": "컨텍스트 압축됨"
         }
       },
       "callout": {

@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "A execução agendada parou porque ninguém respondeu à solicitação de aprovação a tempo."
+        },
+        "contextCompacted": {
+          "text": "Contexto compactado"
         }
       },
       "callout": {

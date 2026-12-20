@@ -203,6 +203,9 @@ export interface Message {
   // Duration in seconds for processing this message (agent messages only)
   processingDurationSeconds?: number;
 
+  /** The chat saved a summary of its older messages under this response. */
+  contextCompacted?: boolean;
+
   // ISO timestamp; set by the client until the saved message loads.
   timeSent?: string;
 }
@@ -281,6 +284,8 @@ export interface BackendMessage {
   current_feedback: string | null;
   // Duration in seconds for processing this message (agent messages only)
   processing_duration_seconds?: number;
+  // The chat saved a summary of its older messages under this response.
+  context_compacted?: boolean;
 
   sub_questions: SubQuestionDetail[];
   comments: any;

@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "The scheduled run stopped because nobody answered its approval request in time."
+        },
+        "contextCompacted": {
+          "text": "Context compacted"
         }
       },
       "callout": {

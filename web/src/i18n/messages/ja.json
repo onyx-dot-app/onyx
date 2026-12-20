@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "承認リクエストに期限内に応答がなかったため、スケジュール実行は停止しました。"
+        },
+        "contextCompacted": {
+          "text": "コンテキストを圧縮しました"
         }
       },
       "callout": {

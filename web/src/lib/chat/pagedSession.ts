@@ -13,6 +13,7 @@ import {
   readWaitingToolRequests,
 } from "@/lib/chat/toolApprovals";
 import type { ChatHistoryPage } from "@/lib/chat/types";
+import { markCompactedResponses } from "@/lib/chat/contextCompaction";
 
 /**
  * Keep loaded history when the latest page attaches to the selected branch.
@@ -224,6 +225,32 @@ export async function reloadLatestChatPage(sessionId: string): Promise<void> {
     });
   } catch (error) {
     console.error("Failed to reload the chat", { sessionId, error });
+  }
+}
+
+/**
+ * Loads the chat's latest page and marks the loaded responses that compacted
+ * since the chat loaded, as a background compaction of an idle chat does.
+ * Nothing else in the chat changes. A failed load changes nothing: the next
+ * check tries again.
+ */
+export async function loadCompactionMarks(sessionId: string): Promise<void> {
+  try {
+    const page = await fetchSettledChatSession(sessionId);
+    const store = useChatSessionStore.getState();
+    const session = store.sessions.get(sessionId);
+    if (!session || session.chatState !== "input") return;
+    const messageTree = markCompactedResponses(
+      session.messageTree,
+      page.messages
+    );
+    if (messageTree !== session.messageTree)
+      store.updateSessionMessageTree(sessionId, messageTree);
+  } catch (error) {
+    console.warn("Could not check the chat for compaction", {
+      sessionId,
+      error,
+    });
   }
 }
 

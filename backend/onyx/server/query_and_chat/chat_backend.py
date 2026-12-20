@@ -117,6 +117,7 @@ from onyx.db.chat import (
     add_chat_session__no_commit,
     add_chats_to_session_from_slack_thread,
     agent_subtree_ids,
+    compacted_response_ids,
     delete_all_chat_sessions_for_user,
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
@@ -1949,6 +1950,9 @@ def _session_messages_and_packets(
     details = [
         translate_db_message_to_chat_message_detail(msg) for msg in session_messages
     ]
+    compacted = compacted_response_ids(db_session, session_id)
+    for detail in details:
+        detail.context_compacted = detail.message_id in compacted
     # Each response replays its tool calls for the frontend.
     tools_by_id = load_session_tools(session_messages, db_session)
     responses = [

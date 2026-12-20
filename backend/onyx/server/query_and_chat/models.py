@@ -537,6 +537,9 @@ class ChatMessageDetail(BaseModel):
     preferred_response_id: int | None = None
     model_display_name: str | None = None
     is_multi_model_response: bool = False
+    # A context summary is saved under this response: the next message
+    # continues from the summary, not the full history.
+    context_compacted: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
 

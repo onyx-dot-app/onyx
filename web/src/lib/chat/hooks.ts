@@ -28,6 +28,8 @@ import {
   PacketType,
   type ToolQuestionRequest,
 } from "@/app/app/services/streamingModels";
+import { needsCompactionCheck } from "@/lib/chat/contextCompaction";
+import { loadCompactionMarks } from "@/lib/chat/pagedSession";
 import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
 import { SWITCH_LABEL } from "@/lib/chat/toolQuestions";
 import type {
@@ -861,6 +863,51 @@ export function useChatSessionStatus(sessionId: string | null) {
     }
   );
   return { data, mutate, suspendedResponseId };
+}
+
+/**
+ * An idle chat left open in a tab can compact in the background, a few
+ * minutes after its latest response. When the tab shows again or the window
+ * takes focus, the shown chat loads its latest page to find the compaction,
+ * so its marks show without a reload. No timer runs.
+ */
+export function useCompactionCheckOnReturn(enabled: boolean): void {
+  useEffect(() => {
+    if (!enabled) return;
+    const lastCheckAt = new Map<string, number>();
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      const { currentSessionId, sessions } = useChatSessionStore.getState();
+      const session = currentSessionId
+        ? sessions.get(currentSessionId)
+        : undefined;
+      if (
+        !currentSessionId ||
+        !session ||
+        session.incognito ||
+        session.chatState !== "input" ||
+        session.historyLoad
+      )
+        return;
+      const now = Date.now();
+      if (
+        !needsCompactionCheck(
+          getLatestMessageChain(session.messageTree),
+          now,
+          lastCheckAt.get(currentSessionId) ?? null
+        )
+      )
+        return;
+      lastCheckAt.set(currentSessionId, now);
+      void loadCompactionMarks(currentSessionId);
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [enabled]);
 }
 
 /**

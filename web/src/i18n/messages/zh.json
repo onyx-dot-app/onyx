@@ -12293,6 +12293,9 @@
         },
         "approvalExpired": {
           "text": "由于无人及时回复审批请求，计划运行已停止。"
+        },
+        "contextCompacted": {
+          "text": "上下文已压缩"
         }
       },
       "callout": {
