@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import useSWR from "swr";
+import type { OAuthProviderGrantInfo } from "@onyx-ai/shared/api";
 import { Button, Card, Text, useCreateModal } from "@opal/components";
 import { SvgUnplug } from "@opal/icons";
 import {
@@ -15,7 +16,6 @@ import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
 import { useUser } from "@/providers/UserProvider";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type { OAuthProviderGrant } from "@/lib/oauth-provider/types";
 
 export default function OAuthProviderConnections() {
   const t = useTranslations("mcpOAuth");
@@ -23,16 +23,16 @@ export default function OAuthProviderConnections() {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const enabled = useSettings().oauth_provider_enabled;
   const { user } = useUser();
-  const [selected, setSelected] = useState<OAuthProviderGrant | null>(null);
+  const [selected, setSelected] = useState<OAuthProviderGrantInfo | null>(null);
   const disconnectModal = useCreateModal();
   const [revoking, setRevoking] = useState(false);
   const { data, error, isLoading, mutate } = useSWR<
-    OAuthProviderGrant[],
+    OAuthProviderGrantInfo[],
     FetchError
   >(
     enabled && user ? [SWR_KEYS.oauthProviderGrants, user.id] : null,
     ([url]: [string, string]) =>
-      errorHandlingFetcher<OAuthProviderGrant[]>(url),
+      errorHandlingFetcher<OAuthProviderGrantInfo[]>(url),
     { shouldRetryOnError: false }
   );
 
@@ -96,6 +96,17 @@ export default function OAuthProviderConnections() {
                   >
                     {grant.client_name}
                   </Text>
+                  {grant.redirect_host && (
+                    <Text
+                      font="secondary-body"
+                      color="text-04"
+                      wordWrap="wrap-anywhere"
+                    >
+                      {t("connections.sendsAccessTo", {
+                        host: grant.redirect_host,
+                      })}
+                    </Text>
+                  )}
                   <Text font="secondary-body" color="text-03">
                     {t("connections.expires", {
                       date: format.dateTime(new Date(grant.expires_at), {

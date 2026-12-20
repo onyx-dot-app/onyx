@@ -7,7 +7,7 @@ from onyx.auth.constants import OAUTH_PROVIDER_MAX_URL_LENGTH
 from onyx.configs import app_configs
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.oauth_provider.models import OAuthProviderSettings
+from onyx.oauth_provider.models import OAuthClientRegistration, OAuthProviderSettings
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
@@ -51,6 +51,20 @@ def validate_oauth_url(value: str, *, allow_query: bool) -> str:
     except ValueError:
         pass
     raise ValueError("Invalid OAuth provider URL")
+
+
+def oauth_url_host(url: str) -> str:
+    """The hostname of a URL that `validate_oauth_url` accepted."""
+    hostname = urlsplit(url).hostname
+    if not hostname:
+        raise RuntimeError("Bug: a validated OAuth URL has no hostname")
+    return hostname
+
+
+def oauth_client_registration(client_id: str) -> OAuthClientRegistration:
+    if client_id.startswith("https://"):
+        return OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
+    return OAuthClientRegistration.DYNAMIC_REGISTRATION
 
 
 def load_oauth_provider_settings() -> OAuthProviderSettings | None:

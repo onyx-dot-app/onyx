@@ -58,9 +58,12 @@ from onyx.oauth_provider.attempts import (
 from onyx.oauth_provider.config import (
     canonical_mcp_resource,
     is_loopback_host,
+    oauth_client_registration,
+    oauth_url_host,
     validate_oauth_url,
 )
 from onyx.oauth_provider.models import (
+    OAuthClientRegistration,
     OAuthProviderAuthorizationCode,
     OAuthProviderSettings,
     OAuthProviderTokenPair,
@@ -179,6 +182,7 @@ def _create_grant(
             user_id=record.user_id,
             client_id=record.authorization.client_id,
             client_name=record.authorization.client_name,
+            redirect_host=oauth_url_host(str(record.authorization.params.redirect_uri)),
             resource=record.authorization.params.resource or "",
             scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
@@ -277,7 +281,10 @@ class OnyxOAuthProvider(OAuthProvider):
             return self.authorization_client.client
         if len(client_id) > OAUTH_PROVIDER_MAX_URL_LENGTH:
             return None
-        if not client_id.startswith("https://"):
+        if (
+            oauth_client_registration(client_id)
+            == OAuthClientRegistration.DYNAMIC_REGISTRATION
+        ):
             stored = await run_in_threadpool(get_oauth_provider_client, client_id)
             if stored is None:
                 return None

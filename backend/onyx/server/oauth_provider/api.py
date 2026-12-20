@@ -37,8 +37,13 @@ from onyx.oauth_provider.attempts import (
     store_authorization_code,
 )
 from onyx.oauth_provider.auth import get_oauth_provider_token_info
-from onyx.oauth_provider.config import require_oauth_provider_settings
+from onyx.oauth_provider.config import (
+    oauth_client_registration,
+    oauth_url_host,
+    require_oauth_provider_settings,
+)
 from onyx.oauth_provider.models import (
+    OAuthClientRegistration,
     OAuthProviderGrantInfo,
     OAuthProviderIntrospection,
     StoredOAuthProviderCode,
@@ -175,11 +180,15 @@ async def consent_details(
             "Restart authorization after changing accounts or workspaces",
         )
     settings = await run_in_threadpool(load_settings)
-    destination = urlsplit(str(pending.params.redirect_uri))
+    registration = oauth_client_registration(pending.client_id)
     response.headers.update(NO_STORE_HEADERS)
     return OAuthConsentInfo(
         client_name=pending.client_name,
-        redirect_origin=f"{destination.scheme}://{destination.netloc}",
+        registration=registration,
+        redirect_host=oauth_url_host(str(pending.params.redirect_uri)),
+        client_id_host=oauth_url_host(pending.client_id)
+        if registration == OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
+        else None,
         account_email=user.email,
         workspace_name=settings.company_name
         or urlsplit(require_oauth_provider_settings().web_url).netloc,

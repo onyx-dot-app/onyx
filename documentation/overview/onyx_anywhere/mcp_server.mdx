@@ -41,7 +41,13 @@ For another client, add your Onyx MCP URL as a remote Streamable HTTP server wit
 
 ## Sign in and approve access
 
-Your client opens Onyx in your browser. Sign in with your own user account, check the app name and account, and select **Allow access**. API keys and service accounts cannot approve access.
+Your client opens Onyx in your browser. Sign in with your own user account and check the page:
+
+- Onyx does not verify app names. Any app can give itself a name such as "Claude". The page marks each app as unverified.
+- **Sends access to** shows the host that receives your access. Make sure that it is the host of your client, for example `claude.ai`. A client that runs on your computer shows `localhost` or `127.0.0.1`.
+- Select **Allow access** only if you started this connection yourself.
+
+API keys and service accounts cannot approve access.
 
 <img
   src="/assets/overview/onyx_anywhere/mcp/oauth_consent.webp"
@@ -84,7 +90,7 @@ After 30 days, sign in and approve access again. If a client reuses an old refre
   width="640"
 />
 
-To revoke an app, open **Settings > 3rd Party Access > Connected apps** in Onyx and select **Disconnect**. Removing Onyx from your client or signing out of Onyx does not revoke access. For a personal access token connection, revoke the token instead.
+Each connected app shows the host that receives its access. To revoke an app, open **Settings > 3rd Party Access > Connected apps** in Onyx and select **Disconnect**. Removing Onyx from your client or signing out of Onyx does not revoke access. For a personal access token connection, revoke the token instead.
 
 To change accounts, sign out of Onyx in your client and connect again with the other account.
 

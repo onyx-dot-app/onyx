@@ -1037,6 +1037,8 @@ class OAuthProviderGrant(Base):
     )
     client_id: Mapped[str] = mapped_column(String(2048), nullable=False)
     client_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # NULL for grants created before the host was recorded.
+    redirect_host: Mapped[str | None] = mapped_column(String(253))
     resource: Mapped[str] = mapped_column(String(2048), nullable=False)
     scopes: Mapped[list[str]] = mapped_column(postgresql.JSONB(), nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(

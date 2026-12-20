@@ -4,17 +4,15 @@ import { useNavigation } from "@opal/navigation";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { Button, Text } from "@opal/components";
+import type { OAuthConsentInfo } from "@onyx-ai/shared/api";
+import { Button, MessageCard, Text } from "@opal/components";
 import { SvgPlug } from "@opal/icons";
 import { AuthLayouts, Section } from "@opal/layouts";
 import { loginPath } from "@/lib/auth/paths";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { submitOAuthProviderConsent } from "@/lib/oauth-provider/api";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import type {
-  OAuthProviderConsentInfo,
-  OAuthProviderDecision,
-} from "@/lib/oauth-provider/types";
+import type { OAuthProviderDecision } from "@/lib/oauth-provider/types";
 
 interface OAuthProviderConsentProps {
   requestId: string;
@@ -30,12 +28,11 @@ export default function OAuthProviderConsent({
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const { data, error, isLoading, mutate } = useSWR<
-    OAuthProviderConsentInfo,
+    OAuthConsentInfo,
     FetchError
   >(
     [SWR_KEYS.oauthProviderConsent(requestId), userId],
-    ([url]: [string, string]) =>
-      errorHandlingFetcher<OAuthProviderConsentInfo>(url),
+    ([url]: [string, string]) => errorHandlingFetcher<OAuthConsentInfo>(url),
     {
       revalidateOnFocus: false,
       revalidateOnReconnect: false,
@@ -104,6 +101,33 @@ export default function OAuthProviderConsent({
             >
               {t("consent.request", { clientName: data.client_name })}
             </Text>
+            <MessageCard
+              variant="warning"
+              outerPadding={1}
+              innerPadding={1}
+              title={t("consent.unverifiedTitle")}
+              description={t("consent.unverifiedDescription")}
+            />
+            <Section height="fit" alignItems="start" gap={1}>
+              <Text
+                as="p"
+                font="main-ui-action"
+                color="text-05"
+                wordWrap="wrap-anywhere"
+              >
+                {t("consent.sendsAccessTo", { host: data.redirect_host })}
+              </Text>
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                wordWrap="wrap-anywhere"
+              >
+                {data.client_id_host
+                  ? t("consent.nameFromHost", { host: data.client_id_host })
+                  : t("consent.nameFromApp")}
+              </Text>
+            </Section>
             <Section height="fit" alignItems="start" gap={1}>
               <Text
                 font="main-ui-body"
@@ -118,13 +142,6 @@ export default function OAuthProviderConsent({
                 wordWrap="wrap-anywhere"
               >
                 {t("consent.workspace", { workspaceName: data.workspace_name })}
-              </Text>
-              <Text
-                font="secondary-body"
-                color="text-03"
-                wordWrap="wrap-anywhere"
-              >
-                {t("consent.appAddress", { origin: data.redirect_origin })}
               </Text>
             </Section>
             <Text font="main-ui-body" color="text-04">

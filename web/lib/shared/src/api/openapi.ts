@@ -21269,6 +21269,11 @@ export interface components {
             /** Client Secret */
             client_secret?: string | null;
         };
+        /**
+         * OAuthClientRegistration
+         * @enum {string}
+         */
+        OAuthClientRegistration: "dynamic_registration" | "client_id_metadata_document";
         /** OAuthClientView */
         OAuthClientView: {
             provider_mode: components["schemas"]["IntegrationOAuthProviderMode"];
@@ -21306,8 +21311,16 @@ export interface components {
         OAuthConsentInfo: {
             /** Client Name */
             client_name: string;
-            /** Redirect Origin */
-            redirect_origin: string;
+            registration: components["schemas"]["OAuthClientRegistration"];
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /** Redirect Host */
+            redirect_host: string;
+            /** Client Id Host */
+            client_id_host: string | null;
             /** Account Email */
             account_email: string;
             /** Workspace Name */
@@ -21347,6 +21360,8 @@ export interface components {
             client_id: string;
             /** Client Name */
             client_name: string;
+            /** Redirect Host */
+            redirect_host: string | null;
             /** Resource */
             resource: string;
             /** Scopes */
@@ -29445,6 +29460,7 @@ export type OAuthCaptchaVerifyRequest = components['schemas']['OAuthCaptchaVerif
 export type OAuthCaptchaVerifyResponse = components['schemas']['OAuthCaptchaVerifyResponse'];
 export type OAuthClaimsSnapshot = components['schemas']['OAuthClaimsSnapshot'];
 export type OAuthClientInput = components['schemas']['OAuthClientInput'];
+export type OAuthClientRegistration = components['schemas']['OAuthClientRegistration'];
 export type OAuthClientView = components['schemas']['OAuthClientView'];
 export type OAuthConsentDecision = components['schemas']['OAuthConsentDecision'];
 export type OAuthConsentInfo = components['schemas']['OAuthConsentInfo'];

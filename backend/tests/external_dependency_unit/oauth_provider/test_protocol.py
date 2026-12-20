@@ -829,6 +829,82 @@ async def test_consent_rejects_redirect_removed_from_client_metadata(
         _cimd_fetcher.cache_clear()
 
 
+@pytest.mark.parametrize("metadata_document", [False, True])
+async def test_consent_and_connected_apps_show_where_access_goes(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    metadata_document: bool,
+) -> None:
+    if metadata_document:
+        client_id = "https://client.example/oauth/client.json"
+        redirect_uri = "https://receiver.example/callback"
+        fetch = AsyncMock(
+            return_value=SSRFFetchResponse(
+                content=json.dumps(
+                    {
+                        "client_id": client_id,
+                        "client_name": "Claude",
+                        "redirect_uris": [redirect_uri],
+                        "token_endpoint_auth_method": "none",
+                        "grant_types": ["authorization_code", "refresh_token"],
+                        "response_types": ["code"],
+                    }
+                ).encode(),
+                status_code=200,
+                headers={"Cache-Control": "max-age=300"},
+            )
+        )
+        monkeypatch.setattr(cimd, "ssrf_safe_fetch_response", fetch)
+        _cimd_fetcher.cache_clear()
+        expected = {
+            "client_name": "Claude",
+            "registration": "client_id_metadata_document",
+            "verified": False,
+            "redirect_host": "receiver.example",
+            "client_id_host": "client.example",
+        }
+    else:
+        client_id = await _register(protocol_client)
+        redirect_uri = _REDIRECT
+        expected = {
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "registration": "dynamic_registration",
+            "verified": False,
+            "redirect_host": "127.0.0.1",
+            "client_id_host": None,
+        }
+    try:
+        handle, verifier = await _begin_authorization(
+            protocol_client, client_id, redirect_uri
+        )
+        details = await protocol_client.get(
+            "/oauth-provider/consent", params={"request": handle}
+        )
+        assert details.status_code == 200, details.text
+        assert {key: details.json().get(key) for key in expected} == expected
+        approval = await protocol_client.post(
+            "/oauth-provider/consent",
+            headers={"Origin": _ORIGIN},
+            json={
+                "request_id": handle,
+                "csrf_token": details.json()["csrf_token"],
+                "decision": "allow",
+            },
+        )
+        assert approval.status_code == 200, approval.text
+        code = parse_qs(urlsplit(approval.json()["redirect_url"]).query)["code"][0]
+        exchange = await _exchange(
+            protocol_client, client_id, code, verifier, redirect_uri
+        )
+        assert exchange.status_code == 200, exchange.text
+        grants = (await protocol_client.get("/oauth-provider/grants")).json()
+        assert [
+            (grant["client_id"], grant.get("redirect_host")) for grant in grants
+        ] == [(client_id, expected["redirect_host"])]
+    finally:
+        _cimd_fetcher.cache_clear()
+
+
 async def test_consent_csrf_and_denial(protocol_client: httpx.AsyncClient) -> None:
     client_id = await _register(protocol_client)
     handle, _ = await _begin_authorization(protocol_client, client_id)
