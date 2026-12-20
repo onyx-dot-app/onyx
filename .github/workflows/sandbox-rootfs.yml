@@ -217,7 +217,7 @@ jobs:
           TEMPLATE_TAG: ${{ inputs.release-tag || inputs.source_image }}
         run: |
           set -euo pipefail
-          template_tag="${TEMPLATE_TAG##*:}"
+          selector="${TEMPLATE_TAG##*:}"
           tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
           cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag:?}" /none)"
           trap 'docker rm "${cid}" >/dev/null' EXIT
@@ -225,7 +225,7 @@ jobs:
           docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
           sudo modprobe kvm_intel
           sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_RD_TEMPLATE_TAG=${template_tag:?}" \
+            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_RD_TEMPLATE_TAG=${selector:?}" \
             bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
 
       # The boot check runs docker build as root, which leaves a root-owned
