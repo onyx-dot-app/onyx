@@ -219,7 +219,10 @@ with free page reporting.
 
 Rootfs delivery (Firecracker only): `.github/workflows/sandbox-rootfs.yml` converts a
 `craft-runtime` tag with no egress CA and publishes
-`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The host agent DaemonSet copies
+`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. The build source must be
+`craft-runtime:<tag>@<digest>`: the template name comes from that tag, and a
+digest alone gives `img-<hash>`, which no `SANDBOX_FC_TEMPLATE` selects. The publish boot check
+(`TestRootfsDeliveryKVM`, `KVM_RD_TEMPLATE_TAG`) fails on that. The host agent DaemonSet copies
 it into `<dataDir>/rootfs` with an init container (`craft.hostAgent.rootfs`).
 The chart takes `<version>` from `craft.hostAgent.rootfs.version` (default: the
 pinned `global.version`, else, with `global.version` empty (the default) or latest, the chart `appVersion` from v6.0.0 on; `.github/workflows/helm-chart-releases.yml` stamps the newest stable

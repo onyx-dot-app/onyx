@@ -22,7 +22,9 @@
 # KVM_SHARD (kit, proxy, template or admission for a subset of full),
 # KVM_S3_BUCKET (TestSavesKVM; without it the test skips), KVM_KEEP_WORK=1,
 # KVM_AGENT_IMAGE (a local image the agent containers run, e.g. a build of
-# microvm/Dockerfile; default: Debian with the agent's tool packages).
+# microvm/Dockerfile; default: Debian with the agent's tool packages),
+# KVM_RD_TEMPLATE_TAG (delivery: the SANDBOX_FC_TEMPLATE that must select the
+# drive's template).
 set -euo pipefail
 
 if [ "$#" -ne 3 ] || [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ] || [ "$(id -u)" -ne 0 ]; then
