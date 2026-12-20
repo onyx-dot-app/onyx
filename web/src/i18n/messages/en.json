@@ -285,14 +285,6 @@
         "description": "Blocked: Onyx never runs the action."
       }
     },
-    "switchList": {
-      "back": {
-        "ariaLabel": "Back"
-      },
-      "toggle": {
-        "ariaLabel": "Toggle {name}"
-      }
-    },
     "toolItem": {
       "unavailable": {
         "label": "Tool unavailable"

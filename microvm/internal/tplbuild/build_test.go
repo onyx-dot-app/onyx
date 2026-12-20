@@ -511,6 +511,30 @@ func TestLoadRootfsChecksTheDriveOrder(t *testing.T) {
 	}
 }
 
+func TestSelects(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	long := strings.Repeat("x", 45)
+	digest := "@sha256:" + strings.Repeat("0", 64)
+	for _, c := range []struct {
+		selector, ref string
+		ok            bool
+	}{
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime:nightly-latest-20261219" + digest, true},
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime" + digest, false},
+		{"v5.2.0-", "onyxdotapp/craft-runtime:v5.2.0-", true},
+		{long, "onyxdotapp/craft-runtime:" + long, true},
+		{"v6.0.0", "onyxdotapp/craft-runtime:v6.0.0-beta.1", false},
+	} {
+		v := Name(c.ref, key)
+		if Selects(c.selector, v) != c.ok {
+			t.Errorf("Selects(%q, %q) = %v, want %v", c.selector, v, !c.ok, c.ok)
+		}
+	}
+	if !Selects("img-aaaaaaaaaaaa", "img-aaaaaaaaaaaa") {
+		t.Error("an exact version must select its template")
+	}
+}
+
 func TestNameAndBootArgs(t *testing.T) {
 	key := strings.Repeat("f", 64)
 	for ref, want := range map[string]string{
