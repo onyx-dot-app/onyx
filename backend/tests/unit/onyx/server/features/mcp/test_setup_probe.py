@@ -86,6 +86,55 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     ]
 
 
+def test_public_probe_counts_tools_on_every_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cursors: list[str | None] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "DELETE":
+            return httpx2.Response(204)
+        if request.method == "GET":
+            return httpx2.Response(405)
+        payload = json.loads(request.content)
+        if "id" not in payload:
+            return httpx2.Response(202)
+        if payload["method"] != "tools/list":
+            return httpx2.Response(200, json=_rpc_reply(payload))
+        cursor = (payload.get("params") or {}).get("cursor")
+        cursors.append(cursor)
+        if cursor is None:
+            result = {
+                "tools": [{"name": "a", "inputSchema": {"type": "object"}}],
+                "nextCursor": "",
+            }
+        elif cursor == "":
+            result = {
+                "tools": [{"name": "b", "inputSchema": {"type": "object"}}],
+                "nextCursor": "p3",
+            }
+        else:
+            assert cursor == "p3"
+            result = {"tools": [{"name": "c", "inputSchema": {"type": "object"}}]}
+        return httpx2.Response(
+            200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result}
+        )
+
+    monkeypatch.setattr(
+        setup_probe,
+        "mcp_ssrf_httpx_client_factory",
+        lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
+    )
+    result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
+    assert result.model_dump() == {
+        "kind": "public",
+        "transport": MCPTransport.STREAMABLE_HTTP,
+        "tool_count": 3,
+        "server_name": "Support tools",
+    }
+    assert cursors == [None, "", "p3"]
+
+
 def test_stream_close_cancels_inflight_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     async def run() -> None:
         cancelled = asyncio.Event()

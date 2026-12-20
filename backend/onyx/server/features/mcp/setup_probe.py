@@ -9,7 +9,10 @@ from mcp import ClientSession
 from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 
 from onyx.db.enums import MCPTransport
-from onyx.server.features.mcp.client import call_mcp_client_function_async
+from onyx.server.features.mcp.client import (
+    _list_all_tools,
+    call_mcp_client_function_async,
+)
 from onyx.server.features.mcp.models import (
     MCPOAuthProbeResult,
     MCPPublicProbeResult,
@@ -166,10 +169,13 @@ async def _probe_transport(
 
         async def inspect(session: ClientSession) -> tuple[str, int]:
             await contacted()
-            tools = await session.list_tools()
+            pages = await _list_all_tools(session)
             # A 2026-07-28 server may leave out its name.
             server_info = session.server_info
-            return server_info.name if server_info else "", len(tools.tools)
+            return (
+                server_info.name if server_info else "",
+                sum(len(page.tools) for page in pages),
+            )
 
         async with asyncio.timeout(5):
             name, tool_count = await call_mcp_client_function_async(
