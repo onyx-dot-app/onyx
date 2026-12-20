@@ -86,7 +86,7 @@ def test_public_requires_mcp_initialization_and_lists_tools_without_credentials(
     ]
 
 
-def test_public_probe_counts_tools_on_every_page(
+def test_public_probe_counts_tools_across_large_pages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cursors: list[str | None] = []
@@ -103,19 +103,14 @@ def test_public_probe_counts_tools_on_every_page(
             return httpx2.Response(200, json=_rpc_reply(payload))
         cursor = (payload.get("params") or {}).get("cursor")
         cursors.append(cursor)
-        if cursor is None:
-            result = {
-                "tools": [{"name": "a", "inputSchema": {"type": "object"}}],
-                "nextCursor": "",
-            }
-        elif cursor == "":
-            result = {
-                "tools": [{"name": "b", "inputSchema": {"type": "object"}}],
-                "nextCursor": "p3",
-            }
-        else:
-            assert cursor == "p3"
-            result = {"tools": [{"name": "c", "inputSchema": {"type": "object"}}]}
+        tool = {
+            "name": f"tool_{len(cursors)}",
+            "description": "x" * (2 * 1024 * 1024),
+            "inputSchema": {"type": "object"},
+        }
+        result: dict = {"tools": [tool]}
+        if cursor != "p3":
+            result["nextCursor"] = "" if cursor is None else "p3"
         return httpx2.Response(
             200, json={"jsonrpc": "2.0", "id": payload["id"], "result": result}
         )
@@ -562,7 +557,7 @@ def test_probe_stops_reading_a_huge_answer(monkeypatch: pytest.MonkeyPatch) -> N
     result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
     assert result.kind == "unreachable"
     # Each transport may read up to the limit and one chunk more.
-    assert sent[0] <= 2 * (setup_probe._MAX_PROBE_BYTES + len(_CHUNK))
+    assert sent[0] <= 2 * (setup_probe.MAX_TOOL_LIST_BYTES + len(_CHUNK))
 
 
 def test_probe_oauth_discovery_stops_reading_a_huge_answer(

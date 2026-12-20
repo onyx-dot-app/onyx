@@ -10,6 +10,7 @@ from mcp.client.auth.utils import extract_resource_metadata_from_www_auth
 
 from onyx.db.enums import MCPTransport
 from onyx.server.features.mcp.client import (
+    MAX_TOOL_LIST_BYTES,
     _list_all_tools,
     call_mcp_client_function_async,
 )
@@ -38,10 +39,6 @@ class MCPProbeCompletion(TypedDict):
 
 
 Progress = Callable[[MCPProbeProgress], Awaitable[None]]
-
-# Any user with create:integrations can probe a URL, so the server must not
-# read an unbounded body into memory for them.
-_MAX_PROBE_BYTES = 5 * 1024 * 1024
 
 
 async def stream_mcp_probe(server_url: str) -> AsyncGenerator[str, None]:
@@ -138,7 +135,7 @@ async def _probe_transport(
     challenges: list[httpx2.Response] = []
     sse_established = False
     # The responses of one transport attempt share the limit.
-    budget = ResponseBudget(_MAX_PROBE_BYTES)
+    budget = ResponseBudget(MAX_TOOL_LIST_BYTES)
 
     async def record_challenge(response: httpx2.Response) -> None:
         # The SSE SDK logs message-POST errors instead of propagating them.
