@@ -41,6 +41,7 @@ from onyx.db.oauth_provider import (
     get_oauth_provider_owner,
     get_oauth_provider_token_owner,
     load_oauth_provider_refresh__no_commit,
+    mark_oauth_provider_client_granted,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
     register_oauth_provider_client,
@@ -193,6 +194,7 @@ def _create_grant(
         )
         session.commit()
     if pair is not None:
+        mark_oauth_provider_client_granted(record.authorization.client_id)
         emit_audit_event(
             AuditAction.OAUTH_GRANT_CREATE,
             AuditOutcome.SUCCESS,
@@ -467,6 +469,7 @@ class OnyxOAuthProvider(OAuthProvider):
         )
         if pair is None:
             raise TokenError("invalid_grant", "Invalid or expired refresh token")
+        await run_in_threadpool(mark_oauth_provider_client_granted, client_id)
         return _token_response(pair)
 
     async def load_access_token(self, token: str) -> AccessToken | None:

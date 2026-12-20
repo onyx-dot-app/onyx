@@ -13,7 +13,7 @@ from fastapi_users.jwt import generate_jwt
 from fastmcp.server.auth import cimd
 from fastmcp.server.auth.ssrf import SSRFFetchError, SSRFFetchResponse
 from redis.asyncio import Redis
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ from onyx.auth.users import (
 )
 from onyx.configs import app_configs
 from onyx.configs.constants import FASTAPI_USERS_AUTH_COOKIE_NAME, AuthBackend
+from onyx.db import oauth_provider as oauth_provider_db
 from onyx.db.engine.async_sql_engine import reset_sqlalchemy_async_engine
 from onyx.db.engine.sql_engine import get_catalog_session
 from onyx.db.enums import Permission
@@ -1218,3 +1219,120 @@ async def test_client_registered_with_older_scopes_may_ask_for_new_ones(
     )
     assert response.status_code == 302, response.text
     assert "error" not in parse_qs(urlsplit(response.headers["location"]).query)
+
+
+async def test_registration_stores_only_the_fields_onyx_reads(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "grant_types": ["authorization_code", "refresh_token"],
+            "logo_uri": "https://client.example/logo.png",
+            "contacts": ["owner@client.example"],
+            "jwks": {"keys": [{"kty": "oct", "k": "a" * 512}]},
+            "software_id": "client-software",
+            "unknown_field": "value",
+        },
+    )
+    assert response.status_code == 201, response.text
+    expected = {
+        "client_id",
+        "client_id_issued_at",
+        "client_name",
+        "redirect_uris",
+        "grant_types",
+        "response_types",
+        "token_endpoint_auth_method",
+        "scope",
+    }
+    assert not {"logo_uri", "contacts", "jwks", "software_id", "unknown_field"} & set(
+        response.json()
+    )
+    with get_catalog_session() as catalog:
+        stored = catalog.get(OAuthProviderClient, response.json()["client_id"])
+        assert stored is not None
+        assert set(stored.client_metadata) == expected
+
+
+async def test_registration_rejects_a_large_body(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+            "jwks": {"keys": [{"kty": "oct", "k": "a" * 5 * 1024}]},
+        },
+    )
+    assert response.status_code == 400
+    assert response.json()["error"] == "invalid_client_metadata"
+
+
+async def test_cleanup_deletes_clients_that_never_complete_a_grant(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    ungranted_id = await _register(protocol_client)
+    granted_id = await _register(protocol_client)
+    code, verifier = await _authorize(protocol_client, granted_id)
+    exchange = await _exchange(protocol_client, granted_id, code, verifier)
+    assert exchange.status_code == 200, exchange.text
+    with get_catalog_session() as catalog:
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == ungranted_id)
+            .values(
+                created_at=OAuthProviderClient.created_at - timedelta(hours=25),
+                last_used_at=OAuthProviderClient.last_used_at - timedelta(hours=25),
+            )
+        )
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == granted_id)
+            .values(created_at=OAuthProviderClient.created_at - timedelta(hours=25))
+        )
+        catalog.commit()
+    # An authorization request that the user does not approve is not a grant.
+    await _begin_authorization(protocol_client, ungranted_id)
+
+    with get_catalog_session() as catalog:
+        oauth_provider_db.delete_idle_oauth_provider_clients__no_commit(
+            catalog, now=datetime.now(timezone.utc)
+        )
+        assert catalog.get(OAuthProviderClient, ungranted_id) is None
+        assert catalog.get(OAuthProviderClient, granted_id) is not None
+        catalog.rollback()
+
+
+async def test_registration_stops_at_the_hourly_limit_of_ungranted_clients(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with get_catalog_session() as catalog:
+        recent_ungranted = catalog.scalar(
+            select(func.count())
+            .select_from(OAuthProviderClient)
+            .where(
+                OAuthProviderClient.last_used_at == OAuthProviderClient.created_at,
+                OAuthProviderClient.created_at
+                > datetime.now(timezone.utc) - timedelta(hours=1),
+            )
+        )
+    assert recent_ungranted is not None
+    monkeypatch.setattr(
+        oauth_provider_db,
+        "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR",
+        recent_ungranted + 1,
+    )
+    await _register(protocol_client)
+    response = await protocol_client.post(
+        "/oauth-provider/register",
+        json={
+            "client_name": protocol_client.headers["X-Mcp-Test-Owner"],
+            "redirect_uris": [_REDIRECT],
+        },
+    )
+    assert response.status_code == 429
+    assert response.json()["error"] == "temporarily_unavailable"

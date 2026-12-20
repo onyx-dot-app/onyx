@@ -4,7 +4,7 @@ from typing import Any, cast
 from uuid import UUID
 
 from mcp.shared.auth import OAuthClientInformationFull
-from sqlalchemy import delete, or_, select, tuple_, update
+from sqlalchemy import and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,6 +14,8 @@ from onyx.auth.constants import (
     OAUTH_PROVIDER_ACCESS_LIFETIME,
     OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME,
     OAUTH_PROVIDER_GRANT_LIFETIME,
+    OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR,
+    OAUTH_PROVIDER_UNGRANTED_CLIENT_LIFETIME,
 )
 from onyx.auth.oauth_provider import (
     OAuthProviderTokenKind,
@@ -50,6 +52,29 @@ OAUTH_PROVIDER_STORAGE_ERRORS = (
     ShardLookupError,
 )
 
+# The registration fields that Onyx reads. Registration drops all other fields.
+OAUTH_PROVIDER_CLIENT_METADATA_FIELDS = frozenset(
+    {
+        "client_name",
+        "redirect_uris",
+        "grant_types",
+        "response_types",
+        "token_endpoint_auth_method",
+        "scope",
+    }
+)
+_STORED_CLIENT_FIELDS = OAUTH_PROVIDER_CLIENT_METADATA_FIELDS | {
+    "client_id",
+    "client_id_issued_at",
+}
+# A grant moves last_used_at away from created_at. Lookups do not move it
+# before the first grant.
+_NEVER_GRANTED = OAuthProviderClient.last_used_at == OAuthProviderClient.created_at
+
+
+class OAuthProviderRegistrationLimitError(Exception):
+    pass
+
 
 def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
     if (
@@ -62,10 +87,23 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
     if client.client_name is not None and len(client.client_name) > 256:
         raise ValueError("OAuth provider client name exceeds 256 characters")
     with get_catalog_session() as session:
+        recent_ungranted = session.scalar(
+            select(func.count())
+            .select_from(OAuthProviderClient)
+            .where(
+                _NEVER_GRANTED,
+                OAuthProviderClient.created_at
+                > datetime.now(timezone.utc) - timedelta(hours=1),
+            )
+        )
+        if (recent_ungranted or 0) >= OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR:
+            raise OAuthProviderRegistrationLimitError()
         session.add(
             OAuthProviderClient(
                 client_id=client.client_id,
-                client_metadata=client.model_dump(mode="json", exclude_none=True),
+                client_metadata=client.model_dump(
+                    mode="json", exclude_none=True, include=set(_STORED_CLIENT_FIELDS)
+                ),
             )
         )
         session.commit()
@@ -86,7 +124,10 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
         ):
             return None
         now = datetime.now(timezone.utc)
-        if now - stored.last_used_at >= timedelta(minutes=5):
+        if (
+            stored.last_used_at != stored.created_at
+            and now - stored.last_used_at >= timedelta(minutes=5)
+        ):
             result = session.execute(
                 update(OAuthProviderClient)
                 .where(
@@ -103,6 +144,18 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
                 if stored is None:
                     return None
         return client
+
+
+def mark_oauth_provider_client_granted(client_id: str) -> None:
+    if len(client_id) > 64:
+        return
+    with get_catalog_session() as session:
+        session.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == client_id, _NEVER_GRANTED)
+            .values(last_used_at=datetime.now(timezone.utc))
+        )
+        session.commit()
 
 
 def _issue_tokens(
@@ -498,8 +551,15 @@ def delete_idle_oauth_provider_clients__no_commit(
 ) -> int:
     result = session.execute(
         delete(OAuthProviderClient).where(
-            OAuthProviderClient.last_used_at
-            <= now - OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME
+            or_(
+                OAuthProviderClient.last_used_at
+                <= now - OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME,
+                and_(
+                    _NEVER_GRANTED,
+                    OAuthProviderClient.created_at
+                    <= now - OAUTH_PROVIDER_UNGRANTED_CLIENT_LIFETIME,
+                ),
+            )
         )
     )
     return cast(CursorResult[Any], result).rowcount or 0

@@ -34,7 +34,9 @@ from onyx.auth.oauth_provider import (
     parse_oauth_provider_token,
 )
 from onyx.db.oauth_provider import (
+    OAUTH_PROVIDER_CLIENT_METADATA_FIELDS,
     OAUTH_PROVIDER_STORAGE_ERRORS,
+    OAuthProviderRegistrationLimitError,
     oauth_provider_tenant_has_members,
 )
 from onyx.oauth_provider.config import (
@@ -54,6 +56,7 @@ from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 logger = setup_logger()
 
 _MAX_BODY_BYTES = 16 * 1024
+_MAX_REGISTRATION_BYTES = 4 * 1024
 _MAX_FORM_FIELDS = 16
 _PKCE_VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 _CORS = {
@@ -86,10 +89,10 @@ def _service_unavailable() -> JSONResponse:
     )
 
 
-async def _read_body(request: Request) -> bytes:
+async def _read_body(request: Request, limit: int = _MAX_BODY_BYTES) -> bytes:
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > _MAX_BODY_BYTES:
+        if len(body) + len(chunk) > limit:
             raise ValueError("OAuth request is too large")
         body.extend(chunk)
     return bytes(body)
@@ -191,10 +194,16 @@ async def register(request: Request) -> Response:
         ):
             raise ValueError("Expected JSON client metadata")
         payload = json.loads(
-            await _read_body(request), object_pairs_hook=_no_duplicate_json_keys
+            await _read_body(request, _MAX_REGISTRATION_BYTES),
+            object_pairs_hook=_no_duplicate_json_keys,
         )
         if not isinstance(payload, dict):
             raise ValueError("Expected a client metadata object")
+        payload = {
+            key: value
+            for key, value in payload.items()
+            if key in OAUTH_PROVIDER_CLIENT_METADATA_FIELDS
+        }
         if "token_endpoint_auth_method" not in payload:
             payload["token_endpoint_auth_method"] = "none"
         if "scope" not in payload:
@@ -209,6 +218,12 @@ async def register(request: Request) -> Response:
     except RegistrationError as error:
         return _oauth_error(
             error.error, error.error_description or "Invalid client metadata"
+        )
+    except OAuthProviderRegistrationLimitError:
+        return _oauth_error(
+            "temporarily_unavailable",
+            "Too many new clients. Try again later.",
+            HTTPStatus.TOO_MANY_REQUESTS,
         )
     except (ValueError, ValidationError):
         return _oauth_error("invalid_client_metadata", "Invalid client metadata")

@@ -103,7 +103,11 @@ def _add_token(
 
 
 def _add_client(
-    session: Session, *, last_used_at: datetime, client_id: str | None = None
+    session: Session,
+    *,
+    last_used_at: datetime,
+    client_id: str | None = None,
+    granted: bool = True,
 ) -> str:
     stored_client_id = client_id or f"cleanup-client-{uuid4().hex}"
     session.add(
@@ -114,7 +118,7 @@ def _add_client(
                 "redirect_uris": ["http://127.0.0.1:6274/oauth/callback"],
                 "token_endpoint_auth_method": "none",
             },
-            created_at=last_used_at,
+            created_at=last_used_at - timedelta(days=1) if granted else last_used_at,
             last_used_at=last_used_at,
         )
     )
@@ -169,6 +173,27 @@ def test_idle_client_cleanup_keeps_recent_clients(
 
         assert session.get(OAuthProviderClient, stale_id) is None
         assert session.get(OAuthProviderClient, recent_id) is not None
+
+
+def test_client_cleanup_deletes_ungranted_clients_after_a_day(
+    oauth_cleanup_engine: Engine,
+) -> None:
+    with Session(oauth_cleanup_engine) as session:
+        stale_id = _add_client(
+            session, last_used_at=_NOW - timedelta(hours=25), granted=False
+        )
+        recent_id = _add_client(
+            session, last_used_at=_NOW - timedelta(hours=23), granted=False
+        )
+        granted_id = _add_client(session, last_used_at=_NOW - timedelta(hours=25))
+        session.commit()
+
+        assert delete_idle_oauth_provider_clients__no_commit(session, now=_NOW) == 1
+        session.commit()
+
+        assert session.get(OAuthProviderClient, stale_id) is None
+        assert session.get(OAuthProviderClient, recent_id) is not None
+        assert session.get(OAuthProviderClient, granted_id) is not None
 
 
 def test_tasks_commit_cleanup_and_repeat_safely(
