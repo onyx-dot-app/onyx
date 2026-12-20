@@ -1152,16 +1152,15 @@ export function useSendChatMessageFromURL({
     [availableSources]
   );
 
-  const [queuedQuery, setQueuedQueryState] = useState<string | null>(null);
-  // The page that queued the query. The page being left stays mounted (and
-  // hidden) while the next one renders, so a query that settles after the
-  // user moved on must not write to the new page's URL or send.
-  const queuedPathnameRef = useRef<string | null>(null);
-  const setQueuedQuery = useCallback((query: string | null) => {
-    queuedPathnameRef.current =
-      query === null ? null : window.location.pathname;
-    setQueuedQueryState(query);
-  }, []);
+  const urlQuery =
+    searchParams && shouldSendOnLoad(searchParams)
+      ? searchParams.toString()
+      : null;
+  const [queuedQuery, setQueuedQuery] = useState<{
+    query: string;
+    pathname: string;
+    source: "url" | "extension";
+  } | null>(null);
 
   // What the queued query asks for. Names that match nothing available are
   // dropped later, so a stale or hand-typed link narrows the search rather
@@ -1169,7 +1168,7 @@ export function useSendChatMessageFromURL({
   // decoding again would corrupt names and throw on a legitimate literal
   // like "100%".
   const queuedRequest = useMemo(() => {
-    const params = new URLSearchParams(queuedQuery ?? "");
+    const params = new URLSearchParams(queuedQuery?.query ?? "");
     const namesIn = (param: string): string[] =>
       params.get(param)?.split(",") ?? [];
     const from = new Date(params.get("from") ?? "");
@@ -1207,16 +1206,19 @@ export function useSendChatMessageFromURL({
   // window and queues the same prompt twice.
   const sentForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!shouldSendOnLoad(searchParams)) {
+    if (urlQuery === null) {
       // The kept chat page outlives the send, so the same hand-off can come again.
       sentForRef.current = null;
       return;
     }
-    const query = searchParams.toString();
-    if (sentForRef.current === query) return;
-    sentForRef.current = query;
-    setQueuedQuery(query);
-  }, [searchParams, setQueuedQuery]);
+    if (sentForRef.current === urlQuery) return;
+    sentForRef.current = urlQuery;
+    setQueuedQuery({
+      query: urlQuery,
+      pathname: window.location.pathname,
+      source: "url",
+    });
+  }, [urlQuery]);
 
   // The extension navigating the embedded page without a reload.
   useEffect(() => {
@@ -1227,7 +1229,11 @@ export function useSendChatMessageFromURL({
       if (!/^(chrome|moz)-extension:\/\//.test(event.origin)) return;
       if (event.data?.type !== SUBMIT_MESSAGE_TYPES.PAGE_CHANGE) return;
       try {
-        setQueuedQuery(new URL(event.data.href).searchParams.toString());
+        setQueuedQuery({
+          query: new URL(event.data.href).searchParams.toString(),
+          pathname: window.location.pathname,
+          source: "extension",
+        });
       } catch (error) {
         console.error("Error parsing URL:", error);
       }
@@ -1235,14 +1241,18 @@ export function useSendChatMessageFromURL({
 
     window.addEventListener("message", onPageChange);
     return () => window.removeEventListener("message", onPageChange);
-  }, [setQueuedQuery]);
+  }, []);
 
   // Processes the queued query once every dimension it names has settled.
   // Re-runs as the loading flags flip, so a query that arrived early waits
   // here instead of resolving names against half-fetched lists.
   useEffect(() => {
     if (queuedQuery === null) return;
-    if (window.location.pathname !== queuedPathnameRef.current) {
+    if (queuedQuery.source === "url" && queuedQuery.query !== urlQuery) {
+      if (urlQuery === null) setQueuedQuery(null);
+      return;
+    }
+    if (window.location.pathname !== queuedQuery.pathname) {
       // Not handled, so the same URL can queue it again on a return.
       sentForRef.current = null;
       setQueuedQuery(null);
@@ -1295,7 +1305,7 @@ export function useSendChatMessageFromURL({
     }));
 
     // Dropped before the replace so a refresh does not resend.
-    const params = new URLSearchParams(queuedQuery);
+    const params = new URLSearchParams(queuedQuery.query);
     params.delete(SEARCH_PARAM_NAMES.SEND_ON_LOAD);
     navigation.go(`?${params.toString()}`, { replace: true, scroll: false });
 
@@ -1318,7 +1328,7 @@ export function useSendChatMessageFromURL({
     tags,
     navigation,
     toolConfiguration,
-    setQueuedQuery,
+    urlQuery,
   ]);
 
   // Submits one render after the filter write above landed, so `onSubmit`'s

@@ -727,6 +727,10 @@ describe("useChatSessionStatus", () => {
 });
 
 describe("useSendChatMessageFromURL", () => {
+  afterEach(() => {
+    mockSearchParams = SEND_ON_LOAD_PARAMS;
+  });
+
   const toolConfiguration: ToolConfigurationHandle = {
     stateOf: () => null,
     setToolState: jest.fn(),
@@ -843,7 +847,34 @@ describe("useSendChatMessageFromURL", () => {
 
     await act(async () => {});
     expect(onSubmit).not.toHaveBeenCalled();
-    mockSearchParams = SEND_ON_LOAD_PARAMS;
+  });
+
+  test("a disabled URL cancels an earlier query waiting for configuration", async () => {
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.USER_PROMPT]: "first",
+      [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "1",
+    });
+    global.fetch = jest.fn(async () => new Response("[]", { status: 200 }));
+    const onSubmit = jest.fn();
+    const setFilters = jest.fn();
+    const { rerender } = renderHook(
+      ({ ready }) =>
+        useSendChatMessageFromURL({
+          onSubmit,
+          toolConfiguration: { ...toolConfiguration, ready, setFilters },
+        }),
+      { initialProps: { ready: false } }
+    );
+
+    mockSearchParams = new URLSearchParams({
+      [SEARCH_PARAM_NAMES.USER_PROMPT]: "second",
+      [SEARCH_PARAM_NAMES.SEND_ON_LOAD]: "false",
+    });
+    rerender({ ready: true });
+
+    await act(async () => {});
+    expect(setFilters).not.toHaveBeenCalled();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 
