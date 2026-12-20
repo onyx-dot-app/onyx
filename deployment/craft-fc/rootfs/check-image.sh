@@ -23,6 +23,12 @@ m = json.load(open(sys.argv[1]))
 assert m["kind"] == "craft-fc-rootfs" and m["schema"] == 1, "not a build-rootfs.sh manifest"
 assert m["build_inputs"]["egress_ca"] is None, "the published root drive must have no egress CA (build without --ca)"
 assert m["guest"]["egress"]["ca_install"] == "runtime", m["guest"]["egress"]
+ref = (m.get("source_image") or {}).get("ref", "")
+last_segment = ref.rsplit("@", 1)[0].rsplit("/", 1)[-1]
+tag = last_segment.split(":", 1)[1] if ":" in last_segment else ""
+assert any(c.isalnum() for c in tag), (
+    f"source_image.ref must include a tag so the host agent names the template after it: {ref!r}"
+)
 PY
   cp --sparse=always "${out}/rootfs.ext4" "${ctx}/rootfs.ext4"
   cp "${out}/manifest.json" "${ctx}/manifest.json"
@@ -101,12 +107,32 @@ self_test() {
 {
   "schema": 1,
   "kind": "craft-fc-rootfs",
+  "source_image": {"ref": "onyxdotapp/craft-runtime:check@sha256:$(printf '%064d' 0)"},
   "build_inputs": {"egress_ca": null, "files_sha256": {"craft-init": "$(printf '%064d' 1)"}},
   "guest": {"busybox": {"sha256": "$(printf '%064d' 2)"}, "egress": {"ca_install": "runtime"}},
   "output": {"file": "rootfs.ext4", "sha256": "${sum}"}
 }
 EOF
   make_context "${work}/out" "${work}/ctx"
+
+  for bad_ref in \
+    "onyxdotapp/craft-runtime@sha256:$(printf '%064d' 0)" \
+    "127.0.0.1:5000/craft-runtime" \
+    "onyxdotapp/craft-runtime:" \
+    "onyxdotapp/craft-runtime:---"; do
+    if bash "${here}/build-rootfs.sh" --image "${bad_ref}" --daemon-bin /bin/true --python-relay 2>/dev/null; then
+      echo "build-rootfs.sh accepted untagged source image: ${bad_ref}" >&2
+      exit 1
+    fi
+  done
+
+  mkdir -p "${work}/bad-ref-out"
+  cp --sparse=always "${work}/out/rootfs.ext4" "${work}/bad-ref-out/rootfs.ext4"
+  sed 's/craft-runtime:check@/craft-runtime@/' "${work}/out/manifest.json" >"${work}/bad-ref-out/manifest.json"
+  if make_context "${work}/bad-ref-out" "${work}/bad-ref-ctx" 2>/dev/null; then
+    echo "make_context accepted a manifest with an untagged source_image.ref" >&2
+    exit 1
+  fi
   docker build --quiet --platform linux/amd64 -f "${work}/ctx/Dockerfile.image" -t craft-fc-rootfs-check:local "${work}/ctx" >/dev/null
   check_image craft-fc-rootfs-check:local
 
