@@ -273,6 +273,7 @@ def _select_models(
 ) -> list[tuple[LLM, str]]:
     bound = session_model(chat_session, new_msg_req)
     if bound is not None:
+        bound.long_context = chat_session.long_context
         return [(bound, bound.config.model_name)]
     # Check managed-provider cost limits before accepting each client.
     selected_models: list[tuple[LLM, str]] = []
@@ -296,6 +297,7 @@ def _select_models(
             additional_headers=litellm_additional_headers,
             policy_fn=incognito_policy_fn,
         )
+        llm.long_context = chat_session.long_context
         check_llm_cost_limit_for_provider(
             db_session=db_session,
             tenant_id=get_current_tenant_id(),

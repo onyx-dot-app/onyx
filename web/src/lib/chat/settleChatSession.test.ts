@@ -165,6 +165,7 @@ function savedSession(
     shared_status: ChatSessionSharedStatus.Private,
     current_temperature_override: null,
     current_reasoning_effort_override: null,
+    current_long_context: false,
     owner_name: null,
     packets: messages
       .filter((message) => message.message_type === "assistant")

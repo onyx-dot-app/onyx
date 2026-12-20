@@ -60,6 +60,7 @@ Onyx supports major LLM providers and self-hosted models such as Ollama and vLLM
 
 - **Auto Model** (optional): routes each message through an admin-configured router model. Appears after an admin sets an **Auto Router Model** in [AI Models](/admins/ai_models/overview#workspace-model-settings).
 - **Reasoning Level** and **Temperature**: available for models that support them, unless hidden by an admin.
+- **Context Mode**: available for models that cost more when a request is above a size, such as Claude Haiku 5.5 above 100K tokens. With **Default**, Onyx summarizes older messages so that requests stay below that size. With **Long Context**, the chat uses the full context window, and requests above that size cost more. The setting applies to the current chat.
 - **Add Model**: compare answers from several models side by side. An admin enables **Multi-Model Generation** at **Admin Panel → Chat Preferences**.
 
 Set your defaults under **Settings → Chat Preferences → Model Preferences**.

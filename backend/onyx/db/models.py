@@ -3865,6 +3865,11 @@ class ChatSession(Base):
 
     # The latest temperature override specified by the user
     temperature_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # The user opted in to prompts above the model's first long-context price
+    # tier, which cost more. Off, compaction keeps requests below that tier.
+    long_context: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
     # User-pinned reasoning level. NULL means no override, AUTO is never stored.
     reasoning_effort_override: Mapped[ReasoningEffort | None] = mapped_column(
         Enum(

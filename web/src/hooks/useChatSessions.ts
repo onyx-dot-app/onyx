@@ -266,6 +266,7 @@ export default function useChatSessions(): UseChatSessionsOutput {
         current_alternate_model: "",
         current_temperature_override: null,
         current_reasoning_effort_override: null,
+        current_long_context: false,
       });
     },
     []

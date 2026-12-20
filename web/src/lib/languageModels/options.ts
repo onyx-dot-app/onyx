@@ -143,6 +143,7 @@ export function buildLlmOptions(
           reasoningEffortMax: mc.reasoning_effort_max,
           reasoningEffortDefault: mc.reasoning_effort_default,
           temperatureDefault: mc.temperature_default,
+          longContextThreshold: mc.long_context_threshold ?? null,
           supportsImageInput: mc.supports_image_input || false,
           isRouter: mc.is_router || false,
         });

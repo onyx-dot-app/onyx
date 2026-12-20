@@ -23,6 +23,7 @@ from onyx.llm import cost_overrides
 from onyx.llm.cost import (
     compute_cost_cents,
     context_tier_below,
+    default_context_tier,
     get_model_price_per_million,
 )
 from onyx.llm.model_catalog import find_model_cost
@@ -884,3 +885,17 @@ def test_context_tier_below_reads_tiers_as_pricing_does(
     assert compute_cost_cents("both", "x", 150_000, 0)[0] == pytest.approx(
         150_000 * 2 / 1_000_000 * 100
     )
+
+
+@pytest.mark.parametrize(
+    ("model", "provider", "tier"),
+    [
+        ("claude-haiku-5-5", "anthropic", 100_000),
+        ("gpt-6-sol", "openai", 272_000),
+        # A tier below 100K would compact almost every turn, so it is skipped.
+        ("qwen/qwen3.7-flash", "openrouter", 256_000),
+        ("claude-sonnet-5-5", "anthropic", None),
+    ],
+)
+def test_default_context_tier(model: str, provider: str, tier: int | None) -> None:
+    assert default_context_tier(model, provider) == tier

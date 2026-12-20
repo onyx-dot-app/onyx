@@ -742,9 +742,14 @@ Chat streams it as a `context_compaction` packet for the top-level response.
 
 Some models bill the whole request at higher rates when its prompt is above a size, such as 5x above 100K tokens for Claude Haiku 5.5 or 2x input and 1.5x output above 272K for GPT-6.
 The catalog gives these tiers (`llm/cost.py:context_tier_below`).
-A run does not use the tiers: it compacts only at the 85% trigger, and its recent tail is 20% of the budget.
-Chat uses the tiers when it compacts an idle chat before its prompt cache expires (`onyx/chat/COMPRESSION.md`).
-That caller passes the prompt size to `context_budget`, so above a tier the recent tail is 20% of the tier size, and the compacted request costs the lower rates.
+By default a chat stays below its default tier: the smallest tier at or above 100K tokens (`default_context_tier`).
+Its trigger is 85% of that tier and its recent tail is 20% of it, both in provider tokens.
+The runtime converts them with the provider's token count of the last request (`_history_token_scale`).
+In this mode a run compacts only when the estimated request after the summary fits below the tier.
+Otherwise the request goes out unchanged at the tier rates, because a summary would cost a request and the next step would try again.
+A chat with Long Context on (`chat_session.long_context`, set in the model picker) uses the full input limit.
+Its trigger is 85% of the limit, and above a tier the recent tail is 20% of the tier size, so a compacted request costs the lower rates.
+Chat also uses the tiers when it compacts an idle chat before its prompt cache expires (`onyx/chat/COMPRESSION.md`).
 
 A caller that compacts only to save cache writes passes `batch_fallback=False`; it then gets `ContextLimitError` instead of transcript batches.
 Chat compaction before the prompt cache expires does this (`onyx/chat/COMPRESSION.md`).

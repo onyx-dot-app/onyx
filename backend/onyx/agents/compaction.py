@@ -18,7 +18,7 @@ from onyx.agents.models import (
 )
 from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from onyx.llm.api_surfaces import resolve_api_surface
-from onyx.llm.cost import context_tier_below
+from onyx.llm.cost import context_tier_below, default_context_tier
 from onyx.llm.interfaces import LLM, GenerationContext
 from onyx.llm.model_capabilities import (
     ReasoningParamStyle,
@@ -151,20 +151,27 @@ def context_budget(
     counted (cl100k) tokens. `token_scale` is the provider's tokens per
     counted token, which converts the catalog's long-context price tiers.
 
-    Above a tier, the recent tail fits below that tier, so the compacted
-    requests cost the lower rates."""
+    Without `long_context`, a model with a price tier compacts at the
+    trigger ratio of its default tier, so its requests stay at the base rates.
+    A request that does not fit below the tier after compaction still goes
+    out up to the input limit. With `long_context`, the trigger is a ratio
+    of the input limit, and above a tier the recent tail fits below that
+    tier, so the compacted requests cost the lower rates."""
     config = model.config
     # max_input_tokens is already an input ceiling, not the total context window.
     limit = max(
         1, int(config.max_input_tokens * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
     )
-    tier = context_tier_below(
-        config.catalog_model, config.model_provider, prompt_tokens
+    tier = (
+        context_tier_below(config.catalog_model, config.model_provider, prompt_tokens)
+        if config.long_context
+        else default_context_tier(config.catalog_model, config.model_provider)
     )
     below_tier = limit if tier is None else min(limit, int(tier / token_scale))
+    window = limit if config.long_context else below_tier
     return ContextBudget(
         input_limit=limit,
-        trigger=max(1, int(limit * COMPACTION_TRIGGER_RATIO)),
+        trigger=max(1, int(window * COMPACTION_TRIGGER_RATIO)),
         recent=max(1, int(below_tier * RECENT_CONTEXT_RATIO)),
         summary=max(1, min(SUMMARY_OUTPUT_LIMIT, limit // 8)),
     )
@@ -588,6 +595,30 @@ def compaction_range(
         )
     cutoff = eligible_cutoff
     return start, cutoff
+
+
+def compacted_size(
+    history: list[Message],
+    previous: CompactionCheckpoint | None,
+    budget: ContextBudget,
+    token_counter: Callable[[str], int],
+    *,
+    request_size: int,
+    input_start: int | None = None,
+) -> int | None:
+    """The estimated size of a request of `request_size` tokens after
+    compaction: the summary replaces the messages that compaction would
+    summarize. None when no history can be summarized."""
+    try:
+        start, cutoff = compaction_range(
+            history, previous, budget, token_counter, input_start=input_start
+        )
+    except ContextLimitError:
+        return None
+    summarized = sum(
+        message_tokens(message, token_counter) for message in history[start:cutoff]
+    )
+    return request_size - summarized + budget.summary
 
 
 def _last_output(messages: Sequence[Message]) -> int | None:

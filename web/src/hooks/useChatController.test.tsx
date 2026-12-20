@@ -180,6 +180,8 @@ function createLlmManager(): LlmManager {
     temperatureExplicitlySet: false,
     reasoningEffort: null,
     updateReasoningEffort: jest.fn(),
+    longContext: false,
+    updateLongContext: jest.fn(),
     hasBoundSession: true,
     persistOverrides: jest.fn(async () => {}),
     updateModelOverrideBasedOnChatSession: jest.fn(),

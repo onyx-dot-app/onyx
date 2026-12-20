@@ -23,6 +23,7 @@ def test_saved_session_loads_when_processing_cache_is_unavailable(
         time_created=datetime.now(timezone.utc),
         shared_status=ChatSessionSharedStatus.PRIVATE,
         deleted=False,
+        long_context=False,
     )
     cache = MagicMock()
     cache.exists.side_effect = ConnectionError("Cache unavailable")

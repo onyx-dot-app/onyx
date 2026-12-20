@@ -19,6 +19,7 @@ import { useSettings } from "@/lib/settings/hooks";
 import { buildLlmOptions, llmOptionKey } from "@/lib/languageModels/options";
 import { useLanguageModelsForCurrentAgent } from "@/lib/languageModels/hooks";
 import ModelSelectorContent, {
+  LongContextManager,
   ReasoningManager,
   TemperatureManager,
   useModelDetailManagers,
@@ -44,6 +45,9 @@ export interface MultiModelSelectorProps {
   /** See ModelSelectorProps. Powers the per-model detail pane. */
   temperatureManager?: TemperatureManager;
   reasoningManager?: ReasoningManager;
+  /** Shows only while one model is selected: the setting is per chat, and
+   *  a compare run would apply it to models with other price tiers. */
+  longContextManager?: LongContextManager;
   /** Shows the models, but no button opens a list or removes a model. */
   disabled?: boolean;
   /** Why the row is disabled, shown on hover. */
@@ -57,6 +61,7 @@ export default function MultiModelSelector({
   onReplace,
   temperatureManager,
   reasoningManager,
+  longContextManager,
   disabled = false,
   disabledTooltip,
 }: MultiModelSelectorProps) {
@@ -101,9 +106,11 @@ export default function MultiModelSelector({
   const routingModelId: number | null | undefined =
     settings.model_routing_model_configuration_id;
 
+  const isMultiModel = selectedModels.length > 1;
   const modelDetail = useModelDetailManagers(
     temperatureManager,
-    reasoningManager
+    reasoningManager,
+    isMultiModel ? undefined : longContextManager
   );
 
   // Mirror the data source used by `ModelSelectorContent` so the selector is
@@ -114,7 +121,6 @@ export default function MultiModelSelector({
     [isLoading, llmProviders]
   );
 
-  const isMultiModel = selectedModels.length > 1;
   const canAdd: boolean =
     multiModelAllowed && selectedModels.length < MAX_MODELS;
 

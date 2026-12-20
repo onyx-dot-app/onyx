@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "자동 모델",
         "description": "각 메시지에 가장 적합한 모델을 선택합니다"
+      },
+      "longContext": {
+        "default": {
+          "label": "기본값"
+        },
+        "long": {
+          "label": "긴 컨텍스트"
+        },
+        "row": {
+          "caption": "기본값은 채팅을 {threshold} 토큰 미만으로 압축합니다. 긴 컨텍스트는 전체 {window} 창을 사용하며, {threshold} 토큰을 넘는 요청은 비용이 더 듭니다.",
+          "title": "컨텍스트 모드"
+        }
       }
     },
     "nrf": {

@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "自动模型",
         "description": "为每条消息选择最佳模型"
+      },
+      "longContext": {
+        "default": {
+          "label": "默认"
+        },
+        "long": {
+          "label": "长上下文"
+        },
+        "row": {
+          "caption": "默认模式会将聊天压缩到 {threshold} 个令牌以下。长上下文使用完整的 {window} 窗口，超过 {threshold} 个令牌的请求费用更高。",
+          "title": "上下文模式"
+        }
       }
     },
     "nrf": {

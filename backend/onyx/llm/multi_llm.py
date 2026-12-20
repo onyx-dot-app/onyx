@@ -2020,6 +2020,7 @@ class LitellmLLM(LLM):
             reasoning_effort_max=self._reasoning_effort_max,
             supports_reasoning=self._supports_reasoning,
             model_configuration_id=self._model_configuration_id,
+            long_context=self.long_context,
         )
 
     def _uses_isolated_client(self) -> bool:

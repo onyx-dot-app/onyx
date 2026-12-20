@@ -4,6 +4,7 @@ import { useLlmManager } from "@/lib/hooks";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import {
+  updateLongContextForChatSession,
   updateReasoningEffortForChatSession,
   updateTemperatureOverrideForChatSession,
 } from "@/app/app/services/lib";
@@ -20,6 +21,7 @@ jest.mock("@/lib/languageModels/hooks", () => {
   return { useLanguageModels: empty, useLanguageModelsForAgent: empty };
 });
 jest.mock("@/app/app/services/lib", () => ({
+  updateLongContextForChatSession: jest.fn(),
   updateReasoningEffortForChatSession: jest.fn(),
   updateTemperatureOverrideForChatSession: jest.fn(),
 }));
@@ -27,7 +29,8 @@ jest.mock("@/app/app/services/lib", () => ({
 function makeSession(
   id: string,
   reasoningEffort: ReasoningEffortOverride | null,
-  temperatureOverride: number | null = null
+  temperatureOverride: number | null = null,
+  longContext = false
 ): ChatSession {
   return {
     id,
@@ -40,6 +43,7 @@ function makeSession(
     current_alternate_model: "",
     current_temperature_override: temperatureOverride,
     current_reasoning_effort_override: reasoningEffort,
+    current_long_context: longContext,
   };
 }
 
@@ -52,6 +56,7 @@ describe("useLlmManager override persistence", () => {
     const ok = { ok: true, status: 200 } as Response;
     jest.mocked(updateReasoningEffortForChatSession).mockResolvedValue(ok);
     jest.mocked(updateTemperatureOverrideForChatSession).mockResolvedValue(ok);
+    jest.mocked(updateLongContextForChatSession).mockResolvedValue(ok);
   });
 
   afterEach(() => {
@@ -200,5 +205,47 @@ describe("useLlmManager override persistence", () => {
     expect(result.current.temperature).toBe(1.3);
     expect(result.current.hasTemperatureOverride).toBe(true);
     expect(result.current.reasoningEffort).toBe("high");
+  });
+
+  test("long context reads the session value and writes a toggle", async () => {
+    const { result, rerender } = renderHook(
+      (props: HookProps) => useLlmManager(props.session),
+      { initialProps: {} }
+    );
+    expect(result.current.longContext).toBe(false);
+
+    await act(async () =>
+      rerender({ session: makeSession("session-1", null, null, true) })
+    );
+    expect(result.current.longContext).toBe(true);
+    expect(updateLongContextForChatSession).not.toHaveBeenCalled();
+
+    await act(async () => result.current.updateLongContext(false));
+    expect(result.current.longContext).toBe(false);
+    expect(updateLongContextForChatSession).toHaveBeenCalledWith(
+      "session-1",
+      false
+    );
+  });
+
+  test("long context chosen in a new chat persists to the created session", async () => {
+    const { result, rerender } = renderHook(
+      (props: HookProps) => useLlmManager(props.session),
+      { initialProps: {} }
+    );
+
+    act(() => result.current.updateLongContext(true));
+    expect(updateLongContextForChatSession).not.toHaveBeenCalled();
+
+    await act(async () => {
+      await result.current.persistOverrides("session-1");
+    });
+    expect(updateLongContextForChatSession).toHaveBeenCalledWith(
+      "session-1",
+      true
+    );
+
+    rerender({ session: makeSession("session-1", null) });
+    expect(result.current.longContext).toBe(true);
   });
 });

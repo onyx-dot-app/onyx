@@ -276,6 +276,7 @@ from onyx.server.query_and_chat.models import (
     StopChatResponse,
     StopSubagentsRequest,
     StopSubagentsResponse,
+    UpdateChatSessionLongContextRequest,
     UpdateChatSessionReasoningRequest,
     UpdateChatSessionTemperatureRequest,
     UpdateChatSessionThreadRequest,
@@ -425,6 +426,7 @@ def get_user_chat_sessions(
                 current_alternate_model=chat.current_alternate_model,
                 current_temperature_override=chat.temperature_override,
                 current_reasoning_effort_override=chat.reasoning_effort_override,
+                current_long_context=chat.long_context,
             )
             for chat in chat_sessions
         ],
@@ -503,6 +505,22 @@ def update_chat_session_reasoning(
             )
 
     chat_session.reasoning_effort_override = reasoning_effort
+    add_chat_session__no_commit(db_session, chat_session)
+    db_session.commit()
+
+
+@router.put("/update-chat-session-long-context")
+def update_chat_session_long_context(
+    update_thread_req: UpdateChatSessionLongContextRequest,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    chat_session = lock_chat_session_for_edit(
+        chat_session_id=update_thread_req.chat_session_id,
+        user_id=user.id,
+        db_session=db_session,
+    )
+    chat_session.long_context = update_thread_req.long_context
     add_chat_session__no_commit(db_session, chat_session)
     db_session.commit()
 
@@ -719,6 +737,7 @@ def get_chat_session(
         shared_status=chat_session.shared_status,
         current_temperature_override=chat_session.temperature_override,
         current_reasoning_effort_override=chat_session.reasoning_effort_override,
+        current_long_context=chat_session.long_context,
         deleted=chat_session.deleted,
         owner_name=chat_session.user.personal_name if chat_session.user else None,
         # Packets are now directly serialized as Packet Pydantic models
@@ -1773,6 +1792,7 @@ def search_chats(
             current_alternate_model=session.current_alternate_model,
             current_temperature_override=session.temperature_override,
             current_reasoning_effort_override=session.reasoning_effort_override,
+            current_long_context=session.long_context,
         )
 
         if session_date == today:

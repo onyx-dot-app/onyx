@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "Auto-Modell",
         "description": "Wählt für jede Nachricht das beste Modell"
+      },
+      "longContext": {
+        "default": {
+          "label": "Standard"
+        },
+        "long": {
+          "label": "Langer Kontext"
+        },
+        "row": {
+          "caption": "Standard komprimiert den Chat unter {threshold} Tokens. Langer Kontext verwendet das volle Fenster von {window}, und Anfragen über {threshold} Tokens kosten mehr.",
+          "title": "Kontextmodus"
+        }
       }
     },
     "nrf": {

@@ -13758,6 +13758,18 @@
       "autoItem": {
         "label": "Modelo automático",
         "description": "Elige el mejor modelo para cada mensaje"
+      },
+      "longContext": {
+        "default": {
+          "label": "Predeterminado"
+        },
+        "long": {
+          "label": "Contexto largo"
+        },
+        "row": {
+          "caption": "Predeterminado compacta el chat por debajo de {threshold} tokens. Contexto largo usa la ventana completa de {window}, y las solicitudes de más de {threshold} tokens cuestan más.",
+          "title": "Modo de contexto"
+        }
       }
     },
     "nrf": {

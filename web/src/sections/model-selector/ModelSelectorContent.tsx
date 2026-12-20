@@ -7,6 +7,7 @@ import {
   Dropdown,
   InputSlider,
   LineItemButton,
+  Tabs,
   Text,
   useDropdownViews,
   type DropdownCustom,
@@ -19,6 +20,7 @@ import {
   SvgCheck,
   SvgChevronLeft,
   SvgCode,
+  SvgMaximize2,
   SvgSliders,
   SvgSparkle,
   SvgThermometer,
@@ -72,12 +74,18 @@ export interface ReasoningManager {
   updateReasoningEffort: (effort: ReasoningEffortOverride | null) => void;
 }
 
+export interface LongContextManager {
+  longContext: boolean;
+  updateLongContext: (enabled: boolean) => void;
+}
+
 /** Managers powering the per-model detail pane. A manager is absent when the
  * host offers no such control, or an admin withheld it; either way its row
  * does not render. Capability limits disable a row instead. */
 export interface ModelDetailManagers {
   temperature?: TemperatureManager;
   reasoning?: ReasoningManager;
+  longContext?: LongContextManager;
 }
 
 /**
@@ -89,7 +97,8 @@ export interface ModelDetailManagers {
  */
 export function useModelDetailManagers(
   temperatureManager?: TemperatureManager,
-  reasoningManager?: ReasoningManager
+  reasoningManager?: ReasoningManager,
+  longContextManager?: LongContextManager
 ): ModelDetailManagers | undefined {
   const { user } = useUser();
   const settings = useSettings();
@@ -109,10 +118,13 @@ export function useModelDetailManagers(
       reasoningManager && reasoningOverrideEnabled
         ? reasoningManager
         : undefined;
-    return temperature || reasoning ? { temperature, reasoning } : undefined;
+    return temperature || reasoning || longContextManager
+      ? { temperature, reasoning, longContext: longContextManager }
+      : undefined;
   }, [
     temperatureManager,
     reasoningManager,
+    longContextManager,
     temperatureOverrideEnabled,
     reasoningOverrideEnabled,
   ]);
@@ -235,6 +247,14 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
     option.maxInputTokens != null && option.maxInputTokens > 0
       ? formatContextWindow(option.maxInputTokens)
       : null;
+  // The switch has no effect unless the window reaches past the price tier.
+  const longContextManager = managers.longContext;
+  const longContextThreshold =
+    option.longContextThreshold != null &&
+    option.maxInputTokens != null &&
+    option.maxInputTokens > option.longContextThreshold
+      ? option.longContextThreshold
+      : null;
 
   return (
     <div ref={paneRef} className="flex w-full flex-col gap-1">
@@ -271,6 +291,35 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
         }
         caption={t("contextWindow.row.caption")}
       />
+
+      {longContextManager &&
+        longContextThreshold != null &&
+        option.maxInputTokens != null && (
+          <SettingRow
+            icon={SvgMaximize2}
+            title={t("longContext.row.title")}
+            caption={t("longContext.row.caption", {
+              window: formatContextWindow(option.maxInputTokens),
+              threshold: formatContextWindow(longContextThreshold),
+            })}
+          >
+            <Tabs
+              value={longContextManager.longContext ? "long" : "default"}
+              onValueChange={(value) =>
+                longContextManager.updateLongContext(value === "long")
+              }
+            >
+              <Tabs.List>
+                <Tabs.Trigger value="default">
+                  {t("longContext.default.label")}
+                </Tabs.Trigger>
+                <Tabs.Trigger value="long">
+                  {t("longContext.long.label")}
+                </Tabs.Trigger>
+              </Tabs.List>
+            </Tabs>
+          </SettingRow>
+        )}
 
       {/* A row is absent when an admin withheld the control, and greyed
           when the model cannot honour it. Greying the former would claim

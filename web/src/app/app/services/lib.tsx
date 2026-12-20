@@ -85,6 +85,23 @@ export async function updateReasoningEffortForChatSession(
   return response;
 }
 
+export async function updateLongContextForChatSession(
+  chatSessionId: string,
+  longContext: boolean
+) {
+  const response = await fetch("/api/chat/update-chat-session-long-context", {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      chat_session_id: chatSessionId,
+      long_context: longContext,
+    }),
+  });
+  return response;
+}
+
 // Mirrors backend `CreateChatSessionID`. Older servers omit `incognito`.
 interface CreateChatSessionResponse {
   chat_session_id: string;
