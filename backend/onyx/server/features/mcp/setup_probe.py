@@ -26,6 +26,12 @@ from onyx.server.features.mcp.ssrf import ResponseBudget, mcp_ssrf_httpx_client_
 from onyx.utils.fleet_telemetry import MCPFailure, count_failure
 from onyx.utils.url import SSRFException
 
+_CONNECT_TIMEOUT_SECONDS = 5
+_LIST_TOOLS_TIMEOUT_SECONDS = 10
+_PROBE_TIMEOUT_SECONDS = (
+    2 * (_CONNECT_TIMEOUT_SECONDS + _LIST_TOOLS_TIMEOUT_SECONDS) + 15
+)
+
 
 class MCPProbeProgress(TypedDict):
     type: Literal["progress"]
@@ -100,7 +106,7 @@ async def probe_mcp_server(
         )
     result: MCPSetupProbeResult = MCPUnreachableProbeResult()
     try:
-        async with asyncio.timeout(25):
+        async with asyncio.timeout(_PROBE_TIMEOUT_SECONDS):
             for transport in (MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE):
                 transport_result = await _probe_transport(
                     server_url, transport, report_contact
@@ -165,6 +171,9 @@ async def _probe_transport(
     try:
 
         async def inspect(session: ClientSession) -> tuple[str, int]:
+            deadline.reschedule(
+                asyncio.get_running_loop().time() + _LIST_TOOLS_TIMEOUT_SECONDS
+            )
             await contacted()
             pages = await _list_all_tools(session)
             # A 2026-07-28 server may leave out its name.
@@ -174,7 +183,7 @@ async def _probe_transport(
                 sum(len(page.tools) for page in pages),
             )
 
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(_CONNECT_TIMEOUT_SECONDS) as deadline:
             name, tool_count = await call_mcp_client_function_async(
                 inspect,
                 server_url,

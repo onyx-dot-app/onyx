@@ -90,8 +90,10 @@ def test_public_probe_counts_tools_across_large_pages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cursors: list[str | None] = []
+    elapsed = 0.0
 
     def respond(request: httpx2.Request) -> httpx2.Response:
+        nonlocal elapsed
         if request.method == "DELETE":
             return httpx2.Response(204)
         if request.method == "GET":
@@ -101,6 +103,7 @@ def test_public_probe_counts_tools_across_large_pages(
             return httpx2.Response(202)
         if payload["method"] != "tools/list":
             return httpx2.Response(200, json=_rpc_reply(payload))
+        elapsed += 2
         cursor = (payload.get("params") or {}).get("cursor")
         cursors.append(cursor)
         tool = {
@@ -120,7 +123,14 @@ def test_public_probe_counts_tools_across_large_pages(
         "mcp_ssrf_httpx_client_factory",
         lambda **_: httpx2.AsyncClient(transport=httpx2.MockTransport(respond)),
     )
-    result = asyncio.run(setup_probe.probe_mcp_server("https://mcp.example/mcp"))
+
+    async def probe() -> setup_probe.MCPSetupProbeResult:
+        loop = asyncio.get_running_loop()
+        clock = loop.time
+        monkeypatch.setattr(loop, "time", lambda: clock() + elapsed)
+        return await setup_probe.probe_mcp_server("https://mcp.example/mcp")
+
+    result = asyncio.run(probe())
     assert result.model_dump() == {
         "kind": "public",
         "transport": MCPTransport.STREAMABLE_HTTP,
