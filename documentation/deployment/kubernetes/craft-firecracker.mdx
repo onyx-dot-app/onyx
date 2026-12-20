@@ -490,7 +490,11 @@ Session files that the host agent saved stay in the file store, and they restore
   </Accordion>
 
   <Accordion title="microVM egress fails">
-    A host agent log line `relay dial` with `upstream TLS handshake` means that the host agent does not trust the sandbox proxy certificate. The error names the cause: an unknown CA, or a server name that is not in the certificate. A host agent log line `relay upstream refused the TLS connection` means that the sandbox proxy does not accept the relay certificate. The sandbox proxy then logs `relay_tls_rejected`: `reason=handshake` for an unknown CA or an expired certificate, and `reason=san` for a SAN that is not in `craft.hostAgent.relayTls.clientAllowedSans`. Read the sandbox proxy log for `identity_signed_rejected`. The `reason` field explains the rejection: `unknown_signing_key` means that the node is not registered, and `not_placed` means that the API server has no placement record for the sandbox. Also see [CraftFcRelayErrors](/deployment/kubernetes/craft-firecracker-operations#craftfcrelayerrors).
+    A host agent log line `relay dial` with `upstream TLS handshake` means that the host agent does not trust the sandbox proxy certificate. The error names the cause: an unknown CA, or a server name that is not in the certificate.
+
+    A host agent log line `relay upstream refused the TLS connection` means that the sandbox proxy does not accept the relay certificate. The sandbox proxy then logs `relay_tls_rejected`: `reason=handshake` for an unknown CA or an expired certificate, and `reason=san` for a SAN that is not in `craft.hostAgent.relayTls.clientAllowedSans`.
+
+    Read the sandbox proxy log for `identity_signed_rejected`. The `reason` field explains the rejection: `unknown_signing_key` means that the node is not registered, and `not_placed` means that the API server has no placement record for the sandbox. Also see [CraftFcRelayErrors](/deployment/kubernetes/craft-firecracker-operations#craftfcrelayerrors).
   </Accordion>
 
   <Accordion title="Sessions fail with CAPACITY errors">

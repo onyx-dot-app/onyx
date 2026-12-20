@@ -83,7 +83,11 @@ To remove a limit, click its row, then click **Delete Limit**. Onyx stops enforc
 
 To get a notification instead of a block, set **When Reached** to **Notify Only** when you create or change a limit. Usage continues after an alert limit is reached.
 
-When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. The notification opens **Spending Limits**, or the group's page for a group limit. Onyx sends one notification for each alert limit in each reset period. For a per-user or per-member alert, it sends one for each user who reaches it. The notification shows on the next request after usage reaches the limit. If Onyx cannot read usage for a check that has only alert limits, it logs the error, the request continues, and a later request in the same reset period tries again. A check that also has a limit that blocks fails the request instead.
+When usage reaches an alert limit, Onyx sends an in-app notification to each admin. For a group limit, the group's managers also get the notification. The notification opens **Spending Limits**, or the group's page for a group limit.
+
+Onyx sends one notification for each alert limit in each reset period. For a per-user or per-member alert, it sends one for each user who reaches it. The notification shows on the next request after usage reaches the limit.
+
+If Onyx cannot read usage for a check that has only alert limits, it logs the error, the request continues, and a later request in the same reset period tries again. A check that also has a limit that blocks fails the request instead.
 
 A group's per-member alert replaces the workspace per-user alert of the same kind for the same models, reset period and unit, as a per-member limit replaces a per-user limit. The kind is the percentage, or a fixed amount, so a group's fixed-amount alert does not replace a workspace 80% alert, and both can notify. An alert never replaces a limit that blocks.
 
@@ -165,7 +169,11 @@ Each write returns the card that holds the limit, except `DELETE /admin/spending
   Onyx removed the `PUT` routes that replaced every limit on a card, and the `POST /admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage` route. Update scripts and Terraform to add, change, and remove one limit at a time, and to reset usage through `POST /admin/spending-limits/limits/{limit_id}/reset-usage`.
 </Warning>
 
-To add or change a limit, send its `period` and a `cost_budget_cents` (in cents), a `token_budget` (in thousands of tokens), or both. A percentage alert sends `threshold_percent` instead, with neither budget. A new limit is on or off as its card is. To turn a card on or off, send `{"enabled": true}` or `{"enabled": false}`. The card keeps the limits it shows. A card with limits that are on shows only those, and a switch deletes its limits that are off, so turning the card on again never turns on limits you did not see. Turning a card on fails if a cost-only limit on specific models has no price for one of them. Set a cost override under **Default Models**, or add a token budget to that limit. Onyx refuses a request body with a field it does not know, such as the removed `model_configuration_id`.
+To add or change a limit, send its `period` and a `cost_budget_cents` (in cents), a `token_budget` (in thousands of tokens), or both. A percentage alert sends `threshold_percent` instead, with neither budget. A new limit is on or off as its card is.
+
+To turn a card on or off, send `{"enabled": true}` or `{"enabled": false}`. The card keeps the limits it shows. A card with limits that are on shows only those, and a switch deletes its limits that are off, so turning the card on again never turns on limits you did not see.
+
+Turning a card on fails if a cost-only limit on specific models has no price for one of them. Set a cost override under **Default Models**, or add a token budget to that limit. Onyx refuses a request body with a field it does not know, such as the removed `model_configuration_id`.
 
 To limit specific models, set `model_configuration_ids` to a list of up to 500 configuration IDs. Each ID identifies a model on one configured provider. For all models, send an empty list or omit the field. A cost budget on models with no price fails with a `400` error. The `GET` responses list those models in `unpriced_model_configuration_ids`.
 

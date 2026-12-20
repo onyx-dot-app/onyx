@@ -25,7 +25,11 @@ MCP integrations work in default Chat and in custom agents. Use an MCP integrati
     />
   </Step>
   <Step title="Enter the server details">
-    Enter the **Server URL**, then click **Continue** or press Enter. After Onyx checks the server, the **Name** and **Description** show under the URL. Check the name, then click **Continue** or press Enter in the name. **Sign-in**, the access and **Advanced** then show below. The **Sign-in** section marks what Onyx found as **Recommended**. If Onyx cannot reach the server, it shows "Onyx cannot reach this server. Check the URL." under the URL. Correct the URL and click **Continue** again. To change the URL after the check, click the URL, edit it, then press Enter or click outside the field. Press Escape to keep the checked URL. The values that you entered in the rest of the form stay. A different server clears the client secret, so enter it again before you click **Add**.
+    Enter the **Server URL**, then click **Continue** or press Enter. After Onyx checks the server, the **Name** and **Description** show under the URL. Check the name, then click **Continue** or press Enter in the name. **Sign-in**, the access and **Advanced** then show below. The **Sign-in** section marks what Onyx found as **Recommended**.
+
+    If Onyx cannot reach the server, it shows "Onyx cannot reach this server. Check the URL." under the URL. Correct the URL and click **Continue** again.
+
+    To change the URL after the check, click the URL, edit it, then press Enter or click outside the field. Press Escape to keep the checked URL. The values that you entered in the rest of the form stay. A different server clears the client secret, so enter it again before you click **Add**.
 
     The Onyx API server must be able to reach the URL. Enter the final URL of the server. Onyx follows a redirect only to the same scheme, host, and port, or from http to https on the same host, so a URL that redirects to another host fails. Onyx checks the server's TLS certificate against the trusted certificates of the API server's operating system. To trust a private certificate authority, add it to those certificates. Setup checks follow the [SSRF Protection](/admins/advanced_configs/security_hardening#ssrf-protection) level: by default Onyx blocks private, loopback, and link-local addresses. Cloud metadata addresses stay blocked at every level.
   </Step>
@@ -136,7 +140,9 @@ When the check finds the published settings of the sign-in server and they list 
   alt="The Actions tab with Default for New Actions and Allow, Ask, and Blocked for each tool"
 />
 
-The **Actions** tab lists the tools of the server in one table, 10 rows on each page. A tool that the server marks as read-only shows **Read-Only**, and a tool that changes data shows **Write**. To find a tool, type in the search field above the table. To set one permission for many tools, select them, then click **Set Permission**. Click the reload icon beside the search after the server adds, removes, or changes tools. Onyx reads all pages of the server's tool list. If one page fails, the refresh fails and the saved tools do not change. For a server where each user signs in, Onyx lists the tools with your own connection, and a reload removes the tools that your account does not see. Connect your account in [Customize → Integrations](/overview/core_features/integrations) first.
+The **Actions** tab lists the tools of the server in one table, 10 rows on each page. A tool that the server marks as read-only shows **Read-Only**, and a tool that changes data shows **Write**. To find a tool, type in the search field above the table. To set one permission for many tools, select them, then click **Set Permission**.
+
+Click the reload icon beside the search after the server adds, removes, or changes tools. Onyx reads all pages of the server's tool list. If one page fails, the refresh fails and the saved tools do not change. For a server where each user signs in, Onyx lists the tools with your own connection, and a reload removes the tools that your account does not see. Connect your account in [Customize → Integrations](/overview/core_features/integrations) first.
 
 Onyx also refreshes the tools by itself, at most one time each hour, when a user chats with the server's tools. If the server says that its tool list stays the same for everyone for longer than one hour, Onyx waits that long before the next refresh, but not more than one day.
 
@@ -150,7 +156,11 @@ The **Actions** tab also sets the approval policy for each tool. The policy appl
 **Users Can Save Always Allow** on the **Actions** tab lets each user skip the approval prompt for a tool with the **Ask** policy. Onyx saves the change at once. When you turn this setting off, users cannot change **Ask** to **Allow**, and an **Ask** from the admin or the Agent shows the card also in a chat in the **Auto** approval mode. See [Approval mode of a chat](/admins/plugins/overview#approval-mode-of-a-chat). Users can still set an action to **Ask** or **Blocked** for themselves.
 
 <Warning>
-  **Upgrade note.** Before this release, Chat ran MCP tools without approval. The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt. On a deployment where users used the earlier Craft feature, servers that were available in Craft do not get **Allow**. On those servers, a tool keeps a policy that an administrator set, and a tool with no setting uses its default policy. The tools of all other servers get **Allow**, unless an administrator already set a policy for the tool. Tools with the **Ask** policy now need approval in Chat. The upgrade keeps the policies that an administrator already set. New tools, new servers, and new installations use the default policy of each tool, described below.
+  **Upgrade note.** Before this release, Chat ran MCP tools without approval. The upgrade sets **Allow** for the tools that exist at upgrade time, so they keep running without a prompt.
+
+  On a deployment where users used the earlier Craft feature, servers that were available in Craft do not get **Allow**. On those servers, a tool keeps a policy that an administrator set, and a tool with no setting uses its default policy. The tools of all other servers get **Allow**, unless an administrator already set a policy for the tool.
+
+  Tools with the **Ask** policy now need approval in Chat. The upgrade keeps the policies that an administrator already set. New tools, new servers, and new installations use the default policy of each tool, described below.
 
   Older clients cannot answer approval requests: mobile app builds, [Onyx CLI](/overview/onyx_anywhere/cli) versions, and pinned widget versions from before this release, and API scripts that do not handle them. In these clients, the answer stops at a call that needs approval. The request has no time limit. The call does not run, and the chat does not accept new messages, until the user decides in a client that shows approvals, such as the Onyx web app. Upgrade these clients.
 </Warning>
@@ -189,7 +199,11 @@ The user can stop the answer only while it runs. If the user stops the answer wh
 
 If a tool becomes **Blocked** while its card waits, an approval saves a rejection. The call does not run, the step shows **Not run: blocked by policy**, and the agent is told that the action is blocked, by the name its card shows. If the tool is removed or its parameters change while the card waits, the call does not run after the decision. The agent is told that the tool is no longer available, and the answer continues.
 
-When `CODE_MODE_ENABLED` is `true`, the agent calls MCP tools from a Python program. A call to a tool with the **Ask** policy pauses the program. After the decision, the record shows on the program's card. Onyx saves the paused program with the answer. After the decision, the program continues from the call. Other programs of the answer keep running while the card waits, and Onyx keeps their results. If the user decides before they finish, the answer continues at once. The rules above apply in the same way. If the program holds too much data to pause, the call does not run, and the record shows **No longer waiting**. The agent is told to make the call from a program that keeps less data.
+When `CODE_MODE_ENABLED` is `true`, the agent calls MCP tools from a Python program. A call to a tool with the **Ask** policy pauses the program. After the decision, the record shows on the program's card. Onyx saves the paused program with the answer. After the decision, the program continues from the call.
+
+Other programs of the answer keep running while the card waits, and Onyx keeps their results. If the user decides before they finish, the answer continues at once. The rules above apply in the same way.
+
+If the program holds too much data to pause, the call does not run, and the record shows **No longer waiting**. The agent is told to make the call from a program that keeps less data.
 
 A subagent that works in the background can also call a tool with the **Ask** policy. Its card names the subagent. The request waits on its own: it stays open after the answer that started the subagent finishes or stops, and it does not block new messages. After the decision, the subagent continues in the background, and the record shows in the answer that started the subagent.
 
