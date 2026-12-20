@@ -13,7 +13,7 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgImage, SvgLock, SvgTrash } from "@opal/icons";
+import { SvgEdit, SvgImage, SvgLock, SvgTrash } from "@opal/icons";
 import {
   AvatarButton,
   Button,
@@ -74,6 +74,25 @@ export default function AccountSettings() {
     } catch (error) {
       console.error(error);
       toast.error(t("profile.photo.toasts.updateFailed"));
+    } finally {
+      setIsPhotoBusy(false);
+    }
+  }
+
+  // The server keeps the cropped square only, so an edit crops that photo.
+  async function editProfileImage() {
+    if (!profileImageUrl) return;
+    setIsPhotoBusy(true);
+    try {
+      const response = await fetch(profileImageUrl);
+      if (!response.ok) {
+        throw new Error(`Profile photo request failed: ${response.status}`);
+      }
+      const photo = await response.blob();
+      setPhotoToCrop(new File([photo], "profile", { type: photo.type }));
+    } catch (error) {
+      console.error(error);
+      toast.error(t("profile.photo.toasts.loadFailed"));
     } finally {
       setIsPhotoBusy(false);
     }
@@ -372,6 +391,13 @@ export default function AccountSettings() {
               <Dropdown.Data
                 label={t("profile.photo.menu.label")}
                 items={[
+                  {
+                    kind: "action",
+                    id: "edit",
+                    icon: SvgEdit,
+                    title: t("profile.photo.menu.edit.label"),
+                    onSelect: () => void editProfileImage(),
+                  },
                   {
                     kind: "action",
                     id: "replace",

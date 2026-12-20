@@ -16204,7 +16204,8 @@
         },
         "description": "PNG、JPEG 或 WebP，最大 10 MB。",
         "toasts": {
-          "updateFailed": "无法更新您的个人资料照片。请重试。"
+          "updateFailed": "无法更新您的个人资料照片。请重试。",
+          "loadFailed": "无法打开您的个人资料照片。请重试。"
         },
         "title": "个人资料照片",
         "editButton": {
@@ -16215,6 +16216,9 @@
         },
         "menu": {
           "label": "头像选项",
+          "edit": {
+            "label": "编辑照片"
+          },
           "replace": {
             "label": "更换照片"
           },

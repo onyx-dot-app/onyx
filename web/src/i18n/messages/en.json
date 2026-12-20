@@ -16204,7 +16204,8 @@
         },
         "description": "PNG, JPEG, or WebP, up to 10 MB.",
         "toasts": {
-          "updateFailed": "Could not update your profile photo. Try again."
+          "updateFailed": "Could not update your profile photo. Try again.",
+          "loadFailed": "Could not open your profile photo. Try again."
         },
         "title": "Profile Photo",
         "editButton": {
@@ -16215,6 +16216,9 @@
         },
         "menu": {
           "label": "Profile photo options",
+          "edit": {
+            "label": "Edit photo"
+          },
           "replace": {
             "label": "Replace photo"
           },
