@@ -1,11 +1,13 @@
 """LLM output parsers must stay linear on adversarial model output."""
 
 import gc
+import json
 import signal
 import time
 from collections.abc import Callable
 from types import FrameType
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -189,6 +191,17 @@ def test_overlapping_braces_keep_the_nested_call() -> None:
     prefix = "{" + '{"x":"}"' + call + "}"
     calls = _recover(prefix + "x" * (16 * len(prefix)) + "}")
     assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
+
+
+@pytest.mark.parametrize("depth", [40, 400, 4_000])
+def test_deeply_nested_call_has_bounded_decode_work(depth: int) -> None:
+    call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    text = '{"wrapped":' * depth + call + "}" * depth
+    with patch("onyx.utils.text_processing.json.loads", wraps=json.loads) as loads:
+        calls = _recover(text)
+
+    assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
+    assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
 
 
 @pytest.mark.parametrize(
