@@ -1,12 +1,13 @@
 ---
-title: "Overview"
-description: "Add MCP servers, OpenAPI plugins, and apps from one Admin Panel page"
+title: "Integrations and Plugins"
+sidebarTitle: "Overview"
+description: "Add MCP servers, OpenAPI integrations, and apps from one Admin Panel page"
 icon: "plug"
 ---
 
-Plugins give Onyx agents live access to external tools and services. An agent can use a plugin to read current data or to take an action, such as post a Slack reply or create a ticket.
+Integrations give Onyx agents live access to external tools and services. An agent can use an integration to read current data or to take an action, such as post a Slack reply or create a ticket. A plugin bundles skills, hooks, and references to integrations that users turn on together.
 
-Admins manage plugins and integrations in the **Agents & Plugins** section of the Admin Panel:
+Admins manage integrations and plugins in the **Agents & Plugins** section of the Admin Panel:
 
 <video className="rounded-image" src="/assets/admins/plugins/admin_plugins_walkthrough.mp4" controls autoPlay muted loop playsInline aria-label="Walkthrough of Admin Panel Integrations and Plugins" />
 
@@ -17,9 +18,9 @@ Each integration has its own access: the organization access, the access of each
 
 Users turn integrations on, connect their accounts, and set personal defaults in **Customize → Integrations** in the main sidebar (`/app/customize/integrations`). The [release notes](/changelog) list the old admin pages and where they are now.
 
-## Plugin types
+## Integration types
 
-Onyx has three plugin types. Each type connects to a different kind of external system.
+Onyx has three integration types. Each type connects to a different kind of external system.
 
 | Type | What it connects | Where agents can use it | Use it when |
 | --- | --- | --- | --- |
@@ -27,15 +28,15 @@ Onyx has three plugin types. Each type connects to a different kind of external 
 | [OpenAPI](/admins/plugins/openapi) | A REST API that you describe with an OpenAPI schema | Chat, custom agents and Automations | You have an internal or third-party REST API and no MCP server. |
 | [App](/admins/plugins/apps) | The MCP servers of one vendor from the Onyx catalog, such as Google Workspace or Slack | Chat, custom agents and Automations | The catalog has the application. The setup page gives the vendor console steps, and each user signs in one time for each vendor account. |
 
-### Plugins compared to connectors
+### Integrations compared to Connectors
 
-[Connectors](/admins/connectors/overview) and plugins solve different problems.
+[Connectors](/admins/connectors/overview) and integrations solve different problems.
 
-|  | Connectors | Plugins |
+|  | Connectors | Integrations |
 | --- | --- | --- |
 | Data | Index a copy of documents into the Onyx knowledge index | Call the external service live, at the time of the request |
-| Permissions | Onyx applies the permissions it syncs from the source, so each user finds only documents they can access | The external service applies its own permissions to the account that the plugin uses |
-| Actions | Read only | Read and write, if the service and the plugin allow it |
+| Permissions | Onyx applies the permissions it syncs from the source, so each user finds only documents they can access | The external service applies its own permissions to the account that the integration uses |
+| Actions | Read only | Read and write, if the service and the integration allow it |
 
 ## Add an integration
 
@@ -162,7 +163,7 @@ An Agent can also set each action of its integrations. See [Action Settings](/ad
 The Slack and Discord bots cannot show approval requests, so a tool with the **Ask** policy is not available to them. Each tool that the agent of a bot had before integrations were added keeps running without approval. In some other chats, a tool call cannot wait for approval, and a tool with the **Ask** policy does not run. See [Approvals in Chat](/admins/plugins/mcp#approvals-in-chat).
 
 <Warning>
-  OpenAPI plugins follow the same policies. A `GET` operation runs without a prompt, and each other operation asks. The OpenAPI plugins made before integrations were added keep running without a prompt.
+  OpenAPI integrations follow the same policies. A `GET` operation runs without a prompt, and each other operation asks. The OpenAPI integrations made before integrations were added keep running without a prompt.
 </Warning>
 
 ### Approval mode of a chat
@@ -190,7 +191,7 @@ The Auto Approval Model is a decision model that an admin selects in the **Decis
     Connect an MCP server and choose its tools.
   </Card>
 
-  <Card title="OpenAPI plugins" icon="code" href="/admins/plugins/openapi">
+  <Card title="OpenAPI integrations" icon="code" href="/admins/plugins/openapi">
     Turn a REST API schema into agent tools.
   </Card>
 

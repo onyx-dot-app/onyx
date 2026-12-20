@@ -362,7 +362,7 @@
               "admins/managing_features/chat",
               "admins/agents/overview",
               {
-                "group": "Plugins",
+                "group": "Integrations and Plugins",
                 "icon": "plug",
                 "pages": [
                   "admins/plugins/overview",
