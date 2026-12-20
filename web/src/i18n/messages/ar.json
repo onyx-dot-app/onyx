@@ -10728,46 +10728,55 @@
         "runningCount": "{running} من {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} مستلمة، لم تبدأ"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "يعرض مكان تشغيل أدوات بيئة العزل في الدردشة، وسبب عدم حصول الدردشات عليها.",
+      },
+      "sandbox": {
+        "title": "بيئة العزل في الدردشة",
         "loadFailed": "تعذر تحميل حالة بيئة العزل.",
         "refreshFailed": "تعذر تحديث حالة بيئة العزل",
-        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية."
-      },
-      "summary": {
-        "toolsOffered": "أدوات بيئة العزل في الدردشة مفعّلة",
-        "toolsOff": "أدوات بيئة العزل في الدردشة متوقفة",
-        "toolsOfferedDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
-        "runtime": "بيئة التشغيل: {runtime}",
-        "template": "القالب: {template}",
-        "noTemplate": "القالب: غير محدد",
-        "toolsOfferedAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
-        "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
-        "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل."
-      },
-      "nodes": {
-        "title": "العقد",
-        "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
-        "live": "نشطة",
-        "stale": "لا توجد تقارير",
-        "draining": "قيد التفريغ",
-        "hasTemplate": "القالب جاهز",
-        "noTemplate": "لا يوجد قالب",
-        "neverReported": "لا يوجد تقرير بعد",
-        "lastReport": "آخر تقرير قبل {seconds, plural, zero {# ثانية} one {ثانية واحدة} two {ثانيتين} few {# ثوانٍ} many {# ثانية} other {# ثانية}}",
-        "agentVersion": "إصدار الوكيل: {version}",
-        "vms": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}}",
-        "vmsOfCap": "{count, plural, zero {# جهاز افتراضي} one {جهاز افتراضي واحد} two {جهازان افتراضيان} few {# أجهزة افتراضية} many {# جهازًا افتراضيًا} other {# جهاز افتراضي}} من {cap}",
-        "templates": "القوالب: {templates}",
-        "noTemplates": "لا توجد قوالب"
+        "refreshFailedDescription": "تعرض الصفحة آخر حالة تمت قراءتها. وتعيد المحاولة كل 20 ثانية.",
+        "summary": {
+          "status": "حالة بيئة العزل",
+          "toolsOn": "الأدوات متاحة",
+          "toolsOff": "الأدوات متوقفة",
+          "firecrackerDescription": "عقدة واحدة على الأقل لبيئة العزل نشطة ولديها قالب بيئة العزل.",
+          "firecrackerAlwaysDescription": "بيئة التشغيل هي firecracker، لذا تحصل الدردشات دائمًا على الأدوات. لا تبدأ بيئة العزل عندما لا تخدمها أي عقدة.",
+          "containerDescription": "تعمل بيئات العزل الجديدة كحاويات في المجموعة.",
+          "template": "القالب: {template}",
+          "noTemplate": "القالب: غير محدد",
+          "runtime": "بيئة التشغيل",
+          "backend": "الواجهة الخلفية لبيئة العزل",
+          "backendFirecracker": "أجهزة Firecracker الافتراضية",
+          "backendContainer": "حاويات",
+          "backendNone": "لا شيء",
+          "liveNodes": "العقد النشطة",
+          "ofTotal": "من {total}",
+          "vms": "الأجهزة الافتراضية على العقد النشطة",
+          "vmsUnreported": "{count, plural, one {عقدة واحدة بلا تقرير} other {# عقد بلا تقرير}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "بيئة تشغيل بيئة العزل ليست Firecracker. اضبط بيئة التشغيل على auto أو firecracker في مجموعة تحتوي على عقد KVM.",
+          "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
+          "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل."
+        },
+        "nodes": {
+          "title": "عقد بيئة العزل",
+          "empty": "لا توجد عقدة مسجلة لبيئة العزل.",
+          "vms": "الأجهزة الافتراضية",
+          "lastReport": "آخر تقرير",
+          "copyName": "نسخ اسم العقدة ({name})",
+          "live": "نشطة",
+          "stale": "لا توجد تقارير",
+          "draining": "قيد التفريغ",
+          "hasTemplate": "القالب جاهز",
+          "noTemplate": "لا يوجد قالب",
+          "neverReported": "لا يوجد تقرير بعد",
+          "agentVersion": "إصدار الوكيل: {version}",
+          "ofCap": "من {cap}",
+          "templates": "القوالب: {templates}",
+          "noTemplates": "لا توجد قوالب"
+        }
       }
     },
     "skillPublishing": {
@@ -16470,9 +16479,6 @@
         },
         "serviceStatus": {
           "label": "حالة الخدمة"
-        },
-        "sandboxStatus": {
-          "label": "حالة بيئة العزل"
         },
         "aiProviders": {
           "label": "مزودو الذكاء الاصطناعي"

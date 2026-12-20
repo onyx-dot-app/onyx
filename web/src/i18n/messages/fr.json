@@ -10728,46 +10728,55 @@
         "runningCount": "{running} sur {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} prises, non démarrées"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "Indique où s'exécutent les outils sandbox du chat et pourquoi les chats ne les reçoivent pas.",
+      },
+      "sandbox": {
+        "title": "Sandbox du chat",
         "loadFailed": "Impossible de charger l'état du sandbox.",
         "refreshFailed": "Impossible d'actualiser l'état du sandbox",
-        "refreshFailedDescription": "La page affiche le dernier état lu. Elle réessaie toutes les 20 secondes."
-      },
-      "summary": {
-        "toolsOffered": "Les outils sandbox du chat sont activés",
-        "toolsOff": "Les outils sandbox du chat sont désactivés",
-        "toolsOfferedDescription": "Au moins un nœud sandbox est actif et possède le modèle du sandbox.",
-        "runtime": "Environnement : {runtime}",
-        "template": "Modèle : {template}",
-        "noTemplate": "Modèle : non défini",
-        "toolsOfferedAlwaysDescription": "L'environnement est firecracker, donc les chats reçoivent toujours les outils. Un sandbox ne démarre pas si aucun nœud ne le sert."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "L'environnement du sandbox n'est pas Firecracker. Définissez l'environnement sur auto ou firecracker dans un cluster avec des nœuds KVM.",
-        "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
-        "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox."
-      },
-      "nodes": {
-        "title": "Nœuds",
-        "empty": "Aucun nœud sandbox n'est enregistré.",
-        "live": "Actif",
-        "stale": "Aucun rapport",
-        "draining": "En vidage",
-        "hasTemplate": "Modèle prêt",
-        "noTemplate": "Aucun modèle",
-        "neverReported": "Aucun rapport pour l'instant",
-        "lastReport": "Dernier rapport il y a {seconds, plural, one {# seconde} other {# secondes}}",
-        "agentVersion": "Version de l'agent : {version}",
-        "vms": "{count, plural, one {# VM} other {# VM}}",
-        "vmsOfCap": "{count, plural, one {# VM} other {# VM}} sur {cap}",
-        "templates": "Modèles : {templates}",
-        "noTemplates": "Aucun modèle"
+        "refreshFailedDescription": "La page affiche le dernier état lu. Elle réessaie toutes les 20 secondes.",
+        "summary": {
+          "status": "État de la sandbox",
+          "toolsOn": "Outils disponibles",
+          "toolsOff": "Outils désactivés",
+          "firecrackerDescription": "Au moins un nœud sandbox est actif et possède le modèle du sandbox.",
+          "firecrackerAlwaysDescription": "L'environnement est firecracker, donc les chats reçoivent toujours les outils. Un sandbox ne démarre pas si aucun nœud ne le sert.",
+          "containerDescription": "Les nouvelles sandboxes s'exécutent comme conteneurs dans le cluster.",
+          "template": "Modèle : {template}",
+          "noTemplate": "Modèle : non défini",
+          "runtime": "Environnement",
+          "backend": "Backend de la sandbox",
+          "backendFirecracker": "VM Firecracker",
+          "backendContainer": "Conteneurs",
+          "backendNone": "Aucun",
+          "liveNodes": "Nœuds actifs",
+          "ofTotal": "sur {total}",
+          "vms": "VM sur les nœuds actifs",
+          "vmsUnreported": "{count, plural, one {# nœud sans rapport} other {# nœuds sans rapport}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "L'environnement du sandbox n'est pas Firecracker. Définissez l'environnement sur auto ou firecracker dans un cluster avec des nœuds KVM.",
+          "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
+          "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox."
+        },
+        "nodes": {
+          "title": "Nœuds de la sandbox",
+          "empty": "Aucun nœud sandbox n'est enregistré.",
+          "vms": "VM",
+          "lastReport": "Dernier rapport",
+          "copyName": "Copier le nom du nœud ({name})",
+          "live": "Actif",
+          "stale": "Aucun rapport",
+          "draining": "En vidage",
+          "hasTemplate": "Modèle prêt",
+          "noTemplate": "Aucun modèle",
+          "neverReported": "Aucun rapport pour l'instant",
+          "agentVersion": "Version de l'agent : {version}",
+          "ofCap": "sur {cap}",
+          "templates": "Modèles : {templates}",
+          "noTemplates": "Aucun modèle"
+        }
       }
     },
     "skillPublishing": {
@@ -16470,9 +16479,6 @@
         },
         "serviceStatus": {
           "label": "État du service"
-        },
-        "sandboxStatus": {
-          "label": "État du sandbox"
         },
         "aiProviders": {
           "label": "Fournisseurs d'IA"
