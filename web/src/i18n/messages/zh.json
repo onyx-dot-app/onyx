@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
           "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
           "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
-          "nodeStateUnreadable": "无法读取沙箱节点状态。"
+          "nodeStateUnreadable": "无法读取沙箱节点状态。",
+          "nodesDraining": "所有带有模板的活动沙箱节点都在排空。正在排空的节点不接受新沙箱。"
         },
         "nodes": {
           "title": "沙箱节点",

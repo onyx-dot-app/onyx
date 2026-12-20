@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "샌드박스 템플릿이 설정되지 않았습니다(SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "등록된 샌드박스 노드가 없습니다. 레이블 onyx.app/kvm=true를 붙인 KVM 노드를 추가하세요.",
           "noLiveNodeWithTemplate": "샌드박스 템플릿이 있는 활성 노드가 없습니다. 호스트 에이전트 파드와 보고를 확인하세요.",
-          "nodeStateUnreadable": "샌드박스 노드 상태를 읽을 수 없습니다."
+          "nodeStateUnreadable": "샌드박스 노드 상태를 읽을 수 없습니다.",
+          "nodesDraining": "템플릿이 있는 모든 활성 샌드박스 노드가 드레이닝 중입니다. 드레이닝 중인 노드는 새 샌드박스를 받지 않습니다."
         },
         "nodes": {
           "title": "샌드박스 노드",

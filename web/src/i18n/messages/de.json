@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "Keine Sandbox-Vorlage ist gesetzt (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "Kein Sandbox-Knoten ist registriert. Fügen Sie KVM-Knoten mit dem Label onyx.app/kvm=true hinzu.",
           "noLiveNodeWithTemplate": "Kein aktiver Sandbox-Knoten hat die Sandbox-Vorlage. Prüfen Sie die Host-Agent-Pods und ihre Berichte.",
-          "nodeStateUnreadable": "Der Zustand der Sandbox-Knoten konnte nicht gelesen werden."
+          "nodeStateUnreadable": "Der Zustand der Sandbox-Knoten konnte nicht gelesen werden.",
+          "nodesDraining": "Jeder aktive Sandbox-Knoten mit der Vorlage wird geleert. Ein Knoten, der geleert wird, nimmt keine neuen Sandboxes an."
         },
         "nodes": {
           "title": "Sandbox-Knoten",

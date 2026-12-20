@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "No sandbox template is set (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "No sandbox node is registered. Add KVM nodes with the label onyx.app/kvm=true.",
           "noLiveNodeWithTemplate": "No live sandbox node has the sandbox template. Check the host agent pods and their reports.",
-          "nodeStateUnreadable": "Unable to read the sandbox node state."
+          "nodeStateUnreadable": "Unable to read the sandbox node state.",
+          "nodesDraining": "Every live sandbox node with the template is draining. A draining node takes no new sandboxes."
         },
         "nodes": {
           "title": "Sandbox Nodes",

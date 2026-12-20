@@ -11,9 +11,13 @@ const mockUseSandboxStatus = useSandboxStatus as jest.MockedFunction<
   typeof useSandboxStatus
 >;
 
-function mockStatus(data: SandboxStatus | undefined, error?: Error): void {
+function mockStatus(
+  status: SandboxStatus | undefined,
+  error?: Error,
+  readAt: number = Date.now()
+): void {
   mockUseSandboxStatus.mockReturnValue({
-    data,
+    data: status && { status, readAt },
     error,
     isLoading: false,
     isValidating: false,
@@ -119,10 +123,38 @@ describe("SandboxSection", () => {
     );
     render(<SandboxSection />);
 
-    expect(screen.getByText("VMs on Live Nodes")).toBeInTheDocument();
-    expect(screen.getByText("1 node not reported")).toBeInTheDocument();
-    expect(screen.getByText("of 3")).toBeInTheDocument();
-    expect(screen.queryByText("8")).not.toBeInTheDocument();
+    // The stat's label, then its value and unit.
+    expect(
+      screen.getByText("VMs on Live Nodes").parentElement
+    ).toHaveTextContent(/^VMs on Live Nodes3 1 node not reported$/);
+  });
+
+  it("says why containers serve when every Firecracker node drains", () => {
+    mockStatus(
+      status({
+        container_backend: true,
+        new_sandbox_backend: "container",
+        nodes: [node({ draining: true })],
+      })
+    );
+    render(<SandboxSection />);
+
+    expect(screen.getByText("Containers")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Every live sandbox node with the template is draining/)
+    ).toBeInTheDocument();
+  });
+
+  it("counts the report age from the read, not from the response", () => {
+    mockStatus(
+      status({ nodes: [node({ last_report_age_seconds: 7 })] }),
+      undefined,
+      Date.now() - 120_000
+    );
+    render(<SandboxSection />);
+
+    expect(screen.getByText("2 minutes ago")).toBeInTheDocument();
+    expect(screen.queryByText("7 seconds ago")).not.toBeInTheDocument();
   });
 
   it("says firecracker offers tools without a node check", () => {

@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "サンドボックステンプレートが設定されていません (SANDBOX_FC_TEMPLATE)。",
           "noRegisteredNode": "登録済みのサンドボックスノードがありません。ラベル onyx.app/kvm=true を付けた KVM ノードを追加してください。",
           "noLiveNodeWithTemplate": "サンドボックステンプレートを持つ稼働中のノードがありません。ホストエージェントの Pod とそのレポートを確認してください。",
-          "nodeStateUnreadable": "サンドボックスノードの状態を読み取れません。"
+          "nodeStateUnreadable": "サンドボックスノードの状態を読み取れません。",
+          "nodesDraining": "テンプレートを持つ稼働中のサンドボックスノードはすべてドレイン中です。ドレイン中のノードは新しいサンドボックスを受け付けません。"
         },
         "nodes": {
           "title": "サンドボックスノード",

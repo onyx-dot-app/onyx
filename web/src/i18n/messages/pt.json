@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "Nenhum modelo de sandbox está definido (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "Nenhum nó de sandbox está registrado. Adicione nós KVM com o rótulo onyx.app/kvm=true.",
           "noLiveNodeWithTemplate": "Nenhum nó de sandbox ativo tem o modelo do sandbox. Verifique os pods do agente de host e seus relatórios.",
-          "nodeStateUnreadable": "Não foi possível ler o estado dos nós de sandbox."
+          "nodeStateUnreadable": "Não foi possível ler o estado dos nós de sandbox.",
+          "nodesDraining": "Todos os nós de sandbox ativos com o modelo estão sendo esvaziados. Um nó em esvaziamento não aceita novos sandboxes."
         },
         "nodes": {
           "title": "Nós do sandbox",

@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "لم يتم تحديد قالب لبيئة العزل (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "لا توجد عقدة مسجلة لبيئة العزل. أضف عقد KVM بالتسمية onyx.app/kvm=true.",
           "noLiveNodeWithTemplate": "لا توجد عقدة نشطة لديها قالب بيئة العزل. تحقق من حاويات وكيل المضيف وتقاريرها.",
-          "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل."
+          "nodeStateUnreadable": "تعذرت قراءة حالة عقد بيئة العزل.",
+          "nodesDraining": "كل عقد بيئة العزل النشطة التي تحتوي على القالب قيد التفريغ. لا تقبل العقدة قيد التفريغ بيئات عزل جديدة."
         },
         "nodes": {
           "title": "عقد بيئة العزل",

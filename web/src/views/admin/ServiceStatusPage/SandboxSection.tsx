@@ -5,7 +5,7 @@ import type {
   SandboxStatus,
   SandboxToolsOffReason,
 } from "@onyx-ai/shared/api";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
   Badge,
   Card,
@@ -56,12 +56,15 @@ function Summary({ status }: SummaryProps) {
   }
 
   // With auto, Firecracker is the first choice, so say why containers serve.
-  const firecrackerHint =
-    status.runtime === "auto" &&
-    backend === "container" &&
-    status.firecracker_off_reason
-      ? tReasons(OFF_REASON_KEYS[status.firecracker_off_reason])
-      : null;
+  function firecrackerHint(): string | null {
+    if (status.runtime !== "auto" || backend !== "container") return null;
+    if (status.firecracker_off_reason) {
+      return tReasons(OFF_REASON_KEYS[status.firecracker_off_reason]);
+    }
+    // Without a reason, nodes serve the template but each one drains.
+    return tReasons("nodesDraining");
+  }
+  const hint = firecrackerHint();
   // Counts from a node that does not report are old, so leave them out.
   const live = status.nodes.filter((node) => node.live);
   const vms = live.reduce((sum, node) => sum + (node.vm_count ?? 0), 0);
@@ -84,9 +87,9 @@ function Summary({ status }: SummaryProps) {
           <Text as="p" font="secondary-body" color="text-03">
             {description()}
           </Text>
-          {firecrackerHint && (
+          {hint && (
             <Text as="p" font="secondary-body" color="text-03">
-              {firecrackerHint}
+              {hint}
             </Text>
           )}
           {usesNodes(status) && (
@@ -143,9 +146,13 @@ function Summary({ status }: SummaryProps) {
 
 interface NodeRowProps {
   node: SandboxNodeStatus;
+  /** When the browser got the status, in epoch ms. */
+  readAt: number;
+  /** The current time, in epoch ms. */
+  now: number;
 }
 
-function NodeRow({ node }: NodeRowProps) {
+function NodeRow({ node, readAt, now }: NodeRowProps) {
   const t = useTranslations("admin.serviceStatus.sandbox.nodes");
   const format = useFormatter();
   return (
@@ -235,10 +242,10 @@ function NodeRow({ node }: NodeRowProps) {
           <Text as="p" font="main-ui-body" color="text-04">
             {node.last_report_age_seconds === null
               ? t("neverReported")
-              : // The age is relative to the read, not to the browser clock.
+              : // The age keeps counting after the read, also while reads fail.
                 format.relativeTime(
-                  new Date(0),
-                  new Date(node.last_report_age_seconds * 1000)
+                  new Date(readAt - node.last_report_age_seconds * 1000),
+                  new Date(Math.max(now, readAt))
                 )}
           </Text>
         </Section>
@@ -249,16 +256,20 @@ function NodeRow({ node }: NodeRowProps) {
 
 interface NodeRowsProps {
   nodes: SandboxNodeStatus[];
+  readAt: number;
 }
 
-function NodeRows({ nodes }: NodeRowsProps) {
+function NodeRows({ nodes, readAt }: NodeRowsProps) {
   const t = useTranslations("admin.serviceStatus.sandbox.nodes");
+  const now = useNow({ updateInterval: 5_000 }).getTime();
   return (
     <Section gap={3} alignItems="stretch" width="full">
       <ColumnLabels title={t("title")} labels={[t("vms"), t("lastReport")]} />
       <Section gap={2} alignItems="stretch" width="full">
         {nodes.length ? (
-          nodes.map((node) => <NodeRow key={node.node_id} node={node} />)
+          nodes.map((node) => (
+            <NodeRow key={node.node_id} node={node} readAt={readAt} now={now} />
+          ))
         ) : (
           <EmptyMessageCard title={t("empty")} />
         )}
@@ -293,11 +304,11 @@ export default function SandboxSection() {
               description={t("refreshFailedDescription")}
             />
           )}
-          <Summary status={data} />
-          {usesNodes(data) && (
+          <Summary status={data.status} />
+          {usesNodes(data.status) && (
             <>
               <Spacer rem={0.5} />
-              <NodeRows nodes={data.nodes} />
+              <NodeRows nodes={data.status.nodes} readAt={data.readAt} />
             </>
           )}
         </>

@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "No hay ninguna plantilla de sandbox definida (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "No hay ningún nodo de sandbox registrado. Agregue nodos KVM con la etiqueta onyx.app/kvm=true.",
           "noLiveNodeWithTemplate": "Ningún nodo de sandbox activo tiene la plantilla del sandbox. Revise los pods del agente de host y sus informes.",
-          "nodeStateUnreadable": "No se pudo leer el estado de los nodos de sandbox."
+          "nodeStateUnreadable": "No se pudo leer el estado de los nodos de sandbox.",
+          "nodesDraining": "Todos los nodos de sandbox activos con la plantilla se están vaciando. Un nodo que se vacía no acepta sandboxes nuevos."
         },
         "nodes": {
           "title": "Nodos del sandbox",

@@ -10758,7 +10758,8 @@
           "templateNotConfigured": "Aucun modèle de sandbox n'est défini (SANDBOX_FC_TEMPLATE).",
           "noRegisteredNode": "Aucun nœud sandbox n'est enregistré. Ajoutez des nœuds KVM avec le label onyx.app/kvm=true.",
           "noLiveNodeWithTemplate": "Aucun nœud sandbox actif ne possède le modèle du sandbox. Vérifiez les pods de l'agent hôte et leurs rapports.",
-          "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox."
+          "nodeStateUnreadable": "Impossible de lire l'état des nœuds sandbox.",
+          "nodesDraining": "Chaque nœud de sandbox actif avec le modèle est en cours de vidage. Un nœud en cours de vidage n'accepte aucune nouvelle sandbox."
         },
         "nodes": {
           "title": "Nœuds de la sandbox",
