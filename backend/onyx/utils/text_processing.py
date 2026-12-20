@@ -147,7 +147,6 @@ def escape_quotes(original_json_str: str) -> str:
     return "".join(result)
 
 
-_BRACE_RE = re.compile(r"[{}]")
 _WHITESPACE_RE = re.compile(r"\s*")
 _CODE_FENCE = "```"
 # Each top-level brace span may decode candidates totalling this multiple of
@@ -157,37 +156,25 @@ _JSON_DECODE_BUDGET_PER_CHAR = 16
 
 
 def _balanced_brace_spans(text: str) -> list[tuple[int, int]]:
-    """Return (start, end) spans of balanced braces, ordered by start.
-
-    Braces inside a JSON string are skipped, and the plain brace count is
-    kept as well, so an unbalanced quote in prose cannot hide a JSON object."""
-    spans: set[tuple[int, int]] = set()
-    open_positions: list[int] = []
-    for match in _BRACE_RE.finditer(text):
-        if match.group() == "{":
-            open_positions.append(match.start())
-        elif open_positions:
-            spans.add((open_positions.pop(), match.end()))
-
-    open_positions = []
-    in_string = False
+    """Match braces at equal quote parity, independent of quotes in preceding prose."""
+    ends: dict[int, int] = {}
+    stacks: tuple[list[int], list[int]] = ([], [])
+    parity = 0
     escaped = False
     for position, char in enumerate(text):
-        if in_string:
-            if escaped:
-                escaped = False
-            elif char == "\\":
-                escaped = True
-            elif char == '"':
-                in_string = False
-        elif char == '"':
-            in_string = True
+        if char == "\\":
+            escaped = not escaped
+            continue
+        if char == '"' and not escaped:
+            parity ^= 1
         elif char == "{":
-            open_positions.append(position)
-        elif char == "}" and open_positions:
-            spans.add((open_positions.pop(), position + 1))
+            stacks[parity].append(position)
+            ends[position] = 0
+        elif char == "}" and stacks[parity]:
+            ends[stacks[parity].pop()] = position + 1
+        escaped = False
 
-    return sorted(spans)
+    return [(start, end) for start, end in ends.items() if end]
 
 
 def iter_json_objects_with_spans(
@@ -195,25 +182,26 @@ def iter_json_objects_with_spans(
 ) -> Iterator[tuple[int, int, dict[str, Any]]]:
     """Yield decoded objects with source bounds, including nested candidates.
 
-    Each balanced '{...}' substring (counting braces only) is validated as JSON.
-    Runs in time linear in the text length.
+    Overlapping candidates share a decode budget proportional to their union.
     """
     group_end = -1
     budget = 0
 
     for start, end in _balanced_brace_spans(text):
         if start >= group_end:
-            # A new top-level span: it always gets a decode.
+            budget = 0
+            group_end = start
+        if end > group_end:
+            budget += _JSON_DECODE_BUDGET_PER_CHAR * (end - group_end)
             group_end = end
-            budget = _JSON_DECODE_BUDGET_PER_CHAR * (end - start)
-        elif budget <= 0:
+        if end - start > budget:
             continue
         # A candidate costs its length: the slice copy plus a decode (and any
         # error position lookup) bounded by the slice.
         budget -= end - start
         try:
             parsed = json.loads(text[start:end])
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):
             continue
         if isinstance(parsed, dict):
             yield start, end, parsed

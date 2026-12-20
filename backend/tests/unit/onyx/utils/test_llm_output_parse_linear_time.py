@@ -116,6 +116,10 @@ def _recover(text: str) -> Any:
             lambda k: ('{"a":' * 200 + "0" + "}" * 200) * 12 * k,
             id="many-deep-objects",
         ),
+        pytest.param(
+            lambda k: '{"x":"}"' * (2_000 * k) + "}" * (2_000 * k),
+            id="overlapping-braces",
+        ),
     ],
 )
 def test_tool_call_recovery_is_linear(build: Callable[[int], str]) -> None:
@@ -170,12 +174,21 @@ def test_iter_json_objects_keeps_nested_and_order() -> None:
         ('{"only": "}"}', [{"only": "}"}]),
         ('{"only": "{"}', [{"only": "{"}]),
         ('He said "hi {" then {"a": 1}', [{"a": 1}]),
+        ('He said "hi then {"a": "}"}', [{"a": "}"}]),
+        (r'{"a": "\"}"}', [{"a": '"}'}]),
     ],
 )
 def test_iter_json_objects_skips_braces_in_strings(
     text: str, expected: list[dict[str, Any]]
 ) -> None:
     assert [obj for _, _, obj in iter_json_objects_with_spans(text)] == expected
+
+
+def test_overlapping_braces_keep_the_nested_call() -> None:
+    call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    prefix = "{" + '{"x":"}"' + call + "}"
+    calls = _recover(prefix + "x" * (16 * len(prefix)) + "}")
+    assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
 
 
 @pytest.mark.parametrize(
