@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Popover, Text, Tooltip } from "@opal/components";
+import { Button, InputSlider, Popover, Text, Tooltip } from "@opal/components";
 import { SvgBarChart, SvgCode, SvgSliders, SvgThermometer } from "@opal/icons";
 import { ContentAction, Section } from "@opal/layouts";
 import { Disabled } from "@opal/core";
@@ -12,7 +12,6 @@ import type { ModelConfiguration } from "@/lib/languageModels/types";
 import { modelTitle } from "@/lib/languageModels/names";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   REASONING_STOP_LABEL_KEYS,
   formatContextWindow,
   maxReasoningStop,
@@ -147,8 +146,8 @@ function PolicySlider({
         </Text>
       </Section>
       <Section alignItems="stretch" height="auto" padding={0.5}>
-        <PaneSlider
-          compact
+        <InputSlider
+          size="sm"
           value={value}
           min={min}
           max={max}
