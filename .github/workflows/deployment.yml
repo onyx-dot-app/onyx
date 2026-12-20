@@ -342,7 +342,7 @@ jobs:
       - id: build
         uses: ./.github/actions/build-sandbox-host-agent
         with:
-          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}', needs.determine-builds.outputs.sanitized-tag, github.run_id) || github.ref_name }}
+          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
   build-sandbox-rootfs:
@@ -381,7 +381,7 @@ jobs:
       - id: build
         uses: ./.github/actions/build-sandbox-rootfs
         with:
-          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}', needs.determine-builds.outputs.sanitized-tag, github.run_id) || github.ref_name }}
+          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
           source-image: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format(':craft-runtime-{0}@{1}', needs.determine-builds.outputs.sanitized-tag, needs.build-sandbox-runtime.outputs.runtime-digest) || format('onyxdotapp/craft-runtime:{0}@{1}', github.ref_name, needs.build-sandbox-runtime.outputs.runtime-digest) }}
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
@@ -2410,7 +2410,7 @@ jobs:
     uses: ./.github/workflows/sandbox-host-agent.yml
     with:
       audited-digest: ${{ needs.build-sandbox-host-agent.outputs.digest }}
-      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}', needs.determine-builds.outputs.sanitized-tag, github.run_id) || github.ref_name }}
+      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
       test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
@@ -2424,7 +2424,7 @@ jobs:
     uses: ./.github/workflows/sandbox-rootfs.yml
     with:
       audited-digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
-      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}', needs.determine-builds.outputs.sanitized-tag, github.run_id) || github.ref_name }}
+      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
       verified: true
       test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
     secrets:
