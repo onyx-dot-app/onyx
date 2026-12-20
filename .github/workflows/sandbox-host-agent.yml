@@ -160,8 +160,12 @@ jobs:
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
           if [ "${TEST_RUN}" = "true" ]; then
-            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
               echo "::error::Expected a sanitized test-run tag."
+              exit 1
+            fi
+            if [ "${#IMAGE_TAG}" -gt 128 ]; then
+              echo "::error::Test-run image tag exceeds the 128-character Docker limit."
               exit 1
             fi
           elif [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then

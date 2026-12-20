@@ -57,6 +57,7 @@ jobs:
       is-latest: ${{ steps.check.outputs.is-latest }}
       is-test-run: ${{ steps.check.outputs.is-test-run }}
       sanitized-tag: ${{ steps.check.outputs.sanitized-tag }}
+      firecracker-test-tag: ${{ steps.check.outputs.firecracker-test-tag }}
       short-sha: ${{ steps.check.outputs.short-sha }}
       commit-date: ${{ steps.commit-date.outputs.commit-date }}
       edge-candidate: ${{ steps.edge.outputs.edge-candidate }}
@@ -116,6 +117,12 @@ jobs:
             --ref "${GITHUB_REF_NAME}" \
             --sha "${GITHUB_SHA}" \
             --event "${EVENT_NAME}" >> "$GITHUB_OUTPUT"
+          fc_test_tag="$(printf '%s' "${GITHUB_REF_NAME}" | tr -c 'A-Za-z0-9._-' '-' | sed 's/^[^A-Za-z0-9]*//')"
+          fc_test_tag="${fc_test_tag:0:60}"
+          if [ -z "${fc_test_tag}" ]; then
+            fc_test_tag="test"
+          fi
+          echo "firecracker-test-tag=${fc_test_tag}" >> "$GITHUB_OUTPUT"
 
   # Build untagged images and the scanner in parallel. Only jobs that
   # assign release tags wait for the combined verdict.
@@ -342,7 +349,7 @@ jobs:
       - id: build
         uses: ./.github/actions/build-sandbox-host-agent
         with:
-          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
+          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.firecracker-test-tag, github.run_id, github.run_attempt) || github.ref_name }}
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
   build-sandbox-rootfs:
@@ -381,8 +388,8 @@ jobs:
       - id: build
         uses: ./.github/actions/build-sandbox-rootfs
         with:
-          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
-          source-image: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format(':craft-runtime-{0}@{1}', needs.determine-builds.outputs.sanitized-tag, needs.build-sandbox-runtime.outputs.runtime-digest) || format('onyxdotapp/craft-runtime:{0}@{1}', github.ref_name, needs.build-sandbox-runtime.outputs.runtime-digest) }}
+          version: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.firecracker-test-tag, github.run_id, github.run_attempt) || github.ref_name }}
+          source-image: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format(':craft-runtime-{0}@{1}', needs.determine-builds.outputs.firecracker-test-tag, needs.build-sandbox-runtime.outputs.runtime-digest) || format('onyxdotapp/craft-runtime:{0}@{1}', github.ref_name, needs.build-sandbox-runtime.outputs.runtime-digest) }}
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
   audit-sandbox-runtime:
@@ -564,7 +571,7 @@ jobs:
       - uses: ./.github/actions/verify-sandbox-rootfs
         with:
           digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
-          template-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('craft-runtime-{0}', needs.determine-builds.outputs.sanitized-tag) || github.ref_name }}
+          template-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('craft-runtime-{0}', needs.determine-builds.outputs.firecracker-test-tag) || github.ref_name }}
           test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
 
   # A skipped audit or verification is valid only when classification explicitly
@@ -2410,7 +2417,7 @@ jobs:
     uses: ./.github/workflows/sandbox-host-agent.yml
     with:
       audited-digest: ${{ needs.build-sandbox-host-agent.outputs.digest }}
-      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
+      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.firecracker-test-tag, github.run_id, github.run_attempt) || github.ref_name }}
       test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
     secrets:
       AWS_OIDC_ROLE_ARN: ${{ secrets.AWS_OIDC_ROLE_ARN }}
@@ -2424,7 +2431,7 @@ jobs:
     uses: ./.github/workflows/sandbox-rootfs.yml
     with:
       audited-digest: ${{ needs.build-sandbox-rootfs.outputs.digest }}
-      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.sanitized-tag, github.run_id, github.run_attempt) || github.ref_name }}
+      release-tag: ${{ needs.determine-builds.outputs.is-test-run == 'true' && format('{0}-{1}-{2}', needs.determine-builds.outputs.firecracker-test-tag, github.run_id, github.run_attempt) || github.ref_name }}
       verified: true
       test-run: ${{ needs.determine-builds.outputs.is-test-run == 'true' }}
     secrets:

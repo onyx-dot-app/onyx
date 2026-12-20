@@ -126,6 +126,21 @@ class ReleaseGateTests(unittest.TestCase):
             "inputs.firecracker",
             job("determine-builds"),
         )
+        self.assertIn(
+            "firecracker-test-tag",
+            job("determine-builds"),
+        )
+        for name in (
+            "build-sandbox-host-agent",
+            "build-sandbox-rootfs",
+            "verify-sandbox-rootfs",
+            "publish-sandbox-host-agent",
+            "publish-sandbox-rootfs",
+        ):
+            self.assertIn(
+                "needs.determine-builds.outputs.firecracker-test-tag",
+                job(name),
+            )
         for name in ("create-release", "publish-docs"):
             self.assertIn("audit-gate", job(name))
 
