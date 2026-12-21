@@ -118,7 +118,6 @@ export type OpalStrings = {
   imageEdit: string;
   /** The text of the button on the image. */
   imageEditButton: string;
-  imageUploadButton: string;
   imageReplace: string;
   imageRemove: string;
   /** The name of InputImage's menu. */
@@ -279,7 +278,6 @@ export const defaultOpalStrings: OpalStrings = {
   imageUpload: "Upload image",
   imageEdit: "Edit image",
   imageEditButton: "Edit",
-  imageUploadButton: "Upload",
   imageReplace: "Replace image",
   imageRemove: "Remove image",
   imageOptions: "Image options",

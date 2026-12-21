@@ -7,13 +7,14 @@ It is the only image picker of the app, and it owns the whole flow. The caller
 gives the current image and saves the result.
 
 - **The button:** a secondary `md` Opal `Button` in the middle of the image.
-  It has the same size on an image of any size. It shows on hover, on keyboard
+  It says "Edit" in every state, and it has the same size on an image of any
+  size. It shows on hover, on keyboard
   focus, while its menu is open, and always on a touch screen. While its menu
   is open, it holds its hover look.
-- **No image:** the button says "Upload" and opens the file picker. With the
-  default placeholder, it always shows.
-- **With an image:** the button says "Edit" and opens a menu: Edit image,
-  Replace image, and Remove image (with `onRemove`).
+- **No image:** the button opens the file picker. With the default
+  placeholder, it always shows.
+- **With an image:** the button opens a menu: Edit image, Replace image, and
+  Remove image (with `onRemove`).
 - **Edit image** opens the crop dialog on the current image.
 - **Replace image**, or a file dropped on the control, opens the crop dialog on
   the new file. PNG, JPEG and WebP files of 10 MB or less are accepted.

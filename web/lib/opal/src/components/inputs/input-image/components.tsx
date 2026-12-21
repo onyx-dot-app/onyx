@@ -2,7 +2,7 @@
 
 import "@opal/components/inputs/input-image/styles.css";
 import { lazy, Suspense, useState } from "react";
-import { SvgEdit, SvgImage, SvgPlus, SvgTrash } from "@opal/icons";
+import { SvgEdit, SvgImage, SvgTrash } from "@opal/icons";
 import { Button } from "@opal/components/buttons/button/components";
 import { Dropdown } from "@opal/components/dropdown/components";
 import type { DropdownMenuItem } from "@opal/components/dropdown/types";
@@ -209,14 +209,14 @@ export default function InputImage({
               </Dropdown>
             ) : (
               <Button
-                icon={SvgPlus}
+                icon={SvgEdit}
                 prominence="secondary"
                 size="md"
                 disabled={blocked}
                 aria-label={ariaLabel ?? strings.imageUpload}
                 onClick={openFilePicker}
               >
-                {strings.imageUploadButton}
+                {strings.imageEditButton}
               </Button>
             )}
           </div>

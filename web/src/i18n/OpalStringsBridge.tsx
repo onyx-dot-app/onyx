@@ -111,7 +111,6 @@ export default function OpalStringsBridge({
       imageUpload: t("inputImage.upload"),
       imageEdit: t("inputImage.edit"),
       imageEditButton: t("inputImage.editButton"),
-      imageUploadButton: t("inputImage.uploadButton"),
       imageReplace: t("inputImage.replace"),
       imageRemove: t("inputImage.remove"),
       imageOptions: t("inputImage.options"),
