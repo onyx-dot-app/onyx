@@ -16237,7 +16237,8 @@
         },
         "description": "PNG, JPEG 또는 WebP, 최대 10MB.",
         "toasts": {
-          "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요."
+          "updateFailed": "프로필 사진을 업데이트하지 못했습니다. 다시 시도하세요.",
+          "loadFailed": "프로필 사진을 열지 못했습니다. 다시 시도하세요."
         },
         "title": "프로필 사진",
         "editButton": {
@@ -16248,6 +16249,9 @@
         },
         "menu": {
           "label": "프로필 사진 옵션",
+          "edit": {
+            "label": "사진 편집"
+          },
           "replace": {
             "label": "사진 바꾸기"
           },

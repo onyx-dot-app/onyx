@@ -16237,7 +16237,8 @@
         },
         "description": "PNG, JPEG ou WebP, jusqu’à 10 Mo.",
         "toasts": {
-          "updateFailed": "Impossible de mettre à jour votre photo de profil. Réessayez."
+          "updateFailed": "Impossible de mettre à jour votre photo de profil. Réessayez.",
+          "loadFailed": "Impossible d'ouvrir votre photo de profil. Réessayez."
         },
         "title": "Photo de profil",
         "editButton": {
@@ -16248,6 +16249,9 @@
         },
         "menu": {
           "label": "Options de la photo de profil",
+          "edit": {
+            "label": "Modifier la photo"
+          },
           "replace": {
             "label": "Remplacer la photo"
           },
