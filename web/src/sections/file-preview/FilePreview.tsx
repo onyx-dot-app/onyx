@@ -312,7 +312,12 @@ export const FilePreviewBody = memo(function FilePreviewBody({
       }
       case "csv":
       case "spreadsheet":
-        content = <SpreadsheetPreview sheets={data.sheets} />;
+        content = (
+          <SpreadsheetPreview
+            sheets={data.sheets}
+            variant={page ? "page" : "frame"}
+          />
+        );
         footer = downloadFooter;
         break;
       case "pdf":
@@ -320,8 +325,9 @@ export const FilePreviewBody = memo(function FilePreviewBody({
         footer = downloadFooter;
         break;
       case "docx":
-        // No shared renderer: a host that asks for a Word file's bytes
-        // renders them in `renderContent`.
+      case "deck":
+        // A host that asks for a file in a form the browser renders draws
+        // it in `renderContent`, a deck with `SlideDeckPreview`.
         content = fallback("unsupported", data.name);
         break;
       case "image":

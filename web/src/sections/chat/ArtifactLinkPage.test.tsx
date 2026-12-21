@@ -3,6 +3,7 @@ import { SWRConfig } from "swr";
 import ArtifactLinkPage from "@/sections/chat/ArtifactLinkPage";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
+import { LIVE_FILE } from "@/lib/library/live/testUtils";
 
 const ARTIFACT_ID = "5b1d2c3e-0000-4000-8000-000000000000";
 const LINK = `/app/artifacts/${ARTIFACT_ID}/v1`;
@@ -31,6 +32,7 @@ const FILE: ChatArtifactFile = {
   thumbnail_file_id: null,
   chat_id: "chat-1",
   access: "owner",
+  library: null,
 };
 
 describe("ArtifactLinkPage", () => {
@@ -63,6 +65,17 @@ describe("ArtifactLinkPage", () => {
     await act(async () => respond(FILE));
     expect(mockGo).toHaveBeenCalledTimes(1);
     expect(mockGo.mock.calls[0]?.[0]).toContain("chat-1");
+  });
+
+  test("a file in the viewer's Library goes to its file page", async () => {
+    renderPage();
+    await act(async () =>
+      respond({ ...FILE, library: { ...LIVE_FILE, id: ARTIFACT_ID } })
+    );
+    expect(mockGo).toHaveBeenCalledWith(
+      `/app/library/files/${ARTIFACT_ID}?version=1`,
+      { replace: true }
+    );
   });
 
   test("a cached response of an earlier visit waits for the fresh one", async () => {

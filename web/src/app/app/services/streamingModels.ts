@@ -162,6 +162,9 @@ export const IMAGE_GENERATION_TOOL_TYPE = "generate_image";
 // tool_type of the argument deltas that stream a visual's title and code
 export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
 
+// tool_type of the argument deltas that stream a document's name and text
+export const LIBRARY_WRITE_TOOL_TYPE = "library_write";
+
 // Basic Message Packets
 export interface UserMessage extends BaseObj {
   type: "user_message";
@@ -506,6 +509,8 @@ export interface PublishFilesStart extends BaseObj {
   // Empty when the call's arguments are not valid
   files: PublishFileArgument[];
   description: string | null;
+  // Older packets have none: a publish.
+  action?: "publish" | "write" | "edit";
 }
 
 // A file that a publish copied from the sandbox; it downloads from
@@ -637,6 +642,7 @@ export type ShowWidgetToolObj =
 export type PublishFilesToolObj =
   | PublishFilesStart
   | PublishFilesEnd
+  | ToolCallArgumentDelta
   | SectionEnd
   | PacketError;
 export type NewToolObj =

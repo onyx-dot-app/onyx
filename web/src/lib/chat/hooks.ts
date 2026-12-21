@@ -20,6 +20,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { getConfiguredSources } from "@/lib/connectors/utils";
 import type { OnSubmitProps } from "@/hooks/useChatController";
@@ -32,6 +33,11 @@ import { needsCompactionCheck } from "@/lib/chat/contextCompaction";
 import { loadCompactionMarks } from "@/lib/chat/pagedSession";
 import { dropUnsavedChrome } from "@/lib/chat/browser/chromeChoice";
 import { SWITCH_LABEL } from "@/lib/chat/toolQuestions";
+import {
+  type DocumentDraft,
+  getDocumentDraft,
+  subscribeDocumentDrafts,
+} from "@/lib/chat/documentDrafts";
 import type {
   CurrentStreamInfo,
   SharedChatStatus,
@@ -98,8 +104,8 @@ import {
   type ChatArtifactFile,
   chatPublishedFiles,
   type LoadedPublishedFiles,
-  parseArtifactLink,
 } from "@/lib/chat/publishedFiles";
+import { parseArtifactLink } from "@/lib/chat/artifactLink";
 import {
   type AwaitingUser,
   decidedStatus,
@@ -1563,6 +1569,36 @@ export function useChatSubagents(sessionId: string | null): ChatSubagents {
   };
 }
 
+// An artifact that is gone stays gone: retrying only repeats the 404.
+const retryUnlessArtifactGone: typeof skipRetryOnAuthError = (
+  error,
+  ...rest
+) => {
+  if (error instanceof FetchError && error.status === 404) return;
+  skipRetryOnAuthError(error, ...rest);
+};
+
+/**
+ * A published file's version (null: the newest) as the artifact route gives
+ * it, with its Library file in `library`. A null id reads nothing. With
+ * `cachedFirst`, a cached read is not read again on mount: a chat load and
+ * each Library change (`revalidateLibrary`) keep it current.
+ */
+export function useChatArtifact(
+  artifactId: string | null | undefined,
+  version: number | null = null,
+  { cachedFirst = false }: { cachedFirst?: boolean } = {}
+) {
+  return useSWR<ChatArtifactFile, Error>(
+    artifactId ? SWR_KEYS.chatArtifact(artifactId, version) : null,
+    errorHandlingFetcher,
+    {
+      onErrorRetry: retryUnlessArtifactGone,
+      ...(cachedFirst && { revalidateIfStale: false }),
+    }
+  );
+}
+
 /**
  * Closes the new-chat page's right panel when the user comes to the page,
  * starts another new chat, or leaves the page, so that a file a link opened
@@ -1597,7 +1633,7 @@ export function useNewChatRightPanelReset(onNewSession: boolean): void {
  */
 export function useOpenArtifactFromUrl(
   loadedChatId: string | null,
-  openFile: (file: PublishedFile, pinVersion: boolean) => void,
+  openFile: (file: ChatArtifactFile, pinVersion: boolean) => void,
   { newSession = false }: { newSession?: boolean } = {}
 ): void {
   const t = useTranslations("chat.messages");
@@ -1616,10 +1652,7 @@ export function useOpenArtifactFromUrl(
     data: file,
     error,
     isValidating,
-  } = useSWR<ChatArtifactFile, Error>(
-    link ? SWR_KEYS.chatArtifact(link.artifactId, link.version) : null,
-    errorHandlingFetcher
-  );
+  } = useChatArtifact(link?.artifactId, link?.version ?? null);
   const pinVersion = link?.version != null;
   // A hidden page keeps its old query, which `go` would put on the shown page.
   const shown = useKeptPageShown();
@@ -2245,4 +2278,13 @@ export function useSharedChatSession(initial: BackendChatSession | null): {
     messageTree: current.liveTree ?? savedTree,
     isStreaming: current.liveTree !== null,
   };
+}
+
+/** The text of a document that the model writes, while it streams. */
+export function useDocumentDraft(id: string): DocumentDraft | undefined {
+  return useSyncExternalStore(
+    subscribeDocumentDrafts,
+    () => getDocumentDraft(id),
+    () => undefined
+  );
 }
