@@ -58,9 +58,12 @@ from onyx.oauth_provider.attempts import (
 from onyx.oauth_provider.config import (
     canonical_mcp_resource,
     is_loopback_host,
+    oauth_client_registration,
+    oauth_url_host,
     validate_oauth_url,
 )
 from onyx.oauth_provider.models import (
+    OAuthClientRegistration,
     OAuthProviderAuthorizationCode,
     OAuthProviderSettings,
     OAuthProviderTokenPair,
@@ -167,6 +170,10 @@ def validate_public_oauth_client(client: OAuthClientInformationFull) -> None:
 def _create_grant(
     record: StoredOAuthProviderCode, *, issue_refresh: bool
 ) -> OAuthProviderTokenPair | None:
+    try:
+        redirect_host = oauth_url_host(str(record.authorization.params.redirect_uri))
+    except ValueError:
+        return None
     with get_session_with_current_tenant() as session:
         owner = get_oauth_provider_owner(session, record.user_id)
     if owner is None or not oauth_provider_owner_is_member(
@@ -179,6 +186,7 @@ def _create_grant(
             user_id=record.user_id,
             client_id=record.authorization.client_id,
             client_name=record.authorization.client_name,
+            redirect_host=redirect_host,
             resource=record.authorization.params.resource or "",
             scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
@@ -277,7 +285,10 @@ class OnyxOAuthProvider(OAuthProvider):
             return self.authorization_client.client
         if len(client_id) > OAUTH_PROVIDER_MAX_URL_LENGTH:
             return None
-        if not client_id.startswith("https://"):
+        if (
+            oauth_client_registration(client_id)
+            == OAuthClientRegistration.DYNAMIC_REGISTRATION
+        ):
             stored = await run_in_threadpool(get_oauth_provider_client, client_id)
             if stored is None:
                 return None

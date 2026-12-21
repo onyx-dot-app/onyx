@@ -70,6 +70,7 @@ from onyx.agents.models import (
     RunFailure,
     RunStatus,
 )
+from onyx.auth.constants import OAUTH_PROVIDER_MAX_HOST_LENGTH
 from onyx.chat.mention_models import Mention, PickedSkillMessage, RecordedMention
 from onyx.chat.research_models import ResearchAgentCallResult, ResearchConfiguration
 from onyx.configs.constants import (
@@ -1037,6 +1038,10 @@ class OAuthProviderGrant(Base):
     )
     client_id: Mapped[str] = mapped_column(String(2048), nullable=False)
     client_name: Mapped[str] = mapped_column(String(256), nullable=False)
+    # NULL for grants created before the host was recorded.
+    redirect_host: Mapped[str | None] = mapped_column(
+        String(OAUTH_PROVIDER_MAX_HOST_LENGTH)
+    )
     resource: Mapped[str] = mapped_column(String(2048), nullable=False)
     scopes: Mapped[list[str]] = mapped_column(postgresql.JSONB(), nullable=False)
     created_at: Mapped[datetime.datetime] = mapped_column(

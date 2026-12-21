@@ -260,8 +260,13 @@ verifies an account runs the same hook.
 **OAuth provider.** The routes mount only when `WEB_DOMAIN` is HTTPS, or HTTP on
 a loopback host (`oauth_provider/config.py:OAUTH_PROVIDER_SETTINGS`). The
 consent routes (`server/oauth_provider/api.py`) bind a pending request to one
-user, tenant, login session and CSRF token. Grants and tokens live in the
-tenant schema; registered clients live in the shared catalog on cloud.
+user, tenant, login session and CSRF token. Any party can register a client
+(dynamic registration or a client ID metadata document URL), so the consent
+page marks every app as unverified and shows the redirect host. A new grant
+keeps that host (`redirect_host`) for the connected apps list. Grants made
+before the column existed keep NULL, and the list shows no host for them.
+Grants and tokens live in the tenant schema; registered clients live in the
+shared catalog on cloud.
 Workspace membership is checked again at consent, on refresh
 (`server/oauth_provider/provider.py:_with_authorized_refresh`) and on each
 token use.
