@@ -286,9 +286,9 @@ def send_email_with_smtplib(
             if SMTP_USER and SMTP_PASS:
                 s.login(SMTP_USER, SMTP_PASS)
             refused = s.send_message(msg, to_addrs=[user_email, *archive_bcc_addresses])
-    except smtplib.SMTPResponseException:
-        # Closing the connection raises when the server answers QUIT with an
-        # error, after it has already accepted the email.
+    except OSError:
+        # SMTP errors are OSErrors too. Closing the connection can raise after
+        # the server has already accepted the email.
         if refused is None:
             raise
         logger.warning("The SMTP server accepted the email, then failed to close")

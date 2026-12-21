@@ -185,11 +185,16 @@ class TestSmtpAnswer:
 
         self._send()
 
-    def test_a_failed_goodbye_after_delivery_does_not(self, smtp: Any) -> None:
+    @pytest.mark.parametrize(
+        "close_error",
+        [smtplib.SMTPResponseException(421, b"closing"), OSError("socket closed")],
+        ids=["quit-refused", "socket-error"],
+    )
+    def test_a_failed_goodbye_after_delivery_does_not(
+        self, smtp: Any, close_error: OSError
+    ) -> None:
         self._server(smtp).send_message.return_value = {}
-        smtp.return_value.__exit__.side_effect = smtplib.SMTPResponseException(
-            421, b"closing"
-        )
+        smtp.return_value.__exit__.side_effect = close_error
 
         self._send()
 
