@@ -556,7 +556,7 @@ describe("text formats", () => {
     expect(screen.queryByRole("button", { name: "Show source" })).toBeNull();
   });
 
-  test("a CSV keeps an empty last record and fills a short row with one cell", async () => {
+  test("a CSV keeps an empty last record and fills a short row with empty cells", async () => {
     jest
       .mocked(fetchChatFile)
       .mockResolvedValue(
@@ -567,13 +567,11 @@ describe("text formats", () => {
     const table = await screen.findByRole("table");
     const [, short, empty] = within(table).getAllByRole("row");
     expect(within(table).getAllByRole("row")).toHaveLength(3);
-    const shortCells = within(short!).getAllByRole("cell", { hidden: true });
-    expect(shortCells).toHaveLength(2);
+    const shortCells = within(short!).getAllByRole("cell");
+    expect(shortCells).toHaveLength(3);
     expect(shortCells[0]).toHaveTextContent("North");
-    expect(shortCells[1]).toHaveAttribute("colspan", "2");
-    expect(within(empty!).getAllByRole("cell", { hidden: true })).toHaveLength(
-      2
-    );
+    expect(shortCells[1]).toHaveTextContent("");
+    expect(within(empty!).getAllByRole("cell")).toHaveLength(3);
   });
 
   test("a malformed CSV says so", async () => {
@@ -590,7 +588,7 @@ describe("text formats", () => {
 });
 
 describe("documents", () => {
-  test("a workbook shows its parsed sheets with a sheet bar", async () => {
+  test("a workbook shows its parsed sheets with sheet tabs", async () => {
     jest.mocked(fetchChatFile).mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -610,10 +608,10 @@ describe("documents", () => {
       "parsed",
       expect.any(AbortSignal)
     );
-    fireEvent.click(screen.getByRole("button", { name: "Detail" }));
-    expect(screen.getByText("July")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Detail" })).toHaveAttribute(
-      "aria-pressed",
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Detail" }));
+    expect(await screen.findByText("July")).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Detail" })).toHaveAttribute(
+      "aria-selected",
       "true"
     );
     expect(screen.getByText(/Preview limited to/)).toBeVisible();

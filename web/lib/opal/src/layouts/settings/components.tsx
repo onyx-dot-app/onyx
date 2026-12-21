@@ -84,6 +84,7 @@ interface SettingsPageState {
   animateEnter: boolean;
   loading: boolean;
   error: SettingsPageError;
+  errorAction: React.ReactNode;
   narrowGutters: boolean;
   fill: boolean;
   /** The header's title as text, for the error title. */
@@ -95,6 +96,7 @@ const SettingsPageContext = createContext<SettingsPageState>({
   animateEnter: true,
   loading: false,
   error: false,
+  errorAction: null,
   narrowGutters: false,
   fill: false,
   pageTitle: "",
@@ -123,6 +125,8 @@ interface SettingsRootProps extends WithoutStyles<
    * `loading`. @default false
    */
   error?: SettingsPageError;
+  /** A control under the error state, such as "Try again". */
+  errorAction?: React.ReactNode;
   /** Below 816 px of page width, the header and body keep 8 px side gutters in place of 16. @default false */
   narrowGutters?: boolean;
   /**
@@ -145,6 +149,7 @@ function SettingsRoot({
   animateEnter = true,
   loading = false,
   error = false,
+  errorAction = null,
   narrowGutters = false,
   fill = false,
   ...props
@@ -159,6 +164,7 @@ function SettingsRoot({
         animateEnter,
         loading,
         error,
+        errorAction,
         narrowGutters,
         fill,
         pageTitle,
@@ -563,13 +569,14 @@ function SettingsBody({
   children,
   ...props
 }: SettingsBodyProps) {
-  const { animateEnter, loading, error, fill, pageTitle } =
+  const { animateEnter, loading, error, errorAction, fill, pageTitle } =
     useContext(SettingsPageContext);
   const strings = useOpalStrings();
   const content = error ? (
     <ErrorState
       title={strings.settingsBodyErrorTitle(pageTitle)}
       description={error === true ? undefined : error}
+      action={errorAction}
     />
   ) : loading ? (
     <PageLoader />

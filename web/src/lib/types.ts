@@ -724,6 +724,8 @@ export interface SpreadsheetSheet {
   name: string;
   csv: string;
   truncated: boolean;
+  // The formula of each formula cell, by its address ("B2")
+  formulas?: Record<string, string>;
 }
 
 export interface SpreadsheetPreviewData {
