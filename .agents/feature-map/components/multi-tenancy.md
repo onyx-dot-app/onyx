@@ -183,7 +183,7 @@ the RFC 8058 one-click headers
 that names the workspace and the person, signed with `USER_AUTH_SECRET` for its
 own audience; no link when the secret is empty). The public route
 `onyx/server/features/lifecycle_emails/api.py` (`/email/unsubscribe?token=...`,
-the token in the query string so the access log leaves it out; listed in
+the token in the query string so the API's access log leaves it out; listed in
 `PUBLIC_ENDPOINT_SPECS` and both gating allow lists; 60 requests an hour per
 address) shows a confirm page on GET, because mail link scanners open every
 link, and opts out on POST. The opt-out has its own key,

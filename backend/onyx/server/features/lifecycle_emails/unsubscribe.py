@@ -71,7 +71,7 @@ def unsubscribe_url(user_id: UUID) -> str | None:
         _warn_unsigned()
         return None
     token = make_token(get_current_tenant_id(), user_id)
-    # The access log leaves out query strings, so the token is not logged.
+    # The API's access log leaves out query strings, so it does not log the token.
     return f"{WEB_DOMAIN}/api{UNSUBSCRIBE_PATH}?{urlencode({'token': token})}"
 
 
