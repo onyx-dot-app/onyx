@@ -47,7 +47,7 @@ from onyx.db.tasks import fail_task_with_id, get_task_with_id, register_task
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
-from onyx.file_store.serving import build_content_disposition
+from onyx.file_store.serving import build_content_disposition, iter_file_chunks
 from onyx.server.documents.models import PaginatedReturn
 from onyx.server.query_and_chat.models import ChatSessionDetails, ChatSessionsResponse
 from onyx.server.settings.store import load_settings
@@ -444,7 +444,7 @@ def download_query_history_csv(
             resource_id=request_id,
         )
         return StreamingResponse(
-            iter(csv_stream),
+            iter_file_chunks(csv_stream),
             media_type=FileType.CSV,
             headers={
                 "Content-Disposition": build_content_disposition(

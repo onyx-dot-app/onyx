@@ -6,6 +6,8 @@ stored-XSS primitive unless the type is inert. These tests pin the allowlist, th
 attachment fallback, and the security headers on every response the endpoint can
 return."""
 
+import asyncio
+from collections.abc import Callable
 from io import BytesIO
 from types import SimpleNamespace
 from typing import Literal, cast
@@ -14,16 +16,24 @@ from uuid import uuid4
 
 import pytest
 from fastapi import Request, Response
+from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 from starlette.routing import Match
+from starlette.types import Message
 
 from onyx.db.models import User
+from onyx.error_handling.error_codes import OnyxErrorCode
+from onyx.error_handling.exceptions import OnyxError
+from onyx.file_processing.pptx_slides import PptxDeck
+from onyx.file_store.constants import FILE_RESPONSE_CHUNK_SIZE
 from onyx.file_store.serving import RESPONSE_POLICY_VERSION
 from onyx.server.query_and_chat.chat_backend import (
     fetch_chat_file,
+    fetch_chat_file_slide_media,
     make_chat_file_preview,
     router,
 )
+from onyx.server.query_and_chat.chat_utils import SPREADSHEET_PREVIEW_FORMAT
 
 FILE_ID = "chat-file-1"
 CURRENT_ETAG = f'"{FILE_ID}-{RESPONSE_POLICY_VERSION}"'
@@ -65,7 +75,7 @@ def _setup(
 def _call(
     if_none_match: str | None = None,
     parsed: bool = False,
-    preview: Literal["pdf"] | None = None,
+    preview: Literal["pdf", "slides"] | None = None,
 ) -> Response:
     headers = {"if-none-match": if_none_match} if if_none_match else {}
     return fetch_chat_file(
@@ -203,10 +213,15 @@ def test_parsed_spreadsheet_etag_is_versioned(monkeypatch: pytest.MonkeyPatch) -
         lambda *_: SimpleNamespace(model_dump=lambda: {"rows": []}),
     )
 
-    response = _call(if_none_match=f'"{FILE_ID}-parsed"', parsed=True)
+    # A preview cached before cells kept their places and had formulas.
+    response = _call(
+        if_none_match=f'"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"', parsed=True
+    )
 
     assert response.status_code == 200
-    assert response.headers["etag"] == f'"{FILE_ID}-parsed-{RESPONSE_POLICY_VERSION}"'
+    assert response.headers["etag"] == (
+        f'"{FILE_ID}-parsed-{SPREADSHEET_PREVIEW_FORMAT}-{RESPONSE_POLICY_VERSION}"'
+    )
 
 
 def test_generated_office_file_downloads_with_its_extension(
@@ -312,3 +327,122 @@ def test_the_preview_post_takes_a_file_id_with_a_slash() -> None:
 
     assert endpoint is make_chat_file_preview
     assert path_params == {"file_id": "dir/deck.pptx"}
+
+
+def _body_messages(response: Response) -> list[bytes]:
+    """The bodies of the ASGI messages that `response` sends."""
+    bodies: list[bytes] = []
+
+    async def receive() -> Message:
+        await asyncio.Event().wait()
+        return {}
+
+    async def send(message: Message) -> None:
+        if message["type"] == "http.response.body":
+            bodies.append(message.get("body", b""))
+
+    asyncio.run(
+        response({"type": "http", "asgi": {"spec_version": "2.4"}}, receive, send)
+    )
+    return bodies
+
+
+_MANY_LINES = b"".join(b"line %06d\n" % i for i in range(50_000))
+
+
+@pytest.mark.parametrize(
+    "serve",
+    [
+        pytest.param(lambda: _call(), id="file"),
+        pytest.param(lambda: _call(preview="pdf"), id="stored-preview"),
+        pytest.param(
+            lambda: make_chat_file_preview(
+                file_id=FILE_ID, user=cast(User, SimpleNamespace(id=uuid4()))
+            ),
+            id="made-preview",
+        ),
+    ],
+)
+def test_file_bytes_stream_in_fixed_size_chunks(
+    monkeypatch: pytest.MonkeyPatch, serve: Callable[[], Response]
+) -> None:
+    """A binary file iterates by line, which made one ASGI message for each
+    line of a text file."""
+    read_stored, convert = _setup_preview(monkeypatch)
+    file_store = _setup(monkeypatch, "text/plain")
+    for read in (file_store.read_file, read_stored, convert):
+        read.return_value = BytesIO(_MANY_LINES)
+
+    response = serve()
+
+    assert isinstance(response, StreamingResponse)
+    bodies = _body_messages(response)
+    assert b"".join(bodies) == _MANY_LINES
+    # The data chunks and the empty end-of-body message.
+    assert len(bodies) <= -(-len(_MANY_LINES) // FILE_RESPONSE_CHUNK_SIZE) + 1
+
+
+_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+def test_slides_of_a_file_that_is_not_a_deck_are_unavailable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _setup(monkeypatch, "text/markdown", display_name="notes.md")
+
+    with pytest.raises(OnyxError) as refused:
+        _call(preview="slides")
+
+    assert refused.value.error_code == OnyxErrorCode.PREVIEW_UNAVAILABLE
+
+
+def test_slides_are_json_and_a_cached_deck_is_not_read(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file_store = _setup(monkeypatch, _PPTX, display_name="plan.pptx")
+    deck = PptxDeck(width_emu=10, height_emu=5, accents=[], slides=[])
+    monkeypatch.setattr(
+        "onyx.server.query_and_chat.chat_backend.parse_pptx_deck",
+        lambda _deck_io: deck,
+    )
+
+    response = _call(preview="slides")
+
+    etag = f'"{FILE_ID}-slides-{RESPONSE_POLICY_VERSION}"'
+    assert response.headers["etag"] == etag
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert "content-disposition" not in response.headers
+    assert PptxDeck.model_validate_json(bytes(response.body)) == deck
+
+    file_store.read_file.reset_mock()
+    assert _call(if_none_match=etag, preview="slides").status_code == 304
+    file_store.read_file.assert_not_called()
+
+
+def _media(if_none_match: str | None = None) -> Response:
+    headers = {"if-none-match": if_none_match} if if_none_match else {}
+    return fetch_chat_file_slide_media(
+        file_id=FILE_ID,
+        media_name="image1.png",
+        request=cast(Request, SimpleNamespace(headers=headers)),
+        user=cast(User, SimpleNamespace(id=uuid4())),
+    )
+
+
+def test_a_cached_slide_picture_does_not_read_the_deck(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    file_store = _setup(monkeypatch, _PPTX, display_name="plan.pptx")
+    monkeypatch.setattr(
+        "onyx.server.query_and_chat.chat_backend.read_pptx_media",
+        lambda _deck_io, _name: (b"png", "image/png"),
+    )
+
+    response = _media()
+
+    assert response.body == b"png"
+    assert response.headers["content-type"] == "image/png"
+    assert response.headers["content-security-policy"] == "sandbox"
+    file_store.read_file.reset_mock()
+    assert _media(if_none_match=response.headers["etag"]).status_code == 304
+    file_store.read_file.assert_not_called()

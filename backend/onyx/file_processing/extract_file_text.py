@@ -4,6 +4,7 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unicodedata
@@ -580,12 +581,16 @@ def _columns_to_keep(col_has_data: bytearray, max_empty: int) -> list[int]:
 XLSX_TRUNCATION_MARKER = "[truncated: sheet exceeded cell limit]"
 
 
-def _sheet_to_csv(rows: Iterator[tuple[Any, ...]]) -> str:
+def _sheet_to_csv(
+    rows: Iterator[tuple[Any, ...]], *, collapse_empty: bool = True
+) -> str:
     """Stream worksheet rows into CSV text without materializing a dense matrix.
 
     Empty rows are never stored. Column occupancy is tracked as a ``bytearray``
     bitmap so column trimming needs no transpose or copy. Runs of empty
     rows/columns longer than 2 are collapsed; shorter runs are preserved.
+    Without ``collapse_empty``, every cell keeps its place: only the empty
+    rows and columns after the last value are left out.
 
     Rows are stored as sparse ``(column, value)`` pairs. Scanning stops once
     ``MAX_XLSX_CELLS_PER_SHEET`` cell positions (padding included) have been
@@ -593,8 +598,8 @@ def _sheet_to_csv(rows: Iterator[tuple[Any, ...]]) -> str:
     truncation marker row appended so downstream indexing sees that the sheet
     was cut off.
     """
-    MAX_EMPTY_ROWS_IN_OUTPUT = 2
-    MAX_EMPTY_COLS_IN_OUTPUT = 2
+    MAX_EMPTY_ROWS_IN_OUTPUT = 2 if collapse_empty else sys.maxsize
+    MAX_EMPTY_COLS_IN_OUTPUT = 2 if collapse_empty else sys.maxsize
 
     non_empty_rows: list[tuple[int, list[tuple[int, str]]]] = []
     col_has_data = bytearray()
@@ -653,7 +658,11 @@ def _sheet_to_csv(rows: Iterator[tuple[Any, ...]]) -> str:
 
 
 def _load_readonly_workbook(
-    file: IO[Any], file_name: str, max_decompressed_bytes: int | None = None
+    file: IO[Any],
+    file_name: str,
+    max_decompressed_bytes: int | None = None,
+    *,
+    data_only: bool = True,
 ) -> openpyxl.Workbook | None:
     """Load a read-only workbook, returning None (and logging) for the BadZipFile
     / known-openpyxl-bug cases the xlsx indexers treat as skip-and-continue rather
@@ -661,7 +670,7 @@ def _load_readonly_workbook(
     decompression limits."""
     assert_zip_container_within_limits(file, max_total_bytes=max_decompressed_bytes)
     try:
-        return openpyxl.load_workbook(file, read_only=True, data_only=True)
+        return openpyxl.load_workbook(file, read_only=True, data_only=data_only)
     except BadZipFile as e:
         error_str = f"Failed to extract text from {file_name or 'xlsx file'}: {e}"
         if file_name.startswith("~"):
@@ -704,6 +713,66 @@ def xlsx_sheet_extraction(
         workbook.close()
 
     return sheets
+
+
+class XlsxPreviewSheet(NamedTuple):
+    """One worksheet for a preview grid (`xlsx_preview_sheets`)."""
+
+    title: str
+    # Ends with an XLSX_TRUNCATION_MARKER row when the sheet was cut.
+    csv_text: str
+    # The formula of each formula cell, by its address ("B2").
+    formulas: dict[str, str]
+
+
+def _sheet_formulas(sheet: ReadOnlyWorksheet) -> dict[str, str]:
+    formulas: dict[str, str] = {}
+    cells = 0
+    for row in sheet.iter_rows():
+        cells += len(row)
+        for cell in row:
+            if cell.data_type == "f" and isinstance(cell.value, str):
+                formulas[cell.coordinate] = cell.value
+        if cells > MAX_XLSX_CELLS_PER_SHEET:
+            break
+    return formulas
+
+
+def xlsx_preview_sheets(
+    file: IO[Any], file_name: str = "", max_decompressed_bytes: int | None = None
+) -> list[XlsxPreviewSheet]:
+    """Each worksheet as CSV text of the values that the file stores, with
+    each cell at its own place: the first CSV row is row 1 and the first
+    column is column A, so a cell's address in the grid is its address in
+    the workbook. Each sheet also gives its formulas."""
+    workbook = _load_readonly_workbook(file, file_name, max_decompressed_bytes)
+    if workbook is None:
+        return []
+    formula_book: openpyxl.Workbook | None = None
+    try:
+        file.seek(0)
+        formula_book = _load_readonly_workbook(
+            file, file_name, max_decompressed_bytes, data_only=False
+        )
+        formula_sheets = [] if formula_book is None else formula_book.worksheets
+        sheets: list[XlsxPreviewSheet] = []
+        for index, sheet in enumerate(workbook.worksheets):
+            ro_sheet = cast(ReadOnlyWorksheet, sheet)
+            ro_sheet.reset_dimensions()
+            csv_text = _sheet_to_csv(
+                ro_sheet.iter_rows(values_only=True), collapse_empty=False
+            )
+            formulas: dict[str, str] = {}
+            if index < len(formula_sheets):
+                formula_sheet = cast(ReadOnlyWorksheet, formula_sheets[index])
+                formula_sheet.reset_dimensions()
+                formulas = _sheet_formulas(formula_sheet)
+            sheets.append(XlsxPreviewSheet(ro_sheet.title, csv_text, formulas))
+        return sheets
+    finally:
+        workbook.close()
+        if formula_book is not None:
+            formula_book.close()
 
 
 class StreamedSheet(NamedTuple):

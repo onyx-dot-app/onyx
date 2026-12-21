@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import openpyxl
 import pytest
+from openpyxl.cell.cell import Cell
 from openpyxl.worksheet.worksheet import Worksheet
 
 from onyx.configs.constants import FileOrigin
@@ -128,6 +129,60 @@ def test_truncation_skips_newlines_inside_quoted_cells() -> None:
     # Only the complete header row survives; no partial quoted field leaks out
     rows = list(csv.reader(io.StringIO(quoted_sheet.csv)))
     assert rows == [["col_a", "col_b"]]
+
+
+def test_each_cell_keeps_its_address_and_a_formula_cell_gives_its_formula() -> None:
+    """The grid labels columns A, B, C and rows 1, 2, 3, so empty rows and
+    columns between values stay. Text that starts with "=" is no formula."""
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.title = "Analysis"
+    sheet["A1"] = "Region"
+    sheet["E1"] = "Total"
+    sheet["A2"] = "North"
+    sheet["E5"] = "=SUM(B2:B4)"
+    sheet["B6"] = '=A2&"!"'
+    text = cast(Cell, sheet["C6"])
+    text.value = "=text"
+    text.data_type = "s"
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    preview = parse_spreadsheet_for_preview(buf, "analysis.xlsx")
+
+    [analysis] = preview.sheets
+    assert list(csv.reader(io.StringIO(analysis.csv))) == [
+        ["Region", "", "", "", "Total"],
+        ["North", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "", "", ""],
+        ["", "", "=text", "", ""],
+    ]
+    assert analysis.formulas == {"E5": "=SUM(B2:B4)", "B6": '=A2&"!"'}
+
+
+def test_a_cut_sheet_keeps_the_formulas_of_the_rows_that_it_shows() -> None:
+    workbook = openpyxl.Workbook()
+    sheet = cast(Worksheet, workbook.active)
+    sheet.title = "Big"
+    for row in range(1, 51):
+        sheet.append([f"row-{row}", "x" * 20, f"=LEN(B{row})"])
+    buf = io.BytesIO()
+    workbook.save(buf)
+    buf.seek(0)
+
+    with patch(
+        "onyx.server.query_and_chat.chat_utils.MAX_PREVIEW_CHARS_PER_SHEET", 200
+    ):
+        preview = parse_spreadsheet_for_preview(buf, "big.xlsx")
+
+    [big] = preview.sheets
+    shown = len(list(csv.reader(io.StringIO(big.csv))))
+    assert big.truncated
+    assert 0 < shown < 50
+    assert big.formulas == {f"C{row}": f"=LEN(B{row})" for row in range(1, shown + 1)}
 
 
 def test_xlsm_mime_type_classifies_as_tabular() -> None:
