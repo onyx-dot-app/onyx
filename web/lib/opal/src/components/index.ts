@@ -509,6 +509,14 @@ export {
 /* Code */
 export { Code } from "@opal/components/code/components";
 
+/* DiagramPanel */
+export {
+  DiagramPanel,
+  type DiagramPanelProps,
+  type DiagramPanelHeaderProps,
+  type DiagramPanelViewProps,
+} from "@opal/components/diagram-panel/components";
+
 /* CodePanel */
 export {
   CodePanel,

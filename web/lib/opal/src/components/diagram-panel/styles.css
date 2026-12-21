@@ -1,0 +1,33 @@
+@reference "#reference.css";
+
+/* The well: the code well's shape. A diagram drawn on another colour sets
+   `--opal-diagram-panel-surface` to it, so the well and the diagram are one
+   surface. */
+.opal-diagram-panel-view {
+  @apply relative overflow-hidden rounded-08;
+  background: var(--opal-diagram-panel-surface, var(--background-tint-01));
+}
+
+.opal-diagram-panel-scroll {
+  @apply overflow-x-auto p-4;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-03) transparent;
+}
+.opal-diagram-panel-scroll:focus-visible {
+  @apply outline-none ring-2 ring-inset ring-border-04;
+}
+
+.opal-diagram-panel-view[data-pending] > .opal-diagram-panel-scroll {
+  @apply flex items-center justify-center;
+}
+
+/* More of the diagram is past the end edge. The panel is left to right. */
+.opal-diagram-panel-view[data-fade]::after {
+  content: "";
+  @apply pointer-events-none absolute inset-y-0 end-0 w-8;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--opal-diagram-panel-surface, var(--background-tint-01))
+  );
+}
