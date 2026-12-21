@@ -25,9 +25,6 @@ path is NOT in the allowlist below returns 402 SUBSCRIPTION_INACTIVE.
 #   /health                              — load-balancer probes
 #   /playground/trial/talk-to-sales      — a lapsed playground admin asks sales
 #                                          to extend the trial
-#   /email/unsubscribe                   — the link in an email; its signed
-#                                          token, not the session, says whose
-#                                          emails stop
 #
 # Add entries only when the resubscribe flow actually fails without them.
 MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
@@ -44,7 +41,6 @@ MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/tenants/create-subscription-session",
         "/tenants/stripe-publishable-key",
         "/playground/trial/talk-to-sales",
-        "/email/unsubscribe",
     }
 )
 
@@ -57,15 +53,12 @@ MULTI_TENANT_GATING_ALLOWED_PREFIXES: frozenset[str] = frozenset(
 #   /playground/trial/talk-to-sales — an admin asks sales to extend the trial
 #   /admin/search                   — the admin's document explorer; it reads
 #                                     the index and calls no model
-#   /email/unsubscribe              — stops optional emails; it changes no
-#                                     workspace data
 READ_ONLY_ALLOWED_WRITES: frozenset[str] = frozenset(
     {
         "/auth",
         "/health",
         "/playground/trial/talk-to-sales",
         "/admin/search",
-        "/email/unsubscribe",
     }
 )
 
