@@ -181,7 +181,8 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
    messages, icon, `search_start_date` and `replace_base_system_prompt` on
    every update. A caller that sends a partial body clears those fields. Prompt
    fields change only when not null. For labels, tools, files, folders and
-   documents, null keeps the list; `[]` clears it.
+   documents, null keeps the list; `[]` clears it. For folders, `[]` clears
+   only the folders the caller can read ([[#attach-guards-additions-only]]).
 2. `editor-fields-dropped` **Some fields are dropped, not rejected, for
    editors.** On update, `upsert_persona` ignores `is_public` unless the caller
    can delete the agent (`backend/onyx/db/persona.py:can_delete_persona`: owner, owner group or global
@@ -208,6 +209,10 @@ read. `seed_pinned_personas_from_featured` runs once, at account creation.
    (`backend/onyx/db/persona.py:_write_persona_integrations`). Attached items stay when
    the editor loses access. Single documents are filtered for every caller:
    unreadable ids are dropped, and the call fails only when none remain.
+   Agent snapshots (`backend/onyx/db/persona.py:filter_snapshot_hierarchy_nodes_for_user`)
+   show each viewer only the folders that viewer can read. An update keeps the
+   attached folders the caller cannot read, because the editor form never
+   received them (`backend/onyx/db/persona.py:merge_hidden_hierarchy_node_ids`).
 6. `sharing-not-document-access` **Sharing an agent does not share its
    documents.** Search still applies the viewer's own ACL ([[access-control]]).
    A viewer of a shared agent can get no results from its document sets.

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from datetime import datetime
 from uuid import UUID
 
@@ -602,6 +602,49 @@ def stamp_persona_permissions(
         )
 
 
+def _readable_hierarchy_node_ids(
+    db_session: Session, user: User, node_ids: Iterable[int]
+) -> set[int]:
+    return filter_accessible_hierarchy_node_ids(
+        db_session,
+        list(set(node_ids)),
+        user.email,
+        get_user_external_group_ids(db_session, user),
+        user_id=user.id,
+    )
+
+
+def filter_snapshot_hierarchy_nodes_for_user(
+    snapshots: Sequence[PersonaSnapshot], user: User, db_session: Session
+) -> None:
+    """Keep in each snapshot only the hierarchy nodes the user can read.
+
+    A node in an agent's knowledge only narrows search, so it gives a viewer no access.
+    Its name, raw id and link are still data of the source, and a viewer who cannot
+    read the node must not get them."""
+    node_ids = {node.id for snapshot in snapshots for node in snapshot.hierarchy_nodes}
+    if not node_ids:
+        return
+    readable_ids = _readable_hierarchy_node_ids(db_session, user, node_ids)
+    for snapshot in snapshots:
+        snapshot.hierarchy_nodes = [
+            node for node in snapshot.hierarchy_nodes if node.id in readable_ids
+        ]
+
+
+def merge_hidden_hierarchy_node_ids(
+    requested_ids: Iterable[int],
+    attached_ids: Iterable[int],
+    readable_attached_ids: Iterable[int],
+) -> set[int]:
+    """The node ids an agent keeps after an edit.
+
+    The editor sees only the attached nodes they can read, so the request cannot
+    name the others. Those stay attached."""
+    hidden_ids = set(attached_ids) - set(readable_attached_ids)
+    return set(requested_ids) | hidden_ids
+
+
 def create_update_persona(
     persona_id: int | None,
     create_persona_request: PersonaUpsertRequest,
@@ -1117,6 +1160,7 @@ def get_persona_snapshots_for_user(
 
     results = db_session.scalars(stmt).all()
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
+    filter_snapshot_hierarchy_nodes_for_user(snapshots, user, db_session)
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
@@ -1297,6 +1341,7 @@ def get_persona_snapshots_paginated(
 
     results = db_session.scalars(stmt).all()
     snapshots = [PersonaSnapshot.from_model(persona) for persona in results]
+    filter_snapshot_hierarchy_nodes_for_user(snapshots, user, db_session)
     user_group_ids = get_user_group_ids_for_user(db_session, user.id)
     stamp_persona_permissions(snapshots, results, user, db_session, user_group_ids)
     return snapshots
@@ -1671,6 +1716,20 @@ def upsert_persona(
         if len(labels) != len(label_ids):
             raise ValueError("Some label IDs were not found in the database")
 
+    attached_node_ids = (
+        [node.id for node in existing_persona.hierarchy_nodes]
+        if existing_persona and not recycling_deleted
+        else []
+    )
+    if hierarchy_node_ids is not None and attached_node_ids and user is not None:
+        hierarchy_node_ids = list(
+            merge_hidden_hierarchy_node_ids(
+                hierarchy_node_ids,
+                attached_node_ids,
+                _readable_hierarchy_node_ids(db_session, user, attached_node_ids),
+            )
+        )
+
     # Fetch and attach hierarchy_nodes by IDs
     hierarchy_nodes = None
     if hierarchy_node_ids is not None:
@@ -1690,12 +1749,8 @@ def upsert_persona(
         )
         added_node_ids = set(hierarchy_node_ids) - existing_node_ids
         if added_node_ids:
-            accessible_node_ids = filter_accessible_hierarchy_node_ids(
-                db_session,
-                list(added_node_ids),
-                user.email,
-                get_user_external_group_ids(db_session, user),
-                user_id=user.id,
+            accessible_node_ids = _readable_hierarchy_node_ids(
+                db_session, user, added_node_ids
             )
             if added_node_ids - accessible_node_ids:
                 raise ValueError(
