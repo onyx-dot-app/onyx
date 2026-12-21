@@ -81,7 +81,8 @@
   save: the
   user's Save to Library, or `library_manage_library`'s `save_to_library`
   operation (the `artifact` tool's `save_to_library` action), which the model
-  calls only when the user asks. With `library_list` and
+  calls only when the user asks
+  ([[library#only-a-save-places]]). With `library_list` and
   `library_prepare_materialize` the model finds, sorts and filters the user's
   Library files and this chat's files and copies them into the current
   chat's working directory (generic tool cards), and with

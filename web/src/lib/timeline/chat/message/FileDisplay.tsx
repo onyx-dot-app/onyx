@@ -8,6 +8,9 @@ import { InMessageImage } from "@/app/app/components/files/images/InMessageImage
 import SpreadsheetContent from "@/components/tools/SpreadsheetContent";
 import { MinimalOnyxDocument } from "@/lib/search/types";
 import ExpandableContentWrapper from "@/components/tools/ExpandableContentWrapper";
+import type { LibraryMention } from "@/lib/chat/types";
+import { mentionKey } from "@/lib/chat/mentions";
+import { LibraryAttachmentCard } from "@/sections/library/LibraryChatItems";
 
 interface FileContainerProps {
   children: ReactNode;
@@ -17,6 +20,8 @@ interface FileContainerProps {
 
 interface FileDisplayProps {
   files: FileDescriptor[];
+  /** The Library files and folders attached to the message. */
+  libraryItems?: readonly LibraryMention[];
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
 }
 
@@ -33,6 +38,7 @@ function FileContainer({ children, className, id }: FileContainerProps) {
 
 export default function FileDisplay({
   files,
+  libraryItems = [],
   setPresentingDocument,
 }: FileDisplayProps) {
   const [close, setClose] = useState(true);
@@ -48,7 +54,7 @@ export default function FileDisplay({
 
   return (
     <>
-      {textFiles.length > 0 && (
+      {(textFiles.length > 0 || libraryItems.length > 0) && (
         <FileContainer id="onyx-file">
           {textFiles.map((file) => (
             <Attachment
@@ -61,6 +67,11 @@ export default function FileDisplay({
                 })
               }
             />
+          ))}
+          {libraryItems.map((item) => (
+            <div key={mentionKey(item)} className="w-full max-w-sm">
+              <LibraryAttachmentCard attachment={item} />
+            </div>
           ))}
         </FileContainer>
       )}

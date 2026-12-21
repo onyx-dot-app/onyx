@@ -47,6 +47,7 @@ import {
   useQuestionRecord,
 } from "@/lib/timeline/chat/renderers/question/QuestionRecord";
 import { useToolIntegration } from "@/lib/integrations/hooks";
+import { filesSavedToLibrary } from "@/lib/library/savedToLibrary";
 
 function constructCustomToolState(
   packets: CustomToolPacket[],
@@ -64,6 +65,7 @@ function constructCustomToolState(
   )?.obj as SectionEnd | null;
 
   const toolName = toolStart?.display_name || fallbackToolName;
+  const toolKey = toolStart?.tool_name ?? null;
   const toolArgsPacket = packets.find(
     (p) => p.obj.type === PacketType.CUSTOM_TOOL_ARGS
   )?.obj as CustomToolArgs | null;
@@ -98,6 +100,7 @@ function constructCustomToolState(
 
   return {
     toolName,
+    toolKey,
     toolId,
     integrationId,
     fromMcp,
@@ -333,6 +336,7 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
   const hasForm = formEntries.length > 0;
   const {
     toolName,
+    toolKey,
     toolId,
     integrationId,
     fromMcp,
@@ -444,12 +448,20 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
       return markdown(
         t("customTool.callFailedStatus.text", { toolName: named })
       );
+    const saved = filesSavedToLibrary(toolKey, rawData);
+    if (saved.length > 0)
+      return markdown(
+        t("customTool.savedToLibraryStatus.text", {
+          count: saved.length,
+          name: `**${escapeMarkdown(stripBidiControls(saved[0]!.name))}**`,
+        })
+      );
     if (responseType === "image")
       return markdown(t("customTool.imagesStatus.text", { toolName: named }));
     if (responseType === "csv")
       return markdown(t("customTool.fileStatus.text", { toolName: named }));
     return markdown(t("customTool.completedStatus.text", { toolName: named }));
-  }, [named, responseType, error, isComplete, t]);
+  }, [named, responseType, error, isComplete, toolKey, rawData, t]);
 
   const toolArgsJson = useMemo(
     () => (toolArgs ? JSON.stringify(toolArgs, null, 2) : ""),
