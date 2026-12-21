@@ -281,6 +281,8 @@ def test_reconcile_moves_the_row_a_rename_left_under_the_former_address(
 
     dry = backfill.backfill_tenant(TENANT_ID, dry_run=True, reconcile=True)
     assert dry.stale == 1
+    # The move bills the user's seat, so the preview counts it.
+    assert dry.target_quantity == max(5, seats_before + 1)
     assert _row(former) is not None
 
     result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=True)

@@ -74,8 +74,8 @@ class TenantBackfill(BaseModel):
     stale: int = 0
     moved: int = 0
     skipped: int = 0
-    # Set by a dry run. The target counts every missing user as a member, so
-    # it is the most that a real run bills.
+    # Set by a dry run. The target counts every missing user as a member and
+    # every moved row as a new seat, so it is the most that a real run bills.
     stripe_quantity: int | None = None
     target_quantity: int | None = None
 
@@ -229,7 +229,8 @@ def _backfill_tenant(
     if dry_run:
         result.stripe_quantity = get_stripe_seat_quantity(tenant_id)
         result.target_quantity = max(
-            result.stripe_quantity or 0, get_tenant_count(tenant_id) + result.missing
+            result.stripe_quantity or 0,
+            get_tenant_count(tenant_id) + result.missing + result.stale,
         )
         return result
 
