@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "Delete {name}",
+          "title": "Delete *{name}*",
           "description": "Users who signed in with {name} keep their accounts. Their next sign-in through another provider with the same email opens the same account. Add the replacement provider before you delete this one.",
           "countsError": "We couldn't load who signed in with this provider. Close and try again.",
           "countsLoading": "Loading who signed in with this provider…",
@@ -8109,17 +8109,19 @@
             "createDescription": "Add an SSO provider for sign-in.",
             "createTitle": "Add SSO Provider",
             "editDescription": "Update how this provider signs users in.",
-            "editTitle": "Edit {name}"
+            "editTitle": "Edit *{name}*"
           },
           "nameField": {
             "description": "Unique lowercase slug used in the login URL. Cannot be changed later.",
             "title": "Name",
-            "placeholder": "company-a"
+            "placeholder": "company-a",
+            "lockedTooltip": "You cannot change the name of a saved provider."
           },
           "providerTypeField": {
             "description": "The protocol this provider authenticates with.",
             "placeholder": "Select a provider type",
-            "title": "Provider Type"
+            "title": "Provider Type",
+            "lockedTooltip": "You cannot change the type of a saved provider."
           },
           "redirectField": {
             "acsLabel": "ACS (Reply) URL",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "Create",
-            "updateLabel": "Update"
+            "updateLabel": "Update",
+            "noChangesTooltip": "There are no changes to save.",
+            "invalidTooltip": "Fill in the required fields first."
           },
           "validation": {
             "displayNameRequired": "Display name is required",

@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "Supprimer {name}",
+          "title": "Supprimer *{name}*",
           "description": "Les utilisateurs qui se sont connectés avec {name} conservent leur compte. Leur prochaine connexion via un autre fournisseur avec la même adresse e-mail ouvre le même compte. Ajoutez le fournisseur de remplacement avant de supprimer celui-ci.",
           "countsError": "Impossible de charger les utilisateurs connectés avec ce fournisseur. Fermez et réessayez.",
           "countsLoading": "Chargement des utilisateurs connectés avec ce fournisseur…",
@@ -8109,17 +8109,19 @@
             "createDescription": "Ajoutez un fournisseur SSO pour la connexion.",
             "createTitle": "Ajouter un fournisseur SSO",
             "editDescription": "Mettez à jour la façon dont ce fournisseur connecte les utilisateurs.",
-            "editTitle": "Modifier {name}"
+            "editTitle": "Modifier *{name}*"
           },
           "nameField": {
             "description": "Identifiant unique en minuscules utilisé dans l'URL de connexion. Il ne peut pas être modifié plus tard.",
             "title": "Nom",
-            "placeholder": "entreprise-a"
+            "placeholder": "entreprise-a",
+            "lockedTooltip": "Vous ne pouvez pas modifier le nom d'un fournisseur enregistré."
           },
           "providerTypeField": {
             "description": "Le protocole utilisé par ce fournisseur pour authentifier.",
             "placeholder": "Sélectionnez un type de fournisseur",
-            "title": "Type de fournisseur"
+            "title": "Type de fournisseur",
+            "lockedTooltip": "Vous ne pouvez pas modifier le type d'un fournisseur enregistré."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de réponse)",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "Créer",
-            "updateLabel": "Mettre à jour"
+            "updateLabel": "Mettre à jour",
+            "noChangesTooltip": "Aucune modification à enregistrer.",
+            "invalidTooltip": "Remplissez d'abord les champs obligatoires."
           },
           "validation": {
             "displayNameRequired": "Le nom d'affichage est obligatoire",

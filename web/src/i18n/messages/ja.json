@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} を削除",
+          "title": "*{name}* を削除",
           "description": "{name} でサインインしたユーザーのアカウントはそのまま残ります。同じメールアドレスで別のプロバイダーからサインインすると、同じアカウントが開きます。このプロバイダーを削除する前に、代わりのプロバイダーを追加してください。",
           "countsError": "このプロバイダーでサインインしたユーザーを読み込めませんでした。閉じてからもう一度お試しください。",
           "countsLoading": "このプロバイダーでサインインしたユーザーを読み込んでいます…",
@@ -8109,17 +8109,19 @@
             "createDescription": "サインイン用の SSO プロバイダーを追加します。",
             "createTitle": "SSO プロバイダーを追加",
             "editDescription": "このプロバイダーのサインイン方法を更新します。",
-            "editTitle": "{name} を編集"
+            "editTitle": "*{name}* を編集"
           },
           "nameField": {
             "description": "ログイン URL に使用する一意の小文字スラッグです。後から変更できません。",
             "title": "名前",
-            "placeholder": "kaisha-a"
+            "placeholder": "kaisha-a",
+            "lockedTooltip": "保存済みのプロバイダーの名前は変更できません。"
           },
           "providerTypeField": {
             "description": "このプロバイダーが認証に使用するプロトコルです。",
             "placeholder": "プロバイダーの種類を選択",
-            "title": "プロバイダーの種類"
+            "title": "プロバイダーの種類",
+            "lockedTooltip": "保存済みのプロバイダーの種類は変更できません。"
           },
           "redirectField": {
             "acsLabel": "ACS(応答)URL",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "作成",
-            "updateLabel": "更新"
+            "updateLabel": "更新",
+            "noChangesTooltip": "保存する変更はありません。",
+            "invalidTooltip": "先に必須項目を入力してください。"
           },
           "validation": {
             "displayNameRequired": "表示名は必須です",

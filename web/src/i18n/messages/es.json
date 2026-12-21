@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "Eliminar {name}",
+          "title": "Eliminar *{name}*",
           "description": "Los usuarios que iniciaron sesión con {name} conservan sus cuentas. Su próximo inicio de sesión con otro proveedor y el mismo correo electrónico abre la misma cuenta. Añada el proveedor de reemplazo antes de eliminar este.",
           "countsError": "No pudimos cargar quién inició sesión con este proveedor. Cierre e inténtelo de nuevo.",
           "countsLoading": "Cargando quién inició sesión con este proveedor…",
@@ -8109,17 +8109,19 @@
             "createDescription": "Añade un proveedor de SSO para el inicio de sesión.",
             "createTitle": "Añadir un proveedor de SSO",
             "editDescription": "Actualiza la forma en que este proveedor inicia la sesión de los usuarios.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Identificador único en minúsculas que se usa en la URL de inicio de sesión. No se puede cambiar después.",
             "title": "Nombre",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "No puedes cambiar el nombre de un proveedor guardado."
           },
           "providerTypeField": {
             "description": "El protocolo con el que autentica este proveedor.",
             "placeholder": "Selecciona un tipo de proveedor",
-            "title": "Tipo de proveedor"
+            "title": "Tipo de proveedor",
+            "lockedTooltip": "No puedes cambiar el tipo de un proveedor guardado."
           },
           "redirectField": {
             "acsLabel": "URL de ACS (respuesta)",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "Crear",
-            "updateLabel": "Actualizar"
+            "updateLabel": "Actualizar",
+            "noChangesTooltip": "No hay cambios que guardar.",
+            "invalidTooltip": "Completa primero los campos obligatorios."
           },
           "validation": {
             "displayNameRequired": "El nombre visible es obligatorio",

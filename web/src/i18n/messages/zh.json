@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "删除 {name}",
+          "title": "删除 *{name}*",
           "description": "通过 {name} 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。请先添加替代提供商，再删除此提供商。",
           "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
           "countsLoading": "正在加载通过此提供商登录的用户…",
@@ -8109,17 +8109,19 @@
             "createDescription": "添加用于登录的 SSO 提供商。",
             "createTitle": "添加 SSO 提供商",
             "editDescription": "更新此提供商的用户登录方式。",
-            "editTitle": "编辑 {name}"
+            "editTitle": "编辑 *{name}*"
           },
           "nameField": {
             "description": "用于登录 URL 的唯一小写标识符。创建后无法更改。",
             "title": "名称",
-            "placeholder": "gongsi-a"
+            "placeholder": "gongsi-a",
+            "lockedTooltip": "无法更改已保存提供商的名称。"
           },
           "providerTypeField": {
             "description": "此提供商使用的认证协议。",
             "placeholder": "选择提供商类型",
-            "title": "提供商类型"
+            "title": "提供商类型",
+            "lockedTooltip": "无法更改已保存提供商的类型。"
           },
           "redirectField": {
             "acsLabel": "ACS（回复）URL",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "创建",
-            "updateLabel": "更新"
+            "updateLabel": "更新",
+            "noChangesTooltip": "没有要保存的更改。",
+            "invalidTooltip": "请先填写必填字段。"
           },
           "validation": {
             "displayNameRequired": "显示名称为必填项",

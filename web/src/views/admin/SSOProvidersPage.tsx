@@ -26,7 +26,7 @@ import {
   SettingsLayouts,
   toast,
 } from "@opal/layouts";
-import { richNodes } from "@opal/utils";
+import { escapeMarkdown, markdown, richNodes } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
@@ -410,13 +410,22 @@ export default function SSOProvidersPage() {
         <deleteModal.Provider>
           <ConfirmationModalLayout
             icon={SvgTrash}
-            title={t("modals.deleteProvider.title", {
-              name: deleteTarget.display_name,
-            })}
+            title={markdown(
+              t("modals.deleteProvider.title", {
+                name: escapeMarkdown(deleteTarget.display_name),
+              })
+            )}
             submit={
               <Button
                 variant="danger"
                 disabled={pendingProviderIds.has(deleteTarget.id) || !handoff}
+                tooltip={
+                  handoff
+                    ? undefined
+                    : handoffError
+                      ? t("modals.deleteProvider.countsError")
+                      : t("modals.deleteProvider.countsLoading")
+                }
                 onClick={() => {
                   void handleDelete(deleteTarget);
                 }}

@@ -202,7 +202,7 @@ export default function SSODomainVerification({
   return (
     <InputVertical
       title={t("domainVerification.title")}
-      description={t("domainVerification.description")}
+      subDescription={t("domainVerification.description")}
       withLabel
     >
       <Section flexDirection="column" alignItems="stretch" height="fit" gap={3}>

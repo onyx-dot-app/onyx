@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "{name} löschen",
+          "title": "*{name}* löschen",
           "description": "Benutzer, die sich mit {name} angemeldet haben, behalten ihre Konten. Bei der nächsten Anmeldung über einen anderen Anbieter mit derselben E-Mail-Adresse öffnet sich dasselbe Konto. Fügen Sie den neuen Anbieter hinzu, bevor Sie diesen löschen.",
           "countsError": "Wir konnten nicht laden, wer sich mit diesem Anbieter angemeldet hat. Schließen Sie das Fenster und versuchen Sie es erneut.",
           "countsLoading": "Lädt, wer sich mit diesem Anbieter angemeldet hat…",
@@ -8109,17 +8109,19 @@
             "createDescription": "Fügen Sie einen SSO-Anbieter für die Anmeldung hinzu.",
             "createTitle": "SSO-Anbieter hinzufügen",
             "editDescription": "Aktualisieren Sie, wie dieser Anbieter Benutzer anmeldet.",
-            "editTitle": "{name} bearbeiten"
+            "editTitle": "*{name}* bearbeiten"
           },
           "nameField": {
             "description": "Eindeutiger Slug in Kleinbuchstaben, der in der Anmelde-URL verwendet wird. Kann später nicht geändert werden.",
             "title": "Name",
-            "placeholder": "firma-a"
+            "placeholder": "firma-a",
+            "lockedTooltip": "Der Name eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "providerTypeField": {
             "description": "Das Protokoll, mit dem sich dieser Anbieter authentifiziert.",
             "placeholder": "Anbietertyp auswählen",
-            "title": "Anbietertyp"
+            "title": "Anbietertyp",
+            "lockedTooltip": "Der Typ eines gespeicherten Anbieters kann nicht geändert werden."
           },
           "redirectField": {
             "acsLabel": "ACS-URL (Reply)",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "Erstellen",
-            "updateLabel": "Aktualisieren"
+            "updateLabel": "Aktualisieren",
+            "noChangesTooltip": "Es gibt keine Änderungen zum Speichern.",
+            "invalidTooltip": "Füllen Sie zuerst die Pflichtfelder aus."
           },
           "validation": {
             "displayNameRequired": "Der Anzeigename ist erforderlich",

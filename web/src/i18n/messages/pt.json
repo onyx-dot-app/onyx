@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "Excluir {name}",
+          "title": "Excluir *{name}*",
           "description": "Os usuários que entraram com {name} mantêm suas contas. O próximo login por outro provedor com o mesmo e-mail abre a mesma conta. Adicione o provedor substituto antes de excluir este.",
           "countsError": "Não foi possível carregar quem entrou com este provedor. Feche e tente novamente.",
           "countsLoading": "Carregando quem entrou com este provedor…",
@@ -8109,17 +8109,19 @@
             "createDescription": "Adicione um provedor de SSO para a entrada.",
             "createTitle": "Adicionar provedor de SSO",
             "editDescription": "Atualize como este provedor autentica os usuários.",
-            "editTitle": "Editar {name}"
+            "editTitle": "Editar *{name}*"
           },
           "nameField": {
             "description": "Slug único em minúsculas usado na URL de login. Não pode ser alterado depois.",
             "title": "Nome",
-            "placeholder": "empresa-a"
+            "placeholder": "empresa-a",
+            "lockedTooltip": "Não é possível alterar o nome de um provedor salvo."
           },
           "providerTypeField": {
             "description": "O protocolo que este provedor usa para autenticar.",
             "placeholder": "Selecione um tipo de provedor",
-            "title": "Tipo de provedor"
+            "title": "Tipo de provedor",
+            "lockedTooltip": "Não é possível alterar o tipo de um provedor salvo."
           },
           "redirectField": {
             "acsLabel": "URL ACS (de resposta)",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "Criar",
-            "updateLabel": "Atualizar"
+            "updateLabel": "Atualizar",
+            "noChangesTooltip": "Não há alterações para salvar.",
+            "invalidTooltip": "Preencha primeiro os campos obrigatórios."
           },
           "validation": {
             "displayNameRequired": "O nome de exibição é obrigatório",

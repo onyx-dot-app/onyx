@@ -8044,7 +8044,7 @@
       },
       "modals": {
         "deleteProvider": {
-          "title": "حذف {name}",
+          "title": "حذف *{name}*",
           "description": "يحتفظ المستخدمون الذين سجّلوا الدخول باستخدام {name} بحساباتهم. عند تسجيل الدخول التالي عبر موفر آخر بالبريد الإلكتروني نفسه، يُفتح الحساب نفسه. أضف الموفر البديل قبل حذف هذا الموفر.",
           "countsError": "تعذّر تحميل من سجّل الدخول باستخدام هذا الموفر. أغلق النافذة وحاول مرة أخرى.",
           "countsLoading": "جارٍ تحميل من سجّل الدخول باستخدام هذا الموفر…",
@@ -8109,17 +8109,19 @@
             "createDescription": "أضف موفر SSO لتسجيل الدخول.",
             "createTitle": "إضافة موفر SSO",
             "editDescription": "حدّث كيفية تسجيل هذا الموفر دخول المستخدمين.",
-            "editTitle": "تعديل {name}"
+            "editTitle": "تعديل *{name}*"
           },
           "nameField": {
             "description": "معرّف فريد بأحرف صغيرة يُستخدم في رابط تسجيل الدخول. لا يمكن تغييره لاحقًا.",
             "title": "الاسم",
-            "placeholder": "sharika-a"
+            "placeholder": "sharika-a",
+            "lockedTooltip": "لا يمكنك تغيير اسم موفّر محفوظ."
           },
           "providerTypeField": {
             "description": "البروتوكول الذي يصادق به هذا الموفر.",
             "placeholder": "اختر نوع الموفر",
-            "title": "نوع الموفر"
+            "title": "نوع الموفر",
+            "lockedTooltip": "لا يمكنك تغيير نوع موفّر محفوظ."
           },
           "redirectField": {
             "acsLabel": "عنوان ACS (الرد)",
@@ -8129,7 +8131,9 @@
           },
           "submitButton": {
             "createLabel": "إنشاء",
-            "updateLabel": "تحديث"
+            "updateLabel": "تحديث",
+            "noChangesTooltip": "لا توجد تغييرات للحفظ.",
+            "invalidTooltip": "املأ الحقول المطلوبة أولاً."
           },
           "validation": {
             "displayNameRequired": "اسم العرض مطلوب",
