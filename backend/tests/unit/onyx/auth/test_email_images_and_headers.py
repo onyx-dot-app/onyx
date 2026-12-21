@@ -2,6 +2,7 @@
 Reply-To, and adds the one-click unsubscribe headers only when asked, with no
 archive copy."""
 
+import smtplib
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -142,3 +143,60 @@ def test_an_email_with_an_unsubscribe_link_gets_no_archive_copy(
         )
 
     assert smtp.send_message.call_args.kwargs["to_addrs"] == recipients
+
+
+class TestSmtpAnswer:
+    """The send fails only when the person's own address is not accepted."""
+
+    @pytest.fixture
+    def smtp(self, monkeypatch: pytest.MonkeyPatch) -> Any:
+        monkeypatch.setattr(
+            email_utils, "EMAIL_ARCHIVE_BCC_ADDRESSES", ("archive@example.com",)
+        )
+        with patch.object(email_utils.smtplib, "SMTP") as smtp_cls:
+            # A real connection lets an exception from the send through.
+            smtp_cls.return_value.__exit__.return_value = False
+            yield smtp_cls
+
+    def _send(self) -> None:
+        email_utils.send_email_with_smtplib(
+            user_email="ada@example.com",
+            subject="s",
+            html_body="<p>x</p>",
+            text_body="x",
+            mail_from="from@example.com",
+        )
+
+    def _server(self, smtp: Any) -> MagicMock:
+        return smtp.return_value.__enter__.return_value
+
+    def test_a_refused_address_fails_the_send(self, smtp: Any) -> None:
+        self._server(smtp).send_message.return_value = {
+            "ada@example.com": (550, b"no such user")
+        }
+
+        with pytest.raises(smtplib.SMTPRecipientsRefused):
+            self._send()
+
+    def test_a_refused_archive_copy_does_not(self, smtp: Any) -> None:
+        self._server(smtp).send_message.return_value = {
+            "archive@example.com": (550, b"mailbox full")
+        }
+
+        self._send()
+
+    def test_a_failed_goodbye_after_delivery_does_not(self, smtp: Any) -> None:
+        self._server(smtp).send_message.return_value = {}
+        smtp.return_value.__exit__.side_effect = smtplib.SMTPResponseException(
+            421, b"closing"
+        )
+
+        self._send()
+
+    def test_a_failure_before_delivery_is_raised(self, smtp: Any) -> None:
+        self._server(smtp).send_message.side_effect = smtplib.SMTPDataError(
+            554, b"rejected"
+        )
+
+        with pytest.raises(smtplib.SMTPDataError):
+            self._send()

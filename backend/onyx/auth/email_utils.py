@@ -276,12 +276,25 @@ def send_email_with_smtplib(
         unsubscribe_url,
     )
 
-    with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS) as s:
-        if SMTP_STARTTLS:
-            s.starttls()
-        if SMTP_USER and SMTP_PASS:
-            s.login(SMTP_USER, SMTP_PASS)
-        s.send_message(msg, to_addrs=[user_email, *archive_bcc_addresses])
+    refused: dict[str, tuple[int, bytes]] | None = None
+    try:
+        with smtplib.SMTP(
+            SMTP_SERVER, SMTP_PORT, timeout=_EMAIL_SEND_TIMEOUT_SECONDS
+        ) as s:
+            if SMTP_STARTTLS:
+                s.starttls()
+            if SMTP_USER and SMTP_PASS:
+                s.login(SMTP_USER, SMTP_PASS)
+            refused = s.send_message(msg, to_addrs=[user_email, *archive_bcc_addresses])
+    except smtplib.SMTPResponseException:
+        # Closing the connection raises when the server answers QUIT with an
+        # error, after it has already accepted the email.
+        if refused is None:
+            raise
+        logger.warning("The SMTP server accepted the email, then failed to close")
+    # The server refuses only some recipients without raising.
+    if user_email in refused:
+        raise smtplib.SMTPRecipientsRefused({user_email: refused[user_email]})
 
 
 def _get_ses_client() -> Any:
