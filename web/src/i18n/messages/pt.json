@@ -14316,9 +14316,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Atualizar informações de cobrança"
+          "label": "Ver planos e cobrança"
         },
-        "text": "**Aviso:** Seu período de avaliação termina em menos de 5 dias e nenhum método de pagamento foi adicionado."
+        "text": "**Aviso:** Seu período de avaliação termina em menos de 5 dias. Fale com a equipe de vendas para manter seu espaço de trabalho."
       }
     },
     "agentAvatar": {

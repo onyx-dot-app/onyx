@@ -14316,9 +14316,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Mettre à jour les informations de facturation"
+          "label": "Voir les forfaits et la facturation"
         },
-        "text": "**Attention :** votre période d'essai se termine dans moins de 5 jours et aucun moyen de paiement n'a été ajouté."
+        "text": "**Attention :** votre période d'essai se termine dans moins de 5 jours. Contactez l'équipe commerciale pour conserver votre espace de travail."
       }
     },
     "agentAvatar": {

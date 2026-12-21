@@ -14316,9 +14316,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Update Billing Information"
+          "label": "View Plans & Billing"
         },
-        "text": "**Warning:** Your trial ends in less than 5 days and no payment method has been added."
+        "text": "**Warning:** Your trial ends in less than 5 days. Contact sales to keep your workspace."
       }
     },
     "agentAvatar": {

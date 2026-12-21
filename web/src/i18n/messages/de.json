@@ -14316,9 +14316,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Zahlungsinformationen aktualisieren"
+          "label": "Tarife & Abrechnung anzeigen"
         },
-        "text": "**Warnung:** Ihr Testzeitraum endet in weniger als 5 Tagen und es wurde keine Zahlungsmethode hinzugefügt."
+        "text": "**Warnung:** Ihr Testzeitraum endet in weniger als 5 Tagen. Wenden Sie sich an den Vertrieb, um Ihren Arbeitsbereich zu behalten."
       }
     },
     "agentAvatar": {

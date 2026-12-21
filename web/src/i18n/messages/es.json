@@ -14316,9 +14316,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "Actualizar información de facturación"
+          "label": "Ver planes y facturación"
         },
-        "text": "**Advertencia:** Tu período de prueba termina en menos de 5 días y no se ha agregado ningún método de pago."
+        "text": "**Advertencia:** Tu período de prueba termina en menos de 5 días. Contacta con ventas para conservar tu espacio de trabajo."
       }
     },
     "agentAvatar": {

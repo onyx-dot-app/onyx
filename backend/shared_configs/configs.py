@@ -272,25 +272,6 @@ USAGE_LIMIT_LLM_COST_CENTS_PAID = int(
     os.environ.get("USAGE_LIMIT_LLM_COST_CENTS_PAID", "6400")  # $64.00 default
 )
 
-# Per-week chunks indexed limits
-USAGE_LIMIT_CHUNKS_INDEXED_TRIAL = int(
-    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_TRIAL", 400_000)
-)
-USAGE_LIMIT_CHUNKS_INDEXED_PAID = int(
-    os.environ.get("USAGE_LIMIT_CHUNKS_INDEXED_PAID", 4_000_000)
-)
-
-USAGE_LIMIT_API_CALLS_TRIAL = int(os.environ.get("USAGE_LIMIT_API_CALLS_TRIAL", "0"))
-USAGE_LIMIT_API_CALLS_PAID = int(os.environ.get("USAGE_LIMIT_API_CALLS_PAID", "40000"))
-
-# Per-week non-streaming API calls (more expensive, so lower limits)
-USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL = int(
-    os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_TRIAL", "0")
-)
-USAGE_LIMIT_NON_STREAMING_CALLS_PAID = int(
-    os.environ.get("USAGE_LIMIT_NON_STREAMING_CALLS_PAID", "160")
-)
-
 # Playground amounts (used only when IS_PLAYGROUND). Cost is per 7 days from the
 # tenant's trial start; chunks are for the whole trial.
 USAGE_LIMIT_LLM_COST_CENTS_PLAYGROUND = int(
