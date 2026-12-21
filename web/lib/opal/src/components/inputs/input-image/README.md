@@ -11,6 +11,8 @@ gives the current image and saves the result.
   size. It shows on hover, on keyboard
   focus, while its menu, the file picker or the crop dialog is open, and always
   on a touch screen. While one of those three is open, it holds its hover look.
+- **The blur:** while the button shows on hover, on focus or with one of those
+  three open, the image behind it is blurred inside its circle.
 - **No image:** the button opens the file picker. The default placeholder is
   a dashed circle with a `text-02` plus; the plus gives its place to the
   button on hover and focus.

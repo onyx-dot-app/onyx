@@ -17,7 +17,18 @@
 }
 
 .opal-input-image-frame {
-  @apply flex size-full overflow-hidden rounded-full;
+  @apply isolate flex size-full overflow-hidden rounded-full;
+}
+
+/* Where the button shows, the image behind it blurs, inside its own round
+   clip: the blur of the locked chat input bar. */
+.opal-input-image-frame > * {
+  @apply transition-[filter] duration-150 motion-reduce:transition-none;
+}
+.opal-input-image:is(:hover, :focus-within, [data-open]):not([data-busy])
+  > .opal-input-image-frame
+  > * {
+  @apply blur-xs;
 }
 
 .opal-input-image-image {
