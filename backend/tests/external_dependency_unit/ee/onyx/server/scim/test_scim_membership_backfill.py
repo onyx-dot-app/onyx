@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
-from ee.onyx.db.user_tenant_mapping import get_tenant_count
+from ee.onyx.db.user_tenant_mapping import get_seat_count
 from ee.onyx.server.scim.models import ScimMappingFields
 from ee.onyx.server.tenants.models import (
     BillingInformation,
@@ -148,7 +148,7 @@ def test_adds_a_row_and_bills_each_user_without_one_and_a_second_run_adds_nothin
     first, second, already_member = (_scim_user(db_session) for _ in range(3))
     inactive = _scim_user(db_session, is_active=False)
     _add_row(already_member, TENANT_ID, active=True)
-    seats_before = get_tenant_count(TENANT_ID)
+    seats_before = get_seat_count(TENANT_ID)
 
     result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=False)
 
@@ -270,7 +270,7 @@ def test_reconcile_moves_the_row_a_rename_left_under_the_former_address(
     former = _email()
     current = _scim_user(db_session, prior_emails=[former])
     _add_row(former, TENANT_ID, active=True)
-    seats_before = get_tenant_count(TENANT_ID)
+    seats_before = get_seat_count(TENANT_ID)
 
     dry = backfill.backfill_tenant(TENANT_ID, dry_run=True, reconcile=True)
     assert dry.stale == 1
@@ -282,8 +282,9 @@ def test_reconcile_moves_the_row_a_rename_left_under_the_former_address(
     assert _row(former) is None
     row = _row(current)
     assert row is not None and row.active
-    # The row was never billed for this user under its current address.
-    billing.bill_seats.assert_called_once_with(TENANT_ID, seats_before + 1)
+    # The row held its seat under the former address, and keeps that one.
+    billing.bill_seats.assert_not_called()
+    assert get_seat_count(TENANT_ID) == seats_before
 
 
 def test_without_reconcile_a_former_address_row_stays(
@@ -388,7 +389,7 @@ def test_a_tenant_is_backfilled_in_batches(
     db_session: Session, billing: _Billing
 ) -> None:
     emails = [_scim_user(db_session) for _ in range(5)]
-    seats_before = get_tenant_count(TENANT_ID)
+    seats_before = get_seat_count(TENANT_ID)
 
     with patch.object(backfill, "_BATCH_SIZE", 2):
         result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=False)
