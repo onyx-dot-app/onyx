@@ -423,8 +423,8 @@ def test_jsm_issue_comments_pagination_fetches_all_pages(mock_get: MagicMock) ->
         _mock_response(
             {
                 "comments": [
-                    {"author": {"displayName": "Alice"}, "body": "First comment"},
-                    {"author": {"displayName": "Bob"}, "body": "Second comment"},
+                    {"author": {"displayName": "Alice"}, "body": "First comment", "jsdPublic": True},
+                    {"author": {"displayName": "Bob"}, "body": "Second comment", "jsdPublic": True},
                 ],
                 "total": 3,
             }
@@ -432,7 +432,7 @@ def test_jsm_issue_comments_pagination_fetches_all_pages(mock_get: MagicMock) ->
         _mock_response(
             {
                 "comments": [
-                    {"author": {"displayName": "Charlie"}, "body": "Third comment"},
+                    {"author": {"displayName": "Charlie"}, "body": "Third comment", "jsdPublic": True},
                 ],
                 "total": 3,
             }
@@ -449,7 +449,7 @@ def test_jsm_issue_comments_pagination_fetches_all_pages(mock_get: MagicMock) ->
             "description": "Initial report.",
             "comment": {
                 "comments": [
-                    {"author": {"displayName": "Alice"}, "body": "First comment"}
+                    {"author": {"displayName": "Alice"}, "body": "First comment", "jsdPublic": True}
                 ],
                 "startAt": 0,
                 "total": 3,
@@ -495,3 +495,50 @@ def test_jsm_rejects_invalid_base_url(bad_url: str) -> None:
     )
     with pytest.raises(ConnectorValidationError, match="base_url"):
         connector.validate_connector_settings()
+
+
+@patch("onyx.connectors.jira_service_management.connector.requests.get")
+def test_jsm_fails_closed_on_missing_or_malformed_comment_visibility(
+    mock_get: MagicMock,
+) -> None:
+    """Verify unmarked or malformed comment visibility properties are excluded."""
+    mock_get.return_value = _mock_response(
+        {
+            "comments": [
+                {"author": {"displayName": "Mystery"}, "body": "No visibility flag."},
+                {
+                    "author": {"displayName": "Broken"},
+                    "body": "Malformed property JSON.",
+                    "jsdPublic": True,
+                    "properties": [
+                        {"key": "sd.public.comment", "value": "{not-valid-json"}
+                    ],
+                },
+                {
+                    "author": {"displayName": "Public"},
+                    "body": "Explicitly public reply.",
+                    "properties": [
+                        {"key": "sd.public.comment", "value": {"internal": False}}
+                    ],
+                },
+            ],
+            "total": 3,
+        }
+    )
+    connector = JiraServiceManagementConnector(
+        base_url="https://example.atlassian.net",
+        project_key="ITSM",
+    )
+    issue = {
+        "key": "ITSM-101",
+        "fields": {
+            "summary": "Visibility fail-closed check",
+            "description": "Verify no internal note leaks.",
+            "comment": {"comments": [], "startAt": 0, "total": 3},
+        },
+    }
+    doc = connector._issue_to_document(issue)
+    text = doc.sections[0].text
+    assert "Explicitly public reply." in text
+    assert "No visibility flag." not in text
+    assert "Malformed property JSON." not in text

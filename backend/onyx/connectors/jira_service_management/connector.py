@@ -76,12 +76,19 @@ def _comment_has_visibility_signal(comment: dict[str, Any]) -> bool:
 
 
 def _is_public_comment(comment: dict[str, Any]) -> bool:
-    """Return True only when a JSM comment is customer-visible and unrestricted."""
+    """Return True only when a JSM comment carries an explicit public signal.
+
+    Fails closed when visibility metadata is absent or malformed so internal
+    agent notes are never indexed into unrestricted documents.
+    """
     if comment.get("jsdPublic") is False or comment.get("public") is False:
         return False
     if comment.get("visibility"):
         return False
 
+    has_explicit_public = (
+        comment.get("jsdPublic") is True or comment.get("public") is True
+    )
     properties = comment.get("properties")
     if isinstance(properties, list):
         for prop in properties:
@@ -95,14 +102,23 @@ def _is_public_comment(comment: dict[str, Any]) -> bool:
                 try:
                     prop_val = json.loads(prop_val)
                 except ValueError:
-                    prop_val = None
-            if isinstance(prop_val, dict) and (
+                    # Malformed visibility property: fail closed.
+                    return False
+            if not isinstance(prop_val, dict):
+                return False
+            if (
                 prop_val.get("internal") is True
                 or prop_val.get("public") is False
                 or prop_val.get("allow") is False
             ):
                 return False
-    return True
+            if (
+                prop_val.get("internal") is False
+                or prop_val.get("public") is True
+                or prop_val.get("allow") is True
+            ):
+                has_explicit_public = True
+    return has_explicit_public
 
 
 def _extract_request_type_name(field_value: Any) -> str:
@@ -472,7 +488,7 @@ class JiraServiceManagementConnector(CheckpointedConnector[JSMConnectorCheckpoin
 
         full_text = "\n\n".join(p for p in body_parts if p.strip())
         normalized_base = _normalize_base_url(self.base_url)
-        link = f"{normalized_base}/browse/{key}"
+        link = f"{normalized_base}/browse/{quote(key, safe='-')}"
         reporter = fields.get("reporter") or {}
         owners = (
             [
@@ -615,7 +631,7 @@ class JiraServiceManagementConnector(CheckpointedConnector[JSMConnectorCheckpoin
                     yield ConnectorFailure(
                         failed_document=DocumentFailure(
                             document_id=f"jsm:{issue_key}",
-                            document_link=f"{normalized_base}/browse/{issue_key}",
+                            document_link=f"{normalized_base}/browse/{quote(issue_key, safe='-')}",
                         ),
                         failure_message=f"Failed to parse JSM ticket {issue_key}: {e}",
                         exception=e,
