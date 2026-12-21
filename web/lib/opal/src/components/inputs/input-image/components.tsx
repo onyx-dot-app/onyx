@@ -3,7 +3,7 @@
 import "@opal/components/inputs/input-image/styles.css";
 import { lazy, Suspense, useState } from "react";
 import { SvgEdit, SvgImage, SvgPlus, SvgTrash } from "@opal/icons";
-import { AvatarButton } from "@opal/components/buttons/avatar-button/components";
+import { Button } from "@opal/components/buttons/button/components";
 import { Dropdown } from "@opal/components/dropdown/components";
 import type { DropdownMenuItem } from "@opal/components/dropdown/types";
 import { toast } from "@opal/layouts/toast/store";
@@ -35,7 +35,7 @@ export interface InputImageProps {
   size?: number;
   /**
    * Shown at `size` while there is no image, e.g. an avatar with initials.
-   * Default: a dashed circle with a plus.
+   * Default: a dashed circle.
    */
   placeholder?: React.ReactNode;
   /**
@@ -60,7 +60,7 @@ export interface InputImageProps {
 
 /**
  * A round image that the user sets, such as a profile photo or a logo. It
- * owns the whole flow: the pencil on hover, the menu (edit, replace, remove),
+ * owns the whole flow: the edit button on hover, the menu (edit, replace, remove),
  * the file picker, a drop of a file, and the crop dialog.
  *
  * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
@@ -168,46 +168,58 @@ export default function InputImage({
         <div
           {...getRootProps()}
           className="opal-input-image"
+          style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
           data-drag-active={isDragActive || undefined}
+          data-busy={blocked || undefined}
+          data-open={menuOpen || undefined}
+          data-empty={!src && !placeholder ? "" : undefined}
         >
           <input {...getInputProps()} />
-          <Dropdown
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            disabled={!src || blocked}
-            width={40}
-            align="end"
-          >
-            <Dropdown.Trigger asChild>
-              <AvatarButton
-                size={size}
-                busy={blocked}
-                {...(src
-                  ? { "aria-label": ariaLabel ?? strings.imageEdit }
-                  : {
-                      // No image: the button opens the file picker, not a menu.
-                      "aria-label": ariaLabel ?? strings.imageUpload,
-                      "aria-haspopup": undefined,
-                      "aria-expanded": undefined,
-                      "aria-controls": undefined,
-                      onClick: () => {
-                        if (!blocked) openFilePicker();
-                      },
-                    })}
+          <div className="opal-input-image-frame">
+            {src ? (
+              <img src={src} alt="" className="opal-input-image-image" />
+            ) : (
+              (placeholder ?? <span className="opal-input-image-empty" />)
+            )}
+          </div>
+          <div className="opal-input-image-action">
+            {src ? (
+              <Dropdown
+                open={menuOpen}
+                onOpenChange={setMenuOpen}
+                disabled={blocked}
+                width={40}
+                align="start"
               >
-                {src ? (
-                  <img src={src} alt="" className="opal-input-image-image" />
-                ) : (
-                  (placeholder ?? (
-                    <span className="opal-input-image-empty">
-                      <SvgPlus />
-                    </span>
-                  ))
-                )}
-              </AvatarButton>
-            </Dropdown.Trigger>
-            <Dropdown.Data label={strings.imageOptions} items={items} />
-          </Dropdown>
+                <Dropdown.Trigger asChild>
+                  <Button
+                    icon={SvgEdit}
+                    prominence="secondary"
+                    size="md"
+                    // An open menu holds the hover look, not the outline of
+                    // an open secondary trigger.
+                    interaction={menuOpen ? "hover" : undefined}
+                    disabled={blocked}
+                    aria-label={ariaLabel ?? strings.imageEdit}
+                  >
+                    {strings.imageEditButton}
+                  </Button>
+                </Dropdown.Trigger>
+                <Dropdown.Data label={strings.imageOptions} items={items} />
+              </Dropdown>
+            ) : (
+              <Button
+                icon={SvgPlus}
+                prominence="secondary"
+                size="md"
+                disabled={blocked}
+                aria-label={ariaLabel ?? strings.imageUpload}
+                onClick={openFilePicker}
+              >
+                {strings.imageUploadButton}
+              </Button>
+            )}
+          </div>
         </div>
       </InputTooltip>
     </>

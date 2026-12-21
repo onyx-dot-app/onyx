@@ -154,15 +154,15 @@ export class SettingsAccountPage {
     return uploads;
   }
 
-  /** The pencil overlay of the avatar button that is on show. */
+  /** The holder of the photo button, which shows and hides the button. */
   get photoEditOverlay(): Locator {
-    return this.page
-      .getByRole("button", { name: /profile photo/ })
-      .locator(".opal-avatar-button-overlay");
+    return this.page.locator(".opal-input-image-action").filter({
+      has: this.page.getByRole("button", { name: /profile photo/ }),
+    });
   }
 
   /**
-   * Hover the avatar: the pencil overlay, hidden before, shows. Then open the
+   * Hover the avatar: the photo button, hidden before, shows. Then open the
    * photo menu.
    */
   async openPhotoMenu(): Promise<void> {
@@ -186,8 +186,8 @@ export class SettingsAccountPage {
   }
 
   /**
-   * Tab back from the full name field to the avatar button: the pencil
-   * overlay, hidden before, shows.
+   * Tab back from the full name field to the photo button: the button,
+   * hidden before, shows.
    */
   async focusPhotoButtonWithKeyboard(): Promise<void> {
     await this.page.mouse.move(0, 0);

@@ -116,6 +116,9 @@ export type OpalStrings = {
   /** InputImage's button without an image, and with one; "Edit image" is also a row of its menu. */
   imageUpload: string;
   imageEdit: string;
+  /** The text of the button on the image. */
+  imageEditButton: string;
+  imageUploadButton: string;
   imageReplace: string;
   imageRemove: string;
   /** The name of InputImage's menu. */
@@ -275,6 +278,8 @@ export const defaultOpalStrings: OpalStrings = {
     `${count} item${count !== 1 ? "s" : ""} selected`,
   imageUpload: "Upload image",
   imageEdit: "Edit image",
+  imageEditButton: "Edit",
+  imageUploadButton: "Upload",
   imageReplace: "Replace image",
   imageRemove: "Remove image",
   imageOptions: "Image options",

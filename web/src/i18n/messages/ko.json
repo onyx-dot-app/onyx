@@ -15693,6 +15693,8 @@
     "inputImage": {
       "upload": "이미지 업로드",
       "edit": "이미지 편집",
+      "editButton": "편집",
+      "uploadButton": "업로드",
       "replace": "이미지 바꾸기",
       "remove": "이미지 제거",
       "options": "이미지 옵션",

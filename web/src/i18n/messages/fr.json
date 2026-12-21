@@ -15693,6 +15693,8 @@
     "inputImage": {
       "upload": "Téléverser une image",
       "edit": "Modifier l'image",
+      "editButton": "Modifier",
+      "uploadButton": "Importer",
       "replace": "Remplacer l'image",
       "remove": "Supprimer l'image",
       "options": "Options de l'image",

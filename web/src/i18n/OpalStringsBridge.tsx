@@ -110,6 +110,8 @@ export default function OpalStringsBridge({
       selectedItemCount: (count) => t("table.selectedItemCount", { count }),
       imageUpload: t("inputImage.upload"),
       imageEdit: t("inputImage.edit"),
+      imageEditButton: t("inputImage.editButton"),
+      imageUploadButton: t("inputImage.uploadButton"),
       imageReplace: t("inputImage.replace"),
       imageRemove: t("inputImage.remove"),
       imageOptions: t("inputImage.options"),

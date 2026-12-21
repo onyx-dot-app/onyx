@@ -1,7 +1,13 @@
 @reference "#reference.css";
 
 .opal-input-image {
-  @apply relative flex w-fit shrink-0 rounded-full;
+  @apply relative flex shrink-0 rounded-full;
+}
+.opal-input-image[data-busy] {
+  @apply cursor-not-allowed;
+}
+.opal-input-image[data-busy] > .opal-input-image-frame {
+  @apply opacity-50;
 }
 
 /* A file is over the control. */
@@ -10,16 +16,25 @@
   outline-offset: 0.125rem;
 }
 
+.opal-input-image-frame {
+  @apply flex size-full overflow-hidden rounded-full;
+}
+
 .opal-input-image-image {
   @apply size-full object-cover;
 }
 
 .opal-input-image-empty {
-  @apply flex size-full items-center justify-center rounded-full border border-dashed border-border-02 bg-background-neutral-00 text-text-02;
+  @apply size-full rounded-full border border-dashed border-border-02 bg-background-neutral-00;
 }
-.opal-input-image-empty svg {
-  width: 40%;
-  height: 40%;
-  max-width: 1.5rem;
-  max-height: 1.5rem;
+
+/* The button, in the middle of the image. It shows on hover, on keyboard
+   focus, while its menu is open, and always where there is no hover or no
+   image at all. */
+.opal-input-image-action {
+  @apply absolute inset-0 m-auto flex size-fit opacity-0 transition-opacity duration-150 no-hover:opacity-100;
+}
+.opal-input-image:is(:hover, :focus-within, [data-open], [data-empty])
+  > .opal-input-image-action {
+  @apply opacity-100;
 }
