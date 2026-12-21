@@ -21,7 +21,7 @@ A blocked write delays an MCP client connection for the build, which takes
 milliseconds on this size. (3) No. The table is in one schema.
 
 Revision ID: 0a34916268a7
-Revises: 24e784f85a01
+Revises: 658966183282
 Create Date: 2026-12-21 10:04:30.113973
 
 """
@@ -34,7 +34,7 @@ from shared_configs.configs import MULTI_TENANT
 
 # revision identifiers, used by Alembic.
 revision = "0a34916268a7"
-down_revision = "24e784f85a01"
+down_revision = "658966183282"
 branch_labels = None
 depends_on = None
 
