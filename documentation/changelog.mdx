@@ -11,9 +11,7 @@ rss: true
 
   Onyx 6.0 turns Onyx from a place where you ask questions into a place where work gets done. Ask for a forecast and get back a spreadsheet you can download. Point Onyx at a website and let it do the clicking. Teach it how your team writes a weekly update once, and reuse it everywhere. Connect the tools you already use, then hand off the recurring work and let it run while you're away. And through all of it, Onyx stays grounded in your company's knowledge and asks before it acts on your behalf.
 
-  {/* VIDEO PLACEHOLDER: a 30 to 45 second MP4 demo of v6.0 that follows the paragraph above: a spreadsheet artifact in the Output Panel, the Sandbox Browser at work, a skill picked with /, an automation, and an approval card. When the file exists, replace this comment with:
-    <video className="rounded-image" src="/assets/changelog/v6.0/v6_demo.mp4" autoPlay muted loop playsInline aria-label="A demo of Onyx 6.0: artifacts, the Browser Agent, Skills, Automations, and approvals" />
-    */}
+  <video className="rounded-image" src="/assets/changelog/v6.0/v6_demo.mp4" autoPlay muted loop playsInline aria-label="A demo of Onyx 6.0: artifacts, the Browser Agent, Skills, Automations, and approvals" />
 
   We're excited to see what you build with it, and thank you to our contributors for helping make this release possible!
 
@@ -115,6 +113,12 @@ rss: true
 
   Deep Research writes a long, cited report on a complex question. It is now a built-in skill, `onyx:deep-research:run`. Onyx clarifies the request, writes a research plan, runs parallel researcher agents across your connected sources and the web, and writes a long report with inline citations. Watch each researcher's progress in the **Activity** menu. See [Deep Research](/overview/core_features/deep_research).
 
+  <img
+    className="rounded-image"
+    src="/assets/changelog/v6.0/deep_research_report.webp"
+    alt="A Deep Research report with inline citations and the Activity menu listing its researcher agents"
+  />
+
   ### Memory and Past Chats
 
   Onyx can remember facts about you across chats in private Markdown files, and search your earlier chats when you ask about them. Open **Memory** in **Settings → Chat Preferences** to read each file and see the chat that each fact came from. Once a day, Onyx tidies each user's memory: it adds missed facts, updates outdated ones, and removes stale notes.
@@ -143,6 +147,12 @@ rss: true
 
   An action is something Onyx does in another tool through an integration, such as creating a ticket. Onyx asks before it runs an action that needs your approval. Requests wait above the input bar, with **Approve once**, **Approve for this chat** and **Reject**, and they wait through a reload.
 
+  <img
+    className="rounded-image"
+    src="/assets/changelog/v6.0/approvals_dock.webp"
+    alt="An approval card for a Linear action with Reject, Approve once, and Approve for this chat"
+  />
+
   - **Action policies:** Admins and users set each action of an integration to Allow, Ask or Blocked.
   - **Auto approval mode:** With an Auto Approval Model set in **Default Models**, a chat in Auto mode approves safe calls by itself and leaves the rest to you.
   - **Connect cards:** When a request needs an integration that you have not connected, Onyx suggests it in the dock without stopping the answer.
@@ -164,6 +174,12 @@ rss: true
   ### AI Providers and Default Models
 
   Model setup is now two pages. **AI Providers** connects a provider once for all of its models, including chat, image, decision and voice models. **Default Models** picks the model for each job: chat, chat naming, memory, image generation, search decisions, auto approval and voice. TrueFoundry joins the built-in gateways, and one Azure provider serves both GPT and Claude deployments. See [AI Providers](/admins/ai_models/overview).
+
+  <img
+    className="rounded-image"
+    src="/assets/changelog/v6.0/ai_providers.webp"
+    alt="The AI Providers page with connected providers and the providers you can add"
+  />
 
   ### Connectors
 
