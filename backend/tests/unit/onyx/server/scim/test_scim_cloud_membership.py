@@ -455,6 +455,8 @@ def test_put_rename_moves_the_membership_before_the_seat_and_the_commit(
     assert cloud.order() == [
         "membership.move",
         "membership.bill_added_seats",
+        # A row that the move left pending frees the user's seat.
+        "membership.release_freed_seats",
         "tenant_commit",
         # Under the seat lock, so it cannot remove an invitation that an
         # admin sends to the former address afterwards.
