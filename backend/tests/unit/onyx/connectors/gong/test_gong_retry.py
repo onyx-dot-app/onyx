@@ -47,8 +47,9 @@ class _GongHandler(BaseHTTPRequestHandler):
             self.connection.close()
             return
         if outcome == _STALL:
-            self.server.stopping.wait(timeout=30)
-            return
+            # A client without a timeout waits for this late error and fails.
+            self.server.stopping.wait(timeout=5)
+            outcome = 400
         payload = json.dumps(
             {"calls": [_CALL]} if outcome == 200 else {"errors": ["try later"]}
         ).encode()
