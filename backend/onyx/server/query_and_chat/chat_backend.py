@@ -100,7 +100,7 @@ from onyx.configs.constants import (
 from onyx.configs.model_configs import LITELLM_PASS_THROUGH_HEADERS
 from onyx.configs.tool_configs import CUSTOM_TOOL_PASS_THROUGH_HEADERS
 from onyx.db.access import (
-    is_chat_output_file_of_session,
+    get_chat_output_file_row,
     user_can_read_chat_session,
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
@@ -121,7 +121,6 @@ from onyx.db.chat import (
     delete_chat_session,
     duplicate_chat_session_for_user_from_slack,
     foreground_tree_response_ids,
-    get_chat_artifact_file,
     get_chat_message,
     get_chat_message_page_ids,
     get_chat_messages_by_session,
@@ -181,6 +180,14 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
+from onyx.db.library_access import owns_chat_file, require_owned_item
+from onyx.db.library_chat_files import note_chat_files
+from onyx.db.library_types import ItemKind, LibraryItemRef
+from onyx.db.library_versions import (
+    can_read_library_version,
+    resolve_readable_artifact_version,
+)
+from onyx.db.library_views import owned_file_view
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -208,7 +215,6 @@ from onyx.file_store.serving import (
     ensure_filename_extension,
     resolve_inline_disposition,
 )
-from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
 from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import action_always_asks
@@ -691,8 +697,31 @@ def get_chat_session(
     # from its full load; an older page does not need it. Read after the
     # replay, so the list holds every file that a replayed call published.
     published_files = (
-        get_chat_published_files(session_id, db_session)
+        get_chat_published_files(
+            session_id,
+            db_session,
+            # A reader sees only the files that the version rule lets it open.
+            owner_files_only=chat_session.user_id != user_id,
+        )
         if before_message_id is None and (limit is not None or is_shared)
+        else None
+    )
+    # The owner's file cards read these, as GET /chat/artifacts/{id} gives
+    # them, with no request of their own.
+    artifact_files = (
+        [
+            artifact_file
+            for artifact_id in dict.fromkeys(
+                file.artifact_id
+                for file in published_files
+                if file.artifact_id is not None
+            )
+            if (
+                artifact_file := chat_artifact_file(db_session, user, artifact_id, None)
+            )
+            is not None
+        ]
+        if published_files is not None and chat_session.user_id == user_id
         else None
     )
     if is_shared:
@@ -728,6 +757,7 @@ def get_chat_session(
         incognito=chat_session.incognito_record_mode is not None,
         has_older_messages=has_older_messages,
         published_files=published_files,
+        artifact_files=artifact_files,
         # Only the owner's composer reads the options; a shared view shows none.
         tool_options=chat_session.tool_options
         if user_id is not None and chat_session.user_id == user_id
@@ -878,12 +908,11 @@ def delete_all_chat_sessions(
         )
     try:
         with get_session_with_current_tenant() as db_session:
-            deleted_ids, artifact_ids = delete_all_chat_sessions_for_user(
+            deleted_ids = delete_all_chat_sessions_for_user(
                 user=user, db_session=db_session
             )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
-    delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user.id, deleted_ids)
     # Read after the delete commits: a park either commits first or refuses.
     if not HARD_DELETE_CHATS:
@@ -942,12 +971,11 @@ def delete_chat_session_by_id(
                 "Some generated files could not be deleted yet. Try again shortly.",
             )
         with get_session_with_current_tenant() as db_session:
-            artifact_ids = delete_chat_session(
+            delete_chat_session(
                 user_id, session_id, db_session, hard_delete=actual_hard_delete
             )
     except ValueError as e:
         raise OnyxError(OnyxErrorCode.BAD_REQUEST, str(e))
-    delete_chat_artifacts_from_index(artifact_ids)
     purge_deleted_chat_sessions(user_id, [session_id])
     # Read after the delete commits: a park either commits first or refuses.
     if not actual_hard_delete:
@@ -1447,28 +1475,56 @@ def get_chat_artifact(
     db_session: Session = Depends(get_session),
 ) -> ChatArtifactFile:
     """A published file's version, by default its newest, and how the user
-    may open it: the owner of its chat, a reader of that chat (a public
-    share), or, for an explicit version, anyone who can download that
-    version (`user_can_access_chat_file`), such as a reader of another chat
-    that added it. 404 otherwise, and for a deleted chat; the web opens an
-    artifact link with it."""
-    found = get_chat_artifact_file(db_session, artifact_id, version)
+    may open it: in the owning chat (its owner), in that chat's shared view
+    (a reader of it), or as the file alone. The user must own the Library
+    file or meet the version rule; for a user who does not own the file, the
+    default version is the newest that the owning chat made. 404 otherwise.
+    A file whose chat was deleted opens as the file alone. `library` is the
+    Library file for its owner. The web opens an artifact link with it."""
+    found = chat_artifact_file(db_session, user, artifact_id, version)
     if found is None:
-        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
-    chat, file = found
-    access: ChatArtifactAccess
-    if chat.user_id == user.id:
-        access = "owner"
-    elif user_can_read_chat_session(db_session, chat.id, user.id):
-        access = "chat_reader"
-    elif version is not None and user_can_access_chat_file(
-        file.file_id, user, db_session
-    ):
-        access = "file_only"
-    else:
         # The same 404, so callers cannot probe for artifacts of others.
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Artifact not found")
-    return ChatArtifactFile(**file.model_dump(exclude={"display_path"}), access=access)
+    return found
+
+
+def chat_artifact_file(
+    db_session: Session, user: User, artifact_id: UUID, version: int | None
+) -> ChatArtifactFile | None:
+    """What GET /chat/artifacts/{artifact_id} gives; None for its 404."""
+    found = resolve_readable_artifact_version(db_session, user, artifact_id, version)
+    if found is None:
+        return None
+    chat, file = found.chat, found.file
+    access: ChatArtifactAccess = "file_only"
+    if chat is not None and chat.user_id == user.id:
+        access = "owner"
+    elif chat is not None and user_can_read_chat_session(db_session, chat.id, user.id):
+        access = "chat_reader"
+    return ChatArtifactFile(
+        **file.model_dump(exclude={"display_path"}),
+        access=access,
+        library=owned_file_view(db_session, user, artifact_id, owned=found.owned),
+    )
+
+
+@router.put("/sessions/{chat_session_id}/library-files/{artifact_id}")
+def open_library_file_in_chat(
+    chat_session_id: UUID,
+    artifact_id: UUID,
+    user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+    db_session: Session = Depends(get_session),
+) -> None:
+    """Records a Library file of the user, or a chat file of this chat, that
+    the chat's panel opened, so the chat's next turns name it to the model."""
+    if get_owned_chat_session(chat_session_id, user.id, db_session) is None:
+        raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat not found")
+    if not owns_chat_file(db_session, user, artifact_id, chat_session_id):
+        require_owned_item(
+            db_session, user, LibraryItemRef(kind=ItemKind.FILE, id=artifact_id)
+        )
+    note_chat_files(db_session, chat_session_id, [(artifact_id, None)])
+    db_session.commit()
 
 
 def _readable_chat_file_record(
@@ -1579,13 +1635,24 @@ def _chat_session_file_record(
     else:
         raise not_found
     stored_file_id = get_file_id_by_user_file_id(file_id, db_session) or file_id
-    # A tool output file of the chat is in no message until its turn ends.
     if stored_file_id not in chat_session_stored_file_ids(
         chat_session, db_session, attachments_only=attachments_only
-    ) and not is_chat_output_file_of_session(
-        db_session, stored_file_id, chat_session.id
     ):
-        raise not_found
+        # A tool output file of the chat is in no message until its turn ends.
+        output = get_chat_output_file_row(db_session, stored_file_id)
+        if output is None or output.owner().chat_session_id != chat_session.id:
+            raise not_found
+        # A reader of the chat gets only the versions of a published file
+        # that the version rule allows, as from `/chat/file`.
+        if (
+            attachments_only
+            and output.artifact_id is not None
+            and output.version is not None
+            and not can_read_library_version(
+                db_session, user, output.artifact_id, output.version
+            )
+        ):
+            raise not_found
     try:
         file_record = get_default_file_store().read_file_record(
             stored_file_id, db_session

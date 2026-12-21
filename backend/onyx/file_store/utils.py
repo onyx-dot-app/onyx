@@ -324,9 +324,10 @@ def validate_user_files_ownership(
     return current_user_files
 
 
-def chat_output_file_type(file_name: str) -> str:
-    """The MIME type of a chat output file, from its name."""
-    return guess_mime_type(file_name) or "application/octet-stream"
+def chat_output_file_type(file_name: str, stored_type: str | None = None) -> str:
+    """The MIME type of a chat output file, from its name, else
+    `stored_type` (the type of the file's newest version)."""
+    return guess_mime_type(file_name) or stored_type or "application/octet-stream"
 
 
 def save_chat_output_file(

@@ -731,6 +731,7 @@
   "PUT /admin/tool/custom/{tool_id}": "manage:actions +scope",
   "PUT /chat/rename-chat-session": "basic",
   "PUT /chat/sessions/{chat_session_id}/browser/chrome": "basic",
+  "PUT /chat/sessions/{chat_session_id}/library-files/{artifact_id}": "basic",
   "PUT /chat/set-message-as-latest": "basic",
   "PUT /chat/set-preferred-response": "basic",
   "PUT /chat/update-chat-session-model": "basic",

@@ -25,6 +25,7 @@ from onyx.file_store.models import FileDescriptor
 from onyx.llm.models import GenerationRequestParams
 from onyx.llm.override_models import LLMOverride
 from onyx.server.features.action_policies.models import DecisionBody
+from onyx.server.features.library.models import LibraryFileView
 from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
@@ -639,6 +640,9 @@ class ChatSessionDetailResponse(BaseModel):
     # (db/chat.py:get_chat_published_files).
     # Set on a latest-page load and on a shared chat's load.
     published_files: list[PublishedFileView] | None = None
+    # With `published_files`, for the chat's owner: the newest version of each
+    # of those files as GET /chat/artifacts/{artifact_id} gives it.
+    artifact_files: list["ChatArtifactFile"] | None = None
     # The owner's saved tool options; NULL means the agent's tools.
     tool_options: ToolOptions | None = None
     approvals_version: str = ""
@@ -690,10 +694,16 @@ ChatArtifactAccess = Literal["owner", "chat_reader", "file_only"]
 
 class ChatArtifactFile(PublishedFileView):
     """A version of a published file, with the chat that owns it and how
-    the user may open it (GET /chat/artifacts/{artifact_id})."""
+    the user may open it (GET /chat/artifacts/{artifact_id}). A file opened
+    alone (`file_only`) has no chat when its chat was deleted. `library` is
+    the Library file when the user has READ on it."""
 
-    chat_id: UUID
+    chat_id: UUID | None
     access: ChatArtifactAccess
+    library: LibraryFileView | None = None
+
+
+ChatSessionDetailResponse.model_rebuild()
 
 
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).

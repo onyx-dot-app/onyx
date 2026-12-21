@@ -35,6 +35,7 @@ from onyx.db.models import (
     ChatArtifactVersion,
     ChatSession,
     Integration,
+    LibraryFolder,
     MCPServer,
     MCPServer__UserGroup,
     Persona,
@@ -378,6 +379,12 @@ def delete_test_users_and_owned_rows(
     ).all()
     if artifact_files:
         delete_chat_artifact_files(artifact_files)
+    # A chat's or user's delete only sets the row's chat and user NULL.
+    db_session.execute(delete(ChatArtifact).where(ChatArtifact.user_id.in_(user_ids)))
+    # owner_user_id is NO ACTION, so the user delete needs the folders gone.
+    db_session.execute(
+        delete(LibraryFolder).where(LibraryFolder.owner_user_id.in_(user_ids))
+    )
     persona_ids = select(Persona.id).where(Persona.user_id.in_(user_ids))
     persona_id_list = list(db_session.scalars(persona_ids))
     db_session.execute(delete(ChatSession).where(ChatSession.user_id.in_(user_ids)))

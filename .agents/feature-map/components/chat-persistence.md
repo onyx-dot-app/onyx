@@ -125,7 +125,7 @@ GET /chat/get-chat-session/{id}
                                            their versions and file records: the
                                            latest version of each artifact
                                            (a LATERAL newest-version subquery,
-                                           db/chat.py:_newest_available_version,
+                                           db/chat_artifact_sql.py:newest_available_version,
                                            which library_list shares), by first
                                            publish (ChatArtifact.created_at,
                                            then ID), with its artifact_id and
