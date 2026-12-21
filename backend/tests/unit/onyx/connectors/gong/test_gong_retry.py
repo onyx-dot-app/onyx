@@ -19,6 +19,8 @@ from onyx.server.security.models import SSRFProtectionLevel
 
 _RESET = -1
 _STALL = -2
+_RESET_IN_BODY = -3
+_STALL_IN_BODY = -4
 _CALL: dict[str, Any] = {"metaData": {"id": "call1"}}
 
 
@@ -39,7 +41,15 @@ class _GongHandler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers["Content-Length"]))
         self.server.requests.append((self.path, json.loads(body)))
         outcome = self.server.outcomes.pop(0) if self.server.outcomes else 200
-        if outcome == _RESET:
+        if outcome in (_RESET_IN_BODY, _STALL_IN_BODY):
+            self.send_response(200)
+            self.send_header("Content-Length", "1000")
+            self.end_headers()
+            self.wfile.write(b"{")
+        if outcome == _STALL_IN_BODY:
+            self.server.stopping.wait(timeout=5)
+            return
+        if outcome in (_RESET, _RESET_IN_BODY):
             # A zero linger makes close() send RST instead of FIN.
             self.connection.setsockopt(
                 socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0)
@@ -78,6 +88,7 @@ def server() -> Generator[_GongServer, None, None]:
 def connector(server: _GongServer, monkeypatch: pytest.MonkeyPatch) -> GongConnector:
     monkeypatch.setattr(Retry, "sleep", lambda *_, **__: None)
     monkeypatch.setattr(GongConnector, "MIN_REQUEST_INTERVAL", 0)
+    monkeypatch.setattr(GongConnector, "BODY_READ_RETRY_DELAY", 0)
     monkeypatch.setattr(GongConnector, "REQUEST_TIMEOUT", (5, 0.5))
     # Lets the connector reach the loopback server.
     monkeypatch.setattr(
@@ -92,7 +103,9 @@ def connector(server: _GongServer, monkeypatch: pytest.MonkeyPatch) -> GongConne
     return gong
 
 
-@pytest.mark.parametrize("outcome", [_RESET, _STALL, 429, 503])
+@pytest.mark.parametrize(
+    "outcome", [_RESET, _STALL, _RESET_IN_BODY, _STALL_IN_BODY, 429, 503]
+)
 def test_transient_failure_of_a_post_is_retried(
     server: _GongServer, connector: GongConnector, outcome: int
 ) -> None:
@@ -115,6 +128,17 @@ def test_a_lasting_error_status_keeps_the_gong_response(
 
     assert error.value.response.json() == {"errors": ["try later"]}
     assert len(server.requests) == 11
+
+
+def test_a_body_that_always_breaks_off_fails(
+    server: _GongServer, connector: GongConnector
+) -> None:
+    server.outcomes = [_RESET_IN_BODY] * 50
+
+    with pytest.raises(requests.exceptions.ChunkedEncodingError):
+        connector._get_call_details_by_ids(["call1"])
+
+    assert len(server.requests) == GongConnector.MAX_BODY_READ_ATTEMPTS
 
 
 def test_a_client_error_is_not_retried(

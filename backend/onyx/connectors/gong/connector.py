@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 import requests
 from pydantic import BaseModel
 from requests.adapters import HTTPAdapter
+from urllib3.exceptions import ReadTimeoutError
 from urllib3.util import Retry
 
 from onyx.configs.app_configs import GONG_CONNECTOR_START_TIME
@@ -77,6 +78,18 @@ class _CursorExpiredError(Exception):
     """
 
 
+def _is_body_read_error(error: requests.RequestException) -> bool:
+    """Whether the connection broke or stalled after the response headers.
+    requests reads the body outside urllib3's retry loop."""
+    if isinstance(error, requests.exceptions.ChunkedEncodingError):
+        return True
+    return (
+        isinstance(error, requests.ConnectionError)
+        and bool(error.args)
+        and isinstance(error.args[0], ReadTimeoutError)
+    )
+
+
 class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     # Default US host. Overridable per-credential via `gong_base_url` for
     # non-US data-residency tenants (region-specific host like
@@ -95,6 +108,9 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     MIN_REQUEST_INTERVAL = 0.5  # seconds between requests
     # (connect, read) seconds. A page of transcripts can take a while to arrive.
     REQUEST_TIMEOUT = (10, 120)
+    MAX_BODY_READ_ATTEMPTS = 4
+    # Doubles after each failed attempt.
+    BODY_READ_RETRY_DELAY = 2  # seconds
 
     def __init__(
         self,
@@ -112,6 +128,25 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         return f"{self.base_url}{endpoint}"
 
     def _throttled_request(
+        self, method: str, url: str, **kwargs: Any
+    ) -> requests.Response:
+        """Send a request, and repeat it when its response body breaks off."""
+        for attempt in range(1, self.MAX_BODY_READ_ATTEMPTS):
+            try:
+                return self._send_throttled(method, url, **kwargs)
+            except requests.RequestException as e:
+                if not _is_body_read_error(e):
+                    raise
+                logger.warning(
+                    "Gong response broke off, retrying: url=%s attempt=%s error=%s",
+                    url,
+                    attempt,
+                    e,
+                )
+                time.sleep(self.BODY_READ_RETRY_DELAY * 2 ** (attempt - 1))
+        return self._send_throttled(method, url, **kwargs)
+
+    def _send_throttled(
         self, method: str, url: str, **kwargs: Any
     ) -> requests.Response:
         """Rate-limited request wrapper. Enforces MIN_REQUEST_INTERVAL between
