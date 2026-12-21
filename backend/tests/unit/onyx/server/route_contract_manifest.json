@@ -688,7 +688,7 @@
   "POST /tenants/create-subscription-session": "admin",
   "POST /tenants/data-delete": "control_plane_dep",
   "POST /tenants/decommission": "control_plane_decommission_dep",
-  "POST /tenants/emails": "control_plane_dep",
+  "POST /tenants/emails": "control_plane_email_dep",
   "POST /tenants/leave-team": "admin",
   "POST /tenants/product-gating": "control_plane_dep",
   "POST /tenants/product-gating/full-sync": "control_plane_dep",

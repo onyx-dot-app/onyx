@@ -16,6 +16,7 @@ from ee.onyx.server.metrics.tenant_decommission_metrics import (
 from ee.onyx.server.tenants.access import (
     control_plane_decommission_dep,
     control_plane_dep,
+    control_plane_email_dep,
 )
 from ee.onyx.server.tenants.control_plane_emails import send_control_plane_email
 from ee.onyx.server.tenants.decommission import (
@@ -120,7 +121,7 @@ def gate_product_full_sync(
 @router.post("/emails")
 def send_email_for_control_plane(
     email_request: ControlPlaneEmailRequest,
-    _: None = Depends(control_plane_dep),
+    _: None = Depends(control_plane_email_dep),
 ) -> ControlPlaneEmailResponse:
     """Sends an email the control plane names. The response says whether the
     control plane should ask again later."""

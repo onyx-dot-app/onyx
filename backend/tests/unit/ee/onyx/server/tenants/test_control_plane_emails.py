@@ -310,7 +310,17 @@ class TestWorkspaceEmail:
         assert unsubscribe.read_token(token) == (TENANT, user.id)
 
 
-def test_the_route_answers_the_control_plane(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("scope", "status"),
+    [
+        (access.CONTROL_PLANE_SCOPE_EMAIL_SEND, 200),
+        (access.CONTROL_PLANE_SCOPE_TENANT_CREATE, 403),
+    ],
+    ids=["email-grant", "tenant-grant"],
+)
+def test_only_the_email_grant_can_send(
+    monkeypatch: pytest.MonkeyPatch, scope: str, status: int
+) -> None:
     secret, api_key = "data-plane-secret-" + "s" * 32, "api-key"
     monkeypatch.setattr(access, "DATA_PLANE_SECRET", secret)
     monkeypatch.setattr(access, "EXPECTED_API_KEY", api_key)
@@ -318,20 +328,17 @@ def test_the_route_answers_the_control_plane(monkeypatch: pytest.MonkeyPatch) ->
     register_onyx_exception_handlers(app)
     app.include_router(control_plane_api.router)
     token = jwt.encode(
-        {
-            "scope": access.CONTROL_PLANE_SCOPE_TENANT_CREATE,
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
-        },
+        {"scope": scope, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
         secret,
         algorithm=access.JWT_ALGORITHM,
     )
 
-    with patch.object(license_notifications, "send_rendered_email"):
+    with patch.object(license_notifications, "send_rendered_email") as send:
         response = TestClient(app).post(
             "/tenants/emails",
             json=LICENSE,
             headers={"Authorization": f"Bearer {token}", "X-API-KEY": api_key},
         )
 
-    assert response.status_code == 200
-    assert response.json() == {"outcome": "sent", "retry": False}
+    assert response.status_code == status
+    assert send.called is (status == 200)

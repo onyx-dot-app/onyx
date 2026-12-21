@@ -233,7 +233,9 @@ shortened trial gets every email.
 
 **Control plane emails.** The control plane names an email and gives its facts
 in `POST /tenants/emails` (`ee/onyx/server/tenants/control_plane_api.py`,
-`control_plane_dep`); the data plane writes, lays out and sends it
+`control_plane_email_dep`: a token with its own `email:send` scope, so a
+token for the tenant routes cannot send email); the data plane writes, lays out
+and sends it
 (`ee/onyx/server/tenants/control_plane_emails.py:send_control_plane_email`). The
 request is one of two models in `ee/onyx/server/tenants/models.py`, told apart
 by `key`. `founder_feedback` goes to the person who created a workspace: an
