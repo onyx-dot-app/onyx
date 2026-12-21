@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import {
   Button,
   Dropdown,
+  InputSlider,
   LineItemButton,
   Text,
   useDropdownViews,
@@ -24,7 +25,7 @@ import {
 } from "@opal/icons";
 import { cn } from "@opal/utils";
 import type { IconFunctionComponent, IconProps } from "@opal/types";
-import { Disabled, Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/core";
 import {
   GLOBAL_DEFAULT_LLM_OPTION,
   buildLlmOptions,
@@ -34,7 +35,6 @@ import {
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import {
   ALL_REASONING_STOPS,
-  PaneSlider,
   SettingRow,
   UNSET_REASONING_STOP,
   cappedReasoningStop,
@@ -230,11 +230,6 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
     reasoningStopLabels[ALL_REASONING_STOPS[localEffortStop] ?? "medium"];
 
   const maxTemperature = temperatureManager?.maxTemperature ?? 2;
-  const temperatureFraction =
-    maxTemperature > 0 ? displayTemperature / maxTemperature : 0;
-  let temperatureAnchor = 1;
-  if (temperatureFraction < 1 / 3) temperatureAnchor = 0;
-  else if (temperatureFraction > 2 / 3) temperatureAnchor = 2;
 
   const contextLabel =
     option.maxInputTokens != null && option.maxInputTokens > 0
@@ -289,32 +284,23 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabled={!temperatureEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
+          <InputSlider
+            aria-label={t("temperature.row.title")}
             value={displayTemperature}
             min={0}
             max={maxTemperature}
             step={0.01}
+            labels={[
+              t("temperature.deterministic.label"),
+              t("temperature.balanced.label"),
+              t("temperature.creative.label"),
+            ]}
             disabled={!temperatureEnabled}
             onValueChange={setLocalTemperature}
             onValueCommit={(value) =>
               temperatureManager?.updateTemperature(value)
             }
           />
-          <div className="flex flex-row items-center justify-between">
-            {[
-              t("temperature.deterministic.label"),
-              t("temperature.balanced.label"),
-              t("temperature.creative.label"),
-            ].map((label, index) => (
-              <Text
-                key={label}
-                font="figure-small-value"
-                color={index === temperatureAnchor ? "text-04" : "text-02"}
-              >
-                {label}
-              </Text>
-            ))}
-          </div>
         </SettingRow>
       )}
 
@@ -327,62 +313,32 @@ function ModelDetailPane({ option, managers }: ModelDetailPaneProps) {
           disabled={!reasoningEnabled}
           disabledTooltip={t("unsupportedSetting.tooltip")}
         >
-          <PaneSlider
-            value={localEffortStop}
-            min={0}
-            max={ALL_REASONING_STOPS.length - 1}
-            step={1}
-            disabled={!reasoningEnabled}
-            onValueChange={(value) => setLocalEffortStop(clampStop(value))}
-            onValueCommit={(value) => {
-              const effort = ALL_REASONING_STOPS[clampStop(value)];
-              if (effort) reasoningManager?.updateReasoningEffort(effort);
-            }}
-          />
-          <div className="relative h-4 w-full">
-            {ALL_REASONING_STOPS.map((stop, index) => {
-              const lastStop = ALL_REASONING_STOPS.length - 1;
-              return (
-                <div
-                  key={stop}
-                  className={cn(
-                    "absolute top-0",
-                    // rtl: the Radix slider mirrors, so labels position
-                    // from the inline start and negate their shift.
-                    index === lastStop
-                      ? "-translate-x-full rtl:translate-x-full"
-                      : index > 0 && "-translate-x-1/2 rtl:translate-x-1/2"
-                  )}
-                  style={{ insetInlineStart: `${(index / lastStop) * 100}%` }}
-                >
-                  <Disabled
-                    disabled={
-                      reasoningEnabled &&
-                      (index < minSupportedStop || index > maxSupportedStop)
-                    }
-                    tooltip={
-                      index < minSupportedStop || index > capabilityStop
-                        ? t("unsupportedSetting.tooltip")
-                        : t("adminLimitedSetting.tooltip")
-                    }
-                    tooltipSide="top"
-                  >
-                    <Text
-                      font="figure-small-value"
-                      color={
-                        reasoningEnabled && index === localEffortStop
-                          ? "text-04"
-                          : "text-02"
-                      }
-                      wordWrap="whitespace-nowrap"
-                    >
-                      {reasoningStopLabels[stop]}
-                    </Text>
-                  </Disabled>
-                </div>
-              );
+          <InputSlider
+            aria-label={t("reasoningLevel.row.title")}
+            options={ALL_REASONING_STOPS.map((stop, index) => {
+              const unavailable =
+                index < minSupportedStop || index > maxSupportedStop;
+              return {
+                value: stop,
+                label: reasoningStopLabels[stop],
+                disabled: unavailable,
+                tooltip:
+                  !reasoningEnabled || !unavailable
+                    ? undefined
+                    : index < minSupportedStop || index > capabilityStop
+                      ? t("unsupportedSetting.tooltip")
+                      : t("adminLimitedSetting.tooltip"),
+              };
             })}
-          </div>
+            value={ALL_REASONING_STOPS[localEffortStop] ?? "medium"}
+            disabled={!reasoningEnabled}
+            onValueChange={(effort) =>
+              setLocalEffortStop(clampStop(reasoningStopIndex(effort)))
+            }
+            onValueCommit={(effort) =>
+              reasoningManager?.updateReasoningEffort(effort)
+            }
+          />
         </SettingRow>
       )}
     </div>

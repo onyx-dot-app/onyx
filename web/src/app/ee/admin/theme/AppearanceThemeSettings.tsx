@@ -8,6 +8,7 @@ import {
   Fold,
   InputTextArea,
   InputTypeIn,
+  InputSlider,
   InputSwitch,
   Tabs,
 } from "@opal/components";
@@ -38,7 +39,6 @@ import {
   STOCK_BASE_COLOR,
   themeColorsOf,
 } from "@/lib/settings/themeColors";
-import { PaneSlider } from "@/sections/model-selector/setting-controls";
 import type { RichStr } from "@opal/types";
 
 interface AppearanceThemeSettingsProps {
@@ -862,7 +862,7 @@ function ThemeContrastField({ enterpriseTier }: TierFieldProps) {
       disabled={!enterpriseTier}
       disabledTooltip={t("colors.enterpriseTooltip")}
     >
-      <PaneSlider
+      <InputSlider
         value={values.theme_contrast ?? DEFAULT_CONTRAST}
         min={MIN_CONTRAST}
         max={MAX_CONTRAST}
