@@ -44,7 +44,7 @@ interface InputSliderContinuousProps extends InputSliderBaseProps {
   /**
    * Names for places on the range, spread evenly from `min` to `max`, e.g.
    * "Start", "Middle", "Full". The one nearest the value is highlighted.
-   * Default: `min`, the value, and `max`.
+   * Default: the value alone, under the thumb.
    */
   labels?: string[];
   /**
@@ -80,6 +80,8 @@ type InputSliderProps<T extends string | number = number> =
 
 interface SliderLabel {
   text: string;
+  /** Its place on the track, from 0 (the start) to 1 (the end). */
+  at: number;
   current: boolean;
   disabled?: boolean;
   tooltip?: string | RichStr;
@@ -110,7 +112,7 @@ function nearestEnabled(
  * pass `value` and `onValueChange`.
  *
  * - **Continuous**: `min`, `max` and `step` give a number in a range, e.g.
- *   0 to 10 in steps of 0.01. The value shows between `min` and `max`.
+ *   0 to 10 in steps of 0.01. The value shows under the thumb.
  * - **Discrete**: `options` gives a few ordered values, one per stop, e.g.
  *   1, 2, 3 or small, medium, large. Each label shows under its stop.
  *
@@ -142,8 +144,10 @@ function InputSlider<T extends string | number = number>(
     };
     valueText = options[index]?.label;
     if (!props.hideLabels) {
+      const last = Math.max(options.length - 1, 1);
       labels = options.map((option, at) => ({
         text: option.label,
+        at: at / last,
         current: at === index,
         disabled: option.disabled,
         tooltip: option.tooltip,
@@ -162,6 +166,8 @@ function InputSlider<T extends string | number = number>(
     const { min, max, step = 1, value } = props;
     range = { min, max, step, value };
     const places = decimalPlaces(step);
+    const fraction =
+      max > min ? Math.min(Math.max((value - min) / (max - min), 0), 1) : 0;
     const format =
       props.formatValue ?? ((number: number) => number.toFixed(places));
     valueText = format(value);
@@ -169,25 +175,20 @@ function InputSlider<T extends string | number = number>(
       labels = undefined;
     } else if (props.labels && props.labels.length > 0) {
       const last = props.labels.length - 1;
-      const fraction = max > min ? (value - min) / (max - min) : 0;
-      const nearest = Math.round(Math.min(Math.max(fraction, 0), 1) * last);
+      const nearest = Math.round(fraction * last);
       labels = props.labels.map((text, at) => ({
         text,
+        at: last > 0 ? at / last : 0,
         current: at === nearest,
       }));
     } else {
-      // The value between the two ends of the range.
-      labels = [
-        { text: format(min), current: false },
-        { text: valueText, current: true },
-        { text: format(max), current: false },
-      ];
+      // The value alone, under the thumb. The ends of the range have no
+      // labels: the value would run into them.
+      labels = [{ text: valueText, at: fraction, current: true }];
     }
     change = props.onValueChange;
     commit = (next) => props.onValueCommit?.(next);
   }
-
-  const lastLabel = labels ? Math.max(labels.length - 1, 1) : 1;
 
   return (
     <InputTooltip tooltip={props.tooltip}>
@@ -222,9 +223,7 @@ function InputSlider<T extends string | number = number>(
               <div
                 key={at}
                 className="opal-slider__label"
-                style={
-                  { "--opal-slider-at": at / lastLabel } as React.CSSProperties
-                }
+                style={{ "--opal-slider-at": label.at } as React.CSSProperties}
               >
                 <Tooltip tooltip={label.tooltip} side="top">
                   <Text

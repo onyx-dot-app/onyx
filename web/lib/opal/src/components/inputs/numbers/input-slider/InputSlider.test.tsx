@@ -71,7 +71,7 @@ it("moves between the options, past one that is disabled", async () => {
   expect(onValueChange).toHaveBeenCalledWith("large");
 });
 
-it("shows a continuous value between the ends of its range", () => {
+it("shows a continuous value, and no ends of its range", () => {
   render(
     <InputSlider
       aria-label="amount"
@@ -83,7 +83,7 @@ it("shows a continuous value between the ends of its range", () => {
     />
   );
 
-  expect(screen.getByText("0.00")).toBeInTheDocument();
   expect(screen.getByText("4.25")).toBeInTheDocument();
-  expect(screen.getByText("10.00")).toBeInTheDocument();
+  expect(screen.queryByText("0.00")).toBeNull();
+  expect(screen.queryByText("10.00")).toBeNull();
 });

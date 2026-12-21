@@ -17,7 +17,7 @@ It has two variants:
 ```tsx
 import { InputSlider } from "@opal/components";
 
-// Continuous: the value shows between 0 and 10. Save when the drag ends
+// Continuous: the value shows under the thumb. Save when the drag ends
 <InputSlider
   value={amount}
   min={0}
@@ -69,7 +69,7 @@ Continuous:
 | ------------- | --------------------------- | --------------------- | --------------------------------------------------------------------------------------- |
 | `min`, `max`  | `number`                    | —                     | The ends of the range                                                                   |
 | `step`        | `number`                    | `1`                   | The distance between two values                                                         |
-| `labels`      | `string[]`                  | `min`, value, `max`   | Names for places on the range, spread evenly. The one nearest the value is highlighted  |
+| `labels`      | `string[]`                  | The value alone       | Names for places on the range, spread evenly. The one nearest the value is highlighted  |
 | `formatValue` | `(value: number) => string` | The decimals of `step` | The text of a number under the track, e.g. to add a unit                                |
 
 Discrete:
@@ -84,9 +84,14 @@ The slider is 28px high and fills the width of its container: a 16px control
 (an 8px track and a 16px thumb) over a 12px row of labels. With `hideLabels`,
 the track sits in the middle of the 28px.
 
-The first label starts at the start of the track, the last label ends at its
-end, and the others are centred on their places. The labels do not wrap: give
-a slider with many options enough width. In right-to-left text the slider and
+A continuous slider shows its value alone, under the thumb. The ends of the
+range have no labels, because the value would run into them.
+
+A discrete slider shows one label under each stop. The first label starts at
+the start of the track, the last label ends at its end, and the others are
+centred on their stops. The label of the chosen option is darker, and the
+colour change is animated. The labels do not wrap: give a slider with many
+options enough width. In right-to-left text the slider and
 its labels follow the direction of the page.
 
 ## Visual States
