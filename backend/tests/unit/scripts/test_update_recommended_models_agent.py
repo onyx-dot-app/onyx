@@ -122,13 +122,30 @@ def test_classify_failure_reruns_transient_errors() -> None:
     assert classify_failure(log) == "rerun"
 
 
-def test_classify_failure_repairs_rejected_model() -> None:
+@pytest.mark.parametrize(
+    "error",
+    [
+        '404 {"error":{"code":"model_not_found"}}',
+        "400 The model `gpt-6.3-astra` does not exist or you do not have access to it.",
+        "400 The model gpt-6.3-astra has been deprecated.",
+    ],
+)
+def test_classify_failure_repairs_rejected_model(error: str) -> None:
     log = _log_line(
-        "E   provider=openai model=gpt-6.3-astra error=AssertionError: 404 "
-        '{"error":{"code":"model_not_found"}}'
+        f"E   provider=openai model=gpt-6.3-astra error=AssertionError: {error}"
     )
 
     assert classify_failure(log) == "repair"
+
+
+def test_classify_failure_reruns_unsupported_request_option() -> None:
+    log = _log_line(
+        "E   provider=openai model=gpt-6.3-astra error=AssertionError: 400 "
+        "temperature is not supported with this model. The reasoning_effort "
+        "parameter is deprecated."
+    )
+
+    assert classify_failure(log) == "rerun"
 
 
 def _created(day: str) -> int:

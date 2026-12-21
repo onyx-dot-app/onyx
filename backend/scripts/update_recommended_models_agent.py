@@ -423,13 +423,16 @@ Fix these problems and try again:
 {errors}
 """
 
-# Error text that means the provider refused the model itself. Any other
-# failure (timeouts, rate limits, 5xx, "could not complete") is transient: the
-# workflow reruns the chat tests instead of changing the picks.
+# Error text that means the provider refused the model itself, not a request
+# option such as temperature. `(?!=)` skips the "model=" label of the log line,
+# and the match stops at a sentence end. Any other failure (timeouts, rate
+# limits, 5xx, "could not complete") is transient: the workflow reruns the
+# chat tests instead of changing the picks.
 _MODEL_REJECTED_RE = re.compile(
-    r"not[ _]found|does not exist|unknown model|invalid model|no access|"
-    r"access denied|permission denied|deprecated|decommissioned|retired|"
-    r"not supported|unsupported model|\b404\b",
+    r"model_not_found|unknown model|invalid model|\b404\b|"
+    r"\bmodel\b(?!=)(?:(?!\. )[^\n]){0,80}?(not[ _]found|does not exist|deprecated|"
+    r"decommissioned|retired|not supported|no access|access denied|"
+    r"permission denied|do(es)? not have access)",
     re.IGNORECASE,
 )
 
