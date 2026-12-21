@@ -61,6 +61,7 @@ export interface AuthTypeMetadata {
   // "Get a link by email" is on, mail is configured and SSO is not the only
   // way in. On multi-tenant it takes the password form's place.
   magicLinkEnabled: boolean;
+  emailConfigured: boolean;
   // The playground deployment: login shows the trial sign-in card.
   isPlayground: boolean;
   // Cloud: a new workspace needs the code from a sign-up link.

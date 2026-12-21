@@ -13259,6 +13259,11 @@ export interface components {
              */
             magic_link_enabled: boolean;
             /**
+             * Email Configured
+             * @default false
+             */
+            email_configured: boolean;
+            /**
              * Is Playground
              * @default false
              */
