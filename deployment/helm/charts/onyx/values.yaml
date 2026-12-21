@@ -1901,7 +1901,6 @@ configMap:
   NORMALIZE_EMBEDDINGS: ""
   ASYM_QUERY_PREFIX: ""
   ASYM_PASSAGE_PREFIX: ""
-  DISABLE_RERANK_FOR_STREAMING: ""
   MODEL_SERVER_PORT: ""
   # Seconds the API server waits on startup for the model server to load a
   # self-hosted embedding model, including a download if it is not cached;
