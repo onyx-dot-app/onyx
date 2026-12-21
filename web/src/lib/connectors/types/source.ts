@@ -112,6 +112,7 @@ export const validAutoSyncSources = [
   ValidSources.Egnyte,
   ValidSources.Zendesk,
   ValidSources.Smb,
+  ValidSources.DealCloud,
 ] as const;
 
 export type ValidAutoSyncSource = (typeof validAutoSyncSources)[number];

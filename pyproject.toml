@@ -388,6 +388,7 @@ extend-immutable-calls = [
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "dataclasses.dataclass".msg = "Use a Pydantic BaseModel."
+"ee.onyx.external_permissions.youtrack.access.instance_key".msg = "Import instance_key from ee.onyx.external_permissions.utils."
 "onyx.integrations.models.LinkValue".msg = "Import LinkValue from onyx.db.enums."
 "onyx.tools.tool_implementations.api_app.openapi_parsing.resolve_ref".msg = "Use onyx.utils.json_pointer.resolve_ref."
 
