@@ -264,7 +264,7 @@ def test_allow_marker_without_a_reason_is_reported(marker: str) -> None:
         ("backend/onyx/cache/postgres_backend.py", False),
         ("backend/alembic/versions/25053020dd5a_x.py", False),
         ("backend/tests/unit/onyx/test_x.py", False),
-        ("backend/scripts/reset_postgres.py", False),
+        ("backend/scripts/reencrypt_secrets.py", False),
         ("backend/onyx/server/manage/users.txt", False),
     ],
 )
