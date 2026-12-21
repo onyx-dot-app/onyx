@@ -215,14 +215,14 @@ def test_tier_break_even_is_exact(monkeypatch: pytest.MonkeyPatch) -> None:
     budget = ContextBudget(input_limit=10_000, trigger=9000, recent=100, summary=100)
     config = _config("anthropic", "claude-haiku-5-5")
     usage = _usage(1200, 0)
-    # H = 1200 cached tokens. Uncompacted next request: 5 * 4 * 1200 = 24000.
-    # Compaction: 5 * (1200 read + 100 summary) = 6500, so the rewrite must
-    # save 13000. The compacted request has c = 1300 - summarized tokens.
-    # Below the tier it costs 4c <= 4000 and saves at least 20000; above it,
-    # 20c saves at most 20 * 199 = 3980. So it pays exactly when c reaches
-    # the tier.
-    assert compaction_before_expiry_pays(config, usage, budget, 300)
-    assert not compaction_before_expiry_pays(config, usage, budget, 299)
+    # P = 1300 prompt tokens, of which H = 1200 are cached. Uncompacted next
+    # request: 5 * 4 * 1300 = 26000. Compaction: 5 * (1200 read + 100
+    # summary) = 6500, so the rewrite must save 13000. The compacted request
+    # has c = 1400 - summarized tokens. Below the tier it costs 4c <= 4000
+    # and saves at least 22000; above it, it saves 20 * (summarized - 100),
+    # at most 20 * 299 = 5980. So it pays exactly when c reaches the tier.
+    assert compaction_before_expiry_pays(config, usage, budget, 400)
+    assert not compaction_before_expiry_pays(config, usage, budget, 399)
 
 
 @pytest.mark.parametrize(
@@ -247,6 +247,57 @@ def test_catalog_models_compact_an_idle_chat_only_below_their_tier(
     assert not compaction_before_expiry_pays(config, usage, budget, tier // 10)
     # It falls below the tier, so the next request costs the lower rates.
     assert compaction_before_expiry_pays(config, usage, budget, tier * 3 // 10)
+
+
+def _haiku_usage(prompt: int, cached: int, output: int) -> Usage:
+    return Usage(
+        prompt_tokens=prompt,
+        completion_tokens=output,
+        total_tokens=prompt + output,
+        cache_read_input_tokens=cached,
+        cache_creation_input_tokens=0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("prompt", "output", "summarized"),
+    [
+        # 120K cached and 3K uncached: removing 22K of the cache leaves 98K
+        # cached, but the next request still holds 101.5K.
+        (123_000, 500, 24_048),
+        # The 5K answer of the last request is input on the next turn, so
+        # the compacted request is 102_048 tokens.
+        (120_000, 5000, 25_000),
+    ],
+)
+def test_the_next_request_holds_the_whole_prompt_and_the_answer(
+    prompt: int, output: int, summarized: int
+) -> None:
+    usage = _haiku_usage(prompt, 120_000, output)
+    config = _config("anthropic", "claude-haiku-5-5")
+    assert not compaction_before_expiry_pays(config, usage, BUDGET, summarized)
+    assert compaction_before_expiry_pays(config, usage, BUDGET, summarized + 5000)
+
+
+def test_the_summary_budget_is_in_provider_tokens() -> None:
+    usage = _haiku_usage(120_000, 120_000, 0)
+    config = _config("anthropic", "claude-haiku-5-5")
+    # At a scale of 1, the 2048-token summary takes the request to 99_048;
+    # at a scale of 2 it is 4096 provider tokens, and the request is 101_096.
+    assert compaction_before_expiry_pays(config, usage, BUDGET, 23_000)
+    assert not compaction_before_expiry_pays(
+        config, usage, BUDGET, 23_000, token_scale=2.0
+    )
+
+
+def test_the_instruction_can_take_the_summary_request_above_a_tier() -> None:
+    usage = _haiku_usage(99_000, 99_000, 0)
+    config = _config("anthropic", "claude-haiku-5-5")
+    assert compaction_before_expiry_pays(config, usage, BUDGET, 60_000)
+    # The 99K cached prefix and a 2K instruction cost the 5x rates.
+    assert not compaction_before_expiry_pays(
+        config, usage, BUDGET, 60_000, instruction_tokens=2000
+    )
 
 
 def _run_with_request(text: str) -> Run:

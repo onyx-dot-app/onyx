@@ -1,5 +1,5 @@
 """Compact a chat shortly before its prompt cache entry expires, when that
-costs at most half of the cache write that the next turn saves.
+costs at most half of what the next turn saves.
 
 A turn that ends on a model with a known cache lifetime sends a delayed
 compaction task (`background/celery/tasks/chat_compaction`) that runs shortly
@@ -37,6 +37,7 @@ from onyx.llm.interfaces import LLM, LLMConfig
 from onyx.llm.model_request import prompt_cache_digest
 from onyx.llm.models import Usage
 from onyx.llm.prompt_cache.providers.factory import get_provider_adapter
+from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.server.query_and_chat.models import MessageOrigin
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
@@ -89,26 +90,35 @@ def provider_token_scale(run: Run, usage: Usage) -> float:
 
 
 def compaction_before_expiry_pays(
-    config: LLMConfig, usage: Usage, budget: ContextBudget, summarized_tokens: int
+    config: LLMConfig,
+    usage: Usage,
+    budget: ContextBudget,
+    summarized_tokens: int,
+    *,
+    token_scale: float = 1.0,
+    instruction_tokens: int = 0,
 ) -> bool:
     """Whether compacting now costs at most half of what it saves the next
-    turn.
+    turn. Counts are provider tokens; `token_scale` converts the counted
+    `budget.summary`.
 
-    The cached prefix H is what the turn's last request read or wrote. The
-    compaction reads H and writes the summary S and its reasoning, estimated
-    by the last request's output O. Without it, the next turn's first
-    request writes H to the cache and O; with it, the request writes H less
-    the `summarized_tokens` that S replaces. Both requests are priced in
-    full, so a compacted request that falls below a long-context price tier
-    saves the tier premium on all of its tokens. A model without cache
-    prices never qualifies.
+    The turn's last request had P prompt tokens, of which the cached prefix
+    H was read or written, and its output O. The next turn's first request
+    holds P and the answer, estimated by O: without compaction it writes H
+    to the cache again; with it, the summary S replaces `summarized_tokens`
+    of H. The compaction reads H, adds `instruction_tokens` uncached, and
+    writes S and its reasoning, estimated by O. Both next requests are
+    priced in full, so a compacted request that falls below a long-context
+    price tier saves the tier premium on all of its tokens. A model without
+    cache prices never qualifies.
     """
     cached = usage.cache_read_input_tokens + usage.cache_creation_input_tokens
-    saved = summarized_tokens - budget.summary
+    summary = int(budget.summary * token_scale)
+    saved = summarized_tokens - summary
     if saved <= 0:
         return False
-    compacted = max(cached - saved, 0)
     output = usage.completion_tokens
+    next_prompt = usage.prompt_tokens + output
     # Only an admin price override, keyed by the saved model configuration,
     # needs a database session.
     with (
@@ -117,13 +127,15 @@ def compaction_before_expiry_pays(
         else nullcontext()
     ) as db_session:
         cents = partial(request_cost_cents, config, db_session=db_session)
-        uncompacted = cents(cached, output, write=cached)
+        uncompacted = cents(next_prompt, output, write=cached)
         # An unpriced model costs nothing; stop before more lookups log its
         # missing price again.
         if uncompacted <= 0:
             return False
-        rewrite = uncompacted - cents(compacted, output, write=compacted)
-        compaction = cents(cached, budget.summary + output, read=cached)
+        rewrite = uncompacted - cents(
+            next_prompt - saved, output, write=max(cached - saved, 0)
+        )
+        compaction = cents(cached + instruction_tokens, summary + output, read=cached)
     return rewrite >= 2 * compaction
 
 
@@ -170,14 +182,22 @@ def schedule_compaction_before_expiry(
         budget = context_budget(
             llm, prompt_tokens=usage.prompt_tokens, token_scale=scale
         )
-        # The summary replaces at most the cached prefix: a turn that does not
-        # pay even then needs no cutoff.
-        if not compaction_before_expiry_pays(
+        pays = partial(
+            compaction_before_expiry_pays,
             llm.config,
             usage,
             budget,
-            usage.cache_read_input_tokens + usage.cache_creation_input_tokens,
-        ):
+            token_scale=scale,
+            instruction_tokens=int(
+                count_tokens(
+                    AGENT_COMPACTION_PROMPT.format(summary_tokens=budget.summary)
+                )
+                * scale
+            ),
+        )
+        # The summary replaces at most the cached prefix: a turn that does not
+        # pay even then needs no cutoff.
+        if not pays(usage.cache_read_input_tokens + usage.cache_creation_input_tokens):
             return
         # The cutoff that compaction picks on the next turn's history, in
         # provider tokens.
@@ -188,12 +208,7 @@ def schedule_compaction_before_expiry(
             budget,
             partial(count_tokens, cached_counts=run.token_counts),
         )
-        if summarized is None or not compaction_before_expiry_pays(
-            llm.config,
-            usage,
-            budget,
-            int(summarized * scale),
-        ):
+        if summarized is None or not pays(int(summarized * scale)):
             return
         from onyx.background.celery.versioned_apps.client import app
 
@@ -207,6 +222,7 @@ def schedule_compaction_before_expiry(
                 "request_digest": prompt_cache_digest(run.last_request, llm.config),
                 "deadline": deadline,
                 "prompt_tokens": usage.prompt_tokens,
+                "token_scale": scale,
             },
             queue=OnyxCeleryQueues.CHAT_COMPACTION,
             priority=OnyxCeleryPriority.MEDIUM,

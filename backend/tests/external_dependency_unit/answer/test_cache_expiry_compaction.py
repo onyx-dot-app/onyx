@@ -228,6 +228,7 @@ def test_idle_chat_is_compacted_before_its_cache_expires(
         kwargs = call.kwargs["kwargs"]
         assert kwargs["tenant_id"] == get_current_tenant_id()
         assert kwargs["chat_session_id"] == str(session.id)
+        assert kwargs["token_scale"] > 0
         assert sent_at - 1 <= kwargs["deadline"] - 300 <= time.time()
         assert call.kwargs["queue"] == OnyxCeleryQueues.CHAT_COMPACTION
         assert call.kwargs["expires"] == datetime.fromtimestamp(kwargs["deadline"], UTC)

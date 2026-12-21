@@ -45,6 +45,7 @@ def compact_chat_before_cache_expiry(
     request_digest: str,
     deadline: int,
     prompt_tokens: int = 0,
+    token_scale: float = 1.0,
 ) -> None:
     """Save a summary of the chat on its latest response, from the request
     that the chat's next turn would send, so the summary reads the prompt
@@ -52,7 +53,8 @@ def compact_chat_before_cache_expiry(
     effort: the task skips a chat that moved on or a request whose
     `prompt_cache_digest` differs from `request_digest`, and a failure is
     logged and ends it. `prompt_tokens`, the provider's prompt size of the
-    turn's last request, selects the compaction budget (`context_budget`)."""
+    turn's last request, and `token_scale`, its provider tokens per counted
+    token, select the compaction budget (`context_budget`)."""
     session_id = UUID(chat_session_id)
     try:
         with get_session_with_current_tenant() as db_session:
@@ -119,7 +121,9 @@ def compact_chat_before_cache_expiry(
                     ),
                     step_request=step_request,
                     batch_fallback=False,
-                    budget=context_budget(llm, prompt_tokens=prompt_tokens),
+                    budget=context_budget(
+                        llm, prompt_tokens=prompt_tokens, token_scale=token_scale
+                    ),
                 )
         finally:
             CURRENT_USER_ID_CONTEXTVAR.reset(user_token)
