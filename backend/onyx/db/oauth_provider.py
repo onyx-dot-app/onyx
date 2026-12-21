@@ -160,8 +160,22 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
         return client
 
 
+def mark_oauth_provider_client_granted(client_id: str) -> bool:
+    """Clear awaiting_grant before the first grant of a registered client
+    commits, so that cleanup cannot delete a client that holds a grant.
+    Returns False when the registration no longer exists."""
+    with get_catalog_session() as session:
+        result = session.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == client_id)
+            .values(awaiting_grant=False, last_used_at=datetime.now(timezone.utc))
+        )
+        session.commit()
+    return (cast(CursorResult[Any], result).rowcount or 0) > 0
+
+
 def record_oauth_provider_client_use(client_id: str) -> None:
-    """Record that a registered client redeemed a grant: clear awaiting_grant
+    """Record that a registered client refreshed a grant: clear awaiting_grant
     and move last_used_at, at most once in 5 minutes. Lookups do not count as
     use, because anyone can look up a client through /authorize."""
     now = datetime.now(timezone.utc)

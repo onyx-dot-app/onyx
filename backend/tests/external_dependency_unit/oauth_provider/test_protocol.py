@@ -4,6 +4,7 @@ import threading
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import SplitResult, parse_qs, urlsplit
 from uuid import UUID, uuid4
@@ -1375,26 +1376,99 @@ async def test_token_exchange_and_refresh_record_a_grant_left_awaiting(
             session.commit()
 
 
-async def test_token_response_ignores_a_failure_to_record_client_use(
+def _delete_client(client_id: str) -> None:
+    with get_catalog_session() as session:
+        session.execute(
+            delete(OAuthProviderClient).where(
+                OAuthProviderClient.client_id == client_id
+            )
+        )
+        session.commit()
+
+
+def _grant_count(db_session: Session, client_id: str) -> int:
+    db_session.expire_all()
+    count = db_session.scalar(
+        select(func.count())
+        .select_from(OAuthProviderGrant)
+        .where(OAuthProviderGrant.client_id == client_id)
+    )
+    assert count is not None
+    return count
+
+
+async def test_first_exchange_fails_when_the_client_cannot_be_marked_granted(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+) -> None:
+    def fail(_client_id: str) -> bool:
+        raise SQLAlchemyError("catalog unavailable")
+
+    monkeypatch.setattr(oauth_provider, "mark_oauth_provider_client_granted", fail)
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        # Tokens for a client that cleanup can still delete are not issued.
+        assert exchange.status_code == 503, exchange.text
+        assert _grant_count(db_session, client_id) == 0
+    finally:
+        _delete_client(client_id)
+
+
+async def test_first_exchange_fails_when_cleanup_deletes_the_client(
+    protocol_client: httpx.AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+) -> None:
+    create_grant = oauth_provider.create_oauth_provider_grant__no_commit
+
+    def create_then_cleanup(*args: Any, **kwargs: Any) -> Any:
+        pair = create_grant(*args, **kwargs)
+        _delete_client(kwargs["client_id"])
+        return pair
+
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        monkeypatch.setattr(
+            oauth_provider,
+            "create_oauth_provider_grant__no_commit",
+            create_then_cleanup,
+        )
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 400, exchange.text
+        assert exchange.json()["error"] == "invalid_grant"
+        assert _grant_count(db_session, client_id) == 0
+    finally:
+        _delete_client(client_id)
+
+
+async def test_refresh_ignores_a_failure_to_record_client_use(
     protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def fail(_client_id: str) -> None:
         raise SQLAlchemyError("catalog unavailable")
 
-    monkeypatch.setattr(oauth_provider, "record_oauth_provider_client_use", fail)
     client_id = await _register(protocol_client)
     try:
         code, verifier = await _authorize(protocol_client, client_id)
         exchange = await _exchange(protocol_client, client_id, code, verifier)
         assert exchange.status_code == 200, exchange.text
+        monkeypatch.setattr(oauth_provider, "record_oauth_provider_client_use", fail)
+        refreshed = await protocol_client.post(
+            "/oauth-provider/token",
+            data={
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": exchange.json()["refresh_token"],
+                "resource": _RESOURCE,
+            },
+        )
+        assert refreshed.status_code == 200, refreshed.text
     finally:
-        with get_catalog_session() as session:
-            session.execute(
-                delete(OAuthProviderClient).where(
-                    OAuthProviderClient.client_id == client_id
-                )
-            )
-            session.commit()
+        _delete_client(client_id)
 
 
 def _recent_clients_awaiting_grant() -> int:
@@ -1504,6 +1578,12 @@ async def test_registration_limit_applies_to_each_source(
     # give the sender a new source.
     assert await _register_from(protocol_client, sender) == 201
     assert await _register_from(protocol_client, f"{_public_ip()}, {sender}") == 201
+    # Behind an ALB, ingress-nginx appends the ALB's private address after the
+    # client address that the ALB appended. Spoofed left hops still do not count.
+    assert (
+        await _register_from(protocol_client, f"{_public_ip()}, {sender}, 10.0.0.7")
+        == 429
+    )
     assert await _register_from(protocol_client, sender) == 429
     assert await _register_from(protocol_client, _public_ip()) == 201
 
