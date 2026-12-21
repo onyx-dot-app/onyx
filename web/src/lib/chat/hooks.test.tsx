@@ -12,6 +12,7 @@ import {
   useChatSessionQueue,
   useChatSessionStatus,
   useChatSubagents,
+  useCompactionCheckOnReturn,
   useJumpToLatestReason,
   useOpenArtifactFromUrl,
   usePublishedFiles,
@@ -33,11 +34,18 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 import { postQuestionAnswers } from "@/lib/chat/svc";
 import { FetchError } from "@/lib/fetcher";
+import { loadCompactionMarks } from "@/lib/chat/pagedSession";
+import { COMPACTION_CHECK_DELAY_MS } from "@/lib/chat/contextCompaction";
+import { upsertMessages } from "@/app/app/services/messageTree";
 
 jest.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 jest.mock("@/lib/chat/svc", () => ({
   ...jest.requireActual("@/lib/chat/svc"),
   postQuestionAnswers: jest.fn(),
+}));
+jest.mock("@/lib/chat/pagedSession", () => ({
+  ...jest.requireActual("@/lib/chat/pagedSession"),
+  loadCompactionMarks: jest.fn(async () => {}),
 }));
 jest.mock("@/lib/chat/settleChatSession", () => ({
   ...jest.requireActual("@/lib/chat/settleChatSession"),
@@ -1335,5 +1343,60 @@ describe("useSpawnedSubagents", () => {
       expect(result.current.agents[0]?.id).toBe("shared-only-agent-id")
     );
     expect(result.current.available).toBe(true);
+  });
+});
+
+describe("useCompactionCheckOnReturn", () => {
+  afterEach(() => jest.useRealTimers());
+
+  it("waits the delay after a response that it saw end", () => {
+    const endedAt = Date.parse("2026-12-19T10:00:00Z");
+    jest.useFakeTimers({ now: endedAt });
+    const messageTree = upsertMessages(
+      new Map(),
+      [
+        {
+          nodeId: 1,
+          messageId: 1,
+          parentNodeId: null,
+          type: "user",
+          message: "Question",
+          files: [],
+          toolCall: null,
+          packets: [],
+        },
+        {
+          nodeId: 2,
+          messageId: 2,
+          parentNodeId: 1,
+          type: "assistant",
+          message: "A long answer",
+          files: [],
+          toolCall: null,
+          packets: [],
+          // The answer streamed for two minutes after 5 s of processing.
+          timeSent: new Date(endedAt - 120_000).toISOString(),
+          processingDurationSeconds: 5,
+        },
+      ],
+      true
+    );
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "chat",
+    });
+    useChatSessionStore
+      .getState()
+      .createSession("chat", { chatState: "streaming", messageTree });
+    renderHook(() => useCompactionCheckOnReturn(true));
+
+    act(() => useChatSessionStore.getState().updateChatState("chat", "input"));
+    jest.setSystemTime(endedAt + 10_000);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(loadCompactionMarks).not.toHaveBeenCalled();
+
+    jest.setSystemTime(endedAt + COMPACTION_CHECK_DELAY_MS);
+    act(() => window.dispatchEvent(new Event("focus")));
+    expect(loadCompactionMarks).toHaveBeenCalledWith("chat");
   });
 });

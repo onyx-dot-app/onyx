@@ -35,24 +35,23 @@ function latestResponse(history: Message[]): Message | undefined {
 
 /**
  * An idle chat loads its latest page again to find a background compaction
- * of its latest saved response. Only a response that ended at least
- * `COMPACTION_CHECK_DELAY_MS` ago, and not within that time of the last
- * check, needs it.
+ * of its latest saved response. `freshAt` is the last time the client got
+ * the chat's saved state: a check, or the end of a load or of a response it
+ * streamed. A check is due `COMPACTION_CHECK_DELAY_MS` after that time, or,
+ * when the client did not see the response end, after the response started.
  */
 export function needsCompactionCheck(
   history: Message[],
   now: number,
-  lastCheckAt: number | null
+  freshAt: number | null
 ): boolean {
   const latest = latestResponse(history);
   if (!latest || latest.messageId == null || !latest.timeSent) return false;
   if (responseContextCompacted(latest)) return false;
-  if (lastCheckAt !== null && now - lastCheckAt < COMPACTION_CHECK_DELAY_MS)
-    return false;
+  if (freshAt !== null) return now - freshAt >= COMPACTION_CHECK_DELAY_MS;
   const started = Date.parse(latest.timeSent);
   if (Number.isNaN(started)) return false;
-  const endedAt = started + (latest.processingDurationSeconds ?? 0) * 1000;
-  return now - endedAt >= COMPACTION_CHECK_DELAY_MS;
+  return now - started >= COMPACTION_CHECK_DELAY_MS;
 }
 
 /**

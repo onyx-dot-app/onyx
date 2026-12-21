@@ -874,7 +874,18 @@ export function useChatSessionStatus(sessionId: string | null) {
 export function useCompactionCheckOnReturn(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
-    const lastCheckAt = new Map<string, number>();
+    const freshAt = new Map<string, number>();
+    type StoreState = ReturnType<typeof useChatSessionStore.getState>;
+    const settled = (state: StoreState, id: string) => {
+      const session = state.sessions.get(id);
+      return session?.chatState === "input" && !session.historyLoad;
+    };
+    // The end of a load or of a streamed response gives the saved state.
+    const unsubscribe = useChatSessionStore.subscribe((state, previous) => {
+      const id = state.currentSessionId;
+      if (id && settled(state, id) && !settled(previous, id))
+        freshAt.set(id, Date.now());
+    });
     const check = () => {
       if (document.visibilityState !== "visible") return;
       const { currentSessionId, sessions } = useChatSessionStore.getState();
@@ -894,16 +905,17 @@ export function useCompactionCheckOnReturn(enabled: boolean): void {
         !needsCompactionCheck(
           getLatestMessageChain(session.messageTree),
           now,
-          lastCheckAt.get(currentSessionId) ?? null
+          freshAt.get(currentSessionId) ?? null
         )
       )
         return;
-      lastCheckAt.set(currentSessionId, now);
+      freshAt.set(currentSessionId, now);
       void loadCompactionMarks(currentSessionId);
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     return () => {
+      unsubscribe();
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };

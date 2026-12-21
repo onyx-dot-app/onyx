@@ -47,36 +47,46 @@ describe("responseContextCompacted", () => {
 describe("needsCompactionCheck", () => {
   const response = message({
     timeSent: new Date(ENDED_AT - 10_000).toISOString(),
+    // Pre-answer time only; the answer streamed after it.
     processingDurationSeconds: 10,
   });
 
-  test("waits until the response ended at least the delay ago", () => {
+  test("waits the delay after the client got the saved state", () => {
+    // The response streamed for two minutes and ended at ENDED_AT.
+    const longResponse = message({
+      timeSent: new Date(ENDED_AT - 120_000).toISOString(),
+      processingDurationSeconds: 5,
+    });
+    expect(
+      needsCompactionCheck(
+        [user, longResponse],
+        ENDED_AT + COMPACTION_CHECK_DELAY_MS - 1,
+        ENDED_AT
+      )
+    ).toBe(false);
+    expect(
+      needsCompactionCheck(
+        [user, longResponse],
+        ENDED_AT + COMPACTION_CHECK_DELAY_MS,
+        ENDED_AT
+      )
+    ).toBe(true);
+  });
+
+  test("without a known fresh time, waits the delay after the response started", () => {
+    const started = ENDED_AT - 10_000;
     expect(
       needsCompactionCheck(
         [user, response],
-        ENDED_AT + COMPACTION_CHECK_DELAY_MS - 1,
+        started + COMPACTION_CHECK_DELAY_MS - 1,
         null
       )
     ).toBe(false);
     expect(
       needsCompactionCheck(
         [user, response],
-        ENDED_AT + COMPACTION_CHECK_DELAY_MS,
+        started + COMPACTION_CHECK_DELAY_MS,
         null
-      )
-    ).toBe(true);
-  });
-
-  test("waits the delay between two checks", () => {
-    const now = ENDED_AT + 10 * COMPACTION_CHECK_DELAY_MS;
-    expect(needsCompactionCheck([user, response], now, now - 1_000)).toBe(
-      false
-    );
-    expect(
-      needsCompactionCheck(
-        [user, response],
-        now,
-        now - COMPACTION_CHECK_DELAY_MS
       )
     ).toBe(true);
   });
