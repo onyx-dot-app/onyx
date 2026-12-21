@@ -1347,12 +1347,11 @@ describe("useSpawnedSubagents", () => {
 });
 
 describe("useCompactionCheckOnReturn", () => {
+  const endedAt = Date.parse("2026-12-19T10:00:00Z");
   afterEach(() => jest.useRealTimers());
 
-  it("waits the delay after a response that it saw end", () => {
-    const endedAt = Date.parse("2026-12-19T10:00:00Z");
-    jest.useFakeTimers({ now: endedAt });
-    const messageTree = upsertMessages(
+  function longAnswerTree() {
+    return upsertMessages(
       new Map(),
       [
         {
@@ -1381,22 +1380,63 @@ describe("useCompactionCheckOnReturn", () => {
       ],
       true
     );
+  }
+
+  function focusAt(time: number) {
+    jest.setSystemTime(time);
+    act(() => window.dispatchEvent(new Event("focus")));
+  }
+
+  it("waits the delay after a response that it saw end", () => {
+    jest.useFakeTimers({ now: endedAt });
     useChatSessionStore.setState({
       sessions: new Map(),
       currentSessionId: "chat",
     });
-    useChatSessionStore
-      .getState()
-      .createSession("chat", { chatState: "streaming", messageTree });
+    useChatSessionStore.getState().createSession("chat", {
+      chatState: "streaming",
+      messageTree: longAnswerTree(),
+    });
     renderHook(() => useCompactionCheckOnReturn(true));
 
     act(() => useChatSessionStore.getState().updateChatState("chat", "input"));
-    jest.setSystemTime(endedAt + 10_000);
-    act(() => window.dispatchEvent(new Event("focus")));
+    focusAt(endedAt + 10_000);
     expect(loadCompactionMarks).not.toHaveBeenCalled();
 
-    jest.setSystemTime(endedAt + COMPACTION_CHECK_DELAY_MS);
-    act(() => window.dispatchEvent(new Event("focus")));
+    focusAt(endedAt + COMPACTION_CHECK_DELAY_MS);
     expect(loadCompactionMarks).toHaveBeenCalledWith("chat");
+  });
+
+  it("waits the delay after a background chat settles or an idle chat loads a page", () => {
+    jest.useFakeTimers({ now: endedAt });
+    jest.mocked(loadCompactionMarks).mockClear();
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: "open",
+    });
+    const store = useChatSessionStore.getState();
+    store.createSession("open", { chatState: "input" });
+    store.createSession("background", {
+      chatState: "streaming",
+      messageTree: longAnswerTree(),
+    });
+    store.createSession("idle", {
+      chatState: "input",
+      messageTree: longAnswerTree(),
+    });
+    renderHook(() => useCompactionCheckOnReturn(true));
+
+    // The background chat ends while another chat shows.
+    act(() => store.updateChatState("background", "input"));
+    act(() => store.setCurrentSession("background"));
+    focusAt(endedAt + 10_000);
+
+    // The idle chat applies a saved page without a state change.
+    jest.setSystemTime(endedAt + 20_000);
+    act(() => store.updateSessionMessageTree("idle", longAnswerTree()));
+    act(() => store.setCurrentSession("idle"));
+    focusAt(endedAt + 30_000);
+
+    expect(loadCompactionMarks).not.toHaveBeenCalled();
   });
 });

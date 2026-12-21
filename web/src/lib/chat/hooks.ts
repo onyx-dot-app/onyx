@@ -865,6 +865,29 @@ export function useChatSessionStatus(sessionId: string | null) {
   return { data, mutate, suspendedResponseId };
 }
 
+/** When each chat last got its saved state: the end of a load or of a
+ * streamed response, a saved page applied while the chat is idle, or a
+ * compaction check. It lives as long as the page, for every chat. */
+const compactionFreshAt = new Map<string, number>();
+let trackingCompactionFreshness = false;
+
+function trackCompactionFreshness(): void {
+  if (trackingCompactionFreshness) return;
+  trackingCompactionFreshness = true;
+  useChatSessionStore.subscribe((state, previous) => {
+    for (const [id, session] of state.sessions) {
+      if (session.chatState !== "input" || session.historyLoad) continue;
+      const before = previous.sessions.get(id);
+      if (
+        before?.chatState !== "input" ||
+        before.historyLoad ||
+        before.messageTree !== session.messageTree
+      )
+        compactionFreshAt.set(id, Date.now());
+    }
+  });
+}
+
 /**
  * An idle chat left open in a tab can compact in the background, a few
  * minutes after its latest response. When the tab shows again or the window
@@ -874,18 +897,8 @@ export function useChatSessionStatus(sessionId: string | null) {
 export function useCompactionCheckOnReturn(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) return;
-    const freshAt = new Map<string, number>();
-    type StoreState = ReturnType<typeof useChatSessionStore.getState>;
-    const settled = (state: StoreState, id: string) => {
-      const session = state.sessions.get(id);
-      return session?.chatState === "input" && !session.historyLoad;
-    };
-    // The end of a load or of a streamed response gives the saved state.
-    const unsubscribe = useChatSessionStore.subscribe((state, previous) => {
-      const id = state.currentSessionId;
-      if (id && settled(state, id) && !settled(previous, id))
-        freshAt.set(id, Date.now());
-    });
+    trackCompactionFreshness();
+    const freshAt = compactionFreshAt;
     const check = () => {
       if (document.visibilityState !== "visible") return;
       const { currentSessionId, sessions } = useChatSessionStore.getState();
@@ -910,12 +923,13 @@ export function useCompactionCheckOnReturn(enabled: boolean): void {
       )
         return;
       freshAt.set(currentSessionId, now);
-      void loadCompactionMarks(currentSessionId);
+      void loadCompactionMarks(currentSessionId).then(() =>
+        freshAt.set(currentSessionId, Date.now())
+      );
     };
     document.addEventListener("visibilitychange", check);
     window.addEventListener("focus", check);
     return () => {
-      unsubscribe();
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
