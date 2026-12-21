@@ -59,10 +59,11 @@ def validate_oauth_url(value: str, *, allow_query: bool) -> str:
 
 
 def oauth_url_host(url: str) -> str:
-    """The lowercase hostname of a validated OAuth URL, without a trailing dot."""
+    """The lowercase hostname of an OAuth URL, without a trailing dot, or raise
+    ValueError when no hostname remains (`https://./callback`)."""
     hostname = (urlsplit(url).hostname or "").removesuffix(".")
     if not hostname:
-        raise RuntimeError("Bug: a validated OAuth URL has no hostname")
+        raise ValueError("Invalid OAuth provider URL")
     return hostname
 
 

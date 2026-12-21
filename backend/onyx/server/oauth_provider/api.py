@@ -181,14 +181,24 @@ async def consent_details(
         )
     settings = await run_in_threadpool(load_settings)
     registration = oauth_client_registration(pending.client_id)
+    try:
+        redirect_host = oauth_url_host(str(pending.params.redirect_uri))
+        client_id_host = (
+            oauth_url_host(pending.client_id)
+            if registration == OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
+            else None
+        )
+    except ValueError as error:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "Client redirect changed; restart authorization",
+        ) from error
     response.headers.update(NO_STORE_HEADERS)
     return OAuthConsentInfo(
         client_name=pending.client_name,
         registration=registration,
-        redirect_host=oauth_url_host(str(pending.params.redirect_uri)),
-        client_id_host=oauth_url_host(pending.client_id)
-        if registration == OAuthClientRegistration.CLIENT_ID_METADATA_DOCUMENT
-        else None,
+        redirect_host=redirect_host,
+        client_id_host=client_id_host,
         account_email=user.email,
         workspace_name=settings.company_name
         or urlsplit(require_oauth_provider_settings().web_url).netloc,

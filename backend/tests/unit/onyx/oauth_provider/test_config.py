@@ -104,6 +104,7 @@ def test_load_oauth_provider_settings_allows_loopback_http(
         "https://example.com ",
         "https://example.com/\nnext",
         "https://example.com/" + ("a" * 2048),
+        "https://.",
     ],
 )
 def test_load_oauth_provider_settings_is_off_for_an_unusable_web_domain(
@@ -189,6 +190,8 @@ def test_validate_oauth_url_accepts_strict_public_redirects(
         "https://client.example/callback\nnext",
         "https://client.example/" + ("a" * 2048),
         f"https://{_MAX_LENGTH_HOST}a/callback",
+        "https://./callback",
+        "https://.",
     ],
 )
 def test_validate_oauth_url_rejects_unsafe_redirects(
@@ -212,3 +215,8 @@ def test_oauth_url_host_fits_the_stored_host_length(
     stored = oauth_url_host(validate_oauth_url(redirect_uri, allow_query=True))
     assert stored == host
     assert len(stored) <= OAUTH_PROVIDER_MAX_HOST_LENGTH
+
+
+def test_oauth_url_host_rejects_a_dot_only_host() -> None:
+    with pytest.raises(ValueError, match="Invalid OAuth provider URL"):
+        oauth_url_host("https://./callback")

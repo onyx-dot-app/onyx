@@ -170,6 +170,10 @@ def validate_public_oauth_client(client: OAuthClientInformationFull) -> None:
 def _create_grant(
     record: StoredOAuthProviderCode, *, issue_refresh: bool
 ) -> OAuthProviderTokenPair | None:
+    try:
+        redirect_host = oauth_url_host(str(record.authorization.params.redirect_uri))
+    except ValueError:
+        return None
     with get_session_with_current_tenant() as session:
         owner = get_oauth_provider_owner(session, record.user_id)
     if owner is None or not oauth_provider_owner_is_member(
@@ -182,7 +186,7 @@ def _create_grant(
             user_id=record.user_id,
             client_id=record.authorization.client_id,
             client_name=record.authorization.client_name,
-            redirect_host=oauth_url_host(str(record.authorization.params.redirect_uri)),
+            redirect_host=redirect_host,
             resource=record.authorization.params.resource or "",
             scopes=record.authorization.params.scopes or [],
             issue_refresh=issue_refresh,
