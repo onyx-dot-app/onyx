@@ -47,7 +47,6 @@ from openai_agent import (  # ty: ignore[unresolved-import]  # noqa: E402
 )
 
 BACKEND_DIR = SCRIPT_DIR.parent
-REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_OUTPUT = (
     BACKEND_DIR / "onyx" / "llm" / "well_known_providers" / "recommended-models.json"
 )
@@ -202,18 +201,21 @@ def _parse_file(text: str) -> RecommendedModelsFile:
 
 
 def load_published(path: Path) -> RecommendedModelsFile | None:
-    """The file as deployments read it from origin/main, or None outside git."""
+    """The file as deployments read it from origin/main, or None outside git.
+
+    Runs git from the output file's directory: in CI this script runs from a
+    separate tooling checkout.
+    """
     try:
-        relative = path.resolve().relative_to(REPO_ROOT)
         text = subprocess.run(
-            ["git", "show", f"origin/main:{relative.as_posix()}"],
-            cwd=REPO_ROOT,
+            ["git", "show", f"origin/main:./{path.name}"],
+            cwd=path.resolve().parent,
             capture_output=True,
             text=True,
             check=True,
             timeout=30,
         ).stdout
-    except (ValueError, OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):
         return None
     return _parse_file(text)
 

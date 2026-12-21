@@ -84,14 +84,17 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
           FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
-          pr_head="$(gh pr list --repo "${REPO}" --state open --head "${BRANCH}" \
-            --json headRefOid --jq '.[0].headRefOid // ""')"
-          if [ "${pr_head}" != "${FAILED_SHA}" ]; then
-            echo "::notice::Failed sha ${FAILED_SHA} is not the open PR head. Skipping."
-            echo "repair=false" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
+          stop_if_stale() {
+            pr_head="$(gh pr list --repo "${REPO}" --state open --head "${BRANCH}" \
+              --json headRefOid --jq '.[0].headRefOid // ""')"
+            if [ "${pr_head}" != "${FAILED_SHA}" ]; then
+              echo "::notice::Failed sha ${FAILED_SHA} is not the open PR head. Stopping."
+              echo "repair=false" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          }
 
+          stop_if_stale
           attempt=1
           while true; do
             gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${attempt}" \
@@ -104,16 +107,16 @@ jobs:
               exit 0
             fi
 
+            stop_if_stale
             echo "::notice::Transient chat test failure (attempt ${attempt}). Rerunning the failed jobs."
             gh run rerun "${RUN_ID}" --repo "${REPO}" --failed
             attempt=$((attempt + 1))
             while true; do
               sleep 60
-              state="$(gh run view "${RUN_ID}" --repo "${REPO}" \
-                --json attempt,status,conclusion \
-                --jq '"\(.attempt) \(.status) \(.conclusion)"')"
-              read -r current status conclusion <<< "${state}"
-              if [ "${current}" -ge "${attempt}" ] && [ "${status}" = "completed" ]; then
+              state="$(gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${attempt}" \
+                --json status,conclusion --jq '"\(.status) \(.conclusion)"' || true)"
+              read -r status conclusion <<< "${state}"
+              if [ "${status}" = "completed" ]; then
                 break
               fi
             done
@@ -155,6 +158,7 @@ jobs:
     if: >-
       always() &&
       (needs.triage-failure.result == 'failure' ||
+       needs.triage-failure.result == 'cancelled' ||
        needs.update-recommended-models.result == 'failure')
     runs-on: ubuntu-latest
     environment: ci-protected
