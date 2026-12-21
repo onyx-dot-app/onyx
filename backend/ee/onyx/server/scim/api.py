@@ -1347,6 +1347,7 @@ def _delete_user(
     dal.delete_user_mapping(mapping.id)
     dal.flush()
     membership.leave(user.email, _oauth_identities(user))
+    membership.release_freed_seats(dal.session)
 
     # The tenant commit first: a second DELETE returns 404, so a membership
     # removed without it could never be put back by a retry.

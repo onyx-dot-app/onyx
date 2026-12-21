@@ -545,6 +545,7 @@ def test_delete_reads_the_address_under_the_user_lock_and_commits_the_tenant_fir
     assert cloud.order() == [
         "lock_user",
         "membership.leave",
+        "membership.release_freed_seats",
         "tenant_commit",
         "membership.commit",
     ]
