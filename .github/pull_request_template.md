@@ -14,4 +14,4 @@
 ## Additional Options
 
 - [ ] Deploy this PR to preview.
-- [ ] [Optional] Please cherry-pick this PR to the three latest release branches.
+<!-- cherry-pick-releases -->

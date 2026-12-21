@@ -69,16 +69,22 @@ The task validation and required pull request checks validate this update.
 - [ ] Customer-facing change: I updated documentation.
 - [x] No docs change needed (automated maintenance).
 
+BODY
+edit_args=()
+if [ -z "$existing" ]; then
+  cat >> "$body" <<'BODY'
 ## Additional Options
 
 - [ ] Deploy this PR to preview.
-- [ ] [Optional] Please cherry-pick this PR to the three latest release branches.
+<!-- cherry-pick-releases -->
 BODY
-if [ -z "$existing" ]; then
   gh pr create --base "$base" --head "$BRANCH" --title "$PR_TITLE" --body-file "$body"
   existing="$(gh pr list --base "$base" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+else
+  # Keep the release snapshot and any boxes the author has checked.
+  gh pr view "$existing" --json body --jq .body | sed -n '/^## Additional Options/,$p' >> "$body"
+  edit_args=(--body-file "$body")
 fi
-edit_args=(--body-file "$body")
 if [ -n "${REVIEWER:-}" ]; then
   needs_review=true
   if [ "$notify" = false ]; then
@@ -94,5 +100,5 @@ if [ -n "${REVIEWER:-}" ]; then
     notify=true
   fi
 fi
-gh pr edit "$existing" "${edit_args[@]}"
+if [ "${#edit_args[@]}" -gt 0 ]; then gh pr edit "$existing" "${edit_args[@]}"; fi
 printf 'pr_number=%s\npr_url=%s/pull/%s\nnotify=%s\n' "$existing" "$REPO_URL" "$existing" "$notify" >> "$GITHUB_OUTPUT"

@@ -29,8 +29,7 @@ const (
 	fixBranchPrefix      = "fix/"
 	refactorBranchPrefix = "refactor/"
 
-	cherryPickOptionText = "Please cherry-pick this PR to the three latest release branches."
-	cherryPickOption     = "- [ ] [Optional] " + cherryPickOptionText
+	cherryPickOption = "<!-- cherry-pick-releases -->"
 
 	gitRefComponentMaxBytes = 255
 	githubPRTitleMaxRunes   = 256
@@ -46,9 +45,7 @@ var editableBranchPrefixes = [...]string{
 }
 
 var cherryPickOptionPattern = regexp.MustCompile(
-	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[[^\r\n]*\][ \t]*)?` +
-		`(?:` + regexp.QuoteMeta(cherryPickOptionText) + `|` +
-		regexp.QuoteMeta("Please cherry-pick this PR to the latest release version.") + `)[ \t]*$`,
+	`(?im)^[ \t]*-[ \t]*\[[ x]\][ \t]*(?:\[Optional\][ \t]*)?Please cherry-pick this PR to (?:the latest release version\.|release/v[0-9]+\.[0-9]+)[ \t]*\r?$`,
 )
 
 // NewRunCICommand creates a new run-ci command
@@ -200,7 +197,7 @@ func buildRunCIPRMetadata(prInfo *PRInfo, forEdits bool) runCIPRMetadata {
 	if originalBody := strings.TrimSpace(prInfo.Body); originalBody != "" {
 		body += "\n\n## Original PR description\n\n" + originalBody
 	}
-	if !cherryPickOptionPattern.MatchString(prInfo.Body) {
+	if !strings.Contains(prInfo.Body, cherryPickOption) && !cherryPickOptionPattern.MatchString(prInfo.Body) {
 		body += "\n\n" + cherryPickOption
 	}
 
