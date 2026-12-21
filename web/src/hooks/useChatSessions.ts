@@ -13,6 +13,7 @@ import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { MinimalAgent } from "@/lib/agents/types";
+import type { Project } from "@/lib/projects/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useAgents } from "@/lib/agents/hooks";
 import { useActiveProject } from "@/lib/projects/hooks";
@@ -50,20 +51,29 @@ function getKey(
   return `${SWR_KEYS.chatSessions}?${params.toString()}`;
 }
 
-/** Patch a session row in the cached Recents feed, without a refetch, after
+/** Patch a session row in the cached Recents feed and project lists, the
+ * lists that the open chat reads its session from, without a refetch, after
  * the server saved the change. */
 export function patchCachedChatSession(
   sessionId: string,
   patch: Partial<ChatSession>
 ): void {
+  const patchRows = (sessions: ChatSession[]) =>
+    sessions.map((session) =>
+      session.id === sessionId ? { ...session, ...patch } : session
+    );
   void mutateCache<ChatSessionsResponse[]>(
     unstable_serialize(getKey),
     (pages) =>
-      pages?.map((page) => ({
-        ...page,
-        sessions: page.sessions.map((session) =>
-          session.id === sessionId ? { ...session, ...patch } : session
-        ),
+      pages?.map((page) => ({ ...page, sessions: patchRows(page.sessions) })),
+    { revalidate: false }
+  );
+  void mutateCache<Project[]>(
+    SWR_KEYS.userProjects,
+    (projects) =>
+      projects?.map((project) => ({
+        ...project,
+        chat_sessions: patchRows(project.chat_sessions),
       })),
     { revalidate: false }
   );
