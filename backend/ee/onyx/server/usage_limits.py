@@ -14,6 +14,7 @@ from ee.onyx.server.tenants.usage_limit_cache import (
     cached_tenant_trial_start,
     cached_tenant_usage_limit_state,
 )
+from onyx.configs.app_configs import DEV_MODE
 from onyx.db.usage import UsageType
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -60,9 +61,10 @@ def is_tenant_on_trial_strict(tenant_id: str) -> bool:
     when billing cannot be read, so the caller retries, and
     ``SEAT_LIMIT_EXCEEDED`` when there is no subscription to bill.
     """
-    # A playground team has no Stripe subscription, and is billed no seat.
-    if IS_PLAYGROUND:
-        return True
+    # Development has no control plane to read billing from, and a playground
+    # team has no Stripe subscription. Neither can be billed a seat.
+    if DEV_MODE or IS_PLAYGROUND:
+        return is_tenant_on_trial(tenant_id)
     try:
         info = cached_fetch_billing_information(tenant_id)
     except Exception:

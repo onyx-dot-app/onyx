@@ -161,40 +161,34 @@ class TestAttemptSeatBillingIncrease:
 class TestIsOnTrial:
     """A seat write must not read a billing failure as a trial."""
 
-    @patch(f"{_BILLING}.DEV_MODE", False)
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn")
-    def test_a_cloud_tenant_gets_the_strict_read(self, lenient: MagicMock) -> None:
-        unreadable = OnyxError(OnyxErrorCode.SERVICE_UNAVAILABLE, "billing down")
-        with (
-            patch(
-                "ee.onyx.server.usage_limits.is_tenant_on_trial_strict",
-                side_effect=unreadable,
-            ) as strict,
-            pytest.raises(OnyxError) as exc,
-        ):
+    _STRICT = "ee.onyx.server.usage_limits"
+
+    @patch(f"{_STRICT}.IS_PLAYGROUND", False)
+    @patch(f"{_STRICT}.DEV_MODE", False)
+    @patch(f"{_STRICT}.cached_fetch_billing_information")
+    def test_a_cloud_tenant_gets_the_strict_read(self, read: MagicMock) -> None:
+        read.side_effect = ConnectionError("control plane down")
+
+        with pytest.raises(OnyxError) as exc:
             _is_on_trial("t1")
 
-        assert exc.value is unreadable
-        strict.assert_called_once_with("t1")
-        lenient.assert_not_called()
+        assert exc.value.error_code == OnyxErrorCode.SERVICE_UNAVAILABLE
 
-    @patch(f"{_BILLING}.DEV_MODE", True)
-    @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=True)
-    def test_development_has_no_control_plane_to_ask(self, lenient: MagicMock) -> None:
-        with patch("ee.onyx.server.usage_limits.is_tenant_on_trial_strict") as strict:
+    @pytest.mark.parametrize("dev_mode,playground", [(True, False), (False, True)])
+    def test_development_and_the_playground_have_no_billing_to_read(
+        self, dev_mode: bool, playground: bool
+    ) -> None:
+        """Development has no control plane, and a playground team has no
+        Stripe subscription. The strict read would refuse every seat there."""
+        with (
+            patch(f"{self._STRICT}.DEV_MODE", dev_mode),
+            patch(f"{self._STRICT}.IS_PLAYGROUND", playground),
+            patch(f"{self._STRICT}.is_tenant_on_trial", return_value=True) as lenient,
+            patch(f"{self._STRICT}.cached_fetch_billing_information") as read,
+        ):
             assert _is_on_trial("t1")
 
         lenient.assert_called_once_with("t1")
-        strict.assert_not_called()
-
-    @patch("ee.onyx.server.usage_limits.IS_PLAYGROUND", True)
-    @patch("ee.onyx.server.usage_limits.cached_fetch_billing_information")
-    def test_a_playground_team_is_billed_no_seat(self, read: MagicMock) -> None:
-        """It has no Stripe subscription, so the strict read would refuse
-        every invitation that its members accept."""
-        from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
-
-        assert is_tenant_on_trial_strict("t1")
         read.assert_not_called()
 
 

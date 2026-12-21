@@ -221,10 +221,7 @@ def _is_on_trial(tenant_id: str) -> bool:
     """Whether the tenant is on a trial, which is billed no seat. Raises
     ``OnyxError`` when billing cannot be read or the tenant has no
     subscription, so that neither reads as a trial and hands out a seat."""
-    # Development has no control plane to read billing from.
-    if DEV_MODE:
-        return is_tenant_on_trial_fn(tenant_id)
-
+    # Imported here: that module imports this one through the billing cache.
     from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
 
     return is_tenant_on_trial_strict(tenant_id)
