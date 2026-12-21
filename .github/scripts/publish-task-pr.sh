@@ -76,12 +76,16 @@ if [ -z "$existing" ]; then
 ## Additional Options
 
 - [ ] Deploy this PR to preview.
-<!-- cherry-pick-releases -->
+- [ ] Cherry-pick to the latest release
+- [ ] Cherry-pick to the second-latest release
+- [ ] Cherry-pick to the third-latest release
+
+*Release versions are determined at merge time.*
 BODY
   gh pr create --base "$base" --head "$BRANCH" --title "$PR_TITLE" --body-file "$body"
   existing="$(gh pr list --base "$base" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
 else
-  # Keep the release snapshot and any boxes the author has checked.
+  # Keep the options the author has checked.
   gh pr view "$existing" --json body --jq .body | sed -n '/^## Additional Options/,$p' >> "$body"
   edit_args=(--body-file "$body")
 fi

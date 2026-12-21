@@ -30,6 +30,7 @@ permissions:
 jobs:
   cherry-pick:
     outputs:
+      status: ${{ steps.run_cherry_pick.outputs.status }}
       cherry_pick_pr_url: ${{ steps.run_cherry_pick.outputs.pr_url }}
       cherry_pick_reason: ${{ steps.run_cherry_pick.outputs.reason }}
       cherry_pick_details: ${{ steps.run_cherry_pick.outputs.details }}
@@ -83,8 +84,17 @@ jobs:
           STACK_SUMMARY: ${{ inputs.stack_summary }}
           RELEASE: ${{ inputs.release }}
         run: |
-          output_file="$(mktemp)"
           read -r -a shas <<< "${MERGE_COMMIT_SHAS}"
+          # A release cut just after merge can already contain the entire batch.
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            missing="$(git rev-list -1 "${shas[@]}" --not "refs/remotes/origin/release/$RELEASE")"
+            if [ -z "$missing" ]; then
+              echo "release/$RELEASE already contains all requested commits."
+              echo "status=already-included" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          output_file="$(mktemp)"
           release_args=()
           if [ -n "${RELEASE}" ]; then
             release_args+=(--release "${RELEASE}")
@@ -150,7 +160,7 @@ jobs:
 
   notify-slack:
     needs: cherry-pick
-    if: success() || failure()
+    if: failure() || (success() && needs.cherry-pick.outputs.status != 'already-included')
     runs-on: ubuntu-slim
     environment: ci-protected
     timeout-minutes: 10

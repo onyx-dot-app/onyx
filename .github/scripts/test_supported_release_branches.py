@@ -54,59 +54,34 @@ class ReleaseBranchesTest(unittest.TestCase):
             )
             self.assertNotEqual(result.returncode, 0)
 
-    def test_cherry_pick_uses_only_checked_versions_from_open_time(self) -> None:
+    def test_cherry_pick_resolves_checked_positions_at_merge(self) -> None:
         github = SCRIPT.parent.parent
-
-        def first_run(workflow: str) -> str:
-            source = (github / "workflows" / workflow).read_text()
-            return textwrap.dedent(
-                source.split("        run: |\n", 1)[1].split("\n  cherry-pick:\n", 1)[0]
-            )
-
+        template = (github / "pull_request_template.md").read_text()
+        boxes = [line for line in template.splitlines() if "Cherry-pick to" in line]
+        self.assertEqual(len(boxes), 3)
+        body = template.replace(boxes[0], boxes[0].replace("[ ]", "[x]")).replace(
+            boxes[2], boxes[2].replace("[ ]", "[X]")
+        )
+        workflow = (github / "workflows/post-merge-beta-cherry-pick.yml").read_text()
+        gate, targets = workflow.split("        run: |\n")[1:3]
+        command = textwrap.dedent(gate.split("\n      - name:", 1)[0])
+        resolve = textwrap.dedent(targets.split("\n  cherry-pick:", 1)[0])
         with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory, "output")
             env = {
                 **os.environ,
-                "RUNNER_TEMP": directory,
-                "GITHUB_OUTPUT": f"{directory}/output",
+                "GITHUB_OUTPUT": str(output),
                 "EVENT_NAME": "pull_request",
                 "PR_NUMBER": "42",
                 "MERGED_BY": "test",
                 "ALLOWED_MERGERS": "test",
-                "BODY": (github / "pull_request_template.md").read_text(),
+                "BODY": body.replace("\n", "\r\n"),
             }
-
-            def run(command: str) -> None:
-                subprocess.run(
-                    ["bash", "-eo", "pipefail", "-c", command], env=env, check=True
-                )
-
-            run(
-                """
-                python3() { printf 'release/v%s\\n' 4.9 4.10 5.0 5.1; }
-                gh() {
-                  if [ "$2" != -X ]; then
-                    jq -n '{state:"open", body:env.BODY}'
-                  fi
-                }
-                """
-                + first_run("pr-cherry-pick-options.yml")
-            )
-            body = json.loads(Path(directory, "body.json").read_text())["body"]
-            boxes = [line for line in body.splitlines() if "Please cherry-pick" in line]
-            self.assertEqual(
-                boxes,
+            subprocess.run(
                 [
-                    f"- [ ] Please cherry-pick this PR to release/v{v}"
-                    for v in ("5.1", "5.0", "4.10")
-                ],
-            )
-            env["BODY"] = (
-                body.replace(boxes[0], boxes[0].replace("[ ]", "[x]"))
-                .replace(boxes[2], boxes[2].replace("[ ]", "[X]"))
-                .replace("\n", "\r\n")
-            )
-            run(
-                """
+                    "bash",
+                    "-ec",
+                    """
                 gh() {
                   if [ "$2" = graphql ]; then
                     jq -n '{data:{repository:{pullRequest:{number:42, state:"MERGED", body:env.BODY, mergeCommit:{oid:"abc"}}}}}'
@@ -115,11 +90,34 @@ class ReleaseBranchesTest(unittest.TestCase):
                   fi
                 }
                 """
-                + first_run("post-merge-beta-cherry-pick.yml")
+                    + command,
+                ],
+                env=env,
+                check=True,
             )
-            output = Path(env["GITHUB_OUTPUT"]).read_text().splitlines()
-            self.assertIn('releases=["v4.10","v5.1"]', output)
-            self.assertIn("should_cherrypick=true", output)
+            result = dict(
+                line.split("=", 1) for line in output.read_text().splitlines()
+            )
+            self.assertEqual(result["should_cherrypick"], "true")
+            for versions, expected in [
+                ("4.9 4.10 5.0 5.1", ["v5.1", "v4.10"]),
+                ("4.10 5.0 5.1 6.0", ["v6.0", "v5.0"]),
+            ]:
+                output.write_text("")
+                subprocess.run(
+                    [
+                        "bash",
+                        "-eo",
+                        "pipefail",
+                        "-c",
+                        "python3() { printf 'release/v%s\\n' $VERSIONS; }\n" + resolve,
+                    ],
+                    env={**env, "RANKS": result["ranks"], "VERSIONS": versions},
+                    check=True,
+                )
+                self.assertEqual(
+                    json.loads(output.read_text().split("=", 1)[1]), expected
+                )
 
 
 if __name__ == "__main__":

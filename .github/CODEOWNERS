@@ -8,4 +8,3 @@
 # Beta cherry-pick workflow owners
 /.github/workflows/post-merge-beta-cherry-pick.yml @justin-tahara
 /.github/workflows/reusable-cherry-pick.yml @justin-tahara
-/.github/workflows/pr-cherry-pick-options.yml @justin-tahara

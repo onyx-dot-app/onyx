@@ -41,7 +41,7 @@ jobs:
       merge_commit_shas: ${{ steps.gate.outputs.merge_commit_shas }}
       stack_summary: ${{ steps.gate.outputs.stack_summary }}
       merged_by: ${{ steps.gate.outputs.merged_by }}
-      releases: ${{ steps.gate.outputs.releases }}
+      releases: ${{ steps.targets.outputs.releases }}
       gate_error: ${{ steps.gate.outputs.gate_error }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -75,7 +75,6 @@ jobs:
           # dispatcher is github.actor, used as both assignee and allowlist key.
           DISPATCH_MERGE_COMMIT_SHA: ${{ github.event.inputs.merge_commit_sha }}
           DISPATCH_PR_NUMBER: ${{ github.event.inputs.pr_number }}
-          DISPATCH_RELEASE: ${{ github.event.inputs.release }}
           DISPATCH_ACTOR: ${{ github.actor }}
           # Explicit merger allowlist kept as defense-in-depth even though the
           # cherry-pick job runs with a GitHub App installation token rather
@@ -142,13 +141,15 @@ jobs:
               pr_json="$(fetch_pr)"
             fi
             batch="$(jq -c --argjson window 30 \
-              --arg checkbox '^-[ \t]+\[x\][ \t]+Please cherry-pick this PR to release/(?<version>v[0-9]+\.[0-9]+)[ \t]*\r?$' \
+              --arg checkbox '^-[ \t]+\[x\][ \t]+Cherry-pick to the (?<rank>(?:second-|third-)?latest) release[ \t]*\r?$' \
               --arg legacy '\[x\]\s*(\[[^]]+\]\s*)?Please cherry-pick this PR to the latest release version' '
               def entry:
                 (.body // "") as $body
-                | {number, sha: .mergeCommit.oid,
-                   releases: [$body | split("\n")[] | capture($checkbox; "i") | .version | ascii_downcase],
-                   latest: ($body | test($legacy; "i"))};
+                | {number, sha: .mergeCommit.oid, ranks: [
+                    (if $body | test($legacy; "i") then 0 else empty end),
+                    ($body | split("\n")[] | capture($checkbox; "i") | .rank | ascii_downcase
+                     | {"latest": 0, "second-latest": 1, "third-latest": 2}[.])
+                  ]};
               .data.repository.pullRequest as $pr
               | if $pr.state != "MERGED" then null
                 elif $pr.stack == null then {leader: true, stack: null, entries: [$pr | entry]}
@@ -181,23 +182,14 @@ jobs:
           fi
 
           # Each selected release needs the whole batch in stack order.
-          if [ "$EVENT_NAME" = workflow_dispatch ]; then
-            releases="$(jq -cn --arg release "$DISPATCH_RELEASE" '[$release]')"
-          else
-            # Explicit selections take precedence in stacks with old checkboxes.
-            # An empty version lets ods resolve the old checkbox to latest.
-            releases="$(jq -c '[.entries[].releases[]] | unique' <<< "$batch")"
-            if [ "$releases" = '[]' ] && jq -e 'any(.entries[]; .latest)' <<< "$batch" > /dev/null; then
-              releases='[""]'
-            fi
-          fi
-          if [ "$releases" = '[]' ]; then
+          ranks="$(jq -c '[.entries[].ranks[]?] | unique' <<< "$batch")"
+          if [ "$EVENT_NAME" != workflow_dispatch ] && [ "$ranks" = '[]' ]; then
             echo "should_cherrypick=false" >> "$GITHUB_OUTPUT"
             echo "Cherry-pick checkbox not checked for PR #${PR_NUMBER} or the stacked PRs merged with it. Skipping."
             exit 0
           fi
 
-          echo "releases=$releases" >> "$GITHUB_OUTPUT"
+          echo "ranks=$ranks" >> "$GITHUB_OUTPUT"
           pr_numbers="$(jq -r '[.entries[] | select(.number) | "#\(.number)"] | join(" ")' <<< "${batch}")"
           echo "pr_numbers=${pr_numbers}" >> "$GITHUB_OUTPUT"
           stack_summary="$(jq -r 'if .stack == null then "" else "stack of \(.stack.size) PRs, merged layers \(.stack.first)-\(.stack.last)" end' <<< "${batch}")"
@@ -240,6 +232,33 @@ jobs:
             echo "::error::${MERGED_BY} is not in the explicit cherry-pick merger allowlist. Failing cherry-pick gate."
             exit 1
           fi
+
+      - name: Check out release selector
+        if: steps.gate.outputs.should_cherrypick == 'true' && github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Resolve selected releases
+        id: targets
+        if: steps.gate.outputs.should_cherrypick == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          DISPATCH_RELEASE: ${{ github.event.inputs.release }}
+          RANKS: ${{ steps.gate.outputs.ranks }}
+        shell: bash
+        run: |
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            releases="$(jq -cn --arg release "$DISPATCH_RELEASE" '[$release]')"
+          else
+            releases="$(python3 .github/scripts/supported-release-branches.py |
+              jq -Rsc --argjson ranks "$RANKS" '
+                split("\n") | map(select(length > 0) | ltrimstr("release/")) | reverse as $versions
+                | $ranks | map($versions[.] // error("Missing release at index \(.)"))')"
+          fi
+          echo "releases=$releases" >> "$GITHUB_OUTPUT"
 
   cherry-pick:
     needs: resolve-cherry-pick-request

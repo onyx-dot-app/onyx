@@ -77,7 +77,7 @@ func TestBuildEditablePRTitleBoundsLength(t *testing.T) {
 
 func TestBuildRunCIPRMetadataForEditsBody(t *testing.T) {
 	header := "> [!IMPORTANT]\n> This PR supersedes #1234. Merge this PR and close #1234 without merging."
-	checked := "- [x] Please cherry-pick this PR to release/v5.2"
+	checked := "- [x] Cherry-pick to the third-latest release"
 	legacy := "- [x] [Optional] Please cherry-pick this PR to the latest release version."
 	prose := "Use the checkbox if you want us to " + checked
 	tests := []struct {
@@ -86,7 +86,7 @@ func TestBuildRunCIPRMetadataForEditsBody(t *testing.T) {
 		want string
 	}{
 		{"empty original body is omitted", "  \n", header + "\n\n" + cherryPickOption},
-		{"existing marker", cherryPickOption, header + "\n\n## Original PR description\n\n" + cherryPickOption},
+		{"existing options", cherryPickOption, header + "\n\n## Original PR description\n\n" + cherryPickOption},
 		{"legacy checkbox", legacy, header + "\n\n## Original PR description\n\n" + legacy},
 		{"checked option is kept, not added again", checked, header + "\n\n## Original PR description\n\n" + checked},
 		{"option text in prose still adds the checkbox", prose, header + "\n\n## Original PR description\n\n" + prose + "\n\n" + cherryPickOption},
