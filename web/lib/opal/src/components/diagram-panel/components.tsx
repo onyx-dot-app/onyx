@@ -62,8 +62,15 @@ function DiagramPanelView({
     setAtEnd(
       element.scrollWidth - element.scrollLeft - element.clientWidth <= 1
     );
+  // A resize of the well or of the diagram can move the end without a
+  // scroll, so a scroll alone does not keep the fade right.
   useLayoutEffect(() => {
-    if (scroller) measureEnd(scroller);
+    if (!scroller) return;
+    measureEnd(scroller);
+    const observer = new ResizeObserver(() => measureEnd(scroller));
+    observer.observe(scroller);
+    for (const child of scroller.children) observer.observe(child);
+    return () => observer.disconnect();
   }, [scroller, overflows]);
 
   return (

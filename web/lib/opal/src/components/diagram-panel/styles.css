@@ -24,7 +24,7 @@
 /* More of the diagram is past the end edge. The panel is left to right. */
 .opal-diagram-panel-view[data-fade]::after {
   content: "";
-  @apply pointer-events-none absolute inset-y-0 right-0 w-8;
+  @apply pointer-events-none absolute inset-y-0 end-0 w-8;
   background: linear-gradient(
     to right,
     transparent,
