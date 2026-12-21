@@ -2630,6 +2630,9 @@ jobs:
       - publish-sandbox-host-agent
       - publish-sandbox-rootfs
       - promote-edge
+      - dispatch-cloud-deployment
+      - publish-docs
+      - dispatch-cve-alerts
     if: always() && contains(needs.*.result, 'failure') && needs.determine-builds.outputs.is-test-run != 'true'
     # NOTE: Github-hosted runners have about 20s faster queue times and are preferred here.
     runs-on: ubuntu-slim
