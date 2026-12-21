@@ -3,6 +3,7 @@
 import "@opal/components/inputs/booleans/input-checkbox/styles.css";
 import React, { useEffect, useRef, useState } from "react";
 import { SvgCheck, SvgMinus } from "@opal/icons";
+import type { InteractiveStatelessInteraction } from "@opal/core";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import {
   InputTooltip,
@@ -44,6 +45,9 @@ type InputCheckboxProps = WithoutStyles<
   /** Keeps a disabled checkbox in the tab order, so focus can show and read
    * why it is disabled. It still does not toggle. */
   focusableWhenDisabled?: boolean;
+  /** Shows the hover look without the pointer, such as for a checkbox in
+   * selected text. */
+  interaction?: Extract<InteractiveStatelessInteraction, "rest" | "hover">;
   /** Ref to the hidden `<input>`. */
   ref?: React.Ref<HTMLInputElement>;
 };
@@ -54,6 +58,7 @@ function InputCheckbox({
   indeterminate = false,
   disabled: disabledProp,
   focusableWhenDisabled = false,
+  interaction = "rest",
   tooltip,
   loading = false,
   onChange,
@@ -144,6 +149,7 @@ function InputCheckbox({
           aria-disabled={disabled || undefined}
           tabIndex={disabled && !focusableWhenDisabled ? -1 : 0}
           data-state={state}
+          data-interaction={interaction !== "rest" ? interaction : undefined}
           data-disabled={(disabled && !ancestorDims) || undefined}
           className="opal-checkbox-surface"
           onClick={(e) => {

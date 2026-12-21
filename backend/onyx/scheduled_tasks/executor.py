@@ -18,11 +18,14 @@ from onyx.db.enums import (
     Permission,
     ScheduledTaskErrorClass,
     ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
 )
 from onyx.db.models import User
 from onyx.db.scheduled_task import (
     ERROR_DETAIL_MAX_CHARS,
     get_run,
+    lock_task_of_run,
     mark_run_status,
     notify_run_owner__no_commit,
     pause_scheduled_task__no_commit,
@@ -31,6 +34,7 @@ from onyx.db.scheduled_task import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.integrations.models import ApprovalMode
+from onyx.server.metrics.scheduled_task_metrics import observe_dispatch_lag
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.utils.logger import setup_logger
@@ -39,11 +43,12 @@ from shared_configs.contextvars import CURRENT_USER_ID_CONTEXTVAR
 logger = setup_logger()
 
 
-def run_scheduled_task_logic(run_id: UUID) -> None:
+def run_scheduled_task_logic(run_id: UUID, fire_at: datetime | None = None) -> None:
     """Never raises: a Celery retry would run the prompt and its side effects
-    twice. Every failure ends as a FAILED run."""
+    twice. Every failure ends as a FAILED run. ``fire_at`` is the schedule
+    time of a scheduled fire; without it, the run's queue time is used."""
     try:
-        started = _start_run(run_id)
+        started = _start_run(run_id, fire_at)
         if started is None:
             return
         user, chat_session_id, prompt, task_timezone = started
@@ -72,21 +77,33 @@ def run_scheduled_task_logic(run_id: UUID) -> None:
         _fail(run_id, error)
 
 
-def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
+def _start_run(
+    run_id: UUID, fire_at: datetime | None = None
+) -> tuple[User, UUID, str, str] | None:
     """Move a QUEUED run to RUNNING in a new hidden chat. None: nothing to run."""
     with get_session_with_current_tenant() as db_session:
+        # A pause or a delete that holds the task waits for this start, or
+        # this start sees what it did.
+        task = lock_task_of_run(db_session, run_id)
         # Celery can deliver a message twice; the lock makes one delivery win.
         run = get_run(db_session=db_session, run_id=run_id, for_update=True)
         if run.status != ScheduledTaskRunStatus.QUEUED:
             return None
-        task = run.task
-        if task.deleted:
+        # Run once also runs a paused task; only a fire stops on a pause.
+        if task.deleted or (
+            task.status == ScheduledTaskStatus.PAUSED
+            and run.trigger_source == ScheduledTaskTriggerSource.SCHEDULED
+        ):
             mark_run_status(
                 db_session=db_session,
                 run_id=run_id,
                 status=ScheduledTaskRunStatus.CANCELLED,
                 error_class=ScheduledTaskErrorClass.USER_CANCELLED,
-                error_detail="The automation was deleted before the run started",
+                error_detail=(
+                    "The automation was deleted before the run started"
+                    if task.deleted
+                    else "The automation was paused before the run started"
+                ),
             )
             db_session.commit()
             return None
@@ -116,14 +133,17 @@ def _start_run(run_id: UUID) -> tuple[User, UUID, str, str] | None:
             user_id=user.id,
             persona_id=DEFAULT_PERSONA_ID,
         )
+        queued_at = run.started_at
+        started_at = datetime.now(tz=timezone.utc)
         mark_run_status(
             db_session=db_session,
             run_id=run_id,
             status=ScheduledTaskRunStatus.RUNNING,
             chat_session_id=chat_session.id,
-            started_at=datetime.now(tz=timezone.utc),
+            started_at=started_at,
         )
         db_session.commit()
+        observe_dispatch_lag(run, fire_at or queued_at, started_at)
         return user, chat_session.id, task.prompt, task.timezone
 
 
@@ -141,12 +161,12 @@ def _error_class(error: Exception) -> ScheduledTaskErrorClass:
     return ScheduledTaskErrorClass.AGENT_EXCEPTION
 
 
-def _error_detail(error: Exception) -> str:
+def _error_detail(error: Exception) -> str | None:
     """The owner sees this text. An ``OnyxError`` detail is written for users;
-    any other message can hold internals, so only its type is kept."""
+    any other message can hold internals, so the owner sees no detail."""
     if isinstance(error, OnyxError):
         return error.detail[:ERROR_DETAIL_MAX_CHARS]
-    return f"Unexpected error ({type(error).__name__})"
+    return None
 
 
 def _fail(run_id: UUID, error: Exception) -> None:
@@ -161,6 +181,7 @@ def _fail(run_id: UUID, error: Exception) -> None:
                 status=ScheduledTaskRunStatus.FAILED,
                 error_class=_error_class(error),
                 error_detail=_error_detail(error),
+                clear_error_detail=True,
             )
             notify_run_owner__no_commit(
                 db_session, run, NotificationType.SCHEDULED_TASK_FAILED

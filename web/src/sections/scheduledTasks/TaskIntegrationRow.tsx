@@ -11,10 +11,8 @@ import {
   useIntegrationViewProblem,
   useReturnPath,
 } from "@/lib/scheduledTasks/hooks";
-import type {
-  MemberIntegration,
-  EffectivePolicy,
-} from "@/lib/integrations/types";
+import { savedPolicy } from "@/lib/integrations/utils";
+import type { MemberIntegration, PolicyValue } from "@/lib/integrations/types";
 import type {
   TaskActionSettings,
   TaskIntegrationView,
@@ -26,6 +24,8 @@ import IntegrationConnectButton from "@/sections/plugins/IntegrationConnectButto
 type IntegrationLineProps = {
   icon: IconFunctionComponent;
   name: string;
+  /** Shows the whole status, on as many lines as it needs. */
+  fullStatus?: boolean;
   children?: ReactNode;
 } & (
   | { status: string | RichNodes; warning?: never }
@@ -42,6 +42,7 @@ export function IntegrationLine({
   name,
   status,
   warning,
+  fullStatus,
   children,
 }: IntegrationLineProps) {
   return (
@@ -56,8 +57,8 @@ export function IntegrationLine({
                 as="p"
                 font="secondary-body"
                 color="status-warning-05"
-                maxLines={2}
-                overflowTooltip
+                maxLines={fullStatus ? undefined : 2}
+                overflowTooltip={!fullStatus}
               >
                 {status}
               </Text>
@@ -65,7 +66,7 @@ export function IntegrationLine({
           : status
       }
       // Rich text clamps itself, so a long warning keeps its tooltip.
-      descriptionMaxLines={warning ? undefined : 2}
+      descriptionMaxLines={warning || fullStatus ? undefined : 2}
       rightChildren={
         <Section flexDirection="row" width="auto" height="auto" gap={1}>
           {children}
@@ -103,14 +104,14 @@ export default function TaskIntegrationRow({
 }: TaskIntegrationRowProps) {
   const t = useTranslations("actionPolicies");
   const returnPath = useReturnPath();
-  const counts: Record<EffectivePolicy, number> = {
+  const counts: Record<PolicyValue, number> = {
     allow: 0,
-    auto: 0,
     ask: 0,
     blocked: 0,
   };
   for (const action of integration.actions)
-    if (action.available) counts[taskActionPolicy(settings, action)]++;
+    if (action.available)
+      counts[savedPolicy(taskActionPolicy(settings, action))]++;
   const signInProblem = integration.status.state !== "connected";
   const problem = useIntegrationViewProblem()(integration);
 

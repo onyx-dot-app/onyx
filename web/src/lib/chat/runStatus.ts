@@ -49,7 +49,7 @@ export function liveRunStatus(
   if (isWorking(session)) return "working";
   const waiting = readWaitingToolRequests(session.messageTree, local);
   if (waiting.some((item) => item.kind === "approval")) return "approval";
-  return waiting.length > 0 ? "question" : null;
+  return waiting.some((item) => item.kind === "question") ? "question" : null;
 }
 
 /** How a run that just stopped working ended. */

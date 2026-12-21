@@ -1,3 +1,4 @@
+import { mermaidBlocks, splitMermaid } from "@/chat/splitMermaid";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -8,6 +9,7 @@ import {
 } from "@/chat/streamingModels";
 import { openUrl } from "@/chat/openSource";
 import { StreamingMarkdown } from "@/components/chat/StreamingMarkdown";
+import { MermaidCard } from "@/components/chat/widgets/MermaidCard";
 import { useTypewriter } from "@/hooks/useTypewriter";
 
 import type { FullChatState, MessageRenderer } from "./timelineContract";
@@ -28,6 +30,7 @@ function accumulateContent(packets: Packet[]): string {
 
 export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
   packets,
+  messageNodeId,
   onComplete,
   animate,
   stopPacketSeen,
@@ -64,16 +67,32 @@ export const MessageTextRenderer: MessageRenderer<Packet, FullChatState> = ({
     }
   }, [streamFullyDisplayed, onComplete]);
 
+  const blocks = useMemo(() => mermaidBlocks(content), [content]);
+  const segments = splitMermaid(displayed, blocks);
+  const placement = packets[0]?.placement;
   return children([
     {
       icon: null,
       status: null,
       content: (
-        <StreamingMarkdown
-          content={displayed}
-          isStreaming={!isStreamFinished}
-          onLinkPress={openUrl}
-        />
+        <>
+          {segments.map(({ kind, content }, index) =>
+            kind === "mermaid" ? (
+              <MermaidCard
+                key={`${index}:${content}`}
+                cacheKey={`${messageNodeId}-mermaid-${placement?.turn_index}-${placement?.tab_index ?? 0}-${index}`}
+                code={content}
+              />
+            ) : (
+              <StreamingMarkdown
+                key={index}
+                content={content}
+                isStreaming={!isStreamFinished && index === segments.length - 1}
+                onLinkPress={openUrl}
+              />
+            ),
+          )}
+        </>
       ),
     },
   ]);

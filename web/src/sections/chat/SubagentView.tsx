@@ -6,14 +6,19 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { Button, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
-import { SvgArrowUpLeft, SvgSquare } from "@opal/icons";
+import { SvgArrowLeft, SvgSquare } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { ChatMessageLoader } from "@opal/loaders";
 import { formatDurationSeconds } from "@opal/time";
 import { cn } from "@opal/utils";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
 import { useActiveAgent } from "@/lib/agents/hooks";
-import { useChatSubagents, useSubagentTranscript } from "@/lib/chat/hooks";
+import type { MinimalAgent } from "@/lib/agents/types";
+import {
+  useChatSubagents,
+  useIsSharedChat,
+  useSubagentTranscript,
+} from "@/lib/chat/hooks";
 import { CHAT_COLUMN_WIDTH, CHAT_GUTTER } from "@/lib/chat/layout";
 import {
   isLiveSubagent,
@@ -27,7 +32,7 @@ import { STEP_ICONS } from "@/lib/timeline/icons";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
-import { ErrorBanner } from "@/lib/timeline/chat/message/Resubmit";
+import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
 
 function FilledSquare(props: IconProps) {
   return <SvgSquare {...props} fill="currentColor" />;
@@ -40,7 +45,7 @@ interface ParentDividerProps {
   parentTitle: string | null;
 }
 
-/** T3 Code's "Subagent of" divider: a pill that opens the parent chat. */
+/** The way back to the parent in a shared chat, which has no subagent bar. */
 function ParentDivider({ parentTitle }: ParentDividerProps) {
   const t = useTranslations("chat.subagents.view");
   const { openParent } = useSubagentNavigation();
@@ -78,11 +83,13 @@ interface SubagentViewProps {
   agentId: string;
   parentTitle: string | null;
   setPresentingDocument: (document: MinimalOnyxDocument) => void;
+  /** The chat's agent, when the page has it: a shared chat's reader may have
+   *  no agent of their own. Otherwise the user's active agent. */
+  persona?: MinimalAgent;
 }
 
 /**
- * A subagent of the open chat in the main view, as T3 Code shows one: the
- * divider that opens the parent, then its conversation, read-only, the
+ * A subagent of the open chat in the main view: its conversation, read-only, the
  * running response live from its stream. It keeps to the end while it grows,
  * unless the user scrolled up.
  */
@@ -91,8 +98,10 @@ export function SubagentView({
   agentId,
   parentTitle,
   setPresentingDocument,
+  persona: chatPersona,
 }: SubagentViewProps) {
   const t = useTranslations("chat.subagents.view");
+  const shared = useIsSharedChat();
   const { agents } = useChatSubagents(sessionId);
   const agent = agents.find((candidate) => candidate.id === agentId);
   const { messages, loading, failed } = useSubagentTranscript(
@@ -101,7 +110,8 @@ export function SubagentView({
     agent?.stream_id ?? null,
     agent?.latest_run_id ?? null
   );
-  const persona = useActiveAgent();
+  const activeAgent = useActiveAgent();
+  const persona = chatPersona ?? activeAgent;
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
@@ -133,7 +143,11 @@ export function SubagentView({
     >
       <div ref={content} className={cn("w-full", CHAT_GUTTER)}>
         <div className={cn("w-full mx-auto pb-8", CHAT_COLUMN_WIDTH)}>
-          <ParentDivider parentTitle={parentTitle} />
+          {shared ? (
+            <ParentDivider parentTitle={parentTitle} />
+          ) : (
+            <div aria-hidden className="h-3 sm:h-4" />
+          )}
           {messages.length === 0 && loading && !failed ? (
             <Section gap={1} alignItems="stretch" height="fit">
               <ChatMessageLoader orientation="end" />
@@ -147,7 +161,8 @@ export function SubagentView({
             </Section>
           ) : (
             <SubagentPathContext.Provider value={agent?.path ?? "/root"}>
-              <Section gap={1} alignItems="stretch" height="auto">
+              {/* 64px between messages, as in the main chat */}
+              <Section gap={16} alignItems="stretch" height="auto">
                 {persona &&
                   messages.map((message) => {
                     if (message.type === "user")
@@ -236,7 +251,7 @@ interface SubagentStatusProps {
   agent: ChatSubagent;
 }
 
-/** The bar's lead: the model, then the state, and its announcement. */
+/** The bar's end: the state, and its announcement. */
 function SubagentStatus({ agent }: SubagentStatusProps) {
   const t = useTranslations("chat.subagents.bar");
   const { text, announcement } = useStatusText(agent);
@@ -247,13 +262,10 @@ function SubagentStatus({ agent }: SubagentStatusProps) {
           ? t("announcement", { model: agent.model, status: announcement })
           : t("announcementUnnamed", { status: announcement })}
       </span>
-      {agent.model && (
-        <Text font="main-ui-body" color="text-05" maxLines={1}>
-          {agent.model}
-        </Text>
-      )}
-      <span aria-hidden className="min-w-0 tabular-nums">
-        <Text font="main-ui-muted" color="text-03" maxLines={1}>
+      {/* The 4px end margin ends the text with the step chevrons' glyphs,
+          as the back icon starts on the step icons' rail. */}
+      <span aria-hidden className="mt-0.5 me-1 shrink-0 tabular-nums">
+        <Text as="p" font="main-ui-muted" color="text-03" maxLines={1}>
           {text}
         </Text>
       </span>
@@ -267,9 +279,9 @@ interface SubagentBarProps {
 }
 
 /**
- * What stands where the composer would for a subagent, as T3 Code's
- * subagent bar: its model and state, that it runs on its own, its Stop while
- * it runs, and the way back to the parent chat.
+ * What stands where the composer would for a subagent, until subagents can
+ * be replied to: the way back to the parent chat, the model over that it
+ * runs on its own, its Stop while it runs, and its state at the end.
  */
 export function SubagentBar({ sessionId, agentId }: SubagentBarProps) {
   const t = useTranslations("chat.subagents.bar");
@@ -279,31 +291,48 @@ export function SubagentBar({ sessionId, agentId }: SubagentBarProps) {
   const agent = agents.find((candidate) => candidate.id === agentId);
   const live = agent !== undefined && isLiveSubagent(agent);
   return (
+    // The back icon sits on the step icon rail and the text on the step text
+    // rail; icon, text and status align to the first text line.
     <div
       data-testid="subagent-bar"
-      className="w-full rounded-16 bg-background-neutral-00 shadow-box-01 py-2 ps-5 pe-2"
+      // Positioned, as the composer is, so its shadow paints over the fade above.
+      className="relative w-full rounded-16 bg-background-neutral-00 shadow-box-01 ps-2.5 pe-2 py-2.5"
     >
-      <Section flexDirection="row" gap={3} height="fit" minHeight={2}>
+      <Section flexDirection="row" alignItems="start" gap={2} height="fit">
+        <Button
+          icon={SvgArrowLeft}
+          prominence="tertiary"
+          size="sm"
+          tooltip={t("openParent")}
+          aria-label={t("openParent")}
+          onClick={openParent}
+        />
         <Section
-          flexDirection="row"
+          // Stretched, so a long model name is cut at the column's width.
+          alignItems="stretch"
           justifyContent="start"
-          gap={3}
+          gap={0}
           height="fit"
           grow={1}
+          className="min-w-0 mt-0.5"
         >
-          {agent && <SubagentStatus agent={agent} />}
-        </Section>
-        {agent && (
-          <span className="shrink-0 max-sm:sr-only">
+          {agent?.model && (
             <Text
-              font="main-ui-muted"
-              color="text-03"
-              wordWrap="whitespace-nowrap"
+              as="p"
+              font="main-ui-body"
+              color="text-05"
+              maxLines={1}
+              overflowTooltip
             >
+              {agent.model}
+            </Text>
+          )}
+          {agent && (
+            <Text as="p" font="secondary-body" color="text-03" maxLines={1}>
               {t("runsOnItsOwn")}
             </Text>
-          </span>
-        )}
+          )}
+        </Section>
         {live && (
           <Button
             icon={FilledSquare}
@@ -317,14 +346,7 @@ export function SubagentBar({ sessionId, agentId }: SubagentBarProps) {
             onClick={() => void stopAgent(agentId)}
           />
         )}
-        <Button
-          icon={SvgArrowUpLeft}
-          prominence="tertiary"
-          size="sm"
-          onClick={openParent}
-        >
-          {t("openParent")}
-        </Button>
+        {agent && <SubagentStatus agent={agent} />}
       </Section>
     </div>
   );

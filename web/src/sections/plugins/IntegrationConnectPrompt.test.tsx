@@ -33,6 +33,9 @@ jest.mock("@opal/navigation", () => ({
   loadPage: jest.fn(),
 }));
 jest.mock("@/lib/integrations/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/integrations/hooks")>(
+    "@/lib/integrations/hooks"
+  ),
   useAgentChatIntegrations: () => ({
     integrationIds: mockIntegrations.map((integration) => integration.id),
     integrations: mockIntegrations.map(withChatAccess),
@@ -87,7 +90,7 @@ test("lists the integrations that are on and not connected", async () => {
     within(dialog).getByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
   expect(
-    within(dialog).getByRole("button", { name: "Connect Reports API" })
+    within(dialog).getByRole("button", { name: "Reconnect Reports API" })
   ).toBeVisible();
   expect(
     within(dialog).getByText("The sign-in settings changed.")

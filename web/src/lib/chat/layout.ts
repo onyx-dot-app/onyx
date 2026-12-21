@@ -6,19 +6,31 @@ const CHAT_COLUMN_MAX_WIDTH =
 
 /** Animates a transcript width change; every surface it widens uses this. */
 export const CHAT_WIDTH_TRANSITION =
-  "transition-[max-width] duration-300 ease-in-out motion-reduce:transition-none";
+  "transition-[max-width,margin-inline-start] duration-300 ease-in-out motion-reduce:transition-none";
+
+/** Centres the column on an even whole pixel (`globals.css`). */
+export const CHAT_COLUMN_SNAP = "chat-column-snap";
 
 /** The reading-width cap on a conversation's rows. */
 export const CHAT_COLUMN_WIDTH = cn(
   CHAT_COLUMN_MAX_WIDTH,
+  CHAT_COLUMN_SNAP,
   CHAT_WIDTH_TRANSITION
 );
 
 /** A conversation row: full width, centred, capped at the column width. */
 export const CHAT_COLUMN_ROW = cn("w-full self-center", CHAT_COLUMN_WIDTH);
 
-/** The side gutter around a conversation; it matches the input bar's. */
-export const CHAT_GUTTER = "px-2 sm:px-4";
+/** The scrollbar gutter a chat's scroll view has at its left and its right,
+ * which `ChatScrollContainer` measures. Zero with overlay scrollbars. */
+export const CHAT_SCROLLBAR_LEFT_VAR = "--chat-scrollbar-left";
+export const CHAT_SCROLLBAR_RIGHT_VAR = "--chat-scrollbar-right";
+
+/** The side gutter around a conversation. With the scroll view's own
+ * scrollbar gutter it equals the input bar's, so a column narrower than its
+ * cap ends on the input card's edges. */
+export const CHAT_GUTTER =
+  "px-2 sm:pl-[max(0px,calc(1rem-var(--chat-scrollbar-left,0px)))] sm:pr-[max(0px,calc(1rem-var(--chat-scrollbar-right,0px)))]";
 
 interface ChatTurn {
   first: Message;
@@ -40,16 +52,11 @@ export function groupChatTurns(messages: readonly Message[]): ChatTurn[] {
   return turns;
 }
 
-/** Hides a message's footer row until the message (a `group/message`) is
- * hovered for 100ms. After the pointer leaves, the row stays for 300ms and
- * then fades out, so a short exit does not hide it. Open menus, keyboard
- * focus anywhere in the message (with no delay) and touch screens keep it
- * shown. The focus rule is written out: `group-has-[:focus-visible]` makes
- * a selector for which each focus change computes the style of the whole
- * page again. */
-export const MESSAGE_FOOTER_REVEAL =
-  "opacity-0 transition-opacity delay-300 duration-200 ease-out group-hover/message:opacity-100 group-hover/message:delay-100 group-hover/message:duration-150 [[class~='group/message']:has(:focus-visible)_&]:opacity-100 [[class~='group/message']:has(:focus-visible)_&]:delay-0 has-[[aria-expanded=true]]:opacity-100 no-hover:opacity-100";
+/** Messages sit 4rem apart, within a turn and between turns: each message's
+ * toolbar band (2rem, `MESSAGE_ACTION_SIZING`) plus the 2rem gap after it. A
+ * message without a toolbar keeps an empty band of the same height. */
+export const MESSAGE_TOOLBAR_SLOT = "h-8 shrink-0";
 
-/** Both message rows use a 22px control and a 14px glyph between Opal's xs and sm presets. */
-export const MESSAGE_ACTION_SIZING =
-  "chat-message-actions [&_button]:h-[1.375rem] [&_button]:min-w-[1.375rem] [&_button_svg]:max-h-3.5 [&_button_svg]:max-w-3.5";
+/** Both message toolbars: a 2rem band (`MESSAGE_TOOLBAR_SLOT`) of Opal's
+ * md controls. */
+export const MESSAGE_ACTION_SIZING = "chat-message-actions h-8 shrink-0";

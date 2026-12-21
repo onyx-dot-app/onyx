@@ -1,10 +1,11 @@
 "use client";
 
+import type { IndexAttemptProgress } from "@onyx-ai/shared/api";
 import { useFormatter, useTranslations } from "next-intl";
 import { ProgressBar, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
-import type { IndexAttemptProgress } from "@/lib/types";
+
 import { formatRunLength } from "@/views/admin/connectors/ConnectorDetailPage/runLength";
 
 interface StageBarProps {

@@ -89,6 +89,7 @@ export const SWR_KEYS = {
   health: "/api/health",
   serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
   serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
+  serviceStatusWorkers: "/api/admin/service-status/workers",
   version: "/api/version",
 
   suggestedQuestions: (agentId: number, seed: number) =>
@@ -114,12 +115,17 @@ export const SWR_KEYS = {
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,
+  sharedChatSession: (sessionId: string) =>
+    `/api/chat/get-chat-session/${encodeURIComponent(sessionId)}?is_shared=True`,
+  sharedChatStatus: (sessionId: string) =>
+    `/api/chat/chat-session/${encodeURIComponent(sessionId)}/shared-status`,
   chatSessionStatus: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/status`,
-  chatSessionAgents: (sessionId: string) =>
-    `/api/chat/chat-session/${sessionId}/agents`,
-  chatSubagentHistory: (sessionId: string, agentId: string) =>
-    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history`,
+  // `shared`: a reader's view of a shared chat's agents
+  chatSessionAgents: (sessionId: string, shared = false) =>
+    `/api/chat/chat-session/${sessionId}/agents${shared ? "?is_shared=True" : ""}`,
+  chatSubagentHistory: (sessionId: string, agentId: string, shared = false) =>
+    `/api/chat/chat-session/${sessionId}/agents/${agentId}/history${shared ? "?is_shared=True" : ""}`,
   pendingChatMessages: (sessionId: string) =>
     `/api/chat/chat-session/${sessionId}/pending-messages`,
   maxSelectedDocumentTokens: (personaId: number) =>
@@ -218,10 +224,10 @@ export const SWR_KEYS = {
   reindexProgress: "/api/search-settings/reindex-progress",
   vectorQuantizationSupport: "/api/search-settings/vector-quantization-support",
   reindexErrors: "/api/search-settings/reindex-errors",
-  ccPairIdsBackfillProgress:
-    "/api/search-settings/cc-pair-ids-backfill-progress",
   embeddingProviders: "/api/admin/embedding/embedding-provider",
 
+  devIntegrations: "/api/chat/dev/integrations",
+  devWorkspace: "/api/chat/dev/workspace",
   chatSessions: "/api/chat/get-user-chat-sessions",
   chatSearch: "/api/chat/search",
 
@@ -280,6 +286,10 @@ export const SWR_KEYS = {
   adminIntegrations: "/api/admin/integrations",
   adminRequestedIntegrations: "/api/admin/integrations/requested",
   integrationCatalog: "/api/integrations/catalog",
+  catalogSignInScopes: (catalogKey: string, productKeys: readonly string[]) =>
+    `/api/integrations/catalog/${catalogKey}/scopes?${new URLSearchParams(
+      productKeys.map((productKey) => ["products", productKey])
+    )}`,
   adminIntegration: (integrationId: number) =>
     `/api/admin/integrations/${integrationId}`,
   adminIntegrationActions: (integrationId: number) =>
@@ -290,6 +300,8 @@ export const SWR_KEYS = {
     `/api/admin/integrations/${integrationId}/server-urls`,
   integrations: "/api/integrations",
   integration: (integrationId: number) => `/api/integrations/${integrationId}`,
+  integrationConfiguration: (integrationId: number) =>
+    `/api/integrations/${integrationId}/configuration`,
   agentIntegrationIds: (agentId: number) =>
     `/api/integrations/agents/${agentId}`,
   integrationActionPolicies: (integrationId: number) =>
@@ -298,9 +310,10 @@ export const SWR_KEYS = {
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
-  userSkillPreview: (skillId: string) => `/api/plugins/${skillId}/preview`,
-  pluginSkill: (pluginId: string, path: string) =>
-    `/api/plugins/${pluginId}/skill?path=${encodeURIComponent(path)}`,
+  userSkillPreview: (skillId: string, path?: string) =>
+    `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,
+  userSkillFile: (skillId: string, path: string) =>
+    `/api/plugins/${skillId}/file?path=${encodeURIComponent(path)}`,
   pluginSharing: (pluginId: string) => `/api/plugins/${pluginId}/share`,
   editablePlugin: (pluginId: string) => `/api/plugins/${pluginId}/edit`,
   pluginReviewRequests: "/api/plugins/review-requests",
@@ -310,8 +323,18 @@ export const SWR_KEYS = {
   pluginVersions: (pluginId: string) => `/api/plugins/${pluginId}/versions`,
   pluginVersion: (pluginId: string, versionId: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}`,
-  pluginVersionChanges: (pluginId: string, versionId: string) =>
-    `/api/plugins/${pluginId}/versions/${versionId}/changes`,
+  /** The files a version changes from `baseVersionId`, or from the published
+   * version when that is null. */
+  pluginVersionChanges: (
+    pluginId: string,
+    versionId: string,
+    baseVersionId: string | null = null
+  ) =>
+    `/api/plugins/${pluginId}/versions/${versionId}/changes${
+      baseVersionId === null ? "" : `?base_version_id=${baseVersionId}`
+    }`,
+  pluginUsage: "/api/plugins/usage",
+  pluginActivity: (pluginId: string) => `/api/plugins/${pluginId}/activity`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",

@@ -32,6 +32,10 @@ interface TextLoaderProps {
 
   /** Keeps the text on one line, cut with an ellipsis. */
   truncate?: boolean;
+
+  /** The shimmer's colours: grey, or the info blue (e.g. the item in focus).
+   *  @default "default" */
+  color?: "default" | "info";
 }
 
 /**
@@ -48,6 +52,7 @@ function TextLoader({
   children,
   font = "main-ui-action",
   truncate = false,
+  color = "default",
 }: TextLoaderProps) {
   // A RichStr is a new object on each render; its text is what is measured.
   const content = typeof children === "string" ? children : children.raw;
@@ -86,6 +91,7 @@ function TextLoader({
       ref={rootRef}
       className="opal-text-loader"
       data-truncate={truncate || undefined}
+      data-color={color === "info" ? "info" : undefined}
     >
       <span
         ref={waveRef}

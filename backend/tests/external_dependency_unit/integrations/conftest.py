@@ -1,3 +1,5 @@
+import io
+import json
 import threading
 from collections.abc import Generator
 from datetime import datetime, timedelta, timezone
@@ -11,9 +13,11 @@ import pytest
 import requests
 from sqlalchemy import event
 from sqlalchemy.orm import Session
+from urllib3.response import HTTPResponse
 
 from onyx.db.enums import (
     IntegrationOAuthProviderMode,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration_connection import upsert_connection__no_commit
 from onyx.db.models import (
@@ -80,6 +84,7 @@ def new_oauth_client(
     pkce: bool | None = None,
     registration: dict[str, Any] | None = None,
     scopes: list[str] | None = None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None,
 ) -> IntegrationOAuthClient:
     """An unsaved OAuth client for the ``oauth_client`` argument of the
     integration factories. A manual client gets test endpoints."""
@@ -93,6 +98,7 @@ def new_oauth_client(
         pkce=pkce,
         registration=registration,
         scopes=scopes,
+        token_endpoint_auth_method=token_endpoint_auth_method,
     )
 
 
@@ -130,11 +136,16 @@ def expect_problem(result: ResolvedConnection | ConnectionProblem) -> Connection
     return result
 
 
-def token_response(body: dict[str, Any], status: int = 200) -> MagicMock:
-    response = MagicMock(spec=requests.Response)
+def token_response(body: dict[str, Any], status: int = 200) -> requests.Response:
+    # A real response: the token request reads a bounded, streamed body.
+    response = requests.Response()
     response.status_code = status
-    response.json.return_value = body
-    response.raise_for_status.return_value = None
+    response.headers["content-type"] = "application/json"
+    response.raw = HTTPResponse(
+        body=io.BytesIO(json.dumps(body).encode()),
+        status=status,
+        preload_content=False,
+    )
     return response
 
 

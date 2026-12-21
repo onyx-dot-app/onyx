@@ -4,7 +4,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, delete, func, select, true, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import InstrumentedAttribute, Session, selectinload
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from onyx.db.enums import (
     ApiAppType,
@@ -15,6 +15,7 @@ from onyx.db.enums import (
     IntegrationKind,
     IntegrationOAuthProviderMode,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
     PluginInstallationPolicy,
 )
 from onyx.db.models import (
@@ -30,7 +31,7 @@ from onyx.db.models import (
 from onyx.db.utils import UnsetType, is_set
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.integrations.connection_models import read_oauth_client
+from onyx.integrations.connection_models import is_entered_client, read_oauth_client
 from onyx.integrations.models import IntegrationActionSpec, default_action_policy
 from onyx.tools.tool_implementations.api_app.openapi_parsing import (
     inline_path_parameters,
@@ -338,7 +339,6 @@ def list_integration_actions(
     return list(
         db_session.scalars(
             select(IntegrationAction)
-            .options(selectinload(IntegrationAction.mcp_server))
             .where(IntegrationAction.integration_id == integration_id)
             .order_by(IntegrationAction.id)
         ).all()
@@ -371,7 +371,6 @@ def list_integration_actions_by_id(
         return actions
     for action in db_session.scalars(
         select(IntegrationAction)
-        .options(selectinload(IntegrationAction.mcp_server))
         .where(IntegrationAction.integration_id.in_(integration_ids))
         .order_by(IntegrationAction.id)
     ):
@@ -411,9 +410,8 @@ def lock_integration__no_commit(integration_id: int, db_session: Session) -> Non
 
 _DEFAULT_POLICY_CAUTION: dict[IntegrationActionPolicyValue, int] = {
     IntegrationActionPolicyValue.ALLOW: 0,
-    IntegrationActionPolicyValue.AUTO: 1,
-    IntegrationActionPolicyValue.ASK: 2,
-    IntegrationActionPolicyValue.BLOCKED: 3,
+    IntegrationActionPolicyValue.ASK: 1,
+    IntegrationActionPolicyValue.BLOCKED: 2,
 }
 
 
@@ -423,9 +421,7 @@ def _more_cautious(spec: IntegrationActionSpec, action: IntegrationAction) -> bo
     return (action.read_only is True and spec.read_only is not True) or (
         _DEFAULT_POLICY_CAUTION[spec.default_policy]
         > _DEFAULT_POLICY_CAUTION[
-            default_action_policy(
-                action.read_only, spec.confirms_actions, stored=action.default_policy
-            )
+            default_action_policy(action.read_only, stored=action.default_policy)
         ]
     )
 
@@ -768,6 +764,7 @@ def upsert_oauth_client__no_commit(
     scopes: list[str] | None,
     additional_params: dict[str, str] | None,
     pkce: bool | None,
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None,
     client_id: str | None,
     client_secret: str | None | UnsetType,
     db_session: Session,
@@ -775,7 +772,9 @@ def upsert_oauth_client__no_commit(
     """Write the OAuth client in the new format. An unset ``client_secret``
     keeps the stored one for the same client id. A new client id drops the
     secret and the registration of the old one: they never serve another
-    client. A row in an old format keeps its client and registration."""
+    client. A discovery client with no client id keeps the client that the
+    server registered, which the admin view does not show. A row in an old
+    format keeps its client and registration."""
     oauth_client = db_session.get(IntegrationOAuthClient, integration_id)
     if oauth_client is None:
         oauth_client = IntegrationOAuthClient(
@@ -783,6 +782,13 @@ def upsert_oauth_client__no_commit(
         )
         db_session.add(oauth_client)
     stored = read_oauth_client(oauth_client)
+    if (
+        client_id is None
+        and provider_mode is IntegrationOAuthProviderMode.DISCOVERY
+        and oauth_client.provider_mode is provider_mode
+        and not is_entered_client(stored, provider_mode)
+    ):
+        client_id = stored.client_id
     legacy = oauth_client.legacy_format is not None
     # Another source of the client, such as Onyx's own, drops the
     # registration of the old one.
@@ -794,6 +800,7 @@ def upsert_oauth_client__no_commit(
     oauth_client.scopes = scopes
     oauth_client.additional_params = additional_params
     oauth_client.pkce = pkce
+    oauth_client.token_endpoint_auth_method = token_endpoint_auth_method
     if client_id != stored.client_id:
         oauth_client.client_id = client_id  # ty: ignore[invalid-assignment]
         oauth_client.registration = None

@@ -43,6 +43,11 @@ type PresenceProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
    * so the content around it moves aside smoothly. @default false
    */
   grow?: boolean;
+  /**
+   * Milliseconds to wait before the entry starts, so a group of contents
+   * that appear together can arrive one after another. @default 0
+   */
+  delay?: number;
   /** Called once the exit has finished and the content is gone. */
   onExited?: () => void;
   /** Width preset. @default "full" */
@@ -77,6 +82,13 @@ type PresenceSwapProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
   direction?: PresenceSwapDirection;
   /** @default "block" */
   axis?: PresenceSwapAxis;
+  /**
+   * Between swaps, the box animates to each new size of its content. Turn it
+   * off for content that animates its own size (a card that unfolds): the
+   * box then takes the content's size as it changes. Swaps still animate the
+   * size. @default true
+   */
+  smoothResize?: boolean;
   children: React.ReactNode;
 };
 
@@ -122,6 +134,7 @@ function PresenceRoot({
   to,
   appear = true,
   grow = false,
+  delay = 0,
   onExited,
   width = "full",
   height,
@@ -230,6 +243,9 @@ function PresenceRoot({
     widthVariants[width],
     height && heightVariants[height]
   );
+  const delayStyle:
+    | (React.CSSProperties & Record<"--opal-presence-delay", string>)
+    | undefined = delay ? { "--opal-presence-delay": `${delay}ms` } : undefined;
 
   if (!grow) {
     return (
@@ -238,6 +254,7 @@ function PresenceRoot({
         {...motionProps}
         ref={rootRef}
         className={cn(rootClassName, "opal-presence-motion")}
+        style={delayStyle}
       >
         {children}
       </div>
@@ -250,6 +267,7 @@ function PresenceRoot({
       {...props}
       ref={ref}
       className={rootClassName}
+      style={delayStyle}
       data-presence-grow=""
       data-presence-phase={phase}
       data-presence-skip-open={skipOpen || undefined}
@@ -291,6 +309,7 @@ function PresenceSwap({
   swapKey,
   direction = "forward",
   axis = "block",
+  smoothResize = true,
   children,
   ...props
 }: PresenceSwapProps) {
@@ -389,7 +408,9 @@ function PresenceSwap({
       className="opal-presence-swap"
       data-swap-axis={axis}
       style={
-        size === null
+        // Unset while idle without `smoothResize`: the box is the content's
+        // size. The size is still measured, for the next swap to start from.
+        size === null || (phase === "idle" && !smoothResize)
           ? undefined
           : axis === "inline"
             ? { width: size }

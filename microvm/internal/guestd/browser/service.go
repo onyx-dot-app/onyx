@@ -3,81 +3,30 @@ package browser
 import (
 	"context"
 	"errors"
-	"fmt"
+	"io"
 	"io/fs"
 	"net"
 	"os"
-	"os/exec"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
+
+	"github.com/onyx-dot-app/onyx/microvm/internal/guestd/browser/browserframe"
 )
 
-// ensureService starts the service if it is configured and its socket does
-// not accept connections, and waits until the socket accepts them.
-func (b *Browser) ensureService(ctx context.Context, r *running, env []string) error {
-	if b.cfg.ServiceScript == "" {
-		return nil
-	}
-	if r.svc != nil && !r.svc.exited() {
-		if c, err := b.DialService(ctx); err == nil {
-			_ = c.Close()
-			return nil
-		}
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if r.svc != nil && r.svc.exited() {
-		b.cfg.Log.Warn("browser service exited", "pid", r.svc.pid, "stderr", strings.TrimSpace(r.svc.stderr.String()))
-	}
-	if err := b.stopService(r); err != nil {
-		b.cfg.Log.Warn("stop the old browser service", "err", err)
-	}
-	s, err := b.launchService(r, env)
+func (b *Browser) accepts(ctx context.Context) bool {
+	c, err := b.DialService(ctx)
 	if err != nil {
-		return fmt.Errorf("start the browser service: %w", err)
+		return false
 	}
-	r.svc = s
-	accepts := func(ctx context.Context) bool {
-		c, err := b.DialService(ctx)
-		if err == nil {
-			_ = c.Close()
-		}
-		return err == nil
-	}
-	if err := b.waitUntil(ctx, s.done, "the browser service", accepts); err != nil {
-		return withStderr(errors.Join(err, b.stopService(r)), "browser service", s.stderr)
-	}
-	b.cfg.Log.Info("browser service started", "pid", s.pid, "socket", b.SocketPath())
-	return nil
+	_ = c.Close()
+	return true
 }
 
-func (b *Browser) launchService(r *running, env []string) (*proc, error) {
-	if err := b.prepareSocketDir(); err != nil {
-		return nil, err
-	}
-	env = append(append([]string{}, env...),
-		"ONYX_BROWSER_CDP_URL=http://127.0.0.1:"+strconv.Itoa(r.port),
-		"ONYX_BROWSER_SOCKET="+b.SocketPath(),
-		"ONYX_SESSIONS_ROOT="+b.cfg.SessionsRoot,
-	)
-	cmd := &exec.Cmd{Path: b.cfg.Node, Args: []string{b.cfg.Node, b.cfg.ServiceScript}, Env: env}
-	return b.startProc(r.group, cmd)
-}
-
-// prepareSocketDir makes the socket dir, owned by the command user, and
+// prepareSocketDir makes the socket dir, owned by the browser user, and
 // removes a stale socket.
 func (b *Browser) prepareSocketDir() error {
-	dir := b.cfg.SocketDir
-	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := b.makeSocketDir(); err != nil {
 		return err
-	}
-	if c := b.cfg.Credential; c != nil {
-		if err := os.Lchown(dir, int(c.Uid), int(c.Gid)); err != nil {
-			return err
-		}
 	}
 	if err := os.Remove(b.SocketPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
@@ -85,32 +34,20 @@ func (b *Browser) prepareSocketDir() error {
 	return nil
 }
 
-func (b *Browser) stopService(r *running) error {
-	s := r.svc
-	if s == nil {
-		return nil
+// makeSocketDir makes the socket dir, owned by the browser user.
+func (b *Browser) makeSocketDir() error {
+	dir := b.cfg.SocketDir
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
 	}
-	r.svc = nil
-	if s.exited() {
-		// Its PID may now lead another process group. Chrome's group kill
-		// ends anything that it left.
-		return nil
+	if c := b.cfg.Credential; c != nil {
+		return os.Lchown(dir, int(c.Uid), int(c.Gid))
 	}
-	var err error
-	if kerr := syscall.Kill(-s.pid, syscall.SIGKILL); kerr != nil && !errors.Is(kerr, syscall.ESRCH) {
-		err = kerr
-	}
-	select {
-	case <-s.done:
-	case <-time.After(stopTimeout):
-		err = errors.Join(err, fmt.Errorf("browser service pid %d did not exit in %v", s.pid, stopTimeout))
-	}
-	return err
+	return nil
 }
 
 // DialService connects to the service socket. It fails when no service
-// listens, or when the listener does not run as the service user: the
-// command user owns the socket dir, and can put a link to another socket there.
+// listens, or when the listener does not run as the browser user.
 func (b *Browser) DialService(ctx context.Context) (net.Conn, error) {
 	var d net.Dialer
 	c, err := d.DialContext(ctx, "unix", b.SocketPath())
@@ -126,4 +63,37 @@ func (b *Browser) DialService(ctx context.Context) (net.Conn, error) {
 		return nil, err
 	}
 	return c, nil
+}
+
+// protocolTimeout bounds a protocol read when ctx has no deadline.
+const protocolTimeout = 5 * time.Second
+
+// ServiceProtocol asks the running service for the protocol that it speaks,
+// so a daemon in an image with an older service reports that service's
+// protocol. A service from before the protocol hello closes the connection
+// with no answer: 0.
+func (b *Browser) ServiceProtocol(ctx context.Context) (uint32, error) {
+	c, err := b.DialService(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = c.Close() }()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		deadline = time.Now().Add(protocolTimeout)
+	}
+	_ = c.SetDeadline(deadline)
+	if err := browserframe.WriteJSON(c, map[string]string{"op": "protocol"}); err != nil {
+		return 0, err
+	}
+	var reply struct {
+		Protocol uint32 `json:"protocol"`
+	}
+	if err := browserframe.ReadJSON(c, &reply); err != nil {
+		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, syscall.ECONNRESET) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return reply.Protocol, nil
 }

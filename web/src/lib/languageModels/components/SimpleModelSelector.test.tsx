@@ -32,12 +32,12 @@ const providers: ModelOptionProvider[] = [
       },
       {
         id: 12,
-        name: "gpt-4.1",
+        name: "gpt-6-luna",
         is_enabled: true,
         max_input_tokens: null,
         supports_image_input: false,
         supports_reasoning: false,
-        display_name: "GPT-4.1",
+        display_name: "GPT-6 Luna",
       },
     ],
   },
@@ -91,7 +91,7 @@ describe("SimpleModelSelector", () => {
     await user.click(screen.getByRole("combobox"));
     expect(screen.queryByText("OpenAI")).not.toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search" })).toHaveFocus();
-    await user.click(screen.getByRole("option", { name: /GPT-4\.1/ }));
+    await user.click(screen.getByRole("option", { name: /GPT-6 Luna/ }));
     expect(handleChange).toHaveBeenCalledWith(12);
   });
 
@@ -223,7 +223,7 @@ describe("SimpleModelSelector", () => {
       />
     );
     await user.click(screen.getByRole("combobox"));
-    await user.click(screen.getByRole("option", { name: /GPT-4\.1/ }));
+    await user.click(screen.getByRole("option", { name: /GPT-6 Luna/ }));
     expect(handleChange).toHaveBeenLastCalledWith(12);
 
     rerender(
@@ -235,7 +235,7 @@ describe("SimpleModelSelector", () => {
         onChange={handleChange}
       />
     );
-    expect(screen.getByRole("combobox")).toHaveValue("GPT-4.1");
+    expect(screen.getByRole("combobox")).toHaveValue("GPT-6 Luna");
     await user.click(screen.getByRole("combobox"));
     await user.click(screen.getByRole("option", { name: /Global Default/ }));
     expect(handleChange).toHaveBeenLastCalledWith(null);

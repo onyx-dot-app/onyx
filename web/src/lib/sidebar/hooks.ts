@@ -27,7 +27,7 @@ import {
 } from "@opal/navigation";
 import { useUser } from "@/providers/UserProvider";
 import { getFirstPermittedAdminRoute } from "@/lib/permissions/utils";
-import { CUSTOMIZE_PATH } from "@/lib/customize/paths";
+import { customizeTabHref } from "@/lib/customize/paths";
 import { SCHEDULED_TASKS_PATH } from "@/lib/scheduledTasks/paths";
 import { appPositionOf, useAppPosition } from "@/lib/navigation/hooks";
 import { useResetNewSession } from "@/lib/shortcuts/hooks";
@@ -50,15 +50,10 @@ import { ONE_SHOT_SEARCH_PARAMS } from "@/app/app/services/searchParams";
  * chat is in the Scheduled window.
  */
 export function useSidebarWindow(): SidebarWindow {
-  // From `useUrl`, so the rail and the sidebar follow a click at once.
   const urlWindow = useUrl(windowOfUrl);
-  // The run that a chat belongs to is data, known for the rendered chat.
-  const renderedPathname = usePathname();
+  // The run that a chat belongs to is data, which comes after the URL.
   const runTaskId = useScheduledRunTaskId();
-  if (urlWindow === "chat" && renderedPathname === "/app" && runTaskId) {
-    return "scheduled";
-  }
-  return urlWindow;
+  return urlWindow === "chat" && runTaskId ? "scheduled" : urlWindow;
 }
 
 function windowOfUrl(url: string): SidebarWindow {
@@ -110,8 +105,10 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
     chat: newSessionLink(),
     agents: page("/app/agents"),
     scheduled: page(SCHEDULED_TASKS_PATH),
-    customize: page(CUSTOMIZE_PATH),
-    settings: page("/app/settings"),
+    // The first page of each, not the index route that redirects to it: the
+    // sidebar selects the tab of the URL that the click wrote.
+    customize: page(customizeTabHref("skills")),
+    settings: page("/app/settings/account"),
     admin: page(getFirstPermittedAdminRoute(adminCapabilities)),
   };
 }
@@ -125,18 +122,8 @@ export function useWindowHomes(): Record<SidebarWindow, LinkProps> {
  * rail record nothing.
  */
 export function useRecordWindowPlace(): void {
-  // The window of the rendered URL, not `useSidebarWindow`: that one follows a
-  // click at once, ahead of `href` below, and would record the page being left
-  // as the new window's.
   const pathname = usePathname();
-  const renderedPosition = useAppPosition();
-  const runTaskId = useScheduledRunTaskId();
-  const activeWindow: SidebarWindow =
-    pathname === "/app" && renderedPosition.isAgent()
-      ? "agents"
-      : pathname === "/app" && runTaskId
-        ? "scheduled"
-        : sidebarWindow(pathname);
+  const activeWindow = useSidebarWindow();
   const query = new URLSearchParams(useSearchParams());
   for (const name of ONE_SHOT_SEARCH_PARAMS) query.delete(name);
   const search = query.toString();
@@ -155,6 +142,24 @@ export function useRecordWindowPlace(): void {
     if (kept) rememberWindowPlace(activeWindow, href);
     else forgetWindowPlace(activeWindow, href);
   }, [activeWindow, href, known, kept]);
+}
+
+/** While `gone` is true, the page shown is no place to come back to: a page
+ * whose item was removed, or a URL that matches nothing. The window's place
+ * is forgotten if it is this page, so the rail's button for the window opens
+ * its first page instead. */
+export function useForgetGonePlace(gone: boolean): void {
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!gone) return;
+    const windowName = sidebarWindow(pathname);
+    const place = getWindowPlaces()[windowName];
+    if (
+      place !== undefined &&
+      new URL(place, window.location.origin).pathname === pathname
+    )
+      forgetWindowPlace(windowName, place);
+  }, [gone, pathname]);
 }
 
 /**

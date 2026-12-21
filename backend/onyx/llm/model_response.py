@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 from uuid import uuid4
 
 from pydantic import (
+    AliasPath,
     BaseModel,
     Field,
     JsonValue,
@@ -25,6 +26,7 @@ from onyx.llm.models import (
     TextDeltaEvent,
     ThinkingContent,
     ThinkingDeltaEvent,
+    ThinkingStartEvent,
     ToolCall,
     ToolCallDeltaEvent,
     ToolCallEndEvent,
@@ -76,6 +78,7 @@ class ChatCompletionDeltaToolCall(BaseModel):
 
 
 class Delta(BaseModel):
+    thinking_started: bool = False
     content: str | None = None
     reasoning_content: str | None = None
     thinking_blocks: list[AnyThinkingBlock] | None = None
@@ -155,6 +158,10 @@ class _ProviderUsage(BaseModel):
 
 
 class _ProviderDelta(BaseModel):
+    thinking_started: bool = Field(
+        default=False,
+        validation_alias=AliasPath("provider_specific_fields", "thinking_started"),
+    )
     content: str | None = None
     reasoning_content: str | None = None
     thinking_blocks: list[AnyThinkingBlock] | None = None
@@ -163,6 +170,7 @@ class _ProviderDelta(BaseModel):
     def to_delta(self) -> Delta:
         return Delta(
             content=self.content,
+            thinking_started=self.thinking_started,
             reasoning_content=self.reasoning_content,
             thinking_blocks=self.thinking_blocks,
             tool_calls=self.tool_calls or [],
@@ -548,6 +556,8 @@ class MessageAccumulator:
         self.chunk_count += 1
         delta = chunk.choice.delta
         events: list[GenerationEvent] = []
+        if delta.thinking_started:
+            events.append(ThinkingStartEvent(content_index=len(self.message.content)))
         if delta.reasoning_content or delta.thinking_blocks:
             thinking_index = next(
                 (

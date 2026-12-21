@@ -8,7 +8,11 @@ import {
   connectorConfigs,
   useConnectorConfiguration,
 } from "@/lib/connectors/connectors";
-import { createConnectorInitialValues } from "@/lib/connectors/utils";
+import {
+  createConnectorInitialValues,
+  splitCredentialBoundFields,
+} from "@/lib/connectors/utils";
+import CredentialBoundFields from "@/views/admin/connectors/AddConnectorPage/form/CredentialBoundFields";
 import type { ConfigurableSources } from "@/lib/connectors/types/source";
 import { ValidSources } from "@/lib/connectors/types/source";
 import type { Credential } from "@/lib/credentials/types";
@@ -30,6 +34,14 @@ jest.mock("@/lib/playground/hooks", () => ({
 const mockRestrictions = usePlaygroundRestrictions as jest.MockedFunction<
   typeof usePlaygroundRestrictions
 >;
+
+const mockDeployment = { cloud: false };
+jest.mock("@/lib/constants", () => ({
+  ...jest.requireActual("@/lib/constants"),
+  get NEXT_PUBLIC_CLOUD_ENABLED() {
+    return mockDeployment.cloud;
+  },
+}));
 
 function credentialWith(json: Record<string, unknown>): Credential<unknown> {
   return { id: 1, credential_json: json } as unknown as Credential<unknown>;
@@ -269,4 +281,60 @@ test("a select stores the option's value and shows its translated name", () => {
   expect(screen.getByRole("combobox")).toHaveValue(
     "mail, then userPrincipalName"
   );
+});
+
+function S3BoundFields({ values }: { values: Record<string, unknown> }) {
+  const bound = splitCredentialBoundFields(
+    ValidSources.S3,
+    useConnectorConfiguration(ValidSources.S3)
+  );
+  return (
+    <CredentialBoundFields
+      fields={bound.values}
+      advancedFields={bound.advancedValues}
+      showAdvancedFields
+      values={values}
+      connector={ValidSources.S3}
+      currentCredential={null}
+    />
+  );
+}
+
+function renderS3BoundFields(overrides: Record<string, unknown> = {}) {
+  const values = {
+    ...createConnectorInitialValues(ValidSources.S3),
+    ...overrides,
+  };
+  render(
+    <Formik initialValues={values} onSubmit={() => {}}>
+      <S3BoundFields values={values} />
+    </Formik>
+  );
+}
+
+describe("the S3 endpoint fields above the account section", () => {
+  afterEach(() => {
+    mockDeployment.cloud = false;
+  });
+
+  test("self-hosted shows the endpoint URL, without the style switch", () => {
+    renderS3BoundFields();
+
+    expect(screen.getByText("Endpoint URL")).toBeInTheDocument();
+    expect(screen.queryByText("Virtual-Hosted Style")).not.toBeInTheDocument();
+  });
+
+  test("the style switch shows once the endpoint URL has a value", () => {
+    renderS3BoundFields({ endpoint_url: "https://s3.example.com" });
+
+    expect(screen.getByText("Virtual-Hosted Style")).toBeInTheDocument();
+  });
+
+  test("Onyx Cloud hides the endpoint URL and keeps the region", () => {
+    mockDeployment.cloud = true;
+    renderS3BoundFields();
+
+    expect(screen.queryByText("Endpoint URL")).not.toBeInTheDocument();
+    expect(screen.getByText("Region")).toBeInTheDocument();
+  });
 });

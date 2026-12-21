@@ -107,6 +107,9 @@ class UserPreferenceValues(TypedDict, total=False):
     theme_preference: ThemePreference
     language: str | None
     chat_background: str | None
+    theme_base_color: str | None
+    theme_accent_color: str | None
+    theme_contrast: int | None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
     interface_font: InterfaceFont

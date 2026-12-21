@@ -60,6 +60,7 @@ class StreamingType(Enum):
     MESSAGE_START = "message_start"
     MESSAGE_DELTA = "message_delta"
     USER_MESSAGE = "user_message"
+    INTEGRATION_CONNECTED = "integration_connected"
     SEARCH_TOOL_START = "search_tool_start"
     SEARCH_TOOL_QUERIES_DELTA = "search_tool_queries_delta"
     SEARCH_TOOL_FILTER_DELTA = "search_tool_filter_delta"
@@ -70,6 +71,8 @@ class StreamingType(Enum):
     IMAGE_GENERATION_START = "image_generation_start"
     IMAGE_GENERATION_HEARTBEAT = "image_generation_heartbeat"
     IMAGE_GENERATION_FINAL = "image_generation_final"
+    WIDGET_GUIDE_START = "widget_guide_start"
+    SHOW_WIDGET_START = "show_widget_start"
     PYTHON_TOOL_START = "python_tool_start"
     PYTHON_TOOL_DELTA = "python_tool_delta"
     CUSTOM_TOOL_START = "custom_tool_start"
@@ -159,6 +162,15 @@ class UserMessagePacket(BaseObj):
     id: str
     message: str
     mentions: list[RecordedMention]
+
+
+# The user connected an app from a connect card, and the step after this
+# packet is the first that knows of it.
+class IntegrationConnected(BaseObj):
+    type: Literal["integration_connected"] = StreamingType.INTEGRATION_CONNECTED.value
+    # The ID of the step input that told the model.
+    id: str
+    name: str
 
 
 class ReasoningStart(BaseObj):
@@ -283,6 +295,26 @@ class ImageGenerationFinal(BaseObj):
     images: list[GeneratedImage]
 
 
+class WidgetGuideStart(BaseObj):
+    """A call of the widget guide, whatever name its model family calls it."""
+
+    type: Literal["widget_guide_start"] = StreamingType.WIDGET_GUIDE_START.value
+
+    modules: list[str]
+
+
+class ShowWidgetStart(BaseObj):
+    """A visual that the model drew. The saved call arguments hold it, so a
+    reload builds the same packet. `complete` is false for a call that
+    stopped while the model wrote it; the code is then partial."""
+
+    type: Literal["show_widget_start"] = StreamingType.SHOW_WIDGET_START.value
+
+    title: str
+    widget_code: str
+    complete: bool
+
+
 class PythonToolStart(BaseObj):
     type: Literal["python_tool_start"] = StreamingType.PYTHON_TOOL_START.value
     code: str
@@ -382,6 +414,9 @@ class MemoryToolDelta(BaseObj):
     command: MemoryStepCommand
     path: str | None = None
     query: str | None = None
+    # Whether the call changed memory; None for a saved call that did not
+    # report it.
+    changed: bool | None = None
 
     @classmethod
     def from_details(
@@ -390,8 +425,13 @@ class MemoryToolDelta(BaseObj):
         """The step's change from a memory call's result; the earlier
         single-entry tool only added to MEMORY.md."""
         if isinstance(details, MemoryResult):
-            return cls(command=details.command, path=details.path, query=details.query)
-        return cls(command="append", path="MEMORY.md")
+            return cls(
+                command=details.command,
+                path=details.path,
+                query=details.query,
+                changed=details.changed,
+            )
+        return cls(command="append", path="MEMORY.md", changed=True)
 
 
 class MemoryToolNoAccess(BaseObj):
@@ -631,6 +671,7 @@ class ToolQuestionResolved(BaseObj):
 
 PacketObj = Union[
     UserMessagePacket,
+    IntegrationConnected,
     OverallStop,
     SectionEnd,
     PacketException,
@@ -644,6 +685,8 @@ PacketObj = Union[
     ImageGenerationToolStart,
     ImageGenerationToolHeartbeat,
     ImageGenerationFinal,
+    WidgetGuideStart,
+    ShowWidgetStart,
     OpenUrlStart,
     OpenUrlUrls,
     OpenUrlDocuments,

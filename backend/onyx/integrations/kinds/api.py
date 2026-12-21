@@ -19,6 +19,7 @@ from onyx.db.integration import (
     lock_integration__no_commit,
     replace_integration_actions__no_commit,
 )
+from onyx.db.integration_access import is_member_private
 from onyx.db.models import ApiApp, Integration, IntegrationAction
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -48,6 +49,7 @@ from onyx.tools.interface import Tool
 from onyx.tools.models import DynamicSchemaInfo
 from onyx.tools.tool_implementations.api_app.graphql_tool import (
     GraphQLTool,
+    graphql_action_description,
     graphql_action_parameters,
     graphql_root_fields,
     parse_graphql_schema,
@@ -69,6 +71,8 @@ logger = setup_logger()
 def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
     """One OpenAPI operation as an action: GET runs, each other method asks."""
     is_get = method_spec.method.upper() == "GET"
+    input_schema = method_spec.to_tool_definition().parameters
+    required = method_spec.required_argument_names()
     return IntegrationActionSpec(
         key=method_spec.raw_name,
         source=IntegrationActionSource.OPENAPI,
@@ -80,7 +84,9 @@ def openapi_action_spec(method_spec: MethodSpec) -> IntegrationActionSpec:
             if is_get
             else IntegrationActionPolicyValue.ASK
         ),
-        input_schema=method_spec.to_tool_definition().parameters,
+        input_schema={**input_schema, "required": required}
+        if required
+        else input_schema,
         http_method=method_spec.method.upper(),
         path_template=method_spec.path,
     )
@@ -104,7 +110,7 @@ def graphql_action_specs(sdl: str) -> list[IntegrationActionSpec]:
             key=key,
             source=IntegrationActionSource.GRAPHQL,
             display_name=key.split(".", 1)[1],
-            description=field.description,
+            description=graphql_action_description(key, field),
             read_only=key.startswith("query."),
             default_policy=(
                 IntegrationActionPolicyValue.ALLOW
@@ -281,6 +287,7 @@ class ApiKindHandler(IntegrationKindHandler):
             if isinstance(ctx.config, ApiConfig)
             else self.load_config(integration, db_session)
         )
+        member_private = is_member_private(integration, db_session)
         if (
             config.shape is ApiShape.GRAPHQL
             and config.graphql_schema is not None
@@ -303,6 +310,8 @@ class ApiKindHandler(IntegrationKindHandler):
                     approval=ctx.approval_for(action.id),
                     credentials=ctx.credentials,
                     acting_user_id=ctx.user_id,
+                    member_private=member_private,
+                    namespace_description=integration.description,
                 )
                 for action in actions
                 if action.key in fields
@@ -325,6 +334,8 @@ class ApiKindHandler(IntegrationKindHandler):
                 approval_for=ctx.approval_for,
                 credentials=ctx.credentials,
                 acting_user_id=ctx.user_id,
+                member_private=member_private,
+                namespace_description=integration.description,
             )
         ]
 

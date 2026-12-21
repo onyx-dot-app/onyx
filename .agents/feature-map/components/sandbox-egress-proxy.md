@@ -33,8 +33,9 @@ A command that a chat runs in its VM gets the same wait while the chat's
 once, approve for this command, or reject. A background process gets an
 error instead ([[#chat-command-approvals]]).
 
-The user can set personal Allow, Auto, Ask or Blocked choices per action when
-the admin allows it. Scheduled tasks run in chat, not in Craft
+The user can set personal Allow, Ask or Blocked choices per action when
+the admin allows it. In a chat in the Auto approval mode, the Auto Approve
+Model decides an Ask request of that chat's VM first. Scheduled tasks run in chat, not in Craft
 ([[craft-scheduled-tasks]]).
 
 The agent never sees the real token. It holds a placeholder,
@@ -85,8 +86,11 @@ sandbox process  --HTTP(S)_PROXY-->  sandbox-proxy (GateAddon, addons/gate.py)
                     tenant SSRF settings that allow it; server_connect pins
                     the validated IPs (no second DNS lookup); a
                     /microvm/ path on the API host -> 403 (host-agent routes);
-                    the WEB_DOMAIN and WEBHOOK_PUBLIC_URL hosts, as target
-                    or Host header, -> 403 on any port
+                    WEB_DOMAIN and WEBHOOK_PUBLIC_URL block the target host,
+                    Host header, TLS server name, and matching IPs on any port;
+                    OnyxAddresses refreshes them every 30 s and keeps the
+                    last good answer; never resolved -> all egress refused
+                    except ONYX_SERVER_URL, which skips the address check
  3 identity         signed `Proxy-Authorization: Bearer` on the connection's
                     first request -> SignedIdentityVerifier, bound to the
                     client connection; else IdentityResolver.resolve_sandbox
@@ -153,8 +157,9 @@ name.
 (`integrations/policy.py:resolve_action_policies`) makes each `always_asks`
 action (`unspecified`) Ask unless it is Blocked. The task catalog passes empty
 link settings, which inherit each action; no link (`None`) would block each
-action. The gate maps Allow, Auto, Ask and Blocked to the `ActionPolicy` values
-that approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
+action. The gate maps Allow, Ask and Blocked, and the run value Auto (an Ask
+in a chat in the Auto approval mode), to the `ActionPolicy` values that
+approval rows store (`sandbox_proxy/addons/gate.py:resolve_gate_policies`);
 Auto is stored as Ask, and `MatchedAction.auto` marks it. A
 request from a chat VM takes the policies of the agent of that chat
 (`integrations/policy.py:resolve_chat_action_policies`, by the
@@ -172,8 +177,8 @@ Blocked. A chat Ask from a foreground command that a client streams waits
 for an approval card (see the command approvals below); a command grant of
 the command also covers an Ask after its call stops waiting; any other chat
 Ask gets `approval_needs_tool`. Its detail names
-the chat tools to call instead, and the connect tool for a user with no
-sign-in, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
+the chat tools to call instead, and that the connector directory functions
+offer an app that the user has not connected, or says that the app has no tool for the request (`sandbox_proxy/addons/gate.py:_chat_tool_hint`, a best effort that names each action's tool with `tools/tool_name.py:model_tool_name`; `GatedTarget.kind` tells an MCP server). `AllMatchedActions` sorts actions
 strictest first, and `governing_action` decides the verdict.
 
 **Approvals.** For an Ask verdict, `GateAddon._apply_session_grant` first looks
@@ -256,8 +261,10 @@ and stores the credential.
    only a chat of the IP-resolved user that is not deleted. Keep the user
    check. Such a request takes the
    agent policies of that chat (`integrations/policy.py:resolve_chat_action_policies`, by action id)
-   with no chat grant and no run mode. Allow goes out, and Blocked is denied.
-   Auto is Ask with `MatchedAction.auto` set. When each action that asks is
+   with no chat grant and no run mode, and with the chat's approval mode
+   (`AgentIntegration.chat_auto`). Allow goes out, and Blocked is denied.
+   An Ask in a chat in the Auto mode is Auto: Ask with `MatchedAction.auto`
+   set. When each action that asks is
    Auto (`sandbox_proxy/addons/gate.py:_auto_only`), `GateAddon._approve_without_card`
    first uses a command grant that covers the request, if one exists. Else
    `GateAddon._auto_approve` asks the Auto
@@ -414,13 +421,10 @@ and stores the credential.
 
 - The proxy does not scrub responses. An upstream API that echoes request
   headers in its response body returns the injected credential to the agent.
-- The MCP tool default comes from the server's unverified `readOnlyHint`, or
-  is Allow for each tool of a catalog product with `confirms_actions` (the
-  Google products, whose servers ask the user to confirm sensitive actions)
-  (`integrations/models.py:default_action_policy`,
-  `integrations/integration_catalog.py:confirms_actions`). The proxy and chat tool
+- The MCP tool default comes from the server's unverified `readOnlyHint`
+  (`integrations/models.py:default_action_policy`). The proxy and chat tool
   construction read it from the `integration_action` row; a row with none
-  gets the rule of its server, the same in the Actions view and the proxy
+  gets the read-only rule, the same in the Actions view and the proxy
   (`integrations/policy.py:stored_default_policy`).
 - The evaluator loads the kind rows of each integration the user can use on
   each request. A change to the access or the on/off choice of a user reaches the proxy after up

@@ -30,7 +30,6 @@ import pytest
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User__UserGroup
-from onyx.db.permissions import recompute_user_permissions__no_commit
 from tests.integration.common_utils.managers.persona import PersonaManager
 from tests.integration.common_utils.managers.skill import SkillManager
 from tests.integration.common_utils.managers.user import UserManager
@@ -55,7 +54,7 @@ class _ScopedEnv(NamedTuple):
 
 
 def _promote_to_manager(user_id: str, group_id: int) -> None:
-    """Flip is_manager on the (user, group) edge and recompute the cached flag."""
+    """Flip is_manager on the (user, group) edge."""
     with get_session_with_current_tenant() as db_session:
         updated = (
             db_session.query(User__UserGroup)
@@ -70,8 +69,6 @@ def _promote_to_manager(user_id: str, group_id: int) -> None:
         assert updated == 1, (
             f"no User__UserGroup edge for user {user_id} in group {group_id}"
         )
-        db_session.flush()
-        recompute_user_permissions__no_commit(user_id, db_session)
         db_session.commit()
 
 
@@ -499,15 +496,16 @@ def test_manager_cannot_delete_unowned_action(env: _ScopedEnv) -> None:
     _assert_manager(env, "DELETE", f"/admin/tool/custom/{tool_id}", "denied")
 
 
-_SPENDING_LIMIT_CARD: dict[str, Any] = {
-    "enabled": False,
-    "limits": [{"period": "MONTHLY", "cost_budget_cents": 500}],
-}
+_SPENDING_LIMIT: dict[str, Any] = {"period": "MONTHLY", "cost_budget_cents": 500}
+_CARD_OFF: dict[str, Any] = {"enabled": False}
 
 
 def test_manager_sets_pool_on_managed_group(env: _ScopedEnv) -> None:
     group_path = f"/admin/spending-limits/groups/{env.managed_group.id}"
-    _assert_manager(env, "PUT", f"{group_path}/pool", "allowed", _SPENDING_LIMIT_CARD)
+    _assert_manager(env, "PATCH", f"{group_path}/pool", "allowed", _CARD_OFF)
+    _assert_manager(
+        env, "POST", f"{group_path}/pool/limits", "allowed", _SPENDING_LIMIT
+    )
     _assert_manager(env, "GET", group_path, "allowed")
 
 
@@ -516,8 +514,9 @@ def test_manager_cannot_lift_member_allowances(env: _ScopedEnv) -> None:
     admin may set or delete one, even on the manager's own group."""
     group_path = f"/admin/spending-limits/groups/{env.managed_group.id}"
     _assert_manager(
-        env, "PUT", f"{group_path}/per-member", "denied", _SPENDING_LIMIT_CARD
+        env, "POST", f"{group_path}/per-member/limits", "denied", _SPENDING_LIMIT
     )
+    _assert_manager(env, "PATCH", f"{group_path}/per-member", "denied", _CARD_OFF)
     _assert_manager(env, "DELETE", group_path, "denied")
 
 
@@ -526,7 +525,10 @@ def test_manager_cannot_set_spending_limits_on_unmanaged_group(
     env: _ScopedEnv, card: str
 ) -> None:
     group_path = f"/admin/spending-limits/groups/{env.other_group.id}"
-    _assert_manager(env, "PUT", f"{group_path}/{card}", "denied", _SPENDING_LIMIT_CARD)
+    _assert_manager(
+        env, "POST", f"{group_path}/{card}/limits", "denied", _SPENDING_LIMIT
+    )
+    _assert_manager(env, "PATCH", f"{group_path}/{card}", "denied", _CARD_OFF)
     _assert_manager(env, "GET", group_path, "denied")
     _assert_manager(env, "DELETE", group_path, "denied")
 
@@ -536,7 +538,8 @@ def test_manager_cannot_set_workspace_spending_limits(env: _ScopedEnv) -> None:
         "/admin/spending-limits/workspace/pool",
         "/admin/spending-limits/workspace/per-user",
     ):
-        _assert_manager(env, "PUT", path, "denied", _SPENDING_LIMIT_CARD)
+        _assert_manager(env, "POST", f"{path}/limits", "denied", _SPENDING_LIMIT)
+        _assert_manager(env, "PATCH", path, "denied", _CARD_OFF)
     _assert_manager(env, "GET", "/admin/spending-limits", "denied")
 
 

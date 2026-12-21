@@ -104,3 +104,11 @@ func TestNewConfigFromEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestQuoteIdentifierNamesKeywordsAndQuotes(t *testing.T) {
+	for name, want := range map[string]string{"select": `"select"`, "Onyx": `"Onyx"`, `a"b`: `"a""b"`} {
+		if got := QuoteIdentifier(name); got != want {
+			t.Errorf("QuoteIdentifier(%q) = %s, want %s", name, got, want)
+		}
+	}
+}

@@ -64,7 +64,7 @@ jest.mock("@/lib/tiers/hooks", () => ({
 }));
 
 const SINGLE_DEPLOYMENT_MESSAGE =
-  "This Target URI names one deployment, so every model uses it. To use more deployments, paste the resource endpoint.";
+  "This Target URI supports one chat model. To use several deployments, paste the resource endpoint.";
 
 const NEEDS_CREDENTIALS_MESSAGE =
   "Enter the endpoint and API key to list your deployments, or add a deployment by name below.";
@@ -84,7 +84,7 @@ const provider = (overrides: Partial<LLMProviderView>): LLMProviderView => ({
   deployment_name: null,
   model_configurations: [
     {
-      name: "gpt-4o",
+      name: "gpt-6-luna",
       is_enabled: true,
       max_input_tokens: null,
       supports_image_input: true,
@@ -111,7 +111,7 @@ describe("Azure deployments listing", () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
-          deployment_name: "gpt-4o",
+          deployment_name: "gpt-6-luna",
           api_version: "2025-01-01-preview",
         })}
         onOpenChange={() => {}}
@@ -124,6 +124,72 @@ describe("Azure deployments listing", () => {
     expect(
       screen.queryByRole("button", { name: "Refresh models" })
     ).not.toBeInTheDocument();
+  });
+
+  test("a fixed deployment disables conflicting rows on save and offers no other chat models", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    fetchSpy.mockResolvedValue(
+      new Response(JSON.stringify({ id: 3 }), { status: 200 })
+    );
+    const row = provider({}).model_configurations[0]!;
+    render(
+      <AzureModal
+        existingLlmProvider={provider({
+          deployment_name: "gpt-6-luna",
+          model_configurations: [
+            { ...row, is_enabled: false },
+            { ...row, name: "gpt-5" },
+            { ...row, name: "gpt-6-sol" },
+          ],
+        })}
+        onOpenChange={() => {}}
+      />
+    );
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
+    expect(screen.queryByText("gpt-5")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add Model" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Select All" })
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /update/i }));
+    await waitFor(() => {
+      const save = fetchSpy.mock.calls.find(
+        ([, init]) => init?.method === "PUT"
+      );
+      expect(save).toBeDefined();
+      const body = JSON.parse(save![1].body);
+      expect(
+        body.model_configurations.filter(
+          (m: { is_enabled: boolean }) => m.is_enabled
+        )
+      ).toEqual([expect.objectContaining({ name: "gpt-6-luna" })]);
+    });
+  });
+
+  test("switching a custom deployment to a resource restores discovery and manual entry", async () => {
+    const user = setupUser({
+      pointerEventsCheck: PointerEventsCheckLevel.Never,
+    });
+    render(
+      <AzureModal
+        existingLlmProvider={provider({ deployment_name: "production" })}
+        onOpenChange={() => {}}
+      />
+    );
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
+    const endpoint = screen.getByPlaceholderText(/your-resource/);
+    await user.clear(endpoint);
+    await user.paste("https://my-resource.services.ai.azure.com");
+    expect(
+      await screen.findByRole("button", { name: "Refresh models" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add Model" })
+    ).toBeInTheDocument();
   });
 
   test("an empty list shows one line, no search, and Fetch models in the header", async () => {
@@ -171,12 +237,12 @@ describe("Azure deployments listing", () => {
         return new Response(
           JSON.stringify([
             {
-              name: "gpt-4o",
-              display_name: "gpt-4o",
+              name: "gpt-6-luna",
+              display_name: "gpt-6-luna",
               max_input_tokens: null,
               supports_image_input: true,
               supports_reasoning: false,
-              base_model: "gpt-4o",
+              base_model: "gpt-6-luna",
               supports_image_generation: false,
             },
             {
@@ -419,13 +485,16 @@ describe("Azure deployments listing", () => {
     );
 
     render(
-      <AzureModal existingLlmProvider={provider({})} onOpenChange={() => {}} />
+      <AzureModal
+        existingLlmProvider={provider({ model_configurations: [] })}
+        onOpenChange={() => {}}
+      />
     );
 
     const nameInput = await screen.findByPlaceholderText("Enter model name");
     await user.type(nameInput, "gpt-image-1");
     await user.click(screen.getByRole("button", { name: "Add Model" }));
-    await user.type(nameInput, "gpt-4.1");
+    await user.type(nameInput, "gpt-6-luna");
     await user.click(screen.getByRole("button", { name: "Add Model" }));
 
     const imageRow = (await screen.findByText("gpt-image-1")).closest(
@@ -447,7 +516,7 @@ describe("Azure deployments listing", () => {
       const names = body.model_configurations.map(
         (m: { name: string }) => m.name
       );
-      expect(names).toContain("gpt-4.1");
+      expect(names).toContain("gpt-6-luna");
       expect(names).not.toContain("gpt-image-1");
     });
   });
@@ -472,11 +541,11 @@ describe("Azure deployments listing", () => {
     expect(screen.queryByText("Image Deployment")).not.toBeInTheDocument();
   });
 
-  test("an empty single-deployment Target URI asks for a model by name", async () => {
+  test("a single deployment supplies its own model", async () => {
     render(
       <AzureModal
         existingLlmProvider={provider({
-          deployment_name: "gpt-4o",
+          deployment_name: "gpt-6-luna",
           api_version: "2025-01-01-preview",
           model_configurations: [],
         })}
@@ -484,9 +553,7 @@ describe("Azure deployments listing", () => {
       />
     );
 
-    expect(
-      await screen.findByText("Add a model by name below.")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("gpt-6-luna")).toBeInTheDocument();
     expect(
       screen.queryByText(NEEDS_CREDENTIALS_MESSAGE)
     ).not.toBeInTheDocument();

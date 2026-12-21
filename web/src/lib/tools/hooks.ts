@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import type {
@@ -328,14 +328,15 @@ function storage(): Storage | null {
   }
 }
 
-function readConfiguration(key: string): ChatConfiguration {
+/** The configuration stored for a key; null when there is none. */
+function readConfiguration(key: string): ChatConfiguration | null {
   const store = storage();
-  if (!store) return NEUTRAL;
+  if (!store) return null;
   try {
     const raw = store.getItem(key);
-    return raw === null ? NEUTRAL : parseConfiguration(raw);
+    return raw === null ? null : parseConfiguration(raw);
   } catch {
-    return NEUTRAL;
+    return null;
   }
 }
 
@@ -358,6 +359,37 @@ function writeConfiguration(key: string, configuration: ChatConfiguration) {
   try {
     if (isNeutralConfiguration(configuration)) store.removeItem(key);
     else store.setItem(key, JSON.stringify(configuration));
+  } catch {}
+}
+
+/**
+ * A new chat's approval mode, for each account in this browser. Unlike the
+ * rest of a new chat's configuration it stays: each new chat starts in the
+ * mode the user last picked for one, also after a send or a reload. A chat
+ * that exists keeps its own mode on the server.
+ */
+function newChatApprovalModeKey(userId: string): string {
+  return `${STORAGE_PREFIX}:new-chat-approval-mode:${userId}`;
+}
+
+function readNewChatApprovalMode(userId: string): ChatApprovalMode {
+  try {
+    return window.localStorage.getItem(newChatApprovalModeKey(userId)) ===
+      "auto"
+      ? "auto"
+      : "default";
+  } catch {
+    return "default";
+  }
+}
+
+function writeNewChatApprovalMode(userId: string, mode: ChatApprovalMode) {
+  try {
+    if (mode === "default") {
+      window.localStorage.removeItem(newChatApprovalModeKey(userId));
+    } else {
+      window.localStorage.setItem(newChatApprovalModeKey(userId), mode);
+    }
   } catch {}
 }
 
@@ -822,16 +854,34 @@ export function useToolConfiguration(
 
   // Storage is only reachable on the client, so the first paint shows neutral
   // and this corrects it.
+  // Storage is per account, and an anonymous user has no id.
+  const storageUserId = user?.id ?? "anonymous";
+  // The key whose read found a handed-off configuration. Its approval mode
+  // then wins over the account's stored one.
+  const handedOffModeKey = useRef<string | null>(null);
   useEffect(() => {
     if (key !== null && isChatKey(key)) return;
     // Kept only until it is read: a chat that does not exist yet keeps
-    // nothing.
-    setEntry({
-      key,
-      configuration: key === null ? NEUTRAL : readConfiguration(key),
-    });
+    // nothing, apart from its approval mode.
+    const handedOff = key === null ? null : readConfiguration(key);
+    handedOffModeKey.current = handedOff === null ? null : key;
+    setEntry({ key, configuration: handedOff ?? NEUTRAL });
     if (key !== null) clearConfiguration(key);
   }, [key]);
+
+  // Apart from the read above: the user's id arrives after the first read,
+  // and a second read would find the handoff already cleared.
+  useEffect(() => {
+    if (key === null || isChatKey(key) || handedOffModeKey.current === key)
+      return;
+    const approvalMode = readNewChatApprovalMode(storageUserId);
+    setEntry((previous) =>
+      previous.key !== key ||
+      previous.configuration.approvalMode === approvalMode
+        ? previous
+        : { key, configuration: { ...previous.configuration, approvalMode } }
+    );
+  }, [key, storageUserId]);
 
   useEffect(() => {
     if (
@@ -871,8 +921,20 @@ export function useToolConfiguration(
   );
 
   const isChat = key !== null && isChatKey(key);
+  // Until this key's entry is read, the tools are neutral. The approval mode
+  // is the account's, not the key's, so the last one stays: a switch between
+  // two chats that do not exist yet (a new session and a project's page)
+  // must not show the default mode for one paint.
+  const heldApprovalMode = entry.configuration.approvalMode;
+  const unreadConfiguration = useMemo(
+    () =>
+      heldApprovalMode === NEUTRAL.approvalMode
+        ? NEUTRAL
+        : { ...NEUTRAL, approvalMode: heldApprovalMode },
+    [heldApprovalMode]
+  );
   const newChatConfiguration =
-    entry.key !== key ? NEUTRAL : entry.configuration;
+    entry.key !== key ? unreadConfiguration : entry.configuration;
   const configuration = isChat
     ? (chatConfiguration ?? NEUTRAL)
     : newChatConfiguration;
@@ -985,6 +1047,7 @@ export function useToolConfiguration(
         );
         return;
       }
+      writeNewChatApprovalMode(storageUserId, approvalMode);
       setEntry((previous) => {
         if (previous.key !== key) return previous;
         const current = previous.configuration;
@@ -992,7 +1055,7 @@ export function useToolConfiguration(
         return { key, configuration: { ...current, approvalMode } };
       });
     },
-    [key, editChat]
+    [key, editChat, storageUserId]
   );
 
   // Lands before the position that follows reaches this hook, so the key

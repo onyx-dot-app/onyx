@@ -5,6 +5,7 @@ from onyx.prompts.constants import REMINDER_TAG_NO_HEADER
 DATETIME_REPLACEMENT_PAT = "{{CURRENT_DATETIME}}"
 CITATION_GUIDANCE_REPLACEMENT_PAT = "{{CITATION_GUIDANCE}}"
 REMINDER_TAG_REPLACEMENT_PAT = "{{REMINDER_TAG_DESCRIPTION}}"
+DIAGRAM_GUIDANCE_REPLACEMENT_PAT = "{{DIAGRAM_GUIDANCE}}"
 
 
 CONTENT_PENDING_NOTICE = (
@@ -36,10 +37,15 @@ The current date is {DATETIME_REPLACEMENT_PAT}.{CITATION_GUIDANCE_REPLACEMENT_PA
 Answer directly in plain paragraphs. Use headings to organize longer answers and bold text sparingly.
 You use proper Markdown and LaTeX to format your responses for math, scientific, and chemical formulas, symbols, etc.: '$$\\n[expression]\\n$$' for standalone cases and '\\( [expression] \\)' when inline.
 Use inline code for identifiers and short commands. For code blocks, specify the language.
-Use tables when the reader needs to compare values.
+Use tables when the reader needs to compare values.{DIAGRAM_GUIDANCE_REPLACEMENT_PAT}
 
 {REMINDER_TAG_REPLACEMENT_PAT}
 """.lstrip()
+
+
+# For a client that renders Mermaid code blocks, such as the web app.
+DIAGRAM_GUIDANCE = """
+A ```mermaid code block renders as a diagram. Use one for flowcharts, sequences, timelines, and state diagrams."""
 
 
 COMPANY_NAME_BLOCK = """
@@ -145,6 +151,10 @@ NON_VISION_IMAGE_MARKER = (
     "[attached image — file_id: {file_id} — not shown: the current model does "
     "not support image input]"
 )
+
+# In place of the text of a user message that has none, such as files sent
+# with no text. Some providers refuse an empty text block or an empty message.
+NO_TEXT_USER_MESSAGE = "[The user sent no text with this message.]"
 
 # Before each image that a tool returned. The image is tool output, so it
 # must not read as an attachment from the user.

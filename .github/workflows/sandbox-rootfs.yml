@@ -1,0 +1,270 @@
+name: Sandbox Rootfs
+concurrency:
+  group: Sandbox-Rootfs-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_image:
+        description: "Rootfs source image with a pinned tag, for example onyxdotapp/craft-runtime:v5.2.0."
+        type: string
+        required: true
+      version:
+        description: "Version to publish as rootfs-<version>, for example 0.1.0. An existing tag is never replaced."
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      release-tag:
+        description: "Onyx release tag to publish as rootfs-<tag>."
+        type: string
+        required: true
+      audited-digest:
+        description: Image digest from the successful release audit.
+        type: string
+        required: true
+      verified:
+        description: >-
+          Set by deployment.yml after verify-sandbox-rootfs already passed
+          before audit-gate.
+        type: boolean
+        required: false
+        default: false
+      test-run:
+        description: Tag in the ephemeral ECR cache instead of Docker Hub.
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      AWS_OIDC_ROLE_ARN:
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY_IMAGE: onyxdotapp/craft-fc-artifacts
+  ROOTFS_DIR: deployment/craft-fc/rootfs
+
+jobs:
+  # Manual runs stage and audit the image here. Releases use the digest from deployment.yml.
+  build-audit:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    uses: ./.github/workflows/build-ods-audit.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}
+
+  build:
+    name: Build Sandbox Rootfs
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release-tag == ''
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-build
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the manual version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a numeric version such as 0.1.0."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - name: Pin the manual source tag
+        id: source
+        env:
+          SOURCE_IMAGE: ${{ inputs.source_image }}
+        run: |
+          set -euo pipefail
+          if ! [[ "${SOURCE_IMAGE}" =~ ^onyxdotapp/craft-runtime:[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
+            || [[ "${SOURCE_IMAGE}" =~ :(latest|edge|beta)(-dev)?$ ]]; then
+            echo "::error::source_image must be onyxdotapp/craft-runtime:<tag> with a pinned tag."
+            exit 1
+          fi
+          source .github/scripts/runtime-tags.sh
+          digest="$(current_digest "${SOURCE_IMAGE}")"
+          echo "image=${SOURCE_IMAGE}@${digest:?Source image not found}" >> "$GITHUB_OUTPUT"
+
+      - id: build
+        uses: ./.github/actions/build-sandbox-rootfs
+        with:
+          version: ${{ inputs.version }}
+          source-image: ${{ steps.source.outputs.image }}
+
+  audit-gate:
+    name: Audit Sandbox Rootfs
+    needs: [build, build-audit]
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-audit
+      - extras=ecr-cache
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: ./.github/actions/install-ods-audit
+        with:
+          artifact-id: ${{ needs.build-audit.outputs.artifact-id }}
+
+      - uses: ./.github/actions/audit-sandbox-rootfs
+        with:
+          digest: ${{ needs.build.outputs.digest }}
+
+  verify:
+    name: Verify Sandbox Rootfs
+    needs: [build, audit-gate]
+    if: >-
+      !cancelled() && !inputs.verified &&
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped') ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success'))
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - family=m8i.2xlarge
+      - ram=32
+      - nested-virt=true
+      - spot=false
+      - volume=100gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-verify
+      - extras=ecr-cache
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - uses: ./.github/actions/verify-sandbox-rootfs
+        with:
+          digest: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+          template-tag: ${{ inputs.release-tag || inputs.source_image }}
+          test-run: ${{ inputs.test-run }}
+
+  publish:
+    name: Publish Sandbox Rootfs
+    needs: [build, audit-gate, verify]
+    if: >-
+      !cancelled() &&
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped' &&
+        ((inputs.verified && needs.verify.result == 'skipped') || (!inputs.verified && needs.verify.result == 'success'))) ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success' && needs.verify.result == 'success'))
+    runs-on:
+      - runs-on
+      - runner=4cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-publish
+      - extras=ecr-cache
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      IMAGE_TAG: ${{ inputs.test-run && format('craft-fc-rootfs-{0}', inputs.release-tag) || format('rootfs-{0}', inputs.release-tag || inputs.version) }}
+      DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+      TEST_RUN: ${{ inputs.test-run }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check the release tag and audited digest
+        env:
+          RELEASE_TAG: ${{ inputs.release-tag }}
+        run: |
+          if [ "${TEST_RUN}" = "true" ]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::Expected a sanitized test-run tag."
+              exit 1
+            fi
+            if [ "${#IMAGE_TAG}" -gt 128 ]; then
+              echo "::error::Test-run image tag exceeds the 128-character Docker limit."
+              exit 1
+            fi
+          elif [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+            echo "::error::Expected an Onyx release or nightly tag."
+            exit 1
+          fi
+          if ! [[ "${DIGEST}" =~ ^sha256:[a-f0-9]{64}$ ]]; then
+            echo "::error::Missing or invalid audited digest."
+            exit 1
+          fi
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Tag the checked image
+        run: |
+          set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
+          source .github/scripts/runtime-tags.sh
+          tag_sandbox_image "${repo}:${IMAGE_TAG}" "${DIGEST:?}"

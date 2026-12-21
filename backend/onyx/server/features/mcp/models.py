@@ -23,6 +23,7 @@ from onyx.db.enums import (
     MCPOAuthProviderMode,
     MCPServerStatus,
     MCPTransport,
+    OAuthTokenEndpointAuthMethod,
 )
 from onyx.file_store.models import SessionFile
 from onyx.oauth.models import (
@@ -130,6 +131,7 @@ class MCPOAuthDiscoveryResponse(BaseModel):
     supports_client_metadata: bool | None = None
     authorization_endpoint: str | None = None
     token_endpoint: str | None = None
+    token_endpoint_auth_method: OAuthTokenEndpointAuthMethod | None = None
 
 
 class MCPSetupProbeRequest(BaseModel):
@@ -147,11 +149,15 @@ class MCPOAuthProbeResult(BaseModel):
     kind: Literal["oauth"] = "oauth"
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE] | None = None
     discovery: MCPOAuthDiscoveryResponse
+    # A server that needs sign-in answers before the MCP handshake, so its
+    # name can only come from its protected resource metadata.
+    resource_name: str | None = None
 
 
 class MCPUnknownAuthProbeResult(BaseModel):
     kind: Literal["auth_unknown"] = "auth_unknown"
     transport: Literal[MCPTransport.STREAMABLE_HTTP, MCPTransport.SSE] | None = None
+    resource_name: str | None = None
 
 
 class MCPUnreachableProbeResult(BaseModel):

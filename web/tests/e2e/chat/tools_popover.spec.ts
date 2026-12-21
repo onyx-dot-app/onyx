@@ -139,15 +139,14 @@ test.describe("ToolsPopover Tool Toggles", () => {
     await expect(toolOption(page, TOOL_NAMES.internalSearch)).toBeVisible({
       timeout: 10000,
     });
-    await toolsPopover.hoverSearchSources();
+    await toolsPopover.openSearchSources();
 
     // Find the first source switch
     const switches = toolsPopover.sourceSwitches;
     await expect(switches.first()).toBeVisible({ timeout: 5000 });
 
     const firstSwitch = switches.first();
-    const ariaLabel = await firstSwitch.getAttribute("aria-label");
-    const sourceName = ariaLabel?.replace("Toggle ", "") || "";
+    const sourceName = (await firstSwitch.textContent())?.trim() || "";
     expect(sourceName).toBeTruthy();
 
     // Ensure it's enabled, then disable it

@@ -20,6 +20,7 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.settings import ClientRegistrationOptions, RevocationOptions
 from mcp.shared.auth import (
     InvalidRedirectUriError,
+    InvalidScopeError,
     OAuthClientInformationFull,
     OAuthToken,
 )
@@ -70,7 +71,7 @@ from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_e
 from shared_configs.contextvars import get_current_tenant_id
 
 _PKCE_CHALLENGE = re.compile(OAUTH_PROVIDER_SECRET_PATTERN)
-_UNSUPPORTED_SCOPE = "Only read:search and read:chat access are supported"
+_UNSUPPORTED_SCOPE = "Only read:search, read:chat and write:chat access are supported"
 
 
 def _matches_loopback_redirect(requested: AnyUrl, registered: list[AnyUrl]) -> bool:
@@ -105,6 +106,16 @@ class LoopbackRedirectOAuthClient(OAuthClientInformationFull):
             ):
                 return redirect_uri
             raise
+
+    # Every grant carries all supported scopes, so a client registered before
+    # a scope was added may still ask for it.
+    def validate_scope(self, requested_scope: str | None) -> list[str] | None:
+        if requested_scope is None:
+            return None
+        scopes = requested_scope.split()
+        if not is_supported_oauth_provider_scope_request(scopes):
+            raise InvalidScopeError(_UNSUPPORTED_SCOPE)
+        return scopes
 
 
 class OAuthClientMetadataUnavailable(OnyxError):
@@ -406,7 +417,7 @@ class OnyxOAuthProvider(OAuthProvider):
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> RefreshToken | None:
         client_id = client.client_id
-        if not client_id:
+        if not client_id or not refresh_token:
             return None
         info = await run_in_threadpool(
             lambda: _with_authorized_refresh(
@@ -448,6 +459,8 @@ class OnyxOAuthProvider(OAuthProvider):
         return _token_response(pair)
 
     async def load_access_token(self, token: str) -> AccessToken | None:
+        if not token:
+            return None
         async with get_async_session_context_manager() as session:
             result = await resolve_oauth_provider_access_token(
                 session, token, resource=self.settings.mcp_resource_url

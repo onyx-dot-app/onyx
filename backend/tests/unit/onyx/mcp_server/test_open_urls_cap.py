@@ -26,7 +26,7 @@ async def test_open_urls_rejects_more_than_configured_cap(
         "require_access_token",
         lambda: AccessToken(token="test-token", client_id="test", scopes=[]),
     )
-    monkeypatch.setattr(search_module, "_post_model", _no_post)
+    monkeypatch.setattr(search_module, "post_model", _no_post)
 
     urls = [f"https://example.com/{i}" for i in range(4)]
     with pytest.raises(ToolError) as exc:
@@ -56,7 +56,7 @@ async def test_open_urls_sends_the_page_text_once(
         "require_access_token",
         lambda: AccessToken(token="test-token", client_id="test", scopes=[]),
     )
-    monkeypatch.setattr(search_module, "_post_model", _post)
+    monkeypatch.setattr(search_module, "post_model", _post)
 
     result = await search_module.open_urls(["https://example.com"])
 

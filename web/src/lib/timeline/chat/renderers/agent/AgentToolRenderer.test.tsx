@@ -114,6 +114,7 @@ test.each([
   ["send_message", { target: "/root/limerick-6", message: "Hurry" }],
   ["interrupt_agent", { target: "/root/limerick-6" }],
   ["wait_agent", { targets: ["/root/limerick-6"] }],
+  ["wait_agents", { targets: ["/root/limerick-6"] }],
 ])("routes %s to the agent step, not the generic tool step", (name, args) => {
   expect(findRenderer({ packets: call(name, args, "done") })).toBe(
     AgentToolRenderer

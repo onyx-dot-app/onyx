@@ -150,7 +150,7 @@ test.describe("Plugin upload", () => {
     await plugins.setSaveAsNew(false);
     await plugins.expectSaveLine(`Updates ${name} to Onyx version 2`);
     expect(await plugins.saveUpload()).toBe(firstId);
-    await plugins.expectTab("Skills · 1");
+    await plugins.expectSkills([review]);
   });
 
   test("a bad zip shows the reason, and a skill zip keeps the skill flow", async ({

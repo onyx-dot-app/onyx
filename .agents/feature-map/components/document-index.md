@@ -45,6 +45,8 @@ different shard settings on AWS-managed OpenSearch.
   successful searches, the window's p90, the slow p90 threshold (700 ms), each
   slow or failed search, and up to 20 random other searches per minute. The
   current minute reports its elapsed seconds, so its rate is not understated.
+  A third route (`/admin/service-status/workers`) reads the Celery workers
+  for the same page ([[background-jobs]]).
   The admin **Service Status** page (Usage section, hidden on Cloud) shows
   both: a cluster card, the search rate with failed searches, the search
   latency (one faint dot per listed search in its minute's column, the p10 to
@@ -294,6 +296,14 @@ it deletes the old one.
     [[llm-providers]] role; the search settings are its only source. The in-place
     endpoint refuses to turn the feature off while the `ENABLE_CONTEXTUAL_RAG`
     env flag is set ([[indexing-pipeline]]).
+14. `index-prefix-at-client` **`OPENSEARCH_INDEX_PREFIX` applies only in the
+    client.** `document_index/opensearch/client.py` adds the prefix to each
+    index name and search pipeline ID that it sends, and removes it from the
+    index names that it lists, so Postgres and the rest of the code keep the
+    names without it. Several deployments can then keep their data in one
+    cluster (ODS own-data stacks do this). Cluster settings have no prefix;
+    all such deployments share them. `cat_shards` and `allocation_explain`
+    take the name in the cluster.
 
 ## Decisions
 

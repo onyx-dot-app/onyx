@@ -33,7 +33,12 @@
   session detail response. To resume, the caller calls
   `GET /chat/chat-session/{id}/resume-stream?stream_id=<id>&cursor=0`. A 404
   means that nothing can be served at that cursor: no run with that stream ID,
-  or a buffer that is gone or has a gap there. A 200 stream starts with a
+  or a buffer that is gone or has a gap there. Only the owner can resume,
+  unless the call adds `is_shared=True`, as `get-chat-session` does: then any
+  reader of a public shared chat can, and the stream is redacted as a shared
+  read. A private chat with `is_shared=True` returns 404. The tail asks again
+  every 2 seconds whether a shared reader may still read (`reader_allowed`)
+  and ends the stream once the owner made the chat private. A 200 stream starts with a
   `StreamCursor` line. While the turn is in
   preparation, the session reports `is_processing: true` but `current_stream`
   is null, and resume returns 404. Before the next send,
@@ -116,7 +121,9 @@ The two ID lines also carry `mentions`, what the saved question tagged with
 or `integration`. A queued or interrupting turn sends them in the first line
 of its own stream. Session history returns the
 same field on the question. A shared view empties `mentions` on question
-details and on replayed `user_message` packets. Packets and ID lines carry
+details and on replayed `user_message` packets, and a shared resume
+(`is_shared=True`) empties them on live `user_message` packets and ID lines
+(`server/query_and_chat/chat_backend.py:_redact_shared_lines`). Packets and ID lines carry
 only the record of a pick (type, name, version id and skill path), never its skill text. A
 per-model error puts `model_index` in `StreamingError.details`. The resume
 endpoint adds a sixth kind,
@@ -163,6 +170,12 @@ notifications, so no v1 data is lost. v1 stays the default.
 validated against. Families are control (`stop`, `section_end`, `error`,
 `chat_heartbeat`), reasoning, answer (`message_start`, `message_delta`),
 citations, one family per tool, tool approval, tool question, and deep research.
+The visuals tools' packets carry the stable identity in their type, never a
+model-facing name: `widget_guide_start` (`modules`) for a guide call of
+either family's name, and `show_widget_start` (`title`, `widget_code`,
+`complete`) for `show_widget`, built from the call arguments, so replay gives
+the same packet. `complete` is false for a call that stopped while the model
+wrote it. Neither tool has a result packet; the step ends with `section_end`.
 `tool_approval_request` and `tool_approval_resolved`
 come from the runtime's `input_required` and `input_ended` events
 (`chat/renderer.py:ToolRenderer.consume`) at the call's placement, only for
@@ -172,7 +185,8 @@ response's call that started the agent, with `agent_name` set
 ([[mcp-and-custom-tools#chat-approval-records-replay]]).
 `app_name` is the action's integration name, live (`chat/tool_approvals.py`)
 and on replay (`db/chat_response.py`), so the card reads "{action} in {app}".
-A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:get_chat_session`): the viewer may
+A shared view clears it (`backend/onyx/server/query_and_chat/chat_backend.py:_redact_shared_packet`,
+for `get_chat_session` and a shared `resume-stream`): the viewer may
 not have access to the integration.
 `can_approve_for_chat` is false for an action that asks each time
 (`integrations/policy.py:always_asks`): the other-request action of an app,
@@ -275,10 +289,11 @@ and its resolution once decided, for each request of an ended or suspended
 response from its `approval_request` row, and a suspended response ends with
 `stop(awaiting_user)` ([[mcp-and-custom-tools#chat-approval-records-replay]]). `ToolCallArgumentDelta` streams the code of the tools in
 `chat/renderer.py:CODE_ARGUMENT_TOOLS` (the code mode run tool of
-every shape), and the prompt of the tools in `chat/renderer.py:PROMPT_ARGUMENT_TOOLS`
-(`generate_image`), while the model writes it, with the tool name as `tool_type`; the code
+every shape), and the string arguments of the tools in `chat/renderer.py:TEXT_ARGUMENT_TOOLS`
+(the image prompt of `generate_image`, and the `title` and `widget_code` of
+`show_widget`), while the model writes them, with the tool name as `tool_type`; the code
 mode run tool of every shape is `execute_code` (backend
-`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). The image step shows
+`tools/constants.py:EXECUTE_CODE_TOOL_NAME`), the type that clients know (client `CODE_MODE_TOOL_TYPE`). Web and mobile draw the visual from the deltas until `show_widget_start` supplies the saved code. The image step shows
 the prompt until the revised prompts arrive. Native model reasoning streams
 as reasoning packets.
 
@@ -617,7 +632,9 @@ its background task end ([[#pure-asgi-middleware]]).
     polls while `has_startable_input` or `has_active_subagents` is true, and
     checks `current_stream` and `latest_response_id` (the newest response on
     the selected branch) to follow automatic replies, including replies that
-    finish between polls. An automatic reply's
+    finish between polls. The same branch read supplies `latest_response_status`.
+    A continuation can finish between polls and keep its response ID.
+    An automatic reply's
     `MessageResponseIDInfo` has no `user_message_id`; session history returns
     its hidden parent with `message_type: "agent_results"`.
     Other clients wait for the session to become idle. Mobile's

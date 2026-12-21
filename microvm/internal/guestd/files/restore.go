@@ -31,6 +31,11 @@ type RestoreSpec struct {
 	// Roots: nil means the configured capture roots.
 	Roots  []string
 	Limits Limits
+	// Owner, when set, gets the session directory (mode 0700, see
+	// privateSession) and all that the restore makes, in place of the
+	// configured owner. So no other user can open a file of the restore at
+	// any time.
+	Owner *Owner
 }
 
 // RestoreSummary describes a restore.
@@ -113,22 +118,45 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 	defer unlock()
-	root, err := s.openSession(spec.SessionID, true)
-	if err != nil {
-		return sum, err
+	var root, st, sessions *os.Root
+	var staging string
+	if spec.Owner != nil {
+		// The session can be one that an older daemon left open, which only
+		// an adoption makes private. A rejected archive must not change the
+		// session, so the archive goes first into a private directory of the
+		// sessions root, and the adoption comes after the checks.
+		if err := ValidSessionID(spec.SessionID); err != nil {
+			return sum, err
+		}
+		sessions, err = s.openOwnedDir(path.Dir(s.cfg.SessionsRoot), path.Base(s.cfg.SessionsRoot), true)
+		if err != nil {
+			return sum, err
+		}
+		defer func() { _ = sessions.Close() }()
+		removeAdoptLeftovers(sessions, spec.SessionID)
+		staging = randName(adoptName(spec.SessionID))
+		if err := sessions.Mkdir(staging, 0o700); err != nil {
+			return sum, fsErr(err)
+		}
+		defer func() { _ = sessions.RemoveAll(staging) }()
+		st, err = sessions.OpenRoot(staging)
+	} else {
+		root, err = s.openSession(spec.SessionID, true)
+		if err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.Close() }()
+		// A root that stays in the trash and is not in the archive would be lost.
+		if err := removeLeftovers(root); err != nil {
+			return sum, fmt.Errorf("recover an interrupted restore: %w", err)
+		}
+		staging = randName(stagingPrefix)
+		if err := root.Mkdir(staging, 0o700); err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.RemoveAll(staging) }()
+		st, err = root.OpenRoot(staging)
 	}
-	defer func() { _ = root.Close() }()
-	// A root that stays in the trash and is not in the archive would be lost.
-	if err := removeLeftovers(root); err != nil {
-		return sum, fmt.Errorf("recover an interrupted restore: %w", err)
-	}
-
-	staging := randName(stagingPrefix)
-	if err := root.Mkdir(staging, 0o700); err != nil {
-		return sum, err
-	}
-	defer func() { _ = root.RemoveAll(staging) }()
-	st, err := root.OpenRoot(staging)
 	if err != nil {
 		return sum, err
 	}
@@ -144,6 +172,9 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 	x := &extractor{root: st, lim: lim, allowed: setOf(roots), sum: &sum, present: map[string]bool{},
 		made: map[string]bool{}, buf: make([]byte, 1<<20), budget: br,
 		own: func(name string) error { return s.own(st, name) }}
+	if o := spec.Owner; o != nil {
+		x.own = func(name string) error { return s.ownPrivate(st, name, *o) }
+	}
 	if err := x.run(ctx, tar.NewReader(br)); err != nil {
 		return sum, err
 	}
@@ -158,6 +189,21 @@ func (s *Store) Restore(ctx context.Context, spec RestoreSpec, r io.Reader) (Res
 		return sum, err
 	}
 
+	if spec.Owner != nil {
+		if root, err = s.makePrivate(sessions, spec.SessionID, *spec.Owner); err != nil {
+			return sum, err
+		}
+		defer func() { _ = root.Close() }()
+		if err := removeLeftovers(root); err != nil {
+			return sum, fmt.Errorf("recover an interrupted restore: %w", err)
+		}
+		inner := randName(stagingPrefix)
+		if err := sessions.Rename(staging, spec.SessionID+"/"+inner); err != nil {
+			return sum, fsErr(err)
+		}
+		staging = inner
+		defer func() { _ = root.RemoveAll(inner) }()
+	}
 	if err := swapRoots(root, staging, swap, x.present); err != nil {
 		return sum, err
 	}

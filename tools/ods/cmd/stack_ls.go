@@ -16,7 +16,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/devstack"
-	"github.com/onyx-dot-app/onyx/tools/ods/internal/docker"
 	"github.com/onyx-dot-app/onyx/tools/ods/internal/prompt"
 )
 
@@ -98,7 +97,7 @@ With --volumes, prune also deletes the Docker volumes of each orphan,
 including a removed stack that left only its volumes. Idle stacks always
 keep their volumes.
 
-With --idle DURATION, prune also stops each isolated stack whose worktree had
+With --idle DURATION, prune also stops each isolated or own-data stack whose worktree had
 no activity for DURATION. Activity is the stack start, a Git operation in the
 worktree (commit, checkout, add, rebase), a change to a modified or untracked
 file, or a running coding agent (claude, codex, opencode, cursor-agent) whose
@@ -159,7 +158,9 @@ pruned stack again.`,
 			}
 			var orphans []devstack.StackRow
 			for _, row := range rows {
-				if row.Status == devstack.StatusOrphaned {
+				// The shared servers keep their volumes, and an own-data
+				// stack has none: its data stays on the shared servers.
+				if row.Status == devstack.StatusOrphaned && row.Mode != devstack.SharedServers && row.Mode != devstack.OwnData {
 					orphans = append(orphans, row)
 				}
 			}
@@ -194,7 +195,7 @@ pruned stack again.`,
 	}
 	cmd.Flags().BoolVar(&yes, "yes", false, "Do not ask for confirmation (the --volumes confirmation is still asked)")
 	cmd.Flags().BoolVar(&volumes, "volumes", false, "Also delete the Docker volumes of the orphaned stacks (idle stacks keep theirs)")
-	cmd.Flags().DurationVar(&idle, "idle", 0, "Also stop isolated stacks whose worktree had no activity for this long, such as 6h")
+	cmd.Flags().DurationVar(&idle, "idle", 0, "Also stop isolated and own-data stacks whose worktree had no activity for this long, such as 6h")
 	cmd.Flags().DurationVar(&stopTimeout, "timeout", 20*time.Second, "Grace period before a service is killed")
 	cmd.Flags().DurationVar(&lockWait, "lock-wait", 10*time.Minute, "How long to wait for another lifecycle command on a stack")
 	return cmd
@@ -264,16 +265,13 @@ func projectInCheckout(project string) bool {
 	if err != nil {
 		return false
 	}
-	mode := devstack.Shared
-	if rootIsolated {
-		mode = devstack.Isolated
-	}
+	mode := runtimeMode()
 	stack, err := devstack.Open(cwd, project, mode)
 	if err != nil {
 		return false
 	}
 	st, err := stack.ReadState()
-	if err != nil || st == nil || st.Project != docker.NormalizeProjectName(project) {
+	if err != nil || st == nil || st.Project != stack.Project {
 		return false
 	}
 	return mode != devstack.Shared || st.Root == stack.Root
@@ -286,6 +284,8 @@ func logProjectResult(result *devstack.ProjectResult) {
 		parts = append(parts, "containers and volumes removed")
 	case result.ComposeDown:
 		parts = append(parts, "containers removed")
+	case result.KeptData:
+		parts = append(parts, "its data kept on the shared servers")
 	}
 	if result.ReleasedLeases > 0 {
 		parts = append(parts, fmt.Sprintf("%d port lease(s) released", result.ReleasedLeases))
@@ -355,6 +355,8 @@ func stackRowName(row devstack.StackRow) string {
 		name += " (frontend)"
 	case devstack.SharedModelServer:
 		name += " (shared model server)"
+	case devstack.SharedServers:
+		name += " (shared servers)"
 	}
 	return name
 }

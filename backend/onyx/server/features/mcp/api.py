@@ -88,11 +88,11 @@ router.include_router(client_metadata_router)
 admin_router = APIRouter(prefix="/admin/mcp")
 
 
-@admin_router.post("/probe")
-async def stream_admin_mcp_probe(
+@router.post("/probe")
+async def stream_mcp_setup_probe(
     request: MCPSetupProbeRequest,
     _user: User = Depends(
-        require_permission(Permission.MANAGE_ACTIONS, allow_scope=True)
+        require_permission(Permission.CREATE_INTEGRATIONS, allow_scope=True)
     ),
 ) -> StreamingResponse:
     return StreamingResponse(
@@ -115,7 +115,8 @@ async def discover_admin_oauth(
     server_url = await run_in_threadpool(
         lambda: _get_authorized_discovery_url(request.server_id, user)
     )
-    return await discover_oauth_capabilities(server_url)
+    discovery, _ = await discover_oauth_capabilities(server_url)
+    return discovery
 
 
 def _get_authorized_discovery_url(server_id: int, user: User) -> str:

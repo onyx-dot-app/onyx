@@ -349,6 +349,7 @@ class ContentFilter:
                 update={
                     "source_type": self._filters["source_type"],
                     "document_set": scope.document_set_names or None,
+                    "forced_document_set": scope.required_document_set_names or None,
                     "attached_document_ids": attached_document_ids or None,
                     "hierarchy_node_ids": scope.hierarchy_node_ids or None,
                     "updated_at_range": scope.updated_at_range,

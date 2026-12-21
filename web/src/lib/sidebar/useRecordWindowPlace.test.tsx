@@ -92,7 +92,7 @@ test("a run's chat opened by a plain link leaves the Chats place as it was", asy
 
 test("a shared chat is not the user's place in Chats", () => {
   rememberWindowPlace("chat", "/app?chatId=own");
-  at("/app/shared/someone-elses");
+  at("/app?sharedChatId=someone-elses");
   renderHook(() => useRecordWindowPlace());
   expect(getWindowPlaces().chat).toBe("/app?chatId=own");
 });
@@ -109,4 +109,12 @@ test("a place that is not a page of this app sends the tab home", () => {
   rememberWindowPlace("agents", "//evil.example/app");
   const view = renderHook(() => useRailLink());
   expect(view.result.current("agents").href).toBe("/app/agents");
+});
+
+test("Customize links directly to Skills until the user visits another tab", () => {
+  at("/app");
+  const { result } = renderHook(() => useRailLink());
+  expect(result.current("customize").href).toBe("/app/customize/skills");
+  act(() => rememberWindowPlace("customize", "/app/customize/plugins"));
+  expect(result.current("customize").href).toBe("/app/customize/plugins");
 });

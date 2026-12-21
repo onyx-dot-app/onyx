@@ -19,6 +19,7 @@ function Options() {
   const [saved, setSaved] = useState<"plain" | "newTab" | null>(null);
   const [loaded, setLoaded] = useState(false);
   const saveTimer = useRef(0);
+  const pendingDomain = useRef<string | null>(null);
   const statusTimer = useRef(0);
   // Only the newest read shows, and a read does not undo a field's later edit.
   const latestRead = useRef(0);
@@ -42,13 +43,34 @@ function Options() {
     });
   }, [managed]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    function onChange(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+      const change = changes[KEYS.USE_ONYX_AS_DEFAULT_NEW_TAB];
+      if (area !== "local" || !change || newTabManaged) return;
+      newTabEdits.current += 1;
+      setNewTab(!!change.newValue);
+    }
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
+  }, [newTabManaged]);
+
+  useEffect(() => {
+    function flushDomain() {
+      if (pendingDomain.current === null || domainManaged) return;
+      clearTimeout(saveTimer.current);
+      void chrome.storage.local.set({
+        [KEYS.ONYX_DOMAIN]: normalizeDomain(pendingDomain.current),
+      });
+      pendingDomain.current = null;
+    }
+    window.addEventListener("pagehide", flushDomain);
+    return () => {
+      window.removeEventListener("pagehide", flushDomain);
       clearTimeout(saveTimer.current);
       clearTimeout(statusTimer.current);
-    },
-    []
-  );
+      pendingDomain.current = null;
+    };
+  }, [domainManaged]);
 
   function save(values: { domain?: string; newTab?: boolean }) {
     const update: Record<string, unknown> = {};
@@ -67,7 +89,11 @@ function Options() {
     domainEdits.current += 1;
     setDomain(value);
     clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => save({ domain: value }), SAVE_DELAY_MS);
+    pendingDomain.current = value;
+    saveTimer.current = window.setTimeout(() => {
+      pendingDomain.current = null;
+      save({ domain: value });
+    }, SAVE_DELAY_MS);
   }
 
   function onNewTab(value: boolean) {

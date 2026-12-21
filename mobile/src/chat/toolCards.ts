@@ -13,7 +13,7 @@ export interface ToolCardSpec<Entry, Local, Card> {
   card: (entry: Entry, local: Local | undefined) => Card;
 }
 
-// A card (an approval request or a question) follows the display groups of its own turn and of
+// A card (an approval request, question, or visual) follows the display groups of its own turn and of
 // every earlier turn; cards of one turn keep their order.
 export function orderCardsByTurn<
   G extends { turn_index: number },

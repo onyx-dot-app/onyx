@@ -51,13 +51,26 @@ export class MarketplacesPage {
       ).toBeVisible();
   }
 
-  async showUnusable(count: number): Promise<void> {
+  /** Picks an option of the confirm step's status filter, such as
+   * "Cannot use (1)". */
+  async filterByStatus(option: string): Promise<void> {
     await this.main
-      .getByRole("button", {
-        name: `Show ${count} ${count === 1 ? "entry" : "entries"} that Onyx cannot use`,
-        exact: true,
-      })
+      .getByRole("combobox", { name: "Filter by status", exact: true })
       .click();
+    await this.page.getByRole("option", { name: option, exact: true }).click();
+  }
+
+  /** Opens the details of one plugin of the confirm step, checks them and
+   * closes the dialog. */
+  async expectEntryDetails(name: string, texts: string[]): Promise<void> {
+    await this.main
+      .getByRole("row", { name: `Show the details of ${name}`, exact: true })
+      .click();
+    const dialog = this.page.getByRole("dialog");
+    for (const text of texts)
+      await expect(dialog.getByText(text, { exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
   }
 
   /** Adds the marketplace; its page opens. */

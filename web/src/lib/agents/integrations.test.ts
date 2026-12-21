@@ -38,6 +38,7 @@ const action: IntegrationActionView = {
   always_asks: false,
   argument_names: [],
   mcp_server_id: null,
+  can_test: false,
 };
 
 const integration: AgentCatalogIntegration = {
@@ -160,6 +161,17 @@ test("a restored form draft drops settings that name an action by key", () => {
       argument_overrides: [{ action: 5, argument: "title", value: "x" }],
     }),
   ]);
+});
+
+test("a restored form draft reads a saved Auto as Ask", () => {
+  const saved = {
+    ...draft(),
+    default: "auto",
+    actions: { 5: "auto", 6: "allow" },
+  };
+  expect(
+    restoreIntegrationDrafts([saved as unknown as AgentIntegrationDraft])
+  ).toEqual([draft({ default: "ask", actions: { 5: "ask", 6: "allow" } })]);
 });
 
 // ── Argument overrides ───────────────────────────────────────────────────────

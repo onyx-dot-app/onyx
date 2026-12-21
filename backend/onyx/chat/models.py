@@ -84,7 +84,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolApprovalRequest,
     ToolQuestionRequest,
 )
-from onyx.skills.models import AgentDefinition
+from onyx.skills.models import AgentDefinition, ChatSkill, SkillsCatalog
 from onyx.tools.file_snapshot import SavedChatFile, SavedContextFiles, SavedLoadedFile
 from onyx.tools.models import (
     ChatFile,
@@ -99,6 +99,7 @@ from onyx.tools.tool_implementations.api_app.base_tool_types import ToolResultTy
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
+    DeferredNamespace,
     SavedCodeCell,
 )
 from onyx.tools.tool_implementations.question.models import (
@@ -114,6 +115,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.tools.tool_name import model_tool_name
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 
 MAX_DISCOVERED_AGENTS = 128
 _MESSAGE_ADAPTER = TypeAdapter(Message)
@@ -152,6 +154,20 @@ class PromptMetadata(CompactionMetadata):
     should_cache: bool = False
     file_id: str | None = None
     is_reminder: bool = False
+
+
+class StepReplay(BaseModel):
+    """What a run that binds thinking to the conversation resends: each
+    earlier step's context before that step's message, by message id, and
+    the thinking of `thinking_ids` only."""
+
+    model_config = ConfigDict(frozen=True)
+    # The length of the history the contexts were built from. A shorter
+    # history was compacted, so its messages no longer match the thinking.
+    history_length: int
+    context: list[Message]
+    earlier_context: dict[str, list[Message]]
+    thinking_ids: frozenset[str]
 
 
 class ChatInputMetadata(InputMessageMetadata):
@@ -371,6 +387,52 @@ class ToolAutoApproval(BaseModel):
     reason: str | None
 
 
+class MemorySection(BaseModel):
+    """MEMORY.md and the names of the user's other memory files, as the
+    user-information prompt holds them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    index: str
+    # The name that the model calls the memory read function by; the prompt
+    # lists the other files only with one, and `files` is then empty.
+    reader: str | None = None
+    files: tuple[str, ...] = ()
+
+
+class ContextSnapshot(BaseModel):
+    """The prompt sections before the history that can change between
+    turns: the deferred code mode namespaces, MEMORY.md and the skills
+    catalog. None (or no namespaces) when the prompt has no such section."""
+
+    model_config = ConfigDict(frozen=True)
+
+    namespaces: tuple[DeferredNamespace, ...] = ()
+    memory: MemorySection | None = None
+    skills: SkillsCatalog | None = None
+
+
+CONTEXT_SECTIONS: tuple[str, ...] = tuple(ContextSnapshot.model_fields)
+
+
+class ContextChange(BaseModel):
+    """The chat context of one step, as the step keeps it in memory, in run
+    checkpoints and in saved history: the sections that differ from the step
+    before (every section when there is none). History readers fold the
+    changes (chat/context_snapshot.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # The prompt prefix holds the snapshot from this step on; earlier
+    # changes are not told again.
+    baseline: bool = False
+    # At a baseline: the last message that the compaction checkpoint covered.
+    checkpoint: Annotated[str | None, OMITTED_WHEN_NONE] = None
+    sections: tuple[str, ...] = ()
+    # The values of `sections`; the others keep their defaults.
+    snapshot: ContextSnapshot = Field(default_factory=ContextSnapshot)
+
+
 class MessageRendering(BaseModel):
     """Chat display settings retained with one generated message for history replay."""
 
@@ -383,6 +445,8 @@ class MessageRendering(BaseModel):
     citation_documents: dict[int, str] = Field(default_factory=dict)
     document_ids: list[str] = Field(default_factory=list)
     pre_answer_seconds: float | None = None
+    # The step's chat context change (ChatMessageMetadata.context).
+    context: Annotated[ContextChange | None, OMITTED_WHEN_NONE] = None
 
 
 class RunDocuments(BaseModel):
@@ -605,6 +669,7 @@ class ChatInbox(BaseModel):
 
     branch: ChatBranch
     selected_response_id: int | None
+    selected_response_status: RunStatus | None = None
     # The running selected response and running background agents. Each can
     # have lost its owner; parked runs have none and are not listed.
     running_response_ids: list[int] = Field(default_factory=list)
@@ -736,6 +801,10 @@ class ChatMessageMetadata(BaseModel):
     documents: list[SearchDoc] = Field(default_factory=list)
     include_citations: bool = True
     elapsed_seconds: float = 0
+    # How the chat context that the model was told of before it generated
+    # this message differs from the step before (chat/context_snapshot.py);
+    # None when it does not.
+    context: ContextChange | None = None
 
 
 class ReceivedAgentInputs(BaseModel):
@@ -1064,7 +1133,12 @@ class ChatFeatureState(BaseModel):
     session_files_prompt: str | None = None
     request_context: str | None = None
     reminders_enabled: bool
+    # A checkpoint without this field resumes without the diagram line.
+    renders_diagrams: bool = False
     timezone: str = "UTC"
+    # The root offers the scheduled task tools. A checkpoint without this
+    # field has them when its saved step offered them.
+    schedule_tools: bool = False
 
     elapsed_seconds: float
     citation_sources: dict[int, SearchDoc]
@@ -1104,6 +1178,7 @@ class ChatTurnSetup(BaseModel):
     # The browser that the turn's browser tools drive; None: no browser
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None
+    browser_switch: bool = False
     # The chat's files in its sandbox (chat/files.py:place_chat_files); none
     # without the sandbox tools.
     vm_chat_files: list[VmChatFile]
@@ -1111,8 +1186,19 @@ class ChatTurnSetup(BaseModel):
     copy_vm_chat_files: bool
     question_tool: bool = False
     schedule_tools: bool = False
+    # The turn's chat session is an Onyx chat (OTHER_SURFACE_ORIGINS): its root
+    # agent's prompt has the Mermaid line, and it gets the visuals tools.
+    renders_rich_answers: bool
+    # The turn offers the connector directory functions
+    # (tools/tool_implementations/connectors/connector_tools.py).
+    connector_tools: bool = False
     checkpoint: CompactionCheckpoint | None
     user_message_id: int | None
+    # The turn that first answers a user message opens the message's trace
+    # (`trace_id`). Each later turn of the message's work continues it
+    # (`root_trace_id`), so the work shows as one trace.
+    trace_id: str | None
+    root_trace_id: str | None
     mentions: list[RecordedMention]
     user_identity: LLMUserIdentity
     responses: list[ReservedChatResponse]
@@ -1143,9 +1229,14 @@ class ChatTurnSetup(BaseModel):
     use_memories: bool
     enable_memory_tool: bool
     search_past_chats: bool
-    # The turn offers the skill tools when the user had custom skills as it
-    # started; the tools and each agent's catalog read the current skills.
-    has_chat_skills: bool
+    # A restricted API key's turn: its agents get only the agent's search
+    # tool and start no subagents.
+    search_only: bool = False
+    # The user's chat skills when the turn starts, with the built-ins for the
+    # connector functions of the selected models' families. Each agent's
+    # catalog lists those of its model's family; the skill tools read the
+    # current skills on each call.
+    chat_skills: list[ChatSkill]
     # The turn offers the skill authoring tools, which create and change the
     # user's skills (tools/tool_implementations/skills/authoring_tools.py).
     skill_authoring: bool = False

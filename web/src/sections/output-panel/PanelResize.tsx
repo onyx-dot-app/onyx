@@ -241,6 +241,7 @@ export function PanelSizeButton({
     <Button
       icon={full ? SvgFold : SvgMaximize2}
       prominence="tertiary"
+      size="md"
       aria-label={full ? restoreLabel : expandLabel}
       tooltip={full ? restoreLabel : expandLabel}
       onClick={onToggle}

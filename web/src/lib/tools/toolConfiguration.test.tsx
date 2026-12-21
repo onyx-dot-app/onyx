@@ -65,6 +65,7 @@ jest.mock("@/providers/UserProvider", () => ({
 
 beforeEach(() => {
   sessionStorage.clear();
+  localStorage.clear();
   mockChatId = "abc";
   mockActiveAgent = undefined;
   mockUser = SIGNED_IN;
@@ -252,6 +253,54 @@ describe("useToolConfiguration: a chat that does not exist yet", () => {
     leave();
     const { result: again } = renderHook(() => useToolConfiguration(7));
     expect(again.current.filters.selectedSources).toBeNull();
+  });
+
+  test("keeps its approval mode for the next new chat, for each account", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    unmount();
+
+    const { result: back, unmount: leave } = renderHook(() =>
+      useToolConfiguration(7)
+    );
+    expect(back.current.approvalMode).toBe("auto");
+    leave();
+
+    mockUser = { ...SIGNED_IN, id: "another-user" };
+    const { result: other } = renderHook(() => useToolConfiguration(7));
+    expect(other.current.approvalMode).toBe("default");
+  });
+
+  test("a hand-off survives the account loading, and its approval mode wins", () => {
+    localStorage.setItem("onyx:tools:new-chat-approval-mode:user", "default");
+    sessionStorage.setItem(
+      "onyx:tools:new:7",
+      JSON.stringify({
+        tools: {},
+        filters: { selectedSources: ["notion"] },
+        approvalMode: "auto",
+      })
+    );
+    mockUser = null;
+    const { result, rerender } = renderHook(() => useToolConfiguration(7));
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("auto");
+
+    mockUser = SIGNED_IN;
+    rerender();
+    expect(result.current.filters.selectedSources).toEqual(["notion"]);
+    expect(result.current.approvalMode).toBe("auto");
+  });
+
+  test("a handed-off approval mode wins over the stored one", () => {
+    const { result, unmount } = renderHook(() => useToolConfiguration(7));
+    act(() => result.current.setApprovalMode("auto"));
+    act(() => result.current.handOffToNewChatWith(8));
+    unmount();
+    localStorage.removeItem("onyx:tools:new-chat-approval-mode:user");
+
+    const { result: handedOff } = renderHook(() => useToolConfiguration(8));
+    expect(handedOff.current.approvalMode).toBe("auto");
   });
 });
 

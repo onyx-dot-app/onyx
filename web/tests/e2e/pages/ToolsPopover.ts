@@ -11,14 +11,17 @@ export class ToolsPopover {
   constructor(page: Page) {
     this.page = page;
     this.toggle = page.getByTestId("action-management-toggle");
-    this.popover = page.getByTestId("tool-options");
-    this.searchSources = page.getByRole("dialog", {
-      name: "Select Search Sources",
+    this.popover = page.getByRole("menu", { name: "Manage Actions" });
+    // The sources are a view of the same menu: it takes the place of the
+    // first list.
+    this.searchSources = this.popover.filter({
+      has: page.getByRole("menuitem", { name: /All Sources$/ }),
     });
-    this.sourceSwitches = this.searchSources.getByRole("switch");
-    this.enabledSourceSwitches = this.searchSources.getByRole("switch", {
-      checked: true,
-    });
+    this.sourceSwitches = this.searchSources.getByRole("menuitemcheckbox");
+    this.enabledSourceSwitches = this.searchSources.getByRole(
+      "menuitemcheckbox",
+      { checked: true }
+    );
   }
 
   async open(): Promise<void> {
@@ -33,7 +36,7 @@ export class ToolsPopover {
   }
 
   toolRow(name: string): Locator {
-    return this.popover.getByRole("button", { name }).first();
+    return this.popover.getByRole("menuitem", { name }).first();
   }
 
   async setToolEnabled(name: string, enabled: boolean): Promise<void> {
@@ -59,22 +62,18 @@ export class ToolsPopover {
     await expect(this.searchSources).toBeVisible();
   }
 
-  async hoverSearchSources(): Promise<void> {
-    await this.open();
-    await this.toolRow("Internal Search").hover();
-    await expect(this.searchSources).toBeVisible();
-  }
-
   async closeSearchSources(): Promise<void> {
-    await this.searchSources
+    // The Back button is in the view's search field, outside the menu.
+    await this.page
+      .locator(".opal-dropdown-card")
       .getByRole("button", { name: "Back", exact: true })
       .click();
     await expect(this.searchSources).toBeHidden();
   }
 
   sourceToggle(sourceName: string): Locator {
-    return this.searchSources.getByRole("switch", {
-      name: `Toggle ${sourceName}`,
+    return this.searchSources.getByRole("menuitemcheckbox", {
+      name: sourceName,
       exact: true,
     });
   }

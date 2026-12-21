@@ -38,7 +38,7 @@ NET_ON_FILE = "/run/fc-net-on"
 ENV = dict(
     os.environ,
     HOME="/home/sandbox",
-    PATH="/workspace/.venv/bin:/usr/local/bin:/usr/bin:/bin",
+    PATH="/opt/onyx/python/bin:/usr/local/bin:/usr/bin:/bin",
 )
 NET_ENV = {
     "HTTP_PROXY": PROXY_URL,

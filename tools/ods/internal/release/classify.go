@@ -9,21 +9,21 @@ import (
 // Classification is the build-routing decision for a pushed tag: which images
 // deployment.yml builds, and which Docker tags they receive.
 type Classification struct {
-	BuildDesktop     bool
-	BuildWeb         bool
-	BuildWebCloud    bool
-	BuildBackend     bool
-	BuildModelServer bool
-	BuildSandbox     bool
-	PublishCraftFC   bool
-	IsCloudTag       bool
-	IsBeta           bool
-	IsBetaStandalone bool
-	IsStable         bool
-	IsLatest         bool
-	IsTestRun        bool
-	SanitizedTag     string
-	ShortSHA         string
+	BuildDesktop              bool
+	BuildWeb                  bool
+	BuildWebCloud             bool
+	BuildBackend              bool
+	BuildModelServer          bool
+	BuildSandbox              bool
+	PublishSandboxFirecracker bool
+	IsCloudTag                bool
+	IsBeta                    bool
+	IsBetaStandalone          bool
+	IsStable                  bool
+	IsLatest                  bool
+	IsTestRun                 bool
+	SanitizedTag              string
+	ShortSHA                  string
 }
 
 // Routing patterns are deliberately looser than the policy regexes used by
@@ -81,10 +81,10 @@ func Classify(ref, sha, event string) (Classification, error) {
 
 	c.BuildSandbox = c.IsTestRun || isStable || isBeta || isCloud || isWholeStack
 
-	// The Craft Firecracker images publish under the tag itself, so only a
+	// The sandbox Firecracker images publish under the tag itself, so only a
 	// tag a deployment pins gets them: stable, beta, nightly-latest and a
 	// well-formed cloud tag (not the loose cloud substring above).
-	c.PublishCraftFC = !c.IsTestRun &&
+	c.PublishSandboxFirecracker = !c.IsTestRun &&
 		(isStable || isBeta || hasPrefixFold(ref, "nightly-latest-") || IsCloudTag(ref))
 
 	if isCloud {
@@ -133,7 +133,7 @@ func (c Classification) GitHubOutput() string {
 		{"build-backend", boolOutput(c.BuildBackend)},
 		{"build-model-server", boolOutput(c.BuildModelServer)},
 		{"build-sandbox", boolOutput(c.BuildSandbox)},
-		{"publish-craft-fc", boolOutput(c.PublishCraftFC)},
+		{"publish-sandbox-firecracker", boolOutput(c.PublishSandboxFirecracker)},
 		{"is-cloud-tag", boolOutput(c.IsCloudTag)},
 		{"is-beta", boolOutput(c.IsBeta)},
 		{"is-beta-standalone", boolOutput(c.IsBetaStandalone)},

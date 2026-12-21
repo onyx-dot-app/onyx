@@ -8,6 +8,7 @@ from onyx.configs.app_configs import (
     OPENSEARCH_ADMIN_PASSWORD,
     OPENSEARCH_ADMIN_USERNAME,
     OPENSEARCH_HOST,
+    OPENSEARCH_INDEX_PREFIX,
     OPENSEARCH_REST_API_PORT,
     OPENSEARCH_USE_SSL,
 )
@@ -24,9 +25,10 @@ _BACKFILL_LOCK_TIMEOUT_S = 60 * 5
 
 
 def mark_cc_pair_ids_backfill_complete() -> None:
-    """Marks the cc_pair_ids backfill of the current index as complete. A reset
-    wipes its progress, and the beat task can take minutes to finish it. Holds
-    the backfill's lock, so a running backfill cannot overwrite the result."""
+    """Marks the cc_pair_ids backfill of the current index as complete, so
+    search enforces cc-pair access. A reset wipes its progress, and the beat
+    task can take minutes to finish it. Holds the backfill's lock, so a running
+    backfill cannot overwrite the result."""
     lock = get_redis_client().lock(
         OnyxRedisLocks.CC_PAIR_IDS_BACKFILL_LOCK, timeout=_BACKFILL_LOCK_TIMEOUT_S
     )
@@ -93,7 +95,9 @@ class DocumentIndexClient:
             "query": {"terms": {"document_id": document_ids}},
         }
         try:
-            result = self.opensearch.search(index=index_name, body=body)
+            result = self.opensearch.search(
+                index=OPENSEARCH_INDEX_PREFIX + index_name, body=body
+            )
         except NotFoundError:
             return []
 

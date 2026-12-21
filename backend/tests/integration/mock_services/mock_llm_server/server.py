@@ -188,22 +188,26 @@ def _sse(
     reply: Reply, body: dict[str, Any], gate: threading.Event | None = None
 ) -> Iterator[str]:
     model = str(body.get("model", ""))
+
+    def hold(gate: threading.Event) -> Iterator[str]:
+        deadline = time.monotonic() + _GATE_TIMEOUT_S
+        while not gate.wait(
+            min(_GATE_HEARTBEAT_INTERVAL_S, _GATE_TIMEOUT_S)
+            if reply.heartbeat_while_paused
+            else _GATE_TIMEOUT_S
+        ):
+            if time.monotonic() >= deadline:
+                raise TimeoutError("mock LLM stream gate was not released")
+            # Whitespace reaches adapters that discard empty transport heartbeats.
+            yield _delta(model, {"content": " "})
+
     yield _delta(model, {"role": "assistant", "content": ""})
     for piece in _fragments(reply.reasoning or ""):
         yield _delta(model, {"reasoning_content": piece})
     for index, piece in enumerate(_fragments(reply.text or "")):
         yield _delta(model, {"content": piece})
         if index == 0 and gate is not None:
-            deadline = time.monotonic() + _GATE_TIMEOUT_S
-            while not gate.wait(
-                min(_GATE_HEARTBEAT_INTERVAL_S, _GATE_TIMEOUT_S)
-                if reply.heartbeat_while_paused
-                else _GATE_TIMEOUT_S
-            ):
-                if time.monotonic() >= deadline:
-                    raise TimeoutError("mock LLM stream gate was not released")
-                # Whitespace reaches adapters that discard empty transport heartbeats.
-                yield _delta(model, {"content": " "})
+            yield from hold(gate)
     if reply.error_after_text is not None:
         error = {"message": reply.error_after_text, "type": "server_error"}
         yield f"data: {json.dumps({'error': error})}\n\n"
@@ -219,6 +223,9 @@ def _sse(
                 function = {"arguments": call_fragments[position]}
                 call_delta = {"index": index, "function": function}
                 yield _delta(model, {"tool_calls": [call_delta]})
+        # A reply without text holds after the first part of its arguments.
+        if position == 0 and gate is not None and not reply.text:
+            yield from hold(gate)
     yield _delta(model, {}, finish=_finish_reason(reply))
     if (body.get("stream_options") or {}).get("include_usage"):
         yield _chunk(model, [], usage=_usage(body, reply))

@@ -19,6 +19,7 @@ import (
 // ImageOptions configures a container image audit run.
 type ImageOptions struct {
 	SBOMOnly        bool
+	SandboxNPM      bool
 	Image           string
 	SBOMs           []string // Required inventory paths inside the image.
 	UpdatePolicyURL string
@@ -52,7 +53,7 @@ var pypiToolsFromCrates = map[string]string{"uv": "uv"}
 // returns the result. Findings at or above opts.FailOn are reported as Blocking,
 // which is how it gates a release.
 func RunImage(opts ImageOptions) (*Result, error) {
-	if opts.SBOMOnly && len(opts.SBOMs) == 0 {
+	if opts.SBOMOnly && len(opts.SBOMs) == 0 && !opts.SandboxNPM {
 		return nil, fmt.Errorf("SBOM-only audit requires an inventory")
 	}
 	var findings []Finding
@@ -66,6 +67,14 @@ func RunImage(opts ImageOptions) (*Result, error) {
 
 	var updates []UpdateStatus
 	var packages []ScannedPackage
+	if opts.SandboxNPM {
+		extra, err := scanSandboxNPM(opts.Image, opts.Stderr)
+		if err != nil {
+			return nil, fmt.Errorf("sandbox npm audit: %w", err)
+		}
+		findings = append(findings, extra.Findings...)
+		packages = append(packages, extra.ScannedPackages...)
+	}
 	var policy UpdatePolicy
 	if len(opts.SBOMs) > 0 && opts.UpdatePolicyURL != "" {
 		policy, err = ReadUpdatePolicy(opts.UpdatePolicyURL)

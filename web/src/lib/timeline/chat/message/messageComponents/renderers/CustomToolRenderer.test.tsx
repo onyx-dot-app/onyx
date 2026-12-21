@@ -1,7 +1,7 @@
+import type { CustomToolErrorInfo } from "@onyx-ai/shared/api";
 import { render, screen } from "@tests/setup/test-utils";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import {
-  CustomToolErrorInfo,
   CustomToolPacket,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   PacketType,

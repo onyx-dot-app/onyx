@@ -14,9 +14,13 @@ PAT_LENGTH = 192
 OAUTH_PROVIDER_ACCESS_TOKEN_PREFIX = "onyx_oat_"
 OAUTH_PROVIDER_REFRESH_TOKEN_PREFIX = "onyx_ort_"
 OAUTH_PROVIDER_CODE_PREFIX = "onyx_oac_"
-# Every OAuth provider grant carries all of these scopes. Grants made before
-# read:chat was added carry only read:search.
-OAUTH_PROVIDER_SCOPES = (Permission.READ_SEARCH.value, Permission.READ_CHAT.value)
+# Every OAuth provider grant carries all of these scopes. Older grants carry
+# a subset that holds read:search.
+OAUTH_PROVIDER_SCOPES = (
+    Permission.READ_SEARCH.value,
+    Permission.READ_CHAT.value,
+    Permission.WRITE_CHAT.value,
+)
 OAUTH_PROVIDER_SECRET_PATTERN = r"[A-Za-z0-9_-]{43}"
 OAUTH_PROVIDER_TENANT_PATTERN = r"[A-Za-z0-9_-]{1,63}"
 OAUTH_PROVIDER_MAX_URL_LENGTH = 2048
@@ -31,6 +35,15 @@ NO_STORE_HEADERS = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 # `onyx.auth.utils` can recognise a SCIM token without importing from `ee`.
 SCIM_TOKEN_PREFIX = "onyx_scim_"
 SCIM_TOKEN_LENGTH = 48
+
+# In a multi-tenant deployment each of these tokens names its workspace:
+# <prefix><tenant>.<random>.
+WORKSPACE_TOKEN_PREFIXES = [
+    API_KEY_PREFIX,
+    DEPRECATED_API_KEY_PREFIX,
+    PAT_PREFIX,
+    SCIM_TOKEN_PREFIX,
+]
 
 API_KEY_HEADER_NAME = "Authorization"
 API_KEY_HEADER_ALTERNATIVE_NAME = "X-Onyx-Authorization"

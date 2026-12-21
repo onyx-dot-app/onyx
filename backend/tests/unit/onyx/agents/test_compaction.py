@@ -72,6 +72,7 @@ from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
 from onyx.llm.factory import get_llm_token_counter
 from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig, LLMUserIdentity
+from onyx.llm.local import message_events
 from onyx.llm.models import (
     AssistantMessage,
     GenerationErrorEvent,
@@ -100,7 +101,7 @@ from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
-from tests.unit.onyx.agents.fakes import FakeModelClient, message_events
+from tests.unit.onyx.agents.fakes import FakeModelClient
 
 TASK = "Compare the evidence and preserve citations."
 

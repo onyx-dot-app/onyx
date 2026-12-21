@@ -5,7 +5,11 @@ import React, { useContext } from "react";
 import { flushSync } from "react-dom";
 import type { ButtonType, IconFunctionComponent, RichStr } from "@opal/types";
 import type { Route } from "next";
-import { Interactive, type InteractiveStatefulVariant } from "@opal/core";
+import {
+  Interactive,
+  type InteractiveStatefulInteraction,
+  type InteractiveStatefulVariant,
+} from "@opal/core";
 import {
   SidebarLabelTooltipOffContext,
   useSidebarFolded,
@@ -47,6 +51,12 @@ interface SidebarTabProps {
   /** Shimmers a string label, for an item whose work is still in progress. */
   loading?: boolean;
 
+  /**
+   * Forces a visual state, e.g. `"hover"` while the tab's label is edited in
+   * place, so it keeps its hover look. @default "rest"
+   */
+  interaction?: InteractiveStatefulInteraction;
+
   onClick?: React.MouseEventHandler<HTMLElement>;
   href?: string;
 
@@ -57,6 +67,13 @@ interface SidebarTabProps {
   type?: ButtonType;
   icon?: IconFunctionComponent;
   children?: React.ReactNode;
+
+  /**
+   * The input that edits a string label in place. It takes the title's
+   * place, so the icon and the text do not move, and the tab takes the look
+   * of a focused input.
+   */
+  labelEditor?: React.ReactNode;
 
   /** Content rendered on the right side (e.g. action buttons). */
   rightChildren?: React.ReactNode;
@@ -141,6 +158,7 @@ function SidebarTab({
   nested,
   disabled,
   loading,
+  interaction,
 
   onClick,
   href,
@@ -150,6 +168,7 @@ function SidebarTab({
   rightChildrenAtRest,
   tooltip,
   children,
+  labelEditor,
 }: SidebarTabProps) {
   const Icon =
     icon ??
@@ -168,7 +187,9 @@ function SidebarTab({
   const truncationSpacer = rightChildren && (
     <div
       className={cn(
-        "w-0 group-hover/SidebarTab:w-6",
+        // A touch screen shows the actions at rest, so the title keeps
+        // their room there.
+        "w-0 group-hover/SidebarTab:w-6 no-hover:w-6",
         rightChildrenAtRest && "w-6"
       )}
       style={
@@ -184,6 +205,7 @@ function SidebarTab({
   // Measured when the tooltip can open, not on mount: a long list of tabs
   // would otherwise force a layout per tab each time it renders.
   const [overflowing, setOverflowing] = React.useState(false);
+  const [focusVisible, setFocusVisible] = React.useState(false);
   const titleRef = React.useRef<HTMLElement | null>(null);
   const setTitleElement = React.useCallback((element: HTMLElement | null) => {
     titleRef.current = element;
@@ -209,7 +231,9 @@ function SidebarTab({
   const overlayClassName = "absolute z-99 inset-0 rounded-08";
   const controlClassName = cn(
     overlayClassName,
-    "cursor-pointer outline-border-04 outline-offset-[-2px] focus-visible:outline-2"
+    "opal-sidebar-tab__control",
+    // Keyboard focus shows as the tab's hover look, with no outline.
+    "cursor-pointer outline-hidden"
   );
   const overlay =
     !disabled && href ? (
@@ -250,12 +274,22 @@ function SidebarTab({
     <div
       className="opal-sidebar-tab"
       data-folded={folded === undefined ? undefined : String(folded)}
+      data-editing={labelEditor ? "" : undefined}
       onPointerEnter={() => measureOverflow(true)}
-      onFocus={() => measureOverflow(false)}
+      onFocus={(event) => {
+        measureOverflow(false);
+        // Only the tab's own control, and only focus the keyboard gave it.
+        setFocusVisible(
+          event.target.classList.contains("opal-sidebar-tab__control") &&
+            event.target.matches(":focus-visible")
+        );
+      }}
+      onBlur={() => setFocusVisible(false)}
     >
       <Interactive.Stateful
         variant={variant}
         state={selected ? "selected" : "empty"}
+        interaction={interaction ?? (focusVisible ? "hover" : undefined)}
         disabled={disabled}
         type="button"
         group="group/SidebarTab"
@@ -272,7 +306,9 @@ function SidebarTab({
                   </div>
                 )}
                 <div className="opal-sidebar-tab__fold">
-                  {loading ? (
+                  {labelEditor ? (
+                    labelEditor
+                  ) : loading ? (
                     <TextLoader font="main-ui-body" truncate>
                       {label}
                     </TextLoader>

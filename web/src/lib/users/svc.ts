@@ -1,4 +1,5 @@
 import { mutate } from "swr";
+import { PROMPT_HANDOFF_KEY_PREFIX } from "@/lib/chat/promptHandoff";
 import { clearWindowPlaces } from "@/lib/sidebar/windowPlaces";
 import { User, UserPersonalization } from "@/lib/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -60,6 +61,7 @@ export async function logout(): Promise<Response> {
       "onyx:craft:",
       draftKey("craft", ""),
       draftKey("scheduledTask", ""),
+      PROMPT_HANDOFF_KEY_PREFIX,
       CHAT_PANEL_STORAGE_PREFIX,
     ]);
     useChatSessionStore.getState().suppressRunMarkers();

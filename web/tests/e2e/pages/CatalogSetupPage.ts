@@ -18,10 +18,8 @@ export class CatalogSetupPage {
     ).toBeVisible();
   }
 
-  product(name: string): Locator {
-    return this.form.getByRole("checkbox", { name, exact: true });
-  }
-
+  /** Fills the organization's own client, which is the only client when
+   * Onyx has none of its own. */
   async fillClient(clientId: string, clientSecret: string): Promise<void> {
     await this.form
       .getByRole("textbox", { name: "Client ID", exact: true })
@@ -31,13 +29,20 @@ export class CatalogSetupPage {
       .fill(clientSecret);
   }
 
-  async chooseAccess(access: "Off" | "Available" | "Required"): Promise<void> {
-    await this.form
-      .getByRole("combobox", { name: "Access", exact: true })
-      .click();
-    await this.page
-      .getByRole("option", { name: new RegExp(`^${access}`) })
-      .click();
+  /** Who can use the new integration. "Restricted" saves it Off, given
+   * to the admin. */
+  async chooseAccess(
+    access: "Restricted" | "Available" | "Required"
+  ): Promise<void> {
+    const select = this.form.getByRole("combobox", { name: /^Access of / });
+    // A pick of the selected option clears the select.
+    if ((await select.inputValue()) !== access) {
+      await select.click();
+      await this.page
+        .getByRole("option", { name: new RegExp(`^${access}`) })
+        .click();
+    }
+    await expect(select).toHaveValue(access);
   }
 
   /** Sets up an integration from the entry and returns its id. */

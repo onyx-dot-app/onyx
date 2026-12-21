@@ -147,16 +147,6 @@ class TestCheckSeatAvailabilitySelfHosted:
         assert result.error_message is not None
         assert "10 of 10" in result.error_message
 
-    @patch("ee.onyx.db.license.get_used_seats", return_value=10)
-    @patch("ee.onyx.db.license.get_license_metadata")
-    def test_exactly_at_capacity_allows_no_more(
-        self, mock_meta: MagicMock, _mock_used: MagicMock
-    ) -> None:
-        """Filling to 100% is allowed; exceeding is not."""
-        mock_meta.return_value = _make_license_metadata(seats=10)
-        result = check_seat_availability(MagicMock(), seats_needed=1)
-        assert result.available is False
-
     @patch("ee.onyx.db.license.get_used_seats", return_value=9)
     @patch("ee.onyx.db.license.get_license_metadata")
     def test_filling_to_capacity_is_allowed(

@@ -372,6 +372,13 @@ repos:
         always_run: true
         stages: [pre-commit]
         files: ^backend/alembic(_tenants)?/versions/.*\.py$
+      - id: migration-drops
+        name: ship compatible code before removing tables or columns
+        language: system
+        entry: python3 -m backend.lint.migration_drops
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^backend/alembic(_tenants)?/(versions|pending)/.*\.py$
       - id: celery-task-expires
         name: celery tasks are enqueued with an expiration
         description: "Fail a task send or beat schedule entry that has no expires"
@@ -380,6 +387,14 @@ repos:
         pass_filenames: true
         stages: [pre-commit]
         files: ^backend/(onyx|ee|scripts)/.*\.py$
+      - id: sql-table-names
+        name: SQL names tenant tables through ORM objects
+        description: "Fail when runtime SQL names a tenant table or sequence as text"
+        language: system
+        entry: python3 backend/lint/check_sql_table_names.py
+        pass_filenames: true
+        stages: [pre-commit]
+        files: ^backend/(onyx|ee|shared_configs|model_server|scripts)/.*\.py$
       - id: celery-task-allowlist
         name: celery tasks and beat entries are on the approved list
         description: "Fail a Celery task or beat entry that is not on backend/lint/celery_task_allowlist.txt"
@@ -442,6 +457,34 @@ repos:
         entry: python3 backend/lint/check_db_ops_outside_db.py
         pass_filenames: false
         # A commit that only deletes a baselined file must run the check too.
+        always_run: true
+        stages: [pre-commit]
+      - id: no-lightweight-tables
+        name: no lightweight table() without a schema
+        description: "Fail when backend code builds a sqlalchemy table() that tenant schema translation cannot rewrite"
+        language: system
+        entry: python3 backend/lint/check_no_lightweight_tables.py
+        pass_filenames: false
+        files: ^backend/(onyx|ee)/.*\.py$
+        stages: [pre-commit]
+      # Lower the baseline with `check_no_permission_assignment.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: no-permission-assignment
+        name: user permissions are not set by hand
+        description: "Fail when code sets User.effective_permissions or User.is_group_manager, which are computed"
+        language: system
+        entry: python3 backend/lint/check_no_permission_assignment.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit]
+      # Lower the baseline with `check_user_load_permissions.py --write-baseline`.
+      # Runs on every commit so the deletion of a baseline file fails in the same PR.
+      - id: user-load-permissions
+        name: User row loads decide about permissions
+        description: "Fail when backend code loads User rows without SKIP_USER_PERMISSIONS or a needed marker"
+        language: system
+        entry: python3 backend/lint/check_user_load_permissions.py
+        pass_filenames: false
         always_run: true
         stages: [pre-commit]
       - id: import-boundaries
@@ -655,16 +698,18 @@ repos:
         files: ^mobile/.*\.(ts|tsx|js|jsx|json|css)$
 
       - id: format-docs
-        name: format_docs.py --check
-        entry: python3 documentation/scripts/format_docs.py --check --paths
+        name: mint format (documentation)
+        # mint format takes no paths: it formats every MDX file below the working directory.
+        entry: bash -c 'cd documentation && bunx mint@4.2.1159 format'
         language: system
-        types_or: [markdown, mdx]
-        files: ^documentation/
-        require_serial: true
+        pass_filenames: false
+        files: ^documentation/.*\.mdx$
 
       - id: docs-connector-grid
         name: documentation connector grid is current
-        entry: python3 documentation/scripts/build_connector_grid.py --check
         language: system
+        entry: uv run --no-active
+        args: ["--frozen", "--only-group", "ods", "ods", "docs", "connector-grid", "--check"]
         pass_filenames: false
-        files: ^documentation/(docs\.json|scripts/(build_connector_grid\.py|generated_assets\.json)|admins/connectors/.*\.mdx)$
+        # pyproject.toml pins ods, and the ods version sets the snippet header.
+        files: ^(pyproject\.toml|documentation/(docs\.json|scripts/generated_assets\.json|snippets/connector-grid\.mdx|admins/connectors/.*\.mdx))$

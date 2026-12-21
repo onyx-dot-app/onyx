@@ -24,6 +24,8 @@ export enum PacketType {
   SEARCH_TOOL_DOCUMENTS_DELTA = "search_tool_documents_delta",
   IMAGE_GENERATION_TOOL_START = "image_generation_start",
   IMAGE_GENERATION_TOOL_DELTA = "image_generation_final",
+  WIDGET_GUIDE_START = "widget_guide_start",
+  SHOW_WIDGET_START = "show_widget_start",
   PYTHON_TOOL_START = "python_tool_start",
   PYTHON_TOOL_DELTA = "python_tool_delta",
   // web names these FETCH_TOOL_*; the wire values are open_url_*
@@ -229,6 +231,16 @@ export interface CustomToolDelta extends BaseObj {
   error?: CustomToolErrorInfo | null;
 }
 
+export const SHOW_WIDGET_TOOL_TYPE = "show_widget";
+
+export interface ShowWidgetStart extends BaseObj {
+  type: "show_widget_start";
+  title: string;
+  widget_code: string;
+  // False for a call that stopped while the model wrote it.
+  complete: boolean;
+}
+
 export interface FileReaderStart extends BaseObj {
   type: "file_reader_start";
 }
@@ -245,7 +257,22 @@ export interface FileReaderResult extends BaseObj {
 }
 
 export type MemoryCommand =
-  "view" | "create" | "str_replace" | "append" | "delete" | "search_chats";
+  | "list"
+  | "read"
+  | "write"
+  | "create"
+  | "str_replace"
+  | "append"
+  | "delete"
+  | "remember"
+  | "view"
+  | "insert"
+  | "rename"
+  | "search_chats"
+  | "search_past_chats"
+  | "search_personal_context"
+  | "recent_chats"
+  | "read_chat";
 
 export interface MemoryToolStart extends BaseObj {
   type: "memory_tool_start";
@@ -261,6 +288,7 @@ export interface MemoryToolDelta extends BaseObj {
   removed: string | null;
   added: string | null;
   query?: string | null;
+  changed?: boolean | null;
 }
 
 export interface MemoryToolNoAccess extends BaseObj {
@@ -479,6 +507,13 @@ export type FetchToolObj =
 export type CustomToolObj =
   CustomToolStart | CustomToolArgs | CustomToolDelta | SectionEnd | PacketError;
 
+export type ShowWidgetToolObj =
+  | { type: "widget_guide_start" }
+  | ShowWidgetStart
+  | ToolCallArgumentDelta
+  | SectionEnd
+  | PacketError;
+
 export type FileReaderToolObj =
   FileReaderStart | FileReaderResult | SectionEnd | PacketError;
 
@@ -496,6 +531,7 @@ export type NewToolObj =
   | FetchToolObj
   | CustomToolObj
   | FileReaderToolObj
+  | ShowWidgetToolObj
   | MemoryToolObj;
 
 export type ReasoningObj =

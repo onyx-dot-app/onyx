@@ -6,10 +6,15 @@ import os
 import shutil
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name("base-image-ref.sh")
+DOCKER_STUB = """case "$*" in
+  "build "*|"buildx bake -f deployment/craft-runtime/docker-bake.hcl --load "*"runtime"|"pull "*) ;;
+  *) exit 99 ;;
+esac"""
 
 
 def resolve_image(
@@ -24,7 +29,7 @@ def resolve_image(
             f'echo "browser audit ran" >&2\nexit {browser_status}\n'
         )
         docker = root / "docker"
-        docker.write_text('#!/bin/sh\n[ "$1" = build ] || exit 99\n')
+        docker.write_text(f"#!/bin/sh\n{DOCKER_STUB}\n")
         docker.chmod(0o755)
         return subprocess.run(
             ["bash", str(scripts / SCRIPT.name), component],
@@ -36,9 +41,7 @@ def resolve_image(
         )
 
 
-INSTALLER = (
-    SCRIPT.parents[2] / "backend/onyx/server/features/sandbox/image/install-browser.sh"
-)
+INSTALLER = SCRIPT.parents[2] / "deployment/craft-runtime/install-browser.sh"
 ARCHIVES = {"linux64": b"amd64 archive", "linux-arm64": b"arm64 archive"}
 
 
@@ -97,6 +100,18 @@ class BrowserUpdateTests(unittest.TestCase):
             self.assertEqual(result.stdout, "")
             self.assertEqual(installer.read_text().splitlines(), after)
 
+    def test_a_stable_rollback_does_not_downgrade_the_pin(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            installer = Path(directory) / INSTALLER.name
+            shutil.copyfile(INSTALLER, installer)
+            before = installer.read_text()
+
+            result = update_browser(installer, "1.0.0.0")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "")
+            self.assertEqual(installer.read_text(), before)
+
     def test_an_installer_missing_a_pin_fails(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             installer = Path(directory) / INSTALLER.name
@@ -114,101 +129,117 @@ class BrowserUpdateTests(unittest.TestCase):
 
 
 class ImageResolverTests(unittest.TestCase):
-    def test_browser_failure_is_reported_without_blocking_other_images(self) -> None:
-        workflow = SCRIPT.parent.parent / "workflows/deployment.yml"
-        lines = workflow.read_text().splitlines()
-        step = lines.index("      - name: Run base image audit")
-        start = lines.index("        run: |", step) + 1
-        commands: list[str] = []
-        for line in lines[start:]:
-            if line and not line.startswith("          "):
-                break
-            commands.append(line[10:])
-
-        for browser_status in (0, 1, 2):
-            with (
-                self.subTest(browser_status=browser_status),
-                tempfile.TemporaryDirectory() as directory,
-            ):
-                root = Path(directory)
-                scripts = root / ".github/scripts"
-                scripts.mkdir(parents=True)
-                resolver = scripts / SCRIPT.name
-                shutil.copyfile(SCRIPT, resolver)
-                resolver.chmod(0o755)
-                for name, body in {
-                    "docker": '[ "$1" = build ] || exit 99',
-                    "ods-audit": f'echo \'{{"version":"2.1.0","runs":[]}}\'; case "$*" in *onyx-sandbox*) echo "sandbox audit ran" >&2; exit {browser_status};; esac',
-                }.items():
-                    executable = root / name
-                    executable.write_text(f"#!/bin/sh\n{body}\n")
-                    executable.chmod(0o755)
-                result = subprocess.run(
-                    ["bash", "-e", "-o", "pipefail", "-c", "\n".join(commands)],
-                    cwd=root,
-                    env={
-                        **os.environ,
-                        "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                        "GITHUB_OUTPUT": str(root / "outputs"),
-                        "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
-                        "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
-                    },
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                expected = "success" if browser_status == 0 else "failure"
-                self.assertIn(
-                    f"sandbox-status={expected}", (root / "outputs").read_text()
-                )
-                self.assertIn("sandbox audit ran", result.stderr)
-                for component in ("web", "model-server", "backend", "sandbox"):
-                    report = root / f"image-audit-{component}.sarif"
-                    self.assertEqual(json.loads(report.read_text())["version"], "2.1.0")
-
-    def test_cached_sandbox_publication_requires_a_successful_audit(self) -> None:
+    def test_release_audits(self) -> None:
         workflow = (SCRIPT.parent.parent / "workflows/deployment.yml").read_text()
-        prepare = workflow.split("  prepare-sandbox:\n", 1)[1].split(
-            "  build-sandbox-amd64:\n", 1
+        runtime = workflow.split("  publish-sandbox-runtime:\n", 1)[1].split(
+            "  publish-sandbox-host-agent:\n", 1
         )[0]
-        first_step = prepare.split("    steps:\n", 1)[1].split("      - ")[1]
-        self.assertIn("Require a passing sandbox audit", first_step)
-        self.assertIn(
-            "SANDBOX_STATUS: ${{ needs.audit-gate.outputs.sandbox-status }}", first_step
+        self.assertEqual(
+            workflow.count("uses: ./.github/workflows/build-ods-audit.yml"), 1
         )
-        commands = first_step.split("        run: |\n", 1)[1]
-        commands = "\n".join(line[10:] for line in commands.splitlines())
-        for cached in ("true", "false"):
-            for status in ("success", "failure", ""):
-                with self.subTest(cached=cached, status=status):
+        self.assertIn("uses: ./.github/actions/audit-sandbox-host-agent", workflow)
+        self.assertIn("uses: ./.github/actions/audit-sandbox-rootfs", workflow)
+        self.assertNotIn("ods-audit", runtime)
+        self.assertLess(
+            runtime.index("check-container.sh"), runtime.index("publish_runtime ")
+        )
+        self.assertIn("needs.audit-gate.result == 'failure'", workflow)
+        runtime_ref = "onyxdotapp/craft-runtime@sha256:" + "a" * 64
+        container_ref = "onyxdotapp/craft-runtime@sha256:" + "b" * 64
+        for step, images in (
+            (
+                "Run base image audit",
+                ["web:fixture", "model:fixture", "onyx-backend-os:audit"],
+            ),
+            (
+                "Audit sandbox images",
+                [
+                    runtime_ref,
+                    container_ref,
+                ],
+            ),
+        ):
+            block = workflow.split(f"      - name: {step}\n", 1)[1].split(
+                "\n      - ", 1
+            )[0]
+            commands = textwrap.dedent(block.split("        run: |\n", 1)[1])
+            failures = ["", *images]
+            if step == "Audit sandbox images":
+                failures.append("empty-report")
+            for failure in failures:
+                with (
+                    self.subTest(step=step, failure=failure),
+                    tempfile.TemporaryDirectory() as directory,
+                ):
+                    root = Path(directory)
+                    scripts = root / ".github/scripts"
+                    scripts.mkdir(parents=True)
+                    shutil.copy(SCRIPT.with_name("runtime-tags.sh"), scripts)
+                    shutil.copyfile(SCRIPT, scripts / SCRIPT.name)
+                    (scripts / SCRIPT.name).chmod(0o755)
+                    for name, body in {
+                        "docker": DOCKER_STUB,
+                        "ods-audit": """echo "$*" >> calls
+if [ "$FAIL_IMAGE" = empty-report ] && [ "$2" = "$CONTAINER_IMAGE" ]; then exit 2; fi
+echo '{"version":"2.1.0","runs":[{"results":[{"locations":[{"physicalLocation":{"artifactLocation":{"uri":"image"}}}]}]}]}'
+[ "$2" != "$FAIL_IMAGE" ]""",
+                    }.items():
+                        executable = root / name
+                        executable.write_text(f"#!/bin/sh\n{body}\n")
+                        executable.chmod(0o755)
                     result = subprocess.run(
-                        ["bash", "-e", "-c", commands],
+                        ["bash", "-eo", "pipefail", "-c", commands],
+                        cwd=root,
                         env={
                             **os.environ,
-                            "SANDBOX_STATUS": status,
-                            "CONTEXT_EXISTS": cached,
+                            "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
+                            "RUNNER_TEMP": directory,
+                            "FAIL_IMAGE": failure,
+                            "TEST_RUN": "false",
+                            "RUNTIME_DIGEST": runtime_ref.split("@")[1],
+                            "CONTAINER_DIGEST": container_ref.split("@")[1],
+                            "CONTAINER_IMAGE": container_ref,
+                            "DHI_NODE_BUILD_ARGS": "NODE_RUNTIME_IMAGE=web:fixture",
+                            "DHI_PYTHON_BUILD_ARGS": "PYTHON_RUNTIME_IMAGE=model:fixture",
                         },
                         capture_output=True,
                         text=True,
                         check=False,
                     )
-                    self.assertEqual(
-                        result.returncode == 0, status == "success", result.stdout
-                    )
-        merge = workflow.split("  merge-sandbox:\n", 1)[1]
-        condition = next(
-            line for line in merge.splitlines() if line.startswith("    if:")
-        )
-        self.assertIn("needs.prepare-sandbox.result == 'success' &&", condition)
-        self.assertIn(
-            "needs.prepare-sandbox.outputs.context-exists == 'true'", condition
-        )
+                    self.assertEqual(result.returncode == 0, not failure, result.stderr)
+                    calls = (root / "calls").read_text().splitlines()
+                    self.assertEqual([call.split()[1] for call in calls], images)
+                    for call in calls:
+                        self.assertIn("--fail-on=critical", call)
+                        self.assertIn("--strict", call)
+                    if step == "Audit sandbox images":
+                        self.assertNotIn("--sandbox-npm", calls[0])
+                        self.assertIn("--sandbox-npm", calls[1])
+                        self.assertNotIn("--sbom", calls[0])
+                        self.assertIn("--sbom /opt/chrome/browser.cdx.json", calls[1])
+                        self.assertIn(
+                            "--update-policy s3://onyx-internal-tools/audit/updates.json",
+                            calls[1],
+                        )
+                        if failure == "empty-report":
+                            continue
+                        report = json.loads(
+                            (root / "image-audit-sandbox.sarif").read_text()
+                        )
+                        self.assertIn(
+                            "deployment/craft-runtime/Dockerfile", json.dumps(report)
+                        )
+                    else:
+                        for component in ("web", "model-server", "backend"):
+                            report = root / f"image-audit-{component}.sarif"
+                            self.assertEqual(
+                                json.loads(report.read_text())["version"], "2.1.0"
+                            )
 
     def test_resolver_only_resolves_the_image(self) -> None:
         result = resolve_image("sandbox", 1)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "onyx-sandbox-os:audit")
+        self.assertEqual(result.stdout.strip(), "onyx-sandbox:audit")
         self.assertNotIn("browser audit ran", result.stderr)
 
     def test_craft_fc_host_agent_resolves_to_the_built_image(self) -> None:

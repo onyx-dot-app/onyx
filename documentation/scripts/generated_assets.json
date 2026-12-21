@@ -185,7 +185,8 @@
     },
     {
       "out": "assets/overview/core_features/connectors/s3.svg",
-      "src": "logos/aws"
+      "src": "icons/server",
+      "color": "#6B7280"
     },
     {
       "out": "assets/overview/core_features/connectors/salesforce.svg",

@@ -1,3 +1,4 @@
+import datetime
 import json
 import re
 from collections.abc import Collection
@@ -149,10 +150,31 @@ class PluginFileEntry(BaseModel):
     sha256: str
 
 
+PluginActivityKind = Literal["version_saved", "review_requested", "approved", "denied"]
+
+
+class PluginActivityEvent(BaseModel):
+    """One event in the history of a plugin, from its version and review
+    request rows."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: PluginActivityKind
+    # The version row, or the review request row of the other kinds.
+    id: UUID
+    at: datetime.datetime
+    version_number: int
+    # None for a request or decision whose user is gone, and for a version
+    # with no recorded author.
+    by_email: str | None
+    # The admin's reason for a denial.
+    reason: str | None = None
+
+
 class FileChange(BaseModel):
     path: str
     status: Literal["added", "removed", "modified"]
-    # The newer size, or the older one for a removed file.
+    # The size in the version, or in the base for a removed file.
     size: int
 
 
@@ -452,6 +474,26 @@ class CustomSkillBundleContents(BaseModel):
 
     instructions_markdown: str
     files: list[SkillBundleFile]
+
+
+class SkillsCatalogEntry(BaseModel):
+    """One skill as the catalog lists it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    description: str
+
+
+class SkillsCatalog(BaseModel):
+    """The skills catalog that a chat agent's prompt holds: its text, the
+    skills it lists, and the integrations that the user cannot use now."""
+
+    model_config = ConfigDict(frozen=True)
+
+    text: str
+    skills: tuple[SkillsCatalogEntry, ...]
+    unavailable_integrations: tuple[str, ...] = ()
 
 
 class ChatSkill(BaseModel):

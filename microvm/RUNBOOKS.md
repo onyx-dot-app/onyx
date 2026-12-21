@@ -492,7 +492,7 @@ bump must wait for the KVM tests, suppress the advisory with an expiry (step 2) 
    In the same change, set `ARTIFACTS_TAG` in `microvm/Dockerfile` to the new tag and update the
    binary pins in `microvm/internal/binaries`. The host agent build checks that `ARTIFACTS_TAG`
    matches `Dockerfile.artifacts`. If no kernel tag of the series has the fix yet, escalate.
-4. Do the boot test, and run the "Craft Firecracker Host Agent KVM" workflow (full lane) on the
+4. Do the boot test, and run the "Sandbox Host Agent KVM Tests" workflow (full lane) on the
    branch. Until the new artifacts tag is published, CI builds the artifacts from the branch.
 5. Merge. Then publish `craft-fc-artifacts` from `main` (it pushes the `-source` tag first),
    before the next Onyx release tag. The host agent release publish needs the published tag.

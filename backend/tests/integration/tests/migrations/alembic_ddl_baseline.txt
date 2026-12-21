@@ -634,19 +634,6 @@ op.drop_column('persona_label', 'description')
 
 op.drop_index(op.f('idx_project__user_file_user_file_id'), table_name='project__user_file')
 
-op.alter_column('public_external_user_group', 'stale',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
-
-op.drop_index(op.f('ix_public_external_user_group_cc_pair_id_stale'), table_name='public_external_user_group')
-
-op.drop_index(op.f('ix_public_external_user_group_stale'), table_name='public_external_user_group')
-
-op.create_index('ix_public_external_group_cc_pair_stale', 'public_external_user_group', ['cc_pair_id', 'stale'], unique=False)
-
-op.create_index('ix_public_external_group_stale', 'public_external_user_group', ['stale'], unique=False)
-
 op.alter_column('saml', 'expires_at',
            existing_type=postgresql.TIMESTAMP(timezone=True),
            nullable=False)
@@ -846,29 +833,15 @@ op.drop_constraint(op.f('usage_reports_requestor_user_id_fkey'), 'usage_reports'
 
 op.create_foreign_key(None, 'usage_reports', 'user', ['requestor_user_id'], ['id'], ondelete='CASCADE')
 
-op.alter_column('user__external_user_group_id', 'stale',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
+op.drop_column('user', 'effective_permissions')
 
-op.drop_index(op.f('ix_user__external_user_group_id_cc_pair_id_stale'), table_name='user__external_user_group_id')
-
-op.drop_index(op.f('ix_user__external_user_group_id_stale'), table_name='user__external_user_group_id')
-
-op.create_index('ix_user_external_group_cc_pair_stale', 'user__external_user_group_id', ['cc_pair_id', 'stale'], unique=False)
-
-op.create_index('ix_user_external_group_stale', 'user__external_user_group_id', ['stale'], unique=False)
+op.drop_column('user', 'is_group_manager')
 
 op.drop_constraint(op.f('fk_user__external_user_group_id_cc_pair_id'), 'user__external_user_group_id', type_='foreignkey')
 
 op.create_foreign_key(None, 'user__external_user_group_id', 'connector_credential_pair', ['cc_pair_id'], ['id'])
 
 op.create_foreign_key(None, 'user__external_user_group_id', 'user', ['user_id'], ['id'])
-
-op.alter_column('user__user_group', 'is_curator',
-           existing_type=sa.BOOLEAN(),
-           server_default=None,
-           existing_nullable=False)
 
 op.alter_column('user__user_group', 'user_id',
            existing_type=sa.UUID(),
@@ -940,8 +913,6 @@ op.drop_column('user_preferences', 'shortcut_enabled')
 op.alter_column('user_project', 'instructions',
            existing_type=sa.VARCHAR(),
            nullable=False)
-
-op.drop_column('user_project', 'display_priority')
 
 op.alter_column('user_usage', 'cache_read_tokens',
            existing_type=sa.BIGINT(),

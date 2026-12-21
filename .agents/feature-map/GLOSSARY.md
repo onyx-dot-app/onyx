@@ -120,8 +120,8 @@ usage events sent to the Onyx fleet service ([[fleet-telemetry]]).
 
 **"Auto"** means four things.
 - Auto mode: a router model picks the chat model ([[llm-providers]]).
-- `IntegrationActionPolicyValue.AUTO` (`EffectivePolicy.AUTO`, `LinkValue.AUTO`): an action policy between Allow and Ask. The Auto Approve Model decides each chat call: safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command ([[sandbox-egress-proxy]]).
-- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides Auto actions ([[llm-providers]]).
+- `ChatApprovalMode.AUTO` (`ToolOptions.chat_auto`): the Auto approval mode of a chat (the other mode is Manual, stored as `default`). It is not a saved action policy: `IntegrationActionPolicyValue` and `LinkValue` have no Auto, and migration `19193600e40c` turned each saved Auto into Ask. In that mode an Ask becomes the run-time value `EffectivePolicy.AUTO`, unless the Ask is the locked admin or link value: the Auto Approve Model decides each call, safe runs, each other call asks ([[mcp-and-custom-tools]]). The sandbox proxy asks the same model for a request of a chat VM command in that mode ([[sandbox-egress-proxy]]).
+- `ModelRole.AUTO_APPROVAL`: the Auto Approve Model, the model that decides an Ask in a chat in the Auto mode. With none set, the composer has no approvals menu and each chat is Manual ([[llm-providers]]).
 - `DefaultAppMode.AUTO`: the user's default app mode, chat or search.
 
 **"Sandbox"** means three things.
@@ -246,7 +246,7 @@ mobile code checks for it. See [[streaming-protocol]].
 
 | Term | Meaning |
 |---|---|
-| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each API action or MCP tool. Chat applies it to MCP tools too. See [[sandbox-egress-proxy]]. |
+| Action policy | `ALWAYS` (Allow), `ASK` (Ask) or `DENY` (Blocked); the integration API writes `allow`, `ask` or `blocked` for each API action or MCP tool (`SavedPolicy` refuses `auto`). Chat applies it to MCP tools too. Auto is a chat approval mode, not a policy. See [[sandbox-egress-proxy]]. |
 | Workspace policy, personal choice, task choice | The three policy layers. See [[sandbox-egress-proxy]]. |
 | `unspecified` | The other-request action (`OTHER_REQUEST_ACTION_KEY`), shown as "Any other request": a request to an API app that matches no other action. It asks unless it is Blocked. No chat tool sends it. See [[sandbox-egress-proxy]]. |
 | Sandbox sleep | Snapshot, then remove the pod. See [[craft-sandboxes]]. |

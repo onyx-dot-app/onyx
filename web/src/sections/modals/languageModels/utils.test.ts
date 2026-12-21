@@ -7,7 +7,7 @@ import {
 import type { ModelConfiguration } from "@/lib/languageModels/types";
 
 const chatModel: ModelConfiguration = {
-  name: "gpt-4o",
+  name: "gpt-6-luna",
   is_enabled: true,
   max_input_tokens: null,
   supports_image_input: true,
@@ -35,7 +35,7 @@ describe("mergeFetchedModelConfigurations", () => {
 
   it("keeps a prior context window when the listing names the model the name already is", () => {
     const merged = mergeFetchedModelConfigurations(
-      [{ ...chatModel, base_model: "gpt-4o", max_input_tokens: null }],
+      [{ ...chatModel, base_model: "gpt-6-luna", max_input_tokens: null }],
       [{ ...chatModel, base_model: null, max_input_tokens: 64000 }]
     );
 
@@ -58,7 +58,9 @@ describe("withFetchedModels", () => {
     const next = withFetchedModels<typeof prev>([chatModel])(prev);
 
     expect(next.image_model_candidates).toEqual([]);
-    expect(next.model_configurations.map((m) => m.name)).toEqual(["gpt-4o"]);
+    expect(next.model_configurations.map((m) => m.name)).toEqual([
+      "gpt-6-luna",
+    ]);
   });
 
   it("drops a staged connection of a candidate the fetch no longer lists", () => {

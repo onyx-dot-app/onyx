@@ -33,3 +33,11 @@ test("Space toggles an enabled checkbox", () => {
   expect(fireEvent.keyDown(checkbox, { key: " " })).toBe(false);
   expect(onCheckedChange).toHaveBeenCalledWith(true);
 });
+
+test("the hover interaction marks the surface without the pointer", () => {
+  const { rerender } = render(<InputCheckbox aria-label="Select row" />);
+  const checkbox = screen.getByRole("checkbox", { name: "Select row" });
+  expect(checkbox).not.toHaveAttribute("data-interaction");
+  rerender(<InputCheckbox aria-label="Select row" interaction="hover" />);
+  expect(checkbox).toHaveAttribute("data-interaction", "hover");
+});

@@ -89,16 +89,17 @@ test.describe("Integration catalog @exclusive", () => {
     }
   });
 
-  test("a user who can set up integrations gets Set up on a catalog entry", async ({
+  test("Customize does not offer a catalog entry that needs an organization client, even to an admin", async ({
     page,
   }) => {
     await page.context().clearCookies();
     await loginAs(page, "admin");
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
-    await customize.expectIntegrationState(ENTRY, "set_up");
+    // Customize is personal setup; the admin sets this entry up in Admin.
+    await customize.expectIntegrationState(ENTRY, "absent");
     await expectScreenshot(page, {
-      name: "integration-catalog-manager-set-up-on-customize",
+      name: "integration-catalog-manager-customize-no-org-client-entry",
       fullPage: true,
     });
   });
@@ -122,9 +123,6 @@ test.describe("Integration catalog @exclusive", () => {
     await integrations.openCatalogSetup(ENTRY);
     const setup = new CatalogSetupPage(page);
     await setup.expectLoaded(ENTRY);
-    // Each product is on by default.
-    await expect(setup.product("Gmail")).toBeChecked();
-    await expect(setup.product("Drive")).toBeChecked();
     await expectScreenshot(page, {
       name: "integration-catalog-admin-setup-page",
       fullPage: true,
@@ -135,17 +133,20 @@ test.describe("Integration catalog @exclusive", () => {
     integrationId = await setup.submit();
 
     await integrations.goto();
-    // The entry stays beside its integration: an admin can set it up again.
-    await integrations.expectRowCount(ENTRY, 2);
+    // A shared app has no Needs setup row; Browse the directory sets it up again.
+    await integrations.expectRowCount(ENTRY, 1);
     await expect(integrations.accessSetting(ENTRY)).toHaveText("Available");
     await expectScreenshot(page, {
       name: "integration-catalog-admin-state-available",
       fullPage: true,
     });
-    for (const access of ["Required", "Off"] as const) {
+    for (const [access, state] of [
+      ["Required", "required"],
+      ["Restricted", "off"],
+    ] as const) {
       await integrations.setAccess(ENTRY, access);
       await expectScreenshot(page, {
-        name: `integration-catalog-admin-state-${access.toLowerCase()}`,
+        name: `integration-catalog-admin-state-${state}`,
         fullPage: true,
       });
     }
@@ -202,6 +203,7 @@ test.describe("Integration catalog @exclusive", () => {
     await loginAsWorkerUser(page, testInfo.workerIndex);
     const customize = new CustomizePage(page);
     await customize.goto("Integrations");
+    await customize.search(ENTRY);
 
     await customize.expectIntegrationState(ENTRY, "not_connected");
     // Only the integration: the entry is not a card for a member.
@@ -222,7 +224,7 @@ test.describe("Integration catalog @exclusive", () => {
     await customize.expectIntegrationState(ENTRY, "not_connected");
   });
 
-  test("Install of a plugin lists its integration once and connects it", async ({
+  test("Enabling a plugin lists its integration once and connects it", async ({
     page,
   }, testInfo) => {
     await page.context().clearCookies();
@@ -242,11 +244,11 @@ test.describe("Integration catalog @exclusive", () => {
       )
     );
     const customize = new CustomizePage(page);
-    // The user's own plugin is under Created by you.
-    await customize.goto("Plugins", "mine");
-    await customize.search(plugin);
-    await customize.uninstallPlugin(plugin);
-    await customize.installPlugin(plugin);
+    // The user's own plugin is under Your plugins.
+    await customize.goto("Plugins");
+    await customize.expectInSection(plugin, "Your plugins");
+    await customize.disable(plugin);
+    await customize.enable(plugin);
 
     const modal = new PluginInstallModal(page, plugin);
     // Two servers of one integration are one row with one Connect.

@@ -1,5 +1,6 @@
 "use client";
 
+import type { UserGroupInfo } from "@onyx-ai/shared/api";
 import {
   useState,
   useRef,
@@ -15,7 +16,7 @@ import { Button, Badge, Text, useCreateModal } from "@opal/components";
 import { Tooltip } from "@opal/components";
 import EditUserModal from "./EditUserModal";
 import { useCanManageGroups } from "@/lib/permissions/hooks";
-import type { UserRow, UserGroupInfo } from "./types";
+import type { UserRow } from "./types";
 
 interface GroupsCellProps {
   groups: UserGroupInfo[];

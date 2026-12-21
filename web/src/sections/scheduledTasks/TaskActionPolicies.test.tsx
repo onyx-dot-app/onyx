@@ -18,6 +18,7 @@ import type {
   TaskIntegrationView,
 } from "@/lib/scheduledTasks/taskTypes";
 import type { MemberIntegration } from "@/lib/integrations/types";
+import type { TemplateIntegration } from "@/lib/scheduledTasks/templates";
 import {
   makeAccess,
   makeMemberIntegration,
@@ -90,14 +91,18 @@ let mockMembers: MemberIntegration[] = [];
 const mockSave = jest.fn();
 let fetchSpy: jest.SpyInstance;
 
+const mockEdit = jest.fn();
+
 function Form({
   taskId = null,
   problems,
   restored,
+  suggested,
 }: {
   taskId?: string | null;
   problems?: TaskIntegrationProblem[];
   restored?: RestoredIntegrations;
+  suggested?: TemplateIntegration;
 }) {
   const [value, setValue] = useState<TaskIntegrationLink[] | null>(null);
   return (
@@ -106,6 +111,7 @@ function Form({
         taskId={taskId}
         value={value}
         onChange={setValue}
+        onEdit={mockEdit}
         url={
           taskId
             ? SWR_KEYS.chatScheduledTaskActionPolicies(taskId)
@@ -113,6 +119,7 @@ function Form({
         }
         problems={problems}
         restored={restored}
+        suggested={suggested}
       />
       <button disabled={value === null} onClick={() => mockSave(value)}>
         Save task
@@ -155,6 +162,7 @@ beforeEach(() => {
   mockData = [integrationView()];
   mockMembers = [];
   mockSave.mockClear();
+  mockEdit.mockClear();
   fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     if (url === "/api/integrations")
@@ -177,9 +185,7 @@ afterEach(() => {
 it("starts a new task with each integration on and turns one off", async () => {
   const user = setupUser();
   await renderLoaded();
-  expect(
-    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
   await expectSaved(user, link(7));
 
   await user.click(enableSwitch("Linear"));
@@ -198,9 +204,7 @@ it("keeps the stored settings of an existing task across turning it off and on",
   expect(fetchSpy).toHaveBeenCalledWith(
     "/api/scheduled-tasks/task-1/action-policies"
   );
-  expect(
-    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
   await expectSaved(user, link(7, stored));
 
   await user.click(enableSwitch("Linear"));
@@ -256,21 +260,6 @@ it("disables Allow for a locked action but lets it go back to an inherited Allow
   );
 });
 
-it("keeps Auto on a locked action whose integration setting is Allow", async () => {
-  const user = setupUser();
-  mockData = [integrationView({ actions: lockedActions(["search"]) })];
-  await renderLoaded();
-  await openSettings(user);
-  await user.click(
-    setting("Search issues").getByRole("button", { name: "Auto" })
-  );
-  await saveChanges(user);
-  await expectSaved(
-    user,
-    link(7, { default: "inherit", actions: { 1: "auto" } })
-  );
-});
-
 it("counts a locked task Allow with the integration policy", async () => {
   mockData = [
     integrationView({
@@ -279,9 +268,7 @@ it("counts a locked task Allow with the integration policy", async () => {
     }),
   ];
   await renderLoaded({ taskId: "task-1" });
-  expect(
-    screen.getByText("1 allow · 0 auto · 1 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 1 ask · 0 blocked")).toBeInTheDocument();
 });
 
 it("sets an action, sets all actions and resets to the integration settings", async () => {
@@ -297,9 +284,7 @@ it("sets an action, sets all actions and resets to the integration settings", as
     setting("Create issue").getByRole("button", { name: "Blocked" })
   );
   await saveChanges(user);
-  expect(
-    screen.getByText("1 allow · 0 auto · 0 ask · 1 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 0 ask · 1 blocked")).toBeInTheDocument();
   await expectSaved(
     user,
     link(7, { default: "inherit", actions: { 2: "blocked" } })
@@ -312,9 +297,7 @@ it("sets an action, sets all actions and resets to the integration settings", as
     })
   );
   await saveChanges(user);
-  expect(
-    screen.getByText("0 allow · 0 auto · 2 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("0 allow · 2 ask · 0 blocked")).toBeInTheDocument();
 
   await openSettings(user);
   await user.click(
@@ -339,6 +322,8 @@ it("connects an integration from the connect modal and adds it to the task", asy
     }),
   ];
   await renderLoaded();
+  refetch(mockData);
+  expect(mockEdit).not.toHaveBeenCalled();
 
   await user.click(screen.getByRole("button", { name: "Connect one" }));
   expect(
@@ -355,6 +340,44 @@ it("connects an integration from the connect modal and adds it to the task", asy
   await screen.findByRole("switch", {
     name: "Enable Jira for this automation",
   });
+  // The user asked for Jira, so its arrival counts as an edit.
+  expect(mockEdit).toHaveBeenCalled();
+  await expectSaved(user, link(7), link(9));
+});
+
+it("counts a reconnect of an integration that left the list as an edit", async () => {
+  const user = setupUser();
+  const jira = integrationView({ id: 9, name: "Jira" });
+  mockData = [integrationView(), jira];
+  mockMembers = [
+    makeMemberIntegration({
+      id: 9,
+      name: "Jira",
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    }),
+  ];
+  await renderLoaded();
+  refetch([integrationView()]);
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("switch", { name: "Enable Jira for this automation" })
+    ).not.toBeInTheDocument()
+  );
+  expect(mockEdit).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole("button", { name: "Connect one" }));
+  mockData = [integrationView(), jira];
+  await user.click(screen.getByRole("button", { name: "Connect Jira" }));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this automation",
+  });
+  expect(mockEdit).toHaveBeenCalled();
   await expectSaved(user, link(7), link(9));
 });
 
@@ -423,9 +446,7 @@ it("drops a stored action that a refetch no longer lists", async () => {
   ]);
   const trimmed = { default: "inherit", actions: { 1: "allow" } } as const;
   await waitFor(() =>
-    expect(
-      screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
-    ).toBeInTheDocument()
+    expect(screen.getByText("1 allow · 0 ask · 0 blocked")).toBeInTheDocument()
   );
   await expectSaved(user, link(7, trimmed));
 
@@ -449,9 +470,7 @@ it("hides an unavailable action and keeps its stored setting", async () => {
     }),
   ];
   await renderLoaded({ taskId: "task-1" });
-  expect(
-    screen.getByText("1 allow · 0 auto · 0 ask · 0 blocked")
-  ).toBeInTheDocument();
+  expect(screen.getByText("1 allow · 0 ask · 0 blocked")).toBeInTheDocument();
   await openSettings(user);
   expect(screen.queryByText("Create issue")).not.toBeInTheDocument();
   await user.click(
@@ -698,6 +717,30 @@ it.each<[string, RestoredIntegrations, TaskIntegrationLink[]]>([
   await expectSaved(user, ...expected);
 });
 
+it("keeps the copied settings of an integration that joins the list later", async () => {
+  const user = setupUser();
+  const copied = link(8, { default: "ask", actions: { 2: "blocked" } });
+  await renderLoaded({ restored: { links: [copied], connectingId: null } });
+  await expectSaved(user);
+
+  refetch([integrationView(), integrationView({ id: 8, name: "GitHub" })]);
+  await screen.findByRole("switch", {
+    name: "Enable GitHub for this automation",
+  });
+  await expectSaved(user, copied);
+});
+
+it("keeps the copied settings of the integration that a sign-in redirect connected", async () => {
+  const user = setupUser();
+  const copied = link(9, { default: "ask", actions: { 2: "blocked" } });
+  mockData = [integrationView({ id: 9, name: "Jira" })];
+  render(<Form restored={{ links: [], connectingId: 9, copied: [copied] }} />);
+  await screen.findByRole("switch", {
+    name: "Enable Jira for this automation",
+  });
+  await expectSaved(user, copied);
+});
+
 it("offers Connect and the task switch on a row whose integration needs sign-in", async () => {
   const user = setupUser();
   const signedOut = {
@@ -724,6 +767,32 @@ it("offers Connect and the task switch on a row whose integration needs sign-in"
   // The owner can take an integration that cannot run off the task.
   await user.click(enableSwitch("Linear"));
   await expectSaved(user);
+});
+
+it("counts a connect from a row whose integration needs sign-in as an edit", async () => {
+  const user = setupUser();
+  // The member can connect without a sign-in page, so the connect ends here.
+  mockMembers = [
+    makeMemberIntegration({
+      id: 7,
+      status: {
+        state: "connected",
+        reason: null,
+        uses_organization_connection: false,
+      },
+      access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    }),
+  ];
+  mockData = [
+    integrationView({ status: { state: "not_connected", reason: null } }),
+  ];
+  render(<Form taskId="task-1" />);
+
+  const connect = await screen.findByRole("button", { name: "Connect Linear" });
+  expect(mockEdit).not.toHaveBeenCalled();
+  mockData = [integrationView()];
+  await user.click(connect);
+  await waitFor(() => expect(mockEdit).toHaveBeenCalled());
 });
 
 it("offers a retry on a signed-out row when the member data fails to load", async () => {
@@ -761,4 +830,183 @@ it("offers a retry on a signed-out row when the member data fails to load", asyn
   expect(
     await screen.findByRole("button", { name: "Connect Linear" })
   ).toBeVisible();
+});
+
+const SLACK: TemplateIntegration = { catalogKey: "slack", name: "Slack" };
+
+function slackMember(fields: Partial<MemberIntegration> = {}) {
+  return makeMemberIntegration({
+    id: 9,
+    name: "Slack",
+    catalog_key: "slack",
+    status: {
+      state: "connected",
+      reason: null,
+      uses_organization_connection: false,
+    },
+    access: makeAccess({ state: "not_connected", reason: "turned_off" }),
+    ...fields,
+  });
+}
+
+it("offers to connect the template's integration and adds it to the task", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember()];
+  await renderLoaded({ suggested: SLACK });
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).toBeVisible();
+  mockData = [integrationView(), integrationView({ id: 9, name: "Slack" })];
+  await user.click(screen.getByRole("button", { name: "Connect Slack" }));
+  await screen.findByRole("switch", {
+    name: "Enable Slack for this automation",
+  });
+  expect(
+    screen.queryByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).not.toBeInTheDocument();
+  await expectSaved(user, link(7), link(9));
+});
+
+it("does not add the template's integration whose connect ends after the user turned it off", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember()];
+  await renderLoaded({ suggested: SLACK });
+  let finishTurnOn: () => void = () => {};
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    String(input).endsWith("/enabled")
+      ? new Promise<Response>((resolve) => {
+          finishTurnOn = () => resolve(serve(input, init));
+        })
+      : serve(input, init)
+  );
+
+  await user.click(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  );
+  refetch([integrationView(), integrationView({ id: 9, name: "Slack" })]);
+  await user.click(
+    await screen.findByRole("switch", {
+      name: "Enable Slack for this automation",
+    })
+  );
+  await user.click(enableSwitch("Slack"));
+  const catalogFetches = () =>
+    fetchSpy.mock.calls.filter(
+      ([input]) => String(input) === SWR_KEYS.chatScheduledTaskCatalog
+    ).length;
+  const before = catalogFetches();
+  await act(async () => finishTurnOn());
+  await waitFor(() => expect(catalogFetches()).toBeGreaterThan(before));
+
+  expect(enableSwitch("Slack")).not.toBeChecked();
+  await expectSaved(user, link(7));
+});
+
+it("offers a retry when the template's integration lookup fails", async () => {
+  const user = setupUser();
+  const serve = fetchSpy.getMockImplementation()!;
+  fetchSpy.mockImplementation((input, init) =>
+    String(input) === "/api/integrations"
+      ? Promise.resolve(new Response("{}", { status: 403 }))
+      : serve(input, init)
+  );
+  await renderLoaded({ suggested: SLACK });
+
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  mockMembers = [slackMember()];
+  fetchSpy.mockImplementation(serve);
+  await user.click(retry);
+  expect(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  ).toBeVisible();
+});
+
+it("adds the template's integration on a new connect after the user turned it off", async () => {
+  const user = setupUser();
+  mockMembers = [slackMember({ access: makeAccess({ state: "connected" }) })];
+  mockData = [integrationView(), integrationView({ id: 9, name: "Slack" })];
+  await renderLoaded({ suggested: SLACK });
+  await user.click(enableSwitch("Slack"));
+
+  mockMembers = [slackMember()];
+  refetch([integrationView()]);
+  await user.click(
+    await screen.findByRole("button", { name: "Connect Slack" })
+  );
+  refetch([integrationView(), integrationView({ id: 9, name: "Slack" })]);
+  await waitFor(() => expect(enableSwitch("Slack")).toBeChecked());
+  await expectSaved(user, link(7), link(9));
+});
+
+it("shows no connect row when the template's integration is in the list", async () => {
+  mockMembers = [slackMember({ id: 7 })];
+  await renderLoaded({ suggested: SLACK });
+  await waitFor(() =>
+    expect(fetchSpy).toHaveBeenCalledWith("/api/integrations")
+  );
+  await act(async () => {});
+  expect(
+    screen.queryByText(/This automation uses Slack/)
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole("button", { name: "Connect Slack" })
+  ).not.toBeInTheDocument();
+});
+
+it("says that the template's integration is not available when the user has none", async () => {
+  mockMembers = [
+    slackMember({ catalog_key: "google_workspace", name: "Google Workspace" }),
+  ];
+  await renderLoaded({
+    suggested: {
+      catalogKey: "google_workspace",
+      product: "gmail",
+      name: "Gmail",
+    },
+  });
+  expect(
+    await screen.findByText(
+      "This automation uses Gmail, but Gmail is not available to you. Ask an admin to set it up."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByRole("button", { name: /^Connect Google/ })
+  ).not.toBeInTheDocument();
+});
+
+it("shows the template's integration as a row, without the empty state, when the user has none", async () => {
+  mockData = [];
+  mockMembers = [slackMember()];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack. Connect it so that runs can read from it."
+    )
+  ).toBeVisible();
+  expect(screen.getByRole("button", { name: "Connect Slack" })).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
+  ).not.toBeInTheDocument();
+});
+
+it("shows the unavailable template integration as a row, without the empty state", async () => {
+  mockData = [];
+  mockMembers = [];
+  render(<Form suggested={SLACK} />);
+
+  expect(
+    await screen.findByText(
+      "This automation uses Slack, but Slack is not available to you. Ask an admin to set it up."
+    )
+  ).toBeVisible();
+  expect(
+    screen.queryByText("You have no connected integrations.")
+  ).not.toBeInTheDocument();
 });

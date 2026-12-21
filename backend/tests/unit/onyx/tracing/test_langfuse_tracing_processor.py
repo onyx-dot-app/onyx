@@ -16,6 +16,7 @@ from onyx.tracing.masking import MASKING_LENGTH
 def _make_trace(metadata: Mapping[str, Any]) -> MagicMock:
     trace = MagicMock()
     trace.trace_id = "trace-123"
+    trace.root_trace_id = None
     trace.name = "run_llm_loop"
     trace.export.return_value = {"metadata": metadata}
     return trace
@@ -231,3 +232,59 @@ def test_on_span_end_masks_a_bearer_token_in_the_error() -> None:
     update: dict[str, Any] = observation.update.call_args.kwargs
     assert update["level"] == "ERROR"
     assert "SECRET" not in update["status_message"]
+
+
+def test_a_span_starts_under_its_parent_after_the_parent_ended() -> None:
+    """A background agent's spans start under the tool call that started the
+    agent, which ends first."""
+    root, spawn_observation = MagicMock(), MagicMock()
+    root.trace_id = spawn_observation.trace_id = "lf-trace-1"
+    root.id, spawn_observation.id = "lf-root", "lf-spawn"
+    client = MagicMock()
+    client.start_observation.side_effect = [root, spawn_observation, MagicMock()]
+    processor = LangfuseTracingProcessor(client=client)
+    trace = _make_trace({})
+    spawn = _make_span("trace-123", "spawn")
+    child = _make_span("trace-123", "child")
+    child.parent_id = "spawn"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        processor.on_trace_start(trace)
+        processor.on_span_start(spawn)
+        processor.on_span_end(spawn)
+        processor.on_span_start(child)
+
+    assert client.start_observation.call_args.kwargs["trace_context"] == {
+        "trace_id": "lf-trace-1",
+        "parent_span_id": "lf-spawn",
+    }
+    processor.on_trace_end(trace)
+    assert processor._langfuse_span_ids == {}
+
+
+def test_a_continuing_trace_joins_the_langfuse_trace_of_its_root() -> None:
+    client, _ = _make_client_with_observation()
+    processor = LangfuseTracingProcessor(client=client)
+    root = _make_trace({})
+    part = _make_trace({})
+    part.trace_id = "trace-456"
+    part.root_trace_id = root.trace_id
+    other = _make_trace({})
+    other.trace_id = "trace-789"
+
+    with patch(
+        "onyx.tracing.langfuse_tracing_processor.propagate_attributes"
+    ) as propagate:
+        propagate.return_value = nullcontext()
+        for trace in (root, part, other):
+            processor.on_trace_start(trace)
+
+    root_id, part_id, other_id = (
+        call.kwargs["trace_context"]["trace_id"]
+        for call in client.start_observation.call_args_list
+    )
+    assert part_id == root_id
+    assert other_id != root_id

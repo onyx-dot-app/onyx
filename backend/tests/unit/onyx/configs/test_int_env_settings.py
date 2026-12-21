@@ -69,3 +69,16 @@ def test_valid_limiter_budgets_keep_the_limiter_on() -> None:
 )
 def test_a_bad_conversion_setting_gives_its_default(name: str, default: int) -> None:
     assert _import_app_configs({name: "two"}, [name]) == {name: default}
+
+
+@pytest.mark.parametrize("value", ["one-hour", "0", "-5"])
+def test_a_bad_lifecycle_email_day_gives_one_day(value: str) -> None:
+    name = "LIFECYCLE_EMAIL_DAY_SECONDS"
+
+    assert _import_app_configs({name: value}, [name]) == {name: 24 * 60 * 60}
+
+
+def test_a_lifecycle_email_day_can_be_shortened() -> None:
+    name = "LIFECYCLE_EMAIL_DAY_SECONDS"
+
+    assert _import_app_configs({name: "3600"}, [name]) == {name: 3600}

@@ -375,6 +375,7 @@ class TestLLMOverrideDisplayName:
 def _make_setup(n_models: int = 1) -> MagicMock:
     """Chat setup with concrete values required by response preparation."""
     setup = MagicMock()
+    setup.search_only = False
     setup.responses = []
     for index in range(n_models):
         llm = MagicMock(spec=LLM)
@@ -393,7 +394,7 @@ def _make_setup(n_models: int = 1) -> MagicMock:
     setup.incognito_record_mode = None
     setup.sandbox_tools = False
     setup.mentions = []
-    setup.has_chat_skills = False
+    setup.chat_skills = []
     setup.resumed_response_id = None
     setup.cache.exists.return_value = False
     setup.admission.cache = setup.cache

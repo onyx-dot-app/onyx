@@ -1,68 +1,95 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { richNodes } from "@opal/utils";
 import { SvgUnPlugged } from "@opal/illustrations";
-import { useParams, usePathname, useSearchParams } from "@opal/navigation";
-import { locationKey } from "@/lib/routes";
+import { toast } from "@opal/layouts";
 import {
-  groupBySection,
-  searchItems,
-  sortByName,
-} from "@/lib/customize/catalog";
-import { integrationHref, customizeTabHref } from "@/lib/customize/paths";
+  useNavigation,
+  useParams,
+  usePathname,
+  useSearchParams,
+} from "@opal/navigation";
+import { locationKey } from "@/lib/routes";
+import { sortByName } from "@/lib/customize/catalog";
+import {
+  integrationHref,
+  customizeTabHref,
+  setUpCatalogEntryHref,
+} from "@/lib/customize/paths";
+import { FROM_ONYX_PLACEMENT, placeItem } from "@/lib/customize/placement";
+import { canConnect } from "@/lib/integrations/connect";
+import {
+  catalogCreateRequest,
+  catalogSignIn,
+  useFinishIntegrationCreate,
+} from "@/lib/integrations/create";
+import { fetchErrorDetail } from "@/lib/fetcher";
+import { chosenProducts } from "@/sections/integrations/CatalogProductPicker";
+import { EMPTY_ACCESS_DRAFT } from "@/sections/integrations/IntegrationAccessSection";
 import {
   useIntegrationCatalog,
   useMemberIntegrations,
 } from "@/lib/integrations/hooks";
-import type {
-  CatalogIntegrationView,
-  MemberIntegration,
-} from "@/lib/integrations/types";
-import { usePermissionAuthority } from "@/lib/permissions/hooks";
-import { Permission } from "@/lib/types";
+import { parsePositiveId } from "@/lib/integrations/utils";
+import { useUser } from "@/providers/UserProvider";
 import AddIntegrationMenu from "@/sections/integrations/AddIntegrationMenu";
 import AddIntegrationPage from "@/sections/integrations/AddIntegrationPage";
 import {
   integrationLogo,
   catalogLogo,
 } from "@/sections/integrations/integrationLogo";
-import { integrationSearchText } from "@/lib/customize/integrations";
-import { useIntegrationStateCopy } from "@/sections/integrations/integrationLabels";
+import {
+  fromOnyxEntries,
+  integrationSearchText,
+} from "@/lib/customize/integrations";
 import MemberReasonText from "@/sections/integrations/MemberReasonText";
-import { useIntegrationDescription } from "@/lib/customize/hooks";
+import {
+  useCustomizeTabAccess,
+  useIntegrationDescription,
+} from "@/lib/customize/hooks";
 import CustomizeIntegrationPage from "@/sections/customize/CustomizeIntegrationPage";
-import { IntegrationCardControl } from "@/sections/customize/IntegrationAccessControls";
+import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
+import { IntegrationRowControl } from "@/sections/customize/IntegrationAccessControls";
 import {
   CustomizeCatalog,
   CustomizeEmpty,
   useCatalogQuery,
-  type CatalogCard,
+  type PlacedCard,
 } from "@/sections/customize/CustomizeList";
-
-/** A card of the Integrations list: an integration, or a catalog entry that
- * the user can set up. */
-type IntegrationCatalogItem =
-  | { type: "integration"; integration: MemberIntegration }
-  | { type: "entry"; entry: CatalogIntegrationView };
+import { RowControl } from "@/sections/customize/PlacementRow";
 
 export default function CustomizeIntegrationsPage() {
   const t = useTranslations("customize.integrations");
   const locale = useLocale();
   const describe = useIntegrationDescription();
-  const stateCopy = useIntegrationStateCopy();
   const params = useParams<{ integrationId?: string }>();
   const pathname = usePathname();
   const openAdd = pathname.endsWith("/new");
-  const selected = Number(params.integrationId);
-  const { data, error, isLoading } = useMemberIntegrations();
+  const selected = parsePositiveId(params.integrationId);
+  const listCrumb = useListCrumb("integrations");
+  const detailCopy = useTranslations("customize.detail");
+  const { data, error, isLoading } = useMemberIntegrations(true, {
+    includeExamples: true,
+  });
   const catalog = useIntegrationCatalog();
-  const { isGlobalHolder, isScopedManager } = usePermissionAuthority(
-    Permission.MANAGE_ACTIONS
-  );
-  const canAdd = isGlobalHolder || isScopedManager;
+  const { canAdd, canManage } = useCustomizeTabAccess("integrations");
+  const { isUserLoading } = useUser();
+  const navigation = useNavigation();
+  // The add page opened by its URL: a user who cannot add goes to the list.
+  const refuseAdd = openAdd && !canAdd && !isUserLoading;
+  useEffect(() => {
+    if (!refuseAdd) return;
+    // Strict Mode runs the effect twice; the id keeps one toast.
+    toast.error(t("cannotAdd"), { id: "customize-cannot-add" });
+    navigation.go(customizeTabHref("integrations"), { replace: true });
+  }, [refuseAdd, navigation, t]);
   const [query, setQuery] = useCatalogQuery("integrations");
+  const catalogCopy = useTranslations("admin.integrations.catalog");
+  const finishCreate = useFinishIntegrationCreate();
+  const [connecting, setConnecting] = useState(false);
   // A sign-in that continues in this tab returns to the list as it shows.
   const returnPath = locationKey(
     customizeTabHref("integrations"),
@@ -74,110 +101,140 @@ export default function CustomizeIntegrationsPage() {
     [catalog.data]
   );
 
-  // Every integration that the member sees, and each catalog entry that the
-  // user can set up, by name. An organization can set up one entry many
-  // times, so an entry stays beside its integrations.
-  const items = useMemo(
+  // Each integration with its place; a hidden one has none.
+  const placed = useMemo(
     () =>
-      sortByName<IntegrationCatalogItem>(
-        [
-          ...(data ?? []).map((integration) => ({
-            type: "integration" as const,
-            integration,
-          })),
-          ...(catalog.data ?? [])
-            .filter((entry) => entry.can_set_up)
-            .map((entry) => ({ type: "entry" as const, entry })),
-        ],
-        (item) =>
-          item.type === "entry" ? item.entry.name : item.integration.name,
+      sortByName(data ?? [], (integration) => integration.name, locale).flatMap(
+        (integration) => {
+          const placement = placeItem({ kind: "integration", integration });
+          return placement ? [{ integration, placement }] : [];
+        }
+      ),
+    [data, locale]
+  );
+  const fromOnyx = useMemo(
+    () =>
+      sortByName(
+        fromOnyxEntries(catalog.data ?? [], data ?? []),
+        (entry) => entry.name,
         locale
       ),
-    [data, catalog.data, locale]
+    [catalog.data, data, locale]
   );
 
   // An integration and the add form are subpages in place of the catalog.
-  if (Number.isInteger(selected) && selected > 0)
+  if (selected !== null)
     return <CustomizeIntegrationPage key={selected} integrationId={selected} />;
-  if (openAdd) return <AddIntegrationPage />;
-
-  // A user who gets Set up reads what the item is, not "Ask your admin".
-  function description(item: IntegrationCatalogItem): string | undefined {
-    if (item.type === "entry") return item.entry.description;
-    const { access } = item.integration;
+  // A malformed id matches no integration.
+  if (params.integrationId !== undefined)
     return (
-      (access.can_manage && stateCopy.needsSetup(access)
-        ? null
-        : stateCopy.memberReason(access)) ?? describe(item.integration)
+      <CustomizePanel
+        trail={[listCrumb]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={detailCopy("notFoundMessage", { kind: "integration" })}
+      />
     );
-  }
+  if (openAdd) return canAdd ? <AddIntegrationPage /> : null;
 
-  function card(item: IntegrationCatalogItem): CatalogCard {
-    if (item.type === "entry") {
-      const { entry } = item;
+  const integrationRows = placed.map(
+    ({ integration, placement }): PlacedCard => {
+      const entry =
+        integration.catalog_key === null
+          ? undefined
+          : entries.get(integration.catalog_key);
+      const id = String(integration.id);
       return {
-        id: `catalog:${entry.key}`,
-        icon: catalogLogo(entry),
-        title: entry.name,
-        description: description(item),
-        control: (
-          <IntegrationCardControl target={{ entry }} returnPath={returnPath} />
-        ),
+        placement,
+        searchText: integrationSearchText(integration, describe(integration)),
+        card: {
+          id,
+          icon: entry ? catalogLogo(entry) : integrationLogo(integration),
+          title: integration.name,
+          // Where Connect cannot help, the row says why in place of what
+          // the integration does.
+          description:
+            integration.access.state !== "connected" && !canConnect(integration)
+              ? richNodes(<MemberReasonText access={integration.access} />)
+              : describe(integration),
+          href: integrationHref(integration.id),
+          control: (
+            <IntegrationRowControl
+              id={id}
+              integration={integration}
+              placement={placement}
+              returnPath={returnPath}
+            />
+          ),
+        },
       };
     }
-    const { integration } = item;
-    const text = description(item);
-    const entry =
-      integration.catalog_key === null
-        ? undefined
-        : entries.get(integration.catalog_key);
-    return {
-      id: String(integration.id),
-      icon: entry ? catalogLogo(entry) : integrationLogo(integration),
-      title: integration.name,
-      description:
-        text === stateCopy.memberReason(integration.access)
-          ? richNodes(<MemberReasonText access={integration.access} />)
-          : text,
-      href: integrationHref(integration.id),
-      control: (
-        <IntegrationCardControl
-          target={{ integration }}
-          returnPath={returnPath}
-        />
-      ),
+  );
+  const entryRows = fromOnyx.map((entry): PlacedCard => {
+    const id = `catalog:${entry.key}`;
+    const href = setUpCatalogEntryHref(entry.key, "customize");
+    // With no apps to choose, Connect sets up the user's own integration
+    // and signs in from the click; the setup page asks for the rest.
+    const signIn = catalogSignIn(entry);
+    const chosen = chosenProducts(
+      entry,
+      new Set(entry.products.map((product) => product.key)),
+      false
+    );
+    const oneStep =
+      entry.products.length <= 1 && chosen.size === entry.products.length;
+    const connect = () => {
+      setConnecting(true);
+      finishCreate({
+        own: true,
+        signIn,
+        access: EMPTY_ACCESS_DRAFT,
+        request: catalogCreateRequest(entry, {
+          name: entry.name,
+          description: entry.description,
+          signIn,
+          chosen,
+        }),
+      })
+        .catch((error: unknown) =>
+          toast.error(
+            fetchErrorDetail(error) ??
+              catalogCopy("createFailed", { name: entry.name })
+          )
+        )
+        .finally(() => setConnecting(false));
     };
-  }
-  const sections = groupBySection(
-    searchItems(items, query, locale, (item) =>
-      item.type === "entry"
-        ? `${item.entry.name}\n${description(item) ?? ""}`
-        : integrationSearchText(item.integration, description(item))
-    ),
-    (item) => ({
-      // Created by you holds each integration that the user added, also one
-      // from the catalog. From Onyx holds the catalog entries and the other
-      // integrations from them.
-      category:
-        item.type === "integration" && item.integration.created_by_you
-          ? "mine"
-          : item.type === "entry" || item.integration.catalog_key !== null
-            ? "builtin"
-            : "organization",
-    }),
-    locale
-  ).map((section) => ({ ...section, items: section.items.map(card) }));
+    return {
+      placement: FROM_ONYX_PLACEMENT,
+      searchText: `${entry.name}\n${entry.description}`,
+      card: {
+        id,
+        icon: catalogLogo(entry),
+        title: entry.name,
+        description: entry.description,
+        href,
+        control: (
+          <RowControl
+            id={id}
+            name={entry.name}
+            verb="connect"
+            placement={FROM_ONYX_PLACEMENT}
+            onPrimary={oneStep ? connect : () => navigation.go(href)}
+            disabled={connecting}
+          />
+        ),
+      },
+    };
+  });
 
   return (
     <CustomizeCatalog
       tab="integrations"
       query={query}
       onQueryChange={setQuery}
-      sections={sections}
-      // Discover and Created by you, as on Skills and Plugins, for a user
-      // who can add integrations.
-      canCreate={canAdd}
-      empty={items.length === 0}
+      rows={[...integrationRows, ...entryRows]}
+      empty={placed.length === 0 && fromOnyx.length === 0}
       emptyState={
         <CustomizeEmpty
           illustration={SvgUnPlugged}
@@ -191,7 +248,7 @@ export default function CustomizeIntegrationsPage() {
       // the integrations show without them.
       loading={isLoading}
       error={error ? t("loadFailed") : false}
-      adminLink={canAdd}
+      adminLink={canManage}
       controls={canAdd && <AddIntegrationMenu from="customize" />}
     />
   );

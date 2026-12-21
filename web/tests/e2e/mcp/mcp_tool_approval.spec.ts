@@ -267,7 +267,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     const card = new ToolApprovalCard(page);
     await card.expectPending(cardHeadline);
     await card.expectArgument(nonce);
-    await card.expectStepNote("Waiting for your approval");
+    await card.expectStepNote("Waiting for your approval...");
     const chat = new ChatPage(page);
     await chat.inputBar.expectAcceptsSend();
 
@@ -420,7 +420,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     await questions.expectStepWaits();
     await card.expectPending(cardHeadline);
 
-    // The activity card's row opens the question in the dock.
+    // The activity menu's row opens the question in the dock.
     await questions.openFromActivity();
     await questions.expectPending(`Which files, ${nonce}?`);
     await questions.choose("Docs");
@@ -485,7 +485,7 @@ test.describe("MCP tool approval in chat @code-mode", () => {
     // The saved response replays the request; no stream runs. The call's step
     // still says that it waits.
     await card.expectPending(cardHeadline);
-    await card.expectStepNote("Waiting for your approval");
+    await card.expectStepNote("Waiting for your approval...");
     await card.expectPendingInView();
     await chat.inputBar.expectAcceptsSend();
     await card.approve();

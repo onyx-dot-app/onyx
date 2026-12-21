@@ -320,21 +320,31 @@ class PostgresCacheBackend(CacheBackend):
         return deleted is not None
 
     def incr(self, key: str, ex: int | None = None) -> int:
+        return self._add(key, 1, ex)
+
+    def decr(self, key: str) -> int:
+        return self._add(key, -1, None)
+
+    def _add(self, key: str, amount: int, ex: int | None) -> int:
+        """Atomically add ``amount`` to a counter; see ``incr`` for the TTL rules."""
         from onyx.db.engine.sql_engine import get_session_with_tenant
 
         now = func.clock_timestamp()
         expired = CacheStore.expires_at.is_not(None) & (CacheStore.expires_at <= now)
         current = cast_sql(func.convert_from(CacheStore.value, "UTF8"), BigInteger)
         new_expiry = now + timedelta(seconds=ex) if ex is not None else None
+        start = str(amount).encode()
         stmt = (
             pg_insert(CacheStore)
-            .values(key=key, value=b"1", expires_at=new_expiry)
+            .values(key=key, value=start, expires_at=new_expiry)
             .on_conflict_do_update(
                 index_elements=[CacheStore.key],
                 set_={
                     "value": case(
-                        (expired, b"1"),
-                        else_=func.convert_to(cast_sql(current + 1, String), "UTF8"),
+                        (expired, start),
+                        else_=func.convert_to(
+                            cast_sql(current + amount, String), "UTF8"
+                        ),
                     ),
                     "expires_at": (
                         new_expiry

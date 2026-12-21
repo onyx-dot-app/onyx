@@ -17,18 +17,13 @@ export interface OAuthSettings {
 export class AdminIntegrationDetailPage {
   readonly page: Page;
   readonly activePanel: Locator;
-  readonly saveActionsButton: Locator;
   readonly refreshActionsButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.activePanel = page.locator('[role="tabpanel"][data-state="active"]');
-    this.saveActionsButton = page.getByRole("button", {
-      name: "Save",
-      exact: true,
-    });
     this.refreshActionsButton = page.getByRole("button", {
-      name: "Refresh",
+      name: "Reload actions from the server",
       exact: true,
     });
   }
@@ -68,28 +63,25 @@ export class AdminIntegrationDetailPage {
     ).toHaveCount(0);
   }
 
+  /** Finds the action with the table's search, which pages ten rows at a
+   * time, and picks its policy. The Actions tab saves it at once. */
   async setActionPolicy(action: string, policy: PolicyLabel): Promise<void> {
-    await this.policyButton(action, policy).click();
-    await expect(this.policyButton(action, policy)).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-  }
-
-  async setDefaultPolicy(policy: PolicyLabel): Promise<void> {
-    await this.setActionPolicy("Default for New Actions", policy);
-  }
-
-  async saveActions(): Promise<void> {
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/actions$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await this.saveActionsButton.click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(this.saveActionsButton).toBeDisabled();
+    await this.activePanel
+      .getByRole("searchbox", { name: /^Search \d+ actions?$/ })
+      .fill(action);
+    const button = this.policyButton(action, policy);
+    // A click on the current policy changes nothing, so nothing saves.
+    if ((await button.getAttribute("aria-pressed")) !== "true") {
+      const response = this.page.waitForResponse(
+        (candidate) =>
+          /\/api\/admin\/integrations\/\d+\/actions$/.test(
+            new URL(candidate.url()).pathname
+          ) && candidate.request().method() === "PUT"
+      );
+      await button.click();
+      expect((await response).ok()).toBeTruthy();
+    }
+    await expect(button).toHaveAttribute("aria-pressed", "true");
   }
 
   async refreshActions(): Promise<void> {
@@ -103,42 +95,18 @@ export class AdminIntegrationDetailPage {
     expect((await response).ok()).toBeTruthy();
   }
 
-  /** Fills the credential fields of the organization connection by label and
-   * connects. */
-  async connectOrganization(fields: Record<string, string>): Promise<void> {
-    await this.openTab("Configuration");
-    for (const [label, value] of Object.entries(fields))
-      await this.page.getByLabel(label, { exact: true }).fill(value);
-    const response = this.page.waitForResponse(
-      (candidate) =>
-        /\/api\/admin\/integrations\/\d+\/organization-connection$/.test(
-          new URL(candidate.url()).pathname
-        ) && candidate.request().method() === "PUT"
-    );
-    await this.page
-      .getByRole("button", { name: "Connect", exact: true })
-      .click();
-    expect((await response).ok()).toBeTruthy();
-    await expect(
-      this.page.getByText("Connected", { exact: true })
-    ).toBeVisible();
-  }
-
-  async expectSetByAdmin(action: string): Promise<void> {
-    await expect(
-      this.page
-        .getByText(action, { exact: true })
-        .locator("..")
-        .getByText("Set by admin", { exact: true })
-    ).toBeVisible();
-  }
-
+  /** A field of the open tab, found by its label. */
   field(label: string): Locator {
     return this.activePanel.getByLabel(label, { exact: true });
   }
 
-  /** Saves the Configuration tab with the integration PATCH. */
-  async saveConfiguration(): Promise<void> {
+  /** Saves one section of the open tab with the integration PATCH. A
+   * change that makes each user connect again asks first: `confirm` accepts
+   * it. */
+  async saveSection(
+    card: "endpoints" | "sign-in" | "advanced settings",
+    confirm = false
+  ): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
         /^\/api\/admin\/integrations\/\d+$/.test(
@@ -146,14 +114,18 @@ export class AdminIntegrationDetailPage {
         ) && candidate.request().method() === "PATCH"
     );
     await this.activePanel
-      .getByRole("button", { name: "Save", exact: true })
+      .getByRole("button", { name: `Save the ${card}`, exact: true })
       .click();
+    if (confirm)
+      await this.page
+        .getByRole("button", { name: "Change sign-in", exact: true })
+        .click();
     expect((await response).ok()).toBeTruthy();
   }
 
-  /** Imports a JSON OpenAPI spec on the Configuration tab and saves it. */
+  /** Imports a JSON OpenAPI spec on the Overview and saves it. */
   async replaceSchema(schema: string): Promise<void> {
-    await this.openTab("Configuration");
+    await this.openTab("Overview");
     await this.activePanel.locator('input[type="file"]').setInputFiles({
       name: "openapi.json",
       mimeType: "application/json",
@@ -162,12 +134,12 @@ export class AdminIntegrationDetailPage {
     await expect(
       this.page.getByText(/^Imported \d+ endpoints?\.$/)
     ).toBeVisible();
-    await this.saveConfiguration();
+    await this.saveSection("endpoints");
   }
 
-  /** Replaces the endpoint rows on the Configuration tab and saves them. */
+  /** Replaces the endpoint rows on the Overview and saves them. */
   async replaceEndpoints(endpoints: string[]): Promise<void> {
-    await this.openTab("Configuration");
+    await this.openTab("Overview");
     for (let i = 0; i < endpoints.length; i++) {
       const line = endpoints[i];
       const match = line?.match(/^(\S+)\s+(\S+)\s+(.+)$/);
@@ -209,15 +181,14 @@ export class AdminIntegrationDetailPage {
     while ((await extraRemove.count()) > 0) {
       await extraRemove.click();
     }
-    await this.saveConfiguration();
+    await this.saveSection("endpoints");
   }
 
-  /** Replaces the base URL of a REST app on the Configuration tab and saves
-   * it. */
+  /** Replaces the base URL of a REST app on the Overview and saves it. */
   async replaceBaseUrl(baseUrl: string): Promise<void> {
-    await this.openTab("Configuration");
+    await this.openTab("Overview");
     await this.field("Base URL").fill(baseUrl);
-    await this.saveConfiguration();
+    await this.saveSection("endpoints");
   }
 
   async expectBaseUrl(baseUrl: string): Promise<void> {
@@ -262,20 +233,37 @@ export class AdminIntegrationDetailPage {
   async configureOAuth(settings: OAuthSettings): Promise<void> {
     await this.openTab("Configuration");
     await new AdminIntegrationsPage(this.page).selectSignIn(
-      "Each user signs in",
       "OAuth",
+      "Each User",
       this.activePanel
     );
     await this.field("Authorization URL").fill(settings.authorizationUrl);
     await this.field("Token URL").fill(settings.tokenUrl);
     await this.field("Client ID").fill(settings.clientId);
     await this.field("Client Secret").fill(settings.clientSecret);
+    await this.saveSection("sign-in");
+    // The scopes are in the folded Advanced section, with its own Save. The
+    // saved sign-in signs in each user, so a scope change asks first.
+    await this.openAdvanced();
     await this.field("Scopes").fill(settings.scopes);
-    await this.saveConfiguration();
+    await this.saveSection("advanced settings", true);
+  }
+
+  /** Opens the Advanced section of Configuration when it is folded. */
+  async openAdvanced(): Promise<void> {
+    const toggle = this.activePanel.getByRole("button", {
+      name: /^(Expand|Fold) Advanced$/,
+    });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true")
+      await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
   }
 
   async expectOAuthPersisted(
-    settings: Pick<OAuthSettings, "authorizationUrl" | "tokenUrl" | "scopes">
+    settings: Pick<
+      OAuthSettings,
+      "authorizationUrl" | "tokenUrl" | "clientSecret" | "scopes"
+    >
   ): Promise<void> {
     await this.page.reload();
     await this.openTab("Configuration");
@@ -283,15 +271,20 @@ export class AdminIntegrationDetailPage {
       settings.authorizationUrl
     );
     await expect(this.field("Token URL")).toHaveValue(settings.tokenUrl);
+    await this.openAdvanced();
     await expect(this.field("Scopes")).toHaveValue(
       settings.scopes
         .split(/[\s,]+/)
         .filter(Boolean)
         .join(" ")
     );
+    // The page gets the stored secret masked: its first and last four
+    // characters.
+    const { clientSecret } = settings;
     await expect(
-      this.activePanel.getByPlaceholder(
-        "Saved. Enter a new secret to replace it."
+      this.activePanel.getByText(
+        `${clientSecret.slice(0, 4)}...${clientSecret.slice(-4)}`,
+        { exact: true }
       )
     ).toBeVisible();
   }

@@ -1,7 +1,7 @@
 import asyncio
 import json
 import threading
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -51,24 +51,26 @@ def test_sync_client_unwraps_nested_reauthentication_error(
 
 
 @pytest.mark.parametrize("nested", [False, True])
-def test_discovery_reports_unauthorized_without_upstream_secrets(
-    monkeypatch: pytest.MonkeyPatch,
-    nested: bool,
+@pytest.mark.parametrize("status", [401, 403])
+def test_adding_an_mcp_server_that_refuses_the_sign_in_is_not_an_onyx_401(
+    monkeypatch: pytest.MonkeyPatch, status: int, nested: bool
 ) -> None:
     from httpx2 import HTTPStatusError, Request, Response
 
+    from onyx.db.models import User
     from onyx.error_handling.error_codes import OnyxErrorCode
     from onyx.error_handling.exceptions import OnyxError
+    from onyx.integrations import service
 
     request = Request(
         "POST",
-        "https://mcp.example.com/?token=private",
+        "https://mcp.example.com/mcp?token=private",
         headers={"Authorization": "Bearer private"},
     )
     upstream = HTTPStatusError(
         "private upstream response",
         request=request,
-        response=Response(401, request=request),
+        response=Response(status, request=request),
     )
 
     def fail(coroutine: Coroutine[Any, Any, object]) -> object:
@@ -81,15 +83,66 @@ def test_discovery_reports_unauthorized_without_upstream_secrets(
         raise upstream
 
     monkeypatch.setattr(client, "run_async_sync_no_cancel", fail)
+    user = MagicMock(spec=User)
+    user.email = "admin@example.com"
     with pytest.raises(OnyxError) as error:
-        client.discover_mcp_tools("https://mcp.example.com/mcp")
-    assert error.value.error_code == OnyxErrorCode.UNAUTHENTICATED
-    assert "401 Unauthorized" in str(error.value)
-    assert "private" not in str(error.value)
+        service._discover_new_server(
+            "Tracker",
+            "https://mcp.example.com/mcp",
+            MCPTransport.STREAMABLE_HTTP,
+            None,
+            user,
+        )
+    assert error.value.error_code == OnyxErrorCode.CREDENTIAL_INVALID
+    assert error.value.status_code == 400
+    assert "Tracker refused the sign-in" in error.value.detail
+    assert "private" not in error.value.detail
 
 
-@pytest.mark.parametrize("status", [403, 404, 500])
-def test_discovery_preserves_non_authentication_failures(
+def test_a_refused_sign_in_keeps_the_reason_of_the_server(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from httpx2 import HTTPStatusError, Request, Response
+
+    from onyx.db.models import User
+    from onyx.error_handling.error_codes import OnyxErrorCode
+    from onyx.error_handling.exceptions import OnyxError
+    from onyx.integrations import service
+
+    request = Request("POST", "https://mcp.example.com/mcp")
+    upstream = HTTPStatusError(
+        "refused",
+        request=request,
+        response=Response(
+            403,
+            request=request,
+            headers={
+                "WWW-Authenticate": 'Bearer error_description="App not installed"'
+            },
+        ),
+    )
+
+    def fail(coroutine: Coroutine[Any, Any, object]) -> object:
+        coroutine.close()
+        raise upstream
+
+    monkeypatch.setattr(client, "run_async_sync_no_cancel", fail)
+    user = MagicMock(spec=User)
+    user.email = "admin@example.com"
+    with pytest.raises(OnyxError) as error:
+        service._discover_new_server(
+            "Tracker",
+            "https://mcp.example.com/mcp",
+            MCPTransport.STREAMABLE_HTTP,
+            None,
+            user,
+        )
+    assert error.value.error_code == OnyxErrorCode.CREDENTIAL_INVALID
+    assert error.value.detail.endswith("Error from Tracker: App not installed")
+
+
+@pytest.mark.parametrize("status", [401, 403, 404, 500])
+def test_discovery_raises_the_server_failure_unchanged(
     monkeypatch: pytest.MonkeyPatch,
     status: int,
 ) -> None:
@@ -233,6 +286,53 @@ def test_http_auth_rejection_keeps_its_status(status: int) -> None:
     assert client.http_status(error.value) == status
     assert client.has_auth_rejection_response(error.value)
     assert client.has_unauthorized_response(error.value) is (status == 401)
+
+
+def test_discovery_stops_reading_a_huge_tool_list(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A member can add any server URL, so tool discovery must not read an
+    unbounded tool list into memory."""
+    sent = [0]
+    chunk = b" " * (1024 * 1024)
+
+    class HugeBody(httpx2.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(48):
+                sent[0] += len(chunk)
+                yield chunk
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx2.Response(202, request=request)
+        if message["method"] == "tools/list":
+            return httpx2.Response(
+                200,
+                headers={"content-type": "application/json"},
+                stream=HugeBody(),
+                request=request,
+            )
+        reply: dict[str, object] = {"jsonrpc": "2.0", "id": message["id"]}
+        if message["method"] == "initialize":
+            reply["result"] = {
+                "protocolVersion": "2025-03-26",
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "Huge", "version": "1"},
+            }
+        else:
+            reply["error"] = {"code": -32601, "message": "Method not found"}
+        return httpx2.Response(200, json=reply, request=request)
+
+    monkeypatch.setattr(
+        client, "mcp_ssrf_httpx_client_factory", _mock_server_factory(answer)
+    )
+
+    with pytest.raises(client.MCPToolListIncomplete, match="larger than 16 MB"):
+        client.discover_mcp_tools("https://huge.example.com/mcp")
+    assert sent[0] <= client.MAX_TOOL_LIST_BYTES + len(chunk)
 
 
 def test_server_timeout_reads_as_timeout() -> None:
@@ -574,3 +674,150 @@ def test_a_retry_sends_the_answer_and_the_request_state() -> None:
     wire = request.model_dump(by_alias=True, mode="json", exclude_none=True)
     assert wire["params"]["requestState"] == "sealed"
     assert wire["params"]["inputResponses"] == {"confirm": {"action": "decline"}}
+
+
+_SLACK_REFUSAL = (
+    "App is not enabled for Slack MCP server access. Please enable it here: "
+    "https://api.slack.com/apps/A123/app-assistant"
+)
+
+
+def _refusing_server(
+    status: int, body: dict[str, Any] | None, headers: dict[str, str] | None = None
+) -> Callable[[httpx2.Request], httpx2.Response]:
+    """A server that answers each JSON-RPC request with ``status`` and
+    ``body``; a body with an ``error`` object answers as a JSON-RPC error."""
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        if request.method != "POST":
+            return httpx2.Response(405, request=request)
+        message = json.loads(request.content)
+        if "id" not in message:
+            return httpx2.Response(202, request=request)
+        content = body
+        if body is not None and isinstance(body.get("error"), dict):
+            content = {"jsonrpc": "2.0", "id": message["id"], **body}
+        return httpx2.Response(
+            status, json=content, headers=headers or {}, request=request
+        )
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "headers", "message", "refusal"),
+    [
+        (
+            200,
+            {"error": {"code": -32600, "message": _SLACK_REFUSAL}},
+            None,
+            _SLACK_REFUSAL,
+            True,
+        ),
+        (
+            400,
+            {"error": {"code": -32602, "message": "Bad\n  request"}},
+            None,
+            "Bad request",
+            True,
+        ),
+        (
+            403,
+            {"error": "access_denied", "error_description": "The app is not installed"},
+            None,
+            "The app is not installed",
+            True,
+        ),
+        (
+            401,
+            None,
+            {
+                "WWW-Authenticate": 'Bearer error="invalid_token", '
+                'error_description="The token was revoked"'
+            },
+            "The token was revoked",
+            True,
+        ),
+        (429, {"message": "Slow down"}, None, "Slow down", False),
+        (
+            408,
+            {"error": {"code": -32600, "message": "Request timeout"}},
+            None,
+            "Request timeout",
+            False,
+        ),
+        (
+            401,
+            {"message": "The app is not installed"},
+            {"WWW-Authenticate": 'Bearer error_description=" "'},
+            "The app is not installed",
+            True,
+        ),
+        (403, {"error": "access_denied"}, None, None, True),
+        (
+            503,
+            {"error": {"code": -32600, "message": "Service unavailable"}},
+            None,
+            "Service unavailable",
+            False,
+        ),
+        (
+            200,
+            {"error": {"code": -32000, "message": "Server busy"}},
+            None,
+            "Server busy",
+            False,
+        ),
+        (
+            200,
+            {"error": {"code": -32603, "message": "Internal error"}},
+            None,
+            "Internal error",
+            False,
+        ),
+        (500, None, None, None, False),
+    ],
+)
+def test_the_reason_of_a_refusing_server_reaches_the_caller(
+    status: int,
+    body: dict[str, Any] | None,
+    headers: dict[str, str] | None,
+    message: str | None,
+    refusal: bool,
+) -> None:
+    with pytest.raises(Exception) as error:
+        asyncio.run(
+            client.call_mcp_client_function_async(
+                _list_tools,
+                "https://refusing.example.com/mcp",
+                httpx_client_factory=_mock_server_factory(
+                    _refusing_server(status, body, headers)
+                ),
+            )
+        )
+
+    assert client.server_message(error.value) == message
+    assert client.is_server_refusal(error.value) is refusal
+
+
+def test_a_long_server_reason_is_cut() -> None:
+    error = MCPError(code=-32600, message="x" * 1000)
+
+    reason = client.server_message(error)
+
+    assert reason is not None
+    assert len(reason) == client.MAX_SERVER_MESSAGE_CHARS
+    assert reason.endswith("…")
+
+
+def test_a_deeply_nested_error_body_gives_no_reason() -> None:
+    request = httpx2.Request("POST", "https://mcp.example.com/mcp")
+    response = httpx2.Response(
+        400,
+        content=b"[" * 100_000 + b"]" * 100_000,
+        headers={"content-type": "application/json"},
+        request=request,
+    )
+    error = httpx2.HTTPStatusError("bad", request=request, response=response)
+
+    assert client.server_message(error) is None

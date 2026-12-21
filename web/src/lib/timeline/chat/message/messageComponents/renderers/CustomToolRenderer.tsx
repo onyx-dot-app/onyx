@@ -1,15 +1,17 @@
+import type {
+  CustomToolErrorInfo,
+  CustomToolStart,
+  ToolResultFile,
+} from "@onyx-ai/shared/api";
 import React, { useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   PacketType,
   CustomToolPacket,
-  CustomToolStart,
   CustomToolArgs,
   CustomToolDelta,
-  CustomToolErrorInfo,
   CUSTOM_TOOL_ERROR_RESPONSE_TYPE,
   SectionEnd,
-  ToolResultFile,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,
@@ -35,6 +37,7 @@ import {
 } from "@/lib/timeline/chat/toolPayload";
 import {
   connectTarget,
+  isOffer,
   readToolQuestions,
   saysConnected,
   type ToolQuestionEntry,
@@ -319,12 +322,11 @@ export const CustomToolRenderer: MessageRenderer<CustomToolPacket, {}> = ({
 }) => {
   const t = useTranslations("chat.messages");
   const tApproval = useTranslations("common.approvalCard");
-  // The forms of an MCP server: every question request that is not a connect
-  // request.
+  // Only MCP forms belong in the tool details. Offers appear in the dock.
   const formEntries = useMemo(
     () =>
       readToolQuestions(packets).entries.filter(
-        (entry) => connectTarget(entry.request) === null
+        (entry) => !isOffer(entry.request)
       ),
     [packets]
   );

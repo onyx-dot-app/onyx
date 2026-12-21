@@ -449,6 +449,10 @@ message RestoreSessionRequest {
   string sha256 = 8;
   repeated string roots = 9;
   ArchiveLimits limits = 10;
+  // Passed to the guest daemon's RestoreSessionHeader.browser_profile: the
+  // session holds the browser profile, which the daemon keeps private to
+  // the browser user from the time it appears (root commands are trusted).
+  bool browser_profile = 11;
 }
 
 message RestoreSessionResponse {
@@ -527,7 +531,7 @@ message TemplateInfo {
   // Guest kernel release.
   string guest_kernel = 5;
   string firecracker_version = 6;
-  // Source image of the root drive, for example "onyxdotapp/sandbox:v5.1.0".
+  // Source image of the root drive, for example "onyxdotapp/craft-runtime:v5.1.0".
   string image_ref = 7;
   string image_digest = 8;
   string rootfs_sha256 = 9;

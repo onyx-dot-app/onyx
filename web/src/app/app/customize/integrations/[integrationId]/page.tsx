@@ -1,12 +1,3 @@
-import { notFound } from "@opal/navigation";
-
-interface PageProps {
-  params: Promise<{ integrationId: string }>;
-}
-
-export default async function Page({ params }: PageProps) {
-  const { integrationId } = await params;
-  const id = Number(integrationId);
-  if (!Number.isInteger(id) || id <= 0) notFound();
+export default function Page() {
   return null;
 }

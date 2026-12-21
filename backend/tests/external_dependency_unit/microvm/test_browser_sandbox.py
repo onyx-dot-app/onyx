@@ -45,6 +45,9 @@ from onyx.microvm.lifecycle import (
 )
 from onyx.microvm.registry import get_sandbox_placement
 from onyx.server.features.sandbox import daemon_harness
+from onyx.server.features.sandbox.firecracker import (
+    harness_sandbox as harness_sandbox_module,
+)
 from onyx.server.features.sandbox.firecracker import harness_state
 from onyx.server.features.sandbox.firecracker.harness_sandbox import (
     FirecrackerHarnessSandbox,
@@ -286,6 +289,8 @@ def test_a_call_restores_the_profile_starts_the_browser_and_returns_the_result(
         }
     ]
     assert node.agent.events == [f"browser_start:{ref.sandbox_id}"]
+    # The daemon makes the chat's folder, where the browser saves downloads.
+    assert node.agent.browser_chats == [str(ref.session_id)]
     placement = harness_state.sessions_on_instance(
         tenant_cache,
         ref.sandbox_id,
@@ -299,6 +304,124 @@ def test_a_call_restores_the_profile_starts_the_browser_and_returns_the_result(
     assert ref.sandbox_id in placement
 
 
+def test_the_next_vm_restores_the_profile_private_to_the_browser(
+    tenant_cache: CacheBackend,
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    """Only the profile restore asks the daemon to keep the session private
+    to the browser user from the time it appears."""
+    _saved_profile(tenant_cache, sandbox, node, ref)
+    node.agent.restores.clear()
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    assert (str(ref.sandbox_id), True) in node.agent.restores
+    assert all(
+        not profile
+        for session, profile in node.agent.restores
+        if session != str(ref.sandbox_id)
+    )
+
+
+def test_an_upload_is_staged_by_the_daemon_for_the_browser(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,  # noqa: ARG001
+    ref: HarnessSandboxRef,
+) -> None:
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    staged = sandbox.browser_stage_upload(ref, ["report.pdf"], timeout_seconds=10)
+    assert staged == ["/run/onyx-browser/uploads/s/0/report.pdf"]
+    assert node.agent.staged_uploads == [(str(ref.session_id), ["report.pdf"])]
+    with pytest.raises(HarnessSandboxError, match="cannot go to the browser"):
+        sandbox.browser_stage_upload(ref, ["missing.pdf"], timeout_seconds=10)
+
+
+def test_an_upload_call_stages_on_the_instance_that_serves_it(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    """A staged copy is only on the VM instance that made it, so the call
+    stages its files itself, on the instance that it dials."""
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(
+        ref,
+        "act",
+        {"action": "upload", "paths": ["report.pdf"]},
+        timeout_seconds=10,
+        upload_paths=["report.pdf"],
+    )
+    assert node.agent.staged_uploads == [(str(ref.session_id), ["report.pdf"])]
+    assert service.hellos[-1]["params"] == {
+        "action": "upload",
+        "paths": ["/run/onyx-browser/uploads/s/0/report.pdf"],
+    }
+
+
+def test_the_staging_and_the_browser_share_the_call_budget(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    """The dial gets only what the staging left of timeout_seconds: a
+    browser that does not answer fails the call at the budget, not at the
+    budget plus the staging time."""
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    node.agent.stage_upload_seconds = 2.0
+    service.release.clear()
+    started = time.monotonic()
+    try:
+        with pytest.raises(HarnessSandboxError, match="did not answer within 3"):
+            sandbox.browser_call(
+                ref,
+                "act",
+                {"action": "upload", "paths": ["report.pdf"]},
+                timeout_seconds=3,
+                upload_paths=["report.pdf"],
+            )
+    finally:
+        service.release.set()
+    assert time.monotonic() - started < 4
+
+
+def test_a_stop_cancels_a_call_while_its_files_are_staged(
+    sandbox: FirecrackerHarnessSandbox,
+    node: RunningFakeAgent,
+    service: FakeBrowserService,
+    ref: HarnessSandboxRef,
+) -> None:
+    sandbox.write_file(ref, "report.pdf", b"%PDF")
+    sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+    hellos = len(service.hellos)
+    node.agent.stage_upload_seconds = 20.0
+    signal = CancellationSignal()
+
+    def cancel_once_staging() -> None:
+        if node.agent.stage_upload_started.wait(10):
+            signal.cancel()
+
+    threading.Thread(target=cancel_once_staging, daemon=True).start()
+    started = time.monotonic()
+    try:
+        with cancellation_scope(signal), pytest.raises(AgentCancelled):
+            sandbox.browser_call(
+                ref,
+                "act",
+                {"action": "upload", "paths": ["report.pdf"]},
+                timeout_seconds=30,
+                upload_paths=["report.pdf"],
+            )
+    finally:
+        node.agent.stage_upload_release.set()
+    assert time.monotonic() - started < 10
+    assert len(service.hellos) == hellos
+
+
 def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     monkeypatch: pytest.MonkeyPatch,
     sandbox: FirecrackerHarnessSandbox,
@@ -306,23 +429,31 @@ def test_a_call_fails_when_the_vm_instance_changes_during_setup(
     service: FakeBrowserService,
     ref: HarnessSandboxRef,
 ) -> None:
-    """The chat session is set up on the instance that serves the call, or
-    the call fails: its downloads go to the chat session directory."""
-    session_vm = sandbox._session_vm
+    """The profile is set up on the instance whose browser protocol was
+    checked, and the call fails when placement moved to another instance
+    meanwhile: no browser starts."""
+    set_up_session = sandbox._set_up_session
 
-    def next_instance_for_the_profile(
-        r: HarnessSandboxRef,
+    def placement_moves_for_the_profile(
+        instance: PlacedInstance, r: HarnessSandboxRef
     ) -> tuple[PlacedInstance, SandboxDaemonClient]:
-        instance, daemon = session_vm(r)
-        if r.session_id != ref.sandbox_id:
-            return instance, daemon
-        placed = instance.placed
-        vm = placed.vm.model_copy(update={"generation": placed.vm.generation + 1})
-        return PlacedInstance(placed.model_copy(update={"vm": vm}), daemon), daemon
+        if r.session_id == ref.sandbox_id:
+            moved = get_sandbox_placement(
+                get_cache_backend(tenant_id=TENANT_ID), ref.sandbox_id
+            )
+            assert moved is not None
+            monkeypatch.setattr(
+                harness_sandbox_module,
+                "get_sandbox_placement",
+                lambda *_: moved.model_copy(
+                    update={"generation": moved.generation + 1}
+                ),
+            )
+        return set_up_session(instance, r)
 
-    monkeypatch.setattr(sandbox, "_session_vm", next_instance_for_the_profile)
+    monkeypatch.setattr(sandbox, "_set_up_session", placement_moves_for_the_profile)
 
-    with pytest.raises(HarnessSandboxError, match="restarted"):
+    with pytest.raises(HarnessSandboxError, match="stopped"):
         sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
     assert node.agent.events == []
     assert service.hellos == []
@@ -378,6 +509,11 @@ def test_bad_answers_and_an_unreachable_browser_raise_sandbox_errors(
 
     node.agent.browser_start_error = None
     node.agent.browser_service_protocol = 0
+    with pytest.raises(HarnessSandboxError, match="older image"):
+        sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
+
+    # An image from before screenshots came back as data.
+    node.agent.browser_service_protocol = 1
     with pytest.raises(HarnessSandboxError, match="older image"):
         sandbox.browser_call(ref, "status", {}, timeout_seconds=10)
 

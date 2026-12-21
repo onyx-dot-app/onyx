@@ -52,12 +52,14 @@ from onyx.server.features.skill.models import (
 from onyx.server.settings.store import load_settings
 from onyx.skills.built_in import (
     BuiltInSkillDefinition,
+    builtin_skill_files,
 )
+from onyx.skills.bundle import SKILL_MD_NAME
 from onyx.skills.content import (
     read_builtin_skill_instructions,
     read_version_contents,
 )
-from onyx.skills.models import PluginHook
+from onyx.skills.models import PluginHook, SkillBundleFile
 
 
 def user_permission_for_skill(
@@ -354,23 +356,35 @@ def skill_preview_response(
     skill: StoredSkill,
     user: User,
     db_session: Session,
+    path: str = "",
 ) -> SkillPreviewResponse:
+    """The instructions and supporting files of the skill in folder ``path``:
+    "" for a skill, ``skills/<folder>`` for one skill of a plugin."""
     if isinstance(skill, BuiltInSkillDefinition):
-        # A built-in plugin previews its first skill.
+        # A built-in plugin previews its first skill when no folder is named.
+        folder = path or skill.skills[0].path
+        # Only a folder the built-in lists is read from disk.
+        if all(plugin_skill.path != folder for plugin_skill in skill.skills):
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, f"No skill at '{folder}'.")
         return SkillPreviewResponse.from_builtin(
             skill,
-            instructions_markdown=read_builtin_skill_instructions(
-                skill, skill.skills[0].path
-            ),
+            instructions_markdown=read_builtin_skill_instructions(skill, folder),
+            files=[
+                SkillBundleFile(path=name, size=source.stat().st_size)
+                for name, source in builtin_skill_files(
+                    skill.source_dir / folder
+                ).items()
+                if name != SKILL_MD_NAME
+            ],
         )
 
     access = _access_of(skill, load_plugin_access([skill.id], user.id, db_session))
-    if not access.is_skill:
+    if not access.is_skill and not path:
         raise OnyxError(
             OnyxErrorCode.INVALID_INPUT,
             "This is a plugin, not one skill. Open the plugin to read its skills.",
         )
-    contents = read_version_contents(access.version_user_runs, db_session)
+    contents = read_version_contents(access.version_user_runs, db_session, path)
     return SkillPreviewResponse.from_custom(
         skill,
         access,

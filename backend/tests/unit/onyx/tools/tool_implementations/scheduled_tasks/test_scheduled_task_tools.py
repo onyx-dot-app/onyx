@@ -33,7 +33,7 @@ def test_an_eval_run_gets_no_tool_that_asks() -> None:
     setup.approval_mode = ApprovalMode.RUN_WITHOUT_ASKING
     setup.chat_session_id = uuid4()
     for family, shape in SCHEDULE_SHAPES.items():
-        tools = _schedule_tools(setup, Mock(id=uuid4()))(1, shape, "UTC")
+        tools = _schedule_tools(setup, Mock(id=uuid4()))(shape, "UTC")
         names = {tool.name for tool in tools}
         assert shape.create.name not in names, family
         assert shape.update is None or shape.update.name not in names, family
@@ -161,6 +161,19 @@ def test_a_run_that_needs_an_integration_asks_the_user_to_act() -> None:
     assert isinstance(latest, dict)
     assert latest["requires_user_action"] is True
     assert latest["content_text"] == "Connect Slack in the run chat to finish this run."
+
+
+def test_a_failed_run_without_a_detail_names_its_error_class() -> None:
+    task = _task(ScheduledTaskRunStatus.FAILED)
+    assert task.last_run is not None
+    task.last_run.error_class = ScheduledTaskErrorClass.AGENT_EXCEPTION.value
+    task.last_run.error_detail = None
+    details = task_view(task, SCHEDULE_SHAPES[ToolFamily.CLAUDE])["run_details"]
+    assert isinstance(details, dict)
+    latest = details["latest_result"]
+    assert isinstance(latest, dict)
+    assert latest["is_failure_message"] is True
+    assert latest["content_text"] == "The run did not finish (agent_exception)."
 
 
 def test_a_task_with_no_run_has_no_run_details() -> None:

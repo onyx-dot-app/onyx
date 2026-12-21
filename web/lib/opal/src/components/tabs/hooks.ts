@@ -1,10 +1,12 @@
 "use client";
 
 import { prefersReducedMotion } from "@opal/utils";
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 
 export interface TabsContextValue {
   variant: "contained" | "pill" | "underline";
+  /** The panel takes the height left under the list. */
+  fill?: boolean;
   /** The selected tab's value, so a trigger knows whether it is selected. */
   activeValue: string | undefined;
 }
@@ -37,13 +39,18 @@ export interface IndicatorStyle {
  * indicators scroll (and overscroll) with the tabs, so scrolling never
  * changes the box.
  *
- * `measured` turns true once the first position is known, so the indicators
- * can hold their transition until then and not sweep in from the edge.
+ * `animate` is true only when the box moved because the selection changed
+ * from one placed tab to another. A box that moves for any other reason
+ * snaps: the first placement, a resize, or an ancestor that animates or
+ * settles its layout. A hidden list, such as one in an inactive panel,
+ * measures as an empty box and forgets its placement, so the next real
+ * position also snaps.
  */
 export function useTabIndicator(
   listRef: React.RefObject<HTMLElement | null>,
-  originRef: React.RefObject<HTMLElement | null>
-): { style: IndicatorStyle; measured: boolean } {
+  originRef: React.RefObject<HTMLElement | null>,
+  activeValue?: string
+): { style: IndicatorStyle; animate: boolean } {
   const [style, setStyle] = useState<IndicatorStyle>({
     left: 0,
     top: 0,
@@ -51,7 +58,12 @@ export function useTabIndicator(
     height: 0,
     opacity: 0,
   });
-  const [measured, setMeasured] = useState(false);
+  const [animate, setAnimate] = useState(false);
+  // The tab and box last placed. It outlives the effect, which runs again
+  // on each selection, so that run does not count as a layout change.
+  const placedRef = useRef<{ tab: HTMLElement; box: IndicatorStyle } | null>(
+    null
+  );
 
   useEffect(() => {
     const list = listRef.current;
@@ -63,9 +75,14 @@ export function useTabIndicator(
         '[data-state="active"]'
       );
       if (!activeTab) return;
-      const originRect = origin.getBoundingClientRect();
       const tabRect = activeTab.getBoundingClientRect();
-      setStyle({
+      if (tabRect.width === 0 && tabRect.height === 0) {
+        placedRef.current = null;
+        setAnimate(false);
+        return;
+      }
+      const originRect = origin.getBoundingClientRect();
+      const box: IndicatorStyle = {
         left:
           tabRect.left -
           originRect.left -
@@ -75,9 +92,20 @@ export function useTabIndicator(
         width: tabRect.width,
         height: tabRect.height,
         opacity: 1,
-      });
-      // A frame later, so the first position lands without a transition.
-      requestAnimationFrame(() => setMeasured(true));
+      };
+      const placed = placedRef.current;
+      if (
+        placed?.tab === activeTab &&
+        placed.box.left === box.left &&
+        placed.box.top === box.top &&
+        placed.box.width === box.width &&
+        placed.box.height === box.height
+      ) {
+        return;
+      }
+      placedRef.current = { tab: activeTab, box };
+      setAnimate(placed !== null && placed.tab !== activeTab);
+      setStyle(box);
     };
 
     updateIndicator();
@@ -107,9 +135,11 @@ export function useTabIndicator(
       mutationObserver.disconnect();
       resizeObserver.disconnect();
     };
-  }, [listRef, originRef]);
+    // The observers can miss a selection made in the same commit that
+    // mounts the tabs, so each new selection measures again.
+  }, [listRef, originRef, activeValue]);
 
-  return { style, measured };
+  return { style, animate };
 }
 
 export interface ScrollState {

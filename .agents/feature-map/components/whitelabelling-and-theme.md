@@ -18,9 +18,18 @@
   application name, uploads a logo, and chooses logo only, name only, or both.
   The admin writes greeting, header, footer and login text, and sets up a
   first-visit notice or a consent screen. On the Enterprise tier the admin can
-  also add a custom help link. After a save, the change shows without a
-  deploy, for signed-in users and on the login page. The customer guide is
+  also add a custom help link, set the theme (base color, accent color
+  and contrast) and allow users to set their own colors.
+  After a save, the change shows without a deploy, for signed-in users and on the login page. The customer guide is
   `documentation/admins/advanced_configs/white_labeling.mdx`.
+- **A user** on an Enterprise workspace sets their own base color, accent
+  color and contrast in Settings &gt; Appearance &gt; Colors, but only when
+  the admin turned on Personal Theme Colors on the theme page
+  (`allow_user_theme_colors`, off by default). An empty color, or a contrast
+  the user has not moved, follows the workspace theme. Reset clears all
+  three. Below Enterprise, or with the switch off, the section does not show,
+  `PATCH /user/theme-colors` rejects a change, and the saved colors stay
+  stored but do not apply.
 - **A bad logo upload fails with a clear error:** a file over 5 MB, a file that
   is not a real PNG or JPEG, or an image that is too large in pixels.
 - **A visitor** on a workspace with no branding sees the stock Onyx logo and
@@ -130,15 +139,18 @@ welcome and auth pages); and the theme page's preview
    PNG magic bytes, or a huge bitmap, fails or stalls email delivery.
    `sniff_logo_mime_type` therefore also runs `verify()`.
 4. `write-tier-per-route` **Tier checks on the write path are per route, except
-   the help link.** `ee/onyx/server/middleware/tier_gate.py:tier_gate_middleware`
+   the help link and theme colors.** `ee/onyx/server/middleware/tier_gate.py:tier_gate_middleware`
    holds the `/admin/enterprise-settings` routes, logo upload included, at
    `Tier.BUSINESS`, and the analytics script and SCIM routes under it at
    `Tier.ENTERPRISE` (`ee/onyx/configs/license_enforcement_config.py:PATH_PREFIX_MIN_TIER`,
    longest prefix wins). Inside that
-   route, only the help link has a field check: `admin_ee_put_settings` refuses
-   a change to `custom_help_link_url` or `custom_help_link_label` below
+   route, only the help link and theme have a field check:
+   `admin_ee_put_settings` refuses a change to `custom_help_link_url`,
+   `custom_help_link_label` or a `THEME_FIELDS` field below
    `Tier.ENTERPRISE`. If the UI disables another field by tier, add the same
-   check here, or the API will accept it.
+   check here, or the API will accept it. The user's own colors save through
+   `PATCH /user/theme-colors` (`onyx/server/manage/users.py`), which makes the
+   same check against the user's saved values.
 5. `clamp-on-load` **Over-long stored strings are trimmed on load, not
    rejected.**
    `ee/onyx/server/enterprise_settings/store.py:_clamp_appearance_fields` trims each field to
@@ -173,6 +185,26 @@ welcome and auth pages); and the theme page's preview
 10. `ce-404-no-branding` **A CE backend returns 404 for the enterprise settings
     route.** `useSettings` treats that 404 as "no branding" and does not retry.
     Do not turn it into an error state.
+11. `theme-colors-override-tokens` **The theme overrides CSS tokens at runtime.**
+    `web/src/lib/settings/themeColors.ts:themeColorsCss` builds a page color
+    per mode from the base color in OKLab (a light base shows as picked in
+    light mode, a dark base in dark mode, and the other mode mirrors the
+    lightness and keeps the hue). Contrast sets the text color so chat text (text-04, painted) is 7:1 at 0
+    to the most the page allows at 100. Page and text rebuild the neutral
+    primitives (`grey`, `tint`, `alpha-grey`, `onyx-ink`, `onyx-chrome`)
+    that every background, border and text token resolves through, separately
+    in the light and dark blocks. The accent sets `--theme-primary-*`,
+    `--action-selection-*` and `--action-text-link-05`, shifted per mode to
+    stay readable. The user's own colors replace the workspace's field by
+    field (`mergeThemeColors`). The root layout renders the CSS from
+    `fetchEnterpriseSettingsSS` and the appearance cookie (which carries the
+    user's colors) so the first paint has it, then `AppThemeColors` follows
+    `useSettings` and `/me`. The theme page and the user's Colors section
+    render their unsaved values over the whole page as a preview. Text on a primary fill
+    must use `theme-primary-foreground`, not `text-inverted-05`, or it loses
+    contrast on a light accent. The CSS is built only from parsed hex and a
+    clamped number, never from the stored string, because the settings route
+    is public.
 
 ---
 

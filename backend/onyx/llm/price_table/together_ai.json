@@ -870,6 +870,36 @@
       "temperature": true,
       "tool_call": true
     },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017-spot": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.004,
+        "input": 0.2,
+        "output": 0.8
+      },
+      "family": "deepseek-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 384000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "DeepSeek V4.1 Flash 1017 Spot",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-10-17",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "elorian-labs/glimpse-1.0": {
       "attachment": true,
       "cost": {
@@ -1552,7 +1582,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1560,9 +1590,9 @@
     "zai-org/GLM-5.3": {
       "attachment": false,
       "cost": {
-        "cache_read": 0.26,
-        "input": 1.4,
-        "output": 4.4
+        "cache_read": 0.234,
+        "input": 1.26,
+        "output": 3.96
       },
       "family": "glm",
       "limit": {

@@ -158,7 +158,7 @@ func writeRootfs(t *testing.T, dir, data, ca string) *Rootfs {
 	}
 	m := map[string]any{
 		"schema": 1, "kind": "craft-fc-rootfs",
-		"source_image": map[string]any{"ref": "onyxdotapp/sandbox:v5.1.0", "digest": "sha256:40928cdd"},
+		"source_image": map[string]any{"ref": "onyxdotapp/craft-runtime:v5.1.0", "digest": "sha256:40928cdd"},
 		"build_inputs": map[string]any{"egress_ca": caField},
 		"guest": map[string]any{
 			"boot_args": "console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init", "template_boot_args_extra": "craft.scratch=defer",
@@ -208,7 +208,7 @@ func TestBuildWritesAVerifiedTemplate(t *testing.T) {
 		t.Fatalf("result %+v", res)
 	}
 	k := tpl.Key
-	if k.ImageRef != "onyxdotapp/sandbox:v5.1.0" || k.CPUModel != node.CPUModel || k.FirecrackerVersion != "v1.17.0" ||
+	if k.ImageRef != "onyxdotapp/craft-runtime:v5.1.0" || k.CPUModel != node.CPUModel || k.FirecrackerVersion != "v1.17.0" ||
 		k.GuestKernel != "6.18.25" || k.GuestKernelSHA256 != node.GuestKernelSHA256 || k.CAFingerprint != node.CAFingerprint ||
 		k.RootfsManifestSHA256 != in.ManifestSHA256 || k.RootfsSHA256 != in.Manifest.Output.SHA256 || k.LayoutVersion != template.LayoutVersion {
 		t.Fatalf("key %+v", k)
@@ -511,14 +511,38 @@ func TestLoadRootfsChecksTheDriveOrder(t *testing.T) {
 	}
 }
 
+func TestSelects(t *testing.T) {
+	key := strings.Repeat("a", 64)
+	long := strings.Repeat("x", 45)
+	digest := "@sha256:" + strings.Repeat("0", 64)
+	for _, c := range []struct {
+		selector, ref string
+		ok            bool
+	}{
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime:nightly-latest-20261219" + digest, true},
+		{"nightly-latest-20261219", "onyxdotapp/craft-runtime" + digest, false},
+		{"v5.2.0-", "onyxdotapp/craft-runtime:v5.2.0-", true},
+		{long, "onyxdotapp/craft-runtime:" + long, true},
+		{"v6.0.0", "onyxdotapp/craft-runtime:v6.0.0-beta.1", false},
+	} {
+		v := Name(c.ref, key)
+		if Selects(c.selector, v) != c.ok {
+			t.Errorf("Selects(%q, %q) = %v, want %v", c.selector, v, !c.ok, c.ok)
+		}
+	}
+	if !Selects("img-aaaaaaaaaaaa", "img-aaaaaaaaaaaa") {
+		t.Error("an exact version must select its template")
+	}
+}
+
 func TestNameAndBootArgs(t *testing.T) {
 	key := strings.Repeat("f", 64)
 	for ref, want := range map[string]string{
-		"onyxdotapp/sandbox:v5.1.0":               "v5.1.0-ffffffffffff",
-		"onyxdotapp/sandbox@sha256:40928cdd":      "img-ffffffffffff",
-		"registry:5000/sandbox":                   "img-ffffffffffff",
-		"registry:5000/sandbox:v5.1.0@sha256:abc": "v5.1.0-ffffffffffff",
-		"sandbox:odd+tag":                         "odd-tag-ffffffffffff",
+		"onyxdotapp/craft-runtime:v5.1.0":          "v5.1.0-ffffffffffff",
+		"onyxdotapp/craft-runtime@sha256:40928cdd": "img-ffffffffffff",
+		"registry:5000/sandbox":                    "img-ffffffffffff",
+		"registry:5000/sandbox:v5.1.0@sha256:abc":  "v5.1.0-ffffffffffff",
+		"sandbox:odd+tag":                          "odd-tag-ffffffffffff",
 	} {
 		if got := Name(ref, key); got != want || !template.ValidVersion(got) {
 			t.Errorf("Name(%q) = %q, want %q", ref, got, want)

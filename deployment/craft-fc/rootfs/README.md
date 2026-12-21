@@ -1,19 +1,8 @@
 # Craft Firecracker VM root drive
 
-This directory converts the Craft sandbox image (`onyxdotapp/sandbox:<version>`)
-into the read-only root drive of a Craft Firecracker VM. It also has the guest
-init. The pod runtime keeps using the sandbox image as it is: the build does not
-change the image or its Dockerfile.
-
-The separate `onyxdotapp/craft-runtime:<Onyx version>` userspace image can also
-be passed to `--image` for the new integrated harness. Existing Craft continues
-to use `onyxdotapp/sandbox`. The new image supplies tools without OpenCode or the
-pod sidecar. The converter still owns init, the Go daemon and relay, the
-overlays and the rootfs manifest. See `../../craft-runtime/README.md`.
-Choosing that input does not change the pod or Docker image settings.
-
-`craft-runtime` is the source of the published root drive (see "Delivery to
-nodes"). `onyxdotapp/sandbox:<tag>` still works as a fallback source.
+The converter builds a read-only Firecracker root drive from
+`onyxdotapp/craft-runtime:<tag>`. It adds guest init, the Go daemon and
+relay, overlays and the rootfs manifest. See the [runtime image](../../craft-runtime/README.md).
 
 ## Files
 
@@ -79,7 +68,7 @@ sudo deployment/craft-fc/rootfs/build-rootfs.sh --image onyxdotapp/craft-runtime
   --daemon-bin out/guest-daemon --relay-bin out/egress-relay --out out/
 ```
 
-- `--image`: the source image (`craft-runtime`, or `sandbox` as a fallback).
+- `--image`: the source image (`craft-runtime`).
   The build pins it to its digest.
 - `--registry`: optional. Pull the image through this prefix, for example the
   ECR pull-through cache `<account>.dkr.ecr.<region>.amazonaws.com/docker-hub`.
@@ -116,9 +105,12 @@ needs the network at boot.
   static busybox to `/craft-fc/bin/busybox` and removes the `busybox-static`
   package again.
 - Checks that `libreoffice-writer` is installed (it is, from v5.1).
+- Adds the `onyx-browser` user (UID and GID 900, home `/home/onyx-browser`,
+  mode 0700). The guest daemon runs the browser service and Chrome as this
+  user, so no command can read the browser profile.
 - Makes `/etc/ssl/sandbox/ca-bundle.crt`, a link to the system bundle (the
-  same path as the pod runtime), and the sandbox user's empty Chromium NSS
-  database (`/home/sandbox/.pki/nssdb`, owned by the sandbox user).
+  same path as the pod runtime), and the browser user's empty Chromium NSS
+  database (`/home/onyx-browser/.pki/nssdb`, owned by `onyx-browser`).
 - Only with `--ca`, adds the egress CA:
   `/usr/local/share/ca-certificates/craft-egress-ca.crt`, then
   `update-ca-certificates`, and the NSS database.
@@ -130,8 +122,8 @@ needs the network at boot.
   - `/etc/profile.d/craft-guest-env.sh` for login shells;
   - `/etc/apt/apt.conf.d/80craft-egress-proxy`.
 - Makes the root-owned mount points `/mnt/scratch`, `/mnt/user-uploads` and
-  `/mnt/spaces`, and `/home/onyx/workspaces` (the session directories), owned
-  by the sandbox user.
+  `/mnt/spaces`, and `/home/onyx` and `/home/onyx/workspaces` (the session
+  directories), owned by root, so no command can move a session directory.
 - Makes the root-owned skills folder `/var/lib/onyx/skills` (mode 0755), on
   the writable `/var` overlay. The guest daemon puts each skill there
   (`InstallSkill`). The sandbox user can read and run the skills but not
@@ -173,11 +165,23 @@ the deployment CA.
 
 ## Delivery to nodes
 
-`.github/workflows/craft-fc-rootfs.yml` (manual dispatch on main, inputs
-`source_image` and `version`) converts the source image with no `--ca`, boots it
-in Firecracker (`../../craft-runtime/check-kvm.sh`), and publishes
-`onyxdotapp/craft-fc-artifacts:rootfs-<version>`. Pull requests run
-`check-image.sh` (the image and the install step, with a small test drive).
+The build converts the runtime by digest without `--ca` and stages an untagged root drive image.
+The source reference keeps the runtime tag with the digest (`craft-runtime:<tag>@sha256:…`).
+The host agent names each template `<tag>-<hash>` from that tag, and `SANDBOX_FC_TEMPLATE`
+selects templates by the tag. A digest without a tag gives `img-<hash>`, which no deployment selects.
+The release audit pulls the image by digest, runs the installer, checks the installed drive
+against the manifest and scans the files on that drive.
+Manual runs of `.github/workflows/sandbox-rootfs.yml` resolve the source tag to a digest
+and run the same build and audit.
+Before tagging `onyxdotapp/craft-fc-artifacts:rootfs-<version>`, the publisher pulls
+the audited digest and runs the installer.
+It checks the installed drive against the manifest and verifies that a second install skips the copy.
+The host agent then boots that digest in Firecracker and checks guest permissions and CA trust.
+It also checks that `SANDBOX_FC_TEMPLATE` set to the release tag (or the manual source tag) selects the template.
+The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.
+Pull requests and pushes to main that change the root drive run `check-image.sh`
+with a small test drive. The runtime suite checks conversion and boot in Firecracker.
+The full host agent KVM suite tests delivery of a real root drive.
 
 The image (`Dockerfile.image`) has only `/craft-fc-rootfs/`: `rootfs.ext4`,
 `manifest.json`, the drive's own static busybox and `install` (from
@@ -238,7 +242,8 @@ guest daemon's `--managed-mounts` has the same list.
 
 Each session has its directory `/home/onyx/workspaces/<session-id>`
 (`guest.sessions_root`). The build makes `/home/onyx` and
-`/home/onyx/workspaces`, owned by the sandbox user.
+`/home/onyx/workspaces`, owned by root, mode 0755. The guest daemon makes each
+session directory and gives it to the sandbox user.
 
 Kernel boot arguments: `console=ttyS0 reboot=k panic=1 pci=off init=/sbin/craft-init`.
 Add `craft.scratch=defer` for a template boot.
@@ -389,8 +394,15 @@ If the daemon serves the egress proxy itself, set `EGRESS_RELAY_CMD=` (empty). K
 
 ## Test
 
-The build has no CI boot test, because CI runners have no `/dev/kvm`. Before
-you change `craft-init`, `attach.sh` or the drive layout, boot the result on a
+Sandbox Runtime Tests boot a drive built from source. The full host agent KVM
+suite also tests root drive delivery with a fixed runtime. For manual and automated releases,
+the publisher runs `TestRootfsDeliveryKVM` on the exact digest before tagging it.
+
+To verify a release before rollout, follow the [KVM test instructions](../../../microvm/README.md)
+on a Linux KVM host. Run `TestRootfsDeliveryKVM` with `KVM_RD_IMAGE` set to the
+published root drive image by digest and use the kernel for the target deployment.
+
+Before you change `craft-init`, `attach.sh` or the drive layout, boot the result on a
 KVM host (see `../README.md`, "Boot test") and check:
 
 - `/proc/mounts` has the overlays and the read-only managed drive;

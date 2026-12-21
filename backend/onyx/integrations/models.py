@@ -1,11 +1,13 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, NamedTuple
+from typing import Annotated, Any, Literal, NamedTuple
 from uuid import UUID
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
+    WithJsonSchema,
     field_validator,
     model_validator,
 )
@@ -36,18 +38,15 @@ ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
 
 def default_action_policy(
     read_only: bool | None,
-    confirms_actions: bool = False,
     stored: IntegrationActionPolicyValue | None = None,
 ) -> IntegrationActionPolicyValue:
     """The default policy of an action: its ``stored`` one, else a tool that
-    its server marks read-only runs, and so does each tool of a server that
-    asks the user to confirm its actions itself
-    (``CatalogProduct.confirms_actions``); each other action asks."""
+    its server marks read-only runs; each other action asks."""
     if stored is not None:
         return stored
     return (
         IntegrationActionPolicyValue.ALLOW
-        if read_only or confirms_actions
+        if read_only
         else IntegrationActionPolicyValue.ASK
     )
 
@@ -70,9 +69,6 @@ class IntegrationActionSpec(BaseModel):
     path_template: str | None = None
     # The server of an MCP tool.
     mcp_server_id: int | None = None
-    # The server asks the user to confirm its actions itself, so a stored row
-    # of the tool with no default is Allow (``default_action_policy``).
-    confirms_actions: bool = False
 
 
 class MatchedIntegrationAction(BaseModel):
@@ -184,8 +180,9 @@ class EffectivePolicy(str, Enum):
     least strict to the most strict."""
 
     ALLOW = "allow"
-    # The Auto Approve Model decides each call: a safe call runs, and each
-    # other call asks.
+    # Only a run's value, never a saved one: Ask in a chat in the Auto
+    # approval mode. The Auto Approve Model decides each call: a safe call
+    # runs, and each other call asks.
     AUTO = "auto"
     ASK = "ask"
     BLOCKED = "blocked"
@@ -201,12 +198,35 @@ class EffectivePolicy(str, Enum):
         return self in (EffectivePolicy.AUTO, EffectivePolicy.ASK)
 
 
+def _saved_policy(policy: EffectivePolicy) -> EffectivePolicy:
+    if policy is EffectivePolicy.AUTO:
+        raise ValueError("Auto is an approval mode of a chat, not a policy")
+    return policy
+
+
+# A policy that an admin or a user saves: Allow, Ask or Blocked. Its schema
+# lists only those, so the API's clients never offer Auto.
+SavedPolicy = Annotated[
+    EffectivePolicy,
+    AfterValidator(_saved_policy),
+    WithJsonSchema(
+        {
+            "type": "string",
+            "enum": [
+                EffectivePolicy.ALLOW.value,
+                EffectivePolicy.ASK.value,
+                EffectivePolicy.BLOCKED.value,
+            ],
+        }
+    ),
+]
+
+
 class ApprovalMode(str, Enum):
     """Who can answer an Ask in a run."""
 
     INTERACTIVE = "interactive"
     # A Slack or Discord bot run: no person can answer, so Ask is Blocked.
-    # Auto runs a call that the model finds safe and refuses each other call.
     NO_APPROVER = "no_approver"
     RUN_WITHOUT_ASKING = "run_without_asking"
 
@@ -354,6 +374,8 @@ class PluginNeedView(PluginNeed):
     # The user can set the need up: the catalog entry, the integration or the
     # server.
     can_set_up: bool = False
+    # The user can set the catalog entry up as their own private integration.
+    can_set_up_personally: bool = False
 
 
 class RequestedPlugin(BaseModel):
@@ -392,6 +414,11 @@ class CatalogSetupStep(BaseModel):
 
     text: str
     url: str | None = None
+    # The value that the setup page shows in this step, with a copy button:
+    # the redirect URI of this deployment, the scopes that the sign-in asks
+    # for, or the entry's enable command. A value shows only in a step that
+    # names it.
+    shows: Literal["redirect_uri", "scopes", "enable_command"] | None = None
 
 
 class CatalogSetup(BaseModel):
@@ -403,6 +430,14 @@ class CatalogSetup(BaseModel):
     steps: tuple[CatalogSetupStep, ...] = ()
     apis_to_enable: tuple[str, ...] = ()
     enable_command: str | None = None
+
+    @model_validator(mode="after")
+    def _enable_command_shown_only_when_set(self) -> "CatalogSetup":
+        if self.enable_command is None and any(
+            step.shows == "enable_command" for step in self.steps
+        ):
+            raise ValueError("A step shows the enable command, but none is set.")
+        return self
 
 
 class McpToolFileFields(BaseModel):
@@ -433,12 +468,20 @@ class CatalogProduct(BaseModel):
     # Onyx's own client serves the product. A curated choice: a product off
     # this list needs the organization's own client.
     onyx_client: bool = False
-    # The server asks the user to confirm its sensitive actions with a form
-    # (MCP elicitation), so each of its tools runs without Onyx's approval
-    # card by default.
+    # The scopes that the product's tools need. A server publishes each scope
+    # that it accepts, often far more than its tools need, so a sign-in asks
+    # for these instead. None: the scopes that the server asks for.
+    scopes: tuple[str, ...] | None = None
     # By tool name.
     file_fields: dict[str, McpToolFileFields] = {}
-    confirms_actions: bool = False
+
+    @model_validator(mode="after")
+    def _onyx_client_scopes_are_declared(self) -> "CatalogProduct":
+        # Onyx's own client is approved for a fixed scope list, so it never
+        # asks for what a server publishes.
+        if self.onyx_client and self.scopes is None:
+            raise ValueError("A product that Onyx's client serves declares its scopes.")
+        return self
 
 
 class CatalogIntegration(BaseModel):
@@ -447,14 +490,12 @@ class CatalogIntegration(BaseModel):
     key: str
     name: str
     description: str
+    category: str
     # Names the Onyx client of the vendor, for cloud.
     vendor: str
     # The issuer of the vendor's authorization server. Onyx's own client
     # signs in only there, so its secret never goes to another server.
     authorization_server: str | None = None
-    # The scopes that Onyx's own client is approved for. None: Onyx's client
-    # does not serve this catalog entry.
-    onyx_client_scopes: tuple[str, ...] | None = None
     # The vendor gives no automatic client registration, so the admin
     # creates a client in the vendor's console and enters it.
     needs_oauth_client: bool
@@ -508,3 +549,59 @@ class McpServerPlan(BaseModel):
     name: str
     url: str
     enabled: bool
+
+
+# The id of a connector directory entry: `integration:<id>`.
+INTEGRATION_ENTRY_ID_PREFIX = "integration:"
+
+
+class DirectoryState(str, Enum):
+    """The state of a directory entry for the user who reads it: the member
+    state of its integration (``MemberIntegrationState``)."""
+
+    CONNECTED = "connected"
+    NOT_CONNECTED = "not_connected"
+    NOT_AVAILABLE = "not_available"
+
+
+class ChatApps(BaseModel):
+    """The integrations that a chat can use (`chat_tools.py:chat_apps`).
+    ``loaded``: the chat's turns load their tools while they work for the
+    user. For the default agent, a connect card can also connect one that the
+    user never turned on or off (``unchosen``), and on request one that the
+    user turned off (``turned_off``); Connect turns it on."""
+
+    model_config = ConfigDict(frozen=True)
+
+    loaded: frozenset[int] = frozenset()
+    unchosen: frozenset[int] = frozenset()
+    turned_off: frozenset[int] = frozenset()
+
+    @property
+    def connectable(self) -> frozenset[int]:
+        """The integrations that a connect card of the chat can connect."""
+        return self.loaded | self.unchosen | self.turned_off
+
+
+class DirectoryEntry(BaseModel):
+    """One app of the connector directory (integrations/directory.py)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    # `integration:<id>`.
+    id: str
+    name: str
+    description: str
+    # The names of its stored actions; empty when none are known.
+    sample_tools: list[str]
+    state: DirectoryState
+    # It is connected and this chat loads its tools.
+    enabled_in_chat: bool
+    # This chat loads its tools once it works for the user: the agent's
+    # links, the chat's tool options and the user's own choice allow it, or
+    # for a task's chat the task links it. Connect on a card needs it.
+    available_in_chat: bool
+    # The user can act alone, the chat does not load it now but can, and
+    # the agent did not offer it unprompted before in the chat.
+    may_suggest_unprompted: bool
+    integration_id: int

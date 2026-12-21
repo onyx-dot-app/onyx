@@ -1,10 +1,10 @@
+import type { ChangedSkill } from "@onyx-ai/shared/api";
 import { act, render, screen, waitFor, within } from "@tests/setup/test-utils";
 import { NextIntlClientProvider } from "next-intl";
 import koreanMessages from "@/i18n/messages/ko.json";
 import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
-  ChangedSkill,
   FileToolName,
   ObjTypes,
   Packet,
@@ -1108,13 +1108,25 @@ test("a patch shows each file's whole diff, blank lines included", async () => {
   }
 });
 
-test("sandbox calls of a code mode program show as their own steps", async () => {
-  const cell = { turn_index: 0, tab_index: 0 };
+test("a rejected code mode program stays hidden and its retry shows each tool call", async () => {
+  const rejected = at({ turn_index: 0, tab_index: 0 });
+  const cell = { turn_index: 1, tab_index: 0 };
   const program = at(cell);
   const command = at({ ...cell, sub_turn_index: 0 });
   const patch = at({ ...cell, sub_turn_index: 1 });
   const view = render(
     renderMessage([
+      rejected({ type: PacketType.CODE_MODE_START, code: "await run(]" }),
+      rejected({
+        type: PacketType.CODE_MODE_DELTA,
+        stdout: "",
+        status: "failed",
+        error:
+          "Type check failed; the program did not run.\nerror[invalid-syntax]",
+        cell_id: 1,
+        observation: 0,
+      }),
+      rejected(sectionEnd),
       program({ type: PacketType.CODE_MODE_START, code: "await run()" }),
       command({
         type: PacketType.EXEC_COMMAND_START,
@@ -1147,17 +1159,19 @@ test("sandbox calls of a code mode program show as their own steps", async () =>
         type: PacketType.CODE_MODE_DELTA,
         stdout: "",
         status: "completed",
-        cell_id: 1,
+        cell_id: 2,
         observation: 0,
       }),
       program(sectionEnd),
-      ...answer(1),
+      ...answer(2),
     ])
   );
   try {
     await screen.findByText("Done.");
     await expandTimeline();
     expect(screen.getByText("Ran pytest")).toBeInTheDocument();
+    expect(screen.queryByText("The program failed")).not.toBeInTheDocument();
+    expect(view.container).not.toHaveTextContent(/invalid-syntax/);
     expect(view.container).toHaveTextContent("$ pytest");
     expect(screen.getByText("3 passed")).toBeInTheDocument();
     expect(view.container).not.toHaveTextContent(/Exit code/);
@@ -1358,7 +1372,7 @@ test("a code mode call that its cell's end cut off shows as stopped", async () =
   }
 });
 
-test("a code mode program that failed without a call shows as a failed step", async () => {
+test("a failed code mode program without calls leaves only the answer", async () => {
   const program = at({ turn_index: 0, tab_index: 0 });
   const view = render(
     renderMessage([
@@ -1377,10 +1391,11 @@ test("a code mode program that failed without a call shows as a failed step", as
   );
   try {
     await expandTimeline();
-    expectFailedWord(await screen.findByText("The program failed"));
+    expect(screen.queryByText("The program failed")).not.toBeInTheDocument();
+    expect(screen.queryByText(/NameError/)).not.toBeInTheDocument();
     expect(
-      screen.getByText("NameError: name 'total' is not defined")
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /^\d+ steps?$/ })
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Thought")).not.toBeInTheDocument();
   } finally {
     view.unmount();

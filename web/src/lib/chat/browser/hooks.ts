@@ -15,7 +15,12 @@ import { toast } from "@opal/layouts";
 import { SvgDownload } from "@opal/icons";
 import { stripBidiControls } from "@onyx-ai/shared/utils";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import { browserDownloadUrl } from "@/lib/chat/browser/api";
+import {
+  browserDownloadUrl,
+  setChromeSwitch,
+  showChromeTab,
+  stopChromeShare,
+} from "@/lib/chat/browser/api";
 import { useNewChatChrome } from "@/lib/chat/browser/chromeChoice";
 import {
   RIGHT_PANEL_BROWSER_TAB,
@@ -48,6 +53,14 @@ import type {
   BrowserViewport,
 } from "@/lib/chat/browser/types";
 
+/** The open file picker. After an answer it waits for the service:
+ * `fileChooserClosed` ends it, `fileChooserFailed` gives the error and lets
+ * the viewer pick again. */
+export interface BrowserFileChooserState extends BrowserFileChooser {
+  sending: boolean;
+  error: string | null;
+}
+
 /** What the viewer knows of the chat's browser. */
 interface BrowserViewState {
   connection: BrowserConnectionState;
@@ -56,7 +69,9 @@ interface BrowserViewState {
   viewport: BrowserViewport | null;
   // Who drives the selected tab; null until the service says
   control: BrowserViewerControl | null;
-  fileChooser: BrowserFileChooser | null;
+  // The viewer took control, but the agent's current action still runs
+  controlWaiting: boolean;
+  fileChooser: BrowserFileChooserState | null;
   agentPointer: { tab: string | null; pointer: BrowserPointer } | null;
 }
 
@@ -66,6 +81,7 @@ const INITIAL_BROWSER_VIEW: BrowserViewState = {
   selectedTabId: null,
   viewport: null,
   control: null,
+  controlWaiting: false,
   fileChooser: null,
   agentPointer: null,
 };
@@ -98,13 +114,17 @@ function browserViewReducer(
             ...state,
             connection: action.state,
             control: null,
+            controlWaiting: false,
             fileChooser: null,
           };
       }
       return state;
     case "answeredFileChooser":
       return state.fileChooser?.id === action.id
-        ? { ...state, fileChooser: null }
+        ? {
+            ...state,
+            fileChooser: { ...state.fileChooser, sending: true, error: null },
+          }
         : state;
     case "clear":
       return INITIAL_BROWSER_VIEW;
@@ -113,6 +133,7 @@ function browserViewReducer(
         ...state,
         connection: "connecting",
         control: null,
+        controlWaiting: false,
         fileChooser: null,
       };
     case "message": {
@@ -140,21 +161,43 @@ function browserViewReducer(
           return {
             ...state,
             control: message.controller,
+            controlWaiting: message.waiting,
             fileChooser:
               message.controller === "you" ? state.fileChooser : null,
           };
         case "fileChooser":
+          // The service offers the same chooser again with each control
+          // message: a pending answer and its error stay.
           return {
             ...state,
             fileChooser: {
               id: message.id,
               multiple: message.multiple,
               origin: message.origin,
+              sending:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.sending
+                  : false,
+              error:
+                state.fileChooser?.id === message.id
+                  ? state.fileChooser.error
+                  : null,
             },
           };
         case "fileChooserClosed":
           return state.fileChooser?.id === message.id
             ? { ...state, fileChooser: null }
+            : state;
+        case "fileChooserFailed":
+          return state.fileChooser?.id === message.id
+            ? {
+                ...state,
+                fileChooser: {
+                  ...state.fileChooser,
+                  sending: false,
+                  error: message.message,
+                },
+              }
             : state;
         case "pointer":
           return {
@@ -602,4 +645,62 @@ export function useDropNewChatChromeOnOpen(): void {
   useEffect(() => {
     if (sessionId !== null) useNewChatChrome.setState({ on: undefined });
   }, [sessionId]);
+}
+
+/** What the activity menu's Chrome row does, for its buttons and its keys. */
+export interface ChromeActivityActions {
+  /** Brings the agent's tab to the front in Chrome. */
+  show: () => void;
+  /** Ends the chat's use of Chrome. */
+  stop: () => void;
+  /** Saves the chat's "Your Chrome" switch off. */
+  turnOff: () => void;
+  /** A stop or a turn-off is in flight. */
+  busy: boolean;
+}
+
+/**
+ * The actions of the chat's Chrome row. `onChange` reads the chat's Chrome
+ * state again after access ends.
+ */
+export function useChromeActivityActions(
+  sessionId: string,
+  onChange: () => Promise<void>
+): ChromeActivityActions {
+  const t = useTranslations("chat.activity.chrome");
+  const [busy, setBusy] = useState(false);
+
+  async function show() {
+    try {
+      await showChromeTab(sessionId);
+    } catch {
+      toast.error(t("showError"));
+    }
+  }
+
+  async function end(request: () => Promise<void>, error: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await request();
+      await onChange();
+    } catch {
+      toast.error(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return {
+    show: () => void show(),
+    stop: () =>
+      void end(async () => {
+        await stopChromeShare(sessionId);
+      }, t("stopError")),
+    turnOff: () =>
+      void end(async () => {
+        await setChromeSwitch(sessionId, false);
+      }, t("missing.error")),
+    busy,
+  };
 }

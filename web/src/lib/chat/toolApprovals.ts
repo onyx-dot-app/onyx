@@ -4,7 +4,6 @@
  * wait in the requests dock above the input bar; the step of the call that
  * asked shows its request's state in place.
  */
-import { createContext } from "react";
 import { create } from "zustand";
 import {
   Packet,
@@ -23,6 +22,8 @@ import type { Message } from "@/app/app/types";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import {
+  browserSwitchTarget,
+  isOffer,
   readToolQuestions,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -117,7 +118,10 @@ export type ToolRequestEntry = {
       outcome: ToolApprovalResolved["outcome"] | null;
     }
   | {
-      kind: "question";
+      /** "offer": a card that offers an app to connect or a browser to
+       * switch to. It does not pause its response: only the requests dock
+       * shows it. */
+      kind: "question" | "offer";
       request: ToolQuestionRequest;
       outcome: ToolQuestionResolved["outcome"] | null;
     }
@@ -146,7 +150,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
     ),
     ...readToolQuestions(packets).entries.map(
       (entry): ToolRequestEntry => ({
-        kind: "question",
+        kind: isOffer(entry.request) ? "offer" : "question",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
         agentName: entry.request.agent_name,
@@ -208,7 +212,7 @@ export function toolRequestState(
   entry: Pick<ToolRequestEntry, "kind" | "outcome">,
   local: LocalDecision | undefined
 ): ToolRequestState {
-  if (entry.kind === "question")
+  if (entry.kind !== "approval")
     return entry.outcome !== null
       ? RAN
       : local === undefined
@@ -237,30 +241,79 @@ export function toolRequestState(
  * A command's app request only answers that request: the command runs on.
  */
 export type StepRequestState =
-  | { kind: "waiting"; awaits: "approval" | "answer" }
+  | {
+      kind: "approval";
+      /** Every waiting approval request of the step, or the one decided. */
+      requestIds: readonly string[];
+      state: ApprovalState;
+    }
+  | { kind: "waiting"; awaits: "answer" }
   | { kind: "notRun"; reason: NotRunReason }
   | null;
+
+/** Where the approval request of a step is: it waits, or the user approved
+ *  it (once, for the chat or for the command) or rejected it. */
+export type ApprovalState = "waiting" | "approved" | "rejected";
+
+const APPROVED_OUTCOMES: ReadonlySet<string> = new Set<
+  ToolApprovalResolved["outcome"]
+>(["approved", "approved_for_chat", "approved_for_command"]);
 
 export function stepRequestState(
   entries: readonly ToolRequestEntry[],
   states: ReadonlyMap<string, ToolRequestState>
 ): StepRequestState {
   let notRun: NotRunReason | null = null;
+  // The step's latest decided approval request, if none waits.
+  let decided: StepRequestState = null;
   for (const entry of entries) {
-    if (entry.agentName !== null) continue;
+    if (entry.agentName !== null || entry.kind === "offer") continue;
     const state = states.get(entry.id);
-    if (state?.kind === "waiting")
-      return {
-        kind: "waiting",
-        awaits: entry.kind === "approval" ? "approval" : "answer",
+    if (state?.kind === "waiting") {
+      if (entry.kind !== "approval")
+        return { kind: "waiting", awaits: "answer" };
+      // The dock can show any of the step's waiting requests.
+      const requestIds = entries
+        .filter(
+          (other) =>
+            other.kind === "approval" &&
+            other.agentName === null &&
+            states.get(other.id)?.kind === "waiting"
+        )
+        .map((other) => other.id);
+      return { kind: "approval", requestIds, state: "waiting" };
+    }
+    if (entry.kind !== "approval") continue;
+    // Only a command's app request has a deadline. Its decision only answers
+    // that request: the command runs on.
+    if (entry.request.expires_at != null) continue;
+    if (state?.kind === "ended" && state.notRun === "rejected") {
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "rejected",
       };
-    // Only a command's app request has a deadline.
-    const commandRequest =
-      entry.kind === "approval" && entry.request.expires_at != null;
-    if (state?.kind === "ended" && state.notRun !== null && !commandRequest)
+      continue;
+    }
+    // A decision this client made counts as approved until its resolution
+    // says otherwise (a local rejection already ended the request), so the
+    // step's waiting status can leave without a gap.
+    if (
+      state?.kind === "decided" ||
+      (entry.outcome !== null && APPROVED_OUTCOMES.has(entry.outcome))
+    ) {
+      decided = {
+        kind: "approval",
+        requestIds: [entry.id],
+        state: "approved",
+      };
+      continue;
+    }
+    if (state?.kind === "ended" && state.notRun !== null)
       notRun ??= state.notRun;
   }
-  return notRun === null ? null : { kind: "notRun", reason: notRun };
+  if (notRun !== null) return { kind: "notRun", reason: notRun };
+  return decided;
 }
 
 /**
@@ -273,12 +326,6 @@ export type AwaitingUser =
   | "ownerApproval"
   | "ownerAnswer";
 
-/**
- * Whether this viewer decides the chat's requests. A shared chat's viewer
- * only reads them; the chat's owner decides them.
- */
-export const ToolRequestDeciderContext = createContext(true);
-
 /** A request that waits for the user, and the response that holds it. */
 export type WaitingToolRequest = ToolRequestEntry & {
   response: Message;
@@ -287,30 +334,55 @@ export type WaitingToolRequest = ToolRequestEntry & {
 };
 
 /**
- * Every approval request and question on the selected branch that waits for
- * the user, the replies' own and their background subagents', oldest
- * response first and by turn within a response. With no local decisions it
+ * Every approval request, question and app offer on the selected branch that
+ * waits for the user, the replies' own and their background subagents',
+ * oldest response first and by turn within a response. With no local decisions it
  * lists every request that the server has not resolved.
  */
 export function readWaitingToolRequests(
   tree: MessageTreeState,
-  local: LocalDecisions
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
 ): WaitingToolRequest[] {
+  return readToolRequestLists(tree, local, chain).waiting;
+}
+
+export function isExampleRequest(id: string): boolean {
+  return id.startsWith("dev-");
+}
+
+// A gallery preview can fill an empty dock. It must never block the
+// composer, count as a pending run, or hide a live request.
+export function readToolRequestLists(
+  tree: MessageTreeState,
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
+) {
   const waiting: WaitingToolRequest[] = [];
+  const examples: WaitingToolRequest[] = [];
+  // A new offer of an app ends the app's open card, which an earlier
+  // response can hold, so a question's resolution counts on any response.
+  const resolvedQuestions = new Set<string>();
   function collect(response: Message, multiModel: boolean) {
+    for (const { obj } of response.packets)
+      if (obj.type === PacketType.TOOL_QUESTION_RESOLVED)
+        resolvedQuestions.add(obj.question_request_id);
     const found = readToolRequests(response.packets).filter(
       (entry) =>
+        (entry.kind !== "offer" ||
+          !browserSwitchTarget(entry.request) ||
+          response.nodeId === chain.at(-1)?.nodeId) &&
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
     );
     // A stable sort keeps packet order within a turn.
-    waiting.push(
-      ...found
-        .sort((a, b) => a.turnIndex - b.turnIndex)
-        .map((entry) => ({ ...entry, response, multiModel }))
-    );
+    for (const entry of found.sort((a, b) => a.turnIndex - b.turnIndex)) {
+      const item = { ...entry, response, multiModel };
+      if (!isExampleRequest(entry.id)) waiting.push(item);
+      else if (entry.kind !== "offer") examples.push(item);
+    }
   }
   let multiModelQuestion: number | null = null;
-  for (const message of getLatestMessageChain(tree)) {
+  for (const message of chain) {
     if (message.type === "user") {
       const answers = getMultiModelChildren(message, tree);
       multiModelQuestion = answers ? message.nodeId : null;
@@ -322,7 +394,13 @@ export function readWaitingToolRequests(
       collect(message, false);
     }
   }
-  return waiting;
+  const unresolved = (request: WaitingToolRequest) =>
+    request.kind === "approval" || !resolvedQuestions.has(request.id);
+  const live = waiting.filter(unresolved);
+  return {
+    waiting: live,
+    dock: live.length ? live : examples.filter(unresolved),
+  };
 }
 
 /**
@@ -342,6 +420,26 @@ export function decidedStatus(
 ): LocalApprovalDecision {
   if (response.decided_via === "POLICY") return "disabled";
   return response.decision === "REJECTED" ? "rejected" : "approved";
+}
+
+/** A question card's unsent answers: each question's chosen options and
+ *  note, by question ID, and the page on screen. */
+export interface ToolQuestionDraft {
+  choices: ReadonlyMap<
+    string,
+    { optionLabels: readonly string[]; note: string }
+  >;
+  page: number;
+}
+
+function withoutKeys<V>(
+  map: ReadonlyMap<string, V>,
+  keys: readonly string[]
+): ReadonlyMap<string, V> | null {
+  if (!keys.some((key) => map.has(key))) return null;
+  const next = new Map(map);
+  for (const key of keys) next.delete(key);
+  return next;
 }
 
 // A nudge whose card is not on screen is dropped instead of firing later.
@@ -367,12 +465,68 @@ interface ToolRequestUiState {
   nudgeRequest: (requestId: string) => void;
   /** Called once the card handled the nudge, so a remount does not repeat it. */
   clearNudge: (seq: number) => void;
+  /** The request whose card the dock shows, so its step shows it is the one
+   *  in focus. */
+  shownRequestId: string | null;
+  setShownRequestId: (requestId: string | null) => void;
+  /** Question cards' unsent answers, by question request ID, so a card that
+   *  the dock swaps out keeps them when it comes back. */
+  questionDrafts: ReadonlyMap<string, ToolQuestionDraft>;
+  saveQuestionDraft: (
+    questionRequestId: string,
+    draft: ToolQuestionDraft
+  ) => void;
+  /** Question requests whose answers are being sent, so a card that the dock
+   *  swaps out and back cannot send them again before the first send ends. */
+  submittingQuestions: ReadonlySet<string>;
+  setQuestionSubmitting: (
+    questionRequestId: string,
+    submitting: boolean
+  ) => void;
+  /** The error of each question request's last failed send, so a card that
+   *  the dock swaps out and back still shows it. */
+  questionErrors: ReadonlyMap<string, string>;
+  setQuestionError: (questionRequestId: string, error: string | null) => void;
 }
 
 export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   localStatuses: new Map(),
   localAnswers: new Map(),
   nudge: null,
+  shownRequestId: null,
+  setShownRequestId: (requestId) => set({ shownRequestId: requestId }),
+  questionDrafts: new Map(),
+  submittingQuestions: new Set(),
+  setQuestionSubmitting: (questionRequestId, submitting) =>
+    set((state) => {
+      const next = new Set(state.submittingQuestions);
+      if (submitting) next.add(questionRequestId);
+      else next.delete(questionRequestId);
+      return { submittingQuestions: next };
+    }),
+  questionErrors: new Map(),
+  setQuestionError: (questionRequestId, error) =>
+    set((state) => {
+      if (error !== null) {
+        return {
+          questionErrors: new Map(state.questionErrors).set(
+            questionRequestId,
+            error
+          ),
+        };
+      }
+      const questionErrors = withoutKeys(state.questionErrors, [
+        questionRequestId,
+      ]);
+      return questionErrors ? { questionErrors } : {};
+    }),
+  saveQuestionDraft: (questionRequestId, draft) =>
+    set((state) => ({
+      questionDrafts: new Map(state.questionDrafts).set(
+        questionRequestId,
+        draft
+      ),
+    })),
   recordStatus: (approvalId, status) =>
     set((state) => ({
       localStatuses: new Map(state.localStatuses).set(approvalId, status),
@@ -380,20 +534,24 @@ export const useToolRequestUi = create<ToolRequestUiState>()((set, get) => ({
   recordAnswer: (questionRequestId, status) =>
     set((state) => ({
       localAnswers: new Map(state.localAnswers).set(questionRequestId, status),
+      questionDrafts:
+        withoutKeys(state.questionDrafts, [questionRequestId]) ??
+        state.questionDrafts,
+      questionErrors:
+        withoutKeys(state.questionErrors, [questionRequestId]) ??
+        state.questionErrors,
     })),
   forgetStatuses: (requestIds) =>
     set((state) => {
       const update: Partial<ToolRequestUiState> = {};
-      if (requestIds.some((id) => state.localStatuses.has(id))) {
-        const localStatuses = new Map(state.localStatuses);
-        for (const id of requestIds) localStatuses.delete(id);
-        update.localStatuses = localStatuses;
-      }
-      if (requestIds.some((id) => state.localAnswers.has(id))) {
-        const localAnswers = new Map(state.localAnswers);
-        for (const id of requestIds) localAnswers.delete(id);
-        update.localAnswers = localAnswers;
-      }
+      const localStatuses = withoutKeys(state.localStatuses, requestIds);
+      if (localStatuses) update.localStatuses = localStatuses;
+      const localAnswers = withoutKeys(state.localAnswers, requestIds);
+      if (localAnswers) update.localAnswers = localAnswers;
+      const questionDrafts = withoutKeys(state.questionDrafts, requestIds);
+      if (questionDrafts) update.questionDrafts = questionDrafts;
+      const questionErrors = withoutKeys(state.questionErrors, requestIds);
+      if (questionErrors) update.questionErrors = questionErrors;
       return update;
     }),
   nudgeRequest: (requestId) => {

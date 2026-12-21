@@ -285,6 +285,9 @@ func runCompose(profile string, opts *ComposeOptions) error {
 	if err != nil {
 		return err
 	}
+	if err := requireOwnContainers(target); err != nil {
+		return err
+	}
 	release, err := lockRuntimeTarget(target, true)
 	if err != nil {
 		return err

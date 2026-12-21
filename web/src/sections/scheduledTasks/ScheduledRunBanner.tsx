@@ -54,7 +54,10 @@ export default function ScheduledRunBanner({
       <MessageCard
         variant={run.status === "AWAITING_APPROVAL" ? "warning" : "default"}
         icon={SvgClock}
-        title={t("title", { task: run.task_name })}
+        title={t("title", {
+          task: run.task_name,
+          source: run.trigger_source,
+        })}
         description={
           run.status === "RUNNING" || run.status === "AWAITING_APPROVAL"
             ? t("inFlight", { status: run.status })

@@ -30,8 +30,8 @@
 
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"] {
   @apply bg-[var(--theme-primary-05)];
-  --interactive-foreground: var(--text-inverted-05);
-  --interactive-foreground-icon: var(--text-inverted-05);
+  --interactive-foreground: var(--theme-primary-foreground);
+  --interactive-foreground-icon: var(--theme-primary-foreground);
 }
 .interactive[data-interactive-variant="default"][data-interactive-prominence="primary"]:hover:not(
   [data-disabled],

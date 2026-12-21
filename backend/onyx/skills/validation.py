@@ -8,9 +8,10 @@ from contextlib import closing
 from pydantic import BaseModel, ConfigDict
 
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.db.seeding.catalog_bundles import BUNDLE_PREFIX, read_catalog_bundle
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
-from onyx.file_store.file_store import FileStore
+from onyx.file_store.file_store import FileStore, get_default_file_store
 from onyx.skills.bundle import (
     SKILL_BUNDLE_LAYOUT,
     SKILL_MD_NAME,
@@ -35,8 +36,13 @@ class SkillValidationResult(BaseModel):
     detail: str | None = None
 
 
-def read_stored_bundle_bytes(bundle_file_id: str, file_store: FileStore) -> bytes:
-    with closing(file_store.read_file(bundle_file_id)) as bundle_stream:
+def read_stored_bundle_bytes(
+    bundle_file_id: str, file_store: FileStore | None
+) -> bytes:
+    if bundle_file_id.startswith(BUNDLE_PREFIX):
+        return read_catalog_bundle(bundle_file_id)
+    store = file_store or get_default_file_store()
+    with closing(store.read_file(bundle_file_id)) as bundle_stream:
         return read_bundle_file(bundle_stream, max_bytes=STORED_ZIP_MAX_BYTES)
 
 

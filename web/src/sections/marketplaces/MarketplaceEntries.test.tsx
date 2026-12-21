@@ -1,4 +1,4 @@
-import { render, screen, setupUser } from "@tests/setup/test-utils";
+import { render, screen, setupUser, within } from "@tests/setup/test-utils";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 import { customFixture } from "@/lib/skills/__fixtures__/picker";
 import messages from "@/i18n/messages/en.json";
@@ -6,6 +6,7 @@ import type {
   MarketplaceDetail,
   MarketplaceEntry,
 } from "@/lib/marketplaces/types";
+import { detailFixture } from "@/sections/marketplaces/__fixtures__/marketplace";
 import MarketplaceEntries from "@/sections/marketplaces/MarketplaceEntries";
 
 function entry(
@@ -58,9 +59,11 @@ test("a status that a sync clears shows every entry again", async () => {
   const { rerender } = render(
     <MarketplaceEntries marketplace={before} onOpenPlugin={jest.fn()} />
   );
-  await user.click(screen.getByRole("button", { name: "Filter by status" }));
+  const filter = screen.getByRole("combobox", { name: "Filter by status" });
+  expect(filter).toHaveValue("All (2)");
+  await user.click(filter);
   await user.click(
-    await screen.findByRole("option", { name: /Cannot install/ })
+    await screen.findByRole("option", { name: "Cannot install (1)" })
   );
   expect(screen.queryByText("docs")).not.toBeInTheDocument();
 
@@ -71,6 +74,34 @@ test("a status that a sync clears shows every entry again", async () => {
   rerender(<MarketplaceEntries marketplace={after} onOpenPlugin={jest.fn()} />);
 
   expect(screen.getByText("docs")).toBeInTheDocument();
+  expect(filter).toHaveValue("All (2)");
+});
+
+test("the entries show ten to a page, and a search that matches none says so", async () => {
+  mockFetch({ "/api/plugins": { builtins: [], customs: [] } });
+  const marketplace = detailFixture({
+    entries: Array.from({ length: 12 }, (_, index) =>
+      entry(`kit-${String(index + 1).padStart(2, "0")}`, null)
+    ),
+  });
+  render(
+    <MarketplaceEntries marketplace={marketplace} onOpenPlugin={jest.fn()} />
+  );
+  const user = setupUser();
+
+  const table = screen.getByRole("table", { name: "Entries" });
+  expect(within(table).getByText("kit-10")).toBeInTheDocument();
+  expect(within(table).queryByText("kit-11")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Next page" }));
+  expect(within(table).getByText("kit-11")).toBeInTheDocument();
+
+  await user.type(
+    screen.getByRole("searchbox", { name: "Search entries" }),
+    "no such entry"
+  );
+  expect(
+    within(table).getByText(messages.plugins.marketplaces.entries.noMatches)
+  ).toBeInTheDocument();
 });
 
 test("only a plugin from the user's plugin list opens; another says it is not available", async () => {

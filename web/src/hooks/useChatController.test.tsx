@@ -1,3 +1,8 @@
+import {
+  clearUnsavedChrome,
+  keepUnsavedChrome,
+  unsavedChrome,
+} from "@/lib/chat/browser/chromeChoice";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { ReadonlyURLSearchParams } from "next/navigation";
 import useChatController from "@/hooks/useChatController";
@@ -36,6 +41,7 @@ import type { ToolConfigurationHandle } from "@/lib/tools/hooks";
 import { ChatFileType, type Message } from "@/app/app/types";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { fileDescriptorToProjectFile } from "@/lib/projects/utils";
+import { subscribeUrl } from "@opal/navigation";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { StopReason } from "@/app/app/services/streamingModels";
 
@@ -55,6 +61,8 @@ jest.mock("@opal/layouts", () => ({
   toast: { error: jest.fn(), warning: jest.fn() },
 }));
 jest.mock("@/lib/languageModels/utils", () => ({
+  getFinalLLM: () => ["", ""],
+  modelSupportsImageInput: () => false,
   structureValue: () => "model",
 }));
 jest.mock("@/lib/connectors/hooks", () => ({
@@ -73,11 +81,12 @@ jest.mock("@/lib/agents/hooks", () => ({
     togglePinnedAgent: jest.fn(async () => {}),
   }),
 }));
+const mockBeginUpload = jest.fn();
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
     fetchProjects: jest.fn(),
     setCurrentMessageFiles: jest.fn(),
-    beginUpload: jest.fn(),
+    beginUpload: mockBeginUpload,
   }),
 }));
 const mockIncognitoEnabledRef = { current: false };
@@ -921,6 +930,138 @@ test("a send refused for a waiting approval restores the draft and points at the
   expect(refreshChatSession).not.toHaveBeenCalled();
 });
 
+test("text from outside the composer comes back when the chat is busy", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  store.updateChatState("session", "streaming");
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar: jest.fn(),
+      restoreInputBar: jest.fn(),
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(sendMessage).not.toHaveBeenCalled();
+});
+
+test("text from outside the composer leaves the composer alone and comes back to its sender", async () => {
+  useToolRequestUi.setState({
+    localStatuses: new Map(),
+    localAnswers: new Map(),
+    nudge: null,
+  });
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: "session",
+  });
+  const store = useChatSessionStore.getState();
+  store.createSession("session");
+  const history = new Map<number, Message>([
+    [
+      1,
+      {
+        nodeId: 1,
+        messageId: 1,
+        type: "user",
+        message: "Question",
+        files: [],
+        packets: [],
+        toolCall: null,
+        parentNodeId: null,
+        latestChildNodeId: 2,
+        childrenNodeIds: [2],
+      },
+    ],
+    [
+      2,
+      {
+        nodeId: 2,
+        messageId: 2,
+        type: "assistant",
+        message: "",
+        files: [],
+        packets: [
+          {
+            placement: { turn_index: 1, tab_index: 0 },
+            obj: {
+              type: "tool_approval_request",
+              approval_id: "approval-1",
+              tool_call_id: "call-1",
+              tool_name: "mcp__github__create_issue",
+              display_name: "Create issue",
+              arguments: {},
+              agent_name: null,
+            },
+          },
+        ],
+        toolCall: null,
+        parentNodeId: 1,
+      },
+    ],
+  ]);
+  store.updateSessionMessageTree("session", history);
+  jest.mocked(sendMessage).mockImplementation(() => {
+    throw new ApprovalPendingError("A tool approval waits");
+  });
+  const resetInputBar = jest.fn();
+  const restoreInputBar = jest.fn();
+  const returnTo = jest.fn();
+  const { result } = renderHook(() =>
+    useChatController({
+      llmManager: createLlmManager(),
+      toolConfiguration,
+      activeAgent: undefined,
+      availableAgents: [],
+      existingChatSessionId: "session",
+      searchParams: new ReadonlyURLSearchParams(),
+      resetInputBar,
+      restoreInputBar,
+    })
+  );
+
+  await act(async () =>
+    result.current.onSubmit({
+      message: "From a visual",
+      mentions: [],
+      currentMessageFiles: [],
+      returnTo,
+    })
+  );
+
+  expect(returnTo).toHaveBeenCalledWith({
+    message: "From a visual",
+    mentions: [],
+    files: [],
+  });
+  expect(resetInputBar).not.toHaveBeenCalled();
+  expect(restoreInputBar).not.toHaveBeenCalled();
+});
+
 test("a send refused for an approval this chat does not show settles with the saved session", async () => {
   useToolRequestUi.setState({
     localStatuses: new Map(),
@@ -1180,20 +1321,58 @@ test("a send after a failed turn continues after the failed response", async () 
   expect(chain[2]!.parentNodeId).toBe(chain[1]!.nodeId);
 });
 
-function renderChatController(restoreInputBar = jest.fn()) {
+function renderChatController(
+  restoreInputBar = jest.fn(),
+  existingChatSessionId: string | null = "session"
+) {
   return renderHook(() =>
     useChatController({
       llmManager: createLlmManager(),
       toolConfiguration,
       activeAgent: undefined,
       availableAgents: [],
-      existingChatSessionId: "session",
+      existingChatSessionId,
       searchParams: new ReadonlyURLSearchParams(),
       resetInputBar: jest.fn(),
       restoreInputBar,
     })
   );
 }
+
+test("opening the new chat URL exposes the first turn immediately", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  jest.mocked(createChatSession).mockResolvedValueOnce("session");
+  jest.mocked(sendMessage).mockImplementationOnce(async function* () {
+    yield sentTurn;
+    yield { placement: { turn_index: 0 }, obj: { type: "stop" } };
+  });
+  const { result } = renderChatController(jest.fn(), null);
+  const opened = jest.fn();
+  const unsubscribe = subscribeUrl(() => {
+    const session = useChatSessionStore.getState().sessions.get("session");
+    if (session)
+      opened(
+        session.chatState,
+        getLatestMessageChain(session.messageTree).map((m) => m.type)
+      );
+  });
+  try {
+    await act(async () => {
+      await result.current.onSubmit({
+        message: "Show my files",
+        mentions: [],
+        currentMessageFiles: [],
+      });
+    });
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith("loading", ["user", "assistant"]);
+  } finally {
+    unsubscribe();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
 
 test("an edit sends the composer's files and keeps a kept file's descriptor", async () => {
   useChatSessionStore.setState({
@@ -1809,4 +1988,161 @@ test("Stop preserves a rejection when it releases the composer first", async () 
     });
     await send;
   });
+});
+
+const mockSessionId = "4f4e5958-feca-8aaa-bbbb-000000000001";
+
+test.each([null, "session", mockSessionId])(
+  "keeps mock chat submissions scoped while the store points at %s",
+  async (storeId) => {
+    const llmManager = createLlmManager();
+    llmManager.hasTemperatureOverride = true;
+    llmManager.temperature = 0.4;
+    global.fetch = jest.fn(async () => new Response(null, { status: 200 }));
+    useChatSessionStore.setState({
+      sessions: new Map(),
+      currentSessionId: storeId,
+    });
+    if (storeId) useChatSessionStore.getState().createSession(storeId);
+    jest.mocked(sendMessage).mockImplementation(async function* () {
+      yield {
+        user_message_id: 11,
+        responses: [{ message_id: 12, model_name: "Mock LLM" }],
+      };
+      yield {
+        placement: { turn_index: 0, tab_index: 0, model_index: 0 },
+        obj: { type: "stop" },
+      };
+    });
+    const restoreInputBar = jest.fn();
+    const { result } = renderHook(() =>
+      useChatController({
+        llmManager,
+        toolConfiguration,
+        activeAgent: undefined,
+        availableAgents: [],
+        existingChatSessionId: mockSessionId,
+        searchParams: new ReadonlyURLSearchParams("chatId=" + mockSessionId),
+        resetInputBar: jest.fn(),
+        restoreInputBar,
+      })
+    );
+    const onAccepted = jest.fn();
+    const draft = {
+      onAccepted,
+      message: "Local message",
+      additionalContext: "Browser contents",
+      mentions: [],
+      currentMessageFiles: [],
+    };
+    const previousUrl = window.location.href;
+    window.history.replaceState(
+      null,
+      "",
+      "/nrf/side-panel?chatId=" + mockSessionId
+    );
+    keepUnsavedChrome(mockSessionId, "chrome");
+    try {
+      await act(async () => result.current.onSubmit(draft));
+      expect(unsavedChrome(mockSessionId)).toBe("chrome");
+    } finally {
+      clearUnsavedChrome(mockSessionId);
+      window.history.replaceState(null, "", previousUrl);
+    }
+
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(llmManager.persistOverrides).not.toHaveBeenCalled();
+    expect(onAccepted).toHaveBeenCalledTimes(storeId === mockSessionId ? 1 : 0);
+    if (storeId === mockSessionId) {
+      expect(sendMessage).toHaveBeenCalledTimes(1);
+      const sent = jest.mocked(sendMessage).mock.calls[0]![0];
+      expect(sent).toMatchObject({
+        chatSessionId: mockSessionId,
+        origin: "webapp",
+        toolOptions: {
+          allowed: [],
+          preferred: null,
+          internal_search_filters: null,
+        },
+      });
+      expect(sent.modelProvider).toBeUndefined();
+      expect(sent.modelVersion).toBeUndefined();
+      expect(sent.modelConfigurationId).toBeUndefined();
+      expect(sent.temperature).toBeUndefined();
+      expect(sent.llmOverrides).toBeUndefined();
+      expect(sent.browser).toBeUndefined();
+      expect(sent.chromeContext).toBeUndefined();
+      expect(sent.additionalContext).toBeUndefined();
+    } else {
+      expect(sendMessage).not.toHaveBeenCalled();
+      expect(restoreInputBar).toHaveBeenCalledWith({
+        message: draft.message,
+        mentions: [],
+        files: [],
+      });
+    }
+  }
+);
+
+test("mock chats reject uploads and mentions before changing the draft", async () => {
+  useChatSessionStore.setState({
+    sessions: new Map(),
+    currentSessionId: mockSessionId,
+  });
+  useChatSessionStore.getState().createSession(mockSessionId);
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?chatId=" + mockSessionId);
+  const onAccepted = jest.fn();
+  try {
+    const { result } = renderChatController(jest.fn(), mockSessionId);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+      expect(mockBeginUpload).not.toHaveBeenCalled();
+      await result.current.onSubmit({
+        onAccepted,
+        message: "Draft",
+        currentMessageFiles: [],
+        mentions: [{ type: "skill", name: "demo", index: 0 }],
+      });
+    });
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalledWith("textOnly");
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
+
+test("a URL-triggered submit cannot start a live turn from a read-only fixture", async () => {
+  const previousUrl = window.location.href;
+  window.history.replaceState(null, "", "/app?projectId=9860000001");
+  useChatSessionStore.setState({ sessions: new Map(), currentSessionId: null });
+  const restoreInputBar = jest.fn();
+  try {
+    const { result } = renderChatController(restoreInputBar, null);
+    await act(async () => {
+      await result.current.handleMessageSpecificFileUpload([
+        new File(["demo"], "notes.txt"),
+      ]);
+    });
+    expect(mockBeginUpload).not.toHaveBeenCalled();
+    await act(async () =>
+      result.current.onSubmit({
+        message: "draft",
+        currentMessageFiles: [],
+        mentions: [],
+      })
+    );
+    expect(restoreInputBar).toHaveBeenCalledWith({
+      message: "draft",
+      files: [],
+      mentions: [],
+    });
+    expect(createChatSession).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  } finally {
+    window.history.replaceState(null, "", previousUrl);
+  }
 });

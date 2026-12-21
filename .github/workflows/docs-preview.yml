@@ -40,6 +40,12 @@ jobs:
           requirements: |
             backend/requirements/default.txt
             backend/requirements/ee.txt
+      # ods goes into the venv that has the backend, so ods docs generate
+      # imports the backend with the python on PATH.
+      - name: Install ods from uv.lock
+        env:
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/venv
+        run: uv sync --frozen --no-install-project --only-group ods --inexact
       - name: Setup bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # ratchet:oven-sh/setup-bun@v2 # zizmor: ignore[cache-poisoning]
         with:
@@ -48,7 +54,7 @@ jobs:
         working-directory: ./web
         run: bun install --frozen-lockfile
       - name: Generate logos, icons and openapi.json
-        run: documentation/scripts/generate.sh
+        run: ods docs generate
       - name: Package the docs tree
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}

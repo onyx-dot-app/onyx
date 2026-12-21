@@ -682,7 +682,7 @@ def test_only_vm_browser_results_carry_the_file_status(target: BrowserTarget) ->
     Chrome copies no files."""
     turn = _sandbox_turn(ToolFamily.OPENAI, chat_files=True)
     backend = (
-        SandboxBrowser(turn)
+        SandboxBrowser(turn, asks_sites=False)
         if target is BrowserTarget.SANDBOX
         else ChromeBrowser(
             tenant_id="t", user_id=uuid4(), chat_session_id=uuid4(), response_id=1
@@ -742,7 +742,11 @@ def test_the_token_estimate_covers_a_sandbox_turn(
     tools: list[Tool] = [
         *(tool for tool, _ in _guided_tools(family)),
         *(tool(turn) for tool in SANDBOX_TOOLS[family].tools),
-        *(build_browser_tools(SandboxBrowser(turn)) if browser else []),
+        *(
+            build_browser_tools(SandboxBrowser(turn, asks_sites=False))
+            if browser
+            else []
+        ),
     ]
     actual = len(
         build_system_prompt(
@@ -1271,13 +1275,16 @@ def _not_offered(name: str, use: str) -> str:
             "poll",
             _not_offered("poll", "Wait on a running cell with `wait`."),
         ),
-        # The search exists only with deferred functions.
+        # Programs have the search also without deferred functions.
         (
             ToolFamily.OPENAI,
             True,
             [EchoTool()],
             "search_tools",
-            "Tool search_tools is unavailable for this step.",
+            _not_offered(
+                "search_tools",
+                "Call `await tool_search(...)` in `execute_code` programs.",
+            ),
         ),
         (
             ToolFamily.OPENAI,

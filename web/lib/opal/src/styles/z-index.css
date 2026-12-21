@@ -6,9 +6,6 @@
  */
 
 :root {
-  /* Must sit above sticky table headers so the settings page header scrolls
-     over pinned columns without being obscured. */
-  --z-settings-header: 12;
   --z-sticky: 11;
 
   --z-modal-overlay: 900;
@@ -19,9 +16,6 @@
   --z-tooltip: 1300;
 }
 
-.z-settings-header {
-  z-index: var(--z-settings-header);
-}
 .z-sticky {
   z-index: var(--z-sticky);
 }

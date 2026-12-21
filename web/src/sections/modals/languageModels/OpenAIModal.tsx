@@ -51,11 +51,7 @@ export default function OpenAIModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.OPENAI,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.OPENAI, existingLlmProvider),
     ...voiceInitialValues(LLMProviderName.OPENAI, existingLlmProvider),
   };
 
@@ -111,12 +107,8 @@ export default function OpenAIModal({
     >
       <APIKeyField providerName="OpenAI" />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField shouldShowAutoUpdateToggle />
@@ -129,12 +121,8 @@ export default function OpenAIModal({
         />
       )}
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </ModalWrapper>
   );
 }

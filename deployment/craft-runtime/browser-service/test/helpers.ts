@@ -1,15 +1,15 @@
-import * as NodeChild from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeHttp from "node:http";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { chromium } from "playwright-core";
+import type { BrowserContext } from "playwright-core";
 import { encodeJson, FrameDecoder, KIND_JPEG } from "../src/framing.ts";
+import { launchContext } from "../src/launch.ts";
 import { BrowserService } from "../src/service.ts";
 
-const findChrome = (): string => {
+export const findChrome = (): string => {
   const fromEnv = process.env.ONYX_TEST_CHROME;
   if (fromEnv) return fromEnv;
   const root = NodePath.join(NodeOS.homedir(), ".cache", "ms-playwright");
@@ -25,83 +25,48 @@ const findChrome = (): string => {
   throw new Error("No Chromium found. Set ONYX_TEST_CHROME.");
 };
 
-export type Chrome = { readonly cdpUrl: string; readonly stop: () => Promise<void> };
+// Chrome refuses its sandbox as root, for example in the CI container.
+export const chromeArgs = [
+  "--no-first-run",
+  "--no-default-browser-check",
+  "--disable-dev-shm-usage",
+  "--disable-gpu",
+  ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
+];
 
-export const launchChrome = async (): Promise<Chrome> => {
-  const profile = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-profile-"));
-  const child = NodeChild.spawn(
-    "/bin/sh",
-    [
-      "-c",
-      'ulimit -c 0; exec "$0" "$@"',
-      findChrome(),
-      "--headless",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--no-sandbox",
-      "about:blank",
-    ],
-    { stdio: "ignore", detached: true },
-  );
-  // Chrome's helper processes share its process group; kill them all on stop.
-  const killAll = () => {
-    try {
-      if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
-    } catch {
-      child.kill("SIGKILL");
-    }
-  };
-  const portFile = NodePath.join(profile, "DevToolsActivePort");
-  const deadline = Date.now() + 20_000;
-  let port = "";
-  while (Date.now() < deadline) {
-    const text = await NodeFSP.readFile(portFile, "utf8").catch(() => "");
-    port = text.split("\n")[0] ?? "";
-    if (port) break;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  if (!port) {
-    killAll();
-    await NodeFSP.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    throw new Error("Chrome did not write DevToolsActivePort.");
-  }
-  return {
-    cdpUrl: `http://127.0.0.1:${port}`,
-    stop: async () => {
-      const exited =
-        child.exitCode === null && child.signalCode === null
-          ? new Promise((resolve) => child.once("exit", resolve))
-          : Promise.resolve();
-      killAll();
-      await exited;
-      await NodeFSP.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    },
-  };
-};
+export const launchTestContext = async (dir: string): Promise<BrowserContext> =>
+  launchContext({ binary: findChrome(), profile: NodePath.join(dir, "profile"), args: chromeArgs });
 
 export type Service = {
   readonly socketPath: string;
   readonly sessionsRoot: string;
+  readonly uploadsRoot: string;
+  readonly signInMarker: string;
+  readonly context: BrowserContext;
   readonly events: Array<{ readonly event: string; readonly chat: unknown }>;
   readonly stop: () => Promise<void>;
 };
 
-export const startService = async (cdpUrl: string, existingDir?: string): Promise<Service> => {
-  const dir = existingDir ?? (await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-")));
+/** Starts a service on its own Chrome, or on context, in dir (default: a new temp dir). */
+export const startService = async (options: { dir?: string; context?: BrowserContext } = {}): Promise<Service> => {
+  const dir = options.dir ?? (await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "onyx-browser-service-")));
   const socketPath = NodePath.join(dir, "service.sock");
   const sessionsRoot = NodePath.join(dir, "sessions");
+  const downloadDir = NodePath.join(dir, "downloads");
+  const uploadsRoot = NodePath.join(dir, "uploads");
+  const signInMarker = NodePath.join(dir, "onyx-signed-in");
   await NodeFSP.mkdir(sessionsRoot, { recursive: true });
-  const browser = await chromium.connectOverCDP(cdpUrl);
-  const context = browser.contexts()[0];
-  if (!context) throw new Error("No default context.");
+  await NodeFSP.mkdir(uploadsRoot, { recursive: true });
+  await NodeFSP.mkdir(downloadDir, { recursive: true });
+  const context = options.context ?? (await launchTestContext(dir));
   const events: Service["events"] = [];
   const service = new BrowserService({
     context,
     sessionsRoot,
-    downloadDir: NodePath.join(dir, "downloads"),
+    uploadsRoot,
+    downloadDir,
     log: (event, fields) => events.push({ event, chat: fields?.chat }),
+    signInMarker,
   });
   await service.start();
   const server = NodeNet.createServer({ allowHalfOpen: true }, (socket) => service.handleConnection(socket));
@@ -109,12 +74,14 @@ export const startService = async (cdpUrl: string, existingDir?: string): Promis
   return {
     socketPath,
     sessionsRoot,
+    uploadsRoot,
+    signInMarker,
+    context,
     events,
     stop: async () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      for (const page of context.pages()) await page.close().catch(() => {});
-      await browser.close().catch(() => {});
-      await NodeFSP.rm(dir, { recursive: true, force: true });
+      await context.close().catch(() => {});
+      await NodeFSP.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     },
   };
 };
@@ -128,12 +95,16 @@ export const call = (
   chat: string,
   method: string,
   params: Record<string, unknown> = {},
+  options: { readonly raw?: boolean } = {},
 ): Promise<CallReply> =>
   new Promise((resolve, reject) => {
     const socket = NodeNet.connect(socketPath);
     const decoder = new FrameDecoder();
     let reply: CallReply | null = null;
-    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params })));
+    // The backend sends anySite on a turn that does not ask about sites; a test passes origins or anySite to
+    // change it, or `raw` to send the params as they are, as a call that the backend checked before a takeover.
+    const sent = options.raw || "origins" in params || "anySite" in params ? params : { ...params, anySite: true };
+    socket.on("connect", () => socket.write(encodeJson({ op: "call", chat, method, params: sent })));
     socket.on("data", (chunk: Buffer) => {
       for (const message of decoder.push(chunk))
         if (message.kind === 1) reply = message.value as CallReply;
@@ -269,6 +240,8 @@ const PAGES: Record<string, string> = {
   "/rewrite": `<!doctype html><title>Rewrite</title>
     <button id="go" onclick="this.textContent='clicked'">Go</button>
     <script>setTimeout(()=>history.replaceState(null,'','/rewrite?ready'),300)</script>`,
+  // Blocks its main thread before it has a title, so a title read fails.
+  "/hang": `<!doctype html><script>const end = Date.now() + 3000; while (Date.now() < end) {}</script><title>Hang</title>`,
   "/retitle": `<!doctype html><title>Before</title><script>setTimeout(()=>{document.title='After'},300)</script>`,
   "/alert": `<!doctype html><title>Alert</title><script>setTimeout(()=>alert('hi'),100)</script>`,
   "/download-storm": `<!doctype html><title>Storm</title><script>
@@ -292,6 +265,8 @@ const PAGES: Record<string, string> = {
 export type Site = {
   readonly url: string;
   readonly crossUrl: string;
+  /** Each request as `<host><path>`, in order. */
+  readonly requests: ReadonlyArray<string>;
   readonly stop: () => Promise<void>;
   readonly bigDownloadsStopped: number;
   readonly bigDownloadsPeak: number;
@@ -301,9 +276,11 @@ export const startSite = async (): Promise<Site> => {
   let bigDownloadsStopped = 0;
   let bigDownloadsRunning = 0;
   let bigDownloadsPeak = 0;
+  const requests: Array<string> = [];
   const server = NodeHttp.createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://site");
     const path = url.pathname;
+    requests.push(`${request.headers.host ?? ""}${path}`);
     if (path === "/big-download") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -329,6 +306,10 @@ export const startSite = async (): Promise<Site> => {
       });
       return;
     }
+    if (path === "/redirect") {
+      response.writeHead(302, { location: url.searchParams.get("to") ?? "/" }).end();
+      return;
+    }
     if (path === "/file.txt") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
@@ -343,6 +324,14 @@ export const startSite = async (): Promise<Site> => {
         "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(`${"文".repeat(100)}.txt`)}`,
       });
       response.end("long");
+      return;
+    }
+    if (path === "/popup-to") {
+      const to = JSON.stringify(url.searchParams.get("to") ?? "/").replaceAll("<", "\\u003c");
+      response.writeHead(200, { "content-type": "text/html" }).end(
+        `<!doctype html><title>Popup opener</title>
+        <button id="pop" onclick="window.open(${to.replaceAll('"', "&quot;")}, '_blank')">Open</button>`,
+      );
       return;
     }
     if (path === "/cross-frame") {
@@ -366,6 +355,7 @@ export const startSite = async (): Promise<Site> => {
   return {
     url: `http://127.0.0.1:${address.port}`,
     crossUrl: `http://localhost:${address.port}`,
+    requests,
     get bigDownloadsStopped() {
       return bigDownloadsStopped;
     },

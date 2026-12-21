@@ -1,18 +1,11 @@
 "use client";
 
+import type { UsageExportTotals } from "@onyx-ai/shared/api";
 import useSWR from "swr";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { buildApiPath } from "@/lib/urlBuilder";
 import { formatDateForApiParam } from "@/lib/dateUtils";
-
-export interface UsageExportTotals {
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
-  cache_creation_tokens: number;
-  cost_cents: number;
-}
 
 export interface UsageExportUser {
   email: string;

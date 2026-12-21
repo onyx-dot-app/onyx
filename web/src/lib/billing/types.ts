@@ -106,26 +106,11 @@ export interface CreateCustomerPortalSessionResponse {
   stripe_customer_portal_url: string;
 }
 
-export interface SeatUpdateRequest {
-  new_seat_count: number;
-}
-
 export interface SeatUpdateResponse {
   success: boolean;
   current_seats: number;
   used_seats: number;
   message: string | null;
-}
-
-export interface CommunityDowngradeResponse {
-  connectors_made_public: number;
-  user_groups_removed: number;
-}
-
-export interface EndTrialResponse {
-  success: boolean;
-  stripe_subscription_id: string;
-  status: string;
 }
 
 export class PaymentMethodRequiredError extends Error {

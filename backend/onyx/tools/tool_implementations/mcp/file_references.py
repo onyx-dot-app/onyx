@@ -14,18 +14,26 @@ the chat keeps and copies into the VM's attachments/tools/."""
 
 import base64
 import copy
+import posixpath
 from collections import deque
 from collections.abc import Callable, Iterable
-from typing import Any
+from io import BytesIO
+from typing import Any, NamedTuple
 from uuid import UUID
+
+from PIL import Image
+from sqlalchemy.orm import Session
 
 from onyx.chat.files import chat_session_stored_file_ids
 from onyx.db.access import is_chat_output_file_of_session
 from onyx.db.chat import get_chat_session_by_id
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.file_record import get_filerecord_by_file_id_optional
+from onyx.db.models import FileRecord
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.file_store.file_store import get_default_file_store
+from onyx.file_store.utils import save_chat_output_file
+from onyx.llm.cancellation import CancellationSignal
 from onyx.server.features.sandbox.harness_base import (
     HarnessSandboxError,
     SandboxFileNotFoundError,
@@ -322,49 +330,91 @@ def _shown(reference: str) -> str:
     return reference[: _SHOWN_REFERENCE_CHARS - 1] + "…"
 
 
+def chat_file_record(
+    reference: str, chat_session_id: UUID, db_session: Session
+) -> FileRecord | None:
+    """The record of a file of the chat: a tool output file with the chat's
+    session stamp, a file that the chat published, or a file of
+    `chat_session_stored_file_ids`. None for any other reference."""
+    try:
+        chat_session = get_chat_session_by_id(
+            chat_session_id, user_id=None, db_session=db_session
+        )
+    except ValueError as e:
+        raise FileReferenceError(
+            "This chat is deleted, so Onyx cannot read its files."
+        ) from e
+    if len(reference) > _MAX_FILE_ID_CHARS:
+        return None
+    stored_id = get_file_id_by_user_file_id(reference, db_session) or reference
+    return (
+        get_filerecord_by_file_id_optional(stored_id, db_session)
+        if is_chat_output_file_of_session(db_session, stored_id, chat_session.id)
+        or stored_id
+        in chat_session_stored_file_ids(
+            chat_session, db_session, attachments_only=False
+        )
+        else None
+    )
+
+
+def _read_stored_file(
+    stored_id: str, size: int | None, max_bytes: int, over_limit: str
+) -> bytes:
+    """The content of a stored file. `size` is the size that its record
+    gives, None when the record has none. A file over `max_bytes` raises
+    with `over_limit`."""
+    store = get_default_file_store()
+    if size is None:
+        size = store.get_file_size(stored_id)
+    if size is not None and size > max_bytes:
+        raise FileReferenceError(over_limit)
+    # A file of unknown size goes to a temporary file, not to memory.
+    with store.read_file(stored_id, mode="b", use_tempfile=size is None) as stream:
+        content = stream.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise FileReferenceError(over_limit)
+    return content
+
+
 def _read_chat_file(
     reference: str, chat_session_id: UUID, max_bytes: int
 ) -> bytes | None:
-    """A file of the chat: a tool output file with the chat's session stamp,
-    a file that the chat published, or a file of
-    `chat_session_stored_file_ids`. None for any other reference."""
-    store = get_default_file_store()
+    """The content of a file of the chat (`chat_file_record`), or None."""
     with get_session_with_current_tenant() as db_session:
-        try:
-            chat_session = get_chat_session_by_id(
-                chat_session_id, user_id=None, db_session=db_session
-            )
-        except ValueError as e:
-            raise FileReferenceError(
-                "This chat is deleted, so Onyx cannot read its files."
-            ) from e
-        if len(reference) > _MAX_FILE_ID_CHARS:
-            return None
-        stored_id = get_file_id_by_user_file_id(reference, db_session) or reference
-        record = (
-            get_filerecord_by_file_id_optional(stored_id, db_session)
-            if is_chat_output_file_of_session(db_session, stored_id, chat_session.id)
-            or stored_id
-            in chat_session_stored_file_ids(
-                chat_session, db_session, attachments_only=False
-            )
-            else None
-        )
+        record = chat_file_record(reference, chat_session_id, db_session)
         if record is None:
             return None
-        stored_id = record.file_id
-        size = (
-            record.file_size
-            if record.file_size is not None
-            else store.get_file_size(stored_id, db_session)
-        )
-    if size is not None and size > max_bytes:
-        raise FileReferenceError(_OVER_LIMIT)
-    # A file of unknown size goes to a temporary file, not to memory.
-    content = store.read_file(stored_id, use_tempfile=size is None).read(max_bytes + 1)
-    if len(content) > max_bytes:
-        raise FileReferenceError(_OVER_LIMIT)
-    return content
+        stored_id, size = record.file_id, record.file_size
+    return _read_stored_file(stored_id, size, max_bytes, _OVER_LIMIT)
+
+
+def _read_vm_file(
+    reference: str,
+    max_bytes: int,
+    sandbox_read_file: Callable[[str, int], bytes],
+    over_limit: str,
+) -> bytes | None:
+    """The content of a file in the chat's VM; None when no file is at the
+    path. A file over `max_bytes` raises with `over_limit`."""
+    try:
+        return sandbox_read_file(reference, max_bytes)
+    except SandboxFileTooLargeError as e:
+        raise FileReferenceError(over_limit) from e
+    except (SandboxFileNotFoundError, SandboxPathError):
+        return None
+    except HarnessSandboxError as e:
+        raise FileReferenceError(
+            f"Onyx could not read {_shown(reference)!r} in the VM: {e}"
+        ) from e
+
+
+def _no_file(reference: str, has_vm: bool) -> FileReferenceError:
+    where = "this chat or the VM" if has_vm else "this chat"
+    return FileReferenceError(
+        f"No file of {where} has the reference {_shown(reference)!r}. Give the "
+        "ID of a file of this chat, or the path of a file in the VM."
+    )
 
 
 def read_file_reference(
@@ -380,23 +430,92 @@ def read_file_reference(
         if chat_session_id is None
         else _read_chat_file(reference, chat_session_id, max_bytes)
     )
-    if content is not None:
-        return content
-    if sandbox_read_file is not None:
-        try:
-            return sandbox_read_file(reference, max_bytes)
-        except SandboxFileTooLargeError as e:
-            raise FileReferenceError(_OVER_LIMIT) from e
-        except (SandboxFileNotFoundError, SandboxPathError):
-            pass
-        except HarnessSandboxError as e:
-            raise FileReferenceError(
-                f"Onyx could not read {_shown(reference)!r} in the VM: {e}"
-            ) from e
-    where = "this chat or the VM" if sandbox_read_file is not None else "this chat"
-    raise FileReferenceError(
-        f"No file of {where} has the reference {_shown(reference)!r}. Give the "
-        "ID of a file of this chat, or the path of a file in the VM."
+    if content is None and sandbox_read_file is not None:
+        content = _read_vm_file(reference, max_bytes, sandbox_read_file, _OVER_LIMIT)
+    if content is None:
+        raise _no_file(reference, sandbox_read_file is not None)
+    return content
+
+
+class ImageFile(NamedTuple):
+    """An image that is a chat file."""
+
+    file_id: str
+    # Onyx saved it from the VM as a chat file.
+    saved_from_vm: bool
+
+
+# Reads the image that a reference names, for one chat and size limit: a
+# partial of image_file. Takes the reference, the chat's VM reader (None
+# without a VM) and the call's cancellation.
+ImageResolver = Callable[
+    [str, Callable[[str, int], bytes] | None, CancellationSignal], ImageFile
+]
+
+
+def image_file(
+    chat_session_id: UUID,
+    max_bytes: int,
+    reference: str,
+    sandbox_read_file: Callable[[str, int], bytes] | None,
+    cancellation: CancellationSignal,
+) -> ImageFile:
+    """The image that `reference` names: a file of the chat, or an image file
+    in the chat's VM, which Onyx saves as a chat file. A reference with a `/`
+    is a VM path. Raises FileReferenceError for a missing file, a file that is
+    not an image, and a file over `max_bytes`, which no model gets. Stops with
+    `cancellation` before it saves."""
+    over_limit = (
+        f"{_shown(reference)!r} is larger than {max_bytes >> 20} MB, the largest "
+        "image that Onyx shows."
+    )
+    chat_file_id: str | None = None
+    chat_file_size: int | None = None
+    if "/" not in reference:
+        with get_session_with_current_tenant() as db_session:
+            record = chat_file_record(reference, chat_session_id, db_session)
+            if record is not None:
+                if not record.file_type.startswith("image/"):
+                    raise FileReferenceError(
+                        f"{_shown(reference)!r} is a {record.file_type} file, "
+                        "not an image."
+                    )
+                chat_file_id, chat_file_size = record.file_id, record.file_size
+    if chat_file_id is not None:
+        content: bytes | None = _read_stored_file(
+            chat_file_id, chat_file_size, max_bytes, over_limit
+        )
+    elif sandbox_read_file is None:
+        raise FileReferenceError(
+            f"No file of this chat has the reference {_shown(reference)!r}, "
+            "and this chat has no VM to read a path in."
+        )
+    else:
+        content = _read_vm_file(reference, max_bytes, sandbox_read_file, over_limit)
+        if content is None:
+            raise _no_file(reference, has_vm=True)
+    # PIL decodes the images that the model gets (chat/tool_images.py), also
+    # formats that it converts, such as BMP and TIFF. A stored MIME type such
+    # as image/svg+xml can name a format that PIL does not read.
+    try:
+        with Image.open(BytesIO(content)) as opened:
+            opened.load()
+            mime_type = Image.MIME.get(opened.format or "", "")
+    except Exception:
+        mime_type = ""
+    if not mime_type.startswith("image/"):
+        raise FileReferenceError(f"{_shown(reference)!r} is not an image file.")
+    if chat_file_id is not None:
+        return ImageFile(file_id=chat_file_id, saved_from_vm=False)
+    cancellation.check()
+    return ImageFile(
+        file_id=save_chat_output_file(
+            content,
+            display_name=posixpath.basename(reference),
+            file_type=mime_type,
+            chat_session_id=chat_session_id,
+        ),
+        saved_from_vm=True,
     )
 
 

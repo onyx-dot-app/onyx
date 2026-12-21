@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm.constants import LlmProviderNames
+from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.utils.fleet_telemetry import (
     ToolKind,
     emit_telemetry,
@@ -231,6 +232,15 @@ class QueryObservation:
 
     def failed(self, error: BaseException) -> None:
         if isinstance(error, OnyxError):
+            if error.error_code == OnyxErrorCode.CREDENTIAL_INVALID and isinstance(
+                error.__cause__, ClassifiedLLMError
+            ):
+                self.outcome = "failure"
+                self.error_code = _LLM_ERROR_CATEGORIES.get(
+                    error.__cause__.error_code, "internal"
+                )
+                self.error_source = "llm"
+                return
             code = error.error_code.code
             counted = _COUNTED_CLIENT_ERRORS.get(code)
             if error.status_code < 500 and counted is None:

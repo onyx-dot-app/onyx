@@ -1,3 +1,4 @@
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import {
   act,
   deferred,
@@ -11,7 +12,7 @@ import {
   ChatNamingModelSetting,
   SearchSelectionModelSetting,
 } from "@/views/admin/ChatTaskModelSettings";
-import type { DefaultModel, LLMProviderView } from "@/lib/languageModels/types";
+import type { LLMProviderView } from "@/lib/languageModels/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 jest.mock("@/lib/settings/hooks", () => ({

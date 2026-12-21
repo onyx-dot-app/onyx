@@ -76,7 +76,11 @@ const storedMcpTool = memberTool({
 jest.mock("@/lib/hooks", () => ({
   useLlmManager: () => ({ isLoadingProviders: true }),
 }));
-let mockUser: { id: string; preferences: object } | null = null;
+let mockUser: {
+  id: string;
+  preferences: object;
+  is_anonymous_user?: boolean;
+} | null = null;
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
     user: mockUser,
@@ -192,7 +196,7 @@ jest.mock("@/lib/tools/components", () => ({
     onPickIntegration: (integration: MemberIntegration) => void;
   }) => {
     mockOnPickIntegration = onPickIntegration;
-    return null;
+    return <span data-testid="tools-popover" />;
   },
 }));
 
@@ -222,6 +226,8 @@ function Composer({
   onSubmit = jest.fn(),
   queueOverride,
   initialContent,
+  lockedTooltip,
+  setPresentingDocument,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -231,6 +237,8 @@ function Composer({
   onSubmit?: AppInputBarProps["onSubmit"];
   queueOverride?: ChatSessionQueue;
   initialContent?: ComposedMessage;
+  lockedTooltip?: string;
+  setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -260,6 +268,8 @@ function Composer({
         disabled={disabled}
         queue={queue}
         initialContent={initialContent}
+        lockedTooltip={lockedTooltip}
+        setPresentingDocument={setPresentingDocument}
       />
     </>
   );
@@ -359,6 +369,64 @@ test("an uploading file shows its progress, and its remove control cancels the u
     mockProjectsContext.setCurrentMessageFiles.mock.lastCall?.[0];
   expect(removeFile([uploading])).toEqual([]);
   upload.finish();
+});
+
+test("an attached file opens in the viewer, and a file in processing does not", async () => {
+  const processing = {
+    ...projectFile("pending"),
+    status: UserFileStatus.PROCESSING,
+  };
+  mockProjectsContext.currentMessageFiles = [projectFile("notes"), processing];
+  const setPresentingDocument = jest.fn();
+  render(<Composer setPresentingDocument={setPresentingDocument} />);
+
+  expect(screen.getByText("pending.txt").closest("[role='button']")).toBeNull();
+  await setupUser().click(screen.getByRole("button", { name: /notes\.txt/ }));
+
+  expect(setPresentingDocument).toHaveBeenCalledTimes(1);
+  expect(setPresentingDocument).toHaveBeenCalledWith({
+    document_id: "project_file__notes-file-id",
+    semantic_identifier: "notes.txt",
+    file_id: "notes-file-id",
+  });
+});
+
+test("attached files send with no text", async () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  const onSubmit = jest.fn();
+  render(<Composer onSubmit={onSubmit} />);
+
+  const send = document.getElementById("onyx-chat-input-send-button");
+  expect(send).toBeEnabled();
+  await setupUser().click(send!);
+
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "" })
+  );
+});
+
+test("a composer with no text and no files does not send", () => {
+  mockProjectsContext.currentMessageFiles = [];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
+test("files that still upload do not send", () => {
+  mockProjectsContext.currentMessageFiles = [
+    { ...projectFile("temp_upload"), status: UserFileStatus.UPLOADING },
+  ];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
+test("an attached file is not a control when the composer has no viewer", () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  render(<Composer />);
+
+  expect(screen.getByText("notes.txt").closest("[role='button']")).toBeNull();
 });
 
 test("a composer for another chat drops the files a left composer kept", async () => {
@@ -639,6 +707,62 @@ describe("edit a sent message in the composer", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
     act(() => useChatSessionStore.getState().setCurrentSession(null));
+  });
+
+  describe("while Up recalls a sent message", () => {
+    function startRecall() {
+      const sent: Message = {
+        nodeId: 5,
+        messageId: 5,
+        type: "user",
+        message: "recalled question",
+        files: [],
+        toolCall: null,
+        packets: [],
+        parentNodeId: null,
+        childrenNodeIds: [],
+        latestChildNodeId: null,
+      };
+      const store = useChatSessionStore.getState();
+      store.createSession("recall-session", {
+        messageTree: new Map([[5, sent]]),
+      });
+      store.setCurrentSession("recall-session");
+      return startEdit([]);
+    }
+    afterEach(() =>
+      act(() => useChatSessionStore.getState().setCurrentSession(null))
+    );
+
+    test("a paste makes the recalled text the draft", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+      expect(screen.getByRole("textbox")).toHaveTextContent(
+        "recalled question"
+      );
+
+      await user.paste(" and more");
+      act(() => inputBarRef.current?.recall("next"));
+
+      const textbox = screen.getByRole("textbox");
+      expect(textbox).toHaveTextContent("and more");
+      expect(textbox).toHaveTextContent("recalled question");
+    });
+
+    test("an edit sets the draft aside, not the recalled text", async () => {
+      const { inputBarRef } = startRecall();
+      const user = setupUser();
+      await user.type(screen.getByRole("textbox"), "my draft");
+      act(() => inputBarRef.current?.recall("previous"));
+
+      act(() => inputBarRef.current?.editMessage(edit));
+      expect(screen.getByRole("textbox")).toHaveTextContent("sent question");
+      await user.keyboard("{Escape}");
+
+      expect(screen.getByRole("textbox")).toHaveTextContent("my draft");
+    });
   });
 
   test("a reload keeps an edit of a message older than the loaded page", () => {
@@ -1750,7 +1874,7 @@ describe("`/` skill mentions", () => {
     ).not.toBeNull();
     await user.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: `${large} /Google Calendar `,
+      message: `${large} /Google Calendar`,
       mentions: [
         {
           type: "integration",
@@ -1845,7 +1969,7 @@ describe("`/` skill mentions", () => {
     expect(skillTiles()).toHaveLength(1);
     await user.type(screen.getByRole("textbox"), "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use /code-review ",
+      message: "use /code-review",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -1939,7 +2063,7 @@ describe("`/` skill mentions", () => {
         await pickCodeReview(user);
       },
       {
-        message: "/code-review vs use /code-review ",
+        message: "/code-review vs use /code-review",
         mentions: [{ type: "skill", name: "code-review", index: 20 }],
       },
     ],
@@ -2020,6 +2144,54 @@ test("a locked composer takes no focus on mount or from the page", () => {
   expect(screen.getByRole("textbox")).not.toHaveFocus();
 });
 
+// A shared chat's locked composer mounts beside the kept-alive chat page, so
+// it must leave that page's attachments and draft as they are.
+test("a locked composer is masked and inert, and writes no files or drafts", () => {
+  const key = draftKey("chat", ":test-user:chat-a");
+  const draft = JSON.stringify({
+    message: "owner draft",
+    mentions: [],
+    files: [projectFile("draft-file")],
+  });
+  localStorage.setItem(key, draft);
+  mockChatId = "chat-a";
+  mockProjectsContext.currentMessageFiles = [projectFile("owner-file")];
+  const { rerender } = render(<Composer disabled />);
+
+  const textbox = screen.getByRole("textbox");
+  expect(textbox.closest("[inert]")).toHaveAttribute("data-locked");
+  expect(textbox).toHaveAttribute("contenteditable", "false");
+  expect(textbox).toBeEmptyDOMElement();
+  expect(screen.queryByText("owner-file.txt")).toBeNull();
+
+  mockChatId = "chat-b";
+  rerender(<Composer disabled />);
+  act(() => window.dispatchEvent(new Event("pagehide")));
+
+  expect(mockProjectsContext.setCurrentMessageFiles).not.toHaveBeenCalled();
+  expect(localStorage.getItem(key)).toBe(draft);
+  expect(
+    localStorage.getItem(draftKey("chat", ":test-user:chat-b"))
+  ).toBeNull();
+});
+
+// The disabled region carries the not-allowed cursor and the tooltip.
+test("a locked composer with a reason shows it on hover", async () => {
+  render(<Composer disabled lockedTooltip="Only the owner can send." />);
+  const region = screen.getByRole("textbox").closest("[data-opal-disabled]");
+  if (!(region instanceof HTMLElement)) throw new Error("no disabled region");
+  await setupUser().hover(region);
+  expect(await screen.findByRole("tooltip")).toHaveTextContent(
+    "Only the owner can send."
+  );
+});
+
+test("an unlocked composer has no mask", () => {
+  render(<Composer />);
+  expect(screen.getByRole("textbox").closest("[data-locked]")).toBeNull();
+  expect(screen.getByRole("textbox").closest("[inert]")).toBeNull();
+});
+
 describe("the playground's read-only week", () => {
   beforeEach(() => {
     mockSettings = {
@@ -2053,3 +2225,19 @@ describe("the playground's read-only week", () => {
     );
   });
 });
+
+test.each([
+  [false, true],
+  [true, false],
+])(
+  "Manage Actions shows only for a signed-in user (anonymous %s)",
+  (anonymous, shown) => {
+    mockUser = {
+      id: "test-user",
+      preferences: {},
+      is_anonymous_user: anonymous,
+    };
+    render(<Composer />);
+    expect(screen.queryByTestId("tools-popover") !== null).toBe(shown);
+  }
+);

@@ -1,5 +1,7 @@
 "use client";
 
+import type { DefaultModel } from "@onyx-ai/shared/api";
+import { useNoModelsTooltip } from "@/lib/common/hooks";
 import { useTranslations } from "next-intl";
 import { useSWRConfig } from "swr";
 import { SvgSlash } from "@opal/icons";
@@ -12,7 +14,6 @@ import { refreshLlmProviderCaches } from "@/lib/languageModels/cache";
 import { useAdminLanguageModelsWithImageModels } from "@/lib/languageModels/hooks";
 import { filterModelConfigurations } from "@/lib/languageModels/options";
 import { updateDefaults } from "@/lib/languageModels/svc";
-import type { DefaultModel } from "@/lib/languageModels/types";
 
 const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
 
@@ -22,7 +23,7 @@ const IMAGE_CAPABILITIES: readonly ModelCapability[] = ["image"];
  */
 export function DefaultImageModelSetting() {
   const t = useTranslations("admin.languageModels.imageGeneration");
-  const tModels = useTranslations("admin.languageModels");
+  const noModelsTooltip = useNoModelsTooltip();
   const { mutate } = useSWRConfig();
   const { llmProviders, defaultImageGeneration, error } =
     useAdminLanguageModelsWithImageModels();
@@ -71,11 +72,7 @@ export function DefaultImageModelSetting() {
       loading={llmProviders === undefined && !error}
       unavailable={
         llmProviders !== undefined && providers.length === 0
-          ? markdown(
-              tModels("sections.imageGeneration.empty", {
-                url: ADMIN_ROUTES.AI_PROVIDERS.path,
-              })
-            )
+          ? noModelsTooltip("image")
           : undefined
       }
       capabilities={IMAGE_CAPABILITIES}

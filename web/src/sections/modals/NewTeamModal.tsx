@@ -1,5 +1,6 @@
 "use client";
 
+import type { TenantByDomainResponse } from "@onyx-ai/shared/api";
 import type { Route } from "next";
 import { useNavigation, useSearchParams } from "@opal/navigation";
 import { IconLoader } from "@opal/loaders";
@@ -19,11 +20,6 @@ import {
   SvgPlus,
 } from "@opal/icons";
 import type { ErrorResponseBody } from "@/lib/fetcher";
-export interface TenantByDomainResponse {
-  tenant_id: string;
-  number_of_users: number;
-  creator_email: string;
-}
 
 export default function NewTeamModal() {
   const t = useTranslations("admin.modals.newTeam");

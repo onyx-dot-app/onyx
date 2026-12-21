@@ -3,10 +3,12 @@ Revoking a user's personal access tokens after a password reset or change.
 Real Postgres + Redis; UserManager is called directly.
 """
 
+import asyncio
 from collections.abc import Generator
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
+from fastapi_users.exceptions import InvalidResetPasswordToken
 from fastapi_users.jwt import generate_jwt
 from fastapi_users.password import PasswordHelper
 from fastapi_users_db_sqlalchemy import SQLAlchemyUserDatabase
@@ -27,7 +29,10 @@ from onyx.db.pat import (
 )
 from onyx.error_handling.exceptions import OnyxError
 from onyx.redis.redis_pool import get_raw_redis_client
-from tests.external_dependency_unit.conftest import create_test_user
+from tests.external_dependency_unit.conftest import (
+    create_test_user,
+    wait_for_lock_waiter,
+)
 
 _OLD_PASSWORD = "Old-Passw0rd-For-Tests!"
 _NEW_PASSWORD = "New-Passw0rd-For-Tests!"
@@ -197,3 +202,97 @@ async def test_failed_pat_revocation_keeps_old_password(
     )
     assert verified
     assert await _pat_is_valid(token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("tenant_context")
+@pytest.mark.parametrize("admin_reset", [False, True], ids=["change", "admin-reset"])
+async def test_password_writer_waits_for_user_before_locking_pats(
+    db_session: Session, users: tuple[User, User], admin_reset: bool
+) -> None:
+    user, _ = users
+    token = _mint_pat(db_session, user, PatType.USER)
+    user_id = user.id
+
+    async def write_password() -> None:
+        async with get_async_session_context_manager() as session:
+            manager = UserManager(SQLAlchemyUserDatabase(session, User, OAuthAccount))
+            if admin_reset:
+                await manager.reset_password_as_admin(user_id)
+            else:
+                await manager.change_password_if_old_matches(
+                    await manager.get(user_id), _OLD_PASSWORD, _NEW_PASSWORD
+                )
+
+    # A reset link holds the user row while checking membership. Once the
+    # other writer is waiting, the reset must still be able to lock its PAT.
+    ids = User.__table__.c.id
+    db_session.execute(select(ids).where(ids == user_id).with_for_update())
+    writer = asyncio.create_task(write_password())
+    try:
+        await asyncio.to_thread(wait_for_lock_waiter, db_session)
+        assert (
+            db_session.scalar(
+                select(PersonalAccessToken.id)
+                .where(PersonalAccessToken.user_id == user_id)
+                .with_for_update(nowait=True)
+            )
+            is not None
+        )
+    finally:
+        db_session.rollback()
+        await writer
+    assert not await _pat_is_valid(token)
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("tenant_context")
+@patch.object(
+    UserManager, "reset_password_token_secret", "reset-concurrency-secret-for-tests"
+)
+async def test_concurrent_reset_link_only_succeeds_once(
+    db_session: Session, users: tuple[User, User]
+) -> None:
+    user, _ = users
+    manager = UserManager(MagicMock())
+    token = generate_jwt(
+        {
+            "sub": str(user.id),
+            "tenant_id": "tenant_dev",
+            "password_fgpt": manager.password_helper.hash(user.hashed_password),
+            "aud": manager.reset_password_token_audience,
+        },
+        manager.reset_password_token_secret,
+        manager.reset_password_token_lifetime_seconds,
+    )
+
+    # Queue both requests on the same row before allowing either to commit.
+    ids = User.__table__.c.id
+    db_session.execute(select(ids).where(ids == user.id).with_for_update())
+    with (
+        patch("onyx.auth.users.MULTI_TENANT", True),
+        patch("onyx.auth.users.tenant_schema_exists", return_value=True),
+        patch(
+            "onyx.auth.users.fetch_ee_implementation_or_noop",
+            return_value=lambda *_: True,
+        ),
+        patch(
+            "onyx.auth.users.get_async_session_context_manager",
+            side_effect=lambda _: get_async_session_context_manager("public"),
+        ),
+    ):
+        attempts = [asyncio.create_task(manager.reset_password(token, _NEW_PASSWORD))]
+        try:
+            first_pid = await asyncio.to_thread(wait_for_lock_waiter, db_session)
+            other = UserManager(MagicMock())
+            attempts.append(
+                asyncio.create_task(other.reset_password(token, _NEW_PASSWORD))
+            )
+            await asyncio.to_thread(wait_for_lock_waiter, db_session, first_pid)
+        finally:
+            db_session.rollback()
+            results = await asyncio.gather(*attempts, return_exceptions=True)
+
+    first, second = results
+    assert isinstance(first, User) and first.id == user.id
+    assert isinstance(second, InvalidResetPasswordToken)

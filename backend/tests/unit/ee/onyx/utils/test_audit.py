@@ -169,7 +169,7 @@ def test_never_raises_on_missing_context(
     def _boom() -> str:
         raise RuntimeError("no context")
 
-    monkeypatch.setattr(audit, "_safe_get_tenant_id", lambda: _boom())
+    monkeypatch.setattr(audit, "get_optional_tenant_id", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_request_id", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_endpoint", lambda: _boom())
     monkeypatch.setattr(audit, "_safe_get_client_ip", lambda: _boom())
@@ -488,3 +488,11 @@ def test_query_text_follows_both_settings(
     (event,) = audit_events(caplog)
     assert event["extra"]["retrieved_document_ids"] == ["d1"]
     assert event["extra"].get("query_text") == expected
+
+
+def test_cloud_audit_requires_a_workspace(monkeypatch: pytest.MonkeyPatch) -> None:
+    from ee.onyx.utils import tier
+
+    monkeypatch.setattr(audit, "MULTI_TENANT", True)
+    monkeypatch.setattr(tier, "get_tier", lambda _: pytest.fail("No tenant to look up"))
+    assert not audit.audit_enabled_for_tenant(None)

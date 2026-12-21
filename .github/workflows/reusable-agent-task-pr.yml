@@ -105,6 +105,11 @@ on:
         required: false
         type: string
         default: ""
+      co-author:
+        description: "Commit Co-authored-by value, e.g. 'Name <email>' (empty = none)"
+        required: false
+        type: string
+        default: ""
       slack-channel:
         description: "Slack channel ID for PR review notifications (empty = no post)"
         required: false
@@ -424,6 +429,7 @@ jobs:
           FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
           PR_TITLE: ${{ inputs.pr-title }}
           REVIEWER: ${{ inputs.reviewer }}
+          CO_AUTHOR: ${{ inputs.co-author }}
           TASK_NAME: ${{ inputs.task-name }}
           DIFF_VALIDATOR: ${{ inputs.diff-validator != '' && format('.task-source/{0}', inputs.diff-validator) || '' }}
         # Git reads this config from the environment, so only this step can push.

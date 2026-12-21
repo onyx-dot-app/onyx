@@ -57,16 +57,23 @@ export function draftFromLink(
  * before tool argument overrides has no `argument_overrides`. A draft saved
  * when settings named actions by key has keys that the server refuses, so
  * those settings go. */
+/** A value from a draft saved before Auto stopped being a saved policy:
+ *  Auto reads as Ask, as the migration that removed it does. */
+function withoutAuto(value: LinkValue | "auto"): LinkValue {
+  return value === "auto" ? "ask" : value;
+}
+
 export function restoreIntegrationDrafts(
   drafts: (Omit<AgentIntegrationDraft, "argument_overrides"> &
     Partial<Pick<AgentIntegrationDraft, "argument_overrides">>)[]
 ): AgentIntegrationDraft[] {
   return drafts.map((draft) => ({
     ...draft,
+    default: withoutAuto(draft.default),
     actions: Object.fromEntries(
-      Object.entries(draft.actions).filter(([id]) =>
-        Number.isInteger(Number(id))
-      )
+      Object.entries(draft.actions)
+        .filter(([id]) => Number.isInteger(Number(id)))
+        .map(([id, value]) => [id, withoutAuto(value)])
     ),
     argument_overrides: (draft.argument_overrides ?? []).filter(
       (row) => typeof row.action === "number"
@@ -141,9 +148,7 @@ export function hasArgumentOverrideErrors(
 
 type LockReason = "adminBlocked" | "alwaysAsks" | "adminFinal";
 
-/** Why the agent cannot set Allow on the action, or null when it can. A
- * locked action takes Auto only when Auto is not less strict than the
- * admin value (`canSetAuto`). */
+/** Why the agent cannot set Allow on the action, or null when it can. */
 export function lockReason(
   integration: AgentCatalogIntegration,
   action: IntegrationActionView
@@ -152,19 +157,6 @@ export function lockReason(
   if (action.always_asks) return "alwaysAsks";
   if (!integration.users_can_save_always_allow) return "adminFinal";
   return null;
-}
-
-/** Whether an agent's Auto applies to the action. */
-export function canSetAuto(
-  integration: AgentCatalogIntegration,
-  action: IntegrationActionView
-): boolean {
-  const lock = lockReason(integration, action);
-  return (
-    lock === null ||
-    (lock === "adminFinal" &&
-      stricterPolicy(action.effective_admin_policy, "auto") === "auto")
-  );
 }
 
 type SettingSource = "integration" | "agentDefault" | "agent";
@@ -196,10 +188,6 @@ export function effectiveSetting(
       return { policy: "blocked", source };
     case "ask":
       return admin === "blocked" ? fromIntegration : { policy: "ask", source };
-    case "auto":
-      return canSetAuto(integration, action)
-        ? { policy: "auto", source }
-        : fromIntegration;
     case "allow":
       return lockReason(integration, action)
         ? fromIntegration

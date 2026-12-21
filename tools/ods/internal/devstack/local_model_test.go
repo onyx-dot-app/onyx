@@ -34,7 +34,7 @@ func TestModelServerModeUsesActivePortAndRetainsLocalAssignment(t *testing.T) {
 		{"switch back to local mode", true, "19001"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			env, fileEnv, err := stack.serviceEnv(provider, state.Ports, Options{LocalModelServer: tc.local})
+			env, fileEnv, err := stack.serviceEnv(provider, state, Options{LocalModelServer: tc.local})
 			if err != nil {
 				t.Fatal(err)
 			}

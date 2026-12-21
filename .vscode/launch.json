@@ -210,8 +210,6 @@
         "--reload",
         "--reload-exclude",
         "${workspaceFolder}/backend/onyx/skills/builtin",
-        "--reload-exclude",
-        "${workspaceFolder}/backend/onyx/server/features/sandbox/image",
         "--port",
         "8080"
       ],
@@ -1193,23 +1191,6 @@
       "presentation": {
         "group": "4"
       }
-    },
-    {
-      "name": "Onyx OpenAPI Schema Generator",
-      "type": "debugpy",
-      "request": "launch",
-      "program": "backend/scripts/onyx_openapi_schema.py",
-      "cwd": "${workspaceFolder}",
-      "envFile": "${workspaceFolder}/.env",
-      "env": {
-        "PYTHONUNBUFFERED": "1",
-        "PYTHONPATH": "backend"
-      },
-      "args": [
-        "--filename",
-        "backend/generated/openapi.json",
-        "--generate-python-client"
-      ]
     },
     {
       "name": "Onyx DB Manager (Top Chunks)",

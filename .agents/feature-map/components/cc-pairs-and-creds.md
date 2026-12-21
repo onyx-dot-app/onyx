@@ -71,8 +71,10 @@
   chart, hidden when its window has no indexing, and the run list. The Indexing
   tab stays disabled until the pair has an index attempt or indexed documents,
   a permission sync attempt or a group sync attempt, and `?tab=indexing` opens
-  the page on it. Manage Index offers Update Index and Full Re-index only once
-  the pair has an index attempt or indexed documents.
+  the page on it. Manage Index offers Update Index, Prune Docs Now and Full
+  Re-index only once the pair has an index attempt or indexed documents. Prune
+  Docs Now calls the manual prune route and is disabled while the latest prune
+  run is in progress.
 - **A user reuses a credential.** A user a credential is shared with can pair
   it. A source with account-bound settings, such as a site URL, accepts a
   shared credential only with the settings of a pair that already uses it.

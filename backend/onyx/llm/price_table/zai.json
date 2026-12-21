@@ -441,7 +441,7 @@
       "name": "GLM-5-Turbo",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-03-16",
+      "release_date": "2026-03-15",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -501,7 +501,7 @@
       "name": "GLM-5.2",
       "open_weights": true,
       "reasoning": true,
-      "release_date": "2026-06-13",
+      "release_date": "2026-06-16",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -657,6 +657,7 @@
           "text"
         ]
       },
+      "mode": "chat",
       "name": "GLM-5.4",
       "open_weights": false,
       "reasoning": true,
@@ -693,7 +694,7 @@
       "name": "GLM-5V-Turbo",
       "open_weights": false,
       "reasoning": true,
-      "release_date": "2026-04-01",
+      "release_date": "2026-04-02",
       "temperature": true,
       "tool_call": true
     }

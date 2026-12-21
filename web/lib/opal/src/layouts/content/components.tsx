@@ -2,6 +2,7 @@
 
 import "@opal/layouts/content/styles.css";
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useClickOutside } from "@opal/hooks/useClickOutside";
 import {
   Badge,
   Button,
@@ -121,17 +122,26 @@ interface ContentBaseProps {
   /**
    * Called with the new, trimmed title when an edit is committed. An empty
    * title is passed on: the caller decides whether it resets or is ignored.
+   * While a returned promise is pending, the content shows the new title, so
+   * the old one does not show again before the caller's data has the new one.
    */
-  onTitleChange?: (newTitle: string) => void;
+  onTitleChange?: (newTitle: string) => void | Promise<void>;
+
+  /**
+   * Edits the title with Save and Cancel beside the field, in place of the
+   * commit of `onTitleChange` on Enter or blur. The field opens with the
+   * cursor at the end. Enter and Save pass the new, trimmed title; Esc,
+   * Cancel and a click or focus outside the field close it with no save.
+   * Resolves to an error message, which shows under the field and keeps the
+   * typed title, or to null once saved.
+   */
+  onTitleSave?: (newTitle: string) => Promise<string | null>;
 
   /**
    * Tooltip and accessible name of the edit button. Pass translated text;
    * unset, it is the generic "Edit".
    */
   editTooltip?: string;
-
-  /** When the pencil shows: on hover of the content, or at rest too. */
-  editButton?: "hover" | "rest";
 
   /** Width preset. Default: `"full"`. */
   width?: ExtremaSizeVariants;
@@ -395,8 +405,8 @@ function Content({
   editable,
   editHandle,
   onTitleChange,
+  onTitleSave,
   editTooltip,
-  editButton = "hover",
   width = "full",
   color = "default",
   titleColor,
@@ -406,19 +416,89 @@ function Content({
 }: ContentProps) {
   const [editing, setEditing] = useState(false);
   const [editValue, setEditValue] = useState(toPlainString(title));
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  // The committed title, shown until its save settles or `title` changes.
+  const [heldTitle, setHeldTitle] = useState<string | null>(null);
   const strings = useOpalStrings();
   const inputRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<HTMLDivElement>(null);
   const lineHeight = FONT_LINE_HEIGHT[font];
+  const editLabel = editTooltip || strings.edit;
 
   useEffect(() => {
-    if (editing) inputRef.current?.focus();
+    if (!editing) return;
+    const input = inputRef.current;
+    input?.focus();
+    if (onTitleSave && input) {
+      const end = input.value.length;
+      input.setSelectionRange(end, end);
+    }
   }, [editing]);
 
+  // By its text: a rich title is a new object on each render of the caller.
+  const titleText = toPlainString(title);
+  // The caller's title as of the last render, for a save that settles later.
+  const titleTextRef = useRef(titleText);
+  // The number of the hold whose save is still pending, or 0.
+  const pendingHoldRef = useRef(0);
+  useEffect(() => {
+    titleTextRef.current = titleText;
+    // A pending save keeps its hold: an earlier save that publishes its title
+    // must not show under a newer one.
+    if (pendingHoldRef.current === 0) setHeldTitle(null);
+  }, [titleText]);
+  // What the user sees, and so what an edit starts from and is compared with.
+  const shownTitle = heldTitle ?? titleText;
+
+  // Each hold has its own number, so a save that settles late cannot release
+  // a later hold of the same text.
+  const holdRef = useRef(0);
+  function hold(value: string, saved?: Promise<void>) {
+    const held = ++holdRef.current;
+    pendingHoldRef.current = saved ? held : 0;
+    setHeldTitle(value);
+    if (!saved) return;
+    const release = () => {
+      if (holdRef.current !== held) return;
+      pendingHoldRef.current = 0;
+      setHeldTitle(null);
+    };
+    saved.then(release, release);
+  }
+
   function startEditing() {
-    setEditValue(toPlainString(title));
+    setEditValue(shownTitle);
+    setEditError(null);
     setEditing(true);
   }
-  useImperativeHandle(editHandle, () => ({ startEditing }), [title]);
+
+  function cancel() {
+    setEditValue(shownTitle);
+    setEditError(null);
+    setEditing(false);
+  }
+  useClickOutside(editorRef, cancel, editing && !!onTitleSave && !saving);
+
+  async function save(saveTitle: (newTitle: string) => Promise<string | null>) {
+    const value = editValue.trim();
+    if (value === shownTitle) {
+      cancel();
+      return;
+    }
+    setSaving(true);
+    const titleAtSave = titleText;
+    const error = await saveTitle(value);
+    setSaving(false);
+    setEditError(error);
+    if (error === null) {
+      // The caller's data can get the new title a moment after the save. A
+      // title that already changed is the caller's answer, so nothing is held.
+      if (titleTextRef.current === titleAtSave) hold(value);
+      setEditing(false);
+    } else inputRef.current?.focus();
+  }
+  useImperativeHandle(editHandle, () => ({ startEditing }), [shownTitle]);
 
   // Starting or making an edit must not double as a click on a parent row.
   function handleTitleClick(e: React.MouseEvent) {
@@ -428,7 +508,10 @@ function Content({
 
   function commit() {
     const value = editValue.trim();
-    if (value !== toPlainString(title)) onTitleChange?.(value);
+    if (value !== shownTitle) {
+      const saved = onTitleChange?.(value);
+      if (saved instanceof Promise) hold(value, saved);
+    }
     setEditing(false);
   }
 
@@ -436,6 +519,8 @@ function Content({
     !!description && (isRichNodes(description) || !!toPlainString(description));
   const badges = badge === undefined ? [] : [badge].flat();
   const hasIconRow = !!(icon || MoreIcon1 || moreIcon2);
+  // A field that fills the row would push what comes after the title.
+  const fieldFills = !onTitleSave && !suffix && !auxIcon && badges.length === 0;
 
   return (
     <div
@@ -449,6 +534,7 @@ function Content({
         data-opal-content
         data-orientation={orientation}
         data-flush={!hasIconGap(font) || undefined}
+        data-editing={editing || undefined}
       >
         {hasIconRow && (
           <div className="opal-content-icon-row">
@@ -473,33 +559,102 @@ function Content({
         <div className="opal-content-text">
           <div className="opal-content-title-row">
             {editing ? (
-              <div className="opal-content-input-sizer">
-                <span
-                  className={cn("opal-content-input-mirror", `font-${font}`)}
-                >
-                  {editValue || " "}
-                </span>
-                <input
-                  ref={inputRef}
-                  className={cn(
-                    "opal-content-input",
-                    `font-${font}`,
-                    "text-text-04"
-                  )}
-                  value={editValue}
-                  onChange={(e) => setEditValue(e.target.value)}
-                  onClick={(e) => e.stopPropagation()}
-                  size={1}
-                  onFocus={(e) => e.currentTarget.select()}
-                  onBlur={commit}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") commit();
-                    if (e.key === "Escape") {
-                      setEditValue(toPlainString(title));
-                      setEditing(false);
+              <div
+                ref={editorRef}
+                className="opal-content-editor"
+                data-fill={fieldFills || undefined}
+                // Keyboard focus that leaves the editor cancels, as a click
+                // outside it does.
+                onBlur={(e) => {
+                  if (
+                    onTitleSave &&
+                    !saving &&
+                    e.relatedTarget instanceof Node &&
+                    !e.currentTarget.contains(e.relatedTarget)
+                  )
+                    cancel();
+                }}
+              >
+                <div className="opal-content-field">
+                  {/* The field's surface. It is larger than the text and
+                      takes no room, so an edit moves nothing. Beside the
+                      title, the icon is inside it. */}
+                  <span
+                    aria-hidden
+                    className={cn("opal-content-field-surface", `font-${font}`)}
+                    data-covers-icon={
+                      (orientation === "inline" && !!icon) || undefined
                     }
-                  }}
-                />
+                  />
+                  <div className="opal-content-input-sizer">
+                    <span
+                      className={cn(
+                        "opal-content-input-mirror",
+                        `font-${font}`
+                      )}
+                    >
+                      {editValue || " "}
+                    </span>
+                    <input
+                      ref={inputRef}
+                      className={cn(
+                        "opal-content-input",
+                        `font-${font}`,
+                        "text-text-04"
+                      )}
+                      aria-label={editLabel}
+                      aria-invalid={editError !== null || undefined}
+                      value={editValue}
+                      readOnly={saving}
+                      onChange={(e) => {
+                        setEditValue(e.target.value);
+                        setEditError(null);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      size={1}
+                      onFocus={
+                        onTitleSave
+                          ? undefined
+                          : (e) => e.currentTarget.select()
+                      }
+                      onBlur={onTitleSave ? undefined : commit}
+                      onKeyDown={(e) => {
+                        // An IME's Enter and Escape act on its candidates.
+                        if (e.nativeEvent.isComposing) return;
+                        if (e.key === "Enter") {
+                          if (!onTitleSave) commit();
+                          else if (!saving) void save(onTitleSave);
+                        }
+                        if (e.key === "Escape" && !saving) cancel();
+                      }}
+                    />
+                  </div>
+                </div>
+                {onTitleSave && (
+                  <>
+                    <Button
+                      size={editButtonSize(lineHeight)}
+                      disabled={saving}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void save(onTitleSave);
+                      }}
+                    >
+                      {strings.contentEditSave}
+                    </Button>
+                    <Button
+                      size={editButtonSize(lineHeight)}
+                      prominence="secondary"
+                      disabled={saving}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cancel();
+                      }}
+                    >
+                      {strings.contentEditCancel}
+                    </Button>
+                  </>
+                )}
               </div>
             ) : (
               <Text
@@ -515,14 +670,14 @@ function Content({
                 // Unclamped and without a tooltip, the native title shows it.
                 title={
                   titleMaxLines === undefined && titleTooltip === undefined
-                    ? toPlainString(title)
+                    ? (heldTitle ?? toPlainString(title))
                     : undefined
                 }
                 role={headingLevel ? "heading" : role}
                 aria-level={headingLevel}
                 onClick={editable ? handleTitleClick : undefined}
               >
-                {title}
+                {heldTitle ?? title}
               </Text>
             )}
 
@@ -554,20 +709,35 @@ function Content({
               </span>
             )}
 
-            {editable && !editing && editHandle == null && (
-              <div className="opal-content-edit-button" data-show={editButton}>
+            {editable && editHandle == null && (
+              <div
+                className="opal-content-edit-button"
+                // Hidden, the pencil keeps its room.
+                data-editing={editing || undefined}
+              >
                 <Button
                   icon={SvgEdit}
                   prominence="internal"
                   size={editButtonSize(lineHeight)}
-                  aria-label={editTooltip || strings.edit}
-                  tooltip={editTooltip || strings.edit}
+                  aria-label={editLabel}
+                  tooltip={editLabel}
                   tooltipSide="end"
                   onClick={handleTitleClick}
                 />
               </div>
             )}
           </div>
+
+          {editing && editError !== null && (
+            <Content
+              font="secondary-body"
+              icon={SvgXOctagon}
+              title={editError}
+              color="error"
+              titleColor="text-03"
+              role="alert"
+            />
+          )}
 
           {hasDescription && (
             <ContentDescription

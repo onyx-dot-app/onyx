@@ -37,12 +37,10 @@ interface TrueFoundryModalValues extends BaseLLMFormValues {
 
 interface TrueFoundryModalInternalsProps {
   existingLlmProvider: LLMProviderView | undefined;
-  isOnboarding: boolean;
 }
 
 function TrueFoundryModalInternals({
   existingLlmProvider,
-  isOnboarding,
 }: TrueFoundryModalInternalsProps) {
   const t = useTranslations("admin.languageModels.modals");
   const formikProps = useFormikContext<TrueFoundryModalValues>();
@@ -75,12 +73,8 @@ function TrueFoundryModalInternals({
         subDescription={markdown(t("truefoundry.apiKeyField.description"))}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <DisplayNameField />
-        </>
-      )}
+      <InputDivider />
+      <DisplayNameField />
 
       <InputDivider />
       <ModelSelectionField
@@ -88,12 +82,8 @@ function TrueFoundryModalInternals({
         onRefetch={canFetch ? handleFetchModels : undefined}
       />
 
-      {!isOnboarding && (
-        <>
-          <InputDivider />
-          <ModelAccessField />
-        </>
-      )}
+      <InputDivider />
+      <ModelAccessField />
     </>
   );
 }
@@ -113,11 +103,7 @@ export default function TrueFoundryModal({
   const onClose = () => onOpenChange?.(false);
 
   const initialValues: TrueFoundryModalValues = {
-    ...useInitialValues(
-      isOnboarding,
-      LLMProviderName.TRUEFOUNDRY,
-      existingLlmProvider
-    ),
+    ...useInitialValues(LLMProviderName.TRUEFOUNDRY, existingLlmProvider),
     api_base: existingLlmProvider?.api_base ?? DEFAULT_API_BASE,
   } as TrueFoundryModalValues;
 
@@ -159,10 +145,7 @@ export default function TrueFoundryModal({
         });
       }}
     >
-      <TrueFoundryModalInternals
-        existingLlmProvider={existingLlmProvider}
-        isOnboarding={isOnboarding}
-      />
+      <TrueFoundryModalInternals existingLlmProvider={existingLlmProvider} />
     </ModalWrapper>
   );
 }

@@ -221,27 +221,23 @@ def user_owns_a_tenant(email: str) -> bool:
 
 
 def is_active_member(
-    tenant_id: str, email: str, oauth_name: str, account_id: str
+    tenant_id: str,
+    email: str,
+    oauth_subject: tuple[str, str] | None = None,
 ) -> bool:
-    """Whether this login is already an active member of tenant_id, by address
-    or by a subject linked to an active membership here. A retired (inactive)
-    membership does not count, so it cannot be reactivated on an unverified
-    domain."""
+    """Check the authenticated address or subject without accepting an invitation."""
     if not MULTI_TENANT:
         return False
-
-    normalized_email = email.lower()
-    with get_catalog_session() as db_session:
-        by_email = db_session.scalar(
-            select(UserTenantMapping.tenant_id).where(
-                UserTenantMapping.email == normalized_email,
-                UserTenantMapping.tenant_id == tenant_id,
-                UserTenantMapping.active.is_(True),
-            )
-        )
-    if by_email is not None:
-        return True
-    return get_tenant_id_for_oauth_account(oauth_name, account_id) == tenant_id
+    identity = UserTenantMapping.email == email.lower()
+    if oauth_subject is not None:
+        identity = or_(identity, _oauth_identity_matches_mapping(*oauth_subject))
+    query = select(UserTenantMapping.tenant_id).where(
+        UserTenantMapping.tenant_id == tenant_id,
+        UserTenantMapping.active.is_(True),
+        identity,
+    )
+    with get_catalog_session() as session:
+        return session.scalar(query) is not None
 
 
 def ensure_tenant_membership(

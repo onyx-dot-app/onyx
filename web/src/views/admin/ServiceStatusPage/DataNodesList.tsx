@@ -1,15 +1,13 @@
 "use client";
 
+import type { ClusterNodeStatus, UsageThresholds } from "@onyx-ai/shared/api";
 import { useLocale, useTranslations } from "next-intl";
 import { Card, CopyButton, ProgressBar, Text } from "@opal/components";
 import { Section } from "@opal/layouts";
 import ColumnLabels from "@/views/admin/ServiceStatusPage/ColumnLabels";
 import { SvgAlertTriangle } from "@opal/icons";
 import { useClusterStatus } from "@/lib/service-status/hooks";
-import type {
-  ClusterNodeStatus,
-  UsageThresholds,
-} from "@/lib/service-status/types";
+
 import {
   barColor,
   nodeLabel,

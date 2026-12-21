@@ -121,6 +121,7 @@ module.exports = {
         "action-selection-02": "var(--action-selection-02)",
         "action-selection-01": "var(--action-selection-01)",
         "action-selection-00": "var(--action-selection-00)",
+        "action-mask-highlight-02": "var(--action-mask-highlight-02)",
         "action-danger-06": "var(--action-danger-06)",
         "action-danger-05": "var(--action-danger-05)",
         "action-danger-04": "var(--action-danger-04)",
@@ -136,6 +137,7 @@ module.exports = {
         "theme-primary-06": "var(--theme-primary-06)",
         "theme-primary-05": "var(--theme-primary-05)",
         "theme-primary-04": "var(--theme-primary-04)",
+        "theme-primary-foreground": "var(--theme-primary-foreground)",
         "theme-gradient-05": "var(--theme-gradient-05)",
         "theme-gradient-00": "var(--theme-gradient-00)",
         "theme-red-05": "var(--theme-red-05)",
@@ -272,7 +274,6 @@ module.exports = {
         "03": "var(--backdrop-blur-03)",
       },
       zIndex: {
-        "settings-header": "var(--z-settings-header)",
         popover: "var(--z-popover)",
         tooltip: "var(--z-tooltip)",
       },

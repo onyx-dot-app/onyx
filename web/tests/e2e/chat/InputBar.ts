@@ -27,6 +27,7 @@ export class InputBar {
   readonly container: Locator;
   readonly textbox: Locator;
   readonly sendButton: Locator;
+  readonly micButton: Locator;
   readonly processingFileChips: Locator;
   readonly queuedMessages: Locator;
   readonly pendingMessageHint: Locator;
@@ -36,16 +37,15 @@ export class InputBar {
   readonly tileRemoveButton: Locator;
   readonly tilePopover: Locator;
   readonly tilePopoverTextarea: Locator;
-  readonly tilePopoverBackdrop: Locator;
   readonly tilePopoverExpandButton: Locator;
-  readonly tilePreview: Locator;
-  readonly tileMeta: Locator;
+  readonly tilePopoverSize: Locator;
 
   constructor(page: Page) {
     this.page = page;
     this.container = page.locator("#onyx-chat-input");
     this.textbox = page.locator("#onyx-chat-input-textbox");
     this.sendButton = page.locator("#onyx-chat-input-send-button");
+    this.micButton = page.getByLabel("Start Recording");
     this.processingFileChips = this.container.getByText("Processing...");
     this.queuedMessages = page.getByTestId("queued-message-bar");
     this.pendingMessageHint = this.container.getByTestId(
@@ -55,17 +55,19 @@ export class InputBar {
     this.skillPicker = page.getByTestId("skill-picker-popover");
 
     this.tile = this.container.locator("[data-rich-tile]");
-    this.tileRemoveButton = this.container.locator("[data-rich-tile-remove]");
+    this.tileRemoveButton = this.container.locator(
+      "[data-rich-tile-remove], [data-rich-tile] [data-opal-tag-remove]"
+    );
     this.tilePopover = page.locator(
       "[role='dialog'][aria-label='Edit pasted text']"
     );
     this.tilePopoverTextarea = this.tilePopover.locator("textarea");
-    this.tilePopoverBackdrop = page.getByTestId("paste-tile-backdrop");
     this.tilePopoverExpandButton = this.tilePopover.getByRole("button", {
-      name: "Expand into input bar",
+      name: "Replace",
     });
-    this.tilePreview = page.locator(".rich-input-tile-preview");
-    this.tileMeta = page.locator(".rich-input-tile-meta");
+    this.tilePopoverSize = this.tilePopover.getByText(
+      /\d+ (lines|characters?)/
+    );
   }
 
   async fill(text: string): Promise<void> {
@@ -298,8 +300,8 @@ export class InputBar {
     await expect(this.tilePopover).toHaveCount(0);
   }
 
-  async dismissPopoverViaBackdrop(): Promise<void> {
-    await this.tilePopoverBackdrop.click();
+  async dismissPopoverViaOutsideClick(): Promise<void> {
+    await this.page.mouse.click(4, 4);
     await expect(this.tilePopover).toHaveCount(0);
   }
 
@@ -345,6 +347,11 @@ export class InputBar {
 
   async expectTileCount(count: number): Promise<void> {
     await expect(this.tile).toHaveCount(count);
+  }
+
+  /** The text that a tile shows, once React has filled its host. */
+  async expectTilePreview(text: string, index = 0): Promise<void> {
+    await expect(this.tile.nth(index)).toHaveText(text);
   }
 
   async expectTileData(text: string | RegExp, index = 0): Promise<void> {
@@ -399,7 +406,9 @@ export class InputBar {
   async expectScrollable(): Promise<void> {
     await poll(() =>
       this.page.evaluate(() => {
-        const el = document.getElementById("onyx-chat-input-textbox")!;
+        const el = document.getElementById(
+          "onyx-chat-input-textbox"
+        )!.parentElement!;
         return el.scrollHeight > el.clientHeight;
       })
     ).toBe(true);
