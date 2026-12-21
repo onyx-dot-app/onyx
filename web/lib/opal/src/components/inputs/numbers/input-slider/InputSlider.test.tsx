@@ -44,3 +44,46 @@ it("is disabled by its row", () => {
     "data-disabled"
   );
 });
+
+it("moves between the options, past one that is disabled", async () => {
+  const user = userEvent.setup();
+  const onValueChange = jest.fn();
+  render(
+    <InputSlider
+      aria-label="size"
+      options={[
+        { value: "small", label: "Small" },
+        { value: "medium", label: "Medium", disabled: true },
+        { value: "large", label: "Large" },
+      ]}
+      value="small"
+      onValueChange={onValueChange}
+    />
+  );
+
+  expect(screen.getByRole("slider", { name: "size" })).toHaveAttribute(
+    "aria-valuetext",
+    "Small"
+  );
+  await user.tab();
+  await user.keyboard("{End}");
+
+  expect(onValueChange).toHaveBeenCalledWith("large");
+});
+
+it("shows a continuous value between the ends of its range", () => {
+  render(
+    <InputSlider
+      aria-label="amount"
+      value={4.25}
+      min={0}
+      max={10}
+      step={0.01}
+      onValueChange={jest.fn()}
+    />
+  );
+
+  expect(screen.getByText("0.00")).toBeInTheDocument();
+  expect(screen.getByText("4.25")).toBeInTheDocument();
+  expect(screen.getByText("10.00")).toBeInTheDocument();
+});

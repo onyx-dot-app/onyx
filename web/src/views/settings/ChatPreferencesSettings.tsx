@@ -193,33 +193,20 @@ export default function ChatPreferencesSettings() {
             description={t("chats.defaultTemperature.description")}
             withLabel
           >
-            <Section flexDirection="row" width="fit" height="auto" gap={3}>
-              <Section width={8} height="auto">
-                <InputSlider
-                  size="sm"
-                  value={draftTemperature}
-                  min={0}
-                  max={2}
-                  step={0.1}
-                  onValueChange={setDraftTemperature}
-                  onValueCommit={(value) => {
-                    void updatePreferences(
-                      { temperature_default: value },
-                      "/api/temperature-default"
-                    );
-                  }}
-                />
-              </Section>
-              <Section width={4} height="auto" alignItems="end">
-                <Text
-                  as="p"
-                  font="secondary-mono"
-                  color="text-04"
-                  wordWrap="whitespace-nowrap"
-                >
-                  {draftTemperature.toFixed(1)}
-                </Text>
-              </Section>
+            <Section width={14} height="auto">
+              <InputSlider
+                value={draftTemperature}
+                min={0}
+                max={2}
+                step={0.1}
+                onValueChange={setDraftTemperature}
+                onValueCommit={(value) => {
+                  void updatePreferences(
+                    { temperature_default: value },
+                    "/api/temperature-default"
+                  );
+                }}
+              />
             </Section>
           </InputHorizontal>
         )}
@@ -231,40 +218,23 @@ export default function ChatPreferencesSettings() {
               description={t("chats.defaultReasoningLevel.description")}
               withLabel
             >
-              <Section flexDirection="row" width="fit" height="auto" gap={3}>
-                <Section width={8} height="auto">
-                  <InputSlider
-                    size="sm"
-                    value={draftEffortStop}
-                    min={0}
-                    max={ALL_REASONING_STOPS.length - 1}
-                    step={1}
-                    onValueChange={setDraftEffortStop}
-                    onValueCommit={(value) => {
-                      void updatePreferences(
-                        {
-                          reasoning_effort_default:
-                            ALL_REASONING_STOPS[value] ?? null,
-                        },
-                        "/api/reasoning-effort-default"
-                      );
-                    }}
-                  />
-                </Section>
-                <Section width={4} height="auto" alignItems="end">
-                  <Text
-                    as="p"
-                    font="secondary-mono"
-                    color="text-04"
-                    wordWrap="whitespace-nowrap"
-                  >
-                    {tModelSelector(
-                      REASONING_STOP_LABEL_KEYS[
-                        ALL_REASONING_STOPS[draftEffortStop] ?? "medium"
-                      ]
-                    )}
-                  </Text>
-                </Section>
+              <Section width={14} height="auto">
+                <InputSlider
+                  options={ALL_REASONING_STOPS.map((stop) => ({
+                    value: stop,
+                    label: tModelSelector(REASONING_STOP_LABEL_KEYS[stop]),
+                  }))}
+                  value={ALL_REASONING_STOPS[draftEffortStop] ?? "medium"}
+                  onValueChange={(effort) =>
+                    setDraftEffortStop(reasoningStopIndex(effort))
+                  }
+                  onValueCommit={(effort) => {
+                    void updatePreferences(
+                      { reasoning_effort_default: effort },
+                      "/api/reasoning-effort-default"
+                    );
+                  }}
+                />
               </Section>
             </InputHorizontal>
           )}
@@ -502,36 +472,24 @@ export default function ChatPreferencesSettings() {
           description={t("voice.playbackSpeed.description")}
           withLabel
         >
-          <Section flexDirection="row" width="fit" height="auto" gap={3}>
-            <Section width={8} height="auto">
-              <InputSlider
-                size="sm"
-                value={draftVoicePlaybackSpeed}
-                min={0.5}
-                max={2}
-                step={0.1}
-                onValueChange={setDraftVoicePlaybackSpeed}
-                onValueCommit={(value) => {
-                  void updatePreferences(
-                    { voice_playback_speed: value },
-                    "/api/voice/settings",
-                    { playback_speed: value }
-                  );
-                }}
-              />
-            </Section>
-            <Section width={4} height="auto" alignItems="end">
-              <Text
-                as="p"
-                font="secondary-mono"
-                color="text-04"
-                wordWrap="whitespace-nowrap"
-              >
-                {t("voice.playbackSpeed.value", {
-                  speed: draftVoicePlaybackSpeed.toFixed(1),
-                })}
-              </Text>
-            </Section>
+          <Section width={14} height="auto">
+            <InputSlider
+              value={draftVoicePlaybackSpeed}
+              min={0.5}
+              max={2}
+              step={0.1}
+              formatValue={(speed) =>
+                t("voice.playbackSpeed.value", { speed: speed.toFixed(1) })
+              }
+              onValueChange={setDraftVoicePlaybackSpeed}
+              onValueCommit={(value) => {
+                void updatePreferences(
+                  { voice_playback_speed: value },
+                  "/api/voice/settings",
+                  { playback_speed: value }
+                );
+              }}
+            />
           </Section>
         </InputHorizontal>
       </SettingsSection>

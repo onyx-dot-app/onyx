@@ -24,8 +24,6 @@ import {
 const UNSET_REASONING_STOP = ALL_REASONING_STOPS.indexOf("medium");
 const UNSET_TEMPERATURE = 0;
 
-const TEMPERATURE_MARK_COUNT = 3;
-
 export type ModelSettingsPatch = Partial<
   Pick<
     ModelConfiguration,
@@ -111,12 +109,15 @@ interface PolicySliderProps {
   min?: number;
   max: number;
   step: number;
+  /** The labels under the track. */
   marks: string[];
-  activeMark: number;
+  /** Each mark is one value, from `min` up: the slider stops only on them. */
+  discrete?: boolean;
   onChange: (value: number) => void;
 }
 
-/** Mock spec: 32px left inset, 8px right, 16px label line, 28px slider.
+/** Mock spec: 32px left inset, 8px right, 16px label line, 28px slider
+ *  (a 16px track over 12px marks).
  *  Insets are margins because Section silences padding utilities. */
 function PolicySlider({
   label,
@@ -125,7 +126,7 @@ function PolicySlider({
   max,
   step,
   marks,
-  activeMark,
+  discrete = false,
   onChange,
 }: PolicySliderProps) {
   return (
@@ -146,27 +147,27 @@ function PolicySlider({
         </Text>
       </Section>
       <Section alignItems="stretch" height="auto" padding={0.5}>
-        <InputSlider
-          size="sm"
-          value={value}
-          min={min}
-          max={max}
-          step={step}
-          onValueChange={onChange}
-          onValueCommit={onChange}
-        />
-        <Section flexDirection="row" justifyContent="between" height={0.75}>
-          {marks.map((mark, index) => (
-            <Text
-              key={mark}
-              font="figure-small-value"
-              color={index + min === activeMark ? "text-04" : "text-02"}
-              wordWrap="whitespace-nowrap"
-            >
-              {mark}
-            </Text>
-          ))}
-        </Section>
+        {discrete ? (
+          <InputSlider
+            options={marks.map((mark, index) => ({
+              value: min + index,
+              label: mark,
+            }))}
+            value={value}
+            onValueChange={onChange}
+            onValueCommit={onChange}
+          />
+        ) : (
+          <InputSlider
+            value={value}
+            min={min}
+            max={max}
+            step={step}
+            labels={marks}
+            onValueChange={onChange}
+            onValueCommit={onChange}
+          />
+        )}
       </Section>
     </Section>
   );
@@ -224,10 +225,6 @@ export function ModelSettingsPopover({
     tModelSelector("temperature.creative.label"),
   ];
   const temperature = model.temperature_default ?? UNSET_TEMPERATURE;
-  const temperatureMark = Math.min(
-    Math.floor((temperature / maxTemperature) * TEMPERATURE_MARK_COUNT),
-    TEMPERATURE_MARK_COUNT - 1
-  );
 
   const capabilities = [
     model.supports_reasoning && t("modelSettings.capabilities.reasoning.label"),
@@ -326,7 +323,7 @@ export function ModelSettingsPopover({
                 max={supportedStop}
                 step={1}
                 marks={reasoningMarks}
-                activeMark={effectiveMaxStop}
+                discrete
                 onChange={setMax}
               />
               <PolicySlider
@@ -336,7 +333,7 @@ export function ModelSettingsPopover({
                 max={supportedStop}
                 step={1}
                 marks={reasoningMarks}
-                activeMark={defaultSliderStop}
+                discrete
                 onChange={setDefault}
               />
             </Section>
@@ -364,7 +361,6 @@ export function ModelSettingsPopover({
                 max={maxTemperature}
                 step={0.1}
                 marks={temperatureMarks}
-                activeMark={temperatureMark}
                 onChange={(v) => onChange({ temperature_default: v })}
               />
             </Section>

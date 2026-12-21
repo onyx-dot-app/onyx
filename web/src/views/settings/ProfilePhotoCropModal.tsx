@@ -135,6 +135,7 @@ export default function ProfilePhotoCropModal({
                 min={MIN_ZOOM}
                 max={MAX_ZOOM}
                 step={SLIDER_ZOOM_STEP}
+                hideLabels
                 aria-label={t("profile.photo.cropModal.zoom.ariaLabel")}
                 onValueChange={setZoom}
               />

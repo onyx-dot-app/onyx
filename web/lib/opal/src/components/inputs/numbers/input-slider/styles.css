@@ -1,19 +1,21 @@
 @reference "#reference.css";
 
+/* 28px high: the control alone, or a 16px control over a 12px row of labels. */
 .opal-slider {
-  @apply relative flex w-full cursor-pointer touch-none select-none items-center;
+  @apply flex w-full flex-col;
   height: 1.75rem;
 }
-.opal-slider[data-size="sm"] {
+
+.opal-slider__control {
+  @apply relative flex w-full flex-1 cursor-pointer touch-none select-none items-center;
+}
+.opal-slider[data-labelled] > .opal-slider__control {
+  @apply flex-none;
   height: 1rem;
 }
 
 .opal-slider__track {
-  @apply relative h-1.5 grow overflow-hidden rounded-full bg-background-tint-02 transition-colors;
-}
-.opal-slider:not([data-disabled]):is(:hover, :has(:focus-visible))
-  .opal-slider__track {
-  @apply bg-background-tint-03;
+  @apply relative h-2 grow overflow-hidden rounded-full bg-background-tint-02;
 }
 
 .opal-slider__range {
@@ -21,19 +23,35 @@
 }
 
 .opal-slider__thumb {
-  @apply block size-3 rounded-full bg-background-neutral-light-00 outline-none;
+  @apply block size-4 rounded-full bg-background-neutral-light-00 outline-none;
   box-shadow: 0 0 2px 1px rgb(0 0 0 / 0.15);
 }
 .opal-slider__thumb:focus-visible {
-  @apply ring-2 ring-border-04;
+  box-shadow: 0 0 0 2px var(--border-03);
 }
 
-.opal-slider[data-disabled] {
+.opal-slider__labels {
+  @apply relative w-full;
+  height: 0.75rem;
+}
+/* A label sits at its place on the track: the first one starts at the
+   track's start, the last one ends at its end. */
+.opal-slider__label {
+  @apply absolute top-0 flex;
+  inset-inline-start: calc(var(--opal-slider-at) * 100%);
+  transform: translateX(calc(var(--opal-slider-at) * -100%));
+}
+.opal-slider__label:dir(rtl) {
+  transform: translateX(calc(var(--opal-slider-at) * 100%));
+}
+
+.opal-slider[data-disabled] > .opal-slider__control {
   @apply cursor-not-allowed;
 }
 .opal-slider[data-disabled] .opal-slider__range {
-  @apply bg-background-neutral-04;
+  @apply bg-background-tint-04;
 }
 .opal-slider[data-disabled] .opal-slider__thumb {
-  @apply bg-background-neutral-03;
+  @apply bg-background-tint-03;
+  box-shadow: none;
 }

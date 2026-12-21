@@ -1,62 +1,105 @@
 # InputSlider
 
-A slider for one number in a range, with hover, focus and disabled states. It
-is the only slider of the app: do not build one from `@radix-ui/react-slider`
-or an `<input type="range">`.
+A slider with the chosen value under its track. It is the only slider of the
+app: do not build one from `@radix-ui/react-slider` or an
+`<input type="range">`.
+
+It has two variants:
+
+- **Continuous:** a number anywhere in a range, such as a temperature from 0
+  to 2 or a number from 0 to 10 with two decimal places. Pass `min`, `max` and
+  `step`.
+- **Discrete:** one of a few ordered values, such as 1, 2, 3 or small, medium,
+  large. Pass `options`.
 
 ## Usage
 
 ```tsx
 import { InputSlider } from "@opal/components";
 
-// The value follows the drag, and saves when the drag ends
+// Continuous: the value shows between 0 and 10. Save when the drag ends
+<InputSlider
+  value={amount}
+  min={0}
+  max={10}
+  step={0.01}
+  onValueChange={setAmount}
+  onValueCommit={saveAmount}
+/>
+
+// Continuous, with names for places on the range
 <InputSlider
   value={temperature}
   min={0}
   max={2}
   step={0.1}
+  labels={["Deterministic", "Balanced", "Creative"]}
   onValueChange={setTemperature}
-  onValueCommit={saveTemperature}
 />
 
-// In a dense popover row
-<InputSlider size="sm" value={stop} min={0} max={4} onValueChange={setStop} />
-
-// With no visible label
-<InputSlider aria-label="Zoom" value={zoom} min={1} max={3} step={0.05} onValueChange={setZoom} />
+// Discrete: one label under each stop
+<InputSlider
+  options={[
+    { value: "start", label: "Start" },
+    { value: "middle", label: "Middle" },
+    { value: "full", label: "Full" },
+  ]}
+  value={level}
+  onValueChange={setLevel}
+/>
 ```
 
 ## Props
 
-| Prop            | Type                      | Default     | Description                                                                                             |
-| --------------- | ------------------------- | ----------- | ------------------------------------------------------------------------------------------------------- |
-| `value`         | `number`                  | —           | The value. The slider is controlled.                                                                    |
-| `min`           | `number`                  | —           | The lowest value.                                                                                       |
-| `max`           | `number`                  | —           | The highest value.                                                                                      |
-| `step`          | `number`                  | `1`         | The distance between two values.                                                                        |
-| `size`          | `"sm" \| "md"`            | `"md"`      | The height of the control: 28px (`md`) or 16px (`sm`). The track and the thumb do not change.           |
-| `disabled`      | `boolean`                 | `false`     | Blocks changes and applies muted styles. A disabled row (`InputHorizontal`/`InputVertical`) sets it too. |
-| `tooltip`       | `string \| RichStr`       | `undefined` | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it.                           |
-| `aria-label`    | `string`                  | `undefined` | The thumb's accessible name, for a slider with no visible label.                                        |
-| `onValueChange` | `(value: number) => void` | —           | Called on each step of a drag or a key press.                                                           |
-| `onValueCommit` | `(value: number) => void` | `undefined` | Called when a drag ends or a key changes the value. Save the value here, not in `onValueChange`.        |
+Both variants:
+
+| Prop            | Type                | Default     | Description                                                                                              |
+| --------------- | ------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| `value`         | `number` or `T`     | —           | The value. The slider is controlled                                                                      |
+| `onValueChange` | `(value) => void`   | —           | Called on each step of a drag or a key press                                                             |
+| `onValueCommit` | `(value) => void`   | `undefined` | Called when a drag ends or a key changes the value. Save the value here, not in `onValueChange`          |
+| `disabled`      | `boolean`           | `false`     | Blocks changes and applies muted styles. A disabled row (`InputHorizontal`/`InputVertical`) sets it too  |
+| `tooltip`       | `string \| RichStr` | `undefined` | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it                             |
+| `aria-label`    | `string`            | `undefined` | The thumb's accessible name, for a slider with no visible label                                          |
+| `hideLabels`    | `boolean`           | `false`     | No labels under the track, for a slider between two buttons or beside its own readout                    |
+
+Continuous:
+
+| Prop          | Type                        | Default               | Description                                                                             |
+| ------------- | --------------------------- | --------------------- | --------------------------------------------------------------------------------------- |
+| `min`, `max`  | `number`                    | —                     | The ends of the range                                                                   |
+| `step`        | `number`                    | `1`                   | The distance between two values                                                         |
+| `labels`      | `string[]`                  | `min`, value, `max`   | Names for places on the range, spread evenly. The one nearest the value is highlighted  |
+| `formatValue` | `(value: number) => string` | The decimals of `step` | The text of a number under the track, e.g. to add a unit                                |
+
+Discrete:
+
+| Prop      | Type                     | Description                                                                                                         |
+| --------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `options` | `InputSliderOption<T>[]` | The values in order: `{ value, label, disabled?, tooltip? }`. The thumb skips a `disabled` option to the nearest one |
 
 ## Layout
 
-The slider fills the width of its container. The track is 6px high and the
-thumb is 12px wide, centred in the control's height. In right-to-left text the
-slider follows the direction of the page.
+The slider is 28px high and fills the width of its container: a 16px control
+(an 8px track and a 16px thumb) over a 12px row of labels. With `hideLabels`,
+the track sits in the middle of the 28px.
+
+The first label starts at the start of the track, the last label ends at its
+end, and the others are centred on their places. The labels do not wrap: give
+a slider with many options enough width. In right-to-left text the slider and
+its labels follow the direction of the page.
 
 ## Visual States
 
-| State    | Track                | Fill                    | Thumb                         |
-| -------- | -------------------- | ----------------------- | ----------------------------- |
-| Rest     | `background-tint-02` | `theme-primary-05`      | `background-neutral-light-00` |
-| Hover    | `background-tint-03` | `theme-primary-05`      | `background-neutral-light-00` |
-| Focus    | `background-tint-03` | `theme-primary-05`      | A `border-04` ring            |
-| Disabled | `background-tint-02` | `background-neutral-04` | `background-neutral-03`       |
+| State    | Track                | Fill                 | Thumb                                 | Labels: chosen / others |
+| -------- | -------------------- | -------------------- | ------------------------------------- | ----------------------- |
+| Rest     | `background-tint-02` | `theme-primary-05`   | `background-neutral-light-00`         | `text-04` / `text-03`   |
+| Focus    | `background-tint-02` | `theme-primary-05`   | The same, with a 2px `border-03` ring | `text-04` / `text-03`   |
+| Disabled | `background-tint-02` | `background-tint-04` | `background-tint-03`                  | `text-03` / `text-02`   |
+
+The label of a `disabled` option is `text-02`.
 
 ## Keyboard
 
-The arrow keys change the value by one `step`. Page Up and Page Down change it
-by a larger step, and Home and End go to `min` and `max`.
+The arrow keys change the value by one `step`, or by one option. Page Up and
+Page Down change it by a larger step, and Home and End go to the two ends.
