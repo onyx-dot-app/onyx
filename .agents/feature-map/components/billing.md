@@ -12,9 +12,9 @@ backends.
 
 ## User experience
 
-- **An admin with no subscription and no license** opens Plans & Billing and
-  sees the Enterprise plan with a Contact Sales button. The page offers no
-  checkout. Sales gives a license (self-hosted) or a sign-up link (cloud).
+- **A self-hosted admin with no subscription and no license** opens Plans &
+  Billing and sees the Enterprise plan with a Contact Sales button. The page
+  offers no checkout. Sales gives a license.
 - **An admin with a subscription** sees the Enterprise plan, renewal date and
   seat use. "Manage Plan" opens the Stripe customer portal.
 - **A self-hosted admin whose Stripe-billed license expired** sees "Renew Plan"
@@ -24,10 +24,18 @@ backends.
   14 days ago, and the page shows its message. "Update Seats" is off until the
   license is live again. Checkout needs a signed license that names a tenant:
   the instance and the cloud proxy both refuse a request with none.
-- **A cloud tenant that never paid** (a trial, or a trial that ended) sees
-  Contact Sales and no "Manage Plan" or "Update Seats", on the billing page and
-  on the lock page (`web/src/lib/billing/types.ts:hadPaidSubscription`). The
-  lock page reads billing only for an admin. Other members are told to ask one.
+- **A cloud tenant in a trial** sees Contact Sales and no "Update Seats". "Manage
+  Plan" shows only when a card is saved (`payment_method_enabled`), so the admin
+  can remove the card or cancel before Stripe charges it at trial end.
+- **A cloud tenant with no live subscription** gets `{subscribed: false}` from
+  the control plane, whether its subscription was cancelled, is past due or
+  unpaid, or its trial ended unpaid. The web cannot tell these apart
+  (`web/src/lib/billing/types.ts:mayResubscribe`), so the lock page shows
+  Resubscribe and Contact Sales, and the plans view shows "Renew Plan" and
+  Contact Sales. The control plane decides: a tenant that paid before gets a
+  checkout, the unpaid invoice or the card update page, and one that never paid
+  gets a 403 whose message the page shows. The lock page reads billing only for
+  an admin. Other members are told to ask one.
 - **An air-gapped admin** enters a signed license key in the activation card. The
   upload needs no network access.
 - **An admin who changes the seat count** cannot set it below the seats in use. A
@@ -49,9 +57,8 @@ backends.
   and a Contact Sales button. A tenant whose subscription lapsed gets 402
   `SUBSCRIPTION_INACTIVE` outside the allowed prefixes: auth, health, `/me`,
   settings and billing ([[#recovery-paths-reachable]]).
-  Its lock page offers Resubscribe only when billing shows a subscription that
-  ran past its trial (`web/src/lib/billing/types.ts:hadPaidSubscription`). Any
-  other tenant gets Contact Sales.
+  Its lock page offers Resubscribe and Contact Sales, and the control plane
+  refuses the checkout of a tenant that never paid.
 - **When a self-hosted instance cannot reach Stripe**, the page shows a "Connect
   to Stripe" retry. The page stops fetching billing information for an hour, or
   until the admin clicks the retry.
