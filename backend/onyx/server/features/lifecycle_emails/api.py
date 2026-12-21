@@ -27,7 +27,7 @@ router = APIRouter(dependencies=[Depends(enforce_unsubscribe_rate_limit)])
 _BAD_LINK = "This unsubscribe link does not work. Use the link in your latest email."
 
 
-@router.get(UNSUBSCRIBE_PATH)
+@router.get(UNSUBSCRIBE_PATH, response_class=HTMLResponse)
 def show_unsubscribe(token: str) -> HTMLResponse:
     if read_token(token) is None:
         return HTMLResponse(render_page("Link not valid", _BAD_LINK), status_code=404)
@@ -41,7 +41,11 @@ def show_unsubscribe(token: str) -> HTMLResponse:
     )
 
 
-@router.post(UNSUBSCRIBE_PATH)
+@router.post(
+    UNSUBSCRIBE_PATH,
+    response_class=HTMLResponse,
+    responses={200: {"content": {"text/plain": {}}}},
+)
 def unsubscribe(token: str, request: Request) -> Response:
     """Stops the person's optional emails. A browser gets a page; a mail
     provider's one-click request gets plain text, with no redirect."""
