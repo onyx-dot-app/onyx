@@ -67,6 +67,8 @@ Every section under `auth` accepts `existingSecret`. The chart then reads from y
 | `auth.metricsAuth` | `metrics_auth_token` | Protects `/metrics` on the API and MCP servers. |
 | `auth.smtp` | `smtp_pass` | Off by default. |
 
+From chart 0.17.0, the chart gives these credentials only to the backend pods, not to the web server or the model servers. If a custom image needs one, set it in the `extraEnv` of the component. `extraEnvFromSecret` is different: the web server gets every key of the Secret that you name there.
+
 <Warning>
   Set the bundled service passwords before the first install. The bundled OpenSearch reads its admin password only when it first starts, so a later change does not rotate it.
 </Warning>
@@ -108,7 +110,7 @@ externalSecret:
     name: aws-secrets-manager
     kind: ClusterSecretStore
 
-# Also inject every key of the Secret as an environment variable in backend pods.
+# Also inject every key of the Secret as an environment variable in the backend and web server pods.
 # Use this for secrets that you would otherwise put in configMap.
 extraEnvFromSecret: "onyx-app-secrets"
 

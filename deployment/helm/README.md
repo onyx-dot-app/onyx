@@ -572,13 +572,20 @@ missing keys in the upstream blob).
 If you need pods to be `Ready` before traffic is routed, rely on the existing
 readiness probes — they will not pass until the env vars are present.
 
-### Model-server pods
+### Web server and model server pods
 
-`indexing-model-deployment` and `inference-model-deployment` deliberately do
-**not** consume `extraEnvFromSecret`. Model servers only need model-config
-env vars (already in the chart's `configMap`), so injecting application-level
-secrets like `POSTGRES_PASSWORD` would needlessly widen their secret-exposure
-surface.
+The web server and the model servers do not get the credentials that only the
+backend uses: Postgres, Redis, object storage, OpenSearch, SMTP, `auth.oauth`
+and `auth.userauth`. Other entries that you add under `auth` still become env
+vars on these pods.
+
+`indexing-model-deployment` and `inference-model-deployment` also do **not**
+consume `extraEnvFromSecret`. The web server does, so the Secret that you name
+there reaches it.
+
+If a custom image needs one of these values, set it in the `extraEnv` of the
+component (`webserver`, `inferenceCapability` or `indexCapability`) with a
+`secretKeyRef`.
 
 # Values that come from docker-compose (do not copy them)
 
