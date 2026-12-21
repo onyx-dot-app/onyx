@@ -25,16 +25,29 @@
 }
 
 .opal-input-image-empty {
-  @apply size-full rounded-full border border-dashed border-border-02 bg-background-neutral-00;
+  @apply flex size-full items-center justify-center rounded-full border border-dashed border-border-02 bg-background-neutral-00 text-text-02;
+}
+/* The plus gives its place to the button, where the button shows. */
+.opal-input-image-empty svg {
+  @apply transition-opacity duration-150 no-hover:opacity-0;
+  width: 40%;
+  height: 40%;
+  max-width: 1.5rem;
+  max-height: 1.5rem;
+}
+.opal-input-image:is(:hover, :focus-within, [data-open])
+  .opal-input-image-empty
+  svg {
+  @apply opacity-0;
 }
 
 /* The button, in the middle of the image. It shows on hover, on keyboard
-   focus, while its menu is open, and always where there is no hover or no
-   image at all. */
+   focus, while its menu or the file picker is open, and always where there
+   is no hover. */
 .opal-input-image-action {
   @apply absolute inset-0 m-auto flex size-fit opacity-0 transition-opacity duration-150 no-hover:opacity-100;
 }
-.opal-input-image:is(:hover, :focus-within, [data-open], [data-empty])
+.opal-input-image:is(:hover, :focus-within, [data-open])
   > .opal-input-image-action {
   @apply opacity-100;
 }

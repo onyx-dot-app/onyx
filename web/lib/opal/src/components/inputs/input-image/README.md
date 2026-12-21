@@ -9,10 +9,11 @@ gives the current image and saves the result.
 - **The button:** a secondary `md` Opal `Button` in the middle of the image.
   It says "Edit" in every state, and it has the same size on an image of any
   size. It shows on hover, on keyboard
-  focus, while its menu is open, and always on a touch screen. While its menu
-  is open, it holds its hover look.
-- **No image:** the button opens the file picker. With the default
-  placeholder, it always shows.
+  focus, while its menu or the file picker is open, and always on a touch
+  screen. While one of those two is open, it holds its hover look.
+- **No image:** the button opens the file picker. The default placeholder is
+  a dashed circle with a `text-02` plus; the plus gives its place to the
+  button on hover and focus.
 - **With an image:** the button opens a menu: Edit image, Replace image, and
   Remove image (with `onRemove`).
 - **Edit image** opens the crop dialog on the current image.
@@ -31,7 +32,7 @@ its own error when the save fails.
 | ------------- | ---------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
 | `src`         | `string \| null`                         | —                 | The current image. Without one, the control shows `placeholder`                                 |
 | `size`        | `number`                                 | `120`             | Diameter in pixels                                                                              |
-| `placeholder` | `ReactNode`                              | A dashed circle   | Shown at `size` while there is no image, e.g. an avatar with initials                           |
+| `placeholder` | `ReactNode`                              | A dashed plus     | Shown at `size` while there is no image, e.g. an avatar with initials                           |
 | `aria-label`  | `string`                                 | Edit/Upload image | The button's accessible name                                                                    |
 | `disabled`    | `boolean`                                | `false`           | Blocks the control. A disabled row (`InputHorizontal`/`InputVertical`) sets it too              |
 | `tooltip`     | `string \| RichStr`                      | —                 | Shown on hover, in any state. A disabled row's `disabledTooltip` replaces it                    |

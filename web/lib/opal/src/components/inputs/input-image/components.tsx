@@ -2,7 +2,7 @@
 
 import "@opal/components/inputs/input-image/styles.css";
 import { lazy, Suspense, useState } from "react";
-import { SvgEdit, SvgImage, SvgTrash } from "@opal/icons";
+import { SvgEdit, SvgImage, SvgPlus, SvgTrash } from "@opal/icons";
 import { Button } from "@opal/components/buttons/button/components";
 import { Dropdown } from "@opal/components/dropdown/components";
 import type { DropdownMenuItem } from "@opal/components/dropdown/types";
@@ -35,7 +35,7 @@ export interface InputImageProps {
   size?: number;
   /**
    * Shown at `size` while there is no image, e.g. an avatar with initials.
-   * Default: a dashed circle.
+   * Default: a dashed circle with a plus.
    */
   placeholder?: React.ReactNode;
   /**
@@ -92,19 +92,24 @@ export default function InputImage({
     }
   }
 
-  const { isDragActive, getRootProps, getInputProps, openFilePicker } =
-    useImageDropzone({
-      accept: ACCEPTED_TYPES,
-      disabled: blocked,
-      onImageAccepted: (file) => {
-        if (file.size > MAX_FILE_BYTES) {
-          toast.error(strings.imageTooLarge);
-          return;
-        }
-        setToCrop(file);
-      },
-      onImageRejected: () => toast.error(strings.imageInvalidType),
-    });
+  const {
+    isDragActive,
+    isFileDialogActive,
+    getRootProps,
+    getInputProps,
+    openFilePicker,
+  } = useImageDropzone({
+    accept: ACCEPTED_TYPES,
+    disabled: blocked,
+    onImageAccepted: (file) => {
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(strings.imageTooLarge);
+        return;
+      }
+      setToCrop(file);
+    },
+    onImageRejected: () => toast.error(strings.imageInvalidType),
+  });
 
   // The crop dialog works on a file, so an edit loads the current image.
   async function editCurrent() {
@@ -171,15 +176,18 @@ export default function InputImage({
           style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
           data-drag-active={isDragActive || undefined}
           data-busy={blocked || undefined}
-          data-open={menuOpen || undefined}
-          data-empty={!src && !placeholder ? "" : undefined}
+          data-open={menuOpen || isFileDialogActive || undefined}
         >
           <input {...getInputProps()} />
           <div className="opal-input-image-frame">
             {src ? (
               <img src={src} alt="" className="opal-input-image-image" />
             ) : (
-              (placeholder ?? <span className="opal-input-image-empty" />)
+              (placeholder ?? (
+                <span className="opal-input-image-empty">
+                  <SvgPlus />
+                </span>
+              ))
             )}
           </div>
           <div className="opal-input-image-action">
@@ -196,9 +204,11 @@ export default function InputImage({
                     icon={SvgEdit}
                     prominence="secondary"
                     size="md"
-                    // An open menu holds the hover look, not the outline of
-                    // an open secondary trigger.
-                    interaction={menuOpen ? "hover" : undefined}
+                    // An open menu or file picker holds the hover look, not
+                    // the outline of an open secondary trigger.
+                    interaction={
+                      menuOpen || isFileDialogActive ? "hover" : undefined
+                    }
                     disabled={blocked}
                     aria-label={ariaLabel ?? strings.imageEdit}
                   >
@@ -212,6 +222,7 @@ export default function InputImage({
                 icon={SvgEdit}
                 prominence="secondary"
                 size="md"
+                interaction={isFileDialogActive ? "hover" : undefined}
                 disabled={blocked}
                 aria-label={ariaLabel ?? strings.imageUpload}
                 onClick={openFilePicker}
