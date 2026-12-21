@@ -154,8 +154,9 @@ A call that no user starts (indexing, a background task):
 ## A new tool
 
 - **Make it an IMMEDIATE or DEFERRED code mode function.** Only the code mode
-  operations and tools that suspend the turn, control child agents, or render
-  their arguments as the model writes them are DIRECT. The DIRECT tools and the IMMEDIATE set stay the same for a whole
+  operations, tools that suspend the turn, control child agents, or render
+  their arguments as the model writes them, and the Library list and read
+  tools beside `library_write` are DIRECT. The DIRECT tools and the IMMEDIATE set stay the same for a whole
   chat, or the prompt cache is lost. The rule is in `backend/AGENTS.md`
   "Tool exposure and the prompt cache";
   `backend/tests/unit/onyx/tools/test_tool_classes.py` fails for a DIRECT tool

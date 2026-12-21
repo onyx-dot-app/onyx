@@ -32,7 +32,6 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     CRASH_MESSAGE,
     PRELUDE_STUBS,
     PROGRAM_MEMORY_HINT,
-    TOOLS_IMPORT_MESSAGE,
     YIELD_CONTROL_STUB,
     ExternalCallHandler,
     StdoutCollector,
@@ -273,17 +272,41 @@ def test_tool_functions_are_called_through_tools() -> None:
 @pytest.mark.parametrize(
     "code",
     [
-        "print('x')\nimport tools\nawait tools.search(query='a')\n",
-        "print('x')\nfrom tools import search\nawait search(query='a')\n",
+        "import tools\nr = await tools.search(query='a')\nprint(r[0]['title'])\n",
+        "from tools import search\nr = await search(query='a')\nprint(r[0]['title'])\n",
+        "from tools import search as s\nr = await s(query='a')\nprint(r[0]['title'])\n",
     ],
 )
-def test_an_explicit_tools_import_stops_before_the_program_runs(code: str) -> None:
+def test_a_program_may_import_tools(code: str) -> None:
     recorder = Recorder()
     result = run(code, recorder)
-    assert result.status == "failed"
-    assert result.error is not None
-    assert result.error.startswith(TOOLS_IMPORT_MESSAGE)
-    assert result.stdout == ""
+    assert result.status == "completed", result
+    assert result.stdout == "About a\n"
+    assert [call.function_name for call in recorder.calls] == ["search"]
+
+
+@pytest.mark.parametrize(
+    ("code", "fatal"),
+    [
+        ("from tools import search\nprint('x')\nawait search(querry='a')\n", True),
+        ("from tools import nope\nprint('x')\n", True),
+        ("import tools\nx: int = 'a'\nprint(x)\n", False),
+    ],
+)
+def test_an_imported_tools_call_is_type_checked_before_the_program_runs(
+    code: str, fatal: bool
+) -> None:
+    """A program that imports `tools` is type-checked as one that does not: a
+    bad call stops it before it runs, and other diagnostics are notes."""
+    recorder = Recorder()
+    result = run(code, recorder)
+    if fatal:
+        assert result.status == "failed"
+        assert result.error is not None
+        assert result.error.startswith("Type check failed; the program did not run.")
+        assert result.stdout == ""
+    else:
+        assert result.status == "completed", result
     assert recorder.calls == []
 
 
@@ -1752,3 +1775,29 @@ def test_a_park_that_raises_returns_the_dump_reservation(
     with pytest.raises(RuntimeError, match="The park failed"):
         sandbox._offered(run_state, b"x" * 10, park, reserved=False)
     assert budget.free == 100
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "with open('poem.txt', 'w') as f:\n    f.write('a')\n",
+        "import os\nos.path.getsize('poem.txt')\n",
+    ],
+)
+def test_a_refused_file_function_says_which_tools_do_the_work(code: str) -> None:
+    result = run(code)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert "PermissionError" in result.error
+    assert "as the content of a file to publish" in result.error
+    assert "the tool function that runs commands" in result.error
+
+
+def test_an_unknown_module_names_the_modules_a_program_can_import() -> None:
+    recorder = Recorder()
+    result = run("import subprocess\nawait tools.search(query='a')\n", recorder)
+    assert result.status == "failed"
+    assert result.error is not None
+    assert result.error.startswith("Type check failed; the program did not run.")
+    assert "A program can import only asyncio," in result.error
+    assert recorder.calls == []
