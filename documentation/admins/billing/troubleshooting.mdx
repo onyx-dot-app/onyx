@@ -18,7 +18,7 @@ Even when locked out, admins can still access:
 
 ### Subscription expired
 
-**Cloud**: Go to **Plans & Billing** and click **Manage Plan** to fix a failed payment in the Stripe customer portal. If a paid subscription has ended, click **Resubscribe** on the **Access Restricted** page. If the workspace never had a paid subscription, the page shows **Contact Sales** instead.
+**Cloud**: Go to **Plans & Billing** and click **Manage Plan** to fix a failed payment in the Stripe customer portal. If a paid subscription has ended, click **Resubscribe** on the **Access Restricted** page to pay by card in Stripe checkout. Onyx can delete a workspace that has no subscription 14 days after its last billing period ends, so resubscribe before that date. If the workspace never had a paid subscription, the page shows **Contact Sales** instead.
 
 **Self-hosted**: Go to **Plans & Billing**. If the page shows **Renew Plan**, [renew the subscription](/admins/billing/manage#renew-an-expired-subscription-self-hosted). If a payment failed and the subscription still exists in Stripe, click **Manage Plan** to fix the payment, then click **Sync License**. In other cases, [activate an updated license key](/admins/billing/manage#air-gapped-license-activation) or [contact sales](https://www.onyx.app/contact-sales).
 
@@ -51,9 +51,11 @@ These features require the **Enterprise** plan:
 
 To get the Enterprise plan, see [Get Enterprise](/admins/billing/subscribing).
 
-## Usage Limit Reached (Cloud Trial)
+## Usage Limit Reached (Cloud)
 
-Cloud trial workspaces have weekly limits on LLM spend, indexed chunks, and API calls. When a limit is reached, chat shows a message that asks you to upgrade or wait for the next period. API access and the chat widget are not available on trial accounts. A paid workspace has different allowances, and it also has limits. To move to a paid plan, click **Contact Sales** on **Admin Panel > Plans & Billing**.
+Onyx Cloud has a weekly limit on LLM spend. The limit applies only to the models that Onyx provides, not to models you connect with your own provider API key. When the limit is reached, chat shows a message that asks you to use your own LLM API key or wait for the next period. A trial workspace and a paid workspace have different allowances.
+
+Onyx Cloud has no limit on indexed chunks or on API calls, in a trial or in a paid workspace. A trial workspace can use API keys, access tokens, and the chat widget.
 
 ## Cannot Invite or Add Users
 
