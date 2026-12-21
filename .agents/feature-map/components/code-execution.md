@@ -352,7 +352,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         families also get LibraryListTool, LibraryReadTool,
                                         LibraryEditTool and LibraryWriteTool
                                         (DOCUMENT_TOOLS; SandboxToolset.turn_tools
-                                        gives tools + DOCUMENT_TOOLS). Every turn with sandbox
+                                        gives tools + DOCUMENT_TOOLS, without
+                                        LIBRARY_ONLY_TOOLS when LIBRARY_ENABLED is
+                                        off, [[library#library-enabled-gates-all]]).
+                                        With the Library on, every turn with sandbox
                                         tools co-edits: sandbox tools and
                                         ChatTurnSetup.library_coedit both need owned_turn
                                         (prepare_chat_turn). A turn

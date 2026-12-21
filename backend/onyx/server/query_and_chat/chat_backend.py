@@ -86,6 +86,7 @@ from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
 from onyx.chat.tool_approvals import action_now_blocked
 from onyx.chat.tool_questions import card_answers, connect_target, connected
+from onyx.configs import app_configs
 from onyx.configs.app_configs import WEB_DOMAIN
 from onyx.configs.chat_configs import (
     CHAT_HEARTBEAT_INTERVAL_S,
@@ -1491,7 +1492,8 @@ def get_chat_artifact(
     file or meet the version rule; for a user who does not own the file, the
     default version is the newest that the owning chat made. 404 otherwise.
     A file whose chat was deleted opens as the file alone. `library` is the
-    Library file for its owner. The web opens an artifact link with it."""
+    Library file for its owner, None when the Library is off. The web opens
+    an artifact link with it."""
     found = chat_artifact_file(db_session, user, artifact_id, version)
     if found is None:
         # The same 404, so callers cannot probe for artifacts of others.
@@ -1515,7 +1517,9 @@ def chat_artifact_file(
     return ChatArtifactFile(
         **file.model_dump(exclude={"display_path"}),
         access=access,
-        library=owned_file_view(db_session, user, artifact_id, owned=found.owned),
+        library=owned_file_view(db_session, user, artifact_id, owned=found.owned)
+        if app_configs.LIBRARY_ENABLED
+        else None,
     )
 
 
@@ -1531,6 +1535,8 @@ def open_library_file_in_chat(
     if get_owned_chat_session(chat_session_id, user.id, db_session) is None:
         raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat not found")
     if not owns_chat_file(db_session, user, artifact_id, chat_session_id):
+        if not app_configs.LIBRARY_ENABLED:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "File not found")
         require_owned_item(
             db_session, user, LibraryItemRef(kind=ItemKind.FILE, id=artifact_id)
         )

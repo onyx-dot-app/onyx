@@ -49,6 +49,7 @@ import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { subscribeNewSessionNavigation } from "@/lib/navigation/hooks";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 
 interface LibraryQueryResult<T> {
   data: T | undefined;
@@ -488,15 +489,16 @@ const LIBRARY_PICKER_PAGE: LibraryPageQuery = {
 /** The rows of the chat input's `@` menu: the user's recent Library items
  * for a bare `@`, else the files and folders whose name matches the query,
  * best match first. `query` is null while no `@` is at the caret, which
- * fetches nothing. The rows of the last request stay while the next one
+ * fetches nothing, as does a deployment with no Library. The rows of the last request stay while the next one
  * runs, and `filterLibraryPickerEntries` narrows them. */
 export function useLibraryPickerEntries(query: string | null): PickerSections {
   const debounced = useDebouncedValue(
     query?.trim() ?? null,
     LIBRARY_PICKER_DEBOUNCE_MS
   );
+  const { library_enabled: libraryEnabled } = useSettings();
   // A closed menu fetches nothing at once, not after the delay.
-  const trimmed = query === null ? null : debounced;
+  const trimmed = query === null || !libraryEnabled ? null : debounced;
   const search = useLibrarySearch(trimmed, LIBRARY_PICKER_PAGE, "relevance");
   const recent = useLibraryRecent(LIBRARY_PICKER_PAGE, trimmed === "");
   const fresh =

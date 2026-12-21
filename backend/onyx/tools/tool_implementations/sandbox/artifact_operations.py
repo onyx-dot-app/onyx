@@ -23,6 +23,7 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 from sqlalchemy.orm import Session
 
 from onyx.access.access import get_acl_for_user
+from onyx.configs import app_configs
 from onyx.configs.app_configs import DISABLE_VECTOR_DB
 from onyx.configs.constants import DocumentSource
 from onyx.context.search.models import ChunkIndexRequest, IndexFilters, InferenceChunk
@@ -676,7 +677,7 @@ def publish(
                 f"{stored_path} is not recorded as a copy of {new.name}: copy "
                 "the file before you replace from it."
             )
-    if to_record:
+    if to_record and app_configs.LIBRARY_ENABLED:
         # GPT-5.1 published a file that the user asked to save to the Library
         # and said that it was there.
         names = ", ".join(new.name for new, _, _, _ in to_record)
@@ -2183,6 +2184,23 @@ def write_file(turn: SandboxTurn, arguments: LibraryWriteArguments) -> ToolResul
     )
 
 
+def _refuse_library_only(request: LibraryRequest) -> None:
+    """Refuse an operation that needs the Library when it is off, before any
+    operation of the call runs."""
+    if isinstance(request, LibrarySearchArguments):
+        raise tool_error(
+            "Search of files is not available. List the files of this chat instead."
+        )
+    if isinstance(request, LibraryEditArguments | LibraryWriteArguments) or (
+        isinstance(request, ManageLibraryArguments)
+        and any(
+            isinstance(operation, SaveToLibraryOperation)
+            for operation in request.operations
+        )
+    ):
+        raise tool_error("This operation is not available. Nothing changed.")
+
+
 def run_operation(
     turn: SandboxTurn,
     cancellation: CancellationSignal,
@@ -2196,6 +2214,8 @@ def run_operation(
     calling tool. `approval_id` is the request that the call waited for
     (`_require_forced_approval`)."""
     _require_active_user(turn.user_id)
+    if not app_configs.LIBRARY_ENABLED:
+        _refuse_library_only(request)
     if isinstance(request, LibraryCreateLibraryFileArguments):
         published, notes, line_counts = publish(
             turn,

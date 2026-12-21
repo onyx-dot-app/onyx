@@ -4,6 +4,7 @@ import AppRail from "@/sections/sidebar/AppRail";
 
 let mockAnonymous = false;
 let mockWindow = "chat";
+let mockLibraryEnabled = true;
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
@@ -22,6 +23,9 @@ jest.mock("@/sections/playground-onboarding/GettingStartedRailTab", () => ({
 jest.mock("@/lib/scheduledTasks/hooks", () => ({
   useUnviewedChatScheduledTaskCount: () => 0,
 }));
+jest.mock("@/lib/settings/hooks", () => ({
+  useSettings: () => ({ library_enabled: mockLibraryEnabled }),
+}));
 jest.mock("@/lib/sidebar/hooks", () => ({
   useRailLink: () => () => ({ href: "/app", onClick: jest.fn() }),
   useRecordWindowPlace: () => undefined,
@@ -31,7 +35,25 @@ jest.mock("@/lib/sidebar/hooks", () => ({
 afterEach(() => {
   mockAnonymous = false;
   mockWindow = "chat";
+  mockLibraryEnabled = true;
 });
+
+test.each([
+  [true, true],
+  [false, false],
+])(
+  "the Library tab shows only when the deployment has the Library (%s)",
+  (libraryEnabled, shown) => {
+    mockLibraryEnabled = libraryEnabled;
+    render(
+      <SidebarStateProvider>
+        <AppRail />
+      </SidebarStateProvider>
+    );
+    expect(screen.getByTestId("AppRail/chat")).toBeInTheDocument();
+    expect(screen.queryByTestId("AppRail/library") !== null).toBe(shown);
+  }
+);
 
 test.each([
   [false, true],

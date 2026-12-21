@@ -145,10 +145,11 @@ def test_a_program_that_calls_a_library_tool_is_told_to_call_it_as_a_tool(
 
 
 @pytest.mark.parametrize("description", [BIO_DESCRIPTION, MEMORY_WRITE_DESCRIPTION])
-def test_the_memory_tool_says_that_its_files_are_not_library_files(
+def test_the_memory_tool_says_that_its_files_are_not_files_for_the_user(
     description: str,
 ) -> None:
-    assert "not files in the user's Library" in description
+    assert "not files for the user" in description
+    assert "Library" not in description
     assert "publish or write a file" in description
 
 

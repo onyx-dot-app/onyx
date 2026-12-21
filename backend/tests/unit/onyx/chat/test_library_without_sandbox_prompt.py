@@ -9,6 +9,7 @@ import pytest
 from onyx.agents.models import AgentState
 from onyx.chat.agent import ChatFeature
 from onyx.chat.models import PromptMetadata
+from onyx.configs import app_configs
 from onyx.file_store.models import ExtractedContextFiles
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.model_capabilities import ToolFamily
@@ -28,6 +29,8 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     SandboxTurn,
 )
 from tests.unit.onyx.agents.fakes import EchoTool, ScriptedLLM, run_agent
+
+pytestmark = pytest.mark.usefixtures("library_enabled")
 
 
 def _sandbox_tools(*, documents: bool = True, vm: bool = True) -> list[Tool]:
@@ -123,3 +126,21 @@ def test_a_requested_code_file_is_published_only_with_a_vm(
         shell="`exec_command`", publish="`library_create_library_file`"
     )
     assert (line in prompt) is has_line
+
+
+@pytest.mark.parametrize("sandbox", [False, True])
+def test_without_the_library_the_prompt_does_not_name_it(
+    monkeypatch: pytest.MonkeyPatch, sandbox: bool
+) -> None:
+    """A deployment without the Library (LIBRARY_ENABLED off): its turns get
+    no document tools and no text about the Library or a save to it."""
+    monkeypatch.setattr(app_configs, "LIBRARY_ENABLED", False)
+    prompt = _system_prompt(sandbox=sandbox)
+    assert "Library" not in prompt
+    assert "save_to_library" not in prompt
+    assert "library_write" not in prompt
+    # A turn with a VM still publishes a requested code file.
+    line = CODE_FILE_GUIDANCE.format(
+        shell="`exec_command`", publish="`library_create_library_file`"
+    )
+    assert (line in prompt) is sandbox

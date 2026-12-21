@@ -249,6 +249,8 @@ If `METRICS_AUTH_TOKEN` is unset, the endpoint rejects every request. Set `DISAB
 
     `MAX_LLM_CYCLES`: Model steps per chat agent run. The default is 100 in both direct tool mode and code mode. Each subagent and follow-up run gets its own budget. If the model requests a tool on its final step, Onyx declines the call and allows one extra step to answer.
 
+    `LIBRARY_ENABLED`: Set to `true` to turn on the [Library](/overview/core_features/library) and Library co-editing. The default is off. When it is off, Onyx hides the Library pages, the **Library** tab, **Save to Library** and the Library files in the `@` menu, and the model cannot save files to the Library. Files that users saved to the Library before stay, and they come back when you turn the Library on again. Restart the API server and the background workers after you change it.
+
     `CODE_MODE_ENABLED`: By default, the model can call actions from a Python program. Set to `false` to have the model call actions directly. It can lower LLM usage for Agents with many actions, such as large MCP servers, and raise it for Agents with few actions.
   </Accordion>
 

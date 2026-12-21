@@ -24,6 +24,7 @@ import {
   useSidebarWindow,
 } from "@/lib/sidebar/hooks";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 import GettingStartedRailTab from "@/sections/playground-onboarding/GettingStartedRailTab";
 
 const RAIL_LOGO_SIZE_PX = 24;
@@ -42,14 +43,15 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-/** The app's window rail: Chats, Agents, Scheduled, Library (when enabled)
- * and Customize, then admin and account. */
+/** The app's window rail: Chats, Agents, Scheduled, Library (when the
+ * deployment has it) and Customize, then admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
   const { hasAdminAccess, user } = useUser();
   // Customize holds the user's own settings; an anonymous user has none.
   const anonymous = !!user?.is_anonymous_user;
+  const { library_enabled: libraryEnabled } = useSettings();
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -141,16 +143,17 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       )}
-      {peekTab(
-        "library",
-        <SidebarTab
-          icon={SvgFolder}
-          {...tab("library")}
-          selected={activeWindow === "library"}
-        >
-          {t("appRail.library.label")}
-        </SidebarTab>
-      )}
+      {libraryEnabled &&
+        peekTab(
+          "library",
+          <SidebarTab
+            icon={SvgFolder}
+            {...tab("library")}
+            selected={activeWindow === "library"}
+          >
+            {t("appRail.library.label")}
+          </SidebarTab>
+        )}
       {!anonymous &&
         peekTab(
           "customize",

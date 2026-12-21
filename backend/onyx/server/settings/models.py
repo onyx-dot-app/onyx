@@ -204,6 +204,8 @@ class UserSettings(Settings):
     # False when DISABLE_VECTOR_DB is set — connectors, RAG search, and
     # document sets are unavailable.
     vector_db_enabled: bool = True
+    # LIBRARY_ENABLED env var. Not a stored setting.
+    library_enabled: bool = False
     # HIDE_ONYX_BRANDING env var, honored only on the Enterprise tier.
     hide_onyx_branding: bool = False
     # True when the user's chats can use the browser: a signed-in user,

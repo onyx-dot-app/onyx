@@ -83,6 +83,10 @@ DISABLE_USER_KNOWLEDGE = os.environ.get("DISABLE_USER_KNOWLEDGE", "").lower() ==
 
 DISABLE_VECTOR_DB = os.environ.get("DISABLE_VECTOR_DB", "").lower() == "true"
 
+# Off hides the Library: its routes, pages, chat tools and prompt texts. The
+# data model and the indexing of Library files stay.
+LIBRARY_ENABLED = os.environ.get("LIBRARY_ENABLED", "").lower() == "true"
+
 # Hides the "Powered by Onyx" tagline on Enterprise deployments. Do not set
 # without explicit permission from Onyx.
 HIDE_ONYX_BRANDING = os.environ.get("HIDE_ONYX_BRANDING", "").lower() == "true"

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from onyx import __version__ as onyx_version
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import is_user_admin
+from onyx.configs import app_configs
 from onyx.configs.app_configs import (
     DEFAULT_USER_FILE_MAX_UPLOAD_SIZE_MB,
     DISABLE_VECTOR_DB,
@@ -246,6 +247,7 @@ def fetch_settings(
         notifications=settings_notifications,
         needs_reindexing=needs_reindexing,
         vector_db_enabled=not DISABLE_VECTOR_DB,
+        library_enabled=app_configs.LIBRARY_ENABLED,
         hide_onyx_branding=HIDE_ONYX_BRANDING
         and tier_at_least(resolved_tier, Tier.ENTERPRISE),
         # The browser routes refuse the anonymous user.
