@@ -26,6 +26,7 @@ import {
   SettingsLayouts,
   toast,
 } from "@opal/layouts";
+import { richNodes } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
@@ -297,9 +298,32 @@ export default function SSOProvidersPage() {
                       suffix={
                         SSO_PROVIDER_DETAILS[provider.provider_type].label
                       }
-                      description={provider.redirect_uri}
+                      // The copy button is beside the URI that it copies.
+                      description={richNodes(
+                        <Section
+                          data-sso-card-actions=""
+                          flexDirection="row"
+                          justifyContent="start"
+                          width="fit"
+                          height="fit"
+                          gap={1}
+                        >
+                          <Text
+                            font="secondary-body"
+                            color="inherit"
+                            maxLines={1}
+                          >
+                            {provider.redirect_uri}
+                          </Text>
+                          <CopyButton
+                            size="xs"
+                            tooltip={t("copyRedirectUri.tooltip")}
+                            disabled={isPending}
+                            getCopyText={() => provider.redirect_uri}
+                          />
+                        </Section>
+                      )}
                       titleMaxLines={1}
-                      descriptionMaxLines={1}
                       padding={2}
                       rightChildren={
                         <Section
@@ -310,10 +334,11 @@ export default function SSOProvidersPage() {
                           gap={0}
                         >
                           <Section
+                            // In line with the title, 0.5rem inside the card.
                             flexDirection="row"
                             width="fit"
                             height="fit"
-                            gap={1}
+                            padding={2}
                           >
                             <InputSwitch
                               checked={
@@ -328,16 +353,6 @@ export default function SSOProvidersPage() {
                                 if (isPending) return;
                                 void handleEnabledChange(provider, enabled);
                               }}
-                            />
-                            <Button
-                              icon={SvgSettings}
-                              prominence="tertiary"
-                              // Does what a click on the card does, so the card
-                              // is the tab stop.
-                              tabIndex={-1}
-                              tooltip={t("editProvider.tooltip")}
-                              disabled={isPending}
-                              onClick={() => openEditModal(provider)}
                             />
                           </Section>
                           <Section
@@ -359,10 +374,15 @@ export default function SSOProvidersPage() {
                                 onClick={() => openDeleteModal(provider)}
                               />
                             </Hoverable.Item>
-                            <CopyButton
-                              tooltip={t("copyRedirectUri.tooltip")}
+                            <Button
+                              icon={SvgSettings}
+                              prominence="tertiary"
+                              // Does what a click on the card does, so the card
+                              // is the tab stop.
+                              tabIndex={-1}
+                              tooltip={t("editProvider.tooltip")}
                               disabled={isPending}
-                              getCopyText={() => provider.redirect_uri}
+                              onClick={() => openEditModal(provider)}
                             />
                           </Section>
                         </Section>
