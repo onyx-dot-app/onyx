@@ -319,13 +319,13 @@ repos:
         stages: [pre-commit]
         files: ^\.github/(workflows/.+\.ya?ml|scripts/check_pr_workflow_concurrency\.py)$
       - id: workflow-credentials
-        name: Workflow jobs read credentials in the right environment
+        name: Workflow jobs use the right environment and cache for credentials
         language: python
         entry: python .github/scripts/check_workflow_credentials.py
         additional_dependencies: [PyYAML==6.0.3]
         pass_filenames: false
         stages: [pre-commit]
-        files: ^\.github/(workflows/.+\.ya?ml|scripts/check_workflow_credentials\.py)$
+        files: ^\.github/((workflows/.+|actions/.+/action)\.ya?ml|scripts/check_workflow_credentials\.py)$
       - id: cancel-superseded-runs-tests
         name: cancel_superseded_runs tests
         language: system
