@@ -483,6 +483,9 @@
         "confluence": {
           "description": "Wiki da Atlassian"
         },
+        "jira_service_management": {
+          "description": "Solicitações de serviço e respostas públicas"
+        },
         "jira": {
           "description": "Rastreador de issues da Atlassian"
         },
@@ -3270,6 +3273,10 @@
               "description": "Indexa arquivos e imagens anexados às páginas. Veja [Configurações de indexação/processamento de imagens]({indexSettingsPath})."
             }
           }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management",
+          "subtext": "Indexe chamados e respostas públicas de um único projeto de serviço. As notas internas são excluídas."
         },
         "jira": {
           "description": "Configurar conector do Jira",

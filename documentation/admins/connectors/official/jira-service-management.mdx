@@ -1,0 +1,35 @@
+---
+title: "Jira Service Management"
+description: "Index tickets and public replies from one Jira Service Management project."
+---
+
+## What Onyx indexes
+
+Onyx indexes each ticket the connector account can browse in the selected
+project. Each document includes the summary, description, issue metadata,
+and a link to Jira. Onyx checks the issue's updated timestamp on each sync,
+so editing a summary can update the document without a status change.
+
+Onyx includes only replies that Jira Service Management marks as public.
+Tickets without a portal request can appear without replies.
+
+<Warning>
+  A public reply is visible to the customer on the request. The ticket itself
+  can still contain sensitive information. Limit access in Onyx to people who
+  can read the entire project.
+</Warning>
+
+## Connect a Jira Cloud project
+
+1. Choose an account that can browse the service project and read its requests
+   and public comments. Create an [Atlassian API token](https://id.atlassian.com/manage-profile/security/api-tokens).
+2. In the Onyx admin panel, select **Add Connector** and choose
+   **Jira Service Management**.
+3. Enter the site URL, such as `https://example.atlassian.net`, and the project
+   key. For a ticket named `HELP-123`, enter `HELP`.
+4. Enter the account email and API token. Enable **Scoped API Token** only
+   if you created a token with scopes.
+5. Review access, save the connector, and wait for the first sync.
+
+Search for a known ticket by its key and open the source link to verify the
+result. To index another project, add another connector.

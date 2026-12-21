@@ -475,6 +475,7 @@ class JiraConnector(
     Resolver,
 ):
     slim_listing_honors_indexing_start = True
+    _document_source = DocumentSource.JIRA
 
     def __init__(
         self,
@@ -635,7 +636,7 @@ class JiraConnector(
     def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
         self._source_operations = JiraSourceOperations(
             credentials_provider=OnyxStaticCredentialsProvider(
-                None, DocumentSource.JIRA.value, credentials
+                None, self._document_source.value, credentials
             ),
             connector_specific_config={
                 "jira_base_url": self.jira_base,
