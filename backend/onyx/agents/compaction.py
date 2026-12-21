@@ -607,18 +607,22 @@ def compacted_size(
     input_start: int | None = None,
 ) -> int | None:
     """The estimated size of a request of `request_size` tokens after
-    compaction: the summary replaces the messages that compaction would
-    summarize. None when no history can be summarized."""
+    compaction: the request's working messages become those that the new
+    cutoff keeps, with a summary that replaces any previous one. None when
+    no history can be summarized."""
     try:
-        start, cutoff = compaction_range(
+        _, cutoff = compaction_range(
             history, previous, budget, token_counter, input_start=input_start
         )
     except ContextLimitError:
         return None
-    summarized = sum(
-        message_tokens(message, token_counter) for message in history[start:cutoff]
-    )
-    return request_size - summarized + budget.summary
+
+    def size(messages: list[Message]) -> int:
+        return sum(message_tokens(message, token_counter) for message in messages)
+
+    current = working_messages(history, previous, input_start=input_start)
+    kept = messages_after_compaction(history, cutoff, summary="")
+    return request_size - size(current) + size(kept) + budget.summary
 
 
 def _last_output(messages: Sequence[Message]) -> int | None:

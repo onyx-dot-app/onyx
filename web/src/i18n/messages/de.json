@@ -13767,7 +13767,7 @@
           "label": "Langer Kontext"
         },
         "row": {
-          "caption": "Standard komprimiert den Chat unter {threshold} Tokens. Langer Kontext verwendet das volle Fenster von {window}, und Anfragen über {threshold} Tokens kosten mehr.",
+          "caption": "Standard komprimiert den Chat nach Möglichkeit unter {threshold} Tokens. Langer Kontext verwendet das volle Fenster von {window}. Anfragen über {threshold} Tokens kosten in beiden Modi mehr.",
           "title": "Kontextmodus"
         }
       }

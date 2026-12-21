@@ -1,7 +1,7 @@
 """add long_context to chat_session
 
 Revision ID: 112bbf8e36e1
-Revises: 0a34916268a7
+Revises: bcace6e80f4e
 Create Date: 2026-12-19 21:13:00.120397
 
 """
@@ -14,7 +14,7 @@ from onyx.db.engine.migration_lock_wait import with_bounded_lock_wait
 
 # revision identifiers, used by Alembic.
 revision = "112bbf8e36e1"
-down_revision = "0a34916268a7"
+down_revision = "bcace6e80f4e"
 branch_labels = None
 depends_on = None
 
@@ -39,4 +39,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("chat_session", "long_context")
+    with_bounded_lock_wait(
+        op.get_bind(),
+        lambda: op.drop_column("chat_session", "long_context"),
+        "Dropping chat_session.long_context",
+    )

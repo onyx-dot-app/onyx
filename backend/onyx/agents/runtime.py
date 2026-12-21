@@ -113,7 +113,7 @@ from onyx.llm.exceptions import (
     LLMTimeoutError,
     litellm_exception_to_safe_error,
 )
-from onyx.llm.interfaces import LLM, GenerationContext
+from onyx.llm.interfaces import LLM, GenerationContext, LLMConfig
 from onyx.llm.models import (
     AssistantMessage,
     GenerationDoneEvent,
@@ -2071,6 +2071,10 @@ def _advance_step(
                 provider=llm.config.model_provider,
                 model=llm.config.model_name,
                 tool_family=llm.config.tool_family,
+                counted_tokens=request_tokens(
+                    sent,
+                    lambda text: count_tokens(text, cached_counts=run._token_counts),
+                ),
             )
         run.last_request = sent
         run.last_request_started_at = sent_at.timestamp()
@@ -2260,10 +2264,7 @@ def _compact_context(
     if tier is not None:
         scale = (
             _history_token_scale(
-                working_messages(source, applied, input_start=input_start),
-                prepared,
-                tools,
-                partial(count_tokens, cached_counts=run._token_counts),
+                working_messages(source, applied, input_start=input_start), config
             )
             or 1.0
         )
@@ -2343,28 +2344,25 @@ def _compact_context(
 
 
 def _history_token_scale(
-    messages: Sequence[Message],
-    prepared: PreparedStep,
-    tools: Sequence[ToolDefinition],
-    token_counter: Callable[[str], int],
+    messages: Sequence[Message], config: LLMConfig
 ) -> float | None:
     """The provider's prompt tokens per counted token on the last request
-    that has usage, in this run or an earlier one: the usage of the last
-    model output in `messages`, over the counted request of the messages
-    before it. None without usage, or for
-    a ratio outside PROVIDER_TOKEN_SCALE_RANGE, which means that the
-    messages changed after that request, for example by a compaction."""
-    for index in range(len(messages) - 1, -1, -1):
-        message = messages[index]
+    that has usage, in this run or an earlier one. None when that request
+    went to another model, has no counted size, or has a ratio outside
+    PROVIDER_TOKEN_SCALE_RANGE."""
+    for message in reversed(messages):
         if not isinstance(message, AssistantMessage):
             continue
-        if message.usage is None or message.usage.prompt_tokens <= 0:
+        sent = message.request
+        if (
+            message.usage is None
+            or message.usage.prompt_tokens <= 0
+            or sent is None
+            or not sent.counted_tokens
+            or (sent.provider, sent.model) != (config.model_provider, config.model_name)
+        ):
             return None
-        counted = request_tokens(
-            prepared.generation_request(list(messages[:index]), tools=tools),
-            token_counter,
-        )
-        scale = message.usage.prompt_tokens / max(counted, 1)
+        scale = message.usage.prompt_tokens / sent.counted_tokens
         low, high = PROVIDER_TOKEN_SCALE_RANGE
         return scale if low <= scale <= high else None
     return None

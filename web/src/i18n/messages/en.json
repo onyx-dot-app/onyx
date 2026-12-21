@@ -13767,7 +13767,7 @@
           "label": "Long Context"
         },
         "row": {
-          "caption": "Default compacts the chat below {threshold} tokens. Long Context uses the full {window} window, and requests above {threshold} tokens cost more.",
+          "caption": "Default compacts the chat below {threshold} tokens when possible. Long Context uses the full {window} window. Requests above {threshold} tokens cost more in both modes.",
           "title": "Context Mode"
         }
       }

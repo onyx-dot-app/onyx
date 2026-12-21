@@ -13767,7 +13767,7 @@
           "label": "长上下文"
         },
         "row": {
-          "caption": "默认模式会将聊天压缩到 {threshold} 个令牌以下。长上下文使用完整的 {window} 窗口，超过 {threshold} 个令牌的请求费用更高。",
+          "caption": "默认模式会尽可能将聊天压缩到 {threshold} 个令牌以下。长上下文使用完整的 {window} 窗口。在两种模式下，超过 {threshold} 个令牌的请求费用都更高。",
           "title": "上下文模式"
         }
       }

@@ -13767,7 +13767,7 @@
           "label": "Contexto largo"
         },
         "row": {
-          "caption": "Predeterminado compacta el chat por debajo de {threshold} tokens. Contexto largo usa la ventana completa de {window}, y las solicitudes de más de {threshold} tokens cuestan más.",
+          "caption": "Predeterminado compacta el chat por debajo de {threshold} tokens cuando es posible. Contexto largo usa la ventana completa de {window}. Las solicitudes de más de {threshold} tokens cuestan más en ambos modos.",
           "title": "Modo de contexto"
         }
       }

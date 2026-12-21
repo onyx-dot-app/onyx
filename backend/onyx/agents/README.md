@@ -742,9 +742,9 @@ Chat streams it as a `context_compaction` packet for the top-level response.
 
 Some models bill the whole request at higher rates when its prompt is above a size, such as 5x above 100K tokens for Claude Haiku 5.5 or 2x input and 1.5x output above 272K for GPT-6.
 The catalog gives these tiers (`llm/cost.py:context_tier_below`).
-By default a chat stays below its default tier: the smallest tier at or above 100K tokens (`default_context_tier`).
+By default a chat compacts to stay below its default tier when it can: the smallest tier at or above 100K tokens (`default_context_tier`).
 Its trigger is 85% of that tier and its recent tail is 20% of it, both in provider tokens.
-The runtime converts them with the provider's token count of the last request (`_history_token_scale`).
+The runtime converts them with the provider's prompt tokens per counted token on the last request to the same model, from its usage and the counted size that `SentRequest.counted_tokens` keeps (`_history_token_scale`).
 In this mode a run compacts only when the estimated request after the summary fits below the tier.
 Otherwise the request goes out unchanged at the tier rates, because a summary would cost a request and the next step would try again.
 A chat with Long Context on (`chat_session.long_context`, set in the model picker) uses the full input limit.

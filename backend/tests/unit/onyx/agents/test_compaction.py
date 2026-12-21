@@ -2,6 +2,7 @@
 
 import threading
 from collections.abc import Callable, Generator, Sequence
+from datetime import datetime, timezone
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -19,6 +20,7 @@ from onyx.agents.compaction import (
     cached_summary_source_tokens,
     checkpoint_covers_any,
     compact_history,
+    compacted_size,
     context_budget,
     count_tokens,
     history_boundaries,
@@ -31,6 +33,7 @@ from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
     CompactionMetadata,
+    ContextBudget,
     ExecutionStatus,
     InputMessageMetadata,
     InputSource,
@@ -84,6 +87,7 @@ from onyx.llm.models import (
     Message,
     NamedToolChoice,
     ReasoningEffort,
+    SentRequest,
     SystemMessage,
     TextContent,
     ThinkingBlock,
@@ -2216,19 +2220,80 @@ def test_a_chat_does_not_compact_when_the_summary_cannot_reach_below_the_tier() 
     assert size > 100_000
 
 
-@pytest.mark.parametrize(("scale", "compacts"), [(None, False), (1.7, True)])
+SMALL_TAIL = ContextBudget(input_limit=LIMIT, trigger=LIMIT, recent=1000, summary=2048)
+
+
+def _size(messages: list[Message]) -> int:
+    return sum(message_tokens(message, count_tokens) for message in messages)
+
+
+def test_the_compacted_size_keeps_the_user_task() -> None:
+    """The run's question is in the summarized range, but compaction keeps
+    it, so the estimate stays above it."""
+    question = "Evidence " * 20_000
+    history: list[Message] = [
+        UserMessage(id="question", content=question),
+        AssistantMessage(id="first", content=[TextContent(text="Working")]),
+        UserMessage(
+            id="delivery",
+            content="Findings " * 5000,
+            metadata=InputMessageMetadata(
+                source=InputSource.AGENT_RESULT, source_run_id="child"
+            ),
+        ),
+        AssistantMessage(id="second", content=[TextContent(text="Done")]),
+    ]
+
+    size = compacted_size(
+        history, None, SMALL_TAIL, count_tokens, request_size=_size(history)
+    )
+
+    assert size is not None
+    assert size >= count_tokens(question) + SMALL_TAIL.summary
+
+
+def test_the_compacted_size_replaces_the_previous_summary() -> None:
+    history: list[Message] = [
+        UserMessage(id="q1", content="First question"),
+        AssistantMessage(id="a1", content=[TextContent(text="First answer")]),
+        UserMessage(id="q2", content="Second question"),
+        AssistantMessage(id="a2", content=[TextContent(text="Second answer")]),
+        UserMessage(id="q3", content="Third question"),
+        AssistantMessage(id="a3", content=[TextContent(text="Third answer")]),
+    ]
+    previous = CompactionCheckpoint(
+        summary="Summary " * 10_000, covered_through_message_id="a1"
+    )
+    request_size = _size(working_messages(history, previous))
+
+    size = compacted_size(
+        history, previous, SMALL_TAIL, count_tokens, request_size=request_size
+    )
+
+    # The new summary replaces the 10K-token one.
+    assert size is not None
+    assert size < SMALL_TAIL.summary + 100
+
+
+@pytest.mark.parametrize(
+    ("scale", "model_name", "compacts"),
+    [
+        (None, "claude-haiku-5-5", False),
+        (1.7, "claude-haiku-5-5", True),
+        # The usage of another model says nothing about this one's tokens.
+        (1.7, "claude-sonnet-5-5", False),
+    ],
+)
 def test_the_tier_trigger_uses_the_provider_token_count(
-    scale: float | None, compacts: bool
+    scale: float | None, model_name: str, compacts: bool
 ) -> None:
     """60K counted tokens are below 85% of the tier, but Claude counts code
     at about 1.7 tokens per counted token: 102K of its own tokens."""
     model = _haiku()
     source = _fill_tokens(_cached_history(), {"result": 60_000})
     if scale is not None:
-        before = CACHED_PREFIX_STEP.generation_request(
-            source[:3], tools=CACHED_PREFIX_TOOLS
-        )
-        prompt = int(request_tokens(before) * scale)
+        counted = 50_000
+        prompt = int(counted * scale)
         source[3] = source[3].model_copy(
             update={
                 "usage": Usage(
@@ -2237,7 +2302,14 @@ def test_the_tier_trigger_uses_the_provider_token_count(
                     total_tokens=prompt + 10,
                     cache_read_input_tokens=0,
                     cache_creation_input_tokens=0,
-                )
+                ),
+                "request": SentRequest(
+                    sent_at=datetime.now(timezone.utc),
+                    provider="anthropic",
+                    model=model_name,
+                    tool_family="anthropic",
+                    counted_tokens=counted,
+                ),
             }
         )
 
