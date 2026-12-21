@@ -1,7 +1,7 @@
 "use client";
 
 import "@opal/components/inputs/input-image/styles.css";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { SvgEdit, SvgImage, SvgPlus, SvgTrash } from "@opal/icons";
 import { Button } from "@opal/components/buttons/button/components";
 import { Dropdown } from "@opal/components/dropdown/components";
@@ -79,6 +79,9 @@ export default function InputImage({
   const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu was open when a press on the image began. The press closes it
+  // (an outside press), so its click must not open it again.
+  const closedByPressRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [toCrop, setToCrop] = useState<File | null>(null);
   const blocked = disabled || busy;
@@ -200,8 +203,13 @@ export default function InputImage({
           <div
             className="opal-input-image-hit"
             role="presentation"
+            onPointerDownCapture={() => {
+              closedByPressRef.current = menuOpen;
+            }}
             onClick={() => {
-              if (blocked) return;
+              const closedByPress = closedByPressRef.current;
+              closedByPressRef.current = false;
+              if (blocked || closedByPress) return;
               if (src) setMenuOpen(true);
               else openFilePicker();
             }}
