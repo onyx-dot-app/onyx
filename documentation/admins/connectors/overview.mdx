@@ -183,11 +183,12 @@ The **Manage Index** menu has these actions:
 
 - **Update Index**: pull updates and index documents since the last successful run.
 - **Sync Permissions**: pull document permissions from the source (permission-synced Connectors).
+- **Prune Docs Now**: remove indexed documents that are gone from the source or out of the Connector's scope. Onyx queues the prune and starts it when a background worker is free. While a prune runs, the item is disabled. Pruning also runs on the [Prune Every](#schedule) schedule.
 - **Full Re-index**: re-index all documents from the source. This can take hours or days on a large source. Not available while a re-index that switches after re-indexing builds the new index (see [Search Configs](/admins/advanced_configs/search_configs)).
 - **Pause Indexing & Syncs** / **Resume Indexing & Syncs**: stop or restart indexing runs and permission syncs. Indexed documents stay searchable while paused.
 - **Delete Connector**: permanently remove the Connector and the documents only it indexed.
 
-Update Index and Full Re-index show once the Connector has indexed. A paused Connector shows only Resume and Delete. If the connector checks hold the first index, the menu shows **Start Indexing** in their place, which skips the checks and indexes now.
+Update Index, Prune Docs Now, and Full Re-index show once the Connector has indexed. A paused Connector shows only Resume and Delete. If the connector checks hold the first index, the menu shows **Start Indexing** in their place, which skips the checks and indexes now.
 
 <img
   className="rounded-image"
