@@ -85,6 +85,16 @@ auth:
     existingSecret: "onyx-postgres"
 ```
 
+The bundled Redis, OpenSearch and MinIO do not read `existingSecret`. They look for a Secret with the default name. To use another name, also set it for the service:
+
+| Default name | Setting for another name |
+| --- | --- |
+| `onyx-redis` | `redis.redisStandalone.redisSecret.secretName` |
+| `onyx-objectstorage` | `minio.existingSecret` |
+| `onyx-opensearch` | The Secret name in `opensearch.extraEnvs` |
+
+The bundled MinIO also needs the keys `rootUser` and `rootPassword`, with the same values as `s3_aws_access_key_id` and `s3_aws_secret_access_key`.
+
 ### External Secrets Operator
 
 If you use [External Secrets Operator](https://external-secrets.io/), the chart can create one `ExternalSecret`. You must install the operator and a `SecretStore` or `ClusterSecretStore` first.
