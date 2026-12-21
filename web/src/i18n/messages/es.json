@@ -10736,46 +10736,56 @@
         "runningCount": "{running} de {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} tomadas, sin iniciar"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "Muestra dónde se ejecutan las herramientas de sandbox del chat y por qué los chats no las reciben.",
+      },
+      "sandbox": {
+        "title": "Sandbox del chat",
         "loadFailed": "No se pudo cargar el estado del sandbox.",
         "refreshFailed": "No se pudo actualizar el estado del sandbox",
-        "refreshFailedDescription": "La página muestra el último estado que leyó. Lo intenta de nuevo cada 20 segundos."
-      },
-      "summary": {
-        "toolsOffered": "Las herramientas de sandbox del chat están activadas",
-        "toolsOff": "Las herramientas de sandbox del chat están desactivadas",
-        "toolsOfferedDescription": "Al menos un nodo de sandbox está activo y tiene la plantilla del sandbox.",
-        "runtime": "Entorno: {runtime}",
-        "template": "Plantilla: {template}",
-        "noTemplate": "Plantilla: sin definir",
-        "toolsOfferedAlwaysDescription": "El entorno es firecracker, por lo que los chats siempre reciben las herramientas. Un sandbox no se inicia si ningún nodo lo atiende."
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "El entorno del sandbox no es Firecracker. Configure el entorno como auto o firecracker en un clúster con nodos KVM.",
-        "templateNotConfigured": "No hay ninguna plantilla de sandbox definida (SANDBOX_FC_TEMPLATE).",
-        "noRegisteredNode": "No hay ningún nodo de sandbox registrado. Agregue nodos KVM con la etiqueta onyx.app/kvm=true.",
-        "noLiveNodeWithTemplate": "Ningún nodo de sandbox activo tiene la plantilla del sandbox. Revise los pods del agente de host y sus informes.",
-        "nodeStateUnreadable": "No se pudo leer el estado de los nodos de sandbox."
-      },
-      "nodes": {
-        "title": "Nodos",
-        "empty": "No hay ningún nodo de sandbox registrado.",
-        "live": "Activo",
-        "stale": "Sin informes",
-        "draining": "Vaciando",
-        "hasTemplate": "Plantilla lista",
-        "noTemplate": "Sin plantilla",
-        "neverReported": "Aún no hay informes",
-        "lastReport": "Último informe hace {seconds, plural, one {# segundo} other {# segundos}}",
-        "agentVersion": "Versión del agente: {version}",
-        "vms": "{count, plural, one {# VM} other {# VM}}",
-        "vmsOfCap": "{count, plural, one {# VM} other {# VM}} de {cap}",
-        "templates": "Plantillas: {templates}",
-        "noTemplates": "Sin plantillas"
+        "refreshFailedDescription": "La página muestra el último estado que leyó. Lo intenta de nuevo cada 20 segundos.",
+        "summary": {
+          "status": "Estado del sandbox",
+          "toolsOn": "Herramientas disponibles",
+          "toolsOff": "Herramientas desactivadas",
+          "firecrackerDescription": "Al menos un nodo de sandbox está activo y tiene la plantilla del sandbox.",
+          "firecrackerAlwaysDescription": "El entorno es firecracker, por lo que los chats siempre reciben las herramientas. Un sandbox no se inicia si ningún nodo lo atiende.",
+          "containerDescription": "Los nuevos sandboxes se ejecutan como contenedores en el clúster.",
+          "template": "Plantilla: {template}",
+          "noTemplate": "Plantilla: sin definir",
+          "runtime": "Entorno",
+          "backend": "Backend del sandbox",
+          "backendFirecracker": "VM de Firecracker",
+          "backendContainer": "Contenedores",
+          "backendNone": "Ninguno",
+          "liveNodes": "Nodos activos",
+          "ofTotal": "de {total}",
+          "vms": "VM en nodos activos",
+          "vmsUnreported": "{count, plural, one {# nodo sin informe} other {# nodos sin informe}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "El entorno del sandbox no es Firecracker. Configure el entorno como auto o firecracker en un clúster con nodos KVM.",
+          "templateNotConfigured": "No hay ninguna plantilla de sandbox definida (SANDBOX_FC_TEMPLATE).",
+          "noRegisteredNode": "No hay ningún nodo de sandbox registrado. Agregue nodos KVM con la etiqueta onyx.app/kvm=true.",
+          "noLiveNodeWithTemplate": "Ningún nodo de sandbox activo tiene la plantilla del sandbox. Revise los pods del agente de host y sus informes.",
+          "nodeStateUnreadable": "No se pudo leer el estado de los nodos de sandbox.",
+          "nodesDraining": "Todos los nodos de sandbox activos con la plantilla se están vaciando. Un nodo que se vacía no acepta sandboxes nuevos."
+        },
+        "nodes": {
+          "title": "Nodos del sandbox",
+          "empty": "No hay ningún nodo de sandbox registrado.",
+          "vms": "VM",
+          "lastReport": "Último informe",
+          "copyName": "Copiar el nombre del nodo ({name})",
+          "live": "Activo",
+          "stale": "Sin informes",
+          "draining": "Vaciando",
+          "hasTemplate": "Plantilla lista",
+          "noTemplate": "Sin plantilla",
+          "neverReported": "Aún no hay informes",
+          "agentVersion": "Versión del agente: {version}",
+          "ofCap": "de {cap}",
+          "templates": "Plantillas: {templates}",
+          "noTemplates": "Sin plantillas"
+        }
       }
     },
     "skillPublishing": {
@@ -16478,9 +16488,6 @@
         },
         "serviceStatus": {
           "label": "Estado del servicio"
-        },
-        "sandboxStatus": {
-          "label": "Estado del sandbox"
         },
         "aiProviders": {
           "label": "Proveedores de IA"

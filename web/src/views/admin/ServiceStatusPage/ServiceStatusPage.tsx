@@ -20,6 +20,7 @@ import IndexesList from "@/views/admin/ServiceStatusPage/IndexesList";
 import IssuesPanel, {
   hasVisibleIssues,
 } from "@/views/admin/ServiceStatusPage/IssuesPanel";
+import SandboxSection from "@/views/admin/ServiceStatusPage/SandboxSection";
 import SearchActivityCard from "@/views/admin/ServiceStatusPage/SearchActivityCard";
 import WorkersSection, {
   workersDisabled,
@@ -51,8 +52,8 @@ export default function ServiceStatusPage() {
   async function refresh() {
     setRefreshing(true);
     try {
-      // The charts card and the workers fetch their own data; refresh them
-      // with the cluster.
+      // The charts card, the workers and the sandbox fetch their own data;
+      // refresh them with the cluster.
       // The flag is set when the workers' read settles, so a later poll can
       // clear it while the other reads still run.
       const workers = mutateSwr(
@@ -70,6 +71,7 @@ export default function ServiceStatusPage() {
       const results = await Promise.allSettled([
         mutate(refreshClusterStatus(), { revalidate: false }),
         mutateSwr(SWR_KEYS.serviceStatusSearches),
+        mutateSwr(SWR_KEYS.sandboxStatus),
         workers,
       ]);
       if (results.some((result) => result.status === "rejected")) {
@@ -102,7 +104,7 @@ export default function ServiceStatusPage() {
       />
       {!data ? (
         // Shows the loader. When the first cluster read fails, the workers
-        // still show: they do not need the search cluster.
+        // and the sandbox still show: they do not need the search cluster.
         <SettingsLayouts.Body>
           {error && (
             <Section gap={2} alignItems="stretch" height="fit">
@@ -112,6 +114,8 @@ export default function ServiceStatusPage() {
                 refreshFailed={workersRefreshFailed}
                 onRead={clearWorkersRefreshFailed}
               />
+              <Spacer rem={0.5} />
+              <SandboxSection />
             </Section>
           )}
         </SettingsLayouts.Body>
@@ -164,6 +168,8 @@ export default function ServiceStatusPage() {
               refreshFailed={workersRefreshFailed}
               onRead={clearWorkersRefreshFailed}
             />
+            <Spacer rem={0.5} />
+            <SandboxSection />
           </Section>
         </PanelPageBody>
       )}
