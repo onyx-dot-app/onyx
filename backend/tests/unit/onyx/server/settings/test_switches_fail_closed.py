@@ -2,6 +2,7 @@
 `Settings()` defaults both switches to True."""
 
 from collections.abc import Callable
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -11,6 +12,7 @@ from onyx.server.settings.store import (
     load_browser_enabled,
     load_memory_enabled,
 )
+from tests.unit.fakes import FakeCache
 
 SWITCHES: list[tuple[str, Callable[[], bool]]] = [
     ("browser_enabled", load_browser_enabled),
@@ -58,3 +60,19 @@ def test_chrome_is_off_until_an_admin_turns_it_on(
     )
     assert load_browser_enabled() is True
     assert load_browser_enabled(chrome=True) is False
+
+
+@pytest.mark.parametrize("old_value", [True, False])
+def test_a_stored_blob_with_the_old_library_keys_still_loads(
+    monkeypatch: pytest.MonkeyPatch, old_value: bool
+) -> None:
+    """The Library and co-editing are always on. Settings stored before that
+    keep `library_enabled` or `library_coedit_enabled`, which a load ignores."""
+    stored = {"library_enabled": old_value, "library_coedit_enabled": old_value}
+    kv_store = MagicMock()
+    kv_store.load.return_value = stored
+    monkeypatch.setattr(store, "get_kv_store", lambda: kv_store)
+    monkeypatch.setattr(store, "get_cache_backend", lambda: FakeCache())
+    settings = store.load_settings(raise_on_error=True)
+    assert "library_enabled" not in settings.model_dump()
+    assert "library_coedit_enabled" not in settings.model_dump()

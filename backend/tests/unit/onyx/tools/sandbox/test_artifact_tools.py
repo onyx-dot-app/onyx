@@ -478,6 +478,7 @@ def _entry(index: int) -> tuple[ListedArtifact, ArtifactCursor]:
     return (
         ListedArtifact(
             library_file_id=uuid4(),
+            in_library=True,
             file_id=str(uuid4()),
             version_number=index,
             file_name='"' * ARTIFACTS_NAME_MAX_CHARS,
@@ -839,6 +840,7 @@ def _published_texts(
 def _text_file(file_id: str, chat_title: str = "chat") -> ListedArtifact:
     return ListedArtifact(
         library_file_id=uuid4(),
+        in_library=True,
         file_id=file_id,
         version_number=1,
         file_name="n" * (ARTIFACTS_NAME_MAX_CHARS * 10) + ".txt",

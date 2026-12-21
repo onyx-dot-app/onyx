@@ -1,12 +1,13 @@
 from enum import Enum
 from typing import Any, Final, TypeGuard, TypeVar
 
+import psycopg2
 from asyncpg.exceptions import CheckViolationError as AsyncpgCheckViolationError
 from psycopg2 import OperationalError, errorcodes
 from psycopg2.errors import CheckViolation, ForeignKeyViolation, UniqueViolation
 from pydantic import BaseModel, Field
 from sqlalchemy import inspect
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from onyx.db.models import Base
 
@@ -106,6 +107,20 @@ def is_retryable_sqlalchemy_error(exc: BaseException) -> bool:
         )
         return pgcode in RETRYABLE_PG_CODES
     return False
+
+
+# Postgres rolled the transaction back to end a wait on a lock.
+LOCK_FAILURE_PG_CODES = {
+    errorcodes.SERIALIZATION_FAILURE,  # '40001'
+    errorcodes.DEADLOCK_DETECTED,  # '40P01'
+}
+
+
+def is_lock_failure(exc: BaseException) -> bool:
+    """True for a deadlock or a serialization failure, raw or wrapped by
+    SQLAlchemy."""
+    error = exc.orig if isinstance(exc, DBAPIError) else exc
+    return isinstance(error, psycopg2.Error) and error.pgcode in LOCK_FAILURE_PG_CODES
 
 
 class DocumentRow(BaseModel):

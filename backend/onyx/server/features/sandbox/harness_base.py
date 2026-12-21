@@ -86,8 +86,8 @@ ARTIFACT_FILES_DIR = f"{CHAT_FILES_DIR}/artifacts"
 SEARCH_FILES_DIR = f"{CHAT_FILES_DIR}/search"
 TOOL_FILES_DIR = f"{CHAT_FILES_DIR}/tools"
 # The longest file name, in UTF-8 bytes, of the VM's file system.
-_MAX_NAME_BYTES = 255
-_MAX_NAME_CHARS = 200
+MAX_NAME_BYTES = 255
+MAX_NAME_CHARS = 200
 # Characters that chat file names never keep: the ones that a shell reads,
 # also inside double quotes (the tools tell the model to use the paths in
 # commands), and ":".
@@ -166,7 +166,7 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
     the last part of the name, NFC, with control characters and
     _REPLACED_CHARACTERS replaced by `_`, and without trailing whitespace or
     dots, with `suffix` after its stem. Its stem is cut so that the whole
-    name fits _MAX_NAME_CHARS and _MAX_NAME_BYTES; it keeps its extension
+    name fits MAX_NAME_CHARS and MAX_NAME_BYTES; it keeps its extension
     unless the extension takes more than half of either. `prefix` + "file"
     when none keeps a name."""
     for raw in names:
@@ -182,14 +182,14 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
         )
         stem, extension = os.path.splitext(base)
         if (
-            len(extension) > _MAX_NAME_CHARS // 2
-            or len(extension.encode()) > _MAX_NAME_BYTES // 2
+            len(extension) > MAX_NAME_CHARS // 2
+            or len(extension.encode()) > MAX_NAME_BYTES // 2
         ):
             stem, extension = base, ""
         kept = f"{prefix}{suffix}{extension}"
-        stem = stem.encode()[: _MAX_NAME_BYTES - len(kept.encode())].decode(
+        stem = stem.encode()[: MAX_NAME_BYTES - len(kept.encode())].decode(
             errors="ignore"
-        )[: _MAX_NAME_CHARS - len(kept)]
+        )[: MAX_NAME_CHARS - len(kept)]
         # A cut stem without an extension can end in whitespace or dots.
         tail = _strip_trailing_spaces_and_dots(f"{stem}{suffix}{extension}")
         if tail:

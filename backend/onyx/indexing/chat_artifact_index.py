@@ -21,7 +21,12 @@ from onyx.configs.constants import (
     OnyxCeleryTask,
     OnyxRedisLocks,
 )
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.chat import pending_chat_artifact_ids
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    get_session_with_tenant,
+)
+from onyx.db.library_types import SearchableChange
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
 from onyx.utils.logger import setup_logger
@@ -43,14 +48,24 @@ def send_chat_artifact_index_tasks(
     priority: OnyxCeleryPriority = OnyxCeleryPriority.HIGH,
     celery_app: Celery = client_app,
 ) -> int:
-    """Send the indexing task of each artifact that has none in the queue,
-    on the user file processing queue; returns how many it sent. Callers send
-    after the commit that made the artifacts PENDING. `tenant_id` defaults to
-    the current tenant. Best effort: a failed send is logged and ends the
-    sends, and the indexing beat sends the rest."""
+    """Send the indexing task of each PENDING artifact that has none in the
+    queue, on the user file processing queue; returns how many it sent.
+    Callers send after the commit that made the artifacts PENDING. An
+    artifact that is not PENDING, such as a chat file, gets no task.
+    `tenant_id` defaults to the current tenant. Best effort: a failed send is
+    logged and ends the sends, and the indexing beat sends the rest."""
     if DISABLE_VECTOR_DB or not artifact_ids:
         return 0
     tenant_id = tenant_id or get_current_tenant_id()
+    try:
+        with get_session_with_tenant(tenant_id=tenant_id) as db_session:
+            pending = pending_chat_artifact_ids(db_session, artifact_ids)
+    except Exception:
+        logger.exception("chat_artifact_index_send_failed; the beat retries")
+        return 0
+    artifact_ids = [
+        artifact_id for artifact_id in artifact_ids if artifact_id in pending
+    ]
     cache = get_cache_backend(tenant_id=tenant_id)
     sent = 0
     for artifact_id in artifact_ids:
@@ -102,3 +117,18 @@ def delete_chat_artifacts_from_index(artifact_ids: Sequence[UUID]) -> None:
             "chat_artifact_index_delete_failed artifacts=%s",
             [str(artifact_id) for artifact_id in artifact_ids],
         )
+
+
+def apply_searchable_change(
+    change: SearchableChange | None = None, *, renamed_file_id: UUID | None = None
+) -> None:
+    """The index work after the commit of a Library item change: delete the
+    documents of the files that left search, and send the indexing tasks of
+    the files that came back and of a renamed file that is still in search
+    (its documents carry the name)."""
+    change = change or SearchableChange()
+    delete_chat_artifacts_from_index(change.removed_ids)
+    pending = list(change.pending_ids)
+    if renamed_file_id is not None and renamed_file_id not in change.removed_ids:
+        pending.append(renamed_file_id)
+    send_chat_artifact_index_tasks(list(dict.fromkeys(pending)))
