@@ -18,7 +18,7 @@ LIGHT = {
     "button": "#1c1c1c",
     "link": "#286df8",
     "heading": "#1a1a1a",
-    "body": "#404040",
+    "body": "#333333",
     "muted": "#737373",
     "button_text": "#f3f3f3",
 }
@@ -39,7 +39,7 @@ DARK = {
 TEXT = {
     "heading-headline": TextPreset(size=24, line=36, weight=600, spacing=-0.24),
     "heading-section": TextPreset(size=18, line=28, weight=600, spacing=-0.18),
-    "main-content-body": TextPreset(size=16, line=24, weight=450, spacing=0),
+    "main-content-body": TextPreset(size=16, line=24, weight=400, spacing=0),
     "main-ui-muted": TextPreset(size=14, line=20, weight=400, spacing=0),
     "main-ui-body": TextPreset(size=14, line=20, weight=500, spacing=0),
     "secondary-body": TextPreset(size=12, line=16, weight=400, spacing=0),
