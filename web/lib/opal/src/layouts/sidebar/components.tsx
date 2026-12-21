@@ -727,11 +727,16 @@ type SidebarHeaderProps = SidebarHeaderBrandingProps & {
   children?: React.ReactNode;
 };
 
+/** The brand row whose height each railed column shows now. */
+const railBrandPublisher = new WeakMap<HTMLElement, HTMLElement>();
+
 /**
  * Publishes the brand row's height on the railed column, so the rail's top
  * slot is as tall and the rail's tabs start level with the sidebar's. A
- * hidden header (a kept page) measures zero and publishes nothing, and no
- * header removes the value: the header that shows next sets it.
+ * hidden header (a kept page) measures zero and publishes nothing. When the
+ * header that published the value goes, the value goes too, and the slot
+ * falls back to the logo height. A hidden header that goes does not remove
+ * the value of the header on show.
  */
 function useRailBrandHeight(brand: HTMLElement | null) {
   useLayoutEffect(() => {
@@ -740,13 +745,22 @@ function useRailBrandHeight(brand: HTMLElement | null) {
 
     const update = () => {
       const { height } = brand.getBoundingClientRect();
-      if (height > 0) host.style.setProperty(BRAND_HEIGHT_VAR, `${height}px`);
+      if (height > 0) {
+        host.style.setProperty(BRAND_HEIGHT_VAR, `${height}px`);
+        railBrandPublisher.set(host, brand);
+      }
     };
     update();
 
     const observer = new ResizeObserver(update);
     observer.observe(brand);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (railBrandPublisher.get(host) === brand) {
+        railBrandPublisher.delete(host);
+        host.style.removeProperty(BRAND_HEIGHT_VAR);
+      }
+    };
   }, [brand]);
 }
 
