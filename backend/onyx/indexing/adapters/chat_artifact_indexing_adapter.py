@@ -27,7 +27,7 @@ from onyx.indexing.models import (
 
 
 class ChatArtifactIndexSkip(ConnectorStopSignal):
-    """The artifact is gone, its chat is deleted, a publish or a newer pickup
+    """The artifact is gone or not searchable, a publish or a newer pickup
     changed it since this pickup, or another transaction holds its row (a
     publish or a delete): skip the write. The delete owns removal from the
     index, a publish makes the artifact PENDING again, and a newer pickup
@@ -36,9 +36,9 @@ class ChatArtifactIndexSkip(ConnectorStopSignal):
 
 class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
     """Writes one published file (`indexed`, the newest available version of
-    its artifact) as the document `str(artifact_id)`, visible only to its
-    owner: the ACL is the owner's current email, with no document sets,
-    projects or personas, so knowledge-scoped searches never match it."""
+    its artifact) as the document `str(artifact_id)`. The ACL is the owner's
+    current email, with no document sets, projects or personas, so
+    knowledge-scoped searches never match it."""
 
     index_attempt_metadata = None
     connector_id: int | None = None
@@ -78,7 +78,7 @@ class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
                 raise ChatArtifactIndexSkip("published file row is busy") from e
             if not locked:
                 raise ChatArtifactIndexSkip(
-                    "published file or its chat is deleted, or it changed since the pickup"
+                    "published file is gone or hidden, or it changed since the pickup"
                 )
             yield lambda: contextlib.nullcontext(self.db_session)
 
@@ -120,7 +120,7 @@ class ChatArtifactIndexingAdapter(IndexingBatchAdapter):
 
 
 class ChatArtifactChunkEnricher(ChunkEnrichmentContext):
-    """The owner-only access of a published file's chunks."""
+    """The access of a published file's chunks."""
 
     def __init__(
         self,

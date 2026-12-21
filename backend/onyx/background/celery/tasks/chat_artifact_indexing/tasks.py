@@ -1,7 +1,9 @@
 """Indexing published files (chat artifacts) for search, on the user file
 processing queue. A publish sends the task of each artifact it made PENDING
 (indexing/chat_artifact_index.py); the beat sends the rest: lost sends,
-retries, and every artifact after an embedding model swap."""
+retries, and every artifact after an embedding model swap. Only Library
+files have a search document; the pickup of a chat file removes its
+document."""
 
 from uuid import UUID
 

@@ -409,13 +409,22 @@ class UserFileStatus(str, PyEnum):
 
 class ChatArtifactIndexStatus(str, PyEnum):
     """Where a published file's newest version stands in the search index.
-    INDEXED means its document holds that version. REMOVED means its chat is
-    deleted and it has no document; nothing indexes it again."""
+    INDEXED means its document holds that version. REMOVED means it has no
+    document: it is a chat file (not in the Library), or search must not find
+    it. A save to the Library makes a chat file PENDING."""
 
     PENDING = "PENDING"
     INDEXED = "INDEXED"
     FAILED = "FAILED"
     REMOVED = "REMOVED"
+
+
+class LibraryChangeStatus(str, PyEnum):
+    """How a co-editing save made its version. SAVED: saved with no merge.
+    MERGED: the save merged over a newer version."""
+
+    SAVED = "SAVED"
+    MERGED = "MERGED"
 
 
 class ThemePreference(str, PyEnum):

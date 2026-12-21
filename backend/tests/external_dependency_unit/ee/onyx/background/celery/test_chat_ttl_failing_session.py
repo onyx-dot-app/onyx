@@ -39,10 +39,10 @@ def test_retention_continues_past_a_session_that_fails_to_delete(
         db_session: Session,
         include_deleted: bool = False,
         hard_delete: bool = False,
-    ) -> list[UUID]:
+    ) -> None:
         if chat_session_id == failing_id:
             raise RuntimeError("Simulated delete failure")
-        return delete_chat_session(
+        delete_chat_session(
             user_id,
             chat_session_id,
             db_session,
