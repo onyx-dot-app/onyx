@@ -204,7 +204,8 @@ asks for (`integration_id` and `integration_action_id`), or a built-in tool's
 `onyx:<operation>` key (`builtin_action`) with no integration.
 `approval_details(arguments)` gives each call's card (headline and payload), or
 None for a call that runs without asking; it runs before any database work and
-must not raise. The default shows the display name and the arguments. See
+must not raise. A card's `scope` replaces the tool's `approval` for that call,
+so one tool can gate two actions. The default shows the display name and the arguments. See
 [[mcp-and-custom-tools#chat-approval-durable-wait]].
 
 When the run completes normally, every call gets a result: `ToolBatch` answers

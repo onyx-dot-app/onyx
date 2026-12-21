@@ -29,9 +29,10 @@ tools change between two steps or turns of a chat (a tool added or removed, or a
 description or schema), the provider reads the whole prompt again. A change to the
 `execute_code` description, which lists the IMMEDIATE functions, has the same cost.
 
-- Only these tools are DIRECT: the code mode operations (run and wait), and tools that suspend
+- Only these tools are DIRECT: the code mode operations (run and wait), tools that suspend
   the turn for the user, control child agents, or render their arguments to the user as the
-  model writes them (the visualizer tools). `DIRECT_TOOLS` in
+  model writes them (the visualizer tools and `library_write`), and the Library list and read
+  tools beside `library_write`. `DIRECT_TOOLS` in
   `tests/unit/onyx/tools/test_tool_classes.py` gives each one with its reason. Every other tool
   is an IMMEDIATE or DEFERRED code mode function (`CodeModeExposure`).
 - The DIRECT tools and the IMMEDIATE set depend only on what is fixed for a chat: the agent

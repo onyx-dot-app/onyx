@@ -122,6 +122,9 @@ COPY deployment/craft-runtime/smoke-test.sh /opt/onyx/check-runtime
 ARG IMAGE_VERSION
 LABEL org.opencontainers.image.version="${IMAGE_VERSION}"
 RUN chmod 0755 /opt/onyx/check-runtime
+# A login shell (`bash -lc`, which models often run) resets PATH in
+# /etc/profile, then sources /etc/profile.d.
+RUN printf 'export PATH="/opt/onyx/python/bin:$PATH"\n' > /etc/profile.d/onyx-python.sh
 
 ENV PATH="/opt/onyx/python/bin:${PATH}" \
     NODE_PATH=/usr/local/lib/node_modules \

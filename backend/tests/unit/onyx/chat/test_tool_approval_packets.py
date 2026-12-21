@@ -79,6 +79,7 @@ from onyx.server.query_and_chat.streaming_models import (
     ToolQuestionRequest,
     ToolQuestionResolved,
 )
+from onyx.tools.models import APPROVAL_BOUND_KEY, ToolApprovalDetails
 from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeCallStarted,
@@ -921,3 +922,32 @@ def test_a_call_that_failed_after_its_approval_shows_the_failure() -> None:
     packets = replay_response(response, {}, {}, {}, approvals={("1", CALL.id): [saved]})
 
     assert len(_failure_markers(packets)) == 1
+
+
+def test_a_card_hides_its_bound_values_and_no_argument() -> None:
+    details = ToolApprovalDetails(
+        display_name="Edit notes.md",
+        payload={"Edit": ["notes.md"], APPROVAL_BOUND_KEY: "from the tool"},
+        bound={"file_ids": ["f1"]},
+    )
+    saved = details.saved_card({})
+    assert saved == {
+        "Edit": ["notes.md"],
+        f"{APPROVAL_BOUND_KEY} (argument)": "from the tool",
+        APPROVAL_BOUND_KEY: {"file_ids": ["f1"]},
+    }
+    shown = ToolApprovalRequest(
+        approval_id="a",
+        tool_call_id="c",
+        tool_name="t",
+        display_name=details.display_name,
+        arguments=saved,
+    )
+    assert shown.arguments == {
+        "Edit": ["notes.md"],
+        f"{APPROVAL_BOUND_KEY} (argument)": "from the tool",
+    }
+    # With no payload, the call's arguments are the rows.
+    assert ToolApprovalDetails(display_name="Run").saved_card(
+        {APPROVAL_BOUND_KEY: 1, "q": 2}
+    ) == {f"{APPROVAL_BOUND_KEY} (argument)": 1, "q": 2}

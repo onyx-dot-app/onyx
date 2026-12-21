@@ -119,6 +119,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     PublishFileArgument,
     SandboxExecResult,
     SpilledOutput,
+    document_file_name,
 )
 from onyx.tools.tool_implementations.sandbox.patch import (
     HUNK_HEADER_MARKERS,
@@ -129,7 +130,9 @@ from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
     ArtifactTool,
     EditTool,
     LibraryCreateLibraryFileTool,
+    LibraryEditTool,
     LibraryReplaceLibraryFileTool,
+    LibraryWriteTool,
     WriteTool,
 )
 from onyx.tools.tool_implementations.sandbox.shapes import (
@@ -164,7 +167,9 @@ SPILLED_OUTPUT_NOTE = "Large output: the full result was saved to the sandbox."
 CODE_ARGUMENT_TOOLS = RUN_TOOL_NAMES
 # Tools whose string arguments stream to the browser as appended text while
 # the model writes them.
-TEXT_ARGUMENT_TOOLS = frozenset({ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME})
+TEXT_ARGUMENT_TOOLS = frozenset(
+    {ImageGenerationTool.NAME, SHOW_WIDGET_TOOL_NAME, LibraryWriteTool.NAME}
+)
 # The generic tool step shows each string argument up to this length, so a
 # long argument (a file's content, a visual's code) does not fill the step.
 MAX_DISPLAYED_ARGUMENT_CHARS = 2_000
@@ -216,6 +221,15 @@ _PUBLISH_PATH_ARGUMENTS: dict[str, tuple[str, str | None]] = {
     LibraryCreateLibraryFileTool.NAME: ("file", "files"),
     LibraryReplaceLibraryFileTool.NAME: ("file", None),
     ArtifactTool.NAME: ARTIFACT_PUBLISH_PATHS,
+    # A new document names its file; a new version has none until its end.
+    LibraryWriteTool.NAME: ("name", None),
+    # library_edit takes no `name`: the entry gives it the publish card with
+    # no path, and its end fills in the version.
+    LibraryEditTool.NAME: ("name", None),
+}
+_DOCUMENT_ACTIONS: dict[str, Literal["write", "edit"]] = {
+    LibraryWriteTool.NAME: "write",
+    LibraryEditTool.NAME: "edit",
 }
 # The shortest time between two reports of a call's streamed arguments.
 # Between reports the renderer only collects fragments, so it parses the
@@ -255,6 +269,8 @@ def publish_card_files(
     one, several = keys
     path = args.get(one)
     title = _OPTIONAL_STRING.validate_python(args.get("title"))
+    if name == LibraryWriteTool.NAME and path is None and title:
+        path = document_file_name(title, _string_argument(args, "type"))
     return [
         PublishFileArgument(path=path, title=title)
         for path in _STRINGS.validate_python(
@@ -1040,6 +1056,7 @@ class ToolRenderer:
             objects = [
                 packets.PublishFilesStart(
                     files=files,
+                    action=_DOCUMENT_ACTIONS.get(name, "publish"),
                     description=_OPTIONAL_STRING.validate_python(
                         args.get("description")
                     ),

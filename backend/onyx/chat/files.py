@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from typing import cast
 from uuid import UUID
 
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.chat.models import (
@@ -19,9 +20,16 @@ from onyx.configs.chat_configs import (
     SESSION_FILE_LIST_MAX_FILES,
 )
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.chat import get_chat_session_file_descriptors
+from onyx.db.chat import (
+    get_chat_published_files,
+    get_chat_session_file_descriptors,
+    get_newest_published_files,
+    get_version_stored_file_ids,
+)
 from onyx.db.enums import UserFileStatus
 from onyx.db.file_record import FileRecordNotFoundError
+from onyx.db.library_chat_files import list_chat_files
+from onyx.db.library_checkouts import list_checkouts_for_chat
 from onyx.db.models import ChatMessage, ChatSession, Persona, UserFile
 from onyx.db.persona import user_can_access_persona
 from onyx.db.projects import get_user_files_from_project
@@ -50,8 +58,16 @@ from onyx.llm.models import UserMessage
 from onyx.prompts.chat_prompts import (
     CONTENT_PENDING_NOTICE,
     CONTENT_UNAVAILABLE_NOTICE,
+    LIBRARY_FILE_COPY,
+    LIBRARY_FILE_LINE,
+    LIBRARY_FILE_NOT_READ,
+    LIBRARY_FILES_COPY_FIELD,
+    LIBRARY_FILES_COPY_RULE,
+    LIBRARY_FILES_PROMPT,
+    LIBRARY_PATH_NEWER,
     SESSION_FILES_OVER_LIMIT_PROMPT,
     SESSION_FILES_PROMPT,
+    SESSION_ID_PROMPT,
 )
 from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
@@ -64,7 +80,10 @@ from onyx.server.query_and_chat.chat_utils import (
     mime_type_to_chat_file_type,
 )
 from onyx.tools.models import ChatFile, SearchToolUsage
-from onyx.tools.tool_implementations.sandbox.models import VmChatFile
+from onyx.tools.tool_implementations.sandbox.models import (
+    PublishedFileView,
+    VmChatFile,
+)
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 
@@ -229,6 +248,127 @@ def build_session_files_prompt(
         )
     return SESSION_FILES_PROMPT.format(
         chat_session_id=chat_session_id, file_lines=file_lines
+    )
+
+
+class _LibraryFilesSection(BaseModel):
+    prompt: str
+    # The stored file IDs of each version of the listed files.
+    stored_file_ids: frozenset[str]
+
+
+def build_chat_files_prompt(
+    db_session: Session,
+    chat_session_id: UUID,
+    session_files: Sequence[SessionFile],
+    *,
+    library: bool,
+    vm: bool,
+) -> str | None:
+    """The chat's files section, then, with `library`, its Library files
+    section. A session file that is a version of a listed Library file is
+    left out of the first, so the model sees each file once."""
+    section = (
+        _library_files_section(db_session, chat_session_id, vm=vm) if library else None
+    )
+    files = (
+        session_files
+        if section is None
+        else [f for f in session_files if f.file_id not in section.stored_file_ids]
+    )
+    session_prompt = build_session_files_prompt(chat_session_id, files)
+    if session_prompt is None and len(files) != len(session_files):
+        # The tools still need the chat session ID.
+        session_prompt = SESSION_ID_PROMPT.format(chat_session_id=chat_session_id)
+    return (
+        "\n\n".join(
+            filter(None, (session_prompt, None if section is None else section.prompt))
+        )
+        or None
+    )
+
+
+def _library_files_section(
+    db_session: Session, chat_session_id: UUID, *, vm: bool
+) -> _LibraryFilesSection | None:
+    """The chat's Library files, at most SESSION_FILE_LIST_MAX_FILES of
+    them: the chat's checkouts, the latest change first, then the files that
+    the chat read, wrote, attached or opened, then the files that it
+    published with neither, such as the documents of library_write. Without
+    `vm` (a turn with only the document tools), no line names a VM copy."""
+    published = [
+        file
+        for file in get_chat_published_files(chat_session_id, db_session)
+        if file.version is not None
+    ]
+    checkouts = list_checkouts_for_chat(db_session, chat_session_id=chat_session_id)
+    working = list_chat_files(db_session, chat_session_id)
+    copied = {checkout.file_id for checkout in checkouts}
+    newest = get_newest_published_files(
+        db_session, list(copied | {file.file_id for file in working})
+    )
+    entries = [
+        (
+            file.artifact_id,
+            _library_file_line(
+                file, checkout.base_version, copy=checkout.vm_path if vm else None
+            ),
+        )
+        for checkout in checkouts
+        if (file := newest.get(checkout.file_id)) is not None
+    ]
+    listed = set(copied)
+    for chat_file in working:
+        file = newest.get(chat_file.file_id)
+        if file is None or chat_file.file_id in listed:
+            continue
+        listed.add(chat_file.file_id)
+        entries.append(
+            (
+                file.artifact_id,
+                _library_file_line(file, chat_file.seen_version, copy=None),
+            )
+        )
+    entries += [
+        (file.artifact_id, _library_file_line(file, file.version or 0, copy=None))
+        for file in reversed(published)
+        if file.artifact_id not in listed
+    ]
+    entries = entries[:SESSION_FILE_LIST_MAX_FILES]
+    if not entries:
+        return None
+    return _LibraryFilesSection(
+        prompt=LIBRARY_FILES_PROMPT.format(
+            lines="\n".join(line for _, line in entries),
+            copy_field=LIBRARY_FILES_COPY_FIELD if vm else "",
+            copy_rule=LIBRARY_FILES_COPY_RULE if vm else "",
+        ),
+        stored_file_ids=frozenset(
+            get_version_stored_file_ids(
+                db_session,
+                [artifact_id for artifact_id, _ in entries if artifact_id is not None],
+            )
+        ),
+    )
+
+
+def _newer(file: PublishedFileView, version: int | None) -> str:
+    return (
+        ""
+        if file.version is None or (version is not None and file.version <= version)
+        else LIBRARY_PATH_NEWER.format(newest=file.version)
+    )
+
+
+def _library_file_line(
+    file: PublishedFileView, version: int | None, *, copy: str | None
+) -> str:
+    return LIBRARY_FILE_LINE.format(
+        name=file.name,
+        file_id=file.artifact_id,
+        version=LIBRARY_FILE_NOT_READ if version is None else f"version {version}",
+        newer=_newer(file, version),
+        copy="" if copy is None else LIBRARY_FILE_COPY.format(path=copy),
     )
 
 

@@ -82,6 +82,31 @@ The user picked this integration for the message above. Use its tools for \
 this request. Their names start with {prefixes}.{namespace}
 </integration>"""
 
+# Built from the record each time history loads. The model reads the file's
+# current version, so a later edit in the Library reaches later turns.
+MENTIONED_LIBRARY_FILE_PROMPT = """<library_file>
+<name>{name}</name>
+<url>{url}</url>
+The user attached this file from their Library to the message above. \
+Before you answer, read it with `library_read`. \
+To change it, save a new version of this file; do not make a new file.
+</library_file>"""
+
+MENTIONED_LIBRARY_FOLDER_PROMPT = """<library_folder>
+<name>{name}</name>
+<url>{url}</url>
+<files>
+{files}
+</files>
+The user attached this folder from their Library to the message above. \
+Its files are listed above{more}. Read the ones the message needs with \
+`library_read` before you answer.
+</library_folder>"""
+
+# Names no search tool: a turn with no VM has none.
+MENTIONED_LIBRARY_FOLDER_MORE = """, newest first; {count} older files are \
+not listed"""
+
 # Saved with the message, so it names no tool: the model that reads it can
 # have another tool family.
 MENTIONED_SKILL_TRUNCATED_NOTE = """

@@ -58,10 +58,12 @@ from onyx.tools.interface import (
     tool_definition_from_arguments,
 )
 from onyx.tools.models import (
+    DIRECT_CALL,
     CodeModeExposure,
     CodeModeResultKind,
     CodeModeResultSpec,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
 )
 from onyx.tools.ordering import ToolRank
@@ -143,9 +145,10 @@ class _SkillAuthoringTool(Tool):
 
     @property
     def description(self) -> str:
-        return self.describe(str)
+        return self.describe(DIRECT_CALL)
 
-    def describe(self, called_name: Callable[[str], str]) -> str:
+    def describe(self, call: ToolCallStyle) -> str:
+        called_name = call.called_name
         file_tools = SKILL_AUTHORING_SHAPES[self.family]
         rules = SKILL_LIBRARY_RULES.format(files=called_name(SKILL_FILES_TOOL_NAME))
         return self.DESCRIPTION.format(

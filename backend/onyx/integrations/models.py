@@ -31,8 +31,18 @@ OTHER_REQUEST_ACTION_KEY = "unspecified"
 BUILTIN_ACTION_PREFIX = "onyx:"
 SCHEDULED_TASK_CREATE_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.create"
 SCHEDULED_TASK_RESUME_ACTION = f"{BUILTIN_ACTION_PREFIX}scheduled_tasks.resume"
+# A Library tool operation that has no approval rule.
+LIBRARY_UNRULED_WRITE_ACTION = f"{BUILTIN_ACTION_PREFIX}artifacts.write_unruled"
+# A forced replace: it overwrites the newest version with
+# no merge, also of the user's own file.
+LIBRARY_FORCED_WRITE_ACTION = f"{BUILTIN_ACTION_PREFIX}artifacts.forced_write"
 ALWAYS_ASK_BUILTIN_ACTIONS = frozenset(
-    {SCHEDULED_TASK_CREATE_ACTION, SCHEDULED_TASK_RESUME_ACTION}
+    {
+        SCHEDULED_TASK_CREATE_ACTION,
+        SCHEDULED_TASK_RESUME_ACTION,
+        LIBRARY_UNRULED_WRITE_ACTION,
+        LIBRARY_FORCED_WRITE_ACTION,
+    }
 )
 
 

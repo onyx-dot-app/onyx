@@ -17,7 +17,7 @@ import grpc
 import pytest
 from fastapi import FastAPI, Request, Response
 from fastapi.testclient import TestClient
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
@@ -40,9 +40,12 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ChatSessionSharedStatus, UserFileStatus
+from onyx.db.library_roots import get_or_create_my_files_root
+from onyx.db.library_types import OnConflict
 from onyx.db.models import (
     ChatArtifactVersion,
     FileRecord,
+    LibraryFolder,
     Sandbox,
     User,
     UserFile,
@@ -74,7 +77,11 @@ from onyx.server.query_and_chat.chat_backend import (
     fetch_chat_file,
     make_chat_file_preview,
 )
-from onyx.tools.tool_implementations.sandbox.models import ArtifactAtPath, KeptTitle
+from onyx.tools.tool_implementations.sandbox.models import (
+    ArtifactAtPath,
+    ArtifactInFolder,
+    KeptTitle,
+)
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.microvm.conftest import (
     TENANT_ID,
@@ -294,6 +301,33 @@ def test_a_published_version_without_a_pdf_converts_and_links_it(
         )
         is not None
     )
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_a_library_upload_without_a_chat_converts_in_the_owners_sandbox(
+    db_session: Session, user: User, node: RunningFakeAgent
+) -> None:
+    root_id = get_or_create_my_files_root(db_session, user.id).id
+    db_session.commit()
+    uploaded = save_chat_artifact(
+        b"memo",
+        name="memo.docx",
+        mime_type=WORD_PROCESSING_MIME_TYPE,
+        title=None,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactInFolder(
+            folder_id=root_id, name="memo.docx", on_conflict=OnConflict.ASK
+        ),
+        actor_user_id=user.id,
+    )
+
+    assert _body(_make(user, uploaded.file_id)) == b"%PDF-memo"
+    assert _body(_open(user, uploaded.file_id)) == b"%PDF-memo"
+
+    owner_sandbox = str(get_or_create_sandbox(db_session, user.id).id)
+    assert list(node.agent.executions) == [owner_sandbox]
+    assert len(_conversions(node)) == 1
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -690,12 +724,22 @@ def test_a_user_delete_removes_the_files_of_their_published_versions(
     assert published.thumbnail_file_id is not None and preview_file_id is not None
     file_ids = [published.file_id, published.thumbnail_file_id, preview_file_id]
     try:
+        _drop_my_files_root(db_session, owner.id)
         delete_user_from_db(owner, db_session)
 
         assert _remaining(db_session, file_ids) == []
     finally:
         for file_id in file_ids:
             get_default_file_store().delete_file(file_id, error_on_missing=False)
+
+
+def _drop_my_files_root(db_session: Session, user_id: UUID) -> None:
+    """A user delete does not purge the user's My files root yet, and the
+    root's owner key blocks the delete."""
+    db_session.execute(
+        delete(LibraryFolder).where(LibraryFolder.owner_user_id == user_id)
+    )
+    db_session.commit()
 
 
 def _version(file_id: str) -> ChatArtifactVersion:
@@ -845,6 +889,7 @@ def test_a_link_while_a_delete_holds_the_version_lock_waits_and_links_nothing(
             monkeypatch.setattr(
                 users_db, "fetch_ee_implementation_or_noop", fetch_while_a_link_waits
             )
+            _drop_my_files_root(db_session, owner_user.id)
             delete_user_from_db(owner_user, db_session)
     finally:
         # A failed delete can leave its transaction, which the link waits

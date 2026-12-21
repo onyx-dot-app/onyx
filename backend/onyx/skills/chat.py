@@ -12,11 +12,16 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from onyx.chat.mention_models import (
+    MAX_FOLDER_MENTION_FILES,
     AcceptedPicks,
     IntegrationMention,
+    LibraryFileMention,
+    LibraryFolderMention,
     Mention,
     PickedSkillMessage,
     RecordedIntegrationMention,
+    RecordedLibraryFileMention,
+    RecordedLibraryFolderMention,
     RecordedMention,
     RecordedSkillMention,
     SkillMention,
@@ -25,6 +30,7 @@ from onyx.db.engine.sql_engine import (
     get_session_with_current_tenant,
     get_session_with_tenant,
 )
+from onyx.db.library_files import attachable_files, attachable_folders
 from onyx.db.plugin import (
     bound_plugin_usage_write,
     prune_plugin_uses__no_commit,
@@ -198,9 +204,11 @@ def accept_picks(
     `MAX_SKILL_PROMPT_BYTES` with a note where the rest begins, and its token
     count. `integrations` holds the records of the agent's integrations that
     the user can use; an integration pick is recorded as its record says. A
-    pick that the user cannot use, or a skill whose SKILL.md cannot be read,
-    is left out, so the message does not apply it; a repeated pick counts
-    once. `tenant_id` is the tenant of `db_session`: a use of each picked
+    Library file pick is recorded with the file's name when the user can read
+    the file; a Library folder pick with its name and up to
+    `MAX_FOLDER_MENTION_FILES` of the files under it. A pick that the user cannot use, or a skill whose SKILL.md
+    cannot be read, is left out, so the message does not apply it; a
+    repeated pick counts once. `tenant_id` is the tenant of `db_session`: a use of each picked
     plugin is recorded there."""
     by_name = {skill.name: skill for skill in skills}
     readable = read_chat_skills_md(
@@ -214,6 +222,27 @@ def accept_picks(
         db_session,
         with_sandbox=with_sandbox,
     )
+    library_ids = {
+        mention.artifact_id
+        for mentions in picks
+        for mention in mentions
+        if isinstance(mention, LibraryFileMention)
+    }
+    folder_ids = {
+        mention.folder_id
+        for mentions in picks
+        for mention in mentions
+        if isinstance(mention, LibraryFolderMention)
+    }
+    user = fetch_user_by_id(db_session, user_id) if library_ids or folder_ids else None
+    library_files = (
+        {} if user is None else attachable_files(db_session, user, library_ids)
+    )
+    library_folders = (
+        {}
+        if user is None
+        else attachable_folders(db_session, user, folder_ids, MAX_FOLDER_MENTION_FILES)
+    )
     tokenizer = get_tokenizer(None, None)
     accepted: list[AcceptedPicks] = []
     for mentions in picks:
@@ -224,6 +253,10 @@ def accept_picks(
             key = (
                 mention.integration_id
                 if isinstance(mention, IntegrationMention)
+                else str(mention.artifact_id)
+                if isinstance(mention, LibraryFileMention)
+                else f"folder:{mention.folder_id}"
+                if isinstance(mention, LibraryFolderMention)
                 else mention.name
             )
             if key in seen:
@@ -233,6 +266,30 @@ def accept_picks(
                 record = integrations.get(mention.integration_id)
                 if record is not None:
                     message.mentions.append(record)
+                continue
+            if isinstance(mention, LibraryFileMention):
+                name = library_files.get(mention.artifact_id)
+                if name is not None:
+                    message.mentions.append(
+                        RecordedLibraryFileMention(
+                            artifact_id=mention.artifact_id, name=name
+                        )
+                    )
+                continue
+            if isinstance(mention, LibraryFolderMention):
+                folder = library_folders.get(mention.folder_id)
+                if folder is not None:
+                    message.mentions.append(
+                        RecordedLibraryFolderMention(
+                            folder_id=mention.folder_id,
+                            name=folder.name,
+                            files=[
+                                RecordedLibraryFileMention(artifact_id=id_, name=name)
+                                for id_, name in folder.files
+                            ],
+                            more=folder.more,
+                        )
+                    )
                 continue
             skill = by_name.get(mention.name)
             text = (
@@ -402,15 +459,21 @@ def regenerated_research_pick(
     recorded picks. Empty when the request has none or the question has it."""
     if picks_deep_research(recorded):
         return []
-    return [
-        mention for mention in requested if mention.name == DEEP_RESEARCH_SKILL_NAME
-    ][:1]
+    picks: list[Mention] = [
+        mention
+        for mention in requested
+        if mention.type == "skill" and mention.name == DEEP_RESEARCH_SKILL_NAME
+    ]
+    return picks[:1]
 
 
 def picks_deep_research(
     mentions: Sequence[Mention] | Sequence[RecordedMention],
 ) -> bool:
-    return any(mention.name == DEEP_RESEARCH_SKILL_NAME for mention in mentions)
+    return any(
+        mention.type == "skill" and mention.name == DEEP_RESEARCH_SKILL_NAME
+        for mention in mentions
+    )
 
 
 def with_deep_research_pick(mentions: Sequence[Mention]) -> list[Mention]:
@@ -426,7 +489,11 @@ def require_skill_picks(
 ) -> None:
     """Refuse a question whose skill pick was left out. The user asked for that
     skill, so an answer without it is not what they sent."""
-    kept = {mention.name for mention in accepted.mentions}
+    kept = {
+        mention.name
+        for mention in accepted.mentions
+        if isinstance(mention, RecordedSkillMention)
+    }
     dropped = [
         mention.name
         for mention in picked

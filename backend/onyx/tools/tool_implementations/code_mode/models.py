@@ -608,8 +608,8 @@ class SearchableFunction(BaseModel):
     name: str
     description: str
     stub: str
-    # Text that the search matches: the name (weighted), namespace and
-    # description.
+    # Text that the search matches: the name (weighted), the namespace and
+    # its description, and the description.
     text: str
     # The argument schema's property names and descriptions; scored apart from
     # `text`, so a large schema does not dilute it, and weighted lower

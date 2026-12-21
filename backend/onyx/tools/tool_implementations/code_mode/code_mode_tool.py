@@ -93,15 +93,17 @@ class CodeModeTool(Tool):
         *,
         cells: CodeCells,
         limits: SandboxLimits,
+        direct_tools: frozenset[str] = frozenset(),
     ) -> None:
         self.shape = cells.shape
+        self._direct_tools = direct_tools
         self._cells = cells
         self._limits = limits
         # Each sequence group's order, which the functions added later share.
         self._sequences: dict[str, SequentialCalls] = {}
         self.functions = CodeModeFunctions(
             tools={tool.name: tool for tool in inner_tools},
-            stubs=build_tool_stubs(self.shape, inner_tools),
+            stubs=build_tool_stubs(self.shape, inner_tools, direct_tools),
             sequential_calls=self._sequential(inner_tools),
         )
         self._adding = threading.Lock()
@@ -136,7 +138,7 @@ class CodeModeTool(Tool):
             if not added:
                 return
             inner_tools = [*current.tools.values(), *added]
-            stubs = build_tool_stubs(self.shape, inner_tools)
+            stubs = build_tool_stubs(self.shape, inner_tools, self._direct_tools)
             renamed = sorted(
                 name
                 for name, called in current.stubs.called_names.items()
@@ -417,10 +419,18 @@ def with_code_mode(
     ]
     if not inner:
         return tools, None
+    direct = [
+        tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT
+    ]
     cells = CodeCells(shape, image_resolver)
-    code_tool = CodeModeTool(inner, cells=cells, limits=SandboxLimits())
+    code_tool = CodeModeTool(
+        inner,
+        cells=cells,
+        limits=SandboxLimits(),
+        direct_tools=frozenset(tool.name for tool in direct),
+    )
     return [
-        *(tool for tool in tools if tool.code_mode_exposure is CodeModeExposure.DIRECT),
+        *direct,
         code_tool,
         WaitCodeTool(cells, code_tool.program),
     ], cells

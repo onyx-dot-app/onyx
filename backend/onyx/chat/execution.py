@@ -147,6 +147,7 @@ from onyx.tools.tool_implementations.sandbox.browser_tools import (
 )
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import (
+    DOCUMENT_TOOLS,
     SANDBOX_TOOLS,
     LoadSkillTool,
 )
@@ -1369,18 +1370,27 @@ def construct_chat_tools(
         # research turns never offer the sandbox tools.
         turn: SandboxTurn | None = None
         sandbox_tools: list[Tool] = []
-        if setup.sandbox_tools:
+        if setup.sandbox_tools or setup.library_coedit:
             sandbox = SANDBOX_TOOLS[llm.config.tool_family]
-            turn = SandboxTurn(
+            vm = setup.sandbox_tools
+            tool_turn = SandboxTurn(
                 tenant_id=get_current_tenant_id(),
                 user_id=user.id,
                 chat_session_id=setup.chat_session_id,
-                vm_chat_files=setup.vm_chat_files,
-                copy_vm_chat_files=setup.copy_vm_chat_files,
+                vm_chat_files=setup.vm_chat_files if vm else [],
+                copy_vm_chat_files=vm and setup.copy_vm_chat_files,
                 shell=sandbox.shell,
-                takes_copy_generation=not setup.request_rebuild,
+                takes_copy_generation=vm and not setup.request_rebuild,
+                can_ask=setup.approval_mode is ApprovalMode.INTERACTIVE,
+                vm=vm,
             )
-            sandbox_tools = [tool(turn) for tool in sandbox.tools]
+            sandbox_tools = [
+                tool(tool_turn)
+                for tool in (sandbox.turn_tools if vm else DOCUMENT_TOOLS)
+            ]
+            # A turn with no VM is not the sandbox turn: it has nothing to
+            # end and runs no command hook.
+            turn = tool_turn if vm else None
         browser: BrowserBackend | None = None
         if setup.browser_target is BrowserTarget.CHROME:
             browser = ChromeBrowser(
