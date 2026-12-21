@@ -102,6 +102,20 @@ export default function SSOProvidersPage() {
       return next;
     });
   }
+  // The switch shows the value being saved at once, and goes back if the
+  // save fails.
+  const [savingEnabled, setSavingEnabled] = useState<
+    ReadonlyMap<number, boolean>
+  >(() => new Map());
+
+  function markSavingEnabled(providerId: number, enabled: boolean | null) {
+    setSavingEnabled((current) => {
+      const next = new Map(current);
+      if (enabled === null) next.delete(providerId);
+      else next.set(providerId, enabled);
+      return next;
+    });
+  }
   const [deleteTarget, setDeleteTarget] = useState<SSOProviderResponse | null>(
     null
   );
@@ -168,6 +182,7 @@ export default function SSOProvidersPage() {
     enabled: boolean
   ): Promise<void> {
     markPending(provider.id, true);
+    markSavingEnabled(provider.id, enabled);
 
     try {
       await setSSOProviderEnabled(provider.id, enabled);
@@ -178,6 +193,7 @@ export default function SSOProvidersPage() {
       );
     } finally {
       markPending(provider.id, false);
+      markSavingEnabled(provider.id, null);
     }
   }
 
@@ -300,7 +316,10 @@ export default function SSOProvidersPage() {
                             gap={1}
                           >
                             <InputSwitch
-                              checked={provider.enabled}
+                              checked={
+                                savingEnabled.get(provider.id) ??
+                                provider.enabled
+                              }
                               // A spinner while this provider saves. A flip made
                               // meanwhile is ignored: two enable writes must not
                               // land out of order.

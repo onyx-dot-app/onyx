@@ -8,7 +8,6 @@ import {
   InputTooltip,
   useInputDisabled,
 } from "@opal/components/inputs/disabled";
-import { InputLoader } from "@opal/components/inputs/loading";
 
 /**
  * Accessible toggle switch. Supports controlled and uncontrolled modes.
@@ -26,9 +25,9 @@ type InputSwitchProps = WithoutStyles<
   /** Shown on hover, in any state. A disabled row's reason replaces it. */
   tooltip?: string | RichStr;
   /**
-   * Work behind the control is running, such as saving its value. A spinner
-   * shows on its start side; the control stays fully usable and keeps its
-   * normal look.
+   * Work behind the control is running, such as saving its value. The
+   * switch pulses, so nothing beside it moves; the control stays fully
+   * usable.
    */
   loading?: boolean;
   checked?: boolean;
@@ -71,8 +70,6 @@ function InputSwitch({
     // wrapper carries that so the button stays the exact track size.
     <InputTooltip tooltip={tooltip}>
       <div className="opal-switch" aria-busy={loading || undefined}>
-        {/* On the start side: at the end of a row, the switch does not move. */}
-        {loading && <InputLoader />}
         <button
           // Spread first: type/role/aria-checked/disabled/onClick are this
           // control's contract and must not be overridable through the spread.
@@ -87,6 +84,7 @@ function InputSwitch({
           aria-disabled={disabled || undefined}
           tabIndex={disabled ? -1 : props.tabIndex}
           className={cn(
+            loading && "switch-loading",
             "peer inline-flex h-4.5 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-hidden",
             disabled
               ? checked
@@ -100,7 +98,7 @@ function InputSwitch({
         >
           <span
             className={cn(
-              "pointer-events-none block h-3.5 w-3.5 rounded-full ring-0 transition-transform",
+              "pointer-events-none flex h-3.5 w-3.5 items-center justify-center rounded-full ring-0 transition-transform",
               // rtl: the knob travels toward the inline end, so RTL negates.
               checked
                 ? "translate-x-[15px] rtl:-translate-x-[15px]"

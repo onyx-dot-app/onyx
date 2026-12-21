@@ -1,8 +1,6 @@
 .opal-switch {
   display: inline-flex;
   align-items: center;
-  /* Room for the loading spinner, the only child besides the track. */
-  gap: 0.25rem;
   flex-shrink: 0;
   box-sizing: border-box;
   height: var(--height-line-main);
@@ -46,6 +44,26 @@
 
 .switch-thumb {
   background-color: var(--background-neutral-light-00);
+}
+/* Loading: the whole switch pulses. It holds a dimmed look under reduced
+   motion. */
+.switch-loading {
+  animation: opal-switch-pulse 1.2s ease-in-out infinite;
+}
+@keyframes opal-switch-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-loading {
+    animation: none;
+    opacity: 0.6;
+  }
 }
 .switch-thumb-disabled {
   background-color: var(--background-neutral-03);
