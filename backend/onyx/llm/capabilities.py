@@ -149,11 +149,12 @@ def static_capabilities(
     # stored capabilities stay the source.
     if entry is None or "mode" not in entry:
         return None
-    # Evaluation models are decision models the catalog seldom flags, so their
-    # stored DECISION stays the source.
-    if entry.get("mode") == "evaluation" and not model_supports_decisions(
-        provider_type, model_name
-    ):
+    # Evaluation/decisions models are decision models the catalog seldom flags,
+    # so their stored DECISION stays the source.
+    if entry.get("mode") in (
+        "evaluation",
+        "decisions",
+    ) and not model_supports_decisions(provider_type, model_name):
         return None
     flows: set[LLMModelFlowType] = set()
     mode = entry.get("mode") or "chat"
