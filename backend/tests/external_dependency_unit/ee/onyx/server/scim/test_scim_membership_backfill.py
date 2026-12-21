@@ -459,3 +459,19 @@ def test_reconcile_in_small_batches_gives_no_user_a_second_seat(
     assert (result.moved, result.members) == (3, 0)
     billing.bill_seats.assert_not_called()
     assert get_seat_count(TENANT_ID) == seats_before
+
+
+def test_without_reconcile_a_renamed_user_gets_no_second_row(
+    db_session: Session, billing: _Billing
+) -> None:
+    """The user's row is still under its former address and holds its seat.
+    A row under the current address would hold a second one."""
+    former = _email()
+    current = _scim_user(db_session, prior_emails=[former])
+    _add_row(former, TENANT_ID, active=True)
+
+    result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=False)
+
+    assert not result.has_work()
+    assert _row(current) is None
+    billing.bill_seats.assert_not_called()

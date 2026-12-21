@@ -118,10 +118,14 @@ def _plan(dal: ScimDAL, tenant_id: str, reconcile: bool) -> _Plan:
     if not emails and not reconcile:
         return _Plan(missing_emails=set(), stale_rows=[])
     mapped_emails = get_tenant_mapping_emails(tenant_id, include_inactive=True)
-    return _Plan(
-        missing_emails=emails - mapped_emails,
-        stale_rows=_find_stale_rows(dal, mapped_emails) if reconcile else [],
-    )
+    stale_rows = _find_stale_rows(dal, mapped_emails)
+    missing_emails = emails - mapped_emails
+    if not reconcile:
+        # A renamed user holds its seat under its former address. A second
+        # row would hold a second one, so its row waits for `--reconcile`.
+        missing_emails -= {stale_row.current_email for stale_row in stale_rows}
+        stale_rows = []
+    return _Plan(missing_emails=missing_emails, stale_rows=stale_rows)
 
 
 def _apply_batch(
