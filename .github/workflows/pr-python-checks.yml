@@ -57,12 +57,10 @@ jobs:
               - 'web/bun.lock'
               - '.github/workflows/pr-python-checks.yml'
 
-  mypy-check:
+  ty:
     needs: changes
     if: needs.changes.outputs.python == 'true'
     # See https://runs-on.com/runners/linux/
-    # NOTE: This job is named mypy-check for branch protection compatibility,
-    # but it actually runs ty (astral-sh's Rust type checker).
     runs-on:
       [
         runs-on,
@@ -92,6 +90,37 @@ jobs:
         env:
           TERM: xterm-256color
         run: ty check --output-format github
+
+  mypy-check:
+    # Branch protection requires this check name. It always runs, and it passes
+    # without tests only when `changes` reports no relevant paths.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    needs: [changes, ty]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Check job status
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_TESTS: ${{ needs.changes.outputs.python }}
+          TESTS_RESULT: ${{ needs.ty.result }}
+        run: |
+          # Fail closed if `changes` didn't succeed. Otherwise an empty RUN_TESTS
+          # would be indistinguishable from "no relevant paths changed".
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "changes job did not succeed (result: ${CHANGES_RESULT})"
+            exit 1
+          fi
+          if [ "${RUN_TESTS}" = "false" ]; then
+            echo "No relevant paths changed — required check passes."
+            exit 0
+          fi
+          if [ "${TESTS_RESULT}" != "success" ]; then
+            echo "ty result: ${TESTS_RESULT}"
+            exit 1
+          fi
+          echo "ty passed."
 
   # web/lib/shared/src/api/openapi.ts holds the types of the backend API for web
   # and mobile. This job fails when a backend change leaves the file stale.
@@ -127,13 +156,12 @@ jobs:
       - name: Check the generated API types
         run: web/tools/openapi-types/generate.sh --check
 
-  # Keeps the pull request in the merge queue while RunsOn reruns mypy-check
-  # after an EC2 Spot interruption. The gate fails when mypy-check fails for any
-  # other reason. Require "mypy-check-gate / pass" in the main ruleset, not
-  # "mypy-check".
+  # Keeps the pull request in the merge queue while RunsOn reruns ty after an EC2
+  # Spot interruption. The gate fails when ty fails for any other reason. Require
+  # "mypy-check-gate / pass" in the main ruleset, not "mypy-check".
   mypy-check-gate:
     if: ${{ always() && needs.changes.outputs.python == 'true' }}
-    needs: [changes, mypy-check]
+    needs: [changes, ty]
     permissions:
       actions: read
       checks: read
