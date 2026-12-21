@@ -242,42 +242,44 @@ export default function InputImage({
             }}
           />
           <div className="opal-input-image-action">
-            {src ? (
-              <Dropdown
-                open={menuOpen}
-                onOpenChange={setMenuOpen}
-                disabled={blocked}
-                width={40}
-                align="start"
-              >
-                <Dropdown.Trigger asChild>
-                  <Button
-                    icon={SvgEdit}
-                    prominence="secondary"
-                    size={buttonSize}
-                    // Not the outline of an open secondary trigger.
-                    interaction={engaged ? "hover" : undefined}
-                    disabled={blocked}
-                    aria-label={ariaLabel ?? strings.imageEdit}
-                  >
-                    {label}
-                  </Button>
-                </Dropdown.Trigger>
-                <Dropdown.Data label={strings.imageOptions} items={items} />
-              </Dropdown>
-            ) : (
-              <Button
-                icon={SvgEdit}
-                prominence="secondary"
-                size={buttonSize}
-                interaction={engaged ? "hover" : undefined}
-                disabled={blocked}
-                aria-label={ariaLabel ?? strings.imageUpload}
-                onClick={openFilePicker}
-              >
-                {label}
-              </Button>
-            )}
+            {/* One button in every state, so it keeps focus while its
+                image changes. A save does not disable it, for the same
+                reason: it ignores clicks meanwhile. */}
+            <Dropdown
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              disabled={!src || blocked}
+              width={40}
+              align="start"
+            >
+              <Dropdown.Trigger asChild>
+                <Button
+                  icon={SvgEdit}
+                  prominence="secondary"
+                  size={buttonSize}
+                  // Not the outline of an open secondary trigger.
+                  interaction={engaged ? "hover" : undefined}
+                  disabled={disabled}
+                  aria-busy={busy || undefined}
+                  {...(src
+                    ? { "aria-label": ariaLabel ?? strings.imageEdit }
+                    : {
+                        // No image: the button opens the file picker, not
+                        // a menu.
+                        "aria-label": ariaLabel ?? strings.imageUpload,
+                        "aria-haspopup": undefined,
+                        "aria-expanded": undefined,
+                        "aria-controls": undefined,
+                        onClick: () => {
+                          if (!blocked) openFilePicker();
+                        },
+                      })}
+                >
+                  {label}
+                </Button>
+              </Dropdown.Trigger>
+              <Dropdown.Data label={strings.imageOptions} items={items} />
+            </Dropdown>
           </div>
         </div>
       </InputTooltip>

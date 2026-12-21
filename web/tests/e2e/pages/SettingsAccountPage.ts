@@ -86,14 +86,22 @@ export class SettingsAccountPage {
     releaseProfile();
   }
 
-  /** Any image in the upload button. It has none: it shows the initials. */
+  /** The photo control: the image, with its button on top. */
+  get photoPicker(): Locator {
+    return this.page.locator(".opal-input-image").filter({
+      has: this.page.getByRole("button", { name: /profile photo/ }),
+    });
+  }
+
+  /** Any image in the photo control. Without a photo it has none: it shows
+   * the initials. */
   get uploadPhotoButtonImage(): Locator {
-    return this.uploadPhotoButton.locator("img");
+    return this.photoPicker.locator("img");
   }
 
   /** The photo the avatar shows, once there is one. */
   get avatarPhoto(): Locator {
-    return this.editPhotoButton.locator("img[src*='/profile-image']");
+    return this.photoPicker.locator("img[src*='/profile-image']");
   }
 
   /** Pick a file; the crop dialog opens for it. */
