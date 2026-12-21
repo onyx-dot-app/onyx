@@ -1090,10 +1090,12 @@ class LitellmLLM(LLM):
             )
 
         self._model_kwargs = copy.deepcopy(model_kwargs)
-        self._guards_requests = bool(
-            self._api_base
-            or model_kwargs.get("api_base")
-            or model_kwargs.get("base_url")
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            sends_to_configured_base_url,
+        )
+
+        self._guards_requests = bool(self._api_base) or sends_to_configured_base_url(
+            model_kwargs
         )
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()

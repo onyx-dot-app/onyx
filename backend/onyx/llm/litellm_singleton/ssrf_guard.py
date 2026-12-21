@@ -9,7 +9,8 @@ clients, or an ``HTTPHandler`` that LiteLLM builds with
 ``SSRFGuardClient``. Outside it they connect without the guard."""
 
 import os
-from collections.abc import Iterator
+import threading
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Any
@@ -22,6 +23,8 @@ from onyx.utils.url import SSRFGuardClient
 _POLICY = configured_server_ssrf_params(allow_loopback=True)
 # The OpenAI SDK limits, as LiteLLM's shared clients serve every provider.
 _SHARED_LIMITS = httpx.Limits(max_connections=1000, max_keepalive_connections=100)
+_SHARED_TIMEOUT = httpx.Timeout(600.0)
+_BASE_URL_KWARGS = ("api_base", "base_url")
 
 _guarded: ContextVar[bool] = ContextVar("litellm_ssrf_guarded", default=False)
 
@@ -35,6 +38,12 @@ def guard_litellm_requests(enabled: bool) -> Iterator[None]:
         yield
     finally:
         _guarded.reset(token)
+
+
+def sends_to_configured_base_url(call_kwargs: Mapping[str, Any]) -> bool:
+    """Whether a LiteLLM call with ``call_kwargs`` goes to a base URL that an
+    admin configured, from any source."""
+    return any(call_kwargs.get(key) for key in _BASE_URL_KWARGS)
 
 
 def _client_kwargs(timeout: float | httpx.Timeout) -> dict[str, Any]:
@@ -64,18 +73,37 @@ def litellm_http_client(timeout: float, *, guarded: bool) -> httpx.Client:
 
 
 class _GuardSwitchTransport(httpx.BaseTransport):
-    """Sends each request through ``guarded`` inside
-    ``guard_litellm_requests`` and through ``plain`` outside it. Both clients
-    keep environment proxies, which a client built on a given transport
-    ignores."""
+    """Sends each request through an ``SSRFGuardClient`` inside
+    ``guard_litellm_requests`` and through a plain client outside it. The
+    inner clients apply environment proxies and the TLS settings LiteLLM
+    resolves when the request is sent. The calling client follows redirects,
+    so each hop comes back through this transport."""
 
-    def __init__(self, guarded: httpx.Client, plain: httpx.Client) -> None:
-        self._guarded = guarded
-        self._plain = plain
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._clients: dict[tuple[Any, ...], httpx.Client] = {}
+
+    def _client(self, guarded: bool) -> httpx.Client:
+        kwargs: dict[str, Any] = {
+            **_client_kwargs(_SHARED_TIMEOUT),
+            "limits": _SHARED_LIMITS,
+        }
+        key = (guarded, kwargs["verify"], kwargs["cert"])
+        with self._lock:
+            client = self._clients.get(key)
+            if client is None:
+                client = (
+                    SSRFGuardClient(_POLICY, **kwargs)
+                    if guarded
+                    else httpx.Client(**kwargs)
+                )
+                self._clients[key] = client
+        return client
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
-        client = self._guarded if _guarded.get() else self._plain
-        return client._transport_for_url(request.url).handle_request(request)
+        return self._client(_guarded.get()).send(
+            request, stream=True, follow_redirects=False
+        )
 
     def close(self) -> None:
         # Many LiteLLM clients share this transport; closing one must not
@@ -85,16 +113,14 @@ class _GuardSwitchTransport(httpx.BaseTransport):
 
 def install_litellm_ssrf_guard() -> None:
     import litellm
+    from litellm.llms.custom_httpx.http_handler import blocked_cookie_jar
 
-    kwargs: dict[str, Any] = {
-        **_client_kwargs(httpx.Timeout(600.0)),
-        "limits": _SHARED_LIMITS,
-    }
-    transport = _GuardSwitchTransport(
-        SSRFGuardClient(_POLICY, **kwargs), httpx.Client(**kwargs)
-    )
+    transport = _GuardSwitchTransport()
     # LiteLLM reads this attribute with getattr; it does not declare it.
     setattr(litellm, "sync_transport", transport)  # noqa: B010
     litellm.client_session = httpx.Client(
-        transport=transport, follow_redirects=True, timeout=httpx.Timeout(600.0)
+        transport=transport,
+        follow_redirects=True,
+        timeout=_SHARED_TIMEOUT,
+        cookies=blocked_cookie_jar(),
     )

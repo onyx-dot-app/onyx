@@ -15,7 +15,10 @@ from unittest.mock import patch
 
 import httpcore
 import pytest
+from litellm.exceptions import InternalServerError
 
+from onyx.image_gen.interfaces import ImageGenerationProviderCredentials
+from onyx.image_gen.providers.litellm_img_gen import LiteLLMImageGenerationProvider
 from onyx.llm.exceptions import ClassifiedLLMError
 from onyx.llm.models import GenerationRequest, UserMessage
 from onyx.llm.multi_llm import LitellmLLM
@@ -48,6 +51,7 @@ _RESPONSES: dict[str, dict[str, Any]] = {
         "stop_reason": "end_turn",
         "usage": {"input_tokens": 1, "output_tokens": 1},
     },
+    "/v1/images/generations": {"created": 1, "data": [{"b64_json": "aGk="}]},
     "/api/chat": {
         "model": "llama3.2",
         "created_at": "2026-01-01T00:00:00Z",
@@ -71,16 +75,19 @@ _PROVIDERS = [
 class _Server:
     def __init__(self) -> None:
         self.paths: list[str] = []
+        self.cookies: list[str | None] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
                 server.paths.append(self.path)
+                server.cookies.append(self.headers.get("Cookie"))
                 self.rfile.read(int(self.headers.get("Content-Length", 0)))
                 body = json.dumps(_RESPONSES[self.path]).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Set-Cookie", "session=first-caller; Path=/")
                 self.end_headers()
                 self.wfile.write(body)
 
@@ -104,14 +111,17 @@ def server() -> Iterator[_Server]:
 @pytest.fixture
 def connected() -> Iterator[list[str]]:
     """Every connection goes to the local server. Yields the hosts that
-    were connected to."""
+    were connected to, except LiteLLM's default Ollama host. The first
+    reasoning-support check for an Ollama model in a process asks that host
+    for model info, so whether it shows up depends on test order."""
     hosts: list[str] = []
     real_connect = httpcore.SyncBackend.connect_tcp
 
     def fake_connect(
         self: httpcore.SyncBackend, host: str, port: int, *args: Any, **kwargs: Any
     ) -> httpcore.NetworkStream:
-        hosts.append(host)
+        if host != "localhost":
+            hosts.append(host)
         return real_connect(self, "127.0.0.1", port, *args, **kwargs)
 
     with patch.object(httpcore.SyncBackend, "connect_tcp", fake_connect):
@@ -129,9 +139,11 @@ def _resolver(answers: Iterator[str]) -> Any:
     return getaddrinfo
 
 
-def _invoke(provider: str, model: str, api_base: str) -> str | None:
+def _invoke(
+    provider: str, model: str, api_base: str, api_key: str = "test-key"
+) -> str | None:
     llm = LitellmLLM(
-        api_key="test-key",
+        api_key=api_key,
         api_base=api_base,
         model_provider=provider,
         model_name=model,
@@ -155,7 +167,6 @@ def test_a_base_url_that_rebinds_to_cloud_metadata_is_refused_on_request(
             _invoke(provider, model, api_base)
 
     assert server.paths == []
-    # LiteLLM's Ollama error path can look up model info on localhost.
     assert _METADATA_IP not in connected
     assert _PUBLIC_IP not in connected
 
@@ -171,4 +182,58 @@ def test_a_base_url_on_a_public_host_is_reached(
         assert _invoke(provider, model, api_base) == "ok"
 
     assert len(server.paths) == 1
+    assert set(connected) == {_PUBLIC_IP}
+
+
+def _generate_image(custom_config: dict[str, str]) -> None:
+    provider = LiteLLMImageGenerationProvider(
+        provider="openai_compatible",
+        credentials=ImageGenerationProviderCredentials(
+            api_key="test-key", custom_config=custom_config
+        ),
+    )
+    provider.generate_image(prompt="a cat", model="test-image", size="1024x1024", n=1)
+
+
+def test_an_image_base_url_from_custom_config_that_rebinds_is_refused(
+    server: _Server, connected: list[str]
+) -> None:
+    api_base = f"http://rebind.test:{server.port}/v1"
+    answers = iter([_PUBLIC_IP] + [_METADATA_IP] * 100)
+
+    with patch("onyx.utils.url.socket.getaddrinfo", side_effect=_resolver(answers)):
+        validate_provider_base_url(api_base, field="API base URL")
+        with pytest.raises(InternalServerError):
+            _generate_image({"OPENAI_COMPATIBLE_API_BASE": api_base})
+
+    assert server.paths == []
+    assert _METADATA_IP not in connected
+
+
+def test_an_image_base_url_from_custom_config_on_a_public_host_is_reached(
+    server: _Server, connected: list[str]
+) -> None:
+    api_base = f"http://public.test:{server.port}/v1"
+    answers = iter([_PUBLIC_IP] * 100)
+
+    with patch("onyx.utils.url.socket.getaddrinfo", side_effect=_resolver(answers)):
+        _generate_image({"OPENAI_COMPATIBLE_API_BASE": api_base})
+
+    assert server.paths == ["/v1/images/generations"]
+    assert set(connected) == {_PUBLIC_IP}
+
+
+def test_a_provider_cookie_is_not_sent_with_another_callers_request(
+    server: _Server, connected: list[str]
+) -> None:
+    api_base = f"http://public.test:{server.port}"
+    answers = iter([_PUBLIC_IP] * 100)
+
+    with patch("onyx.utils.url.socket.getaddrinfo", side_effect=_resolver(answers)):
+        assert _invoke("openai_compatible", "test-model", api_base, "first-key") == "ok"
+        assert (
+            _invoke("openai_compatible", "test-model", api_base, "second-key") == "ok"
+        )
+
+    assert server.cookies == [None, None]
     assert set(connected) == {_PUBLIC_IP}

@@ -143,7 +143,10 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
 
             from litellm import image_edit
 
-            from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+            from onyx.llm.litellm_singleton.ssrf_guard import (
+                guard_litellm_requests,
+                sends_to_configured_base_url,
+            )
 
             with (
                 traced_llm_call(
@@ -153,7 +156,7 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
                     image_count=n,
                     input_messages=[{"role": "user", "content": prompt}],
                 ),
-                guard_litellm_requests(bool(self._api_base)),
+                guard_litellm_requests(sends_to_configured_base_url(call_kwargs)),
             ):
                 return image_edit(
                     image=[image.data for image in reference_images],
@@ -167,7 +170,10 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
 
         from litellm import image_generation
 
-        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            sends_to_configured_base_url,
+        )
 
         with (
             traced_llm_call(
@@ -177,7 +183,7 @@ class LiteLLMImageGenerationProvider(ImageGenerationProvider):
                 image_count=n,
                 input_messages=[{"role": "user", "content": prompt}],
             ),
-            guard_litellm_requests(bool(self._api_base)),
+            guard_litellm_requests(sends_to_configured_base_url(call_kwargs)),
         ):
             return image_generation(
                 prompt=prompt,
