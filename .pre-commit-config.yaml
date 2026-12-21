@@ -230,9 +230,9 @@ repos:
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
         # non-standard YAML this repo uses on purpose: custom tags
-        # (CloudFormation `!Ref`, docker-compose `!reset`) and multi-document
-        # files (e.g. vendored CRDs). Helm chart templates are excluded instead —
-        # their Go templating (`{{ ... }}`) isn't parseable as YAML at all.
+        # (docker-compose `!reset`) and multi-document files (e.g. vendored
+        # CRDs). Helm chart templates are excluded instead — their Go
+        # templating (`{{ ... }}`) isn't parseable as YAML at all.
         args: ["--unsafe"]
         exclude: >-
           (?x)^deployment/helm/charts/onyx/(templates|templates_disabled)/
