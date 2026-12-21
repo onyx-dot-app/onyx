@@ -129,13 +129,16 @@ def format_document_soup(
     - List elements are separated by newline and start with a hyphen
     """
     segments: list[tuple[bool, str]] = []
-
-    def _append_segment(content: str, is_pre: bool = False) -> None:
-        if content:
-            segments.append((is_pre, content))
-
     list_element_start = False
     last_added_newline = False
+
+    def _append_segment(content: str, is_pre: bool = False) -> None:
+        if not content:
+            return
+        if segments and segments[-1][0] == is_pre:
+            segments[-1] = (is_pre, segments[-1][1] + content)
+        else:
+            segments.append((is_pre, content))
 
     for e in document.descendants:
         if isinstance(e, bs4.element.NavigableString):
@@ -159,22 +162,22 @@ def format_document_soup(
 
             if element_text:
                 content_to_add = format_element_text(
-                element_text,
-                _get_ancestor_link_href(e, in_table),
-                preserve_newlines=preserve_pre,
-            )
+                    element_text,
+                    _get_ancestor_link_href(e, in_table),
+                    preserve_newlines=preserve_pre,
+                )
 
-            # Don't join separate elements without any spacing
-            if (
-                not preserve_pre
-                and segments
-                and not segments[-1][1][-1].isspace()
-                and content_to_add
-                and not content_to_add[0].isspace()
-            ):
-                _append_segment(" ")
+                # Don't join separate elements without any spacing outside standalone pre blocks
+                if (
+                    not preserve_pre
+                    and segments
+                    and not segments[-1][1][-1].isspace()
+                    and content_to_add
+                    and not content_to_add[0].isspace()
+                ):
+                    _append_segment(" ")
 
-            _append_segment(content_to_add, is_pre=preserve_pre)
+                _append_segment(content_to_add, is_pre=preserve_pre)
 
                 list_element_start = False
         elif isinstance(e, bs4.element.Tag):
@@ -200,6 +203,7 @@ def format_document_soup(
             elif e.name == "li":
                 _append_segment("\n- ")
                 list_element_start = True
+
     return _normalize_segments(segments)
 
 
