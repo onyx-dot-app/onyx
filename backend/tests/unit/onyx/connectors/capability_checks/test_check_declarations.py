@@ -262,6 +262,7 @@ _SIGN_IN_CHECK_IDS: dict[DocumentSource, frozenset[str]] = {
     DocumentSource.AZURE_DATALAKE: frozenset({"adls_sign_in"}),
     DocumentSource.EGNYTE: frozenset({"egnyte_token"}),
     DocumentSource.SMB: frozenset({"smb_sign_in"}),
+    DocumentSource.DEALCLOUD: frozenset({"dealcloud_sign_in"}),
 }
 
 
