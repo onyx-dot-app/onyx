@@ -39,14 +39,9 @@
  * are still respected in the render loop.
  */
 
-import {
-  useState,
-  useRef,
-  useEffect,
-  useLayoutEffect,
-  useCallback,
-} from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { Header } from "@tanstack/react-table";
+import useElementWidth from "@opal/hooks/useElementWidth";
 
 /** Extracted config ready to pass to useColumnWidths. */
 export interface WidthConfig {
@@ -76,24 +71,6 @@ interface UseColumnWidthsReturn {
     columnId: string,
     neighborId: string
   ) => (event: React.MouseEvent | React.TouchEvent) => void;
-}
-
-/** Tracks an element's content width via ResizeObserver, returning a ref and the current width. */
-function useElementWidth(): [React.RefObject<HTMLDivElement | null>, number] {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    setWidth(el.clientWidth);
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) setWidth(entry.contentRect.width);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, width];
 }
 
 /** Converts column weights into pixel widths, enforcing per-column minimums and fixed-column sizes. */
@@ -268,7 +245,7 @@ export default function useColumnWidths({
   columnWeights = {},
   columnMinWidths,
 }: UseColumnWidthsOptions): UseColumnWidthsReturn {
-  const [containerRef, containerWidth] = useElementWidth();
+  const [containerRef, containerWidth] = useElementWidth<HTMLDivElement>();
   const [customWeights, setCustomWeights] = useState<Record<string, number>>(
     {}
   );

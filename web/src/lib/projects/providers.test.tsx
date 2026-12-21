@@ -6,8 +6,8 @@ import englishMessages from "@/i18n/messages/en.json";
 import { ProjectsProvider, useProjectsContext } from "@/lib/projects/providers";
 import { type ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import { ChatFileType } from "@/app/app/types";
-import type { UploadFilesOptions } from "@/lib/projects/svc";
-import { cancelUpload } from "@/lib/projects/uploadProgress";
+import type { UploadProgressOptions } from "@/lib/upload/postWithProgress";
+import { cancelUpload } from "@/lib/upload/progress";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { mockFetch } from "@tests/setup/integrationTestUtils";
 
@@ -512,7 +512,7 @@ describe("ProjectsContext beginUpload cancel", () => {
         _projectId: number | null,
         _tempIds: string[],
         _incognito: string | null,
-        options: UploadFilesOptions
+        options: UploadProgressOptions
       ) =>
         new Promise((_resolve, reject) => {
           signal = options.signal;
@@ -601,14 +601,14 @@ describe("ProjectsContext beginUpload cancel", () => {
   });
   it("deletes a file cancelled after its whole body was sent", async () => {
     let finishUpload: (value: unknown) => void = () => {};
-    let uploadOptions: UploadFilesOptions = {};
+    let uploadOptions: UploadProgressOptions = {};
     mockUploadFiles.mockImplementation(
       (
         _files: File[],
         _projectId: number | null,
         _tempIds: string[],
         _incognito: string | null,
-        options: UploadFilesOptions
+        options: UploadProgressOptions
       ) =>
         new Promise((resolve) => {
           uploadOptions = options;
@@ -656,14 +656,14 @@ describe("ProjectsContext beginUpload cancel", () => {
 
   it("unlinks a cancelled project upload, deletes it, then refreshes", async () => {
     let finishUpload: (value: unknown) => void = () => {};
-    let uploadOptions: UploadFilesOptions = {};
+    let uploadOptions: UploadProgressOptions = {};
     mockUploadFiles.mockImplementation(
       (
         _files: File[],
         _projectId: number | null,
         _tempIds: string[],
         _incognito: string | null,
-        options: UploadFilesOptions
+        options: UploadProgressOptions
       ) =>
         new Promise((resolve) => {
           uploadOptions = options;
@@ -738,14 +738,14 @@ describe("ProjectsContext beginUpload cancel", () => {
 
   it("a kept file that finishes during the cleanup does not refresh before it", async () => {
     let finishUpload: (value: unknown) => void = () => {};
-    let uploadOptions: UploadFilesOptions = {};
+    let uploadOptions: UploadProgressOptions = {};
     mockUploadFiles.mockImplementation(
       (
         _files: File[],
         _projectId: number | null,
         _tempIds: string[],
         _incognito: string | null,
-        options: UploadFilesOptions
+        options: UploadProgressOptions
       ) =>
         new Promise((resolve) => {
           uploadOptions = options;
