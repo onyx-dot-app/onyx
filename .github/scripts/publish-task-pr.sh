@@ -72,7 +72,7 @@ The task validation and required pull request checks validate this update.
 ## Additional Options
 
 - [ ] Deploy this PR to preview.
-- [ ] [Optional] Please cherry-pick this PR to the latest release version.
+- [ ] [Optional] Please cherry-pick this PR to the three latest release branches.
 BODY
 if [ -z "$existing" ]; then
   gh pr create --base "$base" --head "$BRANCH" --title "$PR_TITLE" --body-file "$body"
