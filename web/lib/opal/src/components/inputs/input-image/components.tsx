@@ -194,6 +194,18 @@ export default function InputImage({
               ))
             )}
           </div>
+          {/* The rest of the image does what the button does. It is not a
+              second control: the button is the one for the keyboard and
+              for screen readers. */}
+          <div
+            className="opal-input-image-hit"
+            role="presentation"
+            onClick={() => {
+              if (blocked) return;
+              if (src) setMenuOpen(true);
+              else openFilePicker();
+            }}
+          />
           <div className="opal-input-image-action">
             {src ? (
               <Dropdown

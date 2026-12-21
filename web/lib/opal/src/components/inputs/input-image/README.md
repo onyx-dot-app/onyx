@@ -13,8 +13,9 @@ gives the current image and saves the result.
   on a touch screen. While one of those three is open, it holds its hover look.
 - **The blur:** while the button shows on hover, on focus or with one of those
   three open, the image behind it is blurred inside its circle.
-- **The whole image is the button:** a click anywhere on the circle does what
-  the button does, and the menu opens from the button.
+- **The whole image is clickable:** a click anywhere on the circle does what
+  the button does, and the menu opens from the button. The button has its
+  hover look only while the pointer is on the button itself.
 - **No image:** the button opens the file picker. The default placeholder is
   a dashed circle with a `text-02` plus; the plus gives its place to the
   button on hover and focus.

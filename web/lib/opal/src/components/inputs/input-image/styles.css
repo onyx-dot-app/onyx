@@ -1,7 +1,7 @@
 @reference "#reference.css";
 
 .opal-input-image {
-  @apply relative flex shrink-0 overflow-hidden rounded-full;
+  @apply relative flex shrink-0 rounded-full;
 }
 .opal-input-image[data-busy] {
   @apply cursor-not-allowed;
@@ -58,13 +58,13 @@
 .opal-input-image-action {
   @apply absolute inset-0 m-auto flex size-fit opacity-0 transition-opacity duration-150 no-hover:opacity-100;
 }
-/* The button's hit area is the whole circle, clipped by the control: a click
-   anywhere on the image is a click on the button, and the menu stays
-   anchored to the button itself. */
-.opal-input-image-action button::after {
-  content: "";
-  position: absolute;
-  inset: -100vmax;
+/* The rest of the circle: a click there does what the button does, but its
+   hover does not give the button its hover look. */
+.opal-input-image-hit {
+  @apply absolute inset-0 cursor-pointer rounded-full;
+}
+.opal-input-image[data-busy] > .opal-input-image-hit {
+  @apply cursor-not-allowed;
 }
 
 .opal-input-image:is(:hover, :focus-within, [data-open])
