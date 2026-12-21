@@ -68,6 +68,31 @@ def test_pre_inside_table_strips_newlines() -> None:
     html = "<table><tr><td><pre>cell 1\ncell 2</pre></td></tr></table>"
     assert parse_html_page_basic(html) == "cell 1 cell 2"
 
+
+def test_pre_preserves_markdown_links(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        html_utils,
+        "HTML_BASED_CONNECTOR_TRANSFORM_LINKS_STRATEGY",
+        HtmlBasedConnectorTransformLinksStrategy.MARKDOWN,
+    )
+    html = '<pre><a href="https://example.com">link</a></pre>'
+    assert parse_html_page_basic(html) == "[link](https://example.com)"
+
+    multiline_html = '<pre><a href="https://example.com">line 1\nline 2</a></pre>'
+    assert parse_html_page_basic(multiline_html) == (
+        "[line 1\nline 2](https://example.com)"
+    )
+
+
+def test_pre_preserves_whitespace_and_adjacent_inline_nodes() -> None:
+    indented = "<pre>  def f():\n\n      return 1</pre>"
+    assert parse_html_page_basic(indented) == "  def f():\n\n      return 1"
+
+    adjacent = "<pre><span>a</span><span>b</span></pre>"
+    assert parse_html_page_basic(adjacent) == "ab"
+
     cr_html = "<table><tr><td><pre>a\rb</pre></td><td>c</td></tr></table>"
     soup = bs4.BeautifulSoup(cr_html, "html.parser")
     assert html_utils.format_document_soup(soup) == "a b\tc"
