@@ -236,9 +236,12 @@ def _agent_output(**overrides: dict[str, Any]) -> dict[str, Any]:
     return {"providers": providers, "summary": "summary"}
 
 
-def _build(agent_output: dict[str, Any]) -> RecommendedModelsFile:
+def _build(
+    agent_output: dict[str, Any],
+    previous: RecommendedModelsFile = PREVIOUS,
+) -> RecommendedModelsFile:
     recommendations, _, _ = validate_and_build(
-        agent_output, PREVIOUS, CATALOG, RULES_PATH, date(2026, 12, 21)
+        agent_output, previous, PREVIOUS, CATALOG, RULES_PATH, date(2026, 12, 21)
     )
     return recommendations
 
@@ -286,3 +289,42 @@ def test_accepts_a_newer_lineup() -> None:
         "gpt-6.3-astra",
         "gpt-6.1-terra",
     ]
+
+
+def test_repair_can_restore_a_published_model() -> None:
+    failed_draft = RecommendedModelsFile(
+        version="1.41",
+        updated_at="2026-12-21T00:00:00Z",
+        providers={
+            **PREVIOUS.providers,
+            "openai": ProviderSection(
+                default_model="gpt-6.2-sol",
+                additional_visible_models=[
+                    RecommendedModel(name="gpt-6.2-sol"),
+                    RecommendedModel(name="gpt-6.3-astra"),
+                ],
+            ),
+        },
+    )
+
+    recommendations = _build(
+        _agent_output(openai=_section("gpt-6.2-sol", ["gpt-6.2-sol", "gpt-6-luna"])),
+        previous=failed_draft,
+    )
+
+    assert [
+        m.name for m in recommendations.providers["openai"].additional_visible_models
+    ] == ["gpt-6.2-sol", "gpt-6-luna"]
+
+
+def test_rejects_an_openrouter_vendor_outside_the_rules() -> None:
+    output = _agent_output(
+        openrouter=_section(
+            "z-ai/glm-5.4", ["z-ai/glm-5.4", "anthropic/claude-opus-5.5"]
+        )
+    )
+
+    with pytest.raises(
+        ValueError, match="'anthropic/claude-opus-5.5' is a anthropic model"
+    ):
+        _build(output)

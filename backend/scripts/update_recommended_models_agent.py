@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.request
 from collections import deque
@@ -46,6 +47,7 @@ from openai_agent import (  # ty: ignore[unresolved-import]  # noqa: E402
 )
 
 BACKEND_DIR = SCRIPT_DIR.parent
+REPO_ROOT = BACKEND_DIR.parent
 DEFAULT_OUTPUT = (
     BACKEND_DIR / "onyx" / "llm" / "well_known_providers" / "recommended-models.json"
 )
@@ -176,7 +178,11 @@ def load_rules(path: Path) -> dict[str, SectionRules]:
 
 
 def load_previous(path: Path) -> RecommendedModelsFile:
-    payload = json.loads(path.read_text())
+    return _parse_file(path.read_text())
+
+
+def _parse_file(text: str) -> RecommendedModelsFile:
+    payload = json.loads(text)
     return RecommendedModelsFile(
         version=payload["version"],
         updated_at=payload["updated_at"],
@@ -193,6 +199,23 @@ def load_previous(path: Path) -> RecommendedModelsFile:
             for section_name, section in payload["providers"].items()
         },
     )
+
+
+def load_published(path: Path) -> RecommendedModelsFile | None:
+    """The file as deployments read it from origin/main, or None outside git."""
+    try:
+        relative = path.resolve().relative_to(REPO_ROOT)
+        text = subprocess.run(
+            ["git", "show", f"origin/main:{relative.as_posix()}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        ).stdout
+    except (ValueError, OSError, subprocess.SubprocessError):
+        return None
+    return _parse_file(text)
 
 
 def fetch_catalog(url: str, timeout: float) -> list[CatalogModel]:
@@ -229,8 +252,6 @@ def derive_native_name(model: CatalogModel, section: SectionRules) -> str:
 def section_catalog(
     section: SectionRules, catalog: list[CatalogModel]
 ) -> list[CatalogModel]:
-    if section.id_transform == "keep_full_id":
-        return catalog
     return [model for model in catalog if model.vendor in section.vendors]
 
 
@@ -565,7 +586,6 @@ def _alias_to_native(
     """
     aliases: dict[str, str] = {}
     foreign: dict[str, str] = {}
-    keep_full: bool = section_rules.id_transform == "keep_full_id"
     vendors: set[str] = set(section_rules.vendors)
     for model in catalog:
         vendor: str = model.vendor
@@ -573,7 +593,7 @@ def _alias_to_native(
         names: list[str] = [model.id, native]
         if "/" in model.id:
             names.append(model.id.split("/", 1)[1])
-        if keep_full or vendor in vendors:
+        if vendor in vendors:
             aliases.update(dict.fromkeys(names, native))
         else:
             # Keyed loosely: another section's transform may have turned
@@ -636,6 +656,7 @@ def _build_provider_section(
     pick: dict[str, Any],
     section_rules: SectionRules,
     previous_section: ProviderSection,
+    published_section: ProviderSection | None,
     catalog: list[CatalogModel],
     today: date,
     errors: list[str],
@@ -706,8 +727,11 @@ def _build_provider_section(
                 "premium tiers may only be additional visible models"
             )
 
+    # A repair starts from the failed PR head, so the published models on main
+    # also count as current: restoring one is not a downgrade.
+    current_names = previous_names | {m.name for m in visible_models(published_section)}
     _reject_older_additions(
-        section_name, deduped, previous_names, catalog_by_native, errors
+        section_name, deduped, current_names, catalog_by_native, errors
     )
 
     # Soft checks: recommend, don't reject
@@ -769,6 +793,7 @@ def _reject_older_additions(
 def validate_and_build(
     agent_output: dict[str, Any],
     previous: RecommendedModelsFile,
+    published: RecommendedModelsFile,
     catalog: list[CatalogModel],
     rules_path: Path,
     today: date,
@@ -807,6 +832,7 @@ def validate_and_build(
             pick,
             rules[section_name],
             previous.providers[section_name],
+            published.providers.get(section_name),
             catalog,
             today,
             errors,
@@ -925,6 +951,7 @@ def main(argv: list[str] | None = None) -> int:
 
     rules = load_rules(args.rules)
     previous: RecommendedModelsFile = load_previous(args.output)
+    published: RecommendedModelsFile = load_published(args.output) or previous
     catalog: list[CatalogModel]
     if args.catalog_file:
         catalog = load_catalog_file(args.catalog_file)
@@ -975,7 +1002,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             agent_output = json.loads(extract_output_text(response))
             recommendations, rationales, warnings = validate_and_build(
-                agent_output, previous, catalog, args.rules, today
+                agent_output, previous, published, catalog, args.rules, today
             )
             error = None
             break

@@ -13,9 +13,9 @@
 ### cost too much to be the Auto-mode default.
 ###
 ### When the PR's provider chat tests fail on the auto branch, triage-failure
-### reruns them if every error is transient (timeouts, rate limits, 5xx). Only a
-### provider rejecting a model, or a failure that outlasts the reruns, sends the
-### logs back to the agent to fix its picks.
+### reruns the failed jobs while every error is transient (timeouts, rate
+### limits, 5xx) and waits for each attempt. Only a provider rejecting a model,
+### or a failure that outlasts the reruns, sends the logs back to the agent.
 
 name: Update Recommended Models
 
@@ -50,13 +50,18 @@ env:
   MAX_CHAT_TEST_ATTEMPTS: 3
 
 jobs:
+  # Owns the whole retry loop for one failed chat test run: it reruns the
+  # failed jobs and waits for each attempt itself. A rerun started with
+  # GITHUB_TOKEN may not send a new workflow_run event, so later attempts do
+  # not start their own triage.
   triage-failure:
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: write # rerun the failed chat test jobs
@@ -77,7 +82,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           FAILED_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           pr_head="$(gh pr list --repo "${REPO}" --state open --head "${BRANCH}" \
@@ -88,19 +92,37 @@ jobs:
             exit 0
           fi
 
-          gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${RUN_ATTEMPT}" \
-            --log-failed > /tmp/failed.log || true
-          verdict="$(python3 backend/scripts/update_recommended_models_agent.py \
-            --classify-failure /tmp/failed.log)"
+          attempt=1
+          while true; do
+            gh run view "${RUN_ID}" --repo "${REPO}" --attempt "${attempt}" \
+              --log-failed > /tmp/failed.log || true
+            verdict="$(python3 backend/scripts/update_recommended_models_agent.py \
+              --classify-failure /tmp/failed.log)"
+            if [ "${verdict}" = "repair" ] || [ "${attempt}" -ge "${MAX_CHAT_TEST_ATTEMPTS}" ]; then
+              echo "::notice::Chat test failure needs a repair (verdict ${verdict}, attempt ${attempt})."
+              echo "repair=true" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
 
-          if [ "${verdict}" = "rerun" ] && [ "${RUN_ATTEMPT}" -lt "${MAX_CHAT_TEST_ATTEMPTS}" ]; then
-            echo "::notice::Transient chat test failure (attempt ${RUN_ATTEMPT}). Rerunning the failed jobs."
+            echo "::notice::Transient chat test failure (attempt ${attempt}). Rerunning the failed jobs."
             gh run rerun "${RUN_ID}" --repo "${REPO}" --failed
-            echo "repair=false" >> "${GITHUB_OUTPUT}"
-          else
-            echo "::notice::Chat test failure needs a repair (verdict ${verdict}, attempt ${RUN_ATTEMPT})."
-            echo "repair=true" >> "${GITHUB_OUTPUT}"
-          fi
+            attempt=$((attempt + 1))
+            while true; do
+              sleep 60
+              state="$(gh run view "${RUN_ID}" --repo "${REPO}" \
+                --json attempt,status,conclusion \
+                --jq '"\(.attempt) \(.status) \(.conclusion)"')"
+              read -r current status conclusion <<< "${state}"
+              if [ "${current}" -ge "${attempt}" ] && [ "${status}" = "completed" ]; then
+                break
+              fi
+            done
+            if [ "${conclusion}" = "success" ]; then
+              echo "::notice::Chat tests passed on attempt ${attempt}."
+              echo "repair=false" >> "${GITHUB_OUTPUT}"
+              exit 0
+            fi
+          done
 
   update-recommended-models:
     needs: [triage-failure]
