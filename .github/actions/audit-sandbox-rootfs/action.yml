@@ -4,12 +4,17 @@ inputs:
   digest:
     description: Digest of the staged image.
     required: true
+  test-run:
+    description: Pull the staged digest from the ephemeral ECR cache instead of Docker Hub.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
     - name: Install and audit the staged root drive
       env:
         DIGEST: ${{ inputs.digest }}
+        TEST_RUN: ${{ inputs.test-run }}
       shell: bash
       run: |
         set -euo pipefail
@@ -17,7 +22,11 @@ runs:
           echo "::error::Expected a staged image digest."
           exit 1
         fi
-        image="onyxdotapp/craft-fc-artifacts@${DIGEST}"
+        repo="onyxdotapp/craft-fc-artifacts"
+        if [ "${TEST_RUN}" = "true" ]; then
+          repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+        fi
+        image="${repo}@${DIGEST}"
         docker pull --platform linux/amd64 "${image}"
         dir="$(mktemp -d "${RUNNER_TEMP}/rootfs-audit.XXXXXX")"
         # The installer verifies the disk checksum before it renames the drive.
