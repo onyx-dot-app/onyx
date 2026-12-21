@@ -162,6 +162,21 @@ def mark_oauth_provider_client_granted(client_id: str) -> bool:
     return bool(cast(CursorResult[Any], result).rowcount)
 
 
+def clear_oauth_provider_client_awaiting_grant(client_id: str) -> None:
+    """Clear the flag for a client that redeems a grant. A pod that runs a
+    release without the flag can approve the consent and leave the flag set."""
+    with get_catalog_session() as session:
+        session.execute(
+            update(OAuthProviderClient)
+            .where(
+                OAuthProviderClient.client_id == client_id,
+                OAuthProviderClient.awaiting_grant,
+            )
+            .values(awaiting_grant=False)
+        )
+        session.commit()
+
+
 def _issue_tokens(
     session: Session, grant: OAuthProviderGrant, *, issue_refresh: bool, now: datetime
 ) -> OAuthProviderTokenPair:

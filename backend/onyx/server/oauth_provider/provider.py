@@ -36,6 +36,8 @@ from onyx.auth.oauth_provider import is_supported_oauth_provider_scope_request
 from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.oauth_provider import (
+    OAUTH_PROVIDER_STORAGE_ERRORS,
+    clear_oauth_provider_client_awaiting_grant,
     create_oauth_provider_grant__no_commit,
     get_oauth_provider_client,
     get_oauth_provider_owner,
@@ -71,7 +73,10 @@ from onyx.oauth_provider.models import (
     StoredOAuthProviderCode,
 )
 from onyx.utils.audit import AuditAction, AuditActor, AuditOutcome, emit_audit_event
+from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import get_current_tenant_id
+
+logger = setup_logger()
 
 _PKCE_CHALLENGE = re.compile(OAUTH_PROVIDER_SECRET_PATTERN)
 _UNSUPPORTED_SCOPE = "Only read:search, read:chat and write:chat access are supported"
@@ -248,6 +253,16 @@ def _revoke_token(token: str, *, client_id: str, resource: str) -> None:
     )
 
 
+def _clear_awaiting_grant(client_id: str) -> None:
+    # A CIMD client (an https:// client_id) has no registration row.
+    if client_id.startswith("https://"):
+        return
+    try:
+        clear_oauth_provider_client_awaiting_grant(client_id)
+    except OAUTH_PROVIDER_STORAGE_ERRORS:
+        logger.warning("Could not clear awaiting_grant for an OAuth provider client")
+
+
 def _token_response(pair: OAuthProviderTokenPair) -> OAuthToken:
     return OAuthToken(
         access_token=pair.access_token,
@@ -422,6 +437,7 @@ class OnyxOAuthProvider(OAuthProvider):
         )
         if pair is None:
             raise TokenError("invalid_grant", "Authorization is no longer available")
+        await run_in_threadpool(_clear_awaiting_grant, client.client_id)
         return _token_response(pair)
 
     async def load_refresh_token(
@@ -467,6 +483,7 @@ class OnyxOAuthProvider(OAuthProvider):
         )
         if pair is None:
             raise TokenError("invalid_grant", "Invalid or expired refresh token")
+        await run_in_threadpool(_clear_awaiting_grant, client_id)
         return _token_response(pair)
 
     async def load_access_token(self, token: str) -> AccessToken | None:

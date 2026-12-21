@@ -1306,6 +1306,87 @@ async def test_cleanup_deletes_clients_that_never_complete_a_grant(
         catalog.rollback()
 
 
+def _simulate_consent_by_an_older_release(client_id: str) -> None:
+    # A pod without the awaiting_grant column leaves the flag set at consent.
+    with get_catalog_session() as catalog:
+        catalog.execute(
+            update(OAuthProviderClient)
+            .where(OAuthProviderClient.client_id == client_id)
+            .values(
+                awaiting_grant=True,
+                created_at=OAuthProviderClient.created_at - timedelta(hours=25),
+            )
+        )
+        catalog.commit()
+
+
+def _client_survives_cleanup(client_id: str) -> bool:
+    with get_catalog_session() as catalog:
+        oauth_provider_db.delete_idle_oauth_provider_clients__no_commit(
+            catalog, now=datetime.now(timezone.utc)
+        )
+        survived = catalog.get(OAuthProviderClient, client_id) is not None
+        catalog.rollback()
+    return survived
+
+
+async def test_token_exchange_and_refresh_record_a_grant_left_awaiting(
+    protocol_client: httpx.AsyncClient,
+) -> None:
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        _simulate_consent_by_an_older_release(client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 200, exchange.text
+        assert _client_survives_cleanup(client_id)
+
+        _simulate_consent_by_an_older_release(client_id)
+        refreshed = await protocol_client.post(
+            "/oauth-provider/token",
+            data={
+                "grant_type": "refresh_token",
+                "client_id": client_id,
+                "refresh_token": exchange.json()["refresh_token"],
+                "resource": _RESOURCE,
+            },
+        )
+        assert refreshed.status_code == 200, refreshed.text
+        assert _client_survives_cleanup(client_id)
+    finally:
+        with get_catalog_session() as session:
+            session.execute(
+                delete(OAuthProviderClient).where(
+                    OAuthProviderClient.client_id == client_id
+                )
+            )
+            session.commit()
+
+
+async def test_token_response_ignores_a_failure_to_clear_awaiting_grant(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_client_id: str) -> None:
+        raise SQLAlchemyError("catalog unavailable")
+
+    monkeypatch.setattr(
+        oauth_provider, "clear_oauth_provider_client_awaiting_grant", fail
+    )
+    client_id = await _register(protocol_client)
+    try:
+        code, verifier = await _authorize(protocol_client, client_id)
+        exchange = await _exchange(protocol_client, client_id, code, verifier)
+        assert exchange.status_code == 200, exchange.text
+    finally:
+        with get_catalog_session() as session:
+            session.execute(
+                delete(OAuthProviderClient).where(
+                    OAuthProviderClient.client_id == client_id
+                )
+            )
+            session.commit()
+
+
 def _recent_clients_awaiting_grant() -> int:
     with get_catalog_session() as catalog:
         count = catalog.scalar(
