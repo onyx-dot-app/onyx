@@ -275,11 +275,10 @@ zip package and report one change for the whole file. A list of the cells,
 paragraphs and slides that changed is later work. The extension of a file selects its
 format; the MIME type counts only for a name with no extension, so a save by
 the submit function keeps the newest version's type for such a name
-(`file_store/utils.py:chat_output_file_type`). Two tables
-hold its state:
+(`file_store/utils.py:chat_output_file_type`). Its state is
 `library_checkout` (the version a chat copied into its sandbox, by root chat
-and sandbox path) and `library_file_change` (what a saved version changed;
-deleted with its version). Read and write `library_checkout` only through
+and sandbox path) and the `change_*` columns of `chat_artifact_version` (what a
+saved version changed; `db/library_changes.py`). Read and write `library_checkout` only through
 `backend/onyx/db/library_checkouts.py` (it normalizes the sandbox path).
 Each turn with Library tools (`ChatTurnSetup.library_coedit`) lists the chat's Library files in
 the prompt, after the chat's files
@@ -294,9 +293,8 @@ model saves a change to a file as a new version and not as a new file.
 `backend/onyx/db/chat.py:save_chat_artifact` sets it in the save mode "Onyx
 for a user" (`on_behalf`, a `backend/onyx/db/library_on_behalf.py:OnBehalfSave`):
 it locks the file row, checks that the active user owns the file, leaves
-`created_by_user_id` NULL so the version shows as made by Onyx, and is the
-only caller of `db/library_changes.py:add_file_change`, in the
-transaction of the version. The chat of the save must be a live root chat of that user.
+`created_by_user_id` NULL so the version shows as made by Onyx, and writes the change columns
+from `db/library_changes.py:change_values` in the insert of the version. The chat of the save must be a live root chat of that user.
 The versions list gives the user as `LibraryVersionView.on_behalf_of`.
 `backend/onyx/library/collab/submit.py:submit` is the one entry for an agent
 write (models and refusals in `backend/onyx/library/collab/submit_models.py`, the checks

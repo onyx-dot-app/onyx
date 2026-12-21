@@ -25,7 +25,6 @@ from onyx.db.models import (
     ChatArtifactVersion,
     ChatSession,
     FileRecord,
-    LibraryFileChange,
     User,
 )
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -96,8 +95,9 @@ class _Written:
         )
         self.changes = sorted(
             db_session.scalars(
-                select(LibraryFileChange.version).where(
-                    LibraryFileChange.file_id == file.file_id
+                select(ChatArtifactVersion.version).where(
+                    ChatArtifactVersion.artifact_id == file.file_id,
+                    ChatArtifactVersion.change_status.is_not(None),
                 )
             )
         )
