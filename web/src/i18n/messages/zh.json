@@ -8755,10 +8755,7 @@
         "label": "登录页副标题"
       },
       "logo": {
-        "label": "应用 Logo",
-        "updateButton": {
-          "label": "更新"
-        }
+        "label": "应用 Logo"
       },
       "logoStyle": {
         "both": {
@@ -15727,11 +15724,25 @@
       "select": "选择文件"
     },
     "inputImage": {
-      "alt": "图片",
-      "dropRejected": "文件被拒绝",
+      "upload": "上传图片",
       "edit": "编辑图片",
+      "editButton": "编辑",
+      "replace": "更换图片",
       "remove": "移除图片",
-      "upload": "上传图片"
+      "options": "图片选项",
+      "invalidType": "请选择 PNG、JPEG 或 WebP 图片。",
+      "tooLarge": "请选择不超过 10 MB 的图片。",
+      "loadFailed": "无法打开图片。请重试。",
+      "saveFailed": "无法保存图片。请重试。",
+      "cropTitle": "裁剪图片",
+      "cropDescription": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
+      "cropArea": "裁剪区域",
+      "zoom": "缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "reset": "重置",
+      "cancel": "取消",
+      "save": "保存"
     },
     "keyValue": {
       "addLine": "添加行",
@@ -16231,14 +16242,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "请选择不超过 10 MB 的图片。",
-          "invalidType": "请选择 PNG、JPEG 或 WebP 图片。"
-        },
         "description": "PNG、JPEG 或 WebP，最大 10 MB。",
         "toasts": {
-          "updateFailed": "无法更新您的个人资料照片。请重试。",
-          "loadFailed": "无法打开您的个人资料照片。请重试。"
+          "updateFailed": "无法更新您的个人资料照片。请重试。"
         },
         "title": "个人资料照片",
         "editButton": {
@@ -16246,43 +16252,6 @@
         },
         "uploadButton": {
           "ariaLabel": "上传头像"
-        },
-        "menu": {
-          "label": "头像选项",
-          "edit": {
-            "label": "编辑照片"
-          },
-          "replace": {
-            "label": "更换照片"
-          },
-          "remove": {
-            "label": "移除"
-          }
-        },
-        "cropModal": {
-          "title": "裁剪照片",
-          "description": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
-          "area": {
-            "ariaLabel": "裁剪区域"
-          },
-          "zoom": {
-            "ariaLabel": "缩放"
-          },
-          "zoomIn": {
-            "ariaLabel": "放大"
-          },
-          "zoomOut": {
-            "ariaLabel": "缩小"
-          },
-          "reset": {
-            "label": "重置"
-          },
-          "cancel": {
-            "label": "取消"
-          },
-          "save": {
-            "label": "保存"
-          }
         }
       },
       "preferredName": {

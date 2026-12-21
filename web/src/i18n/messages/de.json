@@ -8755,10 +8755,7 @@
         "label": "Untertitel der Anmeldeseite"
       },
       "logo": {
-        "label": "Anwendungslogo",
-        "updateButton": {
-          "label": "Aktualisieren"
-        }
+        "label": "Anwendungslogo"
       },
       "logoStyle": {
         "both": {
@@ -15727,11 +15724,25 @@
       "select": "Datei auswählen"
     },
     "inputImage": {
-      "alt": "Bild",
-      "dropRejected": "Datei abgelehnt",
+      "upload": "Bild hochladen",
       "edit": "Bild bearbeiten",
+      "editButton": "Bearbeiten",
+      "replace": "Bild ersetzen",
       "remove": "Bild entfernen",
-      "upload": "Bild hochladen"
+      "options": "Bildoptionen",
+      "invalidType": "Wählen Sie ein PNG-, JPEG- oder WebP-Bild.",
+      "tooLarge": "Wählen Sie ein Bild mit höchstens 10 MB.",
+      "loadFailed": "Das Bild konnte nicht geöffnet werden. Versuchen Sie es erneut.",
+      "saveFailed": "Das Bild konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+      "cropTitle": "Bild zuschneiden",
+      "cropDescription": "Ziehen Sie das Bild oder verwenden Sie die Pfeiltasten, um es zu verschieben. Zoomen Sie mit dem Schieberegler oder durch Scrollen.",
+      "cropArea": "Zuschneidebereich",
+      "zoom": "Zoom",
+      "zoomIn": "Vergrößern",
+      "zoomOut": "Verkleinern",
+      "reset": "Zurücksetzen",
+      "cancel": "Abbrechen",
+      "save": "Speichern"
     },
     "keyValue": {
       "addLine": "Zeile hinzufügen",
@@ -16231,14 +16242,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Wählen Sie ein Bild mit höchstens 10 MB.",
-          "invalidType": "Wählen Sie ein PNG-, JPEG- oder WebP-Bild."
-        },
         "description": "PNG, JPEG oder WebP, bis zu 10 MB.",
         "toasts": {
-          "updateFailed": "Ihr Profilfoto konnte nicht aktualisiert werden. Versuchen Sie es erneut.",
-          "loadFailed": "Ihr Profilfoto konnte nicht geöffnet werden. Versuchen Sie es erneut."
+          "updateFailed": "Ihr Profilfoto konnte nicht aktualisiert werden. Versuchen Sie es erneut."
         },
         "title": "Profilfoto",
         "editButton": {
@@ -16246,43 +16252,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Profilbild hochladen"
-        },
-        "menu": {
-          "label": "Profilbild-Optionen",
-          "edit": {
-            "label": "Bild bearbeiten"
-          },
-          "replace": {
-            "label": "Bild ersetzen"
-          },
-          "remove": {
-            "label": "Entfernen"
-          }
-        },
-        "cropModal": {
-          "title": "Bild zuschneiden",
-          "description": "Ziehen Sie das Bild oder verwenden Sie die Pfeiltasten, um es zu verschieben. Zoomen Sie mit dem Schieberegler oder durch Scrollen.",
-          "area": {
-            "ariaLabel": "Zuschneidebereich"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Vergrößern"
-          },
-          "zoomOut": {
-            "ariaLabel": "Verkleinern"
-          },
-          "reset": {
-            "label": "Zurücksetzen"
-          },
-          "cancel": {
-            "label": "Abbrechen"
-          },
-          "save": {
-            "label": "Speichern"
-          }
         }
       },
       "preferredName": {

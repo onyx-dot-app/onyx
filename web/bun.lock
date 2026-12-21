@@ -149,6 +149,7 @@
         "react-day-picker": "^9.0.0 || ^10.0.0",
         "react-dom": "^19.0.0",
         "react-dropzone": "^20.0.0",
+        "react-easy-crop": "^6.0.0",
         "react-markdown": "^9.0.0",
         "rehype-sanitize": "^6.0.0",
         "remark-gfm": "^4.0.0",

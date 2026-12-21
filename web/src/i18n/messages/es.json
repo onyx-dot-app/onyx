@@ -8755,10 +8755,7 @@
         "label": "Subtítulo de la página de inicio de sesión"
       },
       "logo": {
-        "label": "Logo de la aplicación",
-        "updateButton": {
-          "label": "Actualizar"
-        }
+        "label": "Logo de la aplicación"
       },
       "logoStyle": {
         "both": {
@@ -15727,11 +15724,25 @@
       "select": "Seleccionar archivo"
     },
     "inputImage": {
-      "alt": "Imagen",
-      "dropRejected": "Archivo rechazado",
+      "upload": "Subir imagen",
       "edit": "Editar imagen",
+      "editButton": "Editar",
+      "replace": "Reemplazar imagen",
       "remove": "Quitar imagen",
-      "upload": "Subir imagen"
+      "options": "Opciones de la imagen",
+      "invalidType": "Elige una imagen PNG, JPEG o WebP.",
+      "tooLarge": "Elige una imagen de 10 MB o menos.",
+      "loadFailed": "No se pudo abrir la imagen. Inténtalo de nuevo.",
+      "saveFailed": "No se pudo guardar la imagen. Inténtalo de nuevo.",
+      "cropTitle": "Recortar imagen",
+      "cropDescription": "Arrastra o usa las teclas de flecha para cambiar la posición. Usa el control deslizante o la rueda del ratón para hacer zoom.",
+      "cropArea": "Área de recorte",
+      "zoom": "Zoom",
+      "zoomIn": "Acercar",
+      "zoomOut": "Alejar",
+      "reset": "Restablecer",
+      "cancel": "Cancelar",
+      "save": "Guardar"
     },
     "keyValue": {
       "addLine": "Añadir línea",
@@ -16231,14 +16242,9 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "Elige una imagen de 10 MB o menos.",
-          "invalidType": "Elige una imagen PNG, JPEG o WebP."
-        },
         "description": "PNG, JPEG o WebP, hasta 10 MB.",
         "toasts": {
-          "updateFailed": "No se pudo actualizar tu foto de perfil. Inténtalo de nuevo.",
-          "loadFailed": "No se pudo abrir tu foto de perfil. Inténtalo de nuevo."
+          "updateFailed": "No se pudo actualizar tu foto de perfil. Inténtalo de nuevo."
         },
         "title": "Foto de perfil",
         "editButton": {
@@ -16246,43 +16252,6 @@
         },
         "uploadButton": {
           "ariaLabel": "Subir una foto de perfil"
-        },
-        "menu": {
-          "label": "Opciones de la foto de perfil",
-          "edit": {
-            "label": "Editar foto"
-          },
-          "replace": {
-            "label": "Reemplazar foto"
-          },
-          "remove": {
-            "label": "Quitar"
-          }
-        },
-        "cropModal": {
-          "title": "Recortar foto",
-          "description": "Arrastra o usa las teclas de flecha para cambiar la posición. Usa el control deslizante o la rueda del ratón para hacer zoom.",
-          "area": {
-            "ariaLabel": "Área de recorte"
-          },
-          "zoom": {
-            "ariaLabel": "Zoom"
-          },
-          "zoomIn": {
-            "ariaLabel": "Acercar"
-          },
-          "zoomOut": {
-            "ariaLabel": "Alejar"
-          },
-          "reset": {
-            "label": "Restablecer"
-          },
-          "cancel": {
-            "label": "Cancelar"
-          },
-          "save": {
-            "label": "Guardar"
-          }
         }
       },
       "preferredName": {

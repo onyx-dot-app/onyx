@@ -7,11 +7,11 @@ import {
   setupUser,
   waitFor,
 } from "@tests/setup/test-utils";
-import ProfilePhotoCropModal from "@/views/settings/ProfilePhotoCropModal";
+import InputImageCropModal from "@opal/components/inputs/input-image/crop-modal";
 
 const mockToastError = jest.fn();
-jest.mock("@opal/layouts", () => ({
-  ...jest.requireActual("@opal/layouts"),
+jest.mock("@opal/layouts/toast/store", () => ({
+  ...jest.requireActual("@opal/layouts/toast/store"),
   toast: { error: (...args: unknown[]) => mockToastError(...args) },
 }));
 
@@ -63,7 +63,7 @@ function renderModal() {
   const onCancel = jest.fn();
   const onSave = jest.fn();
   render(
-    <ProfilePhotoCropModal
+    <InputImageCropModal
       file={new File(["photo"], "me.png", { type: "image/png" })}
       onCancel={onCancel}
       onSave={onSave}
@@ -72,7 +72,7 @@ function renderModal() {
   return { onCancel, onSave };
 }
 
-describe("ProfilePhotoCropModal", () => {
+describe("InputImageCropModal", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     URL.createObjectURL = jest.fn(() => "blob:photo");

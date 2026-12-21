@@ -1,33 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
 import Cropper, { type Area, type Point } from "react-easy-crop";
-import { BasicModalFooter, Button, InputSlider, Modal } from "@opal/components";
-import { Section, toast } from "@opal/layouts";
+import { Button } from "@opal/components/buttons/button/components";
+import { InputSlider } from "@opal/components/inputs/numbers/input-slider/components";
+import { BasicModalFooter, Modal } from "@opal/components/modal/components";
+import { Section } from "@opal/layouts";
+import { toast } from "@opal/layouts/toast/store";
 import { SvgMinus, SvgPlus } from "@opal/icons";
+import { useOpalStrings } from "@opal/strings";
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3;
 const SLIDER_ZOOM_STEP = 0.05;
 const BUTTON_ZOOM_STEP = 0.25;
-/** Side of the uploaded square. The server stores photos at this size. */
+/** Side of the saved square, in pixels. */
 const OUTPUT_SIZE_PX = 512;
 const INITIAL_CROP: Point = { x: 0, y: 0 };
 
-interface ProfilePhotoCropModalProps {
+interface InputImageCropModalProps {
+  /** The image to crop. */
   file: File;
   onCancel: () => void;
   /** Receives the cropped square as a PNG. */
-  onSave: (photo: File) => void;
+  onSave: (image: File) => void;
 }
 
-export default function ProfilePhotoCropModal({
+/** The crop dialog of `InputImage`: move and zoom an image in a round frame. */
+export default function InputImageCropModal({
   file,
   onCancel,
   onSave,
-}: ProfilePhotoCropModalProps) {
-  const t = useTranslations("settings");
+}: InputImageCropModalProps) {
+  const strings = useOpalStrings();
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [crop, setCrop] = useState<Point>(INITIAL_CROP);
   const [zoom, setZoom] = useState(MIN_ZOOM);
@@ -67,11 +72,11 @@ export default function ProfilePhotoCropModal({
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/png")
       );
-      if (!blob) throw new Error("Could not encode the cropped photo");
-      onSave(new File([blob], "profile.png", { type: "image/png" }));
+      if (!blob) throw new Error("Could not encode the cropped image");
+      onSave(new File([blob], "image.png", { type: "image/png" }));
     } catch (error) {
       console.error(error);
-      toast.error(t("profile.photo.toasts.updateFailed"));
+      toast.error(strings.imageSaveFailed);
       setIsSaving(false);
     }
   }
@@ -80,8 +85,8 @@ export default function ProfilePhotoCropModal({
     <Modal open onOpenChange={(open) => !open && !isSaving && onCancel()}>
       <Modal.Content width="sm">
         <Modal.Header
-          title={t("profile.photo.cropModal.title")}
-          description={t("profile.photo.cropModal.description")}
+          title={strings.imageCropTitle}
+          description={strings.imageCropDescription}
           // A running save would still upload after the dialog closed.
           onClose={isSaving ? undefined : onCancel}
         />
@@ -108,13 +113,13 @@ export default function ProfilePhotoCropModal({
                   mediaProps={{
                     alt: "",
                     onError: () => {
-                      toast.error(t("profile.photo.errors.invalidType"));
+                      toast.error(strings.imageInvalidType);
                       onCancel();
                     },
                   }}
                   cropperProps={{
                     role: "group",
-                    "aria-label": t("profile.photo.cropModal.area.ariaLabel"),
+                    "aria-label": strings.imageCropArea,
                   }}
                 />
               )}
@@ -124,7 +129,7 @@ export default function ProfilePhotoCropModal({
                 icon={SvgMinus}
                 prominence="tertiary"
                 size="sm"
-                aria-label={t("profile.photo.cropModal.zoomOut.ariaLabel")}
+                aria-label={strings.imageZoomOut}
                 disabled={zoom <= MIN_ZOOM}
                 onClick={() =>
                   setZoom(Math.max(MIN_ZOOM, zoom - BUTTON_ZOOM_STEP))
@@ -136,14 +141,14 @@ export default function ProfilePhotoCropModal({
                 max={MAX_ZOOM}
                 step={SLIDER_ZOOM_STEP}
                 hideLabels
-                aria-label={t("profile.photo.cropModal.zoom.ariaLabel")}
+                aria-label={strings.imageZoom}
                 onValueChange={setZoom}
               />
               <Button
                 icon={SvgPlus}
                 prominence="tertiary"
                 size="sm"
-                aria-label={t("profile.photo.cropModal.zoomIn.ariaLabel")}
+                aria-label={strings.imageZoomIn}
                 disabled={zoom >= MAX_ZOOM}
                 onClick={() =>
                   setZoom(Math.min(MAX_ZOOM, zoom + BUTTON_ZOOM_STEP))
@@ -162,7 +167,7 @@ export default function ProfilePhotoCropModal({
                   setZoom(MIN_ZOOM);
                 }}
               >
-                {t("profile.photo.cropModal.reset.label")}
+                {strings.imageCropReset}
               </Button>
             }
             cancel={
@@ -171,7 +176,7 @@ export default function ProfilePhotoCropModal({
                 onClick={onCancel}
                 disabled={isSaving}
               >
-                {t("profile.photo.cropModal.cancel.label")}
+                {strings.imageCropCancel}
               </Button>
             }
             submit={
@@ -179,7 +184,7 @@ export default function ProfilePhotoCropModal({
                 disabled={isSaving || !cropPixels}
                 onClick={() => void handleSave()}
               >
-                {t("profile.photo.cropModal.save.label")}
+                {strings.imageCropSave}
               </Button>
             }
           />

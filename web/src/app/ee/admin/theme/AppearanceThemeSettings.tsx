@@ -84,7 +84,6 @@ export const AppearanceThemeSettings = forwardRef<
   const enterpriseTag = !enterpriseTier
     ? plans[Tier.ENTERPRISE].tag
     : undefined;
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const applicationNameInputRef = useRef<HTMLInputElement>(null);
   const greetingMessageInputRef = useRef<HTMLInputElement>(null);
   const loginSubtitleInputRef = useRef<HTMLInputElement>(null);
@@ -164,18 +163,6 @@ export const AppearanceThemeSettings = forwardRef<
     },
   }));
 
-  const handleLogoEdit = () => {
-    fileInputRef.current?.click();
-  };
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      setSelectedLogo(file);
-      setFieldValue("use_custom_logo", true);
-    }
-  };
-
   const handleLogoRemove = async () => {
     setFieldValue("use_custom_logo", false);
     setSelectedLogo(null);
@@ -223,15 +210,7 @@ export const AppearanceThemeSettings = forwardRef<
 
   return (
     <Section alignItems="stretch">
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileChange}
-        accept="image/png,image/jpeg,image/jpg"
-        style={{ display: "none" }}
-      />
-
-      <Section flexDirection="row" alignItems="center" gap={10}>
+      <Section flexDirection="row" alignItems="start" gap={10}>
         <Section alignItems="stretch">
           <InputVertical
             title={t("appName.label")}
@@ -308,14 +287,12 @@ export const AppearanceThemeSettings = forwardRef<
           </InputVertical>
         </Section>
 
-        <Section width="fit">
+        <Section width="fit" height="auto">
           <InputVertical title={t("logo.label")}>
             <InputImage
               src={logoSrc}
-              onEdit={handleLogoEdit}
-              editLabel={t("logo.updateButton.label")}
-              onDrop={(file) => {
-                setSelectedLogo(file);
+              onChange={(logo) => {
+                setSelectedLogo(logo);
                 setFieldValue("use_custom_logo", true);
               }}
               onRemove={handleLogoRemove}
