@@ -140,6 +140,10 @@
       "src": "logos/jira"
     },
     {
+      "out": "assets/overview/core_features/connectors/jira_service_management.svg",
+      "src": "logos/jira"
+    },
+    {
       "out": "assets/overview/core_features/connectors/linear.svg",
       "src": "logos/linear"
     },
@@ -264,13 +268,19 @@
     },
     {
       "out": "assets/logo/onyx_logo.svg",
-      "src": ["logos/onyx-logo", "logos/onyx-wordmark"],
+      "src": [
+        "logos/onyx-logo",
+        "logos/onyx-wordmark"
+      ],
       "gapRatio": 0.3125,
       "size": 32
     },
     {
       "out": "assets/logo/onyx_logo_inverted.svg",
-      "src": ["logos/onyx-logo", "logos/onyx-wordmark"],
+      "src": [
+        "logos/onyx-logo",
+        "logos/onyx-wordmark"
+      ],
       "theme": "dark",
       "gapRatio": 0.3125,
       "size": 32
