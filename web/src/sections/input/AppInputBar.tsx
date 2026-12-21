@@ -67,14 +67,14 @@ import { Disabled } from "@opal/core";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
 import { useProjectsContext } from "@/lib/projects/providers";
-import { useHeldUploadsSettled } from "@/lib/projects/hooks";
 import { FileCard } from "@/sections/cards/FileCard";
 import {
   cancelUpload,
   dropHeldUploads,
   holdUploads,
   releaseUploads,
-} from "@/lib/projects/uploadProgress";
+  useHeldUploadsSettled,
+} from "@/lib/upload/progress";
 import { EditMessageBanner } from "@/sections/input/EditMessageBanner";
 import { ProjectFile, UserFileStatus } from "@/lib/projects/types";
 import {

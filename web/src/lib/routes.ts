@@ -27,3 +27,8 @@ export function locationKey(
   const query = new URLSearchParams(search).toString();
   return query ? `${pathname}?${query}` : pathname;
 }
+
+/** Whether `pathname` is `base` or a page below it. */
+export function isUnder(pathname: string, base: string): boolean {
+  return pathname === base || pathname.startsWith(`${base}/`);
+}

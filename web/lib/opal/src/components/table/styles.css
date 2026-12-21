@@ -89,6 +89,10 @@ table.tbl[data-appearance="list"] .tbl-row > td {
 table.tbl[data-appearance="list"] .tbl-row.interactive {
   clip-path: none;
 }
+/* A hairline under the header opens the list. */
+table.tbl[data-appearance="list"] thead tr > th {
+  @apply border-b border-border-01;
+}
 table.tbl[data-appearance="list"] tbody .tbl-row:last-child > td {
   @apply border-b-0;
 }
@@ -97,6 +101,31 @@ table.tbl[data-appearance="list"]
     [data-interaction="hover"]
   ) {
   background-color: transparent;
+}
+
+/* The select-all checkbox and the row actions rest hidden. They show while
+   their row is hovered or focused, a row menu is open, or a row is selected;
+   touch screens always show them. */
+table.tbl[data-reveal-controls]:not([data-has-selection])
+  thead
+  .tbl-qualifier
+  > div,
+table.tbl[data-reveal-controls] .tbl-actions > div {
+  @apply opacity-0 transition-opacity;
+}
+@media (hover: none) {
+  table.tbl[data-reveal-controls] thead .tbl-qualifier > div,
+  table.tbl[data-reveal-controls] .tbl-actions > div {
+    @apply opacity-100;
+  }
+}
+table.tbl[data-reveal-controls] thead tr:hover .tbl-qualifier > div,
+table.tbl[data-reveal-controls] thead .tbl-qualifier > div:focus-within,
+table.tbl[data-reveal-controls] .tbl-row:hover .tbl-actions > div,
+table.tbl[data-reveal-controls] .tbl-row:focus-within .tbl-actions > div,
+table.tbl[data-reveal-controls] .tbl-row[data-selected] .tbl-actions > div,
+table.tbl[data-reveal-controls] .tbl-actions > div:has([data-state="open"]) {
+  @apply opacity-100;
 }
 
 .tbl-qualifier-tile[data-rest] {
@@ -133,4 +162,21 @@ table.tbl[data-appearance="list"]
 }
 .table-footer[data-size="2.25"] {
   @apply min-h-[2.25rem];
+}
+
+/* The single-select control: one pick per table. */
+.tbl-radio {
+  @apply m-0 h-4 w-4 shrink-0 cursor-pointer appearance-none rounded-full border border-border-02 bg-background-neutral-00 transition-colors;
+}
+.tbl-radio:hover:not([data-disabled]) {
+  @apply border-border-03;
+}
+.tbl-radio:focus-visible {
+  @apply border-border-05 outline-none;
+}
+.tbl-radio:checked {
+  @apply border-4 border-action-selection-05;
+}
+.tbl-radio[data-disabled] {
+  @apply cursor-not-allowed bg-background-neutral-03;
 }

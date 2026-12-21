@@ -32,6 +32,8 @@ function SortingPopover<TData extends RowData>({
     .filter((col) => col.getCanSort());
 
   const currentSort = sorting[0] ?? null;
+  // Without sort removal, the table always has a sort: no "manual" entry.
+  const canClear = table.options.enableSortingRemoval !== false;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -42,6 +44,7 @@ function SortingPopover<TData extends RowData>({
           size={size === 2.25 ? "sm" : "md"}
           prominence="tertiary"
           tooltip={strings.sort}
+          aria-label={strings.sort}
         />
       </Popover.Trigger>
 
@@ -59,20 +62,22 @@ function SortingPopover<TData extends RowData>({
         >
           <Divider title={strings.sortBy} />
 
-          <LineItemButton
-            font="main-ui-action"
-            selectVariant="select-heavy"
-            state={currentSort === null ? "selected" : "empty"}
-            title={strings.manualOrdering}
-            rightChildren={
-              currentSort === null ? (
-                <SvgCheck size={16} className="text-action-selection-05" />
-              ) : undefined
-            }
-            onClick={() => {
-              table.resetSorting();
-            }}
-          />
+          {canClear && (
+            <LineItemButton
+              font="main-ui-action"
+              selectVariant="select-heavy"
+              state={currentSort === null ? "selected" : "empty"}
+              title={strings.manualOrdering}
+              rightChildren={
+                currentSort === null ? (
+                  <SvgCheck size={16} className="text-action-selection-05" />
+                ) : undefined
+              }
+              onClick={() => {
+                table.resetSorting();
+              }}
+            />
+          )}
 
           {sortableColumns.map((column) => {
             const isSorted = currentSort?.id === column.id;
@@ -95,7 +100,7 @@ function SortingPopover<TData extends RowData>({
                 }
                 onClick={() => {
                   if (isSorted) {
-                    table.resetSorting();
+                    if (canClear) table.resetSorting();
                     return;
                   }
                   column.toggleSorting(false);

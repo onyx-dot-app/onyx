@@ -38,6 +38,8 @@ export interface ToastOptions {
   /** Shows the close button. A persistent toast always shows it. @default true */
   dismissible?: boolean;
   action?: ToastAction;
+  /** More actions, after `action`. */
+  actions?: ToastAction[];
 }
 
 export interface Toast extends ToastOptions {

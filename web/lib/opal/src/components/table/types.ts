@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type {
   ColumnDef,
   SortingState,
@@ -233,6 +233,8 @@ export interface ServerSideConfig {
   onPaginationChange: (pageIndex: number, pageSize: number) => void;
   /** Fired when `query` changes. */
   onQueryChange: (query: string) => void;
+  /** Whether a header click can clear the sort (asc, desc, none). @default true */
+  enableSortingRemoval?: boolean;
 }
 
 export interface DataTableDraggableConfig {
@@ -308,8 +310,17 @@ export interface DataTableProps<TData> {
    * @default "cards"
    */
   appearance?: TableAppearance;
+  /**
+   * Hide the select-all checkbox and each row's actions until the header or
+   * row is hovered, focused or selected, or a row menu is open.
+   *
+   * @default false
+   */
+  revealControls?: boolean;
   /** Called when a row is clicked (replaces the default selection toggle). */
   onRowClick?: (row: TData) => void;
+  /** A right-click (or a long press) on a row. Call `preventDefault` to show your own menu. */
+  onRowContextMenu?: (row: TData, event: MouseEvent<HTMLElement>) => void;
   /** With `onRowClick`, rows that return false are not clickable or focusable; in a selectable table they select instead. */
   canClickRow?: (row: TData) => boolean;
   getRowLabel?: (row: TData) => string;

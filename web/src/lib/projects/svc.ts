@@ -10,6 +10,10 @@ import type {
   UserFileStatus,
   ProjectDetails,
 } from "@/lib/projects/types";
+import {
+  postWithProgress,
+  type UploadProgressOptions,
+} from "@/lib/upload/postWithProgress";
 
 const requestError = (action: string, status: number): Error =>
   new Error(`${action} failed (Status: ${status})`);
@@ -37,17 +41,6 @@ export async function createProject(name: string): Promise<Project> {
   return response.json();
 }
 
-export interface UploadFilesOptions {
-  /** Called with the fraction of the request body sent, from 0 to 1. */
-  onProgress?: (progress: number) => void;
-  signal?: AbortSignal;
-}
-
-export function isUploadCancelled(error: unknown): boolean {
-  return error instanceof Error && error.name === "AbortError";
-}
-
-// fetch cannot report upload progress, so this uses XMLHttpRequest.
 export function uploadFiles(
   files: File[],
   projectId?: number | null,
@@ -55,7 +48,7 @@ export function uploadFiles(
   // its file.
   tempIds?: string[],
   incognitoSessionId?: string | null,
-  options: UploadFilesOptions = {}
+  options: UploadProgressOptions = {}
 ): Promise<CategorizedFiles> {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
@@ -69,45 +62,11 @@ export function uploadFiles(
   if (tempIds !== undefined) {
     formData.append("temp_ids", JSON.stringify(tempIds));
   }
-
-  const { onProgress, signal } = options;
-  return new Promise<CategorizedFiles>((resolve, reject) => {
-    const cancelled = () => {
-      const error = new Error("Upload cancelled");
-      error.name = "AbortError";
-      return error;
-    };
-    if (signal?.aborted) {
-      reject(cancelled());
-      return;
-    }
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/user/projects/file/upload");
-    if (onProgress) {
-      xhr.upload.addEventListener("progress", (event) => {
-        if (event.lengthComputable && event.total > 0) {
-          onProgress(event.loaded / event.total);
-        }
-      });
-    }
-    xhr.addEventListener("load", () => {
-      if (xhr.status < 200 || xhr.status >= 300) {
-        reject(requestError("Upload files", xhr.status));
-        return;
-      }
-      try {
-        resolve(JSON.parse(xhr.responseText));
-      } catch (error) {
-        reject(error);
-      }
-    });
-    xhr.addEventListener("error", () =>
-      reject(new Error("Upload files failed"))
-    );
-    xhr.addEventListener("abort", () => reject(cancelled()));
-    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
-    xhr.send(formData);
-  });
+  return postWithProgress<CategorizedFiles>(
+    "/api/user/projects/file/upload",
+    formData,
+    options
+  );
 }
 
 export async function getRecentFiles(): Promise<ProjectFile[]> {

@@ -3,7 +3,7 @@
 
 import "@opal/components/table/styles.css";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useId, useMemo } from "react";
 import { flexRender } from "@tanstack/react-table";
 import useDataTable, {
   toOnyxSortDirection,
@@ -149,9 +149,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
     size = 2.75,
     prominence = "primary",
     appearance = "cards",
+    revealControls = false,
     selectionBehavior = "no-select",
     onSelectionChange,
     onRowClick,
+    onRowContextMenu,
     canClickRow,
     getRowLabel,
     query,
@@ -243,6 +245,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
           onSortingChange: serverSide.onSortingChange,
           onPaginationChange: serverSide.onPaginationChange,
           onQueryChange: serverSide.onQueryChange,
+          isLoading: serverSide.isLoading,
+          enableSortingRemoval: serverSide.enableSortingRemoval,
         }
       : undefined,
   });
@@ -280,6 +284,12 @@ export function Table<TData>(props: DataTableProps<TData>) {
   const isSelectable = selectionBehavior !== "no-select";
   const isMultiSelect = selectionBehavior === "multi-select";
   const showQualifierCheckbox = isSelectable;
+  const radioName = useId();
+  // One update: a clear and then a toggle would both read the selection of
+  // this render, so a controlled table would get the old pick back.
+  function pickOnly(rowId: string) {
+    table.setRowSelection({ [rowId]: true });
+  }
 
   const isServerLoading = !!serverSide?.isLoading;
 
@@ -367,6 +377,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
           <TableElement
             aria-label={label}
             data-appearance={appearance}
+            data-reveal-controls={revealControls || undefined}
+            data-has-selection={selectedCount > 0 || undefined}
             selectionBehavior={selectionBehavior}
             width={
               Object.keys(columnWidths).length > 0
@@ -554,6 +566,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
                         rowClick(row.original);
                       }
                     }}
+                    onContextMenu={
+                      onRowContextMenu
+                        ? (event) => onRowContextMenu(row.original, event)
+                        : undefined
+                    }
                     onClick={(event) => {
                       // A control in a cell acts on its own, and so does
                       // content that it portals out, such as its modal.
@@ -575,10 +592,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
                       if (rowClick) {
                         rowClick(row.original);
                       } else if (isSelectable && row.getCanSelect()) {
-                        if (!isMultiSelect) {
-                          table.toggleAllRowsSelected(false);
+                        if (isMultiSelect) {
+                          row.toggleSelected();
+                        } else {
+                          pickOnly(row.id);
                         }
-                        row.toggleSelected();
                       }
                     }}
                   >
@@ -603,6 +621,8 @@ export function Table<TData>(props: DataTableProps<TData>) {
                               background={qDef.background}
                               avatar={qDef.avatar}
                               selectable={showQualifierCheckbox}
+                              selectMode={isMultiSelect ? "checkbox" : "radio"}
+                              radioName={radioName}
                               disabledReason={
                                 showQualifierCheckbox
                                   ? (qDef.getSelectDisabledReason?.(
@@ -616,10 +636,11 @@ export function Table<TData>(props: DataTableProps<TData>) {
                               onSelectChange={
                                 showQualifierCheckbox
                                   ? (checked) => {
-                                      if (!isMultiSelect) {
-                                        table.toggleAllRowsSelected(false);
+                                      if (isMultiSelect) {
+                                        row.toggleSelected(checked);
+                                      } else {
+                                        pickOnly(row.id);
                                       }
-                                      row.toggleSelected(checked);
                                     }
                                   : undefined
                               }

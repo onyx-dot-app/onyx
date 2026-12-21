@@ -88,6 +88,25 @@ describe("Table header, footer and paging", () => {
   });
 });
 
+describe("Table row context menu", () => {
+  it("passes the row and the event of a right-click", () => {
+    const onRowContextMenu = jest.fn();
+    render(
+      <Table
+        items={ROWS}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        onRowContextMenu={onRowContextMenu}
+      />
+    );
+    fireEvent.contextMenu(screen.getByText("Row b"));
+    expect(onRowContextMenu).toHaveBeenCalledWith(
+      ROWS[1],
+      expect.objectContaining({ type: "contextmenu" })
+    );
+  });
+});
+
 describe("Table selection", () => {
   it("single-select ignores a click on an ineligible row", () => {
     const onSelectionChange = jest.fn();
@@ -110,6 +129,38 @@ describe("Table selection", () => {
     expect(onSelectionChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Row a"));
     expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(["a"]));
+  });
+
+  it("single-select picks one row with a radio, not a checkbox", () => {
+    const onSelectionChange = jest.fn();
+    render(
+      <Table
+        items={ROWS}
+        columns={[
+          {
+            kind: "qualifier",
+            content: "icon",
+            icon: () => SvgUser,
+            selectLabel: (row) => `Pick ${row.name}`,
+            selectDisabledReason: (row) => (row.id === "b" ? "Locked" : null),
+          },
+          ...COLUMNS,
+        ]}
+        getRowId={(row) => row.id}
+        selectionBehavior="single-select"
+        values={new Set(["a"])}
+        onSelectionChange={onSelectionChange}
+      />
+    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Pick Row a" })).toBeChecked();
+    const locked = screen.getByRole("radio", { name: "Pick Row b" });
+    expect(locked).toHaveAttribute("aria-disabled", "true");
+    expect(locked).toHaveAccessibleDescription("Locked");
+    fireEvent.click(locked);
+    expect(onSelectionChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "Pick Row c" }));
+    expect(onSelectionChange).toHaveBeenLastCalledWith(new Set(["c"]));
   });
 
   it("disables Select all when no row can be selected", () => {
