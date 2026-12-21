@@ -39,7 +39,6 @@ from ee.onyx.server.billing.models import (
     CreateCheckoutSessionResponse,
     CreateCustomerPortalSessionRequest,
     CreateCustomerPortalSessionResponse,
-    EndTrialResponse,
     SeatUpdateRequest,
     SeatUpdateResponse,
     StripePublishableKeyResponse,
@@ -51,7 +50,6 @@ from ee.onyx.server.billing.service import (
 from ee.onyx.server.billing.service import (
     create_customer_portal_session as create_portal_service,
 )
-from ee.onyx.server.billing.service import end_trial as end_trial_service
 from ee.onyx.server.billing.service import (
     get_billing_information as get_billing_service,
 )
@@ -254,7 +252,6 @@ async def create_customer_portal_session(
         license_data=license_data,
         return_url=return_url,
         tenant_id=tenant_id,
-        flow_type=request.flow_type if request else None,
     )
 
 
@@ -412,35 +409,6 @@ async def update_seats(
     # The follow-up claim carries this write's reissued license, so it must not
     # be turned away by a cooldown a sync moments earlier had started.
     clear_claim_cooldown()
-
-    return result
-
-
-@router.post("/end-trial")
-async def end_trial(
-    _: User = Depends(require_permission(Permission.FULL_ADMIN_PANEL_ACCESS)),
-) -> EndTrialResponse:
-    """End the current trial immediately and charge the customer's card.
-
-    Cloud-only. The control plane sets `trial_end="now"` on the Stripe
-    subscription; Stripe attempts to charge the attached payment method, and
-    the resulting webhook transitions the subscription to active.
-
-    Returns 402 (forwarded from the control plane) when no payment method is
-    attached. The frontend handles that by routing to the customer portal.
-    """
-    if not MULTI_TENANT:
-        raise OnyxError(
-            OnyxErrorCode.VALIDATION_ERROR,
-            "End-trial is only available for cloud deployments",
-        )
-
-    tenant_id = _get_tenant_id()
-    result = await end_trial_service(tenant_id=tenant_id)
-
-    # Bust the billing-info cache so the post-trial subscription state is
-    # visible on the next /billing-information read.
-    invalidate_billing_info_cache()
 
     return result
 

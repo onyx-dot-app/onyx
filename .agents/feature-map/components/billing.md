@@ -299,9 +299,6 @@ deletes the custom analytics script and both logo files.
   `delete_license`, `refresh_license_cache_endpoint` and `downgrade_to_community`
   do not call `invalidate_billing_info_cache`. The admin page can show the old
   plan for up to 5 minutes.
-- **`end-trial` has no web caller.** The cloud route
-  `backend/ee/onyx/server/billing/api.py:end_trial` stays, but the billing page
-  does not call it.
 
 ---
 

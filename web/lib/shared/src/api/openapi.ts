@@ -11797,33 +11797,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/billing/end-trial": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * End Trial
-         * @description End the current trial immediately and charge the customer's card.
-         *
-         *     Cloud-only. The control plane sets `trial_end="now"` on the Stripe
-         *     subscription; Stripe attempts to charge the attached payment method, and
-         *     the resulting webhook transitions the subscription to active.
-         *
-         *     Returns 402 (forwarded from the control plane) when no payment method is
-         *     attached. The frontend handles that by routing to the customer portal.
-         */
-        post: operations["end_trial"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/admin/billing/stripe-publishable-key": {
         parameters: {
             query?: never;
@@ -17439,18 +17412,6 @@ export interface components {
              * Format: date-time
              */
             coverage_start: string;
-        };
-        /**
-         * EndTrialResponse
-         * @description Response from ending a trial early.
-         */
-        EndTrialResponse: {
-            /** Success */
-            success: boolean;
-            /** Stripe Subscription Id */
-            stripe_subscription_id: string;
-            /** Status */
-            status: string;
         };
         /**
          * EnterpriseSettings
@@ -25943,14 +25904,6 @@ export interface components {
                 [key: string]: unknown;
             } | null;
         };
-        /**
-         * StripePortalFlowType
-         * @description Stripe billing portal `flow_data.type` values supported by the API.
-         *
-         *     Mirrors `shared.enums.StripePortalFlowType` on the control plane.
-         * @enum {string}
-         */
-        StripePortalFlowType: "payment_method_update";
         /** SubscriptionSessionResponse */
         SubscriptionSessionResponse: {
             /** Sessionid */
@@ -28480,7 +28433,6 @@ export interface components {
         ee__onyx__server__billing__models__CreateCustomerPortalSessionRequest: {
             /** Return Url */
             return_url?: string | null;
-            flow_type?: components["schemas"]["StripePortalFlowType"] | null;
         };
         /**
          * CreateCustomerPortalSessionResponse
@@ -29178,7 +29130,6 @@ export type EmailInviteStatus = components['schemas']['EmailInviteStatus'];
 export type EmbeddingModelDetail = components['schemas']['EmbeddingModelDetail'];
 export type EmbeddingProvider = components['schemas']['EmbeddingProvider'];
 export type EnableKgConfigRequest = components['schemas']['EnableKGConfigRequest'];
-export type EndTrialResponse = components['schemas']['EndTrialResponse'];
 export type EnterpriseSettings = components['schemas']['EnterpriseSettings'];
 export type EntitySpecResponse = components['schemas']['EntitySpecResponse'];
 export type EntityType = components['schemas']['EntityType'];
@@ -29754,7 +29705,6 @@ export type StopSubagentsRequest = components['schemas']['StopSubagentsRequest']
 export type StopSubagentsResponse = components['schemas']['StopSubagentsResponse'];
 export type StoredRunProgress = components['schemas']['StoredRunProgress'];
 export type StreamingError = components['schemas']['StreamingError'];
-export type StripePortalFlowType = components['schemas']['StripePortalFlowType'];
 export type SubscriptionSessionResponse = components['schemas']['SubscriptionSessionResponse'];
 export type SupportedLanguage = components['schemas']['SupportedLanguage'];
 export type SwitchoverType = components['schemas']['SwitchoverType'];
@@ -51652,26 +51602,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    end_trial: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EndTrialResponse"];
                 };
             };
         };
