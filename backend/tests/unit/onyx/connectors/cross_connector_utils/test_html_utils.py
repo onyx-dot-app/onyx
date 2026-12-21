@@ -68,6 +68,10 @@ def test_pre_inside_table_strips_newlines() -> None:
     html = "<table><tr><td><pre>cell 1\ncell 2</pre></td></tr></table>"
     assert parse_html_page_basic(html) == "cell 1 cell 2"
 
+    cr_html = "<table><tr><td><pre>a\rb</pre></td><td>c</td></tr></table>"
+    soup = bs4.BeautifulSoup(cr_html, "html.parser")
+    assert html_utils.format_document_soup(soup) == "a b\tc"
+
 
 def test_pre_preserves_markdown_links(
     monkeypatch: pytest.MonkeyPatch,
@@ -92,7 +96,3 @@ def test_pre_preserves_whitespace_and_adjacent_inline_nodes() -> None:
 
     adjacent = "<pre><span>a</span><span>b</span></pre>"
     assert parse_html_page_basic(adjacent) == "ab"
-
-    cr_html = "<table><tr><td><pre>a\rb</pre></td><td>c</td></tr></table>"
-    soup = bs4.BeautifulSoup(cr_html, "html.parser")
-    assert html_utils.format_document_soup(soup) == "a b\tc"
