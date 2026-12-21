@@ -1,0 +1,59 @@
+---
+title: "Jira Service Management"
+description: "Index customer-visible service desk tickets and request types from Jira Service Management"
+---
+
+## How it works
+
+The Jira Service Management (JSM) connector indexes tickets from a single JSM project or service desk using Atlassian's enhanced JQL search endpoint (`/rest/api/3/search/jql`) with token-based pagination.
+
+For each ticket, Onyx pulls:
+
+- Summary and description (including Atlassian Document Format text extraction)
+- Status, priority, and dynamically discovered **Request Type**
+- Reporter metadata
+- Customer-visible (public) comments when **Include Comments** is enabled
+
+<Warning>
+  Internal agent notes and role-restricted comments are excluded by default.
+  The connector fails closed and indexes a comment only when Atlassian supplies an explicit public visibility signal (`jsdPublic: true`, `public: true`, or `sd.public.comment` with `"internal": false`).
+  If your JSM instance uses custom visibility schemes, verify indexed tickets with a representative agent account before broad rollout.
+</Warning>
+
+## Setup
+
+### 1. Create a dedicated Atlassian account & API token
+
+1. Use a dedicated, least-privilege Atlassian service account rather than a personal account.
+2. Grant the account **Browse Projects** access on the target JSM project and permission to read the target service desk.
+3. Generate an Atlassian API token for that account and keep the email/token pair ready for the Onyx credential form.
+
+### 2. Configure the connector in Onyx
+
+| Setting | Required | Description |
+| --- | --- | --- |
+| `base_url` | Yes | Valid **HTTPS** site URL (for example `https://your-org.atlassian.net`). Plain `http://` URLs, embedded credentials, query strings, and fragments are rejected. Shared credentials are bound to this `base_url`. |
+| `project_key` | One of `project_key` or `service_desk_id` | Exact Jira project key backing the service desk (for example `ITSM`). Empty scope is rejected so the connector never indexes unrelated Jira projects. |
+| `service_desk_id` | One of `project_key` or `service_desk_id` | Numeric or string JSM service desk ID (for example `7`). During validation, Onyx resolves its backing `projectKey` via `/rest/servicedeskapi/servicedesk/{id}`. If both fields are supplied, they must match. |
+| `batch_size` | No (default `50`) | Number of tickets requested per search page (must be `>= 1`). |
+| `include_comments` | No (default `true`) | When enabled, indexes paginated public comments while excluding internal notes and restricted comments. |
+
+### 3. Request type discovery
+
+Before querying tickets, Onyx inspects `/rest/api/3/field` to discover the site-specific **Request Type** custom field ID (`com.atlassian.servicedesk:vp-origin` / `sd-customerrequesttype`) instead of assuming a single hardcoded `customfield_10010` ID. If discovery fails with HTTP `403`/`404` or Jira rejects the discovered field with HTTP `400`, Onyx falls back cleanly to standard ticket fields and labels unresolved tickets as `"Service Request"`.
+
+### 4. Indexing & retry behavior
+
+- Search queries filter with escaped project literals and numeric epoch-millisecond `updated` bounds so polling windows stay UTC-accurate regardless of Jira site timezone.
+- Pagination uses Jira Cloud `nextPageToken` cursors with bounded boundary deduplication (`seen_issue_keys` capped to the current watermark window, max `200` keys).
+- Transient `HTTP 429`/`5xx` comment-fetch failures abort the current page so the checkpoint retries cleanly instead of silently indexing an incomplete ticket.
+
+## Indexed metadata
+
+Each ticket is stored with ID `jsm:<ISSUE_KEY>` and includes:
+
+- `ticket_key`
+- `status`
+- `priority`
+- `request_type`
+- `project_key`
