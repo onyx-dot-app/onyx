@@ -1,26 +1,45 @@
 @reference "#reference.css";
 
-/* 28px high: a 16px control over a 12px row of labels. */
+/* 36px high: a 20px control over a 16px row of labels. */
 .opal-slider {
   @apply flex w-full flex-col;
 }
 
-/* 16px: the 12px thumb with 2px above and below it. */
+/* 20px: the 16px thumb with 2px above and below it. */
 .opal-slider__control {
   @apply relative flex w-full flex-none cursor-pointer touch-none select-none items-center;
-  height: 1rem;
+  height: 1.25rem;
 }
 
 .opal-slider__track {
-  @apply relative h-1.5 grow overflow-hidden rounded-full bg-background-tint-02;
+  @apply relative h-2 grow overflow-hidden rounded-full bg-background-tint-02 transition-colors;
 }
 
 .opal-slider__range {
-  @apply absolute h-full bg-theme-primary-05;
+  @apply absolute h-full bg-theme-primary-05 transition-colors;
+}
+
+/* As InputSwitch does: hover and keyboard focus change the fills by one
+   step. A press or a drag changes the range by one step the other way, as
+   a primary button does. */
+.opal-slider:not([data-disabled])
+  > .opal-slider__control:is(:hover, :active, :has(:focus-visible))
+  > .opal-slider__track {
+  @apply bg-background-tint-03;
+}
+.opal-slider:not([data-disabled])
+  > .opal-slider__control:is(:hover, :has(:focus-visible))
+  .opal-slider__range {
+  @apply bg-theme-primary-04;
+}
+.opal-slider:not([data-disabled])
+  > .opal-slider__control:active
+  .opal-slider__range {
+  @apply bg-theme-primary-06;
 }
 
 .opal-slider__thumb {
-  @apply block size-3 rounded-full bg-background-neutral-light-00 outline-none;
+  @apply block size-4 rounded-full bg-background-neutral-light-00 outline-none;
   box-shadow: 0 0 2px 1px rgb(0 0 0 / 0.15);
 }
 .opal-slider__thumb:focus-visible {
@@ -29,7 +48,7 @@
 
 .opal-slider__labels {
   @apply relative w-full;
-  height: 0.75rem;
+  height: 1rem;
 }
 /* A label of a stop sits at its place on the track, and never past the
    track's ends: at the start it starts there, at the end it ends there. */
@@ -44,10 +63,10 @@
 
 /* The value of a continuous slider: its centre is the thumb's centre, also
    at the ends, where it runs past the track. The thumb's centre goes from
-   half a thumb (0.375rem) inside the start to half a thumb inside the end. */
+   half a thumb (0.5rem) inside the start to half a thumb inside the end. */
 .opal-slider__label[data-under-thumb] {
   inset-inline-start: calc(
-    var(--opal-slider-at) * 100% + (0.5 - var(--opal-slider-at)) * 0.75rem
+    var(--opal-slider-at) * 100% + (0.5 - var(--opal-slider-at)) * 1rem
   );
   transform: translateX(-50%);
 }

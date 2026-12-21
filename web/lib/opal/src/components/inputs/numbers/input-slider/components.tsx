@@ -28,7 +28,7 @@ interface InputSliderBaseProps {
   "aria-label"?: string;
   /**
    * No row of labels under the track, for a slider between two buttons or
-   * beside its own readout. The slider is then the 16px control alone.
+   * beside its own readout. The slider is then the 20px control alone.
    */
   hideLabels?: boolean;
 }
@@ -110,7 +110,7 @@ function nearestEnabled(
 }
 
 /**
- * A slider: a 16px control over a 12px row with the chosen value, 28px in all. Controlled:
+ * A slider: a 20px control over a 16px row with the chosen value, 36px in all. Controlled:
  * pass `value` and `onValueChange`.
  *
  * - **Continuous**: `min`, `max` and `step` give a number in a range, e.g.
@@ -228,17 +228,17 @@ function InputSlider<T extends string | number = number>(
               >
                 <Tooltip tooltip={label.tooltip} side="top">
                   <Text
-                    font="figure-small-value"
+                    font="secondary-body"
                     color={
                       disabled
                         ? label.current
-                          ? "text-03"
-                          : "text-02"
-                        : label.disabled
                           ? "text-02"
+                          : "text-01"
+                        : label.disabled
+                          ? "text-01"
                           : label.current
-                            ? "text-04"
-                            : "text-03"
+                            ? "text-03"
+                            : "text-02"
                     }
                     wordWrap="whitespace-nowrap"
                   >

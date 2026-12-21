@@ -80,9 +80,9 @@ Discrete:
 
 ## Layout
 
-The slider is 28px high and fills the width of its container: a 16px control
-(a 6px track and a round 12px thumb, with 2px above and below the thumb) over
-a 12px row of labels. With `hideLabels`, it is the 16px control alone.
+The slider is 36px high and fills the width of its container: a 20px control
+(an 8px track and a round 16px thumb, with 2px above and below the thumb) over
+a 16px row of labels. With `hideLabels`, it is the 20px control alone.
 
 A continuous slider shows its value alone, and the centre of the value is
 always the centre of the thumb. At the two ends the value runs a few pixels
@@ -100,11 +100,14 @@ its labels follow the direction of the page.
 
 | State    | Track                | Fill                 | Thumb                                 | Labels: chosen / others |
 | -------- | -------------------- | -------------------- | ------------------------------------- | ----------------------- |
-| Rest     | `background-tint-02` | `theme-primary-05`   | `background-neutral-light-00`         | `text-04` / `text-03`   |
-| Focus    | `background-tint-02` | `theme-primary-05`   | The same, with a 2px `border-03` ring | `text-04` / `text-03`   |
-| Disabled | `background-tint-02` | `background-tint-04` | `background-tint-03`                  | `text-03` / `text-02`   |
+| Rest     | `background-tint-02` | `theme-primary-05`   | `background-neutral-light-00`         | `text-03` / `text-02`   |
+| Hover    | `background-tint-03` | `theme-primary-04`   | The same                              | `text-03` / `text-02`   |
+| Focus    | `background-tint-03` | `theme-primary-04`   | The same, with a 2px `border-03` ring | `text-03` / `text-02`   |
+| Pressed  | `background-tint-03` | `theme-primary-06`   | The same                              | `text-03` / `text-02`   |
+| Disabled | `background-tint-02` | `background-tint-04` | `background-tint-03`                  | `text-02` / `text-01`   |
 
-The label of a `disabled` option is `text-02`.
+The label of a `disabled` option is `text-01`. Hover and keyboard focus change
+the fills by one step, as `InputSwitch` does. The colour changes are animated.
 
 ## Keyboard
 

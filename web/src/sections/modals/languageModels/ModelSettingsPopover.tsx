@@ -116,8 +116,8 @@ interface PolicySliderProps {
   onChange: (value: number) => void;
 }
 
-/** Mock spec: 32px left inset, 8px right, 16px label line, 28px slider
- *  (a 16px track over 12px marks).
+/** Mock spec: 32px left inset, 8px right, 16px label line, 36px slider
+ *  (a 20px track over 16px marks).
  *  Insets are margins because Section silences padding utilities. */
 function PolicySlider({
   label,
