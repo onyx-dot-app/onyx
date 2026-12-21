@@ -1090,6 +1090,13 @@ class LitellmLLM(LLM):
             )
 
         self._model_kwargs = copy.deepcopy(model_kwargs)
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            sends_to_configured_base_url,
+        )
+
+        self._guards_requests = bool(self._api_base) or sends_to_configured_base_url(
+            model_kwargs
+        )
         if supports_images is None:
             model_map: dict[str, dict[str, Any]] = get_model_map()
             identities: list[str] = resolve_model_identity_names(
@@ -1169,6 +1176,7 @@ class LitellmLLM(LLM):
         from litellm.exceptions import BadRequestError
 
         from onyx.llm.litellm_singleton import litellm
+        from onyx.llm.litellm_singleton.ssrf_guard import guard_litellm_requests
 
         # One snapshot of the setting for the whole call. A caller that made a
         # decision on it (invoke's stream choice) passes its own value so the
@@ -1785,7 +1793,7 @@ class LitellmLLM(LLM):
                 selected_tools = tools
                 strict_attempt = False
                 try:
-                    with env_ctx:
+                    with env_ctx, guard_litellm_requests(self._guards_requests):
                         from litellm.integrations.anthropic_cache_control_hook import (
                             targets_openai_api,
                         )
@@ -2020,6 +2028,10 @@ class LitellmLLM(LLM):
         from litellm import HTTPHandler
         from litellm import ModelResponse as LiteLLMModelResponse
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import (
             from_litellm_model_response,
             served_model_from_litellm_response,
@@ -2068,7 +2080,10 @@ class LitellmLLM(LLM):
 
         client = None
         if self._uses_isolated_client():
-            client = HTTPHandler(timeout=read_timeout)
+            client = HTTPHandler(
+                timeout=read_timeout,
+                client=litellm_http_client(read_timeout, guarded=self._guards_requests),
+            )
 
         try:
             raw_response = self._completion(
@@ -2092,9 +2107,10 @@ class LitellmLLM(LLM):
                 from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
                 from litellm import stream_chunk_builder
 
-                chunks = _consume_stream_until_deadline(
-                    cast(LiteLLMCustomStreamWrapper, raw_response), deadline
-                )
+                with guard_litellm_requests(self._guards_requests):
+                    chunks = _consume_stream_until_deadline(
+                        cast(LiteLLMCustomStreamWrapper, raw_response), deadline
+                    )
                 # stream_chunk_builder returns None for an empty stream. Without
                 # this the cast would hide it until an AttributeError downstream.
                 built = stream_chunk_builder(chunks)
@@ -2131,7 +2147,7 @@ class LitellmLLM(LLM):
             return model_response
         finally:
             if client is not None:
-                client.close()
+                client.client.close()
 
     def stream_raw(
         self,
@@ -2162,6 +2178,10 @@ class LitellmLLM(LLM):
         )
         from litellm.exceptions import Timeout as LiteLLMTimeout
 
+        from onyx.llm.litellm_singleton.ssrf_guard import (
+            guard_litellm_requests,
+            litellm_http_client,
+        )
         from onyx.llm.model_response import from_litellm_model_response_stream
 
         retryable_exceptions = (
@@ -2207,7 +2227,12 @@ class LitellmLLM(LLM):
             check_cancelled()
             client = None
             if self._uses_isolated_client():
-                client = HTTPHandler(timeout=stall_timeout_s)
+                client = HTTPHandler(
+                    timeout=stall_timeout_s,
+                    client=litellm_http_client(
+                        stall_timeout_s, guarded=self._guards_requests
+                    ),
+                )
 
             try:
                 response = cast(
@@ -2243,7 +2268,8 @@ class LitellmLLM(LLM):
                 while True:
                     check_cancelled()
                     try:
-                        chunk = next(iterator)
+                        with guard_litellm_requests(self._guards_requests):
+                            chunk = next(iterator)
                     except StopIteration:
                         check_cancelled()
                         break
@@ -2305,7 +2331,7 @@ class LitellmLLM(LLM):
                 )
             finally:
                 if client is not None:
-                    client.close()
+                    client.client.close()
 
     def _prepare_tools(
         self, request: GenerationRequest
