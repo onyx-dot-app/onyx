@@ -210,7 +210,7 @@ export const AppearanceThemeSettings = forwardRef<
 
   return (
     <Section alignItems="stretch">
-      <Section flexDirection="row" alignItems="center" gap={10}>
+      <Section flexDirection="row" alignItems="start" gap={10}>
         <Section alignItems="stretch">
           <InputVertical
             title={t("appName.label")}
@@ -287,7 +287,7 @@ export const AppearanceThemeSettings = forwardRef<
           </InputVertical>
         </Section>
 
-        <Section width="fit">
+        <Section width="fit" height="auto">
           <InputVertical title={t("logo.label")}>
             <InputImage
               src={logoSrc}
