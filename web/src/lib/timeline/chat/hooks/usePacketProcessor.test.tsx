@@ -19,6 +19,17 @@ import {
   createImageDeltaPacket,
 } from "./__tests__/testHelpers";
 
+/** An answer that streams, then stops: its first packets have no stop. */
+function streamToStop() {
+  const start = createMessageStartPacket({ turn_index: 0 });
+  const { result, rerender } = renderHook(
+    ({ packets }: { packets: Packet[] }) => usePacketProcessor(packets, 1),
+    { initialProps: { packets: [start] } }
+  );
+  rerender({ packets: [start, createStopPacket()] });
+  return result;
+}
+
 describe("usePacketProcessor", () => {
   describe("initial state", () => {
     test("starts with an empty, unfinished turn", () => {
@@ -300,12 +311,7 @@ describe("usePacketProcessor", () => {
     );
 
     test("sets isComplete when finalAnswerComing and stopPacketSeen", () => {
-      const packets = [
-        createMessageStartPacket({ turn_index: 0 }),
-        createStopPacket(),
-      ];
-
-      const { result } = renderHook(() => usePacketProcessor(packets, 1));
+      const result = streamToStop();
 
       expect(result.current.finalAnswerComing).toBe(true);
       expect(result.current.stopPacketSeen).toBe(true);
@@ -378,6 +384,20 @@ describe("usePacketProcessor", () => {
 
       expect(result.current.stopPacketSeen).toBe(false);
       expect(result.current.isComplete).toBe(false);
+    });
+
+    test("true at once for a saved message", () => {
+      // Its text renders whole, with no animation to wait for. Waiting a
+      // render for it made the published file cards play the entry of an
+      // item that arrives live.
+      const packets = [
+        createMessageStartPacket({ turn_index: 0 }),
+        createStopPacket(),
+      ];
+
+      const { result } = renderHook(() => usePacketProcessor(packets, 1));
+
+      expect(result.current.isComplete).toBe(true);
     });
 
     test("true when stopped with no answer to render", () => {

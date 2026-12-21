@@ -63,7 +63,11 @@ import {
   mentionKey,
   placeMentions,
 } from "@/lib/chat/mentions";
-import type { ComposedMention, Mention, PlacedMention } from "@/lib/chat/types";
+import type {
+  ComposedMention,
+  PlacedMention,
+  TileMention,
+} from "@/lib/chat/types";
 
 type PasteTileData = { text: string; tile: HTMLElement };
 
@@ -124,9 +128,9 @@ export interface UseContentEditableReturn {
   expandTile: (tile: HTMLElement) => void;
   /** Insert a mention tile and a space, replacing `token` (the `/<query>`
    * word around the caret). */
-  insertMentionTile: (mention: Mention, token: CaretText) => boolean;
+  insertMentionTile: (mention: TileMention, token: CaretText) => boolean;
   /** Add a mention tile and a space after all the text. */
-  appendMentionTile: (mention: Mention) => void;
+  appendMentionTile: (mention: TileMention) => void;
   pasteText: (text: string) => void;
   /** Whether to show the "paste again to expand" hint — true while a paste tile exists. */
   pasteExpandHintVisible: boolean;
@@ -326,7 +330,7 @@ export function useContentEditable({
   }, []);
 
   const createMentionTile = useCallback(
-    (mention: Mention): HTMLSpanElement => {
+    (mention: TileMention): HTMLSpanElement => {
       // The message keeps the `/`; the tile shows the bare name, as its icon
       // already marks it as a mention.
       return createRichInputTileNode({
@@ -919,7 +923,7 @@ export function useContentEditable({
   );
 
   const insertMentionTile = useCallback(
-    (mention: Mention, token: CaretText): boolean => {
+    (mention: TileMention, token: CaretText): boolean => {
       const el = ref.current;
       if (!el) return false;
       pushUndoSnapshot();
@@ -936,7 +940,7 @@ export function useContentEditable({
   );
 
   const appendMentionTile = useCallback(
-    (mention: Mention) => {
+    (mention: TileMention) => {
       const el = ref.current;
       if (!el) return;
       pushUndoSnapshot();

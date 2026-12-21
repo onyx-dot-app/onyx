@@ -2,14 +2,19 @@ import {
   MAX_MENTIONS_PER_MESSAGE,
   type ComposedMention,
   type ComposedMessage,
+  type LibraryMention,
   type Mention,
   type PlacedMention,
+  type TileMention,
 } from "@/lib/chat/types";
 import type { PickerSections } from "@/lib/skills/picker";
 import { SEARCH_PARAM_NAMES } from "@/app/app/services/searchParams";
 
 /** Opens the chat's `/` menu; a picked mention shows as `/name` in the text. */
 export const MENTION_TRIGGER = "/";
+
+/** Opens the chat's `@` menu, which attaches a Library file or folder. */
+export const LIBRARY_TRIGGER = "@";
 
 /** Messages sent before `/` hold their mentions as `@name`, so placement
  * accepts both. The composer writes only `MENTION_TRIGGER`. */
@@ -46,22 +51,73 @@ export function filterMentionEntries(
   };
 }
 
-/** What a mention names: a skill by its name, an integration by its id. */
+/** A Library file or folder attached to a message, shown as a card. */
+export function isLibraryMention(mention: Mention): mention is LibraryMention {
+  return mention.type === "library_file" || mention.type === "library_folder";
+}
+
+/** The mention that attaches a Library file or folder. */
+export function libraryItemMention(item: {
+  kind: "file" | "folder";
+  id: string;
+  name: string;
+}): LibraryMention {
+  return item.kind === "folder"
+    ? { type: "library_folder", folder_id: item.id, name: item.name }
+    : { type: "library_file", artifact_id: item.id, name: item.name };
+}
+
+/** The Library file or folder that a mention attaches, as `useOpenLibraryItem`
+ * opens it. */
+export function libraryMentionTarget(
+  mention: LibraryMention
+): { fileId: string } | { folderId: string } {
+  return mention.type === "library_folder"
+    ? { folderId: mention.folder_id }
+    : { fileId: mention.artifact_id };
+}
+
+/** What a mention names: a skill by its name, an integration or a Library
+ * file by its id. */
 export function mentionKey(mention: Mention): string {
-  return mention.type === "skill"
-    ? `skill:${mention.name}`
-    : `integration:${mention.integration_id}`;
+  switch (mention.type) {
+    case "skill":
+      return `skill:${mention.name}`;
+    case "integration":
+      return `integration:${mention.integration_id}`;
+    case "library_file":
+      return `library_file:${mention.artifact_id}`;
+    case "library_folder":
+      return `library_folder:${mention.folder_id}`;
+  }
 }
 
 /** A mention without the fields a record or a tile adds. */
+export function bareMention(mention: TileMention): TileMention;
+export function bareMention(mention: Mention): Mention;
 export function bareMention(mention: Mention): Mention {
-  return mention.type === "skill"
-    ? { type: "skill", name: mention.name }
-    : {
+  switch (mention.type) {
+    case "skill":
+      return { type: "skill", name: mention.name };
+    case "integration":
+      return {
         type: "integration",
         integration_id: mention.integration_id,
         name: mention.name,
       };
+    case "library_file":
+      return {
+        type: "library_file",
+        artifact_id: mention.artifact_id,
+        name: mention.name,
+      };
+    case "library_folder":
+      return {
+        type: "library_folder",
+        folder_id: mention.folder_id,
+        name: mention.name,
+      };
+  }
 }
 
 /** The message without the whitespace before and after its text. A mention's
@@ -112,11 +168,11 @@ export function placeMentions(
         index + length <= tile.index ||
         tile.index + MENTION_TRIGGER.length + tile.name.length <= index
     );
-  const unplaced: ComposedMention[] = [];
+  const unplaced: (TileMention & { index?: number })[] = [];
   for (const mention of mentions) {
     // A mention with no text to hold, such as a pending one saved without
-    // its name, gets no tile.
-    if (!mention.name) continue;
+    // its name, gets no tile; nor does an attached Library file or folder.
+    if (isLibraryMention(mention) || !mention.name) continue;
     const length = MENTION_TRIGGER.length + mention.name.length;
     if (
       mention.index !== undefined &&

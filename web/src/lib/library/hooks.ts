@@ -5,6 +5,7 @@ import type { LibraryFileMention } from "@onyx-ai/shared/api";
 import { useTranslations } from "next-intl";
 import useSWR, { type KeyedMutator, useSWRConfig } from "swr";
 import { toast } from "@opal/layouts";
+import { useDebouncedValue, useHeldValue } from "@opal/hooks";
 import { useNavigation, usePathname, useSearchParams } from "@opal/navigation";
 import {
   errorHandlingFetcher,
@@ -40,6 +41,8 @@ import type {
   LibraryVersionView,
   PaginatedReturnLibraryChild,
 } from "@/lib/library/types";
+import type { PickerSections } from "@/lib/skills/picker";
+import { librarySearchTerms } from "@/lib/library/searchTerms";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { useOpenFileInPanel } from "@/lib/chat/filesPanel";
 import type { ChatArtifactFile } from "@/lib/chat/publishedFiles";
@@ -467,5 +470,89 @@ export function useLibraryLiveLine(
         : t("personRestore", { author: label, version: restored });
     if (who === "you") return t("ownSave");
     return t("person", { author: label });
+  };
+}
+
+/** The most rows the `@` menu shows. */
+const LIBRARY_PICKER_ROWS = 6;
+/** The rows a search fetches: more than it shows, so the next letters can
+ * narrow them on the client while their own search runs. */
+const LIBRARY_PICKER_FETCH = 30;
+const LIBRARY_PICKER_DEBOUNCE_MS = 120;
+
+const LIBRARY_PICKER_PAGE: LibraryPageQuery = {
+  page: 0,
+  pageSize: LIBRARY_PICKER_FETCH,
+};
+
+/** The rows of the chat input's `@` menu: the user's recent Library items
+ * for a bare `@`, else the files and folders whose name matches the query,
+ * best match first. `query` is null while no `@` is at the caret, which
+ * fetches nothing. The rows of the last request stay while the next one
+ * runs, and `filterLibraryPickerEntries` narrows them. */
+export function useLibraryPickerEntries(query: string | null): PickerSections {
+  const debounced = useDebouncedValue(
+    query?.trim() ?? null,
+    LIBRARY_PICKER_DEBOUNCE_MS
+  );
+  // A closed menu fetches nothing at once, not after the delay.
+  const trimmed = query === null ? null : debounced;
+  const search = useLibrarySearch(trimmed, LIBRARY_PICKER_PAGE, "relevance");
+  const recent = useLibraryRecent(LIBRARY_PICKER_PAGE, trimmed === "");
+  const fresh =
+    trimmed === null ? undefined : trimmed ? search.data : recent.data;
+  const data = useHeldValue(fresh, trimmed !== null && fresh === undefined);
+  return useMemo(
+    () => ({
+      skills: [],
+      integrations: [],
+      library: (data?.items ?? []).map((item) => ({
+        kind: "library" as const,
+        item,
+      })),
+    }),
+    [data]
+  );
+}
+
+/** How well a name matches: 0 when it starts with the query, 1 when one of
+ * its words starts with the first word, 2 otherwise, as the server ranks. */
+function matchRank(name: string, query: string, first: string): number {
+  if (name.startsWith(query)) return 0;
+  for (
+    let at = name.indexOf(first);
+    at !== -1;
+    at = name.indexOf(first, at + 1)
+  ) {
+    if (at === 0 || !/[\p{L}\p{N}]/u.test(name[at - 1]!)) return 1;
+  }
+  return 2;
+}
+
+/** The `@` menu's match: the names that hold each word of the query, as the
+ * server's search, best match first, at most `LIBRARY_PICKER_ROWS`. */
+export function filterLibraryPickerEntries(
+  entries: PickerSections,
+  query: string
+): PickerSections {
+  const words = librarySearchTerms(query);
+  const [first] = words;
+  const whole = query.trim().toLowerCase();
+  const ranked = (entries.library ?? [])
+    .map((entry, order) => ({
+      entry,
+      order,
+      name: entry.item.name.toLowerCase(),
+    }))
+    .filter(({ name }) => words.every((word) => name.includes(word)))
+    .map((row) => ({
+      ...row,
+      rank: first === undefined ? 0 : matchRank(row.name, whole, first),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.order - b.order);
+  return {
+    skills: [],
+    integrations: [],
+    library: ranked.slice(0, LIBRARY_PICKER_ROWS).map(({ entry }) => entry),
   };
 }
