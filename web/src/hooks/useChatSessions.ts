@@ -51,8 +51,8 @@ function getKey(
   return `${SWR_KEYS.chatSessions}?${params.toString()}`;
 }
 
-/** Patch a session row in the cached Recents feed and project lists, the
- * lists that the open chat reads its session from, without a refetch, after
+/** Patch a session row in the cached Recents feed, the pending new chats
+ * and the project lists, the lists that the open chat reads its session from, without a refetch, after
  * the server saved the change. */
 export function patchCachedChatSession(
   sessionId: string,
@@ -68,6 +68,8 @@ export function patchCachedChatSession(
       pages?.map((page) => ({ ...page, sessions: patchRows(page.sessions) })),
     { revalidate: false }
   );
+  const pending = pendingSessionsStore.sessions.get(sessionId);
+  if (pending) pendingSessionsStore.add({ ...pending, ...patch });
   void mutateCache<Project[]>(
     SWR_KEYS.userProjects,
     (projects) =>

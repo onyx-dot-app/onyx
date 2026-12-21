@@ -4,7 +4,19 @@ import useSWRInfinite from "swr/infinite";
 import { ChatSession, ChatSessionSharedStatus } from "@/app/app/types";
 import type { Project } from "@/lib/projects/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
-import { patchCachedChatSession } from "@/hooks/useChatSessions";
+import useChatSessions, {
+  patchCachedChatSession,
+} from "@/hooks/useChatSessions";
+
+jest.mock("@/lib/navigation/hooks", () => ({
+  useAppPosition: () => ({
+    chat: () => "new-chat",
+    isNewSession: () => false,
+    agent: () => null,
+  }),
+}));
+jest.mock("@/lib/agents/hooks", () => ({ useAgents: () => ({ agents: [] }) }));
+jest.mock("@/lib/projects/hooks", () => ({ useActiveProject: () => null }));
 
 const session: ChatSession = {
   id: "chat",
@@ -52,4 +64,20 @@ test("a saved override reaches the Recents feed and the project lists", async ()
     { revalidate: false }
   );
   expect(projects?.[0]?.chat_sessions[0]?.current_long_context).toBe(false);
+});
+
+test("a saved override reaches a pending new chat", async () => {
+  const { result } = renderHook(() => useChatSessions());
+  act(() =>
+    result.current.addPendingChatSession({
+      chatSessionId: "new-chat",
+      personaId: 0,
+    })
+  );
+
+  act(() => patchCachedChatSession("new-chat", { current_long_context: true }));
+
+  await waitFor(() =>
+    expect(result.current.currentChatSession?.current_long_context).toBe(true)
+  );
 });
