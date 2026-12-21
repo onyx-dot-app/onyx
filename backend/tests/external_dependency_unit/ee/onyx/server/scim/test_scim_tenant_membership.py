@@ -556,7 +556,7 @@ def test_a_rename_with_reactivation_that_activates_an_invitation_is_billed(
     _add_row(new, TENANT_ID, active=False)
     user = _add_user(db_session, old, is_active=False)
     db_session.commit()
-    seats_before = get_tenant_count(TENANT_ID)
+    seats_before = get_seat_count(TENANT_ID)
 
     with get_catalog_session() as catalog_session:
         membership = TenantMembership(catalog_session, TENANT_ID)
