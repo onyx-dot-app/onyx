@@ -23,6 +23,7 @@ from onyx.db.models import User
 from onyx.db.oauth_provider import (
     OAUTH_PROVIDER_STORAGE_ERRORS,
     list_oauth_provider_grants,
+    mark_oauth_provider_client_granted,
     oauth_provider_owner_is_member,
     oauth_provider_owner_snapshot,
     revoke_oauth_provider_grant__no_commit,
@@ -252,6 +253,13 @@ async def decide_consent(
             OnyxErrorCode.INVALID_INPUT,
             "Client redirect changed; restart authorization",
         ) from error
+    # A CIMD client (an https:// client_id) has no registration row.
+    if not pending.client_id.startswith("https://") and not await run_in_threadpool(
+        mark_oauth_provider_client_granted, pending.client_id
+    ):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Client authorization is no longer available"
+        )
     code = await run_in_threadpool(
         store_authorization_code,
         StoredOAuthProviderCode(

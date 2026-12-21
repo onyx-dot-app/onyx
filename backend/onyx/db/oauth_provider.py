@@ -67,9 +67,7 @@ _STORED_CLIENT_FIELDS = OAUTH_PROVIDER_CLIENT_METADATA_FIELDS | {
     "client_id",
     "client_id_issued_at",
 }
-# A grant moves last_used_at away from created_at. Lookups do not move it
-# before the first grant.
-_NEVER_GRANTED = OAuthProviderClient.last_used_at == OAuthProviderClient.created_at
+_REGISTRATION_LOCK_KEY = "oauth_provider_client_registration"
 
 
 class OAuthProviderRegistrationLimitError(Exception):
@@ -87,11 +85,18 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
     if client.client_name is not None and len(client.client_name) > 256:
         raise ValueError("OAuth provider client name exceeds 256 characters")
     with get_catalog_session() as session:
+        session.execute(
+            select(
+                func.pg_advisory_xact_lock(
+                    func.hashtextextended(_REGISTRATION_LOCK_KEY, 0)
+                )
+            )
+        )
         recent_ungranted = session.scalar(
             select(func.count())
             .select_from(OAuthProviderClient)
             .where(
-                _NEVER_GRANTED,
+                OAuthProviderClient.awaiting_grant,
                 OAuthProviderClient.created_at
                 > datetime.now(timezone.utc) - timedelta(hours=1),
             )
@@ -104,6 +109,7 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
                 client_metadata=client.model_dump(
                     mode="json", exclude_none=True, include=set(_STORED_CLIENT_FIELDS)
                 ),
+                awaiting_grant=True,
             )
         )
         session.commit()
@@ -124,10 +130,7 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
         ):
             return None
         now = datetime.now(timezone.utc)
-        if (
-            stored.last_used_at != stored.created_at
-            and now - stored.last_used_at >= timedelta(minutes=5)
-        ):
+        if now - stored.last_used_at >= timedelta(minutes=5):
             result = session.execute(
                 update(OAuthProviderClient)
                 .where(
@@ -146,16 +149,17 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
         return client
 
 
-def mark_oauth_provider_client_granted(client_id: str) -> None:
-    if len(client_id) > 64:
-        return
+def mark_oauth_provider_client_granted(client_id: str) -> bool:
+    """Record that a user approved the client. Returns False when cleanup
+    already deleted the registration."""
     with get_catalog_session() as session:
-        session.execute(
+        result = session.execute(
             update(OAuthProviderClient)
-            .where(OAuthProviderClient.client_id == client_id, _NEVER_GRANTED)
-            .values(last_used_at=datetime.now(timezone.utc))
+            .where(OAuthProviderClient.client_id == client_id)
+            .values(awaiting_grant=False)
         )
         session.commit()
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 def _issue_tokens(
@@ -555,7 +559,7 @@ def delete_idle_oauth_provider_clients__no_commit(
                 OAuthProviderClient.last_used_at
                 <= now - OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME,
                 and_(
-                    _NEVER_GRANTED,
+                    OAuthProviderClient.awaiting_grant,
                     OAuthProviderClient.created_at
                     <= now - OAUTH_PROVIDER_UNGRANTED_CLIENT_LIFETIME,
                 ),

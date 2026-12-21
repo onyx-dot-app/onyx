@@ -8076,6 +8076,11 @@ class PublicBase(DeclarativeBase):
 class OAuthProviderClient(PublicBase):
     __tablename__ = "oauth_provider_client"
     __table_args__ = (
+        Index(
+            "ix_oauth_provider_client_awaiting_grant_created_at",
+            "created_at",
+            postgresql_where=text("awaiting_grant"),
+        ),
         {"schema": "public" if MULTI_TENANT else POSTGRES_DEFAULT_SCHEMA},
     )
 
@@ -8088,6 +8093,11 @@ class OAuthProviderClient(PublicBase):
     )
     last_used_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+    # True from registration until a user approves the client. Rows that
+    # existed before this column default to False.
+    awaiting_grant: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
 
 

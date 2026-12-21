@@ -107,7 +107,7 @@ def _add_client(
     *,
     last_used_at: datetime,
     client_id: str | None = None,
-    granted: bool = True,
+    awaiting_grant: bool = False,
 ) -> str:
     stored_client_id = client_id or f"cleanup-client-{uuid4().hex}"
     session.add(
@@ -118,8 +118,9 @@ def _add_client(
                 "redirect_uris": ["http://127.0.0.1:6274/oauth/callback"],
                 "token_endpoint_auth_method": "none",
             },
-            created_at=last_used_at - timedelta(days=1) if granted else last_used_at,
+            created_at=last_used_at,
             last_used_at=last_used_at,
+            awaiting_grant=awaiting_grant,
         )
     )
     session.flush()
@@ -180,11 +181,12 @@ def test_client_cleanup_deletes_ungranted_clients_after_a_day(
 ) -> None:
     with Session(oauth_cleanup_engine) as session:
         stale_id = _add_client(
-            session, last_used_at=_NOW - timedelta(hours=25), granted=False
+            session, last_used_at=_NOW - timedelta(hours=25), awaiting_grant=True
         )
         recent_id = _add_client(
-            session, last_used_at=_NOW - timedelta(hours=23), granted=False
+            session, last_used_at=_NOW - timedelta(hours=23), awaiting_grant=True
         )
+        # Rows registered before awaiting_grant existed can have equal timestamps.
         granted_id = _add_client(session, last_used_at=_NOW - timedelta(hours=25))
         session.commit()
 

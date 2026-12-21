@@ -222,7 +222,7 @@ async def register(request: Request) -> Response:
     except OAuthProviderRegistrationLimitError:
         return _oauth_error(
             "temporarily_unavailable",
-            "Too many new clients. Try again later.",
+            "Too many new clients registered in the last hour. Try again later.",
             HTTPStatus.TOO_MANY_REQUESTS,
         )
     except (ValueError, ValidationError):

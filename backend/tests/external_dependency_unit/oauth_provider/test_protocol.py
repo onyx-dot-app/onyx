@@ -1,5 +1,7 @@
 import json
+import threading
 from collections.abc import AsyncGenerator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, Mock
 from urllib.parse import SplitResult, parse_qs, urlsplit
@@ -12,6 +14,8 @@ from fastapi import Depends, FastAPI, Request
 from fastapi_users.jwt import generate_jwt
 from fastmcp.server.auth import cimd
 from fastmcp.server.auth.ssrf import SSRFFetchError, SSRFFetchResponse
+from mcp.shared.auth import OAuthClientInformationFull
+from pydantic import AnyUrl
 from redis.asyncio import Redis
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -1277,24 +1281,19 @@ async def test_cleanup_deletes_clients_that_never_complete_a_grant(
 ) -> None:
     ungranted_id = await _register(protocol_client)
     granted_id = await _register(protocol_client)
-    code, verifier = await _authorize(protocol_client, granted_id)
-    exchange = await _exchange(protocol_client, granted_id, code, verifier)
-    assert exchange.status_code == 200, exchange.text
     with get_catalog_session() as catalog:
         catalog.execute(
             update(OAuthProviderClient)
-            .where(OAuthProviderClient.client_id == ungranted_id)
+            .where(OAuthProviderClient.client_id.in_([ungranted_id, granted_id]))
             .values(
                 created_at=OAuthProviderClient.created_at - timedelta(hours=25),
                 last_used_at=OAuthProviderClient.last_used_at - timedelta(hours=25),
             )
         )
-        catalog.execute(
-            update(OAuthProviderClient)
-            .where(OAuthProviderClient.client_id == granted_id)
-            .values(created_at=OAuthProviderClient.created_at - timedelta(hours=25))
-        )
         catalog.commit()
+    code, verifier = await _authorize(protocol_client, granted_id)
+    exchange = await _exchange(protocol_client, granted_id, code, verifier)
+    assert exchange.status_code == 200, exchange.text
     # An authorization request that the user does not approve is not a grant.
     await _begin_authorization(protocol_client, ungranted_id)
 
@@ -1307,24 +1306,28 @@ async def test_cleanup_deletes_clients_that_never_complete_a_grant(
         catalog.rollback()
 
 
-async def test_registration_stops_at_the_hourly_limit_of_ungranted_clients(
-    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _recent_clients_awaiting_grant() -> int:
     with get_catalog_session() as catalog:
-        recent_ungranted = catalog.scalar(
+        count = catalog.scalar(
             select(func.count())
             .select_from(OAuthProviderClient)
             .where(
-                OAuthProviderClient.last_used_at == OAuthProviderClient.created_at,
+                OAuthProviderClient.awaiting_grant,
                 OAuthProviderClient.created_at
                 > datetime.now(timezone.utc) - timedelta(hours=1),
             )
         )
-    assert recent_ungranted is not None
+    assert count is not None
+    return count
+
+
+async def test_registration_stops_at_the_hourly_limit_of_ungranted_clients(
+    protocol_client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(
         oauth_provider_db,
         "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR",
-        recent_ungranted + 1,
+        _recent_clients_awaiting_grant() + 1,
     )
     await _register(protocol_client)
     response = await protocol_client.post(
@@ -1336,3 +1339,45 @@ async def test_registration_stops_at_the_hourly_limit_of_ungranted_clients(
     )
     assert response.status_code == 429
     assert response.json()["error"] == "temporarily_unavailable"
+    assert "Try again later" in response.json()["error_description"]
+
+
+async def test_concurrent_registrations_do_not_exceed_the_hourly_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allowed = 3
+    monkeypatch.setattr(
+        oauth_provider_db,
+        "OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR",
+        _recent_clients_awaiting_grant() + allowed,
+    )
+    attempts = 16
+    start = threading.Barrier(attempts)
+    client_ids = [f"concurrent-{uuid4().hex}" for _ in range(attempts)]
+
+    def register(client_id: str) -> bool:
+        client = OAuthClientInformationFull(
+            client_id=client_id,
+            client_name="concurrent registration test",
+            redirect_uris=[AnyUrl(_REDIRECT)],
+            token_endpoint_auth_method="none",
+        )
+        start.wait()
+        try:
+            oauth_provider_db.register_oauth_provider_client(client)
+        except oauth_provider_db.OAuthProviderRegistrationLimitError:
+            return False
+        return True
+
+    try:
+        with ThreadPoolExecutor(max_workers=attempts) as pool:
+            results = list(pool.map(register, client_ids))
+        assert sum(results) == allowed
+    finally:
+        with get_catalog_session() as catalog:
+            catalog.execute(
+                delete(OAuthProviderClient).where(
+                    OAuthProviderClient.client_id.in_(client_ids)
+                )
+            )
+            catalog.commit()
