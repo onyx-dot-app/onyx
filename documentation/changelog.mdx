@@ -204,7 +204,9 @@ rss: true
 
   - A new chat layout: a Window Rail switches between Chats, Agents and Automations and returns to each window's last page, and a right panel holds Sources, Files and the Browser beside the chat.
   - The input bar styles Markdown as you type, including quotes, task lists and nested lists, and sent messages keep their formatting. Type `/` to mention a skill or an integration.
-  - Edit a sent message in the composer, keep typing while Onyx works, and keep unsent drafts across reloads.
+  - Edit a sent message in the composer, keep typing while Onyx works, and keep unsent drafts across reloads. Queued messages can interrupt the current answer or wait for the next turn.
+  - Onyx can ask you clarifying questions with choices before it continues, on the web, mobile, the widget and the CLI.
+  - Onyx can run background subagents that report back, and a chat can continue after a failed turn.
   - Find in a chat (Ctrl/Cmd+F) searches the whole conversation, including messages out of view.
   - The Sources panel is rebuilt, with **Cited**, **Also Found** and **Attached Files** groups, filters, and file previews in the right panel.
   - Shared chats open as a live, read-only view, and the sidebar lists the shared chats you opened. Making a chat private again locks readers out.
@@ -238,6 +240,8 @@ rss: true
   - MCP servers can sign in with OAuth client credentials, and tool results can include files and images for the model.
   - MCP servers can ask the user for input with a form, in chat, on mobile and in the CLI.
   - Set an action's policy for one chat, and built-in actions can ask for approval too.
+  - Google Workspace write actions ask for approval by default, and catalog apps request only the scopes each product needs.
+  - A refused OAuth sign-in marks the integration **Needs reconnect**, and a cancelled sign-in shows the provider's reason.
 
   ### Automations
 
@@ -285,11 +289,13 @@ rss: true
   - Onyx stops retrying a refresh token that the identity provider refused, and clears an unrecognized session cookie.
   - Native-app SSO sign-in passes back from the web callbacks to the desktop app.
   - Session tokens stay out of the token lookup log.
+  - The sandbox proxy blocks requests to the Onyx web domain, so sandbox code cannot sign in to Onyx as the user.
 
   ### Admin and Settings
 
   - User settings are reorganized into Account, Appearance, Chat Preferences, Usage and 3rd Party Access tabs.
-  - **Browser** and **Memory** moved into **Actions & Tools** on Chat Preferences.
+  - **Browser** and **Memory** moved into **Actions & Tools** on Chat Preferences. Chat retention, query history and anonymous users moved to **Security & Hardening**.
+  - Voice providers are managed on **AI Providers** like every other provider.
   - Tracing providers can be connected, disconnected, reconnected and deleted, and the turns of one message are one trace.
   - Admin tables say why a row cannot be selected.
 
@@ -297,6 +303,12 @@ rss: true
 
   - Builds for Windows and Linux, managed configuration, launch at login, an offline window when the server is unreachable, and a rotating app log file.
   - The launcher supports Agents and attachments, and notifies you when an answer is ready.
+  - Hardened Windows installers, a fix for the Windows first-run hang, clearer errors when a server cannot be reached, and Linux keyring and window fixes.
+
+  ### CLI and Website Widget
+
+  - The CLI approves tool calls and answers Agent questions in `ask` and the chat TUI, and `onyx-cli search` filters by Document Set. See [CLI](/overview/onyx_anywhere/cli).
+  - The widget shows approval cards and Agent questions, adds copy and thumbs up/down buttons to answers, and opens links in a new tab.
 
   ### Helm and Terraform
 
