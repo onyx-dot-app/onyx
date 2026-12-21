@@ -8081,9 +8081,6 @@
           },
           "title": "التحقق من النطاق",
           "verifiedDescription": "يسجّل هذا النطاق مستخدميه تلقائيًا.",
-          "verifiedToast": {
-            "message": "تم التحقق من {domain}"
-          },
           "verifyButton": {
             "label": "التحقق من النطاق",
             "unclaimedTooltip": "احفظ الموفر بهذا النطاق أولًا."
@@ -8134,10 +8131,6 @@
             "createLabel": "إنشاء",
             "updateLabel": "تحديث"
           },
-          "toasts": {
-            "created": "تم إنشاء موفر SSO",
-            "updated": "تم تحديث موفر SSO"
-          },
           "validation": {
             "displayNameRequired": "اسم العرض مطلوب",
             "emailDomainsMin": "أدرج نطاق بريد واحدًا على الأقل يمكنه تسجيل الدخول",
@@ -8152,7 +8145,6 @@
         "description": "دع المستخدمين يسجّلون الدخول عبر موفر الهوية الخاص بك."
       },
       "toasts": {
-        "providerDeleted": "تم حذف {name}",
         "unexpectedError": "حدث خطأ غير متوقع."
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "سمة SAML التي تحوي بريد المستخدم الإلكتروني. الافتراضي هو المفاتيح الشائعة.",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "المزوّدين"
       }
     },
     "standardAnswers": {

@@ -8081,9 +8081,6 @@
           },
           "title": "ドメインの確認",
           "verifiedDescription": "このドメインのユーザーは自動でサインインします。",
-          "verifiedToast": {
-            "message": "{domain} を確認しました"
-          },
           "verifyButton": {
             "label": "ドメインを確認",
             "unclaimedTooltip": "先に、このドメインを設定したプロバイダーを保存してください。"
@@ -8134,10 +8131,6 @@
             "createLabel": "作成",
             "updateLabel": "更新"
           },
-          "toasts": {
-            "created": "SSO プロバイダーを作成しました",
-            "updated": "SSO プロバイダーを更新しました"
-          },
           "validation": {
             "displayNameRequired": "表示名は必須です",
             "emailDomainsMin": "サインインを許可するメールドメインを 1 つ以上指定してください",
@@ -8152,7 +8145,6 @@
         "description": "ユーザーが自社の ID プロバイダー経由でサインインできるようにします。"
       },
       "toasts": {
-        "providerDeleted": "{name} を削除しました",
         "unexpectedError": "予期しないエラーが発生しました。"
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "ユーザーのメールアドレスを含む SAML 属性。デフォルトでは一般的なキーを使用します。",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "プロバイダー"
       }
     },
     "standardAnswers": {

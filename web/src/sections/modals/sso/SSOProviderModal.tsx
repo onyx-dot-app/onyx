@@ -278,7 +278,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
           allowed_email_domains: values.allowed_email_domains,
         };
         await createSSOProvider(request);
-        toast.success(t("modals.provider.toasts.created"));
       } else {
         const request: SSOProviderUpdateRequest = {
           display_name: values.display_name.trim(),
@@ -286,7 +285,6 @@ export function SSOProviderModal({ provider, onSaved }: SSOProviderModalProps) {
           config,
         };
         await updateSSOProvider(provider.id, request);
-        toast.success(t("modals.provider.toasts.updated"));
       }
       await onSaved();
       onClose?.();

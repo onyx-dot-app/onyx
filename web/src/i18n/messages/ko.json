@@ -8081,9 +8081,6 @@
           },
           "title": "도메인 확인",
           "verifiedDescription": "이 도메인의 사용자는 자동으로 로그인합니다.",
-          "verifiedToast": {
-            "message": "{domain}을(를) 확인했습니다"
-          },
           "verifyButton": {
             "label": "도메인 확인",
             "unclaimedTooltip": "먼저 이 도메인으로 공급자를 저장하세요."
@@ -8134,10 +8131,6 @@
             "createLabel": "생성",
             "updateLabel": "업데이트"
           },
-          "toasts": {
-            "created": "SSO 공급자를 생성했습니다",
-            "updated": "SSO 공급자를 업데이트했습니다"
-          },
           "validation": {
             "displayNameRequired": "표시 이름은 필수 항목입니다",
             "emailDomainsMin": "로그인을 허용할 이메일 도메인을 하나 이상 입력하세요",
@@ -8152,7 +8145,6 @@
         "description": "사용자가 조직의 ID 공급자를 통해 로그인하도록 합니다."
       },
       "toasts": {
-        "providerDeleted": "{name} 삭제됨",
         "unexpectedError": "예기치 않은 오류가 발생했습니다."
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "사용자 이메일이 담긴 SAML 속성입니다. 기본값은 일반적인 키입니다.",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "제공자"
       }
     },
     "standardAnswers": {

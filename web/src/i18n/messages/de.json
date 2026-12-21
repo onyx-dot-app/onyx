@@ -8081,9 +8081,6 @@
           },
           "title": "Domain-Verifizierung",
           "verifiedDescription": "Diese Domain meldet ihre Benutzer automatisch an.",
-          "verifiedToast": {
-            "message": "{domain} verifiziert"
-          },
           "verifyButton": {
             "label": "Domain verifizieren",
             "unclaimedTooltip": "Speichern Sie zuerst den Anbieter mit dieser Domain."
@@ -8134,10 +8131,6 @@
             "createLabel": "Erstellen",
             "updateLabel": "Aktualisieren"
           },
-          "toasts": {
-            "created": "SSO-Anbieter erstellt",
-            "updated": "SSO-Anbieter aktualisiert"
-          },
           "validation": {
             "displayNameRequired": "Der Anzeigename ist erforderlich",
             "emailDomainsMin": "Geben Sie mindestens eine E-Mail-Domain an, die sich anmelden darf",
@@ -8152,7 +8145,6 @@
         "description": "Lassen Sie Benutzer sich über Ihren Identitätsanbieter anmelden."
       },
       "toasts": {
-        "providerDeleted": "{name} gelöscht",
         "unexpectedError": "Ein unerwarteter Fehler ist aufgetreten."
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "SAML-Attribut mit der E-Mail-Adresse des Benutzers. Standardmäßig werden gängige Schlüssel verwendet.",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "Anbieter"
       }
     },
     "standardAnswers": {

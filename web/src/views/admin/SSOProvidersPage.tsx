@@ -2,17 +2,20 @@
 
 import type { SsoProviderHandoffResponse } from "@onyx-ai/shared/api";
 import { useAdminRouteTitle } from "@/lib/adminNavLabels";
-import { useState } from "react";
+import { useDeferredValue, useState } from "react";
 import { useTranslations } from "next-intl";
 import useSWR from "swr";
 import {
   Button,
-  Card,
   CopyButton,
   MessageCard,
   InputSwitch,
+  SelectCard,
   Text,
 } from "@opal/components";
+import { Hoverable } from "@opal/core";
+import { useSearchableGrid } from "@opal/hooks";
+import { GridSearchInput, NoResults } from "@/lib/common/components";
 import { SvgPlus, SvgSettings, SvgTrash } from "@opal/icons";
 import SvgNoResult from "@opal/illustrations/no-result";
 import {
@@ -23,7 +26,6 @@ import {
   SettingsLayouts,
   toast,
 } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { errorHandlingFetcher, FetchError } from "@/lib/fetcher";
 import { useSettings } from "@/lib/settings/hooks";
@@ -40,12 +42,20 @@ const route = ADMIN_ROUTES.SSO_PROVIDERS;
 
 interface ShellProps {
   children: React.ReactNode;
+  /** The search field, under the title. */
+  search?: React.ReactNode;
   onAddProvider: () => void;
   addGated?: boolean;
   loading?: boolean;
 }
 
-function Shell({ children, onAddProvider, addGated, loading }: ShellProps) {
+function Shell({
+  children,
+  search,
+  onAddProvider,
+  addGated,
+  loading,
+}: ShellProps) {
   const t = useTranslations("admin.ssoProviders");
   const adminRouteTitle = useAdminRouteTitle();
 
@@ -55,7 +65,6 @@ function Shell({ children, onAddProvider, addGated, loading }: ShellProps) {
         icon={route.icon}
         title={adminRouteTitle(route)}
         description={t("page.description")}
-        divider
         actions={[
           <Button
             key="primary"
@@ -67,7 +76,9 @@ function Shell({ children, onAddProvider, addGated, loading }: ShellProps) {
             {t("addProvider.button.label")}
           </Button>,
         ]}
-      />
+      >
+        {search}
+      </SettingsLayouts.Header>
       <SettingsLayouts.Body>{children}</SettingsLayouts.Body>
     </SettingsLayouts.Root>
   );
@@ -122,6 +133,26 @@ export default function SSOProvidersPage() {
     !tierAtLeast(settings?.tier, Tier.ENTERPRISE) &&
     Boolean(providers?.some((provider) => provider.enabled));
 
+  const [rawQuery, setQuery] = useState("");
+  const query = useDeferredValue(rawQuery).trim().toLowerCase();
+  const search = useSearchableGrid({
+    query: rawQuery,
+    setQuery,
+    itemSelector: "[data-sso-provider-card]",
+  });
+  const { gridRef } = search;
+  // A provider matches on its names, its type, its redirect URI or one of its
+  // email domains.
+  const visibleProviders = (providers ?? []).filter((provider) =>
+    [
+      provider.display_name,
+      provider.name,
+      SSO_PROVIDER_DETAILS[provider.provider_type].label,
+      provider.redirect_uri,
+      ...provider.allowed_email_domains,
+    ].some((text) => text.toLowerCase().includes(query))
+  );
+
   function openCreateModal() {
     setEditProvider(null);
     setupModal.toggle(true);
@@ -162,9 +193,6 @@ export default function SSOProvidersPage() {
       await deleteSSOProvider(provider.id);
       await mutate();
       deleteModal.toggle(false);
-      toast.success(
-        t("toasts.providerDeleted", { name: provider.display_name })
-      );
     } catch (error) {
       toast.error(
         error instanceof Error ? error.message : t("toasts.unexpectedError")
@@ -197,77 +225,135 @@ export default function SSOProvidersPage() {
         onAddProvider={openCreateModal}
         addGated={addGated}
         loading={isLoading}
+        search={
+          <GridSearchInput
+            search={search}
+            value={rawQuery}
+            onChange={setQuery}
+            item={t("search.item")}
+          />
+        }
       >
-        {!providers?.length ? (
+        {visibleProviders.length === 0 && rawQuery !== "" ? (
+          <NoResults item={t("search.item")} />
+        ) : !providers?.length ? (
           <IllustrationContent
             illustration={SvgNoResult}
             title={t("empty.title")}
             description={t("empty.description")}
           />
         ) : (
-          <div className={cn("flex w-full flex-col gap-2")}>
-            {providers.map((provider) => {
+          <Section ref={gridRef} gap={2} alignItems="stretch" height="fit">
+            {visibleProviders.map((provider) => {
               const isPending = pendingProviderIds.has(provider.id);
 
               return (
-                <Card key={provider.id} border="solid" rounding={4}>
-                  <ContentAction
-                    font="main-ui-action"
-                    icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
-                    title={provider.display_name}
-                    suffix={SSO_PROVIDER_DETAILS[provider.provider_type].label}
-                    description={provider.redirect_uri}
-                    padding={1}
-                    rightChildren={
-                      <div
-                        className={cn(
-                          "flex h-full items-center gap-2 self-center"
-                        )}
-                      >
-                        <CopyButton
-                          size="sm"
-                          tooltip={t("copyRedirectUri.tooltip")}
-                          disabled={isPending}
-                          getCopyText={() => provider.redirect_uri}
-                        />
-                        <InputSwitch
-                          checked={provider.enabled}
-                          // A spinner while this provider saves. A flip made
-                          // meanwhile is ignored: two enable writes must not
-                          // land out of order.
-                          loading={isPending}
-                          onCheckedChange={(enabled) => {
-                            if (isPending) return;
-                            void handleEnabledChange(provider, enabled);
-                          }}
-                        />
-                        <Button
-                          icon={SvgSettings}
-                          prominence="tertiary"
-                          size="sm"
-                          tooltip={t("editProvider.tooltip")}
-                          disabled={isPending}
-                          onClick={() => {
-                            openEditModal(provider);
-                          }}
-                        />
-                        <Button
-                          icon={SvgTrash}
-                          prominence="tertiary"
-                          size="sm"
-                          tooltip={t("deleteProvider.tooltip")}
-                          disabled={isPending}
-                          onClick={() => {
-                            openDeleteModal(provider);
-                          }}
-                        />
-                      </div>
-                    }
-                  />
-                </Card>
+                <Hoverable.Root
+                  key={provider.id}
+                  group="SSOProviderCard"
+                  interaction={
+                    deleteModal.isOpen && deleteTarget?.id === provider.id
+                      ? "hover"
+                      : "rest"
+                  }
+                >
+                  <SelectCard
+                    state="filled"
+                    padding={2}
+                    rounding={4}
+                    aria-label={provider.display_name}
+                    // Lets the search field find the first card to focus.
+                    data-sso-provider-card=""
+                    onClick={(event) => {
+                      // The controls inside the card do their own work.
+                      if (
+                        event.target instanceof Element &&
+                        event.target.closest("[data-sso-card-actions]")
+                      )
+                        return;
+                      openEditModal(provider);
+                    }}
+                  >
+                    <ContentAction
+                      font="main-ui-action"
+                      icon={SSO_PROVIDER_DETAILS[provider.provider_type].icon}
+                      title={provider.display_name}
+                      suffix={
+                        SSO_PROVIDER_DETAILS[provider.provider_type].label
+                      }
+                      description={provider.redirect_uri}
+                      titleMaxLines={1}
+                      descriptionMaxLines={1}
+                      padding={2}
+                      rightChildren={
+                        <Section
+                          data-sso-card-actions=""
+                          width="fit"
+                          height="fit"
+                          alignItems="end"
+                          gap={0}
+                        >
+                          <Section
+                            flexDirection="row"
+                            width="fit"
+                            height="fit"
+                            gap={1}
+                          >
+                            <InputSwitch
+                              checked={provider.enabled}
+                              // A spinner while this provider saves. A flip made
+                              // meanwhile is ignored: two enable writes must not
+                              // land out of order.
+                              loading={isPending}
+                              onCheckedChange={(enabled) => {
+                                if (isPending) return;
+                                void handleEnabledChange(provider, enabled);
+                              }}
+                            />
+                            <Button
+                              icon={SvgSettings}
+                              prominence="tertiary"
+                              // Does what a click on the card does, so the card
+                              // is the tab stop.
+                              tabIndex={-1}
+                              tooltip={t("editProvider.tooltip")}
+                              disabled={isPending}
+                              onClick={() => openEditModal(provider)}
+                            />
+                          </Section>
+                          <Section
+                            flexDirection="row"
+                            justifyContent="end"
+                            width="fit"
+                            height="fit"
+                            gap={0}
+                          >
+                            <Hoverable.Item
+                              group="SSOProviderCard"
+                              variant="appear-on-hover"
+                            >
+                              <Button
+                                icon={SvgTrash}
+                                prominence="tertiary"
+                                tooltip={t("deleteProvider.tooltip")}
+                                disabled={isPending}
+                                onClick={() => openDeleteModal(provider)}
+                              />
+                            </Hoverable.Item>
+                            <CopyButton
+                              tooltip={t("copyRedirectUri.tooltip")}
+                              disabled={isPending}
+                              getCopyText={() => provider.redirect_uri}
+                            />
+                          </Section>
+                        </Section>
+                      }
+                    />
+                  </SelectCard>
+                </Hoverable.Root>
               );
             })}
-          </div>
+          </Section>
         )}
       </Shell>
 

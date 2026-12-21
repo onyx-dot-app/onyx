@@ -170,7 +170,6 @@ export default function SSODomainVerification({
     setBusyDomain(domain);
     try {
       await verifyDomainViaDns(domain);
-      toast.success(t("domainVerification.verifiedToast.message", { domain }));
       // The backend persisted it, so apply the result locally before asking for
       // a refresh. A failed refresh then cannot report success as a failure or
       // leave the row sitting on its old pending state.

@@ -8081,9 +8081,6 @@
           },
           "title": "Vérification du domaine",
           "verifiedDescription": "Ce domaine connecte automatiquement ses utilisateurs.",
-          "verifiedToast": {
-            "message": "{domain} vérifié"
-          },
           "verifyButton": {
             "label": "Vérifier le domaine",
             "unclaimedTooltip": "Enregistrez d'abord le fournisseur avec ce domaine."
@@ -8134,10 +8131,6 @@
             "createLabel": "Créer",
             "updateLabel": "Mettre à jour"
           },
-          "toasts": {
-            "created": "Fournisseur SSO créé",
-            "updated": "Fournisseur SSO mis à jour"
-          },
           "validation": {
             "displayNameRequired": "Le nom d'affichage est obligatoire",
             "emailDomainsMin": "Indiquez au moins un domaine de messagerie autorisé à se connecter",
@@ -8152,7 +8145,6 @@
         "description": "Permettez aux utilisateurs de se connecter via votre fournisseur d'identité."
       },
       "toasts": {
-        "providerDeleted": "{name} supprimé",
         "unexpectedError": "Une erreur inattendue est survenue."
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "Attribut SAML contenant l'e-mail de l'utilisateur. Utilise les clés courantes par défaut.",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "fournisseurs"
       }
     },
     "standardAnswers": {

@@ -8081,9 +8081,6 @@
           },
           "title": "域名验证",
           "verifiedDescription": "此域名会自动为其用户登录。",
-          "verifiedToast": {
-            "message": "{domain} 已验证"
-          },
           "verifyButton": {
             "label": "验证域名",
             "unclaimedTooltip": "请先保存包含此域名的提供商。"
@@ -8134,10 +8131,6 @@
             "createLabel": "创建",
             "updateLabel": "更新"
           },
-          "toasts": {
-            "created": "SSO 提供商已创建",
-            "updated": "SSO 提供商已更新"
-          },
           "validation": {
             "displayNameRequired": "显示名称为必填项",
             "emailDomainsMin": "请至少列出一个可以登录的邮箱域名",
@@ -8152,7 +8145,6 @@
         "description": "让用户通过您的身份提供商登录。"
       },
       "toasts": {
-        "providerDeleted": "已删除 {name}",
         "unexpectedError": "发生意外错误。"
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "包含用户邮箱的 SAML 属性。默认使用常见键名。",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "提供商"
       }
     },
     "standardAnswers": {

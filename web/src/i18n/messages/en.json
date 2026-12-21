@@ -8081,9 +8081,6 @@
           },
           "title": "Domain verification",
           "verifiedDescription": "This domain signs its users in automatically.",
-          "verifiedToast": {
-            "message": "{domain} verified"
-          },
           "verifyButton": {
             "label": "Verify domain",
             "unclaimedTooltip": "Save the provider with this domain first."
@@ -8134,10 +8131,6 @@
             "createLabel": "Create",
             "updateLabel": "Update"
           },
-          "toasts": {
-            "created": "SSO provider created",
-            "updated": "SSO provider updated"
-          },
           "validation": {
             "displayNameRequired": "Display name is required",
             "emailDomainsMin": "List at least one email domain that may sign in",
@@ -8152,7 +8145,6 @@
         "description": "Let users sign in through your identity provider."
       },
       "toasts": {
-        "providerDeleted": "{name} deleted",
         "unexpectedError": "Unexpected error occurred."
       },
       "providerTypes": {
@@ -8230,6 +8222,9 @@
           "description": "SAML attribute holding the user's email. Defaults to common keys.",
           "placeholder": "email"
         }
+      },
+      "search": {
+        "item": "providers"
       }
     },
     "standardAnswers": {
