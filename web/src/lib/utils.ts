@@ -7,6 +7,7 @@ import {
   SvgPowerpointFile,
   SvgCodeFile,
   SvgFileText,
+  SvgBrowserFile,
 } from "@opal/icons";
 import { ALLOWED_URL_PROTOCOLS } from "@/lib/constants";
 import { DEFAULT_LOCALE } from "@/i18n/config";
@@ -255,8 +256,9 @@ export function getFileIcon(
   if (/\.(mp4|webm|mov|m4v|avi|mkv|wmv|mpeg|mpg)$/i.test(fileName))
     return SvgVideoFile;
   if (isImageFile(fileName)) return SvgImage;
-  if (/\.pptx?$/i.test(fileName)) return SvgPowerpointFile;
-  if (/\.pdf$/i.test(fileName)) return SvgFileText;
+  if (/\.(pptx?|key|odp)$/i.test(fileName)) return SvgPowerpointFile;
+  if (/\.(pdf|md|markdown|txt)$/i.test(fileName)) return SvgFileText;
+  if (/\.html?$/i.test(fileName)) return SvgBrowserFile;
   if (isCodeFile(fileName)) return SvgCodeFile;
   return SvgFileText;
 }

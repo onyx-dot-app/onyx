@@ -374,7 +374,10 @@ function PaginationCount({
       <Text font={summaryFont} color="text-03">
         {units
           ? richNodes(
-              Children.toArray([summary.nodes, ` ${toPlainString(units)}`])
+              <>
+                {summary.nodes}
+                {` ${toPlainString(units)}`}
+              </>
             )
           : summary}
       </Text>

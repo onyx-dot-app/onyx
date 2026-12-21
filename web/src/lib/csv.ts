@@ -78,6 +78,15 @@ export function parseCsv(
   return { rows, truncated };
 }
 
+function isFormulaMap(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((formula) => typeof formula === "string")
+  );
+}
+
 export function parseSpreadsheetPreview(
   jsonText: string
 ): SpreadsheetPreviewData | null {
@@ -105,11 +114,15 @@ export function parseSpreadsheetPreview(
         typeof sheet.truncated !== "boolean"
       )
         return null;
-      validated.push({
+      const formulas = "formulas" in sheet ? sheet.formulas : undefined;
+      if (formulas !== undefined && !isFormulaMap(formulas)) return null;
+      const valid: SpreadsheetSheet = {
         name: sheet.name,
         csv: sheet.csv,
         truncated: sheet.truncated,
-      });
+      };
+      if (formulas !== undefined) valid.formulas = formulas;
+      validated.push(valid);
     }
     return { sheets: validated };
   } catch {

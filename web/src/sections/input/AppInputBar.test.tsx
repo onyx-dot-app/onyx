@@ -30,7 +30,7 @@ import type { ChatSkill } from "@/lib/skills/types";
 import type { MemberIntegration } from "@/lib/integrations/types";
 import { makeMemberIntegration } from "@tests/setup/memberIntegrationTestUtils";
 import { draftKey } from "@/hooks/useDraft";
-import { releaseUploads, trackUpload } from "@/lib/projects/uploadProgress";
+import { releaseUploads, trackUpload } from "@/lib/upload/progress";
 import type MicrophoneButton from "@/sections/input/MicrophoneButton";
 import {
   MAX_MENTIONS_PER_MESSAGE,
