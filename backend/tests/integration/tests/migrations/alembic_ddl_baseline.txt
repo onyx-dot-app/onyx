@@ -39,6 +39,8 @@ sqlite_autoincrement=True
 
 op.drop_index(op.f('ix_oauth_provider_client_awaiting_grant_created_at'), table_name='oauth_provider_client', postgresql_where='awaiting_grant')
 
+op.drop_index(op.f('ix_oauth_provider_client_awaiting_grant_source'), table_name='oauth_provider_client', postgresql_where='awaiting_grant')
+
 op.drop_index(op.f('ix_oauth_provider_client_last_used_at'), table_name='oauth_provider_client')
 
 op.drop_table('oauth_provider_client')

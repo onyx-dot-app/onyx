@@ -8081,6 +8081,12 @@ class OAuthProviderClient(PublicBase):
             "created_at",
             postgresql_where=text("awaiting_grant"),
         ),
+        Index(
+            "ix_oauth_provider_client_awaiting_grant_source",
+            "registration_source",
+            "created_at",
+            postgresql_where=text("awaiting_grant"),
+        ),
         {"schema": "public" if MULTI_TENANT else POSTGRES_DEFAULT_SCHEMA},
     )
 
@@ -8094,11 +8100,14 @@ class OAuthProviderClient(PublicBase):
     last_used_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
     )
-    # True from registration until a user approves the client. Rows that
-    # existed before this column default to False.
+    # True from registration until the client redeems its first grant. Rows
+    # that existed before this column default to False.
     awaiting_grant: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # SHA-256 of the network that registered the client. NULL when the
+    # request had no public client address.
+    registration_source: Mapped[str | None] = mapped_column(String(64))
 
 
 # Strictly keeps track of the tenant that a given user will authenticate to.

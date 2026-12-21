@@ -14,7 +14,9 @@ from onyx.auth.constants import (
     OAUTH_PROVIDER_ACCESS_LIFETIME,
     OAUTH_PROVIDER_CLIENT_IDLE_LIFETIME,
     OAUTH_PROVIDER_GRANT_LIFETIME,
+    OAUTH_PROVIDER_MAX_NEW_DYNAMIC_CLIENTS_PER_USER,
     OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR,
+    OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_SOURCE_PER_HOUR,
     OAUTH_PROVIDER_UNGRANTED_CLIENT_LIFETIME,
 )
 from onyx.auth.oauth_provider import (
@@ -68,13 +70,23 @@ _STORED_CLIENT_FIELDS = OAUTH_PROVIDER_CLIENT_METADATA_FIELDS | {
     "client_id_issued_at",
 }
 _REGISTRATION_LOCK_KEY = "oauth_provider_client_registration"
+_GRANT_LOCK_KEY = "oauth_provider_user_grant"
 
 
 class OAuthProviderRegistrationLimitError(Exception):
     pass
 
 
-def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
+class OAuthProviderClientLimitError(Exception):
+    pass
+
+
+def register_oauth_provider_client(
+    client: OAuthClientInformationFull, *, source: str | None
+) -> None:
+    """``source`` is a hash of the sender's network, or None when the request
+    had no public client address. Raises OAuthProviderRegistrationLimitError
+    when the source or the deployment has too many clients that await a grant."""
     if (
         not client.client_id
         or len(client.client_id) > 64
@@ -92,7 +104,7 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
                 )
             )
         )
-        recent_ungranted = session.scalar(
+        recent_ungranted = (
             select(func.count())
             .select_from(OAuthProviderClient)
             .where(
@@ -101,7 +113,22 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
                 > datetime.now(timezone.utc) - timedelta(hours=1),
             )
         )
-        if (recent_ungranted or 0) >= OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR:
+        if (
+            source is not None
+            and (
+                session.scalar(
+                    recent_ungranted.where(
+                        OAuthProviderClient.registration_source == source
+                    )
+                )
+                or 0
+            )
+            >= OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_SOURCE_PER_HOUR
+        ):
+            raise OAuthProviderRegistrationLimitError()
+        if (
+            session.scalar(recent_ungranted) or 0
+        ) >= OAUTH_PROVIDER_MAX_UNGRANTED_CLIENTS_PER_HOUR:
             raise OAuthProviderRegistrationLimitError()
         session.add(
             OAuthProviderClient(
@@ -110,6 +137,7 @@ def register_oauth_provider_client(client: OAuthClientInformationFull) -> None:
                     mode="json", exclude_none=True, include=set(_STORED_CLIENT_FIELDS)
                 ),
                 awaiting_grant=True,
+                registration_source=source,
             )
         )
         session.commit()
@@ -129,52 +157,58 @@ def get_oauth_provider_client(client_id: str) -> OAuthClientInformationFull | No
             or client.client_secret is not None
         ):
             return None
-        now = datetime.now(timezone.utc)
-        if now - stored.last_used_at >= timedelta(minutes=5):
-            result = session.execute(
-                update(OAuthProviderClient)
-                .where(
-                    OAuthProviderClient.client_id == client_id,
-                    OAuthProviderClient.last_used_at == stored.last_used_at,
-                )
-                .values(last_used_at=now)
-            )
-            session.commit()
-            if not cast(CursorResult[Any], result).rowcount:
-                stored = session.get(
-                    OAuthProviderClient, client_id, populate_existing=True
-                )
-                if stored is None:
-                    return None
         return client
 
 
-def mark_oauth_provider_client_granted(client_id: str) -> bool:
-    """Record that a user approved the client. Returns False when cleanup
-    already deleted the registration."""
-    with get_catalog_session() as session:
-        result = session.execute(
-            update(OAuthProviderClient)
-            .where(OAuthProviderClient.client_id == client_id)
-            .values(awaiting_grant=False)
-        )
-        session.commit()
-    return bool(cast(CursorResult[Any], result).rowcount)
-
-
-def clear_oauth_provider_client_awaiting_grant(client_id: str) -> None:
-    """Clear the flag for a client that redeems a grant. A pod that runs a
-    release without the flag can approve the consent and leave the flag set."""
+def record_oauth_provider_client_use(client_id: str) -> None:
+    """Record that a registered client redeemed a grant: clear awaiting_grant
+    and move last_used_at, at most once in 5 minutes. Lookups do not count as
+    use, because anyone can look up a client through /authorize."""
+    now = datetime.now(timezone.utc)
     with get_catalog_session() as session:
         session.execute(
             update(OAuthProviderClient)
             .where(
                 OAuthProviderClient.client_id == client_id,
-                OAuthProviderClient.awaiting_grant,
+                or_(
+                    OAuthProviderClient.awaiting_grant,
+                    OAuthProviderClient.last_used_at <= now - timedelta(minutes=5),
+                ),
             )
-            .values(awaiting_grant=False)
+            .values(awaiting_grant=False, last_used_at=now)
         )
         session.commit()
+
+
+def _recent_dynamic_client_ids(session: Session, user_id: UUID) -> set[str]:
+    return set(
+        session.scalars(
+            select(OAuthProviderGrant.client_id)
+            .where(
+                OAuthProviderGrant.user_id == user_id,
+                OAuthProviderGrant.created_at
+                > datetime.now(timezone.utc) - OAUTH_PROVIDER_GRANT_LIFETIME,
+                ~OAuthProviderGrant.client_id.startswith("https://"),
+            )
+            .distinct()
+        )
+    )
+
+
+def oauth_provider_user_at_client_limit(
+    session: Session, *, user_id: UUID, client_id: str
+) -> bool:
+    """Whether a grant to ``client_id`` would give ``user_id`` more than the
+    allowed number of new registered clients in the grant lifetime. CIMD
+    clients (an https:// client_id) have no registration row and do not count.
+    A client that the user already approved in that time does not count again."""
+    if client_id.startswith("https://"):
+        return False
+    recent = _recent_dynamic_client_ids(session, user_id)
+    return (
+        client_id not in recent
+        and len(recent) >= OAUTH_PROVIDER_MAX_NEW_DYNAMIC_CLIENTS_PER_USER
+    )
 
 
 def _issue_tokens(
@@ -238,6 +272,17 @@ def create_oauth_provider_grant__no_commit(
         or not has_global_permission(user, Permission.CREATE_USER_API_KEYS)
     ):
         return None
+    session.execute(
+        select(
+            func.pg_advisory_xact_lock(
+                func.hashtextextended(f"{_GRANT_LOCK_KEY}:{user_id}", 0)
+            )
+        )
+    )
+    if oauth_provider_user_at_client_limit(
+        session, user_id=user_id, client_id=client_id
+    ):
+        raise OAuthProviderClientLimitError()
     now = datetime.now(timezone.utc)
     grant = OAuthProviderGrant(
         user_id=user_id,
@@ -559,8 +604,13 @@ def get_oauth_provider_token_owner(
 def delete_expired_oauth_provider_grants__no_commit(
     session: Session, *, now: datetime
 ) -> int:
+    # Keep each grant for the full grant lifetime, so the per-user client
+    # limit also counts short grants (clients without refresh tokens).
     result = session.execute(
-        delete(OAuthProviderGrant).where(OAuthProviderGrant.expires_at <= now)
+        delete(OAuthProviderGrant).where(
+            OAuthProviderGrant.expires_at <= now,
+            OAuthProviderGrant.created_at <= now - OAUTH_PROVIDER_GRANT_LIFETIME,
+        )
     )
     return cast(CursorResult[Any], result).rowcount or 0
 

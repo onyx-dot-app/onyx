@@ -1,3 +1,5 @@
+import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -50,6 +52,7 @@ from onyx.server.oauth_provider.provider import (
     OnyxOAuthProvider,
 )
 from onyx.utils.audit import AuditAction, AuditOutcome, emit_audit_event
+from onyx.utils.client_ip import get_client_ip
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
@@ -147,6 +150,22 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object
     return result
 
 
+def _registration_source(request: Request) -> str | None:
+    """Hash of the sender's network: the IPv4 address or the IPv6 /64. None
+    when the request has no public client address, because Onyx cannot tell
+    the senders on a private network apart."""
+    client_ip = get_client_ip(request)
+    if client_ip is None:
+        return None
+    address = ipaddress.ip_address(client_ip)
+    network = (
+        ipaddress.ip_network(f"{address}/64", strict=False)
+        if address.version == 6
+        else address
+    )
+    return hashlib.sha256(f"oauth-provider-registration:{network}".encode()).hexdigest()
+
+
 # The OAuth specifications define these endpoints, and their handlers read raw
 # requests, so the OpenAPI schema has no useful types for them.
 router = APIRouter(
@@ -214,7 +233,9 @@ async def register(request: Request) -> Response:
             client_id=secrets.token_urlsafe(32),
             client_id_issued_at=int(time.time()),
         )
-        await OnyxOAuthProvider(settings).register_client(client)
+        await OnyxOAuthProvider(settings).register_client(
+            client, source=_registration_source(request)
+        )
     except RegistrationError as error:
         return _oauth_error(
             error.error, error.error_description or "Invalid client metadata"
@@ -222,7 +243,7 @@ async def register(request: Request) -> Response:
     except OAuthProviderRegistrationLimitError:
         return _oauth_error(
             "temporarily_unavailable",
-            "Too many new clients registered in the last hour. Try again later.",
+            "Too many new clients that await approval. Try again later.",
             HTTPStatus.TOO_MANY_REQUESTS,
         )
     except (ValueError, ValidationError):
