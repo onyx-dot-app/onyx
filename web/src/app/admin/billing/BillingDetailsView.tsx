@@ -318,13 +318,32 @@ function SubscriptionCard({
                 : t("subscription.connectToStripe.label")}
             </Button>
           ) : neverPaid ? (
-            <Button
-              href={CONTACT_SALES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Section
+              flexDirection="row"
+              gap={2}
+              alignItems="end"
+              height="auto"
+              width="auto"
             >
-              {t("plans.enterprise.button.label")}
-            </Button>
+              {/* Stripe charges a saved card when the trial ends, so the
+                  admin must be able to remove it or cancel. */}
+              {billing?.payment_method_enabled && (
+                <Button
+                  prominence="secondary"
+                  onClick={handleManagePlan}
+                  rightIcon={SvgExternalLink}
+                >
+                  {t("subscription.managePlan.label")}
+                </Button>
+              )}
+              <Button
+                href={CONTACT_SALES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("plans.enterprise.button.label")}
+              </Button>
+            </Section>
           ) : (
             <Section
               flexDirection="row"

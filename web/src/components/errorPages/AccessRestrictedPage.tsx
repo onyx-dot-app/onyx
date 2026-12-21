@@ -12,7 +12,7 @@ import { loginPath } from "@/lib/auth/paths";
 import { CONTACT_SALES_URL, NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { useBillingInformation } from "@/hooks/useBillingInformation";
 import { useLicense } from "@/hooks/useLicense";
-import { hadPaidSubscription } from "@/lib/billing/types";
+import { mayResubscribe } from "@/lib/billing/types";
 import { useSettings } from "@/lib/settings/hooks";
 import { ApplicationStatus } from "@/lib/settings/types";
 import { richNodes } from "@opal/utils";
@@ -59,8 +59,8 @@ export default function AccessRestricted() {
   const { data: billing, isLoading: billingLoading } = useBillingInformation(
     NEXT_PUBLIC_CLOUD_ENABLED && isAdmin
   );
-  // Checkout is for a tenant that has paid before. A failed read counts as never paid.
-  const canResubscribe = billing !== undefined && hadPaidSubscription(billing);
+  // A failed read counts as never paid.
+  const canResubscribe = billing !== undefined && mayResubscribe(billing);
   const settings = useSettings();
   const { appName } = settings;
   const downgradeModal = useCreateModal();
@@ -199,6 +199,14 @@ export default function AccessRestricted() {
               {isLoading
                 ? t("accessRestricted.resubscribeButton.loading")
                 : t("accessRestricted.resubscribeButton.label")}
+            </Button>
+            <Button
+              prominence="secondary"
+              href={CONTACT_SALES_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("accessRestricted.contactSalesButton.label")}
             </Button>
             <Button prominence="secondary" onClick={handleLogout}>
               {t("accessRestricted.logoutButton.label")}

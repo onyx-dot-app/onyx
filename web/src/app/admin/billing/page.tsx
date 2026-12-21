@@ -13,6 +13,8 @@ import {
   hasActiveSubscription,
   canRenewSubscription,
   claimLicense,
+  createCheckoutSession,
+  mayResubscribe,
 } from "@/lib/billing";
 import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -122,6 +124,11 @@ export default function BillingPage() {
   const isManualLicenseOnly = !!(hasManualLicense && !hasSubscription);
 
   const canRenew = canRenewSubscription(licenseData, billing);
+  const canResubscribe =
+    !isSelfHosted &&
+    !hasSubscription &&
+    billingData !== undefined &&
+    mayResubscribe(billingData);
 
   // A renewed license can arrive while the checkout form is open.
   useEffect(() => {
@@ -343,6 +350,20 @@ export default function BillingPage() {
     changeView("details");
   };
 
+  // The control plane answers with a checkout, or with the page that settles
+  // an overdue invoice.
+  const handleResubscribe = async () => {
+    try {
+      const { stripe_checkout_url } = await createCheckoutSession();
+      navigation.load(stripe_checkout_url);
+    } catch (error) {
+      console.error("Failed to start resubscription:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
+    }
+  };
+
   const getViewConfig = (): ViewConfig => {
     if (isLoading || view === null) {
       return {
@@ -401,6 +422,7 @@ export default function BillingPage() {
       plans: (
         <PlansView
           isCurrentPlan={hasSubscription || !!licenseData?.has_license}
+          onRenew={canResubscribe ? handleResubscribe : undefined}
           hideFeatures={showLicenseActivationInput}
         />
       ),

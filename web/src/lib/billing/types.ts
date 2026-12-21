@@ -127,6 +127,18 @@ export function hadPaidSubscription(
   );
 }
 
+/**
+ * False only for a tenant known never to have paid. With no live subscription
+ * the control plane sends no payment history, and it refuses a card checkout
+ * for a tenant that never paid.
+ */
+export function mayResubscribe(
+  data: BillingInformation | SubscriptionStatus
+): boolean {
+  if ("subscribed" in data) return !data.subscribed;
+  return hadPaidSubscription(data);
+}
+
 /** True once a license has run out, whether in grace or gated. */
 export function isLicenseExpired(license: LicenseStatus | undefined): boolean {
   if (!license) return false;

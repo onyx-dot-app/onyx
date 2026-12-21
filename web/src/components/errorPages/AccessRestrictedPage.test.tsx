@@ -1,5 +1,6 @@
-// Only an admin may start the Community downgrade from the lock page, and
-// only a cloud tenant that has paid before is offered a checkout.
+// Only an admin may start the Community downgrade from the lock page. A cloud
+// tenant with no live subscription is offered a checkout, and the control
+// plane refuses the ones that never paid.
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { CONTACT_SALES_URL } from "@/lib/constants";
 import {
@@ -91,24 +92,23 @@ describe("AccessRestrictedPage", () => {
     });
   });
 
-  it("keeps Resubscribe for a cloud tenant whose paid subscription lapsed", () => {
-    setCloudBilling(
-      makeBilling({ trial_start: isoInDays(-100), trial_end: isoInDays(-70) })
-    );
+  // The control plane reports a cancelled, past due or unpaid subscription as
+  // no subscription at all.
+  it("offers Resubscribe and sales to a cloud tenant with no live subscription", () => {
+    setCloudBilling({ subscribed: false });
 
     render(<AccessRestrictedPage />);
 
     expect(screen.getByRole("button", { name: "Resubscribe" })).toBeVisible();
-    expect(
-      screen.queryByRole("link", { name: "Contact Sales" })
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact Sales" })).toHaveAttribute(
+      "href",
+      CONTACT_SALES_URL
+    );
   });
 
   it("shows the reason when the server refuses to resubscribe", async () => {
     const user = setupUser();
-    setCloudBilling(
-      makeBilling({ trial_start: isoInDays(-100), trial_end: isoInDays(-70) })
-    );
+    setCloudBilling({ subscribed: false });
     const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
       ok: false,
       status: 403,
@@ -128,14 +128,15 @@ describe("AccessRestrictedPage", () => {
 
   it.each<[string, BillingInformation | SubscriptionStatus | undefined]>([
     [
-      "its trial ended unpaid",
+      "it is in its trial",
       makeBilling({
-        trial_start: isoInDays(-40),
-        trial_end: isoInDays(-10),
+        status: BillingStatus.TRIALING,
+        trial_start: isoInDays(-10),
+        trial_end: isoInDays(18),
+        current_period_end: isoInDays(18),
         payment_method_enabled: false,
       }),
     ],
-    ["it has no subscription", { subscribed: false }],
     ["billing cannot be read", undefined],
   ])("sends a cloud tenant to sales when %s", (_case, billing) => {
     setCloudBilling(billing);

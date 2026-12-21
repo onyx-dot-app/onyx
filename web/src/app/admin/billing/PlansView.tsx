@@ -59,11 +59,14 @@ function FeatureColumn({ features }: { features: PlanFeature[] }) {
 interface PlansViewProps {
   /** A subscription or a license: the workspace is on the plan already. */
   isCurrentPlan?: boolean;
+  /** Set when the workspace may pay by card to restore its subscription. */
+  onRenew?: () => void;
   hideFeatures?: boolean;
 }
 
 export default function PlansView({
   isCurrentPlan,
+  onRenew,
   hideFeatures,
 }: PlansViewProps) {
   const t = useTranslations("admin.billing");
@@ -140,13 +143,21 @@ export default function PlansView({
               </Text>
             </div>
           ) : (
-            <Button
-              href={CONTACT_SALES_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t("plans.enterprise.button.label")}
-            </Button>
+            <Section flexDirection="column" gap={0.5} height="auto">
+              {onRenew && (
+                <Button onClick={onRenew}>
+                  {t("subscription.renewPlan.label")}
+                </Button>
+              )}
+              <Button
+                prominence={onRenew ? "secondary" : "primary"}
+                href={CONTACT_SALES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("plans.enterprise.button.label")}
+              </Button>
+            </Section>
           )}
         </div>
       </Section>

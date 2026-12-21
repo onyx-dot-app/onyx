@@ -1,6 +1,7 @@
 // What the billing page offers per deployment, subscription and license state.
 import React from "react";
 import { act } from "@testing-library/react";
+import { toast } from "@opal/layouts";
 import { render, screen, setupUser } from "@tests/setup/test-utils";
 import BillingPage from "@/app/admin/billing/page";
 import { CONTACT_SALES_URL } from "@/lib/constants";
@@ -193,8 +194,18 @@ describe("BillingPage states", () => {
     expectNoCheckout();
   });
 
-  it("offers a cloud tenant with no subscription only Enterprise through sales", () => {
+  // The control plane reports a cancelled, past due or unpaid subscription as
+  // no subscription, and refuses the checkout of a tenant that never paid.
+  it("lets a cloud tenant with no live subscription renew by card or reach sales", async () => {
+    const user = setupUser();
     setState({ cloud: true, billing: { subscribed: false } });
+    mockCreateCheckoutSession.mockRejectedValue(
+      new Error("Contact sales to get a license.")
+    );
+    const consoleError = jest
+      .spyOn(console, "error")
+      .mockImplementation(() => {});
+    const toastError = jest.spyOn(toast, "error").mockReturnValue("toast-id");
 
     render(<BillingPage />);
 
@@ -203,7 +214,13 @@ describe("BillingPage states", () => {
       CONTACT_SALES_URL
     );
     expect(screen.queryByText("Activate License Key")).not.toBeInTheDocument();
-    expectNoCheckout();
+
+    await user.click(screen.getByRole("button", { name: "Renew Plan" }));
+
+    expect(mockCreateCheckoutSession).toHaveBeenCalledWith();
+    expect(toastError).toHaveBeenCalledWith("Contact sales to get a license.");
+    consoleError.mockRestore();
+    toastError.mockRestore();
   });
 
   it("gives a cloud trial its end date and sales, with no way to pay", () => {
@@ -226,6 +243,27 @@ describe("BillingPage states", () => {
     );
     expect(screen.queryByText("Upgrade now")).not.toBeInTheDocument();
     expect(screen.queryByText("Manage Plan")).not.toBeInTheDocument();
+    expect(screen.queryByText("Update Seats")).not.toBeInTheDocument();
+    expectNoCheckout();
+  });
+
+  it("lets a cloud trial with a saved card reach the portal, and still sells through sales", () => {
+    setState({
+      cloud: true,
+      billing: makeBilling({
+        status: BillingStatus.TRIALING,
+        trial_end: isoInDays(5),
+        payment_method_enabled: true,
+      }),
+    });
+
+    render(<BillingPage />);
+
+    expect(screen.getByText("Manage Plan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Contact Sales" })).toHaveAttribute(
+      "href",
+      CONTACT_SALES_URL
+    );
     expect(screen.queryByText("Update Seats")).not.toBeInTheDocument();
     expectNoCheckout();
   });
