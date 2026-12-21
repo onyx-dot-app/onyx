@@ -98,6 +98,10 @@ export default function InputImage({
   const [busy, setBusy] = useState(false);
   const [toCrop, setToCrop] = useState<File | null>(null);
   const blocked = disabled || busy;
+  // An image that does not load shows the placeholder. A new `src` tries
+  // again. The menu stays, so the user can replace or remove it.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const shownSrc = src && src !== failedSrc ? src : null;
   // The button fits inside the image: "Edit" on a large image, the pencil
   // alone on a small one.
   const buttonSize = buttonSizeFor(size);
@@ -205,8 +209,13 @@ export default function InputImage({
         >
           <input {...getInputProps()} />
           <div className="opal-input-image-frame">
-            {src ? (
-              <img src={src} alt="" className="opal-input-image-image" />
+            {shownSrc ? (
+              <img
+                src={shownSrc}
+                alt=""
+                className="opal-input-image-image"
+                onError={() => setFailedSrc(shownSrc)}
+              />
             ) : (
               (placeholder ?? (
                 <span className="opal-input-image-empty">

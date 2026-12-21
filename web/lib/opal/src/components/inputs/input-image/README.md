@@ -17,6 +17,8 @@ gives the current image and saves the result.
 - **The whole image is clickable:** a click anywhere on the circle does what
   the button does, and the menu opens from the button. The button has its
   hover look only while the pointer is on the button itself.
+- **An image that does not load** shows the placeholder. The menu stays, so
+  the user can replace or remove it. A new `src` tries again.
 - **No image:** the button opens the file picker. The default placeholder is
   a dashed circle with a `text-02` plus; the plus gives its place to the
   button on hover and focus.
