@@ -1,6 +1,10 @@
 from box_sdk_gen import BoxClient
 from box_sdk_gen.box.errors import BoxAPIError
-from box_sdk_gen.schemas.collaboration import Collaboration, CollaborationStatusField
+from box_sdk_gen.schemas.collaboration import (
+    Collaboration,
+    CollaborationRoleField,
+    CollaborationStatusField,
+)
 from box_sdk_gen.schemas.file import FileSharedLinkField
 from box_sdk_gen.schemas.file_full import FileFull
 from box_sdk_gen.schemas.folder import FolderSharedLinkField
@@ -84,7 +88,10 @@ def apply_collaborations_to_access(
             or collaboration.role is None
         ):
             continue
-        role_value = str(collaboration.role.value)
+        # The SDK maps a role to its enum member by upper-casing it and
+        # replacing spaces, so "co-owner" never matches CO_OWNER and stays a str.
+        role = collaboration.role
+        role_value = role.value if isinstance(role, CollaborationRoleField) else role
         if role_value not in _READ_ACCESS_COLLABORATION_ROLES:
             if role_value != "uploader":
                 logger.warning("Unrecognized Box collaboration role: %s", role_value)
