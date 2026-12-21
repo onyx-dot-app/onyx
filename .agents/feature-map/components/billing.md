@@ -72,11 +72,10 @@ Its neighbours own:
 
 **Who talks to Stripe.** The control plane owns checkout, the portal and the
 webhooks. Self-hosted code never calls Stripe. Cloud code calls the Stripe SDK
-only to set the seat quantity: when a user is added
+only to set the seat quantity: up when a write takes a seat
 (`backend/ee/onyx/server/tenants/billing.py:attempt_seat_billing_increase`), and
-after an admin invites users or removes an invited user
-(`backend/ee/onyx/server/tenants/billing.py:register_tenant_users`, called from
-`backend/onyx/server/manage/users.py`).
+down when an admin removes an invited user
+(`backend/ee/onyx/server/tenants/billing.py:release_seats`).
 
 ```
 self-hosted  /admin/billing/* and /license/claim
@@ -130,10 +129,18 @@ cache entry a TTL that ends at the next status boundary.
 
 **Seats.** `backend/ee/onyx/db/license.py:get_used_seats` counts live.
 Self-hosted counts active users except external-permission users, service
-accounts and the anonymous user. Cloud counts `UserTenantMapping` rows. User
-creation calls `backend/onyx/auth/users.py:enforce_seat_limit`. On self-hosted,
-it checks the license, and no license means no limit. On cloud,
-`enforce_cloud_seat_limit` bills the extra seat, and trial tenants skip it.
+accounts and the anonymous user. User creation calls
+`backend/onyx/auth/users.py:enforce_seat_limit`, which checks the license, and
+no license means no limit. On cloud a tenant holds one seat for each address
+with an active `UserTenantMapping` row, unless that address's user is
+deactivated (`backend/ee/onyx/db/user_tenant_mapping.py:get_seat_count`). An
+invited address holds its seat before it signs up, so user creation takes none
+and makes no billing call. The write that takes a seat bills it: an invite
+(`backend/ee/onyx/server/tenants/billing.py:bill_invited_seats`), an accepted
+invitation and a SCIM write
+(`backend/ee/onyx/server/scim/tenant_membership.py`), and a reactivation
+(`backend/ee/onyx/server/tenants/billing.py:bill_reactivated_seat`). Trial
+tenants are billed nothing, and billing that cannot be read refuses the seat.
 
 **Blocking a lapsed deployment.**
 
@@ -223,9 +230,13 @@ deletes the custom analytics script and both logo files.
    `get_used_seats` query. Change both together.
 6. `seat-lock-before-write` **A check followed by a user write must hold the seat
    lock.** Call `backend/onyx/auth/users.py:enforce_seat_limit_locked` on the
-   session that writes the user. It takes
-   `backend/ee/onyx/db/license.py:acquire_seat_lock` until commit. Without it, two concurrent signups
-   can both pass the check.
+   session that writes the user. On self-hosted it takes
+   `backend/ee/onyx/db/license.py:acquire_seat_lock` on that session until
+   commit. Without it, two concurrent signups can both pass the check. On cloud
+   every seat write takes the lock on the catalog database, because the
+   tenant's own database can be another one: a catalog session takes
+   `acquire_seat_lock`, and a tenant session takes
+   `backend/ee/onyx/db/license.py:hold_seat_lock`.
 7. `paid-rows-join-downgrade` **A paid feature whose rows keep taking effect must
    join the downgrade.** After a downgrade, the tier gate refuses the feature's
    admin route, so an admin cannot turn off what is left. Add the rows to

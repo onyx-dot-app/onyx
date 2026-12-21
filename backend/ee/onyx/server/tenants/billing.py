@@ -19,7 +19,6 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.usage_limits import is_tenant_on_trial_fn
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import IS_PLAYGROUND
 
 stripe.api_key = STRIPE_SECRET_KEY
 
@@ -222,8 +221,8 @@ def _is_on_trial(tenant_id: str) -> bool:
     """Whether the tenant is on a trial, which is billed no seat. Raises
     ``OnyxError`` when billing cannot be read or the tenant has no
     subscription, so that neither reads as a trial and hands out a seat."""
-    # The playground has no Stripe, and development has no control plane.
-    if DEV_MODE or IS_PLAYGROUND:
+    # Development has no control plane to read billing from.
+    if DEV_MODE:
         return is_tenant_on_trial_fn(tenant_id)
 
     from ee.onyx.server.usage_limits import is_tenant_on_trial_strict

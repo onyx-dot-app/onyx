@@ -720,12 +720,12 @@ def _user_currently_counts_toward_seats(user: User) -> bool:
 def _upgrade_will_add_seat(user_before: User, will_become_active: bool) -> bool:
     """Whether promoting to STANDARD will consume a seat.
 
-    Cloud: the address's membership row holds the seat unless its user is
-    deactivated, so only a promotion that reactivates the user can add one.
-    Self-hosted compares the per-user predicate before vs after.
+    Cloud: the address's membership row holds the seat, and a promotion leaves
+    the rows as they are, so it is seat-neutral here. Self-hosted compares the
+    per-user predicate before vs after.
     """
     if MULTI_TENANT:
-        return will_become_active and not user_before.is_active
+        return False
     will_be_counted = will_become_active and user_before.email != ANONYMOUS_USER_EMAIL
     return will_be_counted and not _user_currently_counts_toward_seats(user_before)
 
@@ -769,9 +769,7 @@ def _upgrade_placeholder_to_web_login__no_commit(
     # below reactivates it.
     seat_added = False
     if _upgrade_will_add_seat(user, will_become_active=True):
-        enforce_seat_limit_locked(
-            db_session, seats_needed=1, reactivated_email=user.email
-        )
+        enforce_seat_limit_locked(db_session, seats_needed=1)
         seat_added = True
 
     promote_placeholder_to_web_login__no_commit(
@@ -1237,9 +1235,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                 if _upgrade_will_add_seat(
                     sync_user, will_become_active=bool(sync_user.is_active)
                 ):
-                    enforce_seat_limit_locked(
-                        sync_db, seats_needed=1, reactivated_email=sync_user.email
-                    )
+                    enforce_seat_limit_locked(sync_db, seats_needed=1)
                     seat_added = True
                 sync_user.hashed_password = self.password_helper.hash(
                     user_create.password

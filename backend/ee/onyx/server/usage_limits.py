@@ -19,7 +19,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.models import TrialDates
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import MULTI_TENANT
+from shared_configs.configs import IS_PLAYGROUND, MULTI_TENANT
 
 logger = setup_logger()
 
@@ -60,6 +60,9 @@ def is_tenant_on_trial_strict(tenant_id: str) -> bool:
     when billing cannot be read, so the caller retries, and
     ``SEAT_LIMIT_EXCEEDED`` when there is no subscription to bill.
     """
+    # A playground team has no Stripe subscription, and is billed no seat.
+    if IS_PLAYGROUND:
+        return True
     try:
         info = cached_fetch_billing_information(tenant_id)
     except Exception:

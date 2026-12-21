@@ -161,7 +161,6 @@ class TestAttemptSeatBillingIncrease:
 class TestIsOnTrial:
     """A seat write must not read a billing failure as a trial."""
 
-    @patch(f"{_BILLING}.IS_PLAYGROUND", False)
     @patch(f"{_BILLING}.DEV_MODE", False)
     @patch(f"{_BILLING}.is_tenant_on_trial_fn")
     def test_a_cloud_tenant_gets_the_strict_read(self, lenient: MagicMock) -> None:
@@ -179,20 +178,24 @@ class TestIsOnTrial:
         strict.assert_called_once_with("t1")
         lenient.assert_not_called()
 
-    @pytest.mark.parametrize("dev_mode,playground", [(True, False), (False, True)])
+    @patch(f"{_BILLING}.DEV_MODE", True)
     @patch(f"{_BILLING}.is_tenant_on_trial_fn", return_value=True)
-    def test_no_stripe_to_ask_in_development_or_on_the_playground(
-        self, lenient: MagicMock, dev_mode: bool, playground: bool
-    ) -> None:
-        with (
-            patch(f"{_BILLING}.DEV_MODE", dev_mode),
-            patch(f"{_BILLING}.IS_PLAYGROUND", playground),
-            patch("ee.onyx.server.usage_limits.is_tenant_on_trial_strict") as strict,
-        ):
+    def test_development_has_no_control_plane_to_ask(self, lenient: MagicMock) -> None:
+        with patch("ee.onyx.server.usage_limits.is_tenant_on_trial_strict") as strict:
             assert _is_on_trial("t1")
 
         lenient.assert_called_once_with("t1")
         strict.assert_not_called()
+
+    @patch("ee.onyx.server.usage_limits.IS_PLAYGROUND", True)
+    @patch("ee.onyx.server.usage_limits.cached_fetch_billing_information")
+    def test_a_playground_team_is_billed_no_seat(self, read: MagicMock) -> None:
+        """It has no Stripe subscription, so the strict read would refuse
+        every invitation that its members accept."""
+        from ee.onyx.server.usage_limits import is_tenant_on_trial_strict
+
+        assert is_tenant_on_trial_strict("t1")
+        read.assert_not_called()
 
 
 class TestBillReactivatedSeat:
