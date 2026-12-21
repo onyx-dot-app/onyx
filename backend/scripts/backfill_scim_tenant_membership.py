@@ -7,8 +7,13 @@ invitation and no seat.
 
 The rows of one tenant are added in batches. Each batch is one catalog
 transaction that holds the tenant's seat lock, and before it commits the
-script bills the seats that the new rows add in Stripe. A trial is not billed.
+script bills the seats that the new rows add in Stripe. A trial is charged
+nothing, and its Stripe quantity follows. A pending invitation holds no seat,
+so the rows of people who were invited and never signed up add nothing.
 A second run adds nothing, because an address that has a row is skipped.
+
+A dry run prints, for each tenant with work, the Stripe seat quantity now and
+the highest quantity that a real run can set.
 
 A tenant fails and gets no more rows when its billing cannot be read, it has
 no subscription, its payment is declined or Stripe rejects the subscription.
@@ -43,8 +48,12 @@ sys.path.append(parent_dir)
 from pydantic import BaseModel  # noqa: E402
 
 from ee.onyx.db.scim import ScimDAL  # noqa: E402
-from ee.onyx.db.user_tenant_mapping import get_tenant_mapping_emails  # noqa: E402
+from ee.onyx.db.user_tenant_mapping import (  # noqa: E402
+    get_tenant_count,
+    get_tenant_mapping_emails,
+)
 from ee.onyx.server.scim.tenant_membership import tenant_membership  # noqa: E402
+from ee.onyx.server.tenants.billing import get_stripe_seat_quantity  # noqa: E402
 from ee.onyx.server.usage_limits import is_tenant_on_trial_strict  # noqa: E402
 from onyx.auth.invited_users import get_invited_users  # noqa: E402
 from onyx.db.engine.sql_engine import (  # noqa: E402
@@ -65,6 +74,10 @@ class TenantBackfill(BaseModel):
     stale: int = 0
     moved: int = 0
     skipped: int = 0
+    # Set by a dry run. The target counts every missing user as a member, so
+    # it is the most that a real run bills.
+    stripe_quantity: int | None = None
+    target_quantity: int | None = None
 
     def has_work(self) -> bool:
         return bool(self.missing or self.stale)
@@ -121,8 +134,8 @@ def _plan(dal: ScimDAL, tenant_id: str, reconcile: bool) -> _Plan:
     stale_rows = _find_stale_rows(dal, mapped_emails)
     missing_emails = emails - mapped_emails
     if not reconcile:
-        # A renamed user holds its seat under its former address. A second
-        # row would hold a second one, so its row waits for `--reconcile`.
+        # A renamed user has its row under its former address. A second row
+        # would be in the way of the move, so its row waits for `--reconcile`.
         missing_emails -= {stale_row.current_email for stale_row in stale_rows}
         stale_rows = []
     return _Plan(missing_emails=missing_emails, stale_rows=stale_rows)
@@ -166,7 +179,7 @@ def _apply_batch(
                 result.moved += 1
 
         # A user whose row waits for a later batch under its former address
-        # gets no second row now. The two would hold two seats until the move.
+        # gets no second row now, which would be in the way of the move.
         waiting_for_a_move = {
             stale_row.current_email for stale_row in movable_rows[_BATCH_SIZE:]
         }
@@ -214,6 +227,10 @@ def _backfill_tenant(
     # so a dry run reports the tenant that a real run would fail.
     is_tenant_on_trial_strict(tenant_id)
     if dry_run:
+        result.stripe_quantity = get_stripe_seat_quantity(tenant_id)
+        result.target_quantity = max(
+            result.stripe_quantity or 0, get_tenant_count(tenant_id) + result.missing
+        )
         return result
 
     skipped_emails: set[str] = set()
@@ -247,7 +264,9 @@ def run(tenant_ids: list[str], dry_run: bool, reconcile: bool) -> list[str]:
         if dry_run:
             print(
                 f"  {tenant_id}: {result.missing} user(s) without a row, "
-                f"{result.stale} row(s) under a former address"
+                f"{result.stale} row(s) under a former address, Stripe seat "
+                f"quantity {result.stripe_quantity} now and at most "
+                f"{result.target_quantity} after"
             )
             continue
         print(

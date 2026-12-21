@@ -310,6 +310,17 @@ def bill_seats(tenant_id: str, target_quantity: int) -> None:
         )
 
 
+def get_stripe_seat_quantity(tenant_id: str) -> int | None:
+    """The seat quantity of the tenant's Stripe subscription, or None when it
+    has no subscription."""
+    response = fetch_tenant_stripe_information(tenant_id)
+    stripe_subscription_id = cast(str, response.get("stripe_subscription_id"))
+    if not stripe_subscription_id:
+        return None
+    subscription = stripe.Subscription.retrieve(stripe_subscription_id)
+    return int(subscription["items"]["data"][0].get("quantity", 0))
+
+
 def release_seats(tenant_id: str, seats_before: int, seats_after: int) -> None:
     """Lower the Stripe seat quantity to ``seats_after`` when the tenant gave
     up seats and held ``seats_before`` until then. The caller holds the
@@ -323,13 +334,9 @@ def release_seats(tenant_id: str, seats_before: int, seats_after: int) -> None:
     if DEV_MODE:
         return
     try:
-        response = fetch_tenant_stripe_information(tenant_id)
-        stripe_subscription_id = cast(str, response.get("stripe_subscription_id"))
-        if not stripe_subscription_id:
+        current_quantity = get_stripe_seat_quantity(tenant_id)
+        if current_quantity is None:
             return
-
-        subscription = stripe.Subscription.retrieve(stripe_subscription_id)
-        current_quantity = int(subscription["items"]["data"][0].get("quantity", 0))
         # Stripe refuses a quantity of zero, and a workspace always has an admin.
         target_quantity = max(seats_after, 1)
         if current_quantity > seats_before or current_quantity <= target_quantity:

@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.scim import ScimDAL
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
-from ee.onyx.db.user_tenant_mapping import get_seat_count
+from ee.onyx.db.user_tenant_mapping import get_tenant_count
 from ee.onyx.server.scim.models import ScimMappingFields
 from ee.onyx.server.tenants.models import (
     BillingInformation,
@@ -33,6 +33,7 @@ TENANT_ID = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 OTHER_TENANT_ID = "tenant_other_workspace"
 
 _MEMBERSHIP = "ee.onyx.server.scim.tenant_membership"
+_BILLING = "ee.onyx.server.tenants.billing"
 _DOMAIN = "@scim-backfill.test"
 
 
@@ -96,7 +97,10 @@ def billing() -> Generator[_Billing, None, None]:
             "ee.onyx.server.usage_limits.cached_fetch_billing_information",
             return_value=_subscription(),
         ) as read,
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(
+            f"{_BILLING}.attempt_seat_billing_increase", return_value=(True, None)
+        ) as bill_seats,
+        patch.object(backfill, "get_stripe_seat_quantity", return_value=5),
     ):
         yield _Billing(read, bill_seats)
 
@@ -148,7 +152,7 @@ def test_adds_a_row_and_bills_each_user_without_one_and_a_second_run_adds_nothin
     first, second, already_member = (_scim_user(db_session) for _ in range(3))
     inactive = _scim_user(db_session, is_active=False)
     _add_row(already_member, TENANT_ID, active=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=False)
 
@@ -181,6 +185,9 @@ def test_a_dry_run_changes_nothing_and_waits_for_no_user_row(
         result = backfill.backfill_tenant(TENANT_ID, dry_run=True, reconcile=False)
 
     assert result.missing == 1
+    # What the tenant pays for now, and the most that a real run sets.
+    assert result.stripe_quantity == 5
+    assert result.target_quantity == max(5, get_tenant_count(TENANT_ID) + 1)
     assert _row(email) is None
     billing.bill_seats.assert_not_called()
 
@@ -270,7 +277,7 @@ def test_reconcile_moves_the_row_a_rename_left_under_the_former_address(
     former = _email()
     current = _scim_user(db_session, prior_emails=[former])
     _add_row(former, TENANT_ID, active=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     dry = backfill.backfill_tenant(TENANT_ID, dry_run=True, reconcile=True)
     assert dry.stale == 1
@@ -282,9 +289,9 @@ def test_reconcile_moves_the_row_a_rename_left_under_the_former_address(
     assert _row(former) is None
     row = _row(current)
     assert row is not None and row.active
-    # The row held its seat under the former address, and keeps that one.
-    billing.bill_seats.assert_not_called()
-    assert get_seat_count(TENANT_ID) == seats_before
+    # No user answered to the former address, so the row held no seat there.
+    billing.bill_seats.assert_called_once_with(TENANT_ID, seats_before + 1)
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
 
 
 def test_without_reconcile_a_former_address_row_stays(
@@ -389,7 +396,7 @@ def test_a_tenant_is_backfilled_in_batches(
     db_session: Session, billing: _Billing
 ) -> None:
     emails = [_scim_user(db_session) for _ in range(5)]
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with patch.object(backfill, "_BATCH_SIZE", 2):
         result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=False)
@@ -441,24 +448,28 @@ def test_reconcile_plans_again_under_the_seat_lock(
     billing.bill_seats.assert_not_called()
 
 
-def test_reconcile_in_small_batches_gives_no_user_a_second_seat(
+def test_reconcile_in_small_batches_gives_no_user_a_second_row(
     db_session: Session, billing: _Billing
 ) -> None:
     """Each batch moves one row. A user whose move waits for a later batch
-    must not get a new row first: the two rows would hold two seats, and the
-    quantity never comes back down."""
+    must not get a new row first: the move would then find two rows for one
+    user."""
     for _ in range(3):
         former = _email()
         _scim_user(db_session, prior_emails=[former])
         _add_row(former, TENANT_ID, active=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with patch.object(backfill, "_BATCH_SIZE", 1):
         result = backfill.backfill_tenant(TENANT_ID, dry_run=False, reconcile=True)
 
     assert (result.moved, result.members) == (3, 0)
-    billing.bill_seats.assert_not_called()
-    assert get_seat_count(TENANT_ID) == seats_before
+    assert [call.args for call in billing.bill_seats.call_args_list] == [
+        (TENANT_ID, seats_before + 1),
+        (TENANT_ID, seats_before + 2),
+        (TENANT_ID, seats_before + 3),
+    ]
+    assert get_tenant_count(TENANT_ID) == seats_before + 3
 
 
 def test_without_reconcile_a_renamed_user_gets_no_second_row(
