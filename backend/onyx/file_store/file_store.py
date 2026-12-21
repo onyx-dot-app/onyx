@@ -580,6 +580,11 @@ class PresignableFileStore(FileStore):
         """Does nothing when the object does not exist."""
         raise NotImplementedError
 
+    def delete_stored_object(self, bucket_name: str, object_key: str) -> None:
+        """Delete an object whose file record is already gone. Does nothing
+        when the object does not exist."""
+        self._delete_object(bucket_name, object_key)
+
     def _on_presigned_upload_finalized(self, bucket_name: str, object_key: str) -> None:
         """Runs after the file_record row of a presigned upload is committed."""
 

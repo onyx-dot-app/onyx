@@ -624,7 +624,9 @@ def test_a_copied_version_gets_its_own_pdf_which_outlives_the_source(
     )
     if first.artifact_id is None:
         raise AssertionError("a publish gives an artifact")
-    source = get_user_published_file(db_session, user.id, file_id=first.file_id)
+    source = get_user_published_file(
+        db_session, user.id, in_chat=chat_session.id, file_id=first.file_id
+    )
     if source is None:
         raise AssertionError("the owner finds the published file")
 
