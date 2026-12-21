@@ -130,15 +130,41 @@ Set secret name
 Create env vars from secrets (global secrets only — skips entries with allPods: false)
 */}}
 {{- define "onyx.envSecrets" -}}
-    {{- range $secretSuffix, $secretContent := .Values.auth }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" list) }}
+{{- end }}
+
+{{/*
+The global secrets for the web server and the model servers, which use no data
+store, sign-in or email credential. Entries that a deployment adds under auth
+stay, for example a model registry token.
+*/}}
+{{- define "onyx.envSecretsNonBackend" -}}
+{{- $backendOnly := list
+    "POSTGRES_USER" "POSTGRES_PASSWORD"
+    "DB_READONLY_USER" "DB_READONLY_PASSWORD"
+    "REDIS_PASSWORD"
+    "S3_AWS_ACCESS_KEY_ID" "S3_AWS_SECRET_ACCESS_KEY"
+    "OPENSEARCH_ADMIN_USERNAME" "OPENSEARCH_ADMIN_PASSWORD"
+    "OAUTH_CLIENT_ID" "OAUTH_CLIENT_SECRET"
+    "SMTP_PASS"
+    "USER_AUTH_SECRET" }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" $backendOnly) }}
+{{- end }}
+
+{{- define "onyx.envSecretsExcept" -}}
+    {{- $except := .except }}
+    {{- range $secretSuffix, $secretContent := .auth }}
     {{- $allPods := or (not (hasKey $secretContent "allPods")) (ne (toString $secretContent.allPods) "false") }}
     {{- if and (ne $secretSuffix "metricsAuth") (ne (toString $secretContent.enabled) "false") ($secretContent.secretKeys) $allPods }}
     {{- range $name, $key := $secretContent.secretKeys }}
-- name: {{ $name | upper | replace "-" "_" | quote }}
+    {{- $envName := $name | upper | replace "-" "_" }}
+    {{- if not (has $envName $except) }}
+- name: {{ $envName | quote }}
   valueFrom:
     secretKeyRef:
       name: {{ include "onyx.secretName" $secretContent }}
       key: {{ default $name $key }}
+    {{- end }}
     {{- end }}
     {{- end }}
     {{- end }}

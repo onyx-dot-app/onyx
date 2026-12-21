@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.16.1
+version: 0.17.0
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,13 +20,13 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: removed
-      description: The Firecracker host agent dashboard no longer has the two
-        "sandbox ready" panels, because no Onyx release sends their metrics.
-    - kind: removed
-      description: DISABLE_RERANK_FOR_STREAMING is no longer in the default
-        configMap values. Onyx did not use this setting. You can delete it from
-        your values.
+    - kind: security
+      description: The web server and the model servers no longer get the
+        Postgres, Redis, object storage, OpenSearch, SMTP, auth.oauth and
+        auth.userauth credentials as env vars. The Onyx images do not read
+        them there. Entries that you add under auth, extraEnv and
+        extraEnvFromSecret are not affected. If a custom image needs one of
+        these values, set it in the extraEnv of the component.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
