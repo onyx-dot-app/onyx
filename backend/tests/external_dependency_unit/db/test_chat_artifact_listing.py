@@ -8,8 +8,7 @@ import contextvars
 import threading
 from datetime import datetime, timedelta, timezone
 from itertools import count, product
-from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import func, select, update
@@ -18,6 +17,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType
 from onyx.db.access import user_can_read_chat_session
 from onyx.db.chat import (
+    delete_chat_session,
     get_or_create_root_message,
     get_user_artifact_search_candidates,
     get_user_published_file,
@@ -26,6 +26,10 @@ from onyx.db.chat import (
     save_chat_artifact,
 )
 from onyx.db.enums import ChatSessionSharedStatus
+from onyx.db.library_delete import purge_items
+from onyx.db.library_files import save_chat_file_to_library
+from onyx.db.library_folders import rename_item
+from onyx.db.library_types import ItemKind, LibraryItemRef
 from onyx.db.models import (
     ChatArtifact,
     ChatArtifactVersion,
@@ -41,17 +45,13 @@ from onyx.file_store.file_store import (
     get_default_file_store,
 )
 from onyx.file_store.utils import save_chat_output_file
-from onyx.llm.cancellation import CancellationSignal
 from onyx.server.features.sandbox.harness_base import chat_file_name
 from onyx.server.features.sandbox.models import (
-    HarnessSandboxRef,
     session_workspace,
 )
 from onyx.server.query_and_chat import chat_backend
 from onyx.server.query_and_chat.chat_backend import get_chat_artifact
 from onyx.server.query_and_chat.models import ChatArtifactFile
-from onyx.tools.tool_implementations.sandbox import artifact_operations
-from onyx.tools.tool_implementations.sandbox.artifact_operations import replace_file
 from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
     ARTIFACTS_NAME_MAX_CHARS,
@@ -59,19 +59,16 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ArtifactAtPath,
     ArtifactById,
     ArtifactCursor,
+    ArtifactNotFound,
     ArtifactSort,
     ArtifactVersionConflict,
-    FileUri,
+    KeptTitle,
     LibraryListFilters,
-    LibraryReplaceLibraryFileArguments,
     ListedArtifact,
-    ManageLibraryArguments,
     PublishedFile,
     SortOrder,
-    UpdateOperation,
     artifact_url,
 )
-from onyx.tools.tool_implementations.sandbox.turn import SandboxTurn
 from tests.external_dependency_unit.conftest import MakeTestUser
 
 pytestmark = pytest.mark.usefixtures("tenant_context", "initialize_file_store")
@@ -122,9 +119,11 @@ def _publish(
     *,
     published_at: datetime | None = None,
     thumbnail: bytes | None = None,
+    library: bool = True,
 ) -> PublishedFile:
     """A file that a publish saved for the chat at `path`, as the next
-    publish, at a time after every earlier one unless `published_at`."""
+    publish, at a time after every earlier one unless `published_at`. With
+    `library`, the chat's owner saves it to the Library."""
     name = path.rsplit("/", 1)[-1]
     file = save_chat_artifact(
         name.encode(),
@@ -135,6 +134,10 @@ def _publish(
         thumbnail=thumbnail,
         preview_pdf=None,
     )
+    assert file.artifact_id is not None
+    if library:
+        owner = db_session.get_one(User, chat.user_id)
+        save_chat_file_to_library(db_session, owner, file.artifact_id, None)
     at = published_at or _PUBLISHED_AT + timedelta(seconds=next(_PUBLISH_ORDER))
     db_session.execute(
         update(ChatArtifact)
@@ -155,6 +158,7 @@ def _list(
     user: User,
     *,
     chat: ChatSession | None = None,
+    in_chat: ChatSession | None = None,
     filters: LibraryListFilters | None = None,
     sort: ArtifactSort = "modified_at",
     sort_order: SortOrder = "desc",
@@ -166,6 +170,7 @@ def _list(
         db_session,
         user.id,
         chat_session_id=None if chat is None else chat.id,
+        in_chat=None if in_chat is None else in_chat.id,
         filters=filters or LibraryListFilters(),
         sort=sort,
         sort_order=sort_order,
@@ -212,6 +217,7 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="First chat",
             path="out/report.csv",
             url=artifact_url(report_artifact.id, 2),
+            in_library=True,
         ),
         ListedArtifact(
             library_file_id=notes_artifact.id,
@@ -228,6 +234,7 @@ def test_the_list_has_the_newest_available_version_of_each_artifact_newest_first
             chat_title="Second chat",
             path="/tmp/onyx/notes.md",
             url=artifact_url(notes_artifact.id, 1),
+            in_library=True,
         ),
     ]
     assert entries[0].modified_at > entries[1].modified_at
@@ -282,6 +289,7 @@ def test_the_search_matches_words_in_the_name_title_or_chat_title_in_any_case(
             artifact_ids=None,
             term_sets=[query.split(), ["nothing-matches-this"]],
             limit=50,
+            in_chat=None,
         )
         assert candidates is not None
         assert not any(matched[1] for _, matched in candidates)
@@ -452,11 +460,11 @@ def test_the_filters_keep_files_by_time_extension_and_category(
     assert found({"category": "image", "modified_before": "2026-11-19"}) == set()
 
 
-def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
+def test_only_the_users_own_root_chat_files_are_listed_also_after_a_chat_delete(
     db_session: Session, owner: User, other: User
 ) -> None:
     own = _chat(db_session, owner, "Mine")
-    deleted = _chat(db_session, owner, "Deleted", deleted=True)
+    deleted = _chat(db_session, owner, "Deleted")
     public_of_other = _chat(db_session, other, "Shared with all", shared=True)
     private_of_other = _chat(db_session, other, "Private")
     root_message = get_or_create_root_message(own.id, db_session)
@@ -472,12 +480,37 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
 
     mine = _publish(db_session, own, "/w/mine.txt")
     in_deleted = _publish(db_session, deleted, "/w/deleted.txt")
+    deleted.deleted = True
+    db_session.commit()
+    chat_only = _publish(db_session, own, "/w/chat_only.txt", library=False)
     in_public = _publish(db_session, public_of_other, "/w/public.txt")
     in_private = _publish(db_session, private_of_other, "/w/private.txt")
-    in_child = _publish(db_session, child, "/w/child.txt")
+    in_child = _publish(db_session, child, "/w/child.txt", library=False)
+    hard_deleted = _chat(db_session, owner, "Hard deleted")
+    in_hard_deleted = _publish(db_session, hard_deleted, "/w/hard.txt")
+    delete_chat_session(owner.id, hard_deleted.id, db_session, hard_delete=True)
 
-    assert _ids(_list(db_session, owner)[0]) == [mine.file_id]
+    # A Library file outlives a soft or hard delete of its chat; the deleted
+    # chat's id and title are not shown.
+    listed = _list(db_session, owner)[0]
+    assert _ids(listed) == [
+        in_hard_deleted.file_id,
+        in_deleted.file_id,
+        mine.file_id,
+    ]
+    assert [(file.chat_id, file.chat_title) for file in listed] == [
+        (None, None),
+        (None, None),
+        (own.id, "Mine"),
+    ]
     assert _ids(_list(db_session, owner, chat=own)[0]) == [mine.file_id]
+    # A chat file is listed only in its own chat.
+    assert _ids(_list(db_session, owner, in_chat=own)[0]) == [
+        in_hard_deleted.file_id,
+        chat_only.file_id,
+        in_deleted.file_id,
+        mine.file_id,
+    ]
     for chat_id in (
         deleted.id,
         public_of_other.id,
@@ -490,6 +523,7 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
                 db_session,
                 owner.id,
                 chat_session_id=chat_id,
+                in_chat=None,
                 filters=LibraryListFilters(),
                 sort="modified_at",
                 sort_order="desc",
@@ -499,12 +533,19 @@ def test_only_the_users_own_root_chats_that_are_not_deleted_are_listed(
             is None
         )
 
-    assert (
-        get_user_published_file(db_session, owner.id, file_id=mine.file_id) is not None
-    )
-    for file in (in_deleted, in_public, in_private, in_child):
+    for file in (mine, in_deleted, in_hard_deleted):
         assert (
-            get_user_published_file(db_session, owner.id, file_id=file.file_id) is None
+            get_user_published_file(
+                db_session, owner.id, in_chat=None, file_id=file.file_id
+            )
+            is not None
+        )
+    for file in (in_public, in_private, in_child, chat_only):
+        assert (
+            get_user_published_file(
+                db_session, owner.id, in_chat=None, file_id=file.file_id
+            )
+            is None
         )
 
 
@@ -524,7 +565,9 @@ def test_the_copy_lookup_takes_any_version_and_refuses_other_files(
     )
     # Not a published file, so the user teardown leaves it.
     try:
-        found = get_user_published_file(db_session, owner.id, file_id=first.file_id)
+        found = get_user_published_file(
+            db_session, owner.id, in_chat=None, file_id=first.file_id
+        )
         assert found is not None
         assert (found.version_number, found.title, found.chat_id) == (
             1,
@@ -533,7 +576,10 @@ def test_the_copy_lookup_takes_any_version_and_refuses_other_files(
         )
         for file_id in (thumbnail_id, image, str(uuid4())):
             assert (
-                get_user_published_file(db_session, owner.id, file_id=file_id) is None
+                get_user_published_file(
+                    db_session, owner.id, in_chat=None, file_id=file_id
+                )
+                is None
             )
 
         db_session.execute(
@@ -543,7 +589,10 @@ def test_the_copy_lookup_takes_any_version_and_refuses_other_files(
         )
         db_session.commit()
         assert (
-            get_user_published_file(db_session, owner.id, file_id=first.file_id) is None
+            get_user_published_file(
+                db_session, owner.id, in_chat=None, file_id=first.file_id
+            )
+            is None
         )
     finally:
         db_session.rollback()
@@ -560,7 +609,7 @@ def test_the_copy_lookup_by_artifact_takes_its_newest_available_version(
 
     def newest() -> str | None:
         found = get_user_published_file(
-            db_session, owner.id, artifact_id=first.artifact_id
+            db_session, owner.id, in_chat=None, artifact_id=first.artifact_id
         )
         return None if found is None else found.file_id
 
@@ -573,17 +622,22 @@ def test_the_copy_lookup_by_artifact_takes_its_newest_available_version(
     db_session.commit()
     assert newest() == first.file_id
 
-    assert get_user_published_file(db_session, owner.id, artifact_id=uuid4()) is None
+    assert (
+        get_user_published_file(db_session, owner.id, in_chat=None, artifact_id=uuid4())
+        is None
+    )
     theirs = _publish(db_session, _chat(db_session, other), "/w/theirs.md")
     assert (
-        get_user_published_file(db_session, owner.id, artifact_id=theirs.artifact_id)
+        get_user_published_file(
+            db_session, owner.id, in_chat=None, artifact_id=theirs.artifact_id
+        )
         is None
     )
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
     db_session.commit()
-    assert newest() is None
+    assert newest() == first.file_id
 
 
 def test_a_published_file_belongs_to_its_chats_owner(
@@ -610,8 +664,13 @@ def test_a_version_whose_file_is_not_a_published_file_is_refused(
     )
     db_session.commit()
 
-    assert get_user_published_file(db_session, owner.id, file_id=published.file_id)
-    assert get_user_published_file(db_session, owner.id, file_id=image) is None
+    assert get_user_published_file(
+        db_session, owner.id, in_chat=None, file_id=published.file_id
+    )
+    assert (
+        get_user_published_file(db_session, owner.id, in_chat=None, file_id=image)
+        is None
+    )
 
 
 def test_a_list_entry_is_bounded_and_the_copy_lookup_is_whole(
@@ -634,7 +693,9 @@ def test_a_list_entry_is_bounded_and_the_copy_lookup_is_whole(
 
     # library_prepare_materialize names the copy from the whole name, so it keeps
     # its extension.
-    found = get_user_published_file(db_session, owner.id, file_id=published.file_id)
+    found = get_user_published_file(
+        db_session, owner.id, in_chat=None, file_id=published.file_id
+    )
     assert found is not None
     assert (found.file_name, found.chat_title) == (long_name, long_title)
     assert found.path == f"{deep}/{long_name}"
@@ -741,12 +802,43 @@ def test_the_artifact_route_says_how_each_user_may_open_a_version(
     assert fallback is not None and fallback.file_id == first.file_id
     assert opened(owner, 2) is None
 
+    # After the chat is deleted, the publish's Library file opens only for
+    # its owner.
     db_session.execute(
         update(ChatSession).where(ChatSession.id == chat.id).values(deleted=True)
     )
     db_session.commit()
-    assert opened(owner) is None
+    kept = opened(owner)
+    assert kept is not None and kept.access == "file_only"
     assert opened(other, 1) is None
+
+
+def test_the_artifact_route_gives_the_library_file_to_a_library_reader(
+    db_session: Session, owner: User, other: User
+) -> None:
+    chat = _chat(db_session, owner, "Mine")
+    published = _publish(db_session, chat, "/w/report.md")
+    artifact_id = published.artifact_id
+    assert artifact_id is not None
+    rename_item(
+        db_session, LibraryItemRef(kind=ItemKind.FILE, id=artifact_id), "renamed.md"
+    )
+    db_session.commit()
+
+    mine = get_chat_artifact(artifact_id, None, user=owner, db_session=db_session)
+    assert mine.library is not None
+    assert (mine.library.id, mine.library.name) == (artifact_id, "renamed.md")
+
+    # A reader of the shared chat alone has no Library role.
+    db_session.execute(
+        update(ChatSession)
+        .where(ChatSession.id == chat.id)
+        .values(shared_status=ChatSessionSharedStatus.PUBLIC)
+    )
+    db_session.commit()
+    theirs = get_chat_artifact(artifact_id, None, user=other, db_session=db_session)
+    assert theirs.access == "chat_reader"
+    assert theirs.library is None
 
 
 def test_concurrent_replaces_take_turns_and_a_stale_one_keeps_nothing(
@@ -842,109 +934,60 @@ def test_the_expected_version_is_the_newest_available_one(
     assert save(1).version == 3
 
 
-def test_a_replace_without_a_title_keeps_a_title_published_during_it(
+def _save_by_id(artifact_id: UUID) -> PublishedFile:
+    return save_chat_artifact(
+        b"replaced",
+        name="a.md",
+        mime_type="text/plain",
+        title=KeptTitle.NEWEST,
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=artifact_id),
+    )
+
+
+def test_a_save_by_id_that_keeps_the_title_takes_the_newest_one(
     db_session: Session, owner: User
 ) -> None:
-    """A replace with no title takes the newest version's title when it
-    saves, so a new title that another chat publishes while the replace
-    reads its file stays. The version names the artifact's chat, not the
-    replacing one."""
+    """The title is read under the row lock, so a title published just
+    before the save stays. The version names the artifact's chat."""
     owning_chat = _chat(db_session, owner)
     first = _publish(db_session, owning_chat, "/w/a.md", "Old")
     artifact_id = first.artifact_id
     assert artifact_id is not None
-
-    def read_during_a_retitle(*_args: object, **_kwargs: object) -> bytes:
-        save_chat_artifact(
-            b"retitled",
-            name="a.md",
-            mime_type="text/plain",
-            title="New",
-            thumbnail=None,
-            preview_pdf=None,
-            target=ArtifactById(artifact_id=artifact_id),
-        )
-        return b"replaced"
-
-    turn = MagicMock(spec=SandboxTurn)
-    turn.user_id = owner.id
-    turn.start_call.return_value = HarnessSandboxRef(
-        tenant_id="tenant",
-        sandbox_id=uuid4(),
-        session_id=_chat(db_session, owner).id,
+    save_chat_artifact(
+        b"retitled",
+        name="a.md",
+        mime_type="text/plain",
+        title="New",
+        thumbnail=None,
+        preview_pdf=None,
+        target=ArtifactById(artifact_id=artifact_id),
     )
-    turn.sandbox.read_file.side_effect = read_during_a_retitle
 
-    replaced = replace_file(
-        turn,
-        CancellationSignal(),
-        LibraryReplaceLibraryFileArguments(library_file_id=artifact_id, file="a.md"),
-    )
+    replaced = _save_by_id(artifact_id)
 
     assert (replaced.version, replaced.title, replaced.chat_id) == (
         3,
         "New",
         owning_chat.id,
     )
-    assert (
-        db_session.scalar(
-            select(ChatArtifactVersion.title).where(
-                ChatArtifactVersion.file_id == replaced.file_id
-            )
-        )
-        == "New"
-    )
 
 
-def test_an_update_keeps_a_title_published_after_its_lookup(
-    db_session: Session, owner: User, monkeypatch: pytest.MonkeyPatch
+def test_a_save_by_id_into_a_deleted_file_writes_nothing(
+    db_session: Session, owner: User
 ) -> None:
-    """An update takes the newest version's title when it saves, so a new
-    title that another chat publishes after the update looked the file up
-    stays."""
-    first = _publish(db_session, _chat(db_session, owner), "/w/a.md", "Old")
-    source = _publish(db_session, _chat(db_session, owner), "/w/b.md", "Source")
+    first = _publish(db_session, _chat(db_session, owner), "/w/a.md")
     artifact_id = first.artifact_id
     assert artifact_id is not None
-    check = artifact_operations.check_same_type
+    db_session.commit()
+    purge_items([LibraryItemRef(kind=ItemKind.FILE, id=artifact_id)])
 
-    def check_after_a_retitle(artifact: ListedArtifact, file: str) -> None:
-        save_chat_artifact(
-            b"retitled",
-            name="a.md",
-            mime_type="text/plain",
-            title="New",
-            thumbnail=None,
-            preview_pdf=None,
-            target=ArtifactById(artifact_id=artifact_id),
-        )
-        check(artifact, file)
+    with pytest.raises(ArtifactNotFound):
+        _save_by_id(artifact_id)
 
-    monkeypatch.setattr(artifact_operations, "check_same_type", check_after_a_retitle)
-    [result] = artifact_operations.manage(
-        owner.id,
-        CancellationSignal(),
-        ManageLibraryArguments(
-            operations=[
-                UpdateOperation(
-                    operation="update",
-                    library_file_id=artifact_id,
-                    file_uri=FileUri(file_id=source.file_id),
-                )
-            ]
-        ),
-        conflict_message=str,
-    ).results
-
-    assert (result.ok, result.version_number) == (True, 3)
-    assert (
-        db_session.scalar(
-            select(ChatArtifactVersion.title).where(
-                ChatArtifactVersion.file_id == result.file_id
-            )
-        )
-        == "New"
-    )
+    db_session.expire_all()
+    assert db_session.get(ChatArtifact, artifact_id) is None
 
 
 def test_a_rename_clears_a_title_that_repeated_the_old_name(
@@ -969,7 +1012,7 @@ def test_a_rename_clears_a_title_that_repeated_the_old_name(
     assert titles == {first.file_id: None, second.file_id: "Q3 summary"}
 
 
-def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
+def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_chat_only_files(
     db_session: Session, owner: User
 ) -> None:
     chat = _chat(db_session, owner)
@@ -980,6 +1023,15 @@ def test_the_owner_of_a_deleted_chat_cannot_read_it_or_its_files(
     db_session.commit()
 
     assert not user_can_read_chat_session(db_session, chat.id, owner.id)
+    # The publish put the file in the owner's My files, which outlives the chat.
+    chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
+    # A file that an old pod published is only in the chat.
+    db_session.execute(
+        update(ChatArtifact)
+        .where(ChatArtifact.id == file.artifact_id)
+        .values(folder_id=None, root_id=None, ancestor_ids=[], name=None)
+    )
+    db_session.commit()
     with pytest.raises(OnyxError) as error:
         chat_backend._readable_chat_file_record(file.file_id, owner, db_session)
     assert error.value.error_code is OnyxErrorCode.NOT_FOUND

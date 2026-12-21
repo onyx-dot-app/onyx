@@ -36,6 +36,8 @@ from onyx.chat.mention_models import (
     Mentions,
     PickedSkillMessage,
     RecordedIntegrationMention,
+    RecordedLibraryFileMention,
+    RecordedLibraryFolderMention,
     RecordedMention,
     RecordedSkillMention,
 )
@@ -71,7 +73,12 @@ from onyx.llm.models import (
 )
 from onyx.llm.override_models import LLMOverride
 from onyx.onyxbot.slack.models import SlackContext
-from onyx.prompts.skill_prompts import MENTIONED_INTEGRATION_PROMPT
+from onyx.prompts.skill_prompts import (
+    MENTIONED_INTEGRATION_PROMPT,
+    MENTIONED_LIBRARY_FILE_PROMPT,
+    MENTIONED_LIBRARY_FOLDER_MORE,
+    MENTIONED_LIBRARY_FOLDER_PROMPT,
+)
 from onyx.server.query_and_chat.models import (
     MessageResponseIDInfo,
     MultiModelMessageResponseIDInfo,
@@ -111,6 +118,8 @@ from onyx.tools.tool_implementations.sandbox.models import (
     BrowserTarget,
     PublishedFile,
     VmChatFile,
+    library_file_url,
+    library_folder_url,
 )
 from onyx.tools.tool_implementations.search.models import SearchContext
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
@@ -223,14 +232,55 @@ def _integration_message(
     )
 
 
+def _library_file_message(
+    message_id: str, mention: RecordedLibraryFileMention
+) -> UserMessage:
+    content = MENTIONED_LIBRARY_FILE_PROMPT.format(
+        name=mention.name, url=library_file_url(mention.artifact_id)
+    )
+    return UserMessage(
+        id=f"{message_id}:library_file:{mention.artifact_id}",
+        content=content,
+        metadata=PromptMetadata(
+            token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),
+            is_input_context=True,
+        ),
+    )
+
+
+def _library_folder_message(
+    message_id: str, mention: RecordedLibraryFolderMention
+) -> UserMessage:
+    files = "\n".join(
+        f"- {file.name}: {library_file_url(file.artifact_id)}" for file in mention.files
+    )
+    content = MENTIONED_LIBRARY_FOLDER_PROMPT.format(
+        name=mention.name,
+        url=library_folder_url(mention.folder_id),
+        files=files or "(empty)",
+        more=MENTIONED_LIBRARY_FOLDER_MORE.format(count=mention.more)
+        if mention.more
+        else "",
+    )
+    return UserMessage(
+        id=f"{message_id}:library_folder:{mention.folder_id}",
+        content=content,
+        metadata=PromptMetadata(
+            token_count=max(1, len(content) // APPROX_CHARS_PER_TOKEN),
+            is_input_context=True,
+        ),
+    )
+
+
 def mention_messages(
     message_id: str,
     mentions: Sequence[RecordedMention],
     skill_messages: Sequence[PickedSkillMessage],
 ) -> list[UserMessage]:
     """The messages that follow a message in history, in the order it picked:
-    a picked skill's saved `<skill>` message, and an `<integration>` message
-    built from a picked integration's record."""
+    a picked skill's saved `<skill>` message, and an `<integration>` or
+    `<library_file>` or `<library_folder>` message built from the pick's
+    record."""
     by_skill = {
         (message.version_id, message.path): message for message in skill_messages
     }
@@ -243,6 +293,12 @@ def mention_messages(
     for mention in mentions:
         if isinstance(mention, RecordedIntegrationMention):
             messages.append(_integration_message(message_id, mention))
+            continue
+        if isinstance(mention, RecordedLibraryFileMention):
+            messages.append(_library_file_message(message_id, mention))
+            continue
+        if isinstance(mention, RecordedLibraryFolderMention):
+            messages.append(_library_folder_message(message_id, mention))
             continue
         skill = by_skill[(mention.version_id, mention.path)]
         messages.append(
@@ -1175,6 +1231,9 @@ class ChatTurnSetup(BaseModel):
     base_system_prompt: str
     tool_configuration: PersonaToolConfiguration
     sandbox_tools: bool
+    # The turn can save Library files (an owned turn): it gets library_edit and
+    # library_write, also without the sandbox tools (SandboxToolset).
+    library_coedit: bool = False
     # The browser that the turn's browser tools drive; None: no browser
     # tools (the browser settings when the turn began).
     browser_target: BrowserTarget | None = None

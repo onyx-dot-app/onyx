@@ -5,8 +5,10 @@ arguments model's pure `request` gives the operation's typed input."""
 
 from collections.abc import Mapping
 from typing import Literal, NamedTuple
+from uuid import UUID
 
 from pydantic import ConfigDict, Field, model_validator
+from pydantic.json_schema import SkipJsonSchema
 from pydantic_core import PydanticCustomError
 
 from onyx.llm.model_capabilities import ToolFamily
@@ -38,8 +40,11 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LIBRARY_SEARCH_MAX_TOP_K,
     PUBLISH_FILES_MAX_FILES,
     READ_MAX_LINES,
+    ArtifactFileReference,
     ArtifactType,
     EchoedText,
+    FileReferenceText,
+    ForcedReplaceArguments,
     LibraryCreateLibraryFileArguments,
     LibraryFindArguments,
     LibraryListArguments,
@@ -49,8 +54,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     LibraryRequest,
     LibrarySearchArguments,
     ManageLibraryArguments,
-    parse_artifact_url,
-    parse_file_reference,
+    parse_library_url,
 )
 from onyx.tools.tool_implementations.utils import output_chars_from_tokens
 
@@ -221,11 +225,14 @@ SHELL_SHAPES_BY_NAME: Mapping[str, ShellShape] = {
 SHELL_TOOL_NAMES = frozenset(SHELL_SHAPES_BY_NAME)
 
 
-ArtifactAction = Literal["publish", "list", "read", "delete", "rename", "restore"]
+ArtifactAction = Literal[
+    "publish", "list", "read", "delete", "rename", "restore", "save_to_library"
+]
 ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "publish": frozenset(
         {
             *ARTIFACT_PUBLISH_PATHS,
+            "content",
             "title",
             "description",
             "url",
@@ -239,7 +246,10 @@ ARTIFACT_ACTION_ARGUMENTS: dict[ArtifactAction, frozenset[str]] = {
     "delete": frozenset({"url"}),
     "rename": frozenset({"url", "name"}),
     "restore": frozenset({"url", "label"}),
+    "save_to_library": frozenset({"url", "folder_id"}),
 }
+# The actions that change the file at `url`.
+_URL_ACTIONS = ("delete", "rename", "restore", "save_to_library")
 
 
 class ArtifactArguments(ToolArguments[LibraryRequest]):
@@ -248,15 +258,21 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     action and the arguments of each action. Each action takes only its own
     arguments (ARTIFACT_ACTION_ARGUMENTS); arguments that the model adds
     beyond these are ignored. `request` gives the library operation's
-    arguments, so both tool families run the same operations."""
+    arguments, so both tool families run the same operations. A publish
+    with a url that names no version saves on the base of the copy at
+    `file_path`, and `force` overwrites the newest version with no merge
+    (ForcedReplaceArguments). A publish with `path` keeps the version
+    check."""
 
     action: ArtifactAction = Field(
         default="publish",
-        description="publish (the default) gives files from the VM to the user; "
-        "list finds published files, by content with query; read shows their text, finds text in them "
-        "with query, or copies them into the VM with out_dir; delete deletes a "
-        "published file, after the user approves; rename renames a published "
-        "file; restore makes an older version the newest.",
+        description="publish (the default) gives files from the VM to the user "
+        "in this chat; list finds this chat's files and the user's Library files, "
+        "by content with query; read shows their text, finds text in them with "
+        "query, or copies them into the VM with out_dir; delete deletes a file for "
+        "good, after the user approves; rename renames a file; restore makes an "
+        "older version the newest; save_to_library puts a file of this chat in "
+        "the user's Library, only when the user asks for it.",
     )
     file_path: EchoedText | None = Field(
         default=None,
@@ -269,6 +285,9 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         description=f"publish: up to {PUBLISH_FILES_MAX_FILES} files instead of "
         "file_path; all are published, or none.",
     )
+    # Not offered: text that the model writes goes to library_write. A call
+    # that still gives it writes it to file_path before the publish.
+    content: SkipJsonSchema[str | None] = None
     title: str | None = Field(
         default=None, description="publish with file_path: a short title."
     )
@@ -281,32 +300,37 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
         description="read: the url of a published file from an earlier result; "
         "one that ends in /v<N> names that version. publish with file_path: "
         "the file to add a version to, by the url of the version you last saw. "
-        "delete: the file to delete, with all its versions, by the url of its "
-        "newest version. rename: the file to rename. restore: the version to "
-        "restore, ending in /v<N>.",
+        "delete: the file to delete for good, with all its versions, by any of "
+        "its urls. rename: the file to rename. restore: the version to "
+        "restore, ending in /v<N>. save_to_library: the file to save.",
     )
     name: EchoedText | None = Field(
         default=None,
         description="rename: the new file name, not a path, with the current "
         "extension.",
     )
+    folder_id: UUID | None = Field(
+        default=None,
+        description="save_to_library: a folder of the user's My files. Defaults "
+        "to the top of My files.",
+    )
     force: bool | None = Field(
         default=None,
-        description="publish with url: add the version even when the file has a "
-        "newer version than the url names. Older versions stay.",
+        description="Replaces the newest version with no merge. Use it only "
+        "when the user asks for it.",
     )
     label: str | None = Field(
         default=None,
         description="publish with url, restore: a short note on why this "
         "version exists.",
     )
-    path: EchoedText | None = Field(
+    path: FileReferenceText | None = Field(
         default=None,
         description="read: a file ID, or the url of a published file. publish "
         "with url: a file ID of any published file, whose copy becomes the "
         "url's newest version.",
     )
-    paths: list[EchoedText] | None = Field(
+    paths: list[FileReferenceText] | None = Field(
         default=None,
         description=f"read: up to {ARTIFACT_TEXT_MAX_ITEMS} file IDs or urls, or "
         f"up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} with out_dir.",
@@ -361,7 +385,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     "takes": ", ".join(sorted(takes)),
                 },
             )
-        if self.action in ("delete", "rename", "restore") and self.url is None:
+        if self.action in _URL_ACTIONS and self.url is None:
             raise PydanticCustomError(
                 "action_arguments", "{action} takes url", {"action": self.action}
             )
@@ -384,7 +408,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                 "path goes with url, without file_path, file_paths or title",
             )
         try:
-            reference = None if self.url is None else parse_artifact_url(self.url)
+            reference = None if self.url is None else parse_library_url(self.url)
         except ValueError as error:
             raise PydanticCustomError(
                 "action_arguments", "{error}", {"error": str(error)}
@@ -394,11 +418,23 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                 raise PydanticCustomError(
                     "action_arguments", "force and label go with url"
                 )
-            if reference is not None and reference[1] is None and not self.force:
+            if self.content is not None and self.file_path is None:
                 raise PydanticCustomError(
                     "action_arguments",
-                    "Pass the url from your last result, which names the version "
-                    "you saw, or force:true",
+                    "content goes with file_path, the name to publish it as",
+                )
+            # Only a publish from a copy has a base without a version: a
+            # copy of another file (`path`) still names the version that it
+            # replaces, and force does not skip that check.
+            if (
+                reference is not None
+                and self.path is not None
+                and (reference[1] is None or self.force)
+            ):
+                raise PydanticCustomError(
+                    "action_arguments",
+                    "publish with path takes the url of the version that you "
+                    "read, ending in /v<N>, and no force",
                 )
             if self.path is None and (
                 (self.file_path is None and not self.file_paths)
@@ -493,7 +529,7 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
     def request(self) -> LibraryRequest:
         """The arguments of the library operation that the call runs; the
         validators above check them in this tool's argument names."""
-        reference = None if self.url is None else parse_artifact_url(self.url)
+        reference = None if self.url is None else parse_library_url(self.url)
         if self.action == "publish":
             expected = None if reference is None or self.force else reference[1]
             if reference is not None and self.path is not None:
@@ -511,10 +547,17 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                     }
                 )
             if reference is not None:
-                return LibraryReplaceLibraryFileArguments.model_validate(
+                # A forced replace overwrites with no merge.
+                replace = (
+                    ForcedReplaceArguments
+                    if self.force
+                    else LibraryReplaceLibraryFileArguments
+                )
+                return replace.model_validate(
                     {
                         "library_file_id": reference[0],
                         "file": self.file_path,
+                        "content": self.content,
                         "expected_current_version": expected,
                         "title": self.title,
                         "version_reason": self.label,
@@ -523,17 +566,18 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
             return LibraryCreateLibraryFileArguments.model_validate(
                 {
                     "file": self.file_path,
+                    "content": self.content,
                     "files": self.file_paths,
                     "title": self.title,
                     "description": self.description,
                 }
             )
-        if reference is not None and self.action in ("delete", "rename", "restore"):
+        if reference is not None and self.action in _URL_ACTIONS:
             artifact_id, version = reference
             return ManageLibraryArguments.model_validate(
                 {
                     "operations": [
-                        # A delete's version must be the newest, which it checks.
+                        # A delete of any version deletes the whole file.
                         {
                             "operation": "delete",
                             "target": {
@@ -548,6 +592,12 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
                             "new_name": self.name,
                         }
                         if self.action == "rename"
+                        else {
+                            "operation": "save_to_library",
+                            "target": {"library_file_id": artifact_id},
+                            "folder_id": self.folder_id,
+                        }
+                        if self.action == "save_to_library"
                         else {
                             "operation": "restore_version",
                             "library_file_id": artifact_id,
@@ -572,7 +622,9 @@ class ArtifactArguments(ToolArguments[LibraryRequest]):
             )
         # A url names an artifact; another target is a file ID.
         references = [
-            parse_file_reference(target).model_dump(mode="json", exclude_none=True)
+            ArtifactFileReference(file_id=target).model_dump(
+                mode="json", exclude_none=True
+            )
             for target in (
                 *([] if self.url is None else [self.url]),
                 *([] if self.path is None else [self.path]),

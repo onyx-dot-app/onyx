@@ -303,6 +303,7 @@ def code_mode_description(stubs: ToolStubs, limits: SandboxLimits) -> str:
 - The program runs in Monty, a sandboxed Python interpreter, not CPython. The program is for calling and combining the tools below. It has no files, processes or network of its own; anything outside the program comes from a tool.
 - Each tool is an async Python function of the `{TOOLS_NAMESPACE}` namespace, which every program has. Call it as `{TOOLS_NAMESPACE}.<name>` with keyword arguments only and `await` the result, for example `result = await {TOOLS_NAMESPACE}.tool_name(argument=value)`. These functions exist only inside programs: you cannot call them as tools yourself. Top-level `await` works; do not call `asyncio.run()`.
 - Await every call; calls that are not awaited are cancelled when the program ends.
+- A function acts only when a program calls it. A program that only builds a value, such as text, changes nothing: put the value and the call that uses it in one program, for example `text = "..."` and then `await {TOOLS_NAMESPACE}.tool_name(argument=text)`.
 - Run independent calls in parallel with `asyncio.gather`. Make a call that needs an earlier result after that result is available.
 - `asyncio.gather` takes no keyword arguments, so `return_exceptions=True` is not available, and one failed call fails the whole gather. To keep the other results, wrap each call in `try`/`except` inside an async function and gather those functions.
 - Only text that the program prints and the value of the last expression come back to you; that value must be JSON data ({JSON_TYPES_TEXT}). Tool results stay inside the program until you print them. Print only the fields you need, such as titles, document numbers, URLs, and short excerpts. Do not print whole results.
@@ -368,19 +369,25 @@ _ENDED: frozenset[CodeModeStatus] = frozenset({"completed", "failed", "timed_out
 
 def calls_note(calls: Sequence[CodeModeCall]) -> str | None:
     """Each call of a program that did not complete, so the model knows what ran.
+    The warning names only the calls that started and did not end correctly,
+    so it does not stop the model from making a call that never ran.
 
     `calls` are in index order.
     """
     if not calls:
         return None
-    return (
-        "Tool calls:\n"
-        + "\n".join(
-            f"[{call.index}] {call.function_name}: {call.state}" for call in calls
+    lines = [
+        "Tool calls:",
+        *(f"[{call.index}] {call.function_name}: {call.state}" for call in calls),
+    ]
+    unclear = [call for call in calls if call.state != "ok"]
+    if unclear:
+        names = ", ".join(f"[{call.index}] {call.function_name}" for call in unclear)
+        lines.append(
+            "These calls started and did not end correctly, so they can have "
+            f"had effects: {names}. Check them before you make them again."
         )
-        + "\nAll of these calls may have had effects, also unfinished calls. Check "
-        "before you retry."
-    )
+    return "\n".join(lines)
 
 
 def images_note(calls: Sequence[CodeModeCall]) -> str | None:

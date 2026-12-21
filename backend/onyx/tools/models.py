@@ -660,16 +660,39 @@ class ToolApprovalScope(BaseModel):
         return self
 
 
+# The saved card's key for `ToolApprovalDetails.bound`. The card that the
+# client gets has no row of this key.
+APPROVAL_BOUND_KEY = "__onyx_bound__"
+
+
 class ToolApprovalDetails(BaseModel):
     """What the approval card of one call shows."""
 
     display_name: str
     payload: dict[str, JsonValue] | None = None
+    # Values that the tool's check reads from the approved card, such as file
+    # IDs, and that the card does not show.
+    bound: dict[str, JsonValue] | None = None
+    # The gated action of this call; None: the tool's `approval`.
+    scope: ToolApprovalScope | None = None
     # Per-call built-in action key that replaces the scope's, e.g. one site.
     builtin_action: str | None = None
     # A PreToolUse plugin hook asked to confirm the call: the user decides
     # it, also when a session grant covers the action.
     ask_reason: str | None = None
+
+    def saved_card(self, arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        """The rows that the request saves: the shown rows (`payload`, else
+        `arguments`), and `bound` under APPROVAL_BOUND_KEY. A shown row of
+        that key gets a new name, so no tool can hide an argument."""
+        shown = arguments if self.payload is None else self.payload
+        card = {
+            (f"{key} (argument)" if key == APPROVAL_BOUND_KEY else key): value
+            for key, value in shown.items()
+        }
+        if self.bound is not None:
+            card[APPROVAL_BOUND_KEY] = self.bound
+        return card
 
 
 class PromptHookOutcome(BaseModel):
@@ -736,6 +759,25 @@ class ConnectorAuthFailure(BaseModel):
     integration_name: str
     connection_id: int | None
     missing_scopes: list[str] = []
+
+
+class ToolCallStyle(BaseModel):
+    """How the model calls the tools that a description names: by the name
+    that `called_name` gives for a tool name, and, with `in_program`, as
+    functions in code mode programs."""
+
+    model_config = ConfigDict(frozen=True)
+
+    called_name: Callable[[str], str] = Field(default=str, exclude=True)
+    in_program: bool = False
+
+    @property
+    def this(self) -> str:
+        """The words with which a description names its own tool."""
+        return "this function" if self.in_program else "this tool"
+
+
+DIRECT_CALL = ToolCallStyle()
 
 
 class ToolContext(BaseModel):

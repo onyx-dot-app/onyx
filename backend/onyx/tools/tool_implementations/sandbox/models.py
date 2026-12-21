@@ -905,7 +905,7 @@ class ListedArtifact(BaseModel):
     path: str
     url: str
     # False: a chat file, which only this chat reaches.
-    in_library: bool = False
+    in_library: bool
     # False for a file that the user reaches only as a Library file
     # (db/chat.py:get_user_published_file). Not part of a tool's result.
     own: SkipJsonSchema[bool] = Field(default=True, exclude=True)
@@ -1040,7 +1040,7 @@ class MaterializedItem(BaseModel):
     file_size_bytes: Annotated[int | None, OMITTED_WHEN_NONE] = None
     mime_type: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    status: Literal["written", "cached", "error"]
+    status: Literal["written", "error"]
     error: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
 
@@ -1132,8 +1132,23 @@ class UpdateOperation(BaseModel):
     version_reason: str | None = Field(default=None, description=_VERSION_REASON)
 
 
+class SaveToLibraryOperation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    operation: Literal["save_to_library"]
+    target: LibraryFileTarget
+    folder_id: UUID | None = Field(
+        default=None,
+        description="A folder of the user's My files. Defaults to the top of My files.",
+    )
+
+
 ManageOperation = Annotated[
-    DeleteOperation | RenameOperation | RestoreVersionOperation | UpdateOperation,
+    DeleteOperation
+    | RenameOperation
+    | RestoreVersionOperation
+    | SaveToLibraryOperation
+    | UpdateOperation,
     Field(discriminator="operation"),
 ]
 
@@ -1163,7 +1178,6 @@ class ManageResult(BaseModel):
     file_name: Annotated[str | None, OMITTED_WHEN_NONE] = None
     url: Annotated[str | None, OMITTED_WHEN_NONE] = None
     version_reason: Annotated[str | None, OMITTED_WHEN_NONE] = None
-    deleted_versions: Annotated[int | None, OMITTED_WHEN_NONE] = None
     # A restore or an update that merged, or that saved no new version.
     note: Annotated[str | None, OMITTED_WHEN_NONE] = None
 
@@ -1478,12 +1492,15 @@ class LibrarySearchResult(BaseModel):
 LibraryRequest = (
     LibraryCreateLibraryFileArguments
     | LibraryReplaceLibraryFileArguments
+    | ForcedReplaceArguments
     | ManageLibraryArguments
     | LibraryListArguments
     | LibrarySearchArguments
     | LibraryReadArguments
     | LibraryFindArguments
     | LibraryPrepareMaterializeArguments
+    | LibraryEditArguments
+    | LibraryWriteArguments
 )
 
 
@@ -1762,16 +1779,3 @@ class BrowserEvaluateArguments(BrowserTimeoutArguments):
 class BrowserDialogArguments(BrowserObservationArguments, BrowserTabArguments):
     accept: bool
     prompt_text: str | None = Field(default=None, max_length=_BROWSER_MAX_TEXT_CHARS)
-
-
-def parse_file_reference(text: str) -> ArtifactFileReference:
-    try:
-        artifact_id, version = parse_artifact_url(text)
-    except ValueError:
-        return ArtifactFileReference(file_id=text)
-    return ArtifactFileReference(library_file_id=artifact_id, version_number=version)
-
-
-DELETE_OF_A_VERSION = (
-    "delete removes every version, so name the file by its newest version"
-)

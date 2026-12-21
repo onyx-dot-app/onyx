@@ -206,14 +206,8 @@ IMPORTABLE_MODULES: tuple[str, ...] = (
 # `await tools.f(...)`. Bare names stay free for the program's own functions and
 # do not read as tools that the model can call directly. Its stub is the
 # `class tools` of the program's stubs, so the type checker checks each call.
+# Models often import it anyway; `import tools` and `from tools import f` work.
 TOOLS_NAMESPACE = "tools"
-# An explicit import of `tools` stops the program when the type checker asks
-# for the module's stubs, before the program runs: the module has none, and
-# the `class tools` stub types only the global.
-TOOLS_IMPORT_MESSAGE = (
-    f"`{TOOLS_NAMESPACE}` is already available in every program; remove the "
-    "import. The program did not run."
-)
 # Fed without a type check before each new program in the same session, so the
 # modules are globals while the program's line numbers stay its own.
 _PRELUDE = f"import {', '.join((*IMPORTABLE_MODULES, TOOLS_NAMESPACE))}"
@@ -241,6 +235,22 @@ _FATAL_CALL_DIAGNOSTICS = frozenset(
         "too-many-positional-arguments",
         "parameter-already-assigned",
     }
+)
+# Follows the name of a refused file, process or network function.
+_NO_OS_ACCESS = (
+    "is not available: a program has no files, processes or network. Pass "
+    "text to a tool function as an argument, for example as the content of a "
+    "file to publish. To work with files, call the tool function that runs "
+    "commands."
+)
+# The checker in Monty names a missing module `import-not-found`, not ty's
+# `unresolved-import`.
+_MISSING_MODULE_DIAGNOSTICS = frozenset({"import-not-found", "unresolved-import"})
+_IMPORT_DIAGNOSTICS = _MISSING_MODULE_DIAGNOSTICS | {"missing-module-member"}
+_IMPORT_HINT = (
+    f"A program can import only {', '.join(IMPORTABLE_MODULES)} and "
+    f"{TOOLS_NAMESPACE}. To run other Python or work with files, call "
+    "the tool that runs commands."
 )
 _DIAGNOSTIC = re.compile(r"^\S+:\d+:\d+: error\[(?P<code>[\w-]+)\] (?P<message>.*)$")
 _FUNCTION_IN_MESSAGE = re.compile(r"function `(?P<name>[\w.]+)`")
@@ -357,7 +367,7 @@ def is_fatal_diagnostic(
 ) -> bool:
     """`function_names` are the names that the type checker gives the checked
     functions, such as `tools.search` and `store`."""
-    if diagnostic.code == "invalid-syntax":
+    if diagnostic.code == "invalid-syntax" or diagnostic.code in _IMPORT_DIAGNOSTICS:
         return True
     if diagnostic.code not in _FATAL_CALL_DIAGNOSTICS:
         return False
@@ -883,11 +893,6 @@ class _Run:
                     state = state.resume()
             elif isinstance(state, FunctionSnapshot):
                 if state.is_os_function and state.function_name in _IMPORT_CALLS:
-                    if (
-                        state.function_name == _IMPORT_STUBS
-                        and TOOLS_NAMESPACE in state.args[0]
-                    ):
-                        raise _Aborted("failed", TOOLS_IMPORT_MESSAGE)
                     state = state.resume_auto()
                 elif state.is_os_function and state.function_name == _SYNC_SLEEP:
                     self.sleeps.setdefault(
@@ -913,9 +918,7 @@ class _Run:
                 self.sleeps[call.call_id] = time.monotonic() + _sleep_seconds(call)
                 return ExternalFuture(future=...)
             return ExternalException(
-                exception=PermissionError(
-                    f"{name} is not available in this sandbox; use the tool functions."
-                )
+                exception=PermissionError(f"{name} {_NO_OS_ACCESS}")
             )
         if name in self.plain_functions:
             return _call_host(name, *self.plain_functions[name], call)
@@ -1248,11 +1251,22 @@ def _start(
     """
     with metrics.PROGRAM_START_DURATION.time():
         try:
-            return session.feed_start(code, print_callback=run.print_callback)
+            state = session.feed_start(code, print_callback=run.print_callback)
+            # A program that imports a module is type-checked when the checker
+            # asks for the module's stubs, before the program runs.
+            while (
+                isinstance(state, FunctionSnapshot)
+                and state.is_os_function
+                and state.function_name == _IMPORT_STUBS
+            ):
+                state = state.resume_auto()
+            return state
         except MontyTypingError as error:
             diagnostics = parse_type_diagnostics(error.display())
             text = "\n".join(d.line for d in diagnostics) or error.display()
             if any(is_fatal_diagnostic(d, run.checked_names) for d in diagnostics):
+                if any(d.code in _MISSING_MODULE_DIAGNOSTICS for d in diagnostics):
+                    text = f"{text}\n{_IMPORT_HINT}"
                 return ProgramStopped(
                     status="failed",
                     error="Type check failed; the program did not run.\n" + text,
@@ -1417,10 +1431,21 @@ def _offered(
     return None
 
 
-def _tools_module(run: _Run) -> ExternalModule:
-    """The `tools` module: the tool functions of the program."""
+def _tools_module(run: _Run, stubs: str) -> ExternalModule:
+    """The `tools` module: the tool functions of the program. Its stubs are
+    the program's, with each function a module attribute, so `import tools`
+    and `from tools import f` type-check as `tools.f` does."""
     return ExternalModule(
-        {name: _function_reference(name) for name in run.function_names}
+        {name: _function_reference(name) for name in run.function_names},
+        stubs="\n".join(
+            [
+                stubs,
+                *(
+                    f"{name} = {TOOLS_NAMESPACE}.{name}"
+                    for name in sorted(run.function_names)
+                ),
+            ]
+        ),
     )
 
 
@@ -1653,7 +1678,7 @@ def _drive(
 ) -> ProgramCompleted | ProgramStopped | ParkedProgram:
     """Run the program from `begin` on workers until it ends or parks."""
     resource_limits = _resource_limits(run.limits)
-    tools = partial(_tools_module, run)
+    tools = partial(_tools_module, run, stubs)
     parks = park is not None
     # A dumped program that waits for its calls without a worker.
     suspended: ProgramSuspended | None = None
