@@ -192,6 +192,12 @@ const nextConfig = {
         destination: "/admin/integrations",
         permanent: false,
       },
+      // Sandbox status moved into Service Status.
+      {
+        source: "/admin/sandbox",
+        destination: "/admin/service-status",
+        permanent: false,
+      },
       {
         source: "/admin/openapi-actions",
         destination: "/admin/integrations",
