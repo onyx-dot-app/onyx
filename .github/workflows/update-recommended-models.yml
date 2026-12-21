@@ -28,9 +28,9 @@ on:
         description: "OpenAI model for the Responses API call (default: gpt-6.2-sol)"
         required: false
         default: ""
-  # Repair trigger: chat-test failure on the auto PR branch. Safe — the jobs
-  # only proceed for failures whose head_repository is this repo and whose
-  # sha is still the open PR's head.
+  # Repair trigger: chat-test failure on the auto PR branch. It is safe because
+  # the jobs only proceed for failures whose head_repository is this repo and
+  # whose sha is still the open PR's head.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: ["Recommended LLM Models Chat Tests"]
     types: [completed]

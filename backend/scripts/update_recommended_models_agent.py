@@ -229,7 +229,6 @@ def derive_native_name(model: CatalogModel, section: SectionRules) -> str:
 def section_catalog(
     section: SectionRules, catalog: list[CatalogModel]
 ) -> list[CatalogModel]:
-    """Catalog models a section may name. OpenRouter ids work for any vendor."""
     if section.id_transform == "keep_full_id":
         return catalog
     return [model for model in catalog if model.vendor in section.vendors]
@@ -436,7 +435,6 @@ _MODEL_REJECTED_RE = re.compile(
 
 
 def classify_failure(log: str) -> Literal["rerun", "repair"]:
-    """'repair' when a provider rejected a recommended model, else 'rerun'."""
     for line in log.splitlines():
         if "provider=" in line and "model=" in line and _MODEL_REJECTED_RE.search(line):
             return "repair"
