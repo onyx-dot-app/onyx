@@ -36,7 +36,7 @@ import {
   type DropdownMenuItem,
 } from "@opal/components";
 import { Hoverable } from "@opal/core";
-import { useScrollEdges } from "@opal/hooks";
+import { useRovingTabKeys, useScrollEdges } from "@opal/hooks";
 import { Section } from "@opal/layouts";
 import { SvgPlus, SvgX } from "@opal/icons";
 import type { IconFunctionComponent, RichNodes } from "@opal/types";
@@ -156,6 +156,7 @@ export function PanelTabStrip({
 }: PanelTabStripProps) {
   const t = useTranslations("outputPanel.tabStrip");
   const direction = useDirection();
+  const { stepOf, targetOf } = useRovingTabKeys({ direction, wrap: true });
   const sortableIds = tabs.map((tab) => tab.id);
   // The horizontal strategy expects physical left-to-right order.
   if (direction === "rtl") sortableIds.reverse();
@@ -350,17 +351,7 @@ export function PanelTabStrip({
                               onSelect(id);
                               return;
                             }
-                            const rtl = direction === "rtl";
-                            const delta =
-                              event.key === "ArrowLeft"
-                                ? rtl
-                                  ? 1
-                                  : -1
-                                : event.key === "ArrowRight"
-                                  ? rtl
-                                    ? -1
-                                    : 1
-                                  : 0;
+                            const delta = stepOf(event.key);
                             if (event.altKey && delta) {
                               event.preventDefault();
                               // A move passes fixed tabs to the next movable
@@ -378,16 +369,15 @@ export function PanelTabStrip({
                               );
                               return;
                             }
-                            const destination =
-                              event.key === "Home"
-                                ? 0
-                                : event.key === "End"
-                                  ? tabs.length - 1
-                                  : delta
-                                    ? (index + delta + tabs.length) %
-                                      tabs.length
-                                    : -1;
-                            const next = tabs[destination];
+                            const destination = targetOf(
+                              event.key,
+                              index,
+                              tabs.length
+                            );
+                            const next =
+                              destination === null
+                                ? undefined
+                                : tabs[destination];
                             if (next) {
                               event.preventDefault();
                               onSelect(next.id);

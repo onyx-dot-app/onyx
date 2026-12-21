@@ -33,8 +33,8 @@ afterEach(() => jest.restoreAllMocks());
 const title = "Onyx wants to run Send message in Slack";
 const deadline = /^Approve by \d{1,2}:\d{2}\s?[AP]M$/;
 
-/** The card's live region. The header's running loader is also a status, but
- *  it has the name "Loading". */
+/** The card's live region. The header's loader, shown while a decision is
+ *  sent, is also a status, but it has the name "Loading". */
 function announcement(): HTMLElement {
   return screen.getByRole("status", { name: "" });
 }
@@ -67,7 +67,7 @@ describe("pending", () => {
     ).toBeTruthy();
     expect(screen.getByText("#general")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     ).toBeVisible();
   });
 
@@ -83,7 +83,7 @@ describe("pending", () => {
 
     const value = screen.getByText("#general");
     const approve = screen.getByRole("button", {
-      name: copy.approveOnce.ariaLabel,
+      name: copy.approveOnce.button,
     });
     expect(
       screen.getByText(title).compareDocumentPosition(value) &
@@ -164,10 +164,10 @@ describe("pending", () => {
     const { onDecide } = renderCard();
 
     await user.click(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     );
     await user.click(
-      screen.getByRole("button", { name: copy.approveSession.tooltip })
+      screen.getByRole("button", { name: copy.approveSession.button })
     );
     await user.click(
       screen.getByRole("button", { name: copy.reject.ariaLabel })
@@ -287,14 +287,40 @@ describe("pending", () => {
     const user = setupUser();
     renderCard({ onDecide: () => new Promise<void>(() => {}) });
     await user.click(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     );
     for (const name of [
-      copy.approveOnce.ariaLabel,
-      copy.approveSession.tooltip,
+      copy.approveOnce.button,
+      copy.approveSession.button,
       copy.reject.ariaLabel,
     ]) {
       expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+  });
+
+  it("shows no spinner while it waits for a person, only while it sends", async () => {
+    const user = setupUser();
+    renderCard({ onDecide: () => new Promise<void>(() => {}) });
+    expect(screen.queryByRole("status", { name: "Loading" })).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: copy.approveOnce.button })
+    );
+    expect(screen.getByRole("status", { name: "Loading" })).toBeInTheDocument();
+  });
+
+  it("names each decision with a name that holds its visible text", () => {
+    renderCard();
+    for (const label of [
+      copy.approveOnce.button,
+      copy.approveSession.button,
+      copy.reject.button,
+    ]) {
+      const button = screen
+        .getAllByRole("button")
+        .find((node) => node.textContent === label);
+      expect(button).toBeDefined();
+      expect(button).toHaveAccessibleName(expect.stringContaining(label));
     }
   });
 
@@ -310,7 +336,7 @@ describe("pending", () => {
     expect(foldButton()).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByText("#general")).toBeVisible();
     expect(
-      screen.getByRole("button", { name: copy.approveOnce.ariaLabel })
+      screen.getByRole("button", { name: copy.approveOnce.button })
     ).toBeVisible();
   });
 

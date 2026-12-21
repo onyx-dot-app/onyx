@@ -17,6 +17,7 @@ import {
 import { Section } from "@opal/layouts";
 import MessageNavigation from "./MessageNavigation";
 import FileDisplay from "./FileDisplay";
+import { isLibraryMention } from "@/lib/chat/mentions";
 import { Hoverable } from "@opal/core";
 import MessageFooter from "@/lib/timeline/chat/message/MessageFooter";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
@@ -27,14 +28,18 @@ import {
 } from "@/lib/chat/userMessageParts";
 import { SentTaskBoxes } from "@/lib/chat/components";
 import { useIsSharedChat } from "@/lib/chat/hooks";
-import type { ComposedMention, MessageEdit, Mention } from "@/lib/chat/types";
+import type {
+  ComposedMention,
+  MessageEdit,
+  TileMention,
+} from "@/lib/chat/types";
 import type { IconFunctionComponent } from "@opal/types";
 import { useTranslations } from "next-intl";
 import { chatFindTextKey } from "@/lib/chatFind/match";
 import { selectedTileText } from "@/lib/contentEditable";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
 
-const MENTION_CHIP_ICONS: Record<Mention["type"], IconFunctionComponent> = {
+const MENTION_CHIP_ICONS: Record<TileMention["type"], IconFunctionComponent> = {
   skill: SvgSparkle,
   integration: SvgLink,
 };
@@ -311,6 +316,12 @@ const HumanMessage = React.memo(function HumanMessage({
   // Only the owner edits a question or switches its versions.
   const shared = useIsSharedChat();
 
+  // The server keeps an attached Library file or folder as a mention.
+  const libraryItems = useMemo(
+    () => (mentions ?? []).filter(isLibraryMention),
+    [mentions]
+  );
+
   const siblingIndex = otherMessagesCanSwitchTo?.indexOf(nodeId) ?? -1;
   const selectSibling = (index: number) => {
     const sibling = otherMessagesCanSwitchTo?.[index];
@@ -347,7 +358,8 @@ const HumanMessage = React.memo(function HumanMessage({
           actionsId={hasActions ? actionsId : undefined}
         />
         <FileDisplay
-          files={files || []}
+          files={files ?? []}
+          libraryItems={libraryItems}
           setPresentingDocument={setPresentingDocument}
         />
         {/* Files sent with no text have no bubble. */}

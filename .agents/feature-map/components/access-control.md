@@ -106,7 +106,7 @@ build_access_filters_for_user(user, db_session)
 -> document_index/opensearch/search.py:DocumentQuery._get_search_filters
      public OR acl-match   (or the cc-pair filter in ENFORCE mode)
      AND tenant, document set, hierarchy, source, time ... clauses
--> access/access.py:censor_chunks_for_user   (EE censoring; CE no-op)
+-> access/access.py:censor_chunks_for_user   (CE: Library files via library_findable; then EE censoring)
 ```
 
 `user.prior_emails` keeps old addresses in the ACL, because indexed ACLs name
@@ -262,11 +262,13 @@ user who can read a folder but not the folder above it can still browse to it.
 
 - **CE tests do not cover EE ACLs.** A change verified only in the default CE
   dev setup has not tested group and external-group entries.
-- **Admin search does not censor.**
+- **Admin search does not run EE censoring.**
   `onyx/server/query_and_chat/query_backend.py:admin_search` builds the admin's ACL
   filter but returns chunk blurbs without `censor_chunks_for_user`
   ([[#censor-every-chunk-reader]]). It needs full admin. The code does not say
-  whether censoring-only sources should apply to admins.
+  whether censoring-only sources should apply to admins. It does run the CE
+  Library filter (`drop_unfindable_library_chunks`): an admin finds only
+  their own Library files, as any user.
 - **The Slack federated lane has no ACL.** It is safe only while each search
   uses that user's own Slack token ([[federated-search]]). A new federated
   source needs its own reason, not a copy of that exception.

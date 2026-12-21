@@ -9,6 +9,7 @@ import { getLatestMessageChain } from "@/app/app/services/messageTree";
 import { processRawChatHistory, resumeStream } from "@/app/app/services/lib";
 import { type Packet, StopReason } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
+import { revalidateLibrary } from "@/lib/library/api";
 import {
   type ChatRightPanelState,
   INITIAL_RIGHT_PANEL,
@@ -45,6 +46,10 @@ jest.mock("@/app/app/services/lib", () => ({
   ...jest.requireActual("@/app/app/services/lib"),
   processRawChatHistory: jest.fn(),
   resumeStream: jest.fn(),
+}));
+jest.mock("@/lib/library/api", () => ({
+  ...jest.requireActual("@/lib/library/api"),
+  revalidateLibrary: jest.fn(async () => []),
 }));
 jest.mock("@/lib/chat/sessionReadiness", () => ({
   ...jest.requireActual("@/lib/chat/sessionReadiness"),
@@ -1259,6 +1264,65 @@ describe("with stubbed server checks", () => {
       });
 
       expect(fetchSettledChatSession).toHaveBeenCalledTimes(loads);
+    }
+  );
+
+  test.each([false, true])(
+    "after a call that saved a chat file to the Library, settlement reloads that file's Library reads (history reload: %s)",
+    async (refreshHistory) => {
+      jest.mocked(revalidateLibrary).mockClear();
+      const store = useChatSessionStore.getState();
+      const controller = store.sessions.get("session")!.abortController;
+      const result = (operation: string, id: string) =>
+        JSON.stringify({
+          results: [
+            {
+              operation,
+              ok: true,
+              library_file_id: id,
+              file_name: "count_to_10.py",
+            },
+          ],
+        });
+      const answer: Message = {
+        ...message(-2, "assistant", "Done"),
+        messageId: 42,
+        packets: [
+          ...[
+            ["artifact", result("save_to_library", "file-saved")],
+            ["library_manage_library", result("rename", "file-renamed")],
+          ].map(
+            ([toolName, data], index): Packet => ({
+              placement: { turn_index: index + 1, tab_index: 0 },
+              obj: {
+                type: "custom_tool_delta",
+                tool_name: toolName!,
+                response_type: "text",
+                data,
+              },
+            })
+          ),
+          { placement: { turn_index: 3, tab_index: 0 }, obj: { type: "stop" } },
+        ],
+      };
+      store.updateSessionData("session", {
+        sendAcknowledged: Promise.resolve(stream(7, [42])),
+      });
+      store.updateSessionMessageTree("session", new Map([[-2, answer]]));
+      if (refreshHistory)
+        jest
+          .mocked(processRawChatHistory)
+          .mockReturnValue(new Map([[42, { ...answer, nodeId: 42 }]]));
+
+      await settleChatSession({
+        sessionId: "session",
+        controller,
+        errorMessage,
+        refreshHistory,
+      });
+
+      expect(revalidateLibrary).toHaveBeenCalledTimes(1);
+      expect(revalidateLibrary).toHaveBeenCalledWith(["file-saved"]);
     }
   );
 

@@ -6,6 +6,7 @@ import { Message } from "@/app/app/types";
 import { upsertMessages } from "@/app/app/services/messageTree";
 import {
   FileToolName,
+  LIBRARY_WRITE_TOOL_TYPE,
   ObjTypes,
   Packet,
   PacketType,
@@ -1776,6 +1777,46 @@ test("a publishing call names its one file while it runs and counts many", async
         .length
     ).toBeGreaterThan(0);
     expect(screen.getByText("Published 2 files")).toBeInTheDocument();
+  } finally {
+    view.unmount();
+  }
+});
+
+test("a save that makes no new version says so, live and replayed", async () => {
+  const replace = at({ turn_index: 0, tab_index: 0 });
+  const write = at({ turn_index: 1, tab_index: 0 });
+  const view = render(
+    renderMessage([
+      replace({
+        type: PacketType.PUBLISH_FILES_START,
+        files: [{ path: "notes.md", title: null }],
+        description: null,
+      }),
+      replace({ type: PacketType.PUBLISH_FILES_END, files: [], error: null }),
+      replace(sectionEnd),
+      write({
+        type: PacketType.TOOL_CALL_ARGUMENT_DELTA,
+        tool_type: LIBRARY_WRITE_TOOL_TYPE,
+        tool_id: "",
+        argument_deltas: { file: "artifact-1", content: "# Notes" },
+      }),
+      write({
+        type: PacketType.PUBLISH_FILES_START,
+        files: [],
+        description: null,
+      }),
+      write({ type: PacketType.PUBLISH_FILES_END, files: [], error: null }),
+      write(sectionEnd),
+      ...answer(2),
+    ])
+  );
+  try {
+    await expandTimeline();
+    expect(
+      screen.getByText(wholeText("notes.md is unchanged"))
+    ).toBeInTheDocument();
+    expect(screen.getByText("Nothing new to save")).toBeInTheDocument();
+    expect(screen.queryByText("Stopped")).not.toBeInTheDocument();
   } finally {
     view.unmount();
   }

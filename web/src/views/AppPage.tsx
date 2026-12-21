@@ -55,7 +55,7 @@ import {
   CHAT_FILES_PANEL,
   CurrentChatRightPanel,
 } from "@/sections/chat/ChatRightPanel";
-import { PublishedFilesPanelContext } from "@/sections/chat/PublishedFileCards";
+import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
 import { WidgetSendContext } from "@/sections/chat/WidgetCard";
 import { useWidgetSend } from "@/lib/chat/submitUserText";
 import useChatController from "@/hooks/useChatController";
@@ -121,6 +121,7 @@ import {
 import { SvgNotFound, SvgNoAccess } from "@opal/illustrations";
 import { useChatSessionSupportsRetrieval } from "@/lib/app/hooks";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useNewSessionLibraryFile } from "@/lib/library/hooks";
 import useScreenSize from "@/hooks/useScreenSize";
 import { useSidebarState } from "@opal/layouts";
 import { useQueryController } from "@/providers/QueryControllerProvider";
@@ -581,12 +582,17 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // (`useOpenArtifactFromUrl`), and the first send keeps it.
   const onNewSession = appPosition.isNewSession();
   useNewChatRightPanelReset(onNewSession);
+  const newSessionFromLink = onNewSession && storeSessionId === null;
+  const { mention: linkedLibraryFile, openFile: openLinkedFile } =
+    useNewSessionLibraryFile(
+      onNewSession,
+      newSessionFromLink,
+      CHAT_FILES_PANEL.openFile
+    );
   // A chat left for the new-chat page is still current for a moment.
-  useOpenArtifactFromUrl(
-    onNewSession ? null : loadedChatId,
-    CHAT_FILES_PANEL.openFile,
-    { newSession: onNewSession && storeSessionId === null }
-  );
+  useOpenArtifactFromUrl(onNewSession ? null : loadedChatId, openLinkedFile, {
+    newSession: newSessionFromLink,
+  });
   const filesPanel = useMemo(
     () => ({ ...CHAT_FILES_PANEL, chatId: storeSessionId }),
     [storeSessionId]
@@ -699,8 +705,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // What a link puts in a new chat's composer: a message (`?user-prompt=`,
-  // or `?prompt-handoff=` from session storage),
-  // or a skill picked as from the `/` menu (`?skill=`, `skillChatHref`).
+  // or `?prompt-handoff=` from session storage) with the Library file that
+  // the link opens (`?artifactId=`), or a skill picked as from the `/` menu
+  // (`?skill=`, `skillChatHref`).
   const linkContent = useMemo((): ComposedMessage | null => {
     const skill = searchParams?.get(SEARCH_PARAM_NAMES.SKILL);
     if (skill)
@@ -711,8 +718,18 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     const prompt =
       searchParams?.get(SEARCH_PARAM_NAMES.USER_PROMPT) ??
       handedOffChatPrompt(searchParams?.get(SEARCH_PARAM_NAMES.PROMPT_HANDOFF));
-    return prompt ? { message: prompt, mentions: [] } : null;
-  }, [searchParams]);
+    // A Library file alone (Ask Onyx) attaches it under an empty prompt.
+    // The link holds the composer while the file loads, so text typed then
+    // is not taken for a draft that gives way to the link.
+    const fileLoading =
+      newSessionFromLink &&
+      Boolean(searchParams?.get(SEARCH_PARAM_NAMES.ARTIFACT_ID));
+    if (!prompt && !linkedLibraryFile && !fileLoading) return null;
+    return {
+      message: prompt ?? "",
+      mentions: linkedLibraryFile ? [linkedLibraryFile] : [],
+    };
+  }, [searchParams, linkedLibraryFile, newSessionFromLink]);
 
   // A link that fills the composer (a request such as a memory edit, or a
   // skill) asks the assistant, so it opens in chat mode, also over search

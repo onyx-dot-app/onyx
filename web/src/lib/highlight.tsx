@@ -1,7 +1,10 @@
 import { Fragment, type ReactNode } from "react";
+import type { RichStr } from "@opal/types";
+import { escapeMarkdown, markdown } from "@opal/utils";
 
-/** What splits a query into words. */
-const QUERY_WORD_SEPARATOR = /[\s\-_.]+/;
+/** What splits a query or a name into words. Mirrors
+ * `_NAME_WORD_SEPARATORS` in `backend/onyx/db/library_listing.py`. */
+export const QUERY_WORD_SEPARATOR = /[\s\-_.]+/;
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -45,6 +48,24 @@ function splitByMatches(
   }
   if (at < text.length) parts.push({ text: text.slice(at), matched: false });
   return parts;
+}
+
+/** `text` with each query word in bold, as markdown for a `Text` prop. */
+export function highlightQueryWords(
+  text: string,
+  query: string
+): string | RichStr {
+  const parts = splitByMatches(text, query);
+  if (!parts.some((part) => part.matched)) return text;
+  return markdown(
+    parts
+      .map((part) =>
+        part.matched
+          ? `**${escapeMarkdown(part.text)}**`
+          : escapeMarkdown(part.text)
+      )
+      .join("")
+  );
 }
 
 /** `text` with each query word in a span of `className`. */

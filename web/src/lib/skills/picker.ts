@@ -1,5 +1,6 @@
 import type { MemberIntegration } from "@/lib/integrations/types";
 import type { CaretText } from "@/lib/contentEditable";
+import type { LibraryChild } from "@/lib/library/types";
 
 export interface PickerSkill {
   kind: "skill";
@@ -21,11 +22,18 @@ export interface PickerIntegration {
   integration: MemberIntegration;
 }
 
-export type PickerEntry = PickerSkill | PickerIntegration;
+/** A Library file or folder, offered by the `@` menu. */
+export interface PickerLibraryItem {
+  kind: "library";
+  item: LibraryChild;
+}
+
+export type PickerEntry = PickerSkill | PickerIntegration | PickerLibraryItem;
 
 export interface PickerSections {
   skills: PickerSkill[];
   integrations: PickerIntegration[];
+  library?: PickerLibraryItem[];
 }
 
 export interface PickerTrigger {
@@ -79,11 +87,17 @@ export function pickerEntryKey(entry: PickerEntry): string {
       return `skill:${entry.name}`;
     case "integration":
       return `integration:${entry.integration.id}`;
+    case "library":
+      return `library:${entry.item.id}`;
   }
 }
 
-// Skills, then integrations; must match the popover's visual render order so
+// Skills, then integrations, then Library items; must match the popover's visual render order so
 // keyboard nav indices line up.
 export function flattenSections(sections: PickerSections): PickerEntry[] {
-  return [...sections.skills, ...sections.integrations];
+  return [
+    ...sections.skills,
+    ...sections.integrations,
+    ...(sections.library ?? []),
+  ];
 }

@@ -2,12 +2,7 @@
 
 import { useContext, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  AttachmentItemButton,
-  Button,
-  Card,
-  useCreateModal,
-} from "@opal/components";
+import { Button, useCreateModal } from "@opal/components";
 import { SvgArrowRight } from "@opal/icons";
 import PreviewModal from "@/sections/modals/PreviewModal";
 import type { MinimalOnyxDocument } from "@/lib/search/types";
@@ -18,17 +13,12 @@ import {
   publishedFilePath,
 } from "@/lib/chat/publishedFiles";
 import { CardGrid, Section } from "@opal/layouts";
-import { codeSpan, markdown } from "@opal/utils";
-import { stripBidiControls } from "@onyx-ai/shared/utils";
+import { codeSpan } from "@opal/utils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import { buildImgUrl } from "@/app/app/components/files/images/utils";
 import { DownloadButton } from "@/sections/file-preview/DownloadButton";
-import { useFormatBytes } from "@/hooks/useFormatBytes";
-import { getFileIcon } from "@/lib/utils";
-
+import { LibraryFileCard } from "@/sections/library/LibraryChatItems";
 import { PublishedFilesPanelContext } from "@/lib/chat/filesPanel";
-export type { PublishedFilesPanel } from "@/lib/chat/filesPanel";
-export { PublishedFilesPanelContext };
 
 const MAX_CARDS = 5;
 
@@ -36,14 +26,31 @@ interface PublishedFileCardsProps {
   files: PublishedFile[];
 }
 
-// A name's extension as a type label, only when it is ASCII letters and
-// digits once bidi controls are stripped: the model chose the name, and other
-// characters could reorder the description's line
-function fileTypeLabel(fileName: string): string {
-  const name = stripBidiControls(fileName);
-  const dot = name.lastIndexOf(".");
-  const extension = dot > 0 ? name.slice(dot + 1) : "";
-  return /^[a-z0-9]+$/i.test(extension) ? extension.toUpperCase() : "";
+interface PublishedFileCardProps {
+  file: PublishedFile;
+  // Shows the path, which tells cards of one shown name apart
+  showPath: boolean;
+  onOpen: () => void;
+}
+
+/** One published file's card, with its download. */
+function PublishedFileCard({ file, showPath, onOpen }: PublishedFileCardProps) {
+  return (
+    <LibraryFileCard
+      artifactId={file.artifact_id}
+      title={publishedFileLabel(file)}
+      fileName={file.name}
+      place={showPath ? codeSpan(publishedFilePath(file)) : ""}
+      size={file.size}
+      onOpen={onOpen}
+      actions={
+        <DownloadButton
+          fileUrl={buildImgUrl(file.file_id)}
+          fileName={file.name}
+        />
+      }
+    />
+  );
 }
 
 /**
@@ -55,7 +62,6 @@ function fileTypeLabel(fileName: string): string {
  */
 export function PublishedFileCards({ files }: PublishedFileCardsProps) {
   const t = useTranslations("chat.publishedFiles");
-  const formatBytes = useFormatBytes();
   const panel = useContext(PublishedFilesPanelContext);
   const previewModal = useCreateModal();
   const [previewing, setPreviewing] = useState<PublishedFile | null>(null);
@@ -91,45 +97,19 @@ export function PublishedFileCards({ files }: PublishedFileCardsProps) {
           />
         )}
       </previewModal.Provider>
-      {/* A grid of tiles 4px apart: two on a line, one in a column too narrow
-          for two. It steps out 12px on each side to the card rail, so the
-          file icons line up with the step icons. */}
+      {/* Two tiles on a line, one in a narrow column. The grid steps out to
+          the card rail, so the file icons line up with the step icons. */}
       <div className="-mx-3 w-[calc(100%+1.5rem)]">
         <CardGrid columns="one-to-two-compact" gap={1}>
           {files
             .filter((file) => !listedOnly.has(file.file_id))
             .map((file) => (
-              <Card key={file.file_id} padding={0}>
-                <AttachmentItemButton
-                  border
-                  icon={getFileIcon(file.name)}
-                  // A flex item: stripped, not isolated
-                  title={publishedFileLabel(file)}
-                  // The path tells cards of one shown name apart. Its code span
-                  // is an LTR isolate, so it cannot reorder the type and size.
-                  description={markdown(
-                    [
-                      sharingALabel.has(file.file_id)
-                        ? codeSpan(publishedFilePath(file))
-                        : "",
-                      fileTypeLabel(file.name),
-                      formatBytes(file.size),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  )}
-                  aria-label={t("card.preview.ariaLabel", {
-                    name: stripBidiControls(file.name),
-                  })}
-                  onClick={() => open(file)}
-                  rightChildren={
-                    <DownloadButton
-                      fileUrl={buildImgUrl(file.file_id)}
-                      fileName={file.name}
-                    />
-                  }
-                />
-              </Card>
+              <PublishedFileCard
+                key={file.file_id}
+                file={file}
+                showPath={sharingALabel.has(file.file_id)}
+                onOpen={() => open(file)}
+              />
             ))}
         </CardGrid>
       </div>
