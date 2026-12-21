@@ -138,7 +138,7 @@ def open_tool_approval(
             return cannot_ask_result(tool_name)
         # The live card and the saved request show the same arguments: the
         # call's after its tool prepared them, not the model's.
-        shown_arguments = arguments if details.payload is None else details.payload
+        shown_arguments = details.saved_card(arguments)
         approval_id = create_approval_request__no_commit(
             db_session,
             chat_session_id=chat_session_id,
@@ -196,7 +196,7 @@ def record_auto_approval(
             return disabled_result(call.name)
         if policy is EffectivePolicy.ASK:
             return None
-        shown = arguments if details.payload is None else details.payload
+        shown = details.saved_card(arguments)
         approval_id = create_approval_request__no_commit(
             db_session,
             chat_session_id=chat_session_id,
@@ -308,7 +308,7 @@ class StorelessAutoApprovals(ToolApprovals):
                 tool_call_id=call.id,
                 tool_name=call.name,
                 display_name=details.display_name,
-                arguments=arguments if details.payload is None else details.payload,
+                arguments=details.saved_card(arguments),
                 app_name=None,
                 reason=decision.reason,
             )

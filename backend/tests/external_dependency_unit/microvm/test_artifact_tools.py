@@ -49,6 +49,8 @@ from onyx.db.chat import (
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import ApprovalDecision
+from onyx.db.library_files import save_chat_file_to_library
+from onyx.db.library_types import LibraryItemRef
 from onyx.db.models import (
     ApprovalRequest,
     ChatArtifact,
@@ -61,7 +63,6 @@ from onyx.db.models import (
 from onyx.db.sandbox import get_or_create_sandbox
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.factory import build_opensearch_document_index
-from onyx.error_handling.exceptions import OnyxError
 from onyx.file_processing import extract_file_text
 from onyx.file_store.constants import ARTIFACT_TEXT_MAX_FILE_BYTES
 from onyx.file_store.file_store import FileStore, get_default_file_store
@@ -97,7 +98,6 @@ from onyx.server.query_and_chat import streaming_models as packets
 from onyx.server.query_and_chat.chat_backend import (
     decide_approval,
     delete_chat_session_by_id,
-    fetch_chat_file,
 )
 from onyx.server.query_and_chat.models import (
     ChatApprovalDecisionRequest,
@@ -119,7 +119,6 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ARTIFACT_RESULT_MAX_CHARS,
     ARTIFACTS_CHAT_TITLE_MAX_CHARS,
     ARTIFACTS_PATH_MAX_CHARS,
-    DELETE_OF_A_VERSION,
     LIBRARY_SEARCH_CHUNKS_PER_QUERY,
     ArtifactAtPath,
     ArtifactById,
@@ -234,8 +233,10 @@ def _chat(db_session: Session, owner: User, title: str = "A chat") -> UUID:
 
 
 def _publish(chat_session_id: UUID, name: str, data: bytes) -> str:
-    """The file ID of a file that a publish saved in the chat."""
-    return save_chat_artifact(
+    """The file ID of a file that a publish saved in the chat and that the
+    chat's owner then saved to the Library, so every chat of the owner
+    reaches it."""
+    published = save_chat_artifact(
         data,
         name=name,
         mime_type="text/plain",
@@ -246,7 +247,29 @@ def _publish(chat_session_id: UUID, name: str, data: bytes) -> str:
         title=None,
         thumbnail=None,
         preview_pdf=None,
-    ).file_id
+    )
+    assert published.artifact_id is not None
+    with get_session_with_current_tenant() as db_session:
+        owner_id = db_session.get_one(ChatArtifact, published.artifact_id).user_id
+        save_chat_file_to_library(
+            db_session,
+            db_session.get_one(User, owner_id),
+            published.artifact_id,
+            None,
+        )
+    return published.file_id
+
+
+def _save_chat_files(user: User) -> None:
+    """Save each chat file of the user to the Library, oldest change first,
+    so every chat of the user reaches it and the list keeps its order."""
+    with get_session_with_current_tenant() as db_session:
+        for artifact_id in db_session.scalars(
+            select(ChatArtifact.id)
+            .where(ChatArtifact.user_id == user.id, ChatArtifact.root_id.is_(None))
+            .order_by(ChatArtifact.updated_at)
+        ).all():
+            save_chat_file_to_library(db_session, user, artifact_id, None)
 
 
 def _artifact_id(file_id: str) -> UUID:
@@ -335,7 +358,7 @@ def chats(db_session: Session, user: User) -> tuple[UUID, UUID]:
 
 
 @pytest.mark.usefixtures("sandbox")
-def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
+def test_a_copy_lands_in_the_calling_chats_attachments_and_is_written_each_time(
     db_session: Session,
     node: RunningFakeAgent,
     user: User,
@@ -365,18 +388,15 @@ def test_a_copy_lands_in_the_calling_chats_attachments_and_is_then_cached(
     assert _vm_file(node, ref, path) == data
     assert _vm_file(node, _ref(db_session, user, source), path) is None
 
+    # A file in place can hold edits, so each copy writes it again.
+    _put_vm_file(node, ref, path, b"x")
     for policy in ("dedupe", "overwrite", "error"):
         [item] = _items(
             _copy(tool, [{"file_id": file_id}], {"conflict_policy": policy})
         )
-        assert (item["status"], item["path"]) == ("cached", path)
-    assert node.agent.write_paths.count(path) == 1
-
-    _put_vm_file(node, ref, path, b"x")
-    [item] = _items(_copy(tool, [{"file_id": file_id}], {"conflict_policy": "error"}))
-    assert item["status"] == "written"
-    assert _vm_file(node, ref, path) == data
-    assert node.agent.write_paths.count(path) == 2
+        assert (item["status"], item["path"]) == ("written", path)
+        assert _vm_file(node, ref, path) == data
+    assert node.agent.write_paths.count(path) == 4
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -638,8 +658,8 @@ def test_only_an_item_that_needs_the_listing_lists_its_directory(
     user: User,
     chats: tuple[UUID, UUID],
 ) -> None:
-    """An overwrite outside the chat file names lists nothing; a chat file
-    name lists its directory once, for the cache."""
+    """An overwrite and a chat file name list nothing, as each writes over
+    a file in place; a dedupe lists its directory once for all its items."""
     source, calling = chats
     file_ids = [_publish(source, f"f{index}.txt", b"x") for index in range(2)]
     turn = _turn(user, calling)
@@ -669,7 +689,14 @@ def test_only_an_item_that_needs_the_listing_lists_its_directory(
     assert listed == []
 
     _items(_copy(tool, [{"file_id": file_id} for file_id in file_ids]))
-    assert listed == [ARTIFACT_FILES_DIR]
+    assert listed == []
+
+    _items(
+        _copy(
+            tool, [{"file_id": file_id} for file_id in file_ids], {"directory": "work"}
+        )
+    )
+    assert listed == ["work"]
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -720,7 +747,6 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
         tool,
         [
             {"file_id": theirs},
-            {"file_id": in_deleted},
             {"file_id": unknown},
             {"library_file_id": unknown_library},
             {"file_id": file_id, "relative_directory": "../../../x"},
@@ -730,13 +756,12 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
     assert refused.is_error
     lines = refused.content.splitlines()
     assert lines[0] == "No file was copied:"
-    assert lines[1:5] == [
-        f"- No published file {theirs} in your chats",
-        f"- No published file {in_deleted} in your chats",
-        f"- No published file {unknown} in your chats",
-        f"- No published file {unknown_library} in your chats",
+    assert lines[1:4] == [
+        f"- No file {theirs} that you can read",
+        f"- No file {unknown} that you can read",
+        f"- No file {unknown_library} that you can read",
     ]
-    assert [line.split("' ", 1)[1] for line in lines[5:]] == [
+    assert [line.split("' ", 1)[1] for line in lines[4:]] == [
         "leaves the working directory",
         f"is outside the working directory {session_workspace(calling)}; use "
         "a shell command elsewhere",
@@ -744,6 +769,10 @@ def test_bad_destinations_and_refused_files_never_start_the_vm(
     # Listing reads the database only.
     assert not _call(LibraryListTool(_turn(user, calling)), {}).is_error
     assert node.agent.create_calls == 0
+
+    # A file outlives its chat in the owner's My files.
+    [kept] = _items(_copy(tool, [{"file_id": in_deleted}]))
+    assert kept["status"] == "written"
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -779,7 +808,7 @@ def test_a_failed_item_does_not_stop_the_others(
         {
             "file_id": unknown,
             "status": "error",
-            "error": f"No published file {unknown} in your chats",
+            "error": f"No file {unknown} that you can read",
         },
         {
             "file_id": second,
@@ -841,53 +870,7 @@ def test_a_stop_ends_the_wait_and_the_write_lands_on_its_own(
     # The Stop came before the next item.
     assert _vm_file(node, ref, _landed(later, "later.txt")) is None
     [item] = _items(_copy(tool, [{"file_id": file_id}]))
-    assert item["status"] == "cached"
-
-
-@pytest.mark.usefixtures("sandbox")
-def test_a_stop_before_the_next_item_ends_the_copy_without_writing(
-    monkeypatch: pytest.MonkeyPatch,
-    sandbox: FirecrackerHarnessSandbox,
-    node: RunningFakeAgent,
-    user: User,
-    chats: tuple[UUID, UUID],
-) -> None:
-    """Stop is checked at the start of each item, so an item that writes
-    nothing (here a cached one) does not let the next item list its folder."""
-    source, calling = chats
-    cached = _publish(source, "cached.txt", b"cached")
-    later = _publish(source, "later.txt", b"later")
-    turn = _turn(user, calling)
-    tool = LibraryPrepareMaterializeTool(turn)
-    ref = turn.start_call()
-    turn.sandbox.ensure_running(ref)
-    _put_vm_file(node, ref, _landed(cached, "cached.txt"), b"cached")
-    signal = CancellationSignal()
-    listed: list[str] = []
-
-    class _StopWhileListing(_Wrapped):
-        def list_files(
-            self, directory: str, *, max_entries: int, include_hidden: bool = False
-        ) -> FileListing:
-            listed.append(directory)
-            listing = super().list_files(
-                directory, max_entries=max_entries, include_hidden=include_hidden
-            )
-            signal.cancel("user")
-            return listing
-
-    _wrap(monkeypatch, sandbox, _StopWhileListing)
-    with pytest.raises(AgentCancelled):
-        _copy(
-            tool,
-            [
-                {"file_id": cached},
-                {"file_id": later, "relative_directory": "later"},
-            ],
-            cancellation=signal,
-        )
-    assert listed == [ARTIFACT_FILES_DIR]
-    assert _vm_file(node, ref, f"{ARTIFACT_FILES_DIR}/later/later.txt") is None
+    assert item["status"] == "written"
 
 
 @pytest.mark.usefixtures("sandbox")
@@ -927,17 +910,15 @@ def test_a_vm_that_is_gone_fails_the_remaining_items(
     chats: tuple[UUID, UUID],
 ) -> None:
     """A VM that is gone from its node ends the copy as a sandbox that stops
-    responding does: a later file that the listing showed in place is not
-    reported cached."""
+    responding does."""
     source, calling = chats
     first = _publish(source, "first.txt", b"first")
     second = _publish(source, "second.txt", b"second")
-    cached = _publish(source, "cached.txt", b"cached")
+    third = _publish(source, "third.txt", b"third")
     turn = _turn(user, calling)
     tool = LibraryPrepareMaterializeTool(turn)
     ref = turn.start_call()
     turn.sandbox.ensure_running(ref)
-    _put_vm_file(node, ref, _landed(cached, "cached.txt"), b"cached")
     first_path = _landed(first, "first.txt")
 
     class _GoneAfterFirst(_Wrapped):
@@ -952,7 +933,7 @@ def test_a_vm_that_is_gone_fails_the_remaining_items(
 
     _wrap(monkeypatch, sandbox, _GoneAfterFirst)
     items = _items(
-        _copy(tool, [{"file_id": first}, {"file_id": second}, {"file_id": cached}])
+        _copy(tool, [{"file_id": first}, {"file_id": second}, {"file_id": third}])
     )
     no_response = "The copy failed: the sandbox did not respond; try again"
     assert [(item["status"], item.get("error")) for item in items] == [
@@ -1030,7 +1011,7 @@ def test_the_next_items_write_keeps_its_busy_mark(
 
 
 @pytest.mark.usefixtures("sandbox")
-def test_the_same_file_twice_in_one_call_is_written_once(
+def test_the_same_file_twice_in_one_call_is_written_twice(
     db_session: Session,
     node: RunningFakeAgent,
     user: User,
@@ -1044,9 +1025,9 @@ def test_the_same_file_twice_in_one_call_is_written_once(
     items = _items(_copy(tool, [{"file_id": file_id}, {"file_id": file_id}]))
     assert [(item["status"], item["path"]) for item in items] == [
         ("written", path),
-        ("cached", path),
+        ("written", path),
     ]
-    assert node.agent.write_paths.count(path) == 1
+    assert node.agent.write_paths.count(path) == 2
     assert _vm_file(node, _ref(db_session, user, calling), path) == b"a,b\n"
 
 
@@ -1071,7 +1052,8 @@ def test_pod_shutdown_fails_the_later_items_without_a_listing(
         f"No file was copied:\n- The copy stopped: {shutdown}\n"
         f"- The copy failed: {shutdown}"
     )
-    assert [path for path, _ in node.agent.list_requests] == [ARTIFACT_FILES_DIR]
+    # The later item's dedupe needs a listing, and gets none.
+    assert node.agent.list_requests == []
     assert node.agent.write_paths == []
 
 
@@ -1115,6 +1097,7 @@ def test_parallel_copies_take_the_vms_write_slots(
                 _copy(
                     LibraryPrepareMaterializeTool(turn),
                     [{"file_id": file_id}],
+                    {"directory": "work"},
                 )
             )
         )
@@ -1126,7 +1109,7 @@ def test_parallel_copies_take_the_vms_write_slots(
         # Every copy got past its checks; two hold the slots.
         _wait_until(
             lambda: (
-                node.agent.list_requests.count((ARTIFACT_FILES_DIR, False)) == 5
+                node.agent.list_requests.count(("work", False)) == 5
                 and active[0] == file_copies.VM_COPY_WRITES
             )
         )
@@ -1391,6 +1374,7 @@ def test_a_chat_lists_and_copies_files_published_in_other_chats(
     ):
         pass
     assert chat_turn_work.wait_idle(timeout=30)
+    _save_chat_files(user)
 
     found = get_user_published_files(
         db_session,
@@ -1490,7 +1474,9 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
         if message.role == "system"
     )
     assert f"\n- library: {LibraryListTool.code_mode_namespace_description}" in system
-    assert "library__prepare_materialize" not in description
+    # Not listed; another listed function's docstring may name it.
+    assert "async def library__prepare_materialize(" not in description
+    assert "async def library__create_library_file(" in description
     text = last_tool_text(llm, "code")
     assert "'library__prepare_materialize'" in text
     path = _landed(file_id, "report.csv")
@@ -1499,9 +1485,12 @@ def test_a_program_finds_the_artifact_tools_with_tool_search(
 
 
 @pytest.mark.usefixtures("sandbox", "node")
-def test_a_program_finds_the_publish_tool_with_tool_search(
+def test_the_publish_tool_is_listed_so_tool_search_leaves_it_out(
     db_session: Session, user: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """library_create_library_file is IMMEDIATE: a model that did not search
+    said that a file was in the Library. tool_search finds only the deferred
+    functions, so it offers the other Library functions instead."""
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
     llm = ChatLLM(
         [
@@ -1521,9 +1510,10 @@ def test_a_program_finds_the_publish_tool_with_tool_search(
         for tool in llm.requests[0]["tools"]
         if tool["function"]["name"] == OPENAI_CODE_MODE.run_name
     ]
-    assert "library__create_library_file" not in description
-    # It is among the three best matches.
-    assert "'library__create_library_file'" in last_tool_text(llm, "code")
+    assert "async def library__create_library_file(" in description
+    text = last_tool_text(llm, "code")
+    assert "'library__create_library_file'" not in text
+    assert "'library__replace_library_file'" in text
 
 
 @pytest.mark.usefixtures("sandbox", "node")
@@ -1568,7 +1558,11 @@ class _Family:
         raise NotImplementedError
 
     def publish(
-        self, call_id: str, paths: list[str], title: str | None = None
+        self,
+        call_id: str,
+        paths: list[str],
+        title: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         raise NotImplementedError
 
@@ -1597,6 +1591,7 @@ class _Family:
         seen: int,
         force: bool,
         reason: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         """A new version of the artifact from `file`, by a caller that last
         saw version `seen`; `force` adds it whatever the newest version."""
@@ -1680,12 +1675,22 @@ class _Library(_Family):
         return ChatLLM(steps)
 
     def publish(
-        self, call_id: str, paths: list[str], title: str | None = None
+        self,
+        call_id: str,
+        paths: list[str],
+        title: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         return tool_step(
             LibraryCreateLibraryFileTool.NAME,
             call_id,
-            {"file": paths[0], "title": title} if len(paths) == 1 else {"files": paths},
+            {
+                "file": paths[0],
+                "title": title,
+                **({} if content is None else {"content": content}),
+            }
+            if len(paths) == 1
+            else {"files": paths},
         )
 
     def list(
@@ -1730,6 +1735,7 @@ class _Library(_Family):
         seen: int,
         force: bool,
         reason: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         return tool_step(
             LibraryReplaceLibraryFileTool.NAME,
@@ -1739,6 +1745,7 @@ class _Library(_Family):
                 "file": file,
                 "expected_current_version": None if force else seen,
                 "version_reason": reason,
+                **({} if content is None else {"content": content}),
             },
         )
 
@@ -1857,12 +1864,20 @@ class _Artifact(_Family):
         return ChatLLM(steps, family=ToolFamily.CLAUDE)
 
     def publish(
-        self, call_id: str, paths: list[str], title: str | None = None
+        self,
+        call_id: str,
+        paths: list[str],
+        title: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         return tool_step(
             ArtifactTool.NAME,
             call_id,
-            {"file_path": paths[0], "title": title}
+            {
+                "file_path": paths[0],
+                "title": title,
+                **({} if content is None else {"content": content}),
+            }
             if len(paths) == 1
             else {"file_paths": paths},
         )
@@ -1909,6 +1924,7 @@ class _Artifact(_Family):
         seen: int,
         force: bool,
         reason: str | None = None,
+        content: str | None = None,
     ) -> Delta:
         return tool_step(
             ArtifactTool.NAME,
@@ -1918,6 +1934,7 @@ class _Artifact(_Family):
                 "url": artifact_url(artifact_id, seen),
                 "force": force or None,
                 "label": reason,
+                **({} if content is None else {"content": content}),
             },
         )
 
@@ -2000,14 +2017,17 @@ class _Artifact(_Family):
         )
 
 
+# What a restore or an update that names version 1 of a file at version 2
+# gets.
 _LIBRARY_CONFLICT = (
-    "Current version is 2, not the one you named; nothing changed. Copy "
-    "the newest version, merge your change and try again, or omit "
-    "expected_current_version"
+    "Nothing changed: the file is now version 2, not the version that you "
+    "named. Read the newest version, check that your change still fits it, "
+    "then make the call again with expected_current_version 2."
 )
 _ARTIFACT_CONFLICT = (
-    "Current version is 2; read it with out_dir, merge your change, then "
-    "publish with the url from that result, or pass force:true"
+    "Nothing changed: the file is now version 2, not the version that the url "
+    "names. Read the newest version, check that your change still fits it, "
+    "then publish again with the url of that version."
 )
 
 
@@ -2133,6 +2153,77 @@ def test_a_failed_publish_publishes_nothing_and_ends_its_card_with_the_error(
     assert not db_session.scalars(
         select(ChatArtifact).where(ChatArtifact.chat_session_id == chat.chat_session_id)
     ).all()
+
+
+@pytest.mark.usefixtures("sandbox")
+def test_text_from_the_model_publishes_in_one_call_in_both_families(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    node: RunningFakeAgent,
+    user: User,
+    family: _Family,
+) -> None:
+    """A publish with `content` writes the text to its path in the VM and
+    publishes it; the same path again with other text adds version 2."""
+    chat = _sandbox_chat(db_session, user, monkeypatch, "Poem")
+    parts = chat.send(
+        family.llm(
+            [
+                family.publish("first", ["duck_poem.txt"], "Duck", "Quack.\n"),
+                family.publish("second", ["duck_poem.txt"], content="Quack, quack.\n"),
+                Delta(content="Done."),
+            ]
+        )
+    )
+
+    first_start, first_end, _, second_start, second_end, _ = _publish_packets(parts)
+    # The card shows the path, not the text.
+    assert first_start == packets.PublishFilesStart(
+        files=[PublishFileArgument(path="duck_poem.txt", title="Duck")]
+    )
+    assert second_start == packets.PublishFilesStart(
+        files=[PublishFileArgument(path="duck_poem.txt")]
+    )
+    assert isinstance(first_end, packets.PublishFilesEnd) and first_end.error is None
+    assert isinstance(second_end, packets.PublishFilesEnd) and second_end.error is None
+    [first] = first_end.files
+    [second] = second_end.files
+    assert (first.name, first.title, first.version) == ("duck_poem.txt", "Duck", 1)
+    assert (second.artifact_id, second.version) == (first.artifact_id, 2)
+    store = get_default_file_store()
+    assert store.read_file(first.file_id).read() == b"Quack.\n"
+    assert store.read_file(second.file_id).read() == b"Quack, quack.\n"
+    # Each publish writes the file in the VM, as a command would.
+    assert node.agent.write_paths.count("duck_poem.txt") == 2
+
+
+@pytest.mark.usefixtures("node", "sandbox")
+def test_a_replace_with_content_adds_the_text_as_a_version_in_both_families(
+    monkeypatch: pytest.MonkeyPatch,
+    db_session: Session,
+    user: User,
+    family: _Family,
+) -> None:
+    artifact_id = _artifact_id(
+        _publish(_chat(db_session, user, "Reports"), "report.md", b"v1")
+    )
+    chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
+    parts = chat.send(
+        family.llm(
+            [
+                family.replace(
+                    "replace", artifact_id, "report.md", 1, False, content="# v2\n"
+                ),
+                Delta(content="Done."),
+            ]
+        )
+    )
+
+    _, end, _ = _publish_packets(parts)
+    assert isinstance(end, packets.PublishFilesEnd) and end.error is None
+    [second] = end.files
+    assert (second.artifact_id, second.version) == (artifact_id, 2)
+    assert get_default_file_store().read_file(second.file_id).read() == b"# v2\n"
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -2330,7 +2421,10 @@ def test_a_claude_program_finds_the_artifact_tool_and_publishes_with_it(
         for message in llm.requests[0]["prompt"]
         if message.role == "system"
     )
-    assert "\n- artifact: Give files from the VM to the user" in system
+    assert (
+        f"\n- artifact: {ArtifactTool.code_mode_namespace_description}\n"
+        "  artifact__artifact\n"
+    ) in system
     assert "artifact__artifact" not in description
     db_session.expire_all()
     [artifact] = db_session.scalars(
@@ -2356,9 +2450,9 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     family: _Family,
 ) -> None:
     """Chat B adds version 2 to chat A's report: the artifact keeps its name,
-    path and title, A's panel shows the new version, B's card and message
-    files hold it, and a hard delete of B keeps it while one of A deletes
-    it."""
+    path and title, each chat's panel shows the newest version that the chat
+    made, B's card and message files hold version 2, and the Library file
+    outlives a hard delete of both chats."""
     chat_a = _chat(db_session, user, "Reports")
     first = save_chat_artifact(
         b"v1",
@@ -2372,6 +2466,7 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
         ),
     )
     assert first.artifact_id is not None
+    _save_chat_files(user)
     chat_b = _sandbox_chat(db_session, user, monkeypatch, "Today")
     # The extension matches in any case.
     sandbox.write_file(chat_b.ref(db_session), "draft-v2.MD", b"v2")
@@ -2404,9 +2499,12 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     assert isinstance(replayed_end, packets.PublishFilesEnd)
     assert replayed_end.files[0].chat_id == chat_a
     assert artifact_url(first.artifact_id, 2) in last_tool_text(llm, "replace")
-    # Chat A's panel lists the new version; chat B's answer holds it.
+    # Each chat's panel lists the version that it made; chat B's answer
+    # holds the new one.
     db_session.expire_all()
     [listed] = get_chat_published_files(chat_a, db_session)
+    assert (listed.file_id, listed.version) == (first.file_id, 1)
+    [listed] = get_chat_published_files(chat_b.chat_session_id, db_session)
     assert (listed.file_id, listed.version) == (second.file_id, 2)
     [answer] = db_session.scalars(
         select(ChatMessage).where(
@@ -2421,10 +2519,11 @@ def test_a_replace_from_another_chat_versions_its_artifact_in_both_families(
     assert store.read_file(second.file_id).read() == b"v2"
     db_session.expire_all()
     [listed] = get_chat_published_files(chat_a, db_session)
-    assert listed.file_id == second.file_id
+    assert listed.file_id == first.file_id
     delete_chat_session_by_id(chat_a, hard_delete=True, user=user)
     db_session.expire_all()
-    assert db_session.get(FileRecord, second.file_id) is None
+    assert store.read_file(second.file_id).read() == b"v2"
+    assert db_session.get(FileRecord, first.file_id) is not None
 
 
 @pytest.mark.usefixtures("node")
@@ -2448,9 +2547,12 @@ def test_a_replace_that_names_a_version_above_the_newest_says_they_differ(
     )
     chat.send(llm)
 
-    message = last_tool_text(llm, "ahead")
-    assert message.startswith("Current version is 2, not the one you named")
-    assert "newer" not in message
+    assert last_tool_text(llm, "ahead") == (
+        "Nothing changed: the file changed after your copy (it is now version "
+        "2), and the changes cannot be merged (Version 5, which the copy came "
+        "from, is not available.). Copy the file again, make your change again "
+        "in the new copy, then replace from it."
+    )
 
 
 @pytest.mark.usefixtures("node")
@@ -2471,14 +2573,29 @@ def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
     llm = family.llm(
         [
             family.replace("stale", artifact_id, "mine.md", 1, False),
-            family.replace("forced", artifact_id, "mine.md", 1, True),
+            # The conflict wrote version 2's text to mine.md, so the forced
+            # call writes the change again.
+            family.replace("forced", artifact_id, "mine.md", 1, True, content="mine"),
             Delta(content="Done."),
         ]
     )
+    # The resumed response runs after the send returns.
+    monkeypatch.setattr(
+        "onyx.chat.process_message.get_llm_for_persona", lambda **_kwargs: llm
+    )
     parts = chat.send(llm)
+    if isinstance(family, _Artifact):
+        # force:true saves with no merge, so it asks the user each time.
+        assert _stops(parts) == [packets.AWAITING_USER]
+        _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
 
+    # The stale replace merges with version 2; its one line conflicts.
     assert last_tool_text(llm, "stale") == (
-        _LIBRARY_CONFLICT if isinstance(family, _Library) else _ARTIFACT_CONFLICT
+        "Nothing changed: 1 of your changes conflict with changes saved after "
+        "your copy (the newest is version 2). mine.md now holds version 2 with "
+        "your other changes, and the newest text at each conflict. Make your "
+        "change again at each conflict where it is still needed, then replace "
+        "again.\n- Line 1: v2: your text was:\nmine"
     )
     db_session.expire_all()
     versions = db_session.scalars(
@@ -2491,13 +2608,14 @@ def test_a_stale_replace_writes_nothing_and_force_adds_the_version(
     assert (
         db_session.scalars(select(func.count(FileRecord.file_id))).one() == records + 1
     )
-    [stale_end, forced_end] = [
+    [stale_end, *_] = [
         obj
         for obj in _publish_packets(parts)
         if isinstance(obj, packets.PublishFilesEnd)
     ]
     assert stale_end.files == [] and stale_end.error is not None
-    assert [file.version for file in forced_end.files] == [3]
+    forced = ArtifactPublished.model_validate_json(last_tool_text(llm, "forced"))
+    assert [file.version_number for file in forced.files] == [3]
 
 
 @pytest.mark.usefixtures("node")
@@ -2518,7 +2636,8 @@ def test_a_replace_reads_the_type_from_the_normalized_path(
     llm = family.llm(
         [
             family.replace("slash", artifact_id, "draft.md/", 1, False),
-            family.replace("dot", artifact_id, "./draft.md/.", 2, False),
+            # Other text, as a save of the same text adds no version.
+            family.replace("dot", artifact_id, "./draft.md/.", 2, False, content="v3"),
             Delta(content="Done."),
         ]
     )
@@ -2548,10 +2667,14 @@ def test_a_replace_of_a_file_that_is_not_yours_never_starts_the_vm(
     db_session.commit()
     calling = _chat(db_session, user)
     tool = LibraryReplaceLibraryFileTool(_turn(user, calling))
-    for artifact_id in (theirs, in_deleted, uuid4()):
+    for artifact_id in (theirs, uuid4()):
         result = _call(tool, {"library_file_id": str(artifact_id), "file": "x.md"})
         assert result.is_error
-        assert result.content == f"No published file {artifact_id} in your chats"
+        assert result.content == f"No file {artifact_id} that you can change"
+    # A file outlives its chat in the owner's My files: the lookup finds it,
+    # and the type check refuses before the VM starts.
+    kept = _call(tool, {"library_file_id": str(in_deleted), "file": "x.txt"})
+    assert kept.content.startswith("x.txt is not a file of the type of b.md")
 
     mine = _publish(_chat(db_session, user), "report.md", b"v1")
     refusal = (
@@ -2626,20 +2749,20 @@ def _report(chat_session_id: UUID, data: bytes) -> PublishedFile:
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_delete_from_another_chat_asks_then_removes_every_version(
+def test_a_delete_from_another_chat_asks_then_deletes_every_version(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
     family: _Family,
 ) -> None:
     """The card names the file, its version count and its chat; after the
-    approval, the versions, thumbnails and rows are gone, the owning chat's
-    panel and the list leave the file out, and its download is not found."""
+    approval, the file is gone with its versions and files."""
     chat_a = _chat(db_session, user, "Q3 planning")
     first = _report(chat_a, b"v1")
     second = _report(chat_a, b"v2")
     assert first.artifact_id is not None
     artifact_id = first.artifact_id
+    _save_chat_files(user)
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
     llm = family.llm([family.delete("delete", artifact_id), Delta(content="Done.")])
     # The resumed response runs after the send returns.
@@ -2662,12 +2785,12 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.file_name, result.deleted_versions) == (
-        True,
-        "report.pdf",
-        2,
-    )
+    assert (result.ok, result.file_name) == (True, "report.pdf")
     db_session.expire_all()
+    assert db_session.get(ChatArtifact, artifact_id) is None
+    # Every version's file and thumbnail are gone too.
+    assert first.thumbnail_file_id is not None
+    assert second.thumbnail_file_id is not None
     file_ids = [
         first.file_id,
         second.file_id,
@@ -2677,15 +2800,6 @@ def test_a_delete_from_another_chat_asks_then_removes_every_version(
     assert not db_session.scalars(
         select(FileRecord.file_id).where(FileRecord.file_id.in_(file_ids))
     ).all()
-    assert db_session.get(ChatArtifact, artifact_id) is None
-    assert get_chat_published_files(chat_a, db_session) == []
-    with pytest.raises(OnyxError):
-        fetch_chat_file(
-            second.file_id,
-            Request({"type": "http", "headers": []}),
-            parsed=False,
-            user=user,
-        )
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -2713,7 +2827,7 @@ def test_a_delete_of_a_file_that_is_not_yours_asks_with_only_its_id(
         {"Delete": [f"{theirs} (not found yet)"]},
     )
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
-    assert f"No published file {theirs} in your chats" in last_tool_text(llm, "theirs")
+    assert f"No file {theirs} that you can change" in last_tool_text(llm, "theirs")
     assert db_session.get(ChatArtifact, theirs) is not None
 
 
@@ -2862,14 +2976,13 @@ def test_a_stop_after_the_first_delete_keeps_the_next_file(
     first = _artifact_id(_publish(source, "a.md", b"a"))
     second = _artifact_id(_publish(source, "b.md", b"b"))
     signal = CancellationSignal()
-    real_delete = artifact_operations.delete_chat_artifact
+    real_purge = artifact_operations.purge_items
 
-    def delete_then_stop(artifact_id: UUID) -> int:
-        deleted = real_delete(artifact_id)
+    def purge_then_stop(items: Sequence[LibraryItemRef]) -> None:
+        real_purge(items)
         signal.cancel("user")
-        return deleted
 
-    monkeypatch.setattr(artifact_operations, "delete_chat_artifact", delete_then_stop)
+    monkeypatch.setattr(artifact_operations, "purge_items", purge_then_stop)
     with pytest.raises(AgentCancelled):
         _call(
             LibraryManageLibraryTool(_turn(user, _chat(db_session, user))),
@@ -2920,6 +3033,7 @@ def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
                 DeleteOperation(operation="delete", target=target) for target in targets
             ]
         ),
+        in_chat=source,
     )
     one = artifact_operations.delete_approval_details(
         user.id,
@@ -2929,9 +3043,11 @@ def test_the_delete_card_tells_apart_same_name_files_by_their_folders(
                 RenameOperation(operation="rename", target=targets[1], new_name="a.md"),
             ]
         ),
+        in_chat=source,
     )
 
     assert both is not None and one is not None
+    # Both land in My files, where the second publish keeps both names.
     assert both.payload == {
         "Delete": [
             "q3/report.md (1 version) from chat \u201cReports\u201d",
@@ -2972,13 +3088,15 @@ def test_the_delete_card_names_the_chat_of_each_other_operations_file(
                 ),
             ]
         ),
+        in_chat=_chat(db_session, user),
     )
 
     assert card is not None
     assert card.payload == {
         "Delete": ["notes.md (1 version) from chat \u201cReports\u201d"],
+        # The second publish of a name into My files keeps both names.
         "Also in this call": [
-            "rename notes.md from chat \u201cDrafts\u201d to final.md"
+            "rename notes (2).md from chat \u201cDrafts\u201d to final.md"
         ],
     }
 
@@ -3008,13 +3126,15 @@ def test_a_delete_of_a_file_that_is_not_found_yet_still_asks(
                 ),
             ]
         ),
+        in_chat=_chat(db_session, user),
     )
 
     assert card is not None
     assert card.display_name == "Delete 2 published files"
     assert card.payload == {
         "Delete": [
-            "a.md (version 2 not published yet; the delete removes the file and every version)",
+            "a.md (version 2 not published yet; the delete deletes the file and "
+            "every version)",
             f"{missing} (not found yet)",
         ]
     }
@@ -3060,6 +3180,7 @@ def test_the_delete_card_cuts_a_long_path_and_chat_title_as_the_list_does(
                 RenameOperation(operation="rename", target=renamed, new_name="b.md"),
             ]
         ),
+        in_chat=source,
     )
 
     assert card is not None
@@ -3111,7 +3232,8 @@ def test_a_delete_of_the_version_that_an_earlier_update_makes_asks(
     assert card is not None
     assert card.payload == {
         "Delete": [
-            "a.md (version 2 not published yet; the delete removes the file and every version)"
+            "a.md (version 2 not published yet; the delete deletes the file and "
+            "every version)"
         ],
         "Also in this call": [
             f"add {other} as a new version of a.md from chat \u201cReports\u201d"
@@ -3149,6 +3271,7 @@ def test_the_delete_card_names_the_new_name_of_a_restore_or_update(
                 ),
             ]
         ),
+        in_chat=source,
     )
 
     assert card is not None and card.payload is not None
@@ -3266,13 +3389,13 @@ def test_a_delete_by_the_newest_version_asks_then_removes_the_file(
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
     [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
-    assert (result.ok, result.deleted_versions) == (True, 2)
+    assert result.ok
     db_session.expire_all()
     assert db_session.get(ChatArtifact, artifact_id) is None
 
 
 @pytest.mark.usefixtures("node", "sandbox")
-def test_a_delete_by_an_older_version_asks_and_is_refused(
+def test_a_delete_by_an_older_version_deletes_the_whole_file(
     monkeypatch: pytest.MonkeyPatch,
     db_session: Session,
     user: User,
@@ -3293,20 +3416,13 @@ def test_a_delete_by_an_older_version_asks_and_is_refused(
     [request] = _requests(db_session, chat.chat_session_id)
     assert (request.display_name, request.arguments) == (
         "Delete a.md",
-        {
-            "Delete": [
-                "a.md version 1 (not its newest version, 2; the delete refuses it "
-                "while it is not the newest)"
-            ]
-        },
+        {"Delete": ["a.md (2 versions) from chat \u201cReports\u201d"]},
     )
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
-    assert (
-        f"Version 1 of a.md is not its newest, 2; {DELETE_OF_A_VERSION}"
-        in last_tool_text(llm, "delete")
-    )
+    [result] = ManageResults.model_validate_json(last_tool_text(llm, "delete")).results
+    assert result.ok
     db_session.expire_all()
-    assert db_session.get(ChatArtifact, artifact_id) is not None
+    assert db_session.get(ChatArtifact, artifact_id) is None
 
 
 def test_a_rename_by_an_older_version_gives_the_newest_version(
@@ -3332,6 +3448,7 @@ def test_a_rename_by_an_older_version_gives_the_newest_version(
             }
         ),
         conflict_message=str,
+        chat_session_id=chat,
     ).results
 
     assert (
@@ -3343,28 +3460,20 @@ def test_a_rename_by_an_older_version_gives_the_newest_version(
     ) == (True, newest, 2, "summary.md", artifact_url(artifact_id, 2))
 
 
-def test_a_rename_into_a_chat_deleted_during_it_writes_no_name(
+def test_a_rename_of_a_file_deleted_during_it_is_not_found(
     monkeypatch: pytest.MonkeyPatch, db_session: Session, user: User
 ) -> None:
-    """The artifact's chat is checked when the rename writes: a chat deleted
-    after the lookup gets the not-found error, and the name stays."""
+    """The file is checked when the rename writes: a file deleted after the
+    lookup gets the not-found error."""
     chat = _chat(db_session, user, "Notes")
     artifact_id = _artifact_id(_publish(chat, "notes.md", b"v1"))
-    real_rename = artifact_operations.rename_chat_artifact
+    real_rename = artifact_operations.rename_item
 
-    def delete_the_chat_then_rename(
-        session: Session, renamed_id: UUID, name: str
-    ) -> None:
-        with get_session_with_current_tenant() as other:
-            other.execute(
-                update(ChatSession).where(ChatSession.id == chat).values(deleted=True)
-            )
-            other.commit()
-        real_rename(session, renamed_id, name)
+    def delete_then_rename(session: Session, item: LibraryItemRef, name: str) -> None:
+        artifact_operations.purge_items([item])
+        real_rename(session, item, name)
 
-    monkeypatch.setattr(
-        artifact_operations, "rename_chat_artifact", delete_the_chat_then_rename
-    )
+    monkeypatch.setattr(artifact_operations, "rename_item", delete_then_rename)
     with pytest.raises(ToolCallException) as refused:
         artifact_operations.manage(
             user.id,
@@ -3381,14 +3490,12 @@ def test_a_rename_into_a_chat_deleted_during_it_writes_no_name(
                 }
             ),
             conflict_message=str,
+            chat_session_id=chat,
         )
 
-    assert f"No published file {artifact_id} in your chats" in (
-        refused.value.llm_facing_message
-    )
+    assert "File not found" in refused.value.llm_facing_message
     db_session.expire_all()
-    renamed = db_session.get(ChatArtifact, artifact_id)
-    assert renamed is not None and renamed.name is None
+    assert db_session.get(ChatArtifact, artifact_id) is None
 
 
 def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
@@ -3396,7 +3503,8 @@ def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
 ) -> None:
     """The list reads a file's type from the text after the last dot, so a
     rename that adds an extension to a file without one is refused."""
-    artifact_id = _artifact_id(_publish(_chat(db_session, user), "README", b"r"))
+    chat = _chat(db_session, user)
+    artifact_id = _artifact_id(_publish(chat, "README", b"r"))
 
     with pytest.raises(ToolCallException) as refused:
         artifact_operations.manage(
@@ -3414,13 +3522,15 @@ def test_a_rename_keeps_the_extension_by_the_lists_last_dot_rule(
                 }
             ),
             conflict_message=str,
+            chat_session_id=chat,
         )
 
     assert "README, so its name must have no extension" in (
         refused.value.llm_facing_message
     )
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, artifact_id).name is None
+    # A publish into My files gives the file its name there.
+    assert db_session.get_one(ChatArtifact, artifact_id).name == "README"
 
 
 def test_a_rename_needs_a_name_before_the_extension(
@@ -3428,7 +3538,8 @@ def test_a_rename_needs_a_name_before_the_extension(
 ) -> None:
     """A name that is only an extension has no stem, so the rename is
     refused and the file keeps its name and type."""
-    artifact_id = _artifact_id(_publish(_chat(db_session, user), "chart.png", b"p"))
+    chat = _chat(db_session, user)
+    artifact_id = _artifact_id(_publish(chat, "chart.png", b"p"))
 
     with pytest.raises(ToolCallException) as refused:
         artifact_operations.manage(
@@ -3446,13 +3557,14 @@ def test_a_rename_needs_a_name_before_the_extension(
                 }
             ),
             conflict_message=str,
+            chat_session_id=chat,
         )
 
     assert "'.png' has no name before its extension" in (
         refused.value.llm_facing_message
     )
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, artifact_id).name is None
+    assert db_session.get_one(ChatArtifact, artifact_id).name == "chart.png"
 
 
 def test_the_delete_card_lists_the_other_operations_of_the_call(
@@ -3465,6 +3577,7 @@ def test_the_delete_card_lists_the_other_operations_of_the_call(
     kept = _artifact_id(_publish(chat, "draft.md", b"draft"))
     turn = MagicMock(spec=SandboxTurn)
     turn.user_id = user.id
+    turn.chat_session_id = chat
     turn.shell = SHELL_SHAPES[ToolFamily.OPENAI]
 
     details = LibraryManageLibraryTool(turn).approval_details(
@@ -3607,7 +3720,7 @@ def test_a_delete_batched_with_a_rename_runs_both_only_after_approval(
     [request] = _requests(db_session, chat.chat_session_id)
     assert request.display_name == "Delete old.md"
     db_session.expire_all()
-    assert db_session.get_one(ChatArtifact, kept).name is None
+    assert db_session.get_one(ChatArtifact, kept).name == "notes.md"
     assert db_session.get(ChatArtifact, doomed) is not None
 
     _decide(db_session, chat, ApprovalChoice.APPROVE_ONCE)
@@ -3672,6 +3785,7 @@ def test_a_restore_and_an_update_copy_a_version_and_its_thumbnail(
     )
     assert first.artifact_id is not None and first.thumbnail_file_id is not None
     artifact_id = first.artifact_id
+    _save_chat_files(user)
     other = _publish(_chat(db_session, user, "Other"), "notes.md", b"other")
     chat = _sandbox_chat(db_session, user, monkeypatch, "Today")
     sandbox.write_file(chat.ref(db_session), "merged.md", b"merged")
@@ -3730,19 +3844,23 @@ def test_a_restore_and_an_update_copy_a_version_and_its_thumbnail(
     assert isinstance(end, packets.PublishFilesEnd)
     assert [file.version for file in end.files] == [5]
     assert section_end == packets.SectionEnd()
+    # Each chat's panel shows the newest version that the chat made.
     [panel] = get_chat_published_files(chat_a, db_session)
+    assert panel.version == 2
+    [panel] = get_chat_published_files(chat.chat_session_id, db_session)
     assert panel.version == 5
 
 
-def test_an_update_renames_only_with_its_own_file_name_and_keeps_the_type(
+def test_an_update_keeps_the_name_and_takes_no_file_name(
     db_session: Session, user: User
 ) -> None:
-    """The operation's file_name renames the artifact within its extension;
-    file_uri.file_name does not rename. The artifact tool's path takes a
-    url too."""
+    """A rename is its own operation, so an update with file_name changes
+    nothing; file_uri.file_name does not rename. The artifact tool's path
+    takes a url too."""
     chat = _chat(db_session, user, "Reports")
     artifact_id = _artifact_id(_publish(chat, "report.md", b"v1"))
     source = _publish(chat, "notes.md", b"notes")
+    second = _publish(chat, "more.md", b"more notes")
 
     def update(operation: dict[str, JsonValue]) -> ManageResult:
         [result] = artifact_operations.manage(
@@ -3761,38 +3879,30 @@ def test_an_update_renames_only_with_its_own_file_name_and_keeps_the_type(
                 }
             ),
             conflict_message=str,
+            chat_session_id=chat,
         ).results
         return result
 
-    renamed = update({"file_name": "final.md"})
-    assert (renamed.ok, renamed.file_name, renamed.version_number) == (
-        True,
-        "final.md",
-        2,
-    )
+    with pytest.raises(ToolCallException, match="give the new name in a rename"):
+        update({"file_name": "final.md"})
     kept = update({"file_uri": {"file_id": source, "file_name": "ignored.md"}})
-    assert (kept.ok, kept.file_name, kept.version_number) == (True, "final.md", 3)
-    with pytest.raises(
-        ToolCallException,
-        match="The file's content is final.md, so its name must end in '.md'",
-    ):
-        update({"file_name": "final.csv"})
+    assert (kept.ok, kept.file_name, kept.version_number) == (True, "report.md", 2)
 
     result = _call(
-        ArtifactTool(_turn(user, _chat(db_session, user), ToolFamily.CLAUDE)),
+        ArtifactTool(_turn(user, chat, ToolFamily.CLAUDE)),
         {
-            "url": artifact_url(artifact_id, 3),
-            "path": artifact_url(_artifact_id(source), 1),
+            "url": artifact_url(artifact_id, 2),
+            "path": artifact_url(_artifact_id(second), 1),
         },
     )
     [by_url] = ManageResults.model_validate_json(result.content).results
     assert (by_url.ok, by_url.file_name, by_url.version_number) == (
         True,
-        "final.md",
-        4,
+        "report.md",
+        3,
     )
     newest_file_id = _versions(db_session, artifact_id)[-1][0]
-    assert get_default_file_store().read_file(newest_file_id).read() == b"notes"
+    assert get_default_file_store().read_file(newest_file_id).read() == b"more notes"
 
 
 @pytest.mark.usefixtures("node", "sandbox")
@@ -4150,7 +4260,7 @@ def test_refused_files_fail_the_whole_read_with_every_reason(
     )
     assert refused.is_error
     assert refused.content == (
-        f"No published file {theirs} in your chats\nNo published file nope in your chats"
+        f"No file {theirs} that you can read\nNo file nope that you can read"
     )
     no_text = _call(
         tool, {"read": [{"file_id": text_file}, {"file_id": picture}, {"file_id": big}]}
@@ -4228,6 +4338,13 @@ def index() -> Generator[Index, None, None]:
     def run(file_ids: Sequence[str]) -> list[UUID]:
         artifact_ids = [_artifact_id(file_id) for file_id in file_ids]
         indexed.extend(artifact_ids)
+        # Only Library files are indexed: their owner saves them first.
+        with get_session_with_current_tenant() as db_session:
+            for artifact_id in artifact_ids:
+                owner_id = db_session.get_one(ChatArtifact, artifact_id).user_id
+                save_chat_file_to_library(
+                    db_session, db_session.get_one(User, owner_id), artifact_id, None
+                )
         for artifact_id in artifact_ids:
             process_single_chat_artifact.run(
                 artifact_id=str(artifact_id),  # ty: ignore[invalid-argument-type]
@@ -4573,7 +4690,7 @@ def test_filters_the_chat_and_file_refs_keep_the_files_that_a_search_reaches(
         ),
         (
             {"scope": {"file_refs": [{"library_file_id": unknown}]}},
-            f"No published file {unknown} in your chats",
+            f"No file {unknown} that you can read",
         ),
         ({"chat_id": unknown}, f"No chat {unknown} of yours"),
     ):

@@ -3,8 +3,9 @@
 The request names what the user picked; the accepted message records each pick
 at the version the user ran, and keeps the `<skill>` message it gave the model
 apart from the record. Each kind is one member of the union on `type`: a
-skill, or an integration, whose `<integration>` message is built from its
-record each time history loads.
+skill; an integration, whose `<integration>` message is built from its
+record each time history loads; or a Library file attached to the message,
+whose `<library_file>` message is built the same way.
 
 These models are used by requests, chat logic and DB columns, so they live in
 a separate file to avoid circular imports.
@@ -19,6 +20,8 @@ from onyx.db.enums import IntegrationKind
 from onyx.skills.naming import SkillAddressName
 
 MAX_MENTIONS_PER_MESSAGE: Final = 20
+# The files a folder pick lists for the model.
+MAX_FOLDER_MENTION_FILES: Final = 50
 
 
 class SkillMention(BaseModel):
@@ -72,6 +75,54 @@ class RecordedIntegrationMention(BaseModel):
     server_names: list[str] = []
 
 
+class LibraryFileMention(BaseModel):
+    """A Library file the user attached to a message, by its id. `name` is
+    the name the client shows; acceptance records the file's own name."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["library_file"] = "library_file"
+    artifact_id: UUID
+    name: str | None = None
+
+
+class RecordedLibraryFileMention(BaseModel):
+    """A Library file the user attached to a message, with its name when the
+    message was accepted. The model reads the file's current version through
+    the Library tools. Clients see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["library_file"] = "library_file"
+    artifact_id: UUID
+    name: str
+
+
+class LibraryFolderMention(BaseModel):
+    """A Library folder the user attached to a message, by its id."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["library_folder"] = "library_folder"
+    folder_id: UUID
+    name: str | None = None
+
+
+class RecordedLibraryFolderMention(BaseModel):
+    """A Library folder the user attached to a message, with its name and the
+    files under it when the message was accepted: at most
+    `MAX_FOLDER_MENTION_FILES`, newest first. `more` counts the rest. Clients
+    see this record."""
+
+    model_config = ConfigDict(frozen=True)
+
+    type: Literal["library_folder"] = "library_folder"
+    folder_id: UUID
+    name: str
+    files: list[RecordedLibraryFileMention] = []
+    more: int = 0
+
+
 class PickedSkillMessage(BaseModel):
     """The `<skill>` message that a pick of a skill gave the model: the
     SKILL.md at the skill's version and path, cut to the prompt limit. A
@@ -86,10 +137,17 @@ class PickedSkillMessage(BaseModel):
     token_count: int
 
 
-Mention = Annotated[SkillMention | IntegrationMention, Field(discriminator="type")]
+Mention = Annotated[
+    SkillMention | IntegrationMention | LibraryFileMention | LibraryFolderMention,
+    Field(discriminator="type"),
+]
 Mentions = Annotated[list[Mention], Field(max_length=MAX_MENTIONS_PER_MESSAGE)]
 RecordedMention = Annotated[
-    RecordedSkillMention | RecordedIntegrationMention, Field(discriminator="type")
+    RecordedSkillMention
+    | RecordedIntegrationMention
+    | RecordedLibraryFileMention
+    | RecordedLibraryFolderMention,
+    Field(discriminator="type"),
 ]
 
 

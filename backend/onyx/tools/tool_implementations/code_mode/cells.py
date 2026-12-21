@@ -8,6 +8,7 @@ observer.
 """
 
 import json
+import re
 import threading
 import time
 import weakref
@@ -111,6 +112,7 @@ from onyx.tools.tool_implementations.code_mode.sandbox import (
     CHECKOUT_POLL_SECONDS,
     IMAGE_FUNCTION,
     MAX_RUNNING_CELLS,
+    TOOLS_NAMESPACE,
     StdoutCollector,
     execute_program,
     suspended_bytes,
@@ -150,6 +152,11 @@ from onyx.utils.threadpool_concurrency import start_thread_future
 logger = setup_logger()
 
 CANCELLED_CALL_MESSAGE = "The tool call was cancelled."
+# The last line of the error of a program that used a function that `tools`
+# does not have.
+_MISSING_FUNCTION = re.compile(
+    rf"AttributeError: module '{TOOLS_NAMESPACE}' has no attribute '(?P<name>[^']*)'\s*\Z"
+)
 TERMINATED_MESSAGE = "The cell was terminated."
 # The result of a program call that waits for the user's input when its
 # program cannot pause, so the program continues without it.
@@ -1622,7 +1629,7 @@ class CodeCell:
         if store is None:
             raise RuntimeError(f"Cell {self.id} has no store")
         try:
-            return execute_program(
+            ended = execute_program(
                 program.code,
                 stubs=program.stubs.program_text(program.code),
                 function_names=frozenset(program.stubs.functions),
@@ -1652,6 +1659,16 @@ class CodeCell:
             return SandboxResult(
                 status="failed", error=f"{type(error).__name__}: {error}"
             )
+        if isinstance(ended, SandboxResult) and ended.error is not None:
+            missing = _MISSING_FUNCTION.search(ended.error)
+            hint = (
+                None
+                if missing is None
+                else program.stubs.missing_function_hint(missing["name"])
+            )
+            if hint is not None:
+                return ended.model_copy(update={"error": f"{ended.error}\n{hint}"})
+        return ended
 
     def _park(self, parked: ParkedProgram | None) -> bool:
         """Keep the program while it waits only for calls that wait for input.

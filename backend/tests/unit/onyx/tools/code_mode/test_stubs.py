@@ -242,7 +242,9 @@ def test_mcp_like_schema_with_odd_names_and_refs() -> None:
         "labels: list[dict[str, Any]] | None = None, limit: int | None = None, "
         "node: dict[str, Any] | None = None) -> Any:"
     ) in function.stub
-    assert "Tool name: mcp_github-list.issues" in function.stub
+    assert (
+        "Onyx tool name, not a function name: mcp_github-list.issues" in function.stub
+    )
     assert "(tool argument `repo-name`) Repository." in function.stub
     assert function.argument_names["repo_name"] == "repo-name"
     assert function.argument_names["class_"] == "class"
@@ -550,6 +552,41 @@ def test_result_declarations_count_toward_the_stub_limit() -> None:
     assert len(function.stub) <= MAX_STUB_CHARS
 
 
+def test_a_tool_name_that_python_can_call_is_not_in_the_stub() -> None:
+    """A model called `tools.<tool name>` when the stub showed a tool name
+    that is a Python name next to the function's other name."""
+    stubs = build_tool_stubs(
+        OPENAI_CODE_MODE, [FakeTool("billing_refund", _unused, namespace="billing")]
+    )
+    [function] = stubs.functions.values()
+    assert function.function_name != "billing_refund"
+    assert "billing_refund" not in function.stub.replace(function.function_name, "")
+
+
+def test_a_missing_function_hint_names_the_function_and_a_deferred_stub() -> None:
+    stubs = build_tool_stubs(
+        OPENAI_CODE_MODE,
+        [
+            FakeTool("billing_refund", _unused, namespace="billing"),
+            FakeTool("archive_report", _unused, exposure=CodeModeExposure.DEFERRED),
+        ],
+    )
+    # The tool's own name, and a name close to a function's.
+    assert (
+        stubs.missing_function_hint("billing_refund")
+        == "Did you mean: tools.billing__billing_refund?"
+    )
+    assert (
+        stubs.missing_function_hint("billing__refund")
+        == "Did you mean: tools.billing__billing_refund?"
+    )
+    assert stubs.missing_function_hint("archive_reprot") == (
+        "Did you mean: tools.archive_report? It is not in the Functions list: "
+        'read its stub with `await tool_search("archive_report")` before you call it.'
+    )
+    assert stubs.missing_function_hint("weather") is None
+
+
 def test_multi_member_all_of_is_any() -> None:
     root: dict[str, JsonValue] = {}
     assert (
@@ -571,7 +608,7 @@ def test_docstring_text_cannot_end_the_docstring() -> None:
         OPENAI_CODE_MODE, [_QuotedTool('a"""b\\', _unused, description='Ends with """')]
     )
     ast.parse(_full_text(stubs))
-    assert 'Tool name: a\\"""b\\\\' in _full_text(stubs)
+    assert 'Onyx tool name, not a function name: a\\"""b\\\\' in _full_text(stubs)
 
     class _Quoted(BaseModel):
         name: str = Field(description='Ends with "a quote"')
@@ -612,7 +649,10 @@ def test_control_characters_in_a_tool_name_keep_the_stubs_valid(
         for node in tools_class.body
         if isinstance(node, ast.AsyncFunctionDef)
     ]
-    assert any(f"Tool name: {name}\n" in (text or "") for text in docstrings)
+    assert any(
+        f"Onyx tool name, not a function name: {name}\n" in (text or "")
+        for text in docstrings
+    )
 
     # The sandbox's type checker reads the same stubs: a wrong argument to the
     # ordinary tool is its only diagnostic.

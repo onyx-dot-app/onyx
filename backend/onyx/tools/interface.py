@@ -37,6 +37,7 @@ from onyx.tools.models import (
     ToolApprovalDetails,
     ToolApprovalScope,
     ToolCallException,
+    ToolCallStyle,
     ToolContext,
     ToolExecutionError,
     ToolExecutionException,
@@ -398,12 +399,12 @@ class Tool(abc.ABC):
     def display_name(self) -> str:
         raise NotImplementedError
 
-    def describe(self, called_name: Callable[[str], str]) -> str | None:  # noqa: ARG002
-        """The description, naming each other tool by the name that
-        `called_name` gives for its tool name, such as its code mode
-        function; None: the definition's description, which names no tool. A
-        tool whose description names other tools overrides it, and its
-        `description` names them as tools."""
+    def describe(self, call: ToolCallStyle) -> str | None:  # noqa: ARG002
+        """The description for the way that `call` gives: each other tool by
+        its called name, such as its code mode function, and the tool itself
+        as `call.this`. None: the definition's description, which names no
+        tool. A tool whose description names tools overrides it, and its
+        `description` is `describe(DIRECT_CALL)`."""
         return None
 
     @classmethod

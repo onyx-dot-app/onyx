@@ -681,3 +681,30 @@ def test_each_family_s_shell_and_url_calls_start_their_own_cards(
     assert [
         packet.obj for packet in tool_renderer(call, Placement(turn_index=0)).start()
     ] == start
+
+
+def test_a_written_document_streams_its_text_and_starts_the_publish_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The chat shows a document while the model writes it, and its card
+    names the new file."""
+    use_clock(monkeypatch, ARGUMENT_REPORT_INTERVAL_SECONDS)
+    live = Live()
+    for fragment in ['{"name": "duck.md", "content": "# Du', 'ck\\n\\nA duck."}']:
+        live.add(fragment, name="library_write")
+    live.end()
+    text = "".join(
+        str(packet.obj.argument_deltas.get("content", ""))
+        for packet in live.packets
+        if isinstance(packet.obj, ToolCallArgumentDelta)
+        and packet.obj.tool_type == "library_write"
+    )
+    assert text == "# Duck\n\nA duck."
+    call = ToolCall(
+        id="c", name="library_write", arguments={"name": "duck.md", "content": "x"}
+    )
+    [start] = [
+        packet.obj for packet in tool_renderer(call, Placement(turn_index=0)).start()
+    ]
+    assert isinstance(start, PublishFilesStart)
+    assert [file.path for file in start.files] == ["duck.md"]
