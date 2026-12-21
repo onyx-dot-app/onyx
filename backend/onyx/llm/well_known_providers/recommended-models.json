@@ -1,21 +1,12 @@
 {
-  "version": "1.40",
-  "updated_at": "2026-12-14T00:00:00Z",
+  "version": "1.41",
+  "updated_at": "2026-12-21T00:00:00Z",
   "providers": {
     "openai": {
       "default_model": "gpt-6.2-sol",
       "additional_visible_models": [
         {
           "name": "gpt-6.2-sol"
-        },
-        {
-          "name": "gpt-6.3-astra"
-        },
-        {
-          "name": "gpt-6.1-terra"
-        },
-        {
-          "name": "gpt-6-luna"
         }
       ]
     },
@@ -48,6 +39,10 @@
           "display_name": "Gemini 4 Argon"
         },
         {
+          "name": "gemini-helium",
+          "display_name": "Gemini Helium"
+        },
+        {
           "name": "gemini-4-hydrogen",
           "display_name": "Gemini 4 Hydrogen"
         },
@@ -73,8 +68,8 @@
           "display_name": "GLM 5.3 Flash"
         },
         {
-          "name": "qwen/qwen4-35b-a3b",
-          "display_name": "Qwen4 35B A3B"
+          "name": "deepseek/deepseek-v4.1-flash-1214",
+          "display_name": "DeepSeek V4.1 Flash 1214"
         },
         {
           "name": "qwen/qwen4-max",
