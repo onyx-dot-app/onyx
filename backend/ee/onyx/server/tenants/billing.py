@@ -36,6 +36,31 @@ class SeatBillingDeclineReason(str, PyEnum):
     SUBSCRIPTION_INVALID = "subscription_invalid"
 
 
+def _raise_control_plane_refusal(response: requests.Response) -> None:
+    """Pass a control-plane refusal on with its status and message, so the
+    admin reads why the request was refused."""
+    if response.ok:
+        return
+    detail = f"Billing request failed with status {response.status_code}"
+    try:
+        data = response.json()
+    except ValueError:
+        data = None
+    if isinstance(data, dict):
+        detail = data.get("detail") or data.get("error") or detail
+    logger.warning(
+        "Control plane refused %s: %s - %s",
+        response.request.path_url,
+        response.status_code,
+        detail,
+    )
+    raise OnyxError(
+        OnyxErrorCode.BAD_GATEWAY,
+        str(detail),
+        status_code_override=response.status_code,
+    )
+
+
 def fetch_stripe_checkout_session(
     tenant_id: str,
     billing_period: Literal["monthly", "annual"] = "monthly",
@@ -55,16 +80,7 @@ def fetch_stripe_checkout_session(
     response = requests.post(
         url, headers=headers, json=payload, timeout=_CONTROL_PLANE_TIMEOUT_S
     )
-    if not response.ok:
-        try:
-            data = response.json()
-            error_msg = (
-                data.get("error")
-                or f"Request failed with status {response.status_code}"
-            )
-        except (ValueError, requests.exceptions.JSONDecodeError):
-            error_msg = f"Request failed with status {response.status_code}: {response.text[:200]}"
-        raise Exception(error_msg)
+    _raise_control_plane_refusal(response)
     data = response.json()
     if data.get("error"):
         raise Exception(data["error"])
@@ -142,7 +158,7 @@ def fetch_customer_portal_session(tenant_id: str, return_url: str | None = None)
     response = requests.post(
         url, headers=headers, json=payload, timeout=_CONTROL_PLANE_TIMEOUT_S
     )
-    response.raise_for_status()
+    _raise_control_plane_refusal(response)
     return response.json()["url"]
 
 

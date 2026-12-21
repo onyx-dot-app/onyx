@@ -229,6 +229,9 @@ function SubscriptionCard({
       }
     } catch (error) {
       console.error("Failed to open customer portal:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
     }
   };
 
@@ -637,6 +640,9 @@ function PaymentSection({ billing }: { billing: BillingInformation }) {
       }
     } catch (error) {
       console.error("Failed to open customer portal:", error);
+      toast.error(
+        error instanceof Error ? error.message : t("toasts.portalFailed")
+      );
     }
   };
 

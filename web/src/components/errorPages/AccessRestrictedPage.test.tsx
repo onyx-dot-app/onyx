@@ -1,6 +1,6 @@
 // Only an admin may start the Community downgrade from the lock page, and
 // only a cloud tenant that has paid before is offered a checkout.
-import { render, screen } from "@tests/setup/test-utils";
+import { render, screen, setupUser } from "@tests/setup/test-utils";
 import { CONTACT_SALES_URL } from "@/lib/constants";
 import {
   BillingStatus,
@@ -102,6 +102,28 @@ describe("AccessRestrictedPage", () => {
     expect(
       screen.queryByRole("link", { name: "Contact Sales" })
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the reason when the server refuses to resubscribe", async () => {
+    const user = setupUser();
+    setCloudBilling(
+      makeBilling({ trial_start: isoInDays(-100), trial_end: isoInDays(-70) })
+    );
+    const fetchSpy = jest.spyOn(global, "fetch").mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ detail: "Contact sales to get a license." }),
+    } as Response);
+    const errorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    render(<AccessRestrictedPage />);
+    await user.click(screen.getByRole("button", { name: "Resubscribe" }));
+
+    expect(
+      await screen.findByText("Contact sales to get a license.")
+    ).toBeVisible();
+    fetchSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it.each<[string, BillingInformation | SubscriptionStatus | undefined]>([

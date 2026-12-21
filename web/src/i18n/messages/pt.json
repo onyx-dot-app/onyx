@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "Falha na sincronização da licença",
+        "portalFailed": "Não foi possível abrir o portal de cobrança",
         "syncLicenseFailed": "Falha ao sincronizar a licença"
       }
     },

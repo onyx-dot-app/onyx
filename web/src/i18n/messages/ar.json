@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "فشلت مزامنة الترخيص",
+        "portalFailed": "تعذّر فتح بوابة الفوترة",
         "syncLicenseFailed": "فشلت مزامنة الترخيص"
       }
     },

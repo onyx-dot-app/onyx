@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "ライセンスの同期に失敗しました",
+        "portalFailed": "請求ポータルを開けませんでした",
         "syncLicenseFailed": "ライセンスの同期に失敗しました"
       }
     },

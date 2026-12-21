@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "许可证同步失败",
+        "portalFailed": "无法打开账单门户",
         "syncLicenseFailed": "同步许可证失败"
       }
     },

@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "License sync failed",
+        "portalFailed": "Failed to open the billing portal",
         "syncLicenseFailed": "Failed to sync license"
       }
     },

@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "Die Lizenzsynchronisierung ist fehlgeschlagen",
+        "portalFailed": "Das Abrechnungsportal konnte nicht geöffnet werden",
         "syncLicenseFailed": "Die Lizenz konnte nicht synchronisiert werden"
       }
     },

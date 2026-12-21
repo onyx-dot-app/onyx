@@ -1333,6 +1333,7 @@
       },
       "toasts": {
         "licenseSyncFailed": "라이선스 동기화에 실패했습니다",
+        "portalFailed": "결제 포털을 열지 못했습니다",
         "syncLicenseFailed": "라이선스를 동기화하지 못했습니다"
       }
     },

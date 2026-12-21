@@ -27,6 +27,13 @@ interface ResubscriptionSessionResponse {
   requires_payment_method_update: boolean;
 }
 
+/** The server refused, and `detail` is its reason when it gave one. */
+class ResubscriptionRefused extends Error {
+  constructor(readonly detail: string | undefined) {
+    super(detail ?? "Failed to create resubscription session");
+  }
+}
+
 const fetchResubscriptionSession =
   async (): Promise<ResubscriptionSessionResponse> => {
     const response = await fetch("/api/tenants/create-subscription-session", {
@@ -36,7 +43,8 @@ const fetchResubscriptionSession =
       },
     });
     if (!response.ok) {
-      throw new Error("Failed to create resubscription session");
+      const body: { detail?: string } = await response.json().catch(() => ({}));
+      throw new ResubscriptionRefused(body.detail);
     }
     return response.json();
   };
@@ -99,7 +107,10 @@ export default function AccessRestricted() {
       navigation.load(url);
     } catch (error) {
       console.error("Error creating resubscription session:", error);
-      setError(t("accessRestricted.resubscribeError.text"));
+      setError(
+        (error instanceof ResubscriptionRefused && error.detail) ||
+          t("accessRestricted.resubscribeError.text")
+      );
       setIsLoading(false);
     }
   };
