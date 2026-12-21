@@ -4,10 +4,12 @@ replacements of the edit tool.
 Pure functions, no I/O. Every `PatchError` message is model-facing.
 """
 
-import re
 from collections.abc import Callable, Hashable, Iterator
 
 from pydantic import BaseModel, Field
+
+from onyx.utils import text_edit
+from onyx.utils.text_edit import DEFAULT_LINE_ENDING, SOURCE_LINE_ENDING
 
 BEGIN_PATCH_MARKER = "*** Begin Patch"
 END_PATCH_MARKER = "*** End Patch"
@@ -23,8 +25,6 @@ SUMMARY_HEADER = "Success. Updated the following files:"
 HUNK_HEADER_MARKERS = (ADD_FILE_MARKER, DELETE_FILE_MARKER, UPDATE_FILE_MARKER)
 # Models often wrap the patch in a shell heredoc; the wrapper is stripped.
 _HEREDOC_OPENERS = ("<<EOF", "<<'EOF'", '<<"EOF"')
-_SOURCE_LINE_ENDING = re.compile(r"\r\n|\r|\n")
-_DEFAULT_LINE_ENDING = "\n"
 _PUNCTUATION_TO_ASCII = str.maketrans(
     {
         **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
@@ -553,14 +553,14 @@ def update_contents(
         )
     source_lines: list[tuple[str, str | None]] = []
     line_start = 0
-    for match in _SOURCE_LINE_ENDING.finditer(original):
+    for match in SOURCE_LINE_ENDING.finditer(original):
         source_lines.append((original[line_start : match.start()], match.group()))
         line_start = match.end()
     if line_start < len(original):
         source_lines.append((original[line_start:], None))
     first_ending = next(
         (ending for _, ending in source_lines if ending is not None),
-        _DEFAULT_LINE_ENDING,
+        DEFAULT_LINE_ENDING,
     )
 
     replacements = _compute_replacements(
@@ -623,90 +623,10 @@ def summarize(hunks: list[PatchHunk]) -> str:
 
 
 def edit_text(original: str | None, old: str, new: str, replace_all: bool) -> str:
-    """The contents of a file after the edit tool replaces `old` with `new`.
-    `original` is None for a missing file; an empty `old` creates a file, or
-    fills an empty one, with `new`.
-
-    The match is exact text; only line breaks may differ (CRLF, CR or LF).
-    Unchanged text keeps its line breaks, and `new` gets the file's first one
-    (LF if none), as an apply_patch update does.
-    """
-    if old == new:
-        raise PatchError(
-            "No changes to make: old_string and new_string are exactly the same."
+    """`text_edit.edit_text` with the size limit and the error of the file tools."""
+    try:
+        return text_edit.edit_text(
+            original, old, new, replace_all, FILE_TOOL_MAX_FILE_BYTES
         )
-    if original is None:
-        if old:
-            raise PatchError("File does not exist.")
-        return new
-    if not old:
-        if original.strip():
-            raise PatchError("Cannot create new file - file already exists.")
-        return new
-    # Search a copy with LF for every line break, where a CRLF is one
-    # character, and map each match back to `original`. str.find keeps the
-    # search linear in the size of the file.
-    text = _SOURCE_LINE_ENDING.sub("\n", original)
-    target = _SOURCE_LINE_ENDING.sub("\n", old)
-    # Removing whole lines also removes the last one's line break.
-    takes_line_break = not new and not target.endswith("\n")
-
-    def matches() -> Iterator[tuple[int, int]]:
-        """The span in `original` of each match, left to right, without overlaps."""
-        crlf_indexes = (
-            crlf.start() - crlfs_before
-            for crlfs_before, crlf in enumerate(re.finditer("\r\n", original))
-        )
-        next_crlf = next(crlf_indexes, None)
-        crlfs_before = 0
-
-        def original_index(index: int) -> int:
-            nonlocal next_crlf, crlfs_before
-            while next_crlf is not None and next_crlf < index:
-                crlfs_before += 1
-                next_crlf = next(crlf_indexes, None)
-            return index + crlfs_before
-
-        start = text.find(target)
-        while start != -1:
-            end = start + len(target)
-            if (
-                takes_line_break
-                and text.startswith("\n", end)
-                and (start == 0 or text[start - 1] == "\n")
-            ):
-                end += 1
-            yield original_index(start), original_index(end)
-            start = text.find(target, end)
-
-    first_break = _SOURCE_LINE_ENDING.search(original)
-    replacement = _SOURCE_LINE_ENDING.sub(
-        first_break.group() if first_break else _DEFAULT_LINE_ENDING, new
-    )
-    count = 0
-    removed_bytes = 0
-    for start, end in matches():
-        count += 1
-        removed_bytes += len(original[start:end].encode())
-    if not count:
-        raise PatchError(f"String to replace not found in file.\nString: {old}")
-    if count > 1 and not replace_all:
-        raise PatchError(
-            f"Found {count} matches of the string to replace, but "
-            "replace_all is false. To replace all occurrences, set replace_all "
-            "to true. To replace only one occurrence, please provide more "
-            f"context to uniquely identify the instance.\nString: {old}"
-        )
-    size = len(original.encode()) - removed_bytes + count * len(replacement.encode())
-    if size > FILE_TOOL_MAX_FILE_BYTES:
-        raise PatchError(
-            f"The edit would make the file {size} bytes, larger than "
-            f"{FILE_TOOL_MAX_FILE_BYTES} bytes; make a smaller edit"
-        )
-    pieces: list[str] = []
-    kept_from = 0
-    for start, end in matches():
-        pieces += (original[kept_from:start], replacement)
-        kept_from = end
-    pieces.append(original[kept_from:])
-    return "".join(pieces)
+    except text_edit.TextEditError as error:
+        raise PatchError(str(error)) from error
