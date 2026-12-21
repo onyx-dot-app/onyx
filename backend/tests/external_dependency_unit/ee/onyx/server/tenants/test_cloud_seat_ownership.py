@@ -3,6 +3,7 @@ person a member, against real Postgres: acceptance, sign-up, reactivation
 and deactivation. An invitation holds no seat. One count, and one seat lock
 on the catalog."""
 
+import asyncio
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
@@ -15,7 +16,7 @@ from sqlalchemy import delete, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from ee.onyx.db.license import seat_lock_id_for_tenant
+from ee.onyx.db.license import hold_seat_lock, seat_lock_id_for_tenant
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
 from ee.onyx.db.user_tenant_mapping import (
     accept_sole_invitation,
@@ -31,8 +32,11 @@ from ee.onyx.server.scim.tenant_membership import TenantMembership
 from ee.onyx.server.tenants.billing import (
     bill_new_user_seat,
     bill_reactivated_seat,
+    release_freed_seats,
     release_member_seat,
 )
+from onyx.auth.users import _take_new_user_seat
+from onyx.db.engine.async_sql_engine import get_async_session_context_manager
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.db.enums import AccountType
@@ -633,11 +637,114 @@ def test_a_scim_deactivation_gives_the_seat_back_before_its_commit(
             text('UPDATE "user" SET is_active = false WHERE email = :email'),
             {"email": email},
         )
-        membership.release_freed_seats(session)
+        membership.release_freed_seats(session, user_deactivated=True)
         session.commit()
         membership.commit()
 
     release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
+
+
+def test_a_row_that_turns_into_an_invitation_frees_the_seat_of_an_active_user(
+    emails: list[str],
+) -> None:
+    """A SCIM rename onto an address that is active in another workspace
+    leaves the row pending. The user stays active and holds no seat."""
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+    seats_before = get_tenant_count(TENANT_ID)
+
+    with (
+        patch(f"{_MEMBERSHIP}.release_seats") as release_seats,
+        get_catalog_session() as catalog_session,
+        get_session_with_tenant(tenant_id=TENANT_ID) as session,
+    ):
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        membership.release_freed_seats(session, user_deactivated=False)
+        release_seats.assert_not_called()
+
+        row = catalog_session.get(UserTenantMapping, (email, TENANT_ID))
+        assert row is not None
+        row.active = False
+        membership._rows_changed = True
+        membership.release_freed_seats(session, user_deactivated=False)
+
+    release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
+
+
+def test_a_delete_gives_the_seat_back_only_once_it_is_staged(
+    db_session: Session, emails: list[str]
+) -> None:
+    """Leaving a team can be refused after the seat lock is taken. The seat
+    goes back from what the session has written, and a refused delete has
+    written nothing."""
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+    seats_before = get_tenant_count(TENANT_ID)
+
+    with patch(f"{_BILLING}.release_seats") as release_seats:
+        hold_seat_lock(db_session, TENANT_ID)
+        release_freed_seats(db_session, TENANT_ID)
+        release_seats.assert_not_called()
+
+        db_session.execute(delete(User).where(User.email == email))  # ty: ignore[invalid-argument-type]
+        release_freed_seats(db_session, TENANT_ID)
+
+    release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
+    db_session.rollback()
+    assert _seat_lock_is_free()
+
+
+def test_two_sign_ups_on_one_event_loop_do_not_stall_each_other(
+    emails: list[str], billing: MagicMock
+) -> None:
+    """The second sign-up waits for the seat lock that the first one holds
+    until its commit. On the event loop that wait would stop the first one
+    from ever committing."""
+    _add_member(emails)
+    seats_before = get_tenant_count(TENANT_ID)
+    first, second = _new_email(emails), _new_email(emails)
+    add_users_to_tenant([first, second], TENANT_ID)
+
+    async def sign_up(email: str, has_the_seat: asyncio.Event | None) -> None:
+        async with get_async_session_context_manager(TENANT_ID) as session:
+            await _take_new_user_seat(session)
+            if has_the_seat is not None:
+                has_the_seat.set()
+                # The other sign-up reaches the lock while this one is open.
+                await asyncio.sleep(
+                    0.5
+                )  # test-flakes: allow the lock wait has no event to await
+            session.add(
+                User(
+                    email=email,
+                    hashed_password="unused",
+                    account_type=AccountType.STANDARD,
+                    is_verified=True,
+                )
+            )
+            await session.commit()
+
+    async def both() -> None:
+        has_the_seat = asyncio.Event()
+        first_sign_up = asyncio.create_task(sign_up(first, has_the_seat))
+        await has_the_seat.wait()
+        await asyncio.wait_for(
+            asyncio.gather(first_sign_up, sign_up(second, None)), timeout=8
+        )
+
+    with (
+        patch("onyx.auth.users.MULTI_TENANT", True),
+        patch("onyx.auth.users.get_current_tenant_id", return_value=TENANT_ID),
+    ):
+        asyncio.run(both())
+
+    assert [call.args for call in billing.call_args_list] == [
+        (TENANT_ID, seats_before + 1),
+        (TENANT_ID, seats_before + 2),
+    ]
+    assert _seat_lock_is_free()
 
 
 # --- one seat lock, on the catalog ---

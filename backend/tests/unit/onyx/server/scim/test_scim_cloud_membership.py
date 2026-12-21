@@ -88,6 +88,7 @@ def test_create_joins_and_bills_before_the_tenant_commit(
     assert cloud.order() == [
         "membership.join",
         "membership.bill_added_seats",
+        "membership.release_freed_seats",
         "tenant_commit",
         "membership.commit",
     ]
@@ -247,6 +248,7 @@ def test_adoption_joins_and_bills_an_active_user(
     assert cloud.order() == [
         "membership.join",
         "membership.bill_added_seats",
+        "membership.release_freed_seats",
         "tenant_commit",
         "membership.commit",
     ]
@@ -306,6 +308,7 @@ def test_put_reactivation_joins_and_bills(
     assert cloud.order() == [
         "membership.join",
         "membership.bill_added_seats",
+        "membership.release_freed_seats",
         "tenant_commit",
         "membership.commit",
     ]
@@ -332,6 +335,7 @@ def test_put_of_an_active_user_counts_seats_without_a_join(
     parse_scim_user(result)
     assert cloud.order() == [
         "membership.bill_added_seats",
+        "membership.release_freed_seats",
         "tenant_commit",
         "membership.commit",
     ]

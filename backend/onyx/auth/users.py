@@ -708,6 +708,23 @@ def enforce_seat_limit_locked(
     )
 
 
+async def _take_new_user_seat(session: AsyncSession) -> None:
+    """Take the seat of the user that ``session`` is about to add, and hold
+    the seat lock until its transaction ends.
+
+    Cloud waits for the seat lock and for Stripe on blocking connections, so
+    it runs in a thread. On the event loop, a second sign-up that waits for
+    the lock would stall the first one, which holds it until its commit.
+    """
+    if not MULTI_TENANT:
+        await session.run_sync(lambda s: enforce_seat_limit_locked(s, seats_needed=1))
+        return
+    # The lock is released when this transaction ends. Begin it here, so the
+    # thread finds it open and does no I/O on the session.
+    await session.connection()
+    await asyncio.to_thread(enforce_seat_limit_locked, session.sync_session)
+
+
 def _user_currently_counts_toward_seats(user: User) -> bool:
     """Delegate to canonical ``ee/onyx/db/license.py:user_counts_toward_seats``."""
     return bool(
@@ -1119,9 +1136,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
                     lambda s: get_user_by_email(user_create.email, s)
                 )
                 if existing is None:
-                    await self.user_db.session.run_sync(
-                        lambda s: enforce_seat_limit_locked(s, seats_needed=1)
-                    )
+                    await _take_new_user_seat(self.user_db.session)
 
                 user_created = False
                 try:
@@ -1324,9 +1339,7 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
         there: the caller links its identity first, then seeds the pinned
         agents and calls ``on_after_register``.
         """
-        await self.user_db.session.run_sync(
-            lambda s: enforce_seat_limit_locked(s, seats_needed=1)
-        )
+        await _take_new_user_seat(self.user_db.session)
         password = self.password_helper.generate()
         return await self.user_db.create(
             {

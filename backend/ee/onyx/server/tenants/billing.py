@@ -264,6 +264,21 @@ def release_member_seat(db_session: Session, tenant_id: str, email: str) -> None
         release_seats(tenant_id, seats, seats - 1)
 
 
+def release_freed_seats(db_session: Session, tenant_id: str) -> None:
+    """Give back the seats that ``db_session``'s uncommitted writes free. The
+    caller took the seat lock with ``hold_seat_lock`` before those writes,
+    and commits after this returns."""
+    from ee.onyx.db.user_tenant_mapping import (
+        count_seats_with_writes,
+        get_tenant_count,
+    )
+
+    seats_before = get_tenant_count(tenant_id)
+    seats_after = count_seats_with_writes(db_session, tenant_id)
+    if seats_after < seats_before:
+        release_seats(tenant_id, seats_before, seats_after)
+
+
 def bill_seats(tenant_id: str, target_quantity: int) -> None:
     """Raise the Stripe seat quantity to ``target_quantity``, or raise
     ``OnyxError(SEAT_LIMIT_EXCEEDED)`` on decline. The caller holds the

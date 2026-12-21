@@ -291,7 +291,7 @@ def _take_seat_or_error(
     # An inactive user holds no seat, and the request that deactivated it
     # gives the seat back.
     if not user.is_active:
-        membership.release_freed_seats(dal.session)
+        membership.release_freed_seats(dal.session, user_deactivated=True)
         return None
     try:
         if join:
@@ -308,6 +308,9 @@ def _take_seat_or_error(
             "Failed to take a seat for a SCIM user: tenant=%s", get_current_tenant_id()
         )
         return scim_error_response(500, "Failed to add the user to the workspace")
+    # A row that turned into a pending invitation frees the seat of a user
+    # that stays active.
+    membership.release_freed_seats(dal.session, user_deactivated=False)
     return None
 
 

@@ -1078,6 +1078,14 @@ def count_tenant_seats(
     )
 
 
+def count_seats_with_writes(tenant_session: Session, tenant_id: str) -> int:
+    """``get_tenant_count`` with what ``tenant_session`` has written and not
+    yet committed."""
+    with get_catalog_session() as catalog_session:
+        emails = _active_member_emails(catalog_session, tenant_id)
+    return _count_active_users(tenant_session, emails)
+
+
 def member_user_is_active(
     tenant_session: Session, tenant_id: str, email: str
 ) -> bool | None:

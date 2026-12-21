@@ -107,10 +107,18 @@ class TenantMembership:
         tenant_session.flush()
         _bill_seats_added(self._catalog_session, tenant_session, self._tenant_id)
 
-    def release_freed_seats(self, tenant_session: Session) -> None:
+    def release_freed_seats(
+        self, tenant_session: Session, user_deactivated: bool
+    ) -> None:
         """Give back the seats that the request frees, counted from what both
-        transactions have written. Call it before the tenant commit."""
+        transactions have written. ``user_deactivated`` says that the user is
+        inactive after the request. A request that did neither that nor
+        change a row frees no seat and is not counted.
+
+        Call it before the tenant commit."""
         if self._catalog_session is None:
+            return
+        if not (user_deactivated or self._rows_changed):
             return
         tenant_session.flush()
         self._catalog_session.flush()
