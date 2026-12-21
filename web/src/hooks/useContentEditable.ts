@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslations } from "next-intl";
 import {
   setCursorToEnd as setCursorToEndUtil,
@@ -9,26 +15,49 @@ import {
   readContent,
   getTextContent,
   selectedTileText,
+  selectionIsNode,
   deleteTokenAtCursor,
   stripLeadingBr,
   captureSnapshot,
+  caretOnEdgeLine,
   restoreSnapshot,
   snapshotsEqual,
   pushBoundedSnapshot,
+  scrollCaretIntoView,
   type CaretText,
   type EditableSnapshot,
 } from "@/lib/contentEditable";
 import {
   createRichInputTileNode,
   tileMention,
+  deleteCharBetweenTiles,
   getAdjacentRichTile,
+  moveFocusPastTiles,
   shouldCreatePasteTile,
   getPasteTileText,
   isMentionTile,
   MENTION_TILE_TYPE,
+  PASTE_TILE_SELECTOR,
+  PASTE_TILE_TYPE,
+  pasteTiles as readPasteTiles,
   setRichTileText,
+  type PasteTile,
   type RichTileText,
 } from "@/lib/richInputTile";
+import {
+  breakListLine,
+  decorateMarks,
+  deleteTaskBoxAtCaret,
+  indentListLine,
+  leaveTaskBoxes,
+  linkTarget,
+  readTaskBoxes,
+  sameTaskBoxes,
+  selectedTaskBoxes,
+  toggleMark,
+  toggleTaskBox,
+  type TaskBox,
+} from "@/lib/richInputMarks";
 import {
   MENTION_TRIGGER,
   mentionKey,
@@ -41,6 +70,14 @@ type PasteTileData = { text: string; tile: HTMLElement };
 // App-level undo history: the native undo stack can't see programmatic
 // mutations (paste, tiles, drafts), so it must never run against the input.
 const UNDO_COALESCE_MS = 1000;
+
+/** The markdown delimiter that each Ctrl/Cmd key puts around the selection. */
+const MARK_KEYS: Record<string, { delimiter: string; shift: boolean }> = {
+  b: { delimiter: "**", shift: false },
+  i: { delimiter: "*", shift: false },
+  u: { delimiter: "__", shift: false },
+  x: { delimiter: "~~", shift: true },
+};
 
 const CARET_KEYS = new Set([
   "ArrowLeft",
@@ -100,9 +137,18 @@ export interface UseContentEditableReturn {
   handleTileMouseDown: (event: React.MouseEvent<HTMLDivElement>) => void;
   handleTileClick: (event: React.MouseEvent<HTMLDivElement>) => void;
   handleTileKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => boolean;
+  /** The paste tiles in the input, in text order. */
+  pasteTiles: PasteTile[];
+  /** The task boxes in the input, in text order, with their places in the
+   *  wrapper. */
+  taskBoxes: TaskBox[];
+  /** Checks or clears a task box of the input. */
+  toggleTask: (box: TaskBox) => void;
+  /** The paste tile that the keyboard or a click on it opened. */
   tilePopover: PasteTileData | null;
   dismissTilePopover: () => void;
-  updateTileText: (newText: string) => void;
+  removeTile: (tile: HTMLElement) => void;
+  updateTileText: (tile: HTMLElement, newText: string) => void;
 }
 
 export function useContentEditable({
@@ -131,6 +177,41 @@ export function useContentEditable({
   const lastEditKindRef = useRef<string | null>(null);
   const lastEditAtRef = useRef(0);
   const [tilePopover, setTilePopover] = useState<PasteTileData | null>(null);
+  // Owned by the DOM like `message`; mirrored so React can render each tile.
+  const [pasteTiles, setPasteTilesState] = useState<PasteTile[]>([]);
+  const setPasteTiles = useCallback((next: PasteTile[]) => {
+    setPasteTilesState((current) =>
+      current.length === next.length &&
+      current.every(
+        (tile, index) =>
+          tile.element === next[index]?.element &&
+          tile.text === next[index]?.text
+      )
+        ? current
+        : next
+    );
+  }, []);
+  // Owned by the DOM also. React draws a check box over each one.
+  const [taskBoxes, setTaskBoxes] = useState<TaskBox[]>([]);
+  const measureTaskBoxes = useCallback(() => {
+    const el = ref.current;
+    const wrapper = wrapperRef.current;
+    let next = el && wrapper ? readTaskBoxes(el, wrapper) : [];
+    if (el && next.length) {
+      const selected = selectedTaskBoxes(el);
+      next = next.map((box) => ({
+        ...box,
+        selected: selected.has(box.element),
+      }));
+    }
+    setTaskBoxes((current) => (sameTaskBoxes(current, next) ? current : next));
+  }, [wrapperRef]);
+  // After the commit of a new message. The message sets the direction of
+  // the input, which moves the boxes. `setMessage` and `clearMessage` change
+  // the text with no input event.
+  useLayoutEffect(() => {
+    measureTaskBoxes();
+  }, [message, measureTaskBoxes]);
   const [pasteExpandHintVisible, setPasteExpandHintVisible] = useState(false);
 
   useEffect(() => {
@@ -158,6 +239,14 @@ export function useContentEditable({
       if (!el || !el.contains(document.activeElement ?? null)) return;
 
       const sel = window.getSelection();
+      // A tile is selected only while the selection is that tile and no
+      // more. A key or a click that moves the selection ends it, so Delete
+      // and typing act where the selection is.
+      const selected = selectedTileRef.current;
+      if (selected && !selectionIsNode(sel, selected)) {
+        selected.classList.remove("rich-input-tile-selected");
+        selectedTileRef.current = null;
+      }
       const tiles = el.querySelectorAll("[data-rich-tile]");
       tiles.forEach((tile) => {
         if (
@@ -198,6 +287,29 @@ export function useContentEditable({
     wrapper.style.height = `${clamped}px`;
   }, [wrapperRef, minHeight, maxHeight]);
 
+  // A paste tile gets its content after the input measured itself, and the
+  // content can go to a new row. So the input also follows the size of its
+  // content. The next frame does the work: a size change inside the
+  // observer's own call is an observer loop error. A new size can also move
+  // a task box.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        resize();
+        measureTaskBoxes();
+      });
+    });
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [resize, measureTaskBoxes]);
+
   const setMentions = useCallback((next: PlacedMention[]) => {
     setMentionsState((current) =>
       current.length === next.length &&
@@ -236,9 +348,16 @@ export function useContentEditable({
     const el = ref.current;
     if (!el) return "";
 
-    if (!isComposingRef.current && !el.textContent && el.innerHTML) {
+    // A paste tile has no text until React renders it, so look for tiles too.
+    if (
+      !isComposingRef.current &&
+      !el.textContent &&
+      el.innerHTML &&
+      !el.querySelector("[data-rich-tile]")
+    ) {
       el.innerHTML = "";
     }
+    if (!isComposingRef.current) decorateMarks(el);
 
     const { text, tiles } = readContent(el);
     messageRef.current = text;
@@ -249,12 +368,13 @@ export function useContentEditable({
         return mention ? [{ ...mention, index }] : [];
       })
     );
-    setPasteExpandHintVisible(
-      !!el.querySelector('[data-rich-tile][data-tile-type="paste"]')
-    );
+    const tilesNow = readPasteTiles(el);
+    setPasteTiles(tilesNow);
+    setPasteExpandHintVisible(tilesNow.length > 0);
+    measureTaskBoxes();
     onContentChangeRef.current?.(text);
     return text;
-  }, [setMentions]);
+  }, [setMentions, setPasteTiles, measureTaskBoxes]);
 
   /** Push the current state as an undo restore point (starts a new undo unit). */
   const pushUndoSnapshot = useCallback((previous?: EditableSnapshot) => {
@@ -338,6 +458,83 @@ export function useContentEditable({
     resize();
   }, [clearTileSelection, syncFromDOM, resize]);
 
+  // A browser scrolls the caret into view, but not the padding under the
+  // last line. Without this, the fade for "more text below" covers the line
+  // that the user types.
+  const revealLastLine = useCallback(() => {
+    const el = ref.current;
+    const wrapper = wrapperRef.current;
+    if (!el || !wrapper || wrapper.scrollHeight <= wrapper.clientHeight) return;
+    if (caretOnEdgeLine(el, "bottom")) wrapper.scrollTop = wrapper.scrollHeight;
+  }, [wrapperRef]);
+
+  // A caret that moves to the last line without an edit (an arrow key,
+  // Ctrl/Cmd+End, a click) must clear the bottom fade too.
+  useEffect(() => {
+    function handleCaretMove() {
+      if (document.activeElement === ref.current) revealLastLine();
+    }
+    document.addEventListener("selectionchange", handleCaretMove);
+    return () =>
+      document.removeEventListener("selectionchange", handleCaretMove);
+  }, [revealLastLine]);
+
+  const toggleInlineMark = useCallback(
+    (delimiter: string) => {
+      const el = ref.current;
+      if (!el) return;
+      const snapshot = captureSnapshot(el);
+      if (!toggleMark(el, delimiter)) return;
+      pushUndoSnapshot(snapshot);
+      syncFromDOM();
+      resize();
+    },
+    [pushUndoSnapshot, syncFromDOM, resize]
+  );
+
+  const toggleTask = useCallback(
+    (box: TaskBox) => {
+      const el = ref.current;
+      if (!el?.isContentEditable || !el.contains(box.element)) return;
+      pushUndoSnapshot();
+      toggleTaskBox(box.element);
+      syncFromDOM();
+    },
+    [pushUndoSnapshot, syncFromDOM]
+  );
+
+  // The caret steps over a task box and its space as one unit, and a box in
+  // the selected text shows as selected.
+  useEffect(() => {
+    let focus: number | null = null;
+    function keepCaretOutOfTaskBoxes() {
+      const el = ref.current;
+      if (!el || isComposingRef.current) return;
+      focus = leaveTaskBoxes(el, focus);
+      measureTaskBoxes();
+    }
+    document.addEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+    return () =>
+      document.removeEventListener("selectionchange", keepCaretOutOfTaskBoxes);
+  }, [measureTaskBoxes]);
+
+  const indentList = useCallback(
+    (outdent: boolean): boolean => {
+      const el = ref.current;
+      if (!el) return false;
+      const snapshot = captureSnapshot(el);
+      const result = indentListLine(el, outdent);
+      if (result === "moved") {
+        pushUndoSnapshot(snapshot);
+        syncFromDOM();
+        resize();
+      }
+      // In a list item, Tab never moves focus out of the input.
+      return result !== null;
+    },
+    [pushUndoSnapshot, syncFromDOM, resize]
+  );
+
   const handleInput = useCallback(
     (_event: React.SyntheticEvent<HTMLDivElement>): string => {
       if (isComposingRef.current) return messageRef.current;
@@ -356,9 +553,10 @@ export function useContentEditable({
       }
       const text = syncFromDOM();
       resize();
+      revealLastLine();
       return text;
     },
-    [syncFromDOM, resize, clearTileSelection]
+    [syncFromDOM, resize, clearTileSelection, revealLastLine]
   );
 
   const handleCompositionStart = useCallback(() => {
@@ -413,8 +611,38 @@ export function useContentEditable({
         inputType === "deleteContentForward"
       ) {
         noteEdit("deleting");
+        if (deleteCharBetweenTiles(inputType === "deleteContentBackward")) {
+          event.preventDefault();
+          syncFromDOM();
+          resize();
+          return;
+        }
+        // A task box and its space go as one unit.
+        if (
+          ref.current &&
+          deleteTaskBoxAtCaret(
+            ref.current,
+            inputType === "deleteContentForward"
+          )
+        ) {
+          event.preventDefault();
+          syncFromDOM();
+          resize();
+          return;
+        }
       } else {
         noteEdit(inputType);
+      }
+      if (
+        (inputType === "insertLineBreak" || inputType === "insertParagraph") &&
+        ref.current &&
+        breakListLine(ref.current)
+      ) {
+        event.preventDefault();
+        syncFromDOM();
+        resize();
+        if (wrapperRef.current) scrollCaretIntoView(wrapperRef.current);
+        revealLastLine();
       }
     }
 
@@ -441,6 +669,25 @@ export function useContentEditable({
         performRedo();
         return;
       }
+      const mark = MARK_KEYS[event.key.toLowerCase()];
+      if (mod && !event.altKey && mark && mark.shift === event.shiftKey) {
+        // The native shortcut adds `<b>`, `<i>` or `<u>`, which is not text.
+        event.preventDefault();
+        toggleInlineMark(mark.delimiter);
+        return;
+      }
+      // Tab moves a list item one level in, and Shift+Tab one level out.
+      // Outside a list, Tab moves focus as usual.
+      if (
+        event.key === "Tab" &&
+        !mod &&
+        !event.altKey &&
+        !event.isComposing &&
+        indentList(event.shiftKey)
+      ) {
+        event.preventDefault();
+        return;
+      }
       if (CARET_KEYS.has(event.key)) {
         lastEditKindRef.current = null;
       }
@@ -450,15 +697,52 @@ export function useContentEditable({
       lastEditKindRef.current = null;
     }
 
+    // A click in the input places the caret, so a link opens only with
+    // Ctrl or Cmd held.
+    function handleLinkClick(event: MouseEvent) {
+      if (!el || !(event.metaKey || event.ctrlKey)) return;
+      const href = linkTarget(el, event.target as Node | null);
+      if (!href) return;
+      event.preventDefault();
+      window.open(href, "_blank", "noopener,noreferrer");
+    }
+
+    // The CSS shows a link as one that a click opens while the key is down.
+    function trackFollowKey(event: KeyboardEvent) {
+      el?.toggleAttribute("data-follow-links", event.metaKey || event.ctrlKey);
+    }
+    function clearFollowKey() {
+      el?.removeAttribute("data-follow-links");
+    }
+
     el.addEventListener("beforeinput", handleBeforeInput);
     el.addEventListener("keydown", handleUndoKeys);
     el.addEventListener("mousedown", handleCaretMouseDown);
+    el.addEventListener("click", handleLinkClick);
+    window.addEventListener("keydown", trackFollowKey);
+    window.addEventListener("keyup", trackFollowKey);
+    window.addEventListener("blur", clearFollowKey);
     return () => {
       el.removeEventListener("beforeinput", handleBeforeInput);
       el.removeEventListener("keydown", handleUndoKeys);
       el.removeEventListener("mousedown", handleCaretMouseDown);
+      el.removeEventListener("click", handleLinkClick);
+      window.removeEventListener("keydown", trackFollowKey);
+      window.removeEventListener("keyup", trackFollowKey);
+      window.removeEventListener("blur", clearFollowKey);
+      clearFollowKey();
     };
-  }, [performUndo, performRedo, noteEdit]);
+  }, [
+    performUndo,
+    performRedo,
+    noteEdit,
+    toggleInlineMark,
+    indentList,
+    syncFromDOM,
+    resize,
+    wrapperRef,
+    revealLastLine,
+  ]);
 
   const setMessage = useCallback(
     (
@@ -488,10 +772,12 @@ export function useContentEditable({
       }
       el.append(text.slice(textStart));
       el.normalize();
+      decorateMarks(el);
       message += text.slice(textStart);
       messageRef.current = message;
       setMessageState(message);
       setMentions(placed);
+      setPasteTiles([]);
       resize();
       onContentChangeRef.current?.(message);
 
@@ -538,6 +824,7 @@ export function useContentEditable({
     messageRef.current = "";
     setMessageState("");
     setMentions([]);
+    setPasteTiles([]);
     if (!wasEmpty) resize();
     onContentChangeRef.current?.("");
   }, [resize, clearTileSelection, clearUndoHistory, setMentions]);
@@ -578,7 +865,7 @@ export function useContentEditable({
       if (!ref.current) return null;
       pushUndoSnapshot();
       const tile = createRichInputTileNode({
-        type: "paste",
+        type: PASTE_TILE_TYPE,
         ...pasteTileText(text),
         removeLabel: t("pasteTile.removeButton.ariaLabel"),
       });
@@ -676,13 +963,9 @@ export function useContentEditable({
     (text: string): HTMLElement | null => {
       const el = ref.current;
       if (!el) return null;
-      const tiles = Array.from(
-        el.querySelectorAll<HTMLElement>("[data-rich-tile]")
-      );
       return (
-        tiles.find(
-          (tile) =>
-            !isMentionTile(tile) && tile.getAttribute("data-text") === text
+        Array.from(el.querySelectorAll<HTMLElement>(PASTE_TILE_SELECTOR)).find(
+          (tile) => tile.getAttribute("data-text") === text
         ) ?? null
       );
     },
@@ -722,6 +1005,27 @@ export function useContentEditable({
     ]
   );
 
+  const removeTile = useCallback(
+    (tile: HTMLElement) => {
+      const el = ref.current;
+      if (!el?.contains(tile)) return;
+      pushUndoSnapshot();
+      const next = tile.nextSibling;
+      tile.remove();
+      // The remove button is in a portal, so the input's own mouse-down
+      // reset does not run: clear the selection of any tile here.
+      clearTileSelection();
+      setTilePopover(null);
+      // The remove button of a paste tile takes focus, so give it back.
+      el.focus();
+      if (next && el.contains(next)) setCursorBeforeNode(next);
+      else setCursorToEndUtil(el);
+      syncFromDOM();
+      resize();
+    },
+    [syncFromDOM, resize, pushUndoSnapshot, clearTileSelection]
+  );
+
   const handleTileMouseDown = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       clearTileSelection();
@@ -732,16 +1036,10 @@ export function useContentEditable({
       if (!removeBtn) return;
 
       event.preventDefault();
-      const tile = removeBtn.closest("[data-rich-tile]");
-      if (tile) {
-        pushUndoSnapshot();
-        tile.remove();
-        setTilePopover(null);
-        syncFromDOM();
-        resize();
-      }
+      const tile = removeBtn.closest<HTMLElement>("[data-rich-tile]");
+      if (tile) removeTile(tile);
     },
-    [syncFromDOM, resize, clearTileSelection, pushUndoSnapshot]
+    [clearTileSelection, removeTile]
   );
 
   const handleTileClick = useCallback(
@@ -784,10 +1082,8 @@ export function useContentEditable({
   }, [syncFromDOM]);
 
   const updateTileText = useCallback(
-    (newText: string) => {
-      if (!tilePopover?.tile || !ref.current?.contains(tilePopover.tile))
-        return;
-      const { tile } = tilePopover;
+    (tile: HTMLElement, newText: string) => {
+      if (!ref.current?.contains(tile)) return;
 
       if (!newText.trim()) {
         pushUndoSnapshot();
@@ -795,9 +1091,8 @@ export function useContentEditable({
         const prev = tile.previousSibling;
         tile.remove();
         selectedTileRef.current = null;
-        syncFromDOM();
-        resize();
-        setTilePopover(null);
+        // Before the sync: it can replace `next` and `prev` when it marks
+        // the text, and it keeps the caret.
         ref.current?.focus();
         if (next) {
           setCursorBeforeNode(next);
@@ -806,6 +1101,9 @@ export function useContentEditable({
         } else {
           setCursorToEndUtil(ref.current!);
         }
+        syncFromDOM();
+        resize();
+        setTilePopover(null);
         ref.current?.normalize();
         return;
       }
@@ -814,14 +1112,7 @@ export function useContentEditable({
       setRichTileText(tile, pasteTileText(newText));
       syncFromDOM();
     },
-    [
-      tilePopover,
-      syncFromDOM,
-      resize,
-      pushUndoSnapshot,
-      noteEdit,
-      pasteTileText,
-    ]
+    [syncFromDOM, resize, pushUndoSnapshot, noteEdit, pasteTileText]
   );
 
   const handleTileKeyDown = useCallback(
@@ -841,6 +1132,10 @@ export function useContentEditable({
         plainPasteRef.current = false;
       }
 
+      // A modifier by itself changes nothing. A selected tile stays in the
+      // selection, so Shift with a movement key extends from the tile.
+      if (isModifier) return false;
+
       const isNav = event.key === "ArrowLeft" || event.key === "ArrowRight";
       const isDelete = event.key === "Backspace" || event.key === "Delete";
 
@@ -853,6 +1148,22 @@ export function useContentEditable({
         const text = tile.getAttribute("data-text") ?? "";
         setTilePopover({ text, tile });
         return true;
+      }
+
+      // The browser moves to the line end after this, from a place where it
+      // can.
+      const rtl =
+        !!ref.current && getComputedStyle(ref.current).direction === "rtl";
+      const towardLineEnd =
+        !event.altKey &&
+        (event.key === "End" ||
+          (event.metaKey && event.key === (rtl ? "ArrowLeft" : "ArrowRight")) ||
+          (event.ctrlKey && !event.metaKey && event.key === "e"));
+      if (towardLineEnd) {
+        clearTileSelection();
+        moveFocusPastTiles(event.shiftKey);
+        setTilePopover(null);
+        return false;
       }
 
       // Modifier combos (Ctrl+C, Ctrl+X, etc.) pass through without deselecting
@@ -1010,8 +1321,12 @@ export function useContentEditable({
     handleTileMouseDown,
     handleTileClick,
     handleTileKeyDown,
+    pasteTiles,
+    taskBoxes,
+    toggleTask,
     tilePopover,
     dismissTilePopover,
+    removeTile,
     updateTileText,
   };
 }

@@ -1,10 +1,6 @@
 import json
 import os
 
-IMAGE_GENERATION_OUTPUT_FORMAT = os.environ.get(
-    "IMAGE_GENERATION_OUTPUT_FORMAT", "b64_json"
-)
-
 CUSTOM_TOOL_PASS_THROUGH_HEADERS: list[str] | None = None
 _CUSTOM_TOOL_PASS_THROUGH_HEADERS_RAW = os.environ.get(
     "CUSTOM_TOOL_PASS_THROUGH_HEADERS"

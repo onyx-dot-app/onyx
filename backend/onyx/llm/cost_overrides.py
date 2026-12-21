@@ -40,6 +40,13 @@ _cache_generation = 0
 
 
 def _load_cache(db_session: Session) -> dict[_OverrideKey, CostOverrideRates]:
+    return read_cost_overrides(db_session)
+
+
+def read_cost_overrides(db_session: Session) -> dict[int, CostOverrideRates]:
+    """Every override from the database, by model configuration. Bypasses the
+    snapshot, and leaves it alone, for a check that must not act on a price
+    another process deleted."""
     return {
         r.model_configuration_id: CostOverrideRates(
             input_cost_per_mtok=r.input_cost_per_mtok,

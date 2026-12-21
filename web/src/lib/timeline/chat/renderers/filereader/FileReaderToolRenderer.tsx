@@ -1,3 +1,4 @@
+import type { FileReaderResult } from "@onyx-ai/shared/api";
 import { FileBody } from "@/lib/timeline/components/bodies/FileBody";
 import { useEffect } from "react";
 import { codeSpan, markdown } from "@opal/utils";
@@ -10,7 +11,6 @@ import {
 import {
   PacketType,
   FileReaderToolPacket,
-  FileReaderResult,
 } from "@/app/app/services/streamingModels";
 import {
   MessageRenderer,

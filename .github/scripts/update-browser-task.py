@@ -8,11 +8,12 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--write", action="store_true", required=True)
 parser.add_argument("--rationale-file", type=Path, required=True)
 args = parser.parse_args()
-# Release branches cut before the sandbox rename keep the old path.
+# Older release branches still pin Chrome in the sandbox image.
 installer = next(
     (
         path
         for path in (
+            Path("deployment/craft-runtime/install-browser.sh"),
             Path("backend/onyx/server/features/sandbox/image/install-browser.sh"),
             Path("backend/onyx/server/features/build/sandbox/image/install-browser.sh"),
         )

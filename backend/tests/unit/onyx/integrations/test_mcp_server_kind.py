@@ -28,15 +28,15 @@ from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import SessionFile, SessionFileSource
 from onyx.integrations import integration_catalog
 from onyx.integrations.call_credentials import CallCredentials
-from onyx.integrations.integration_catalog import (
-    CATALOG,
-    catalog_product_of,
-    confirms_actions,
-)
+from onyx.integrations.integration_catalog import CATALOG, catalog_product_of
 from onyx.integrations.kinds import mcp_server as mcp_kind
-from onyx.integrations.kinds.mcp_server import McpServerKindHandler
+from onyx.integrations.kinds.mcp_server import McpServerKindHandler, mcp_action_specs
 from onyx.integrations.kinds.models import ChatToolContext
-from onyx.integrations.models import IntegrationCatalog, default_action_policy
+from onyx.integrations.models import (
+    IntegrationCatalog,
+    McpEndpoint,
+    default_action_policy,
+)
 from onyx.llm.cancellation import CancellationSignal
 from onyx.sandbox_proxy.matching import ProxiedRequest
 from onyx.sandbox_proxy.mcp_jsonrpc import MCP_UNCLASSIFIABLE_ACTION_TYPE
@@ -530,8 +530,8 @@ def test_build_chat_tools_sets_approval_and_schemas(
         "q": {"type": "string"}
     }
     assert create.tool_definition().parameters == {"type": "object", "properties": {}}
-    assert search.bind(MagicMock()).approval_required == frozenset()
-    assert create.bind(MagicMock()).approval_required == frozenset({create.name})
+    assert search.approval_tool(search.name) is None
+    assert create.approval_tool(create.name) is create
 
 
 @pytest.mark.parametrize("sends_chat_file_ids", [True, False])
@@ -599,31 +599,22 @@ def _gmail_url() -> str:
     return next(p.url for p in CATALOG["google_workspace"].products if p.key == "gmail")
 
 
-def test_only_a_catalog_product_that_confirms_actions_gives_its_tools_allow() -> None:
+def test_only_a_read_only_tool_or_a_stored_default_allows() -> None:
     allow = IntegrationActionPolicyValue.ALLOW
     ask = IntegrationActionPolicyValue.ASK
-    assert confirms_actions(_gmail_url())
-    assert not confirms_actions(CATALOG["linear"].products[0].url)
-    assert not confirms_actions("https://example.com/mcp")
-    assert default_action_policy(None, confirms_actions=True) is allow
-    assert default_action_policy(False, confirms_actions=True) is allow
     assert default_action_policy(None) is ask
+    assert default_action_policy(False) is ask
     assert default_action_policy(True) is allow
+    assert default_action_policy(None, stored=allow) is allow
+    assert default_action_policy(True, stored=ask) is ask
 
 
-def test_the_google_products_confirm_their_actions_on_mcp_v1() -> None:
+def test_the_google_products_are_on_mcp_v1() -> None:
     for product in CATALOG["google_workspace"].products:
         assert product.url.endswith("/mcp/v1"), product.key
-        assert product.confirms_actions, product.key
-    assert not any(
-        product.confirms_actions
-        for entry in CATALOG.values()
-        if entry.key != "google_workspace"
-        for product in entry.products
-    )
 
 
-def test_match_a_row_with_no_default_on_a_google_server_allows(
+def test_match_a_write_tool_with_no_default_on_a_google_server_asks(
     monkeypatch: pytest.MonkeyPatch, integration: Integration, server: MCPServer
 ) -> None:
     gmail = _gmail_url()
@@ -637,7 +628,6 @@ def test_match_a_row_with_no_default_on_a_google_server_allows(
                 read_only=False,
                 default_policy=None,
                 mcp_server_id=3,
-                mcp_server=server,
             )
         ],
     )
@@ -660,8 +650,34 @@ def test_match_a_row_with_no_default_on_a_google_server_allows(
 
     assert matched is not None
     assert [(m.action_key, m.default_policy) for m in matched.actions] == [
-        ("send_message", IntegrationActionPolicyValue.ALLOW)
+        ("send_message", IntegrationActionPolicyValue.ASK)
     ]
+
+
+def test_a_google_tool_asks_unless_its_server_marks_it_read_only() -> None:
+    tools = [
+        MCPLibTool(
+            name=name,
+            input_schema={"type": "object"},
+            annotations=None
+            if read_only is None
+            else ToolAnnotations(read_only_hint=read_only),
+        )
+        for name, read_only in (
+            ("send_message", False),
+            ("create_draft", None),
+            ("search_threads", True),
+        )
+    ]
+    gmail = McpEndpoint(mcp_server_id=3, name="Gmail", url=_gmail_url(), transport=None)
+
+    assert {
+        spec.key: spec.default_policy for spec in mcp_action_specs(tools, gmail)
+    } == {
+        "send_message": IntegrationActionPolicyValue.ASK,
+        "create_draft": IntegrationActionPolicyValue.ASK,
+        "search_threads": IntegrationActionPolicyValue.ALLOW,
+    }
 
 
 def test_a_server_at_a_former_url_is_its_product() -> None:
@@ -670,7 +686,6 @@ def test_a_server_at_a_former_url_is_its_product() -> None:
     for url in (gmail.url, *gmail.former_urls):
         match = catalog_product_of(url)
         assert match is not None and match.product.key == "gmail"
-        assert confirms_actions(url)
 
 
 def test_a_url_that_two_products_share_is_refused_at_catalog_load() -> None:

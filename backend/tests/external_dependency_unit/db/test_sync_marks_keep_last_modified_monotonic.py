@@ -13,8 +13,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.external_perm import (
     ExternalUserGroup,
-    mark_old_external_groups_as_stale,
-    remove_stale_external_groups,
+    remove_unconfirmed_external_groups,
     upsert_external_groups,
 )
 from onyx.access.models import ExternalAccess
@@ -31,6 +30,9 @@ from onyx.indexing.indexing_pipeline import _upsert_documents_in_db
 from tests.external_dependency_unit.indexing_helpers import (
     cleanup_cc_pair,
     make_cc_pair,
+)
+from tests.external_dependency_unit.permission_sync.conftest import (
+    running_group_sync_attempt,
 )
 
 SOURCE = DocumentSource.GOOGLE_DRIVE
@@ -130,14 +132,15 @@ def _link_to_new_pair(
 
 
 def _make_group_public(db_session: Session, cc_pair: ConnectorCredentialPair) -> None:
-    mark_old_external_groups_as_stale(db_session, cc_pair.id)
-    upsert_external_groups(
-        db_session,
-        cc_pair.id,
-        [ExternalUserGroup(id=GROUP_ID, user_emails=[], gives_anyone_access=True)],
-        SOURCE,
-    )
-    remove_stale_external_groups(db_session, cc_pair.id)
+    with running_group_sync_attempt(db_session, cc_pair.id) as attempt_id:
+        upsert_external_groups(
+            db_session,
+            cc_pair.id,
+            [ExternalUserGroup(id=GROUP_ID, user_emails=[], gives_anyone_access=True)],
+            SOURCE,
+            attempt_id,
+        )
+        remove_unconfirmed_external_groups(db_session, cc_pair.id, attempt_id)
 
 
 @pytest.mark.parametrize(

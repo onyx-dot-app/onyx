@@ -21,7 +21,7 @@ from onyx.db.user_preferences import upsert_user_preferences__no_commit
 from onyx.llm.utils import check_number_of_tokens
 from onyx.secondary_llm_flows.memory_dreaming import dream_user_memory
 from onyx.tools.models import MemoryRequest
-from onyx.tools.tool_implementations.memory.memory_tool import run_memory_command
+from onyx.tools.tool_implementations.memory.memory_tool import change_memory
 from shared_configs.contextvars import get_current_user_id
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.tools.conftest import create_chat, memory_content
@@ -381,11 +381,11 @@ def test_a_merge_keeps_every_entrys_chats_and_marks_the_dream(
         (tea, "- Likes tea"),
         (bun, "- Prefers bun over npm"),
     ):
-        run_memory_command(
+        change_memory(
             MemoryRequest(command="append", path="MEMORY.md", content=line),
             user.id,
             chat,
-            None,
+            can_read=True,
         )
     create_chat(db_session, user.id, "Thanks!")
     # One command merges entries that are not next to each other.
@@ -501,11 +501,11 @@ def test_a_dream_reads_when_each_entry_was_saved(
     user: User, db_session: Session
 ) -> None:
     chat = create_chat(db_session, user.id, "I use bun.")
-    run_memory_command(
+    change_memory(
         MemoryRequest(command="append", path="MEMORY.md", content="- Uses bun"),
         user.id,
         chat,
-        None,
+        can_read=True,
     )
     today = f"{datetime.now(timezone.utc):%Y-%m-%d}"
     # The model copies the date note from its input; the stored line has none.

@@ -19,7 +19,12 @@ from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import require_permission
 from onyx.db.engine.sql_engine import get_session
-from onyx.db.enums import Permission, ScheduledTaskRunStatus, ScheduledTaskStatus
+from onyx.db.enums import (
+    Permission,
+    ScheduledTaskRunStatus,
+    ScheduledTaskStatus,
+    ScheduledTaskTriggerSource,
+)
 from onyx.db.models import ScheduledTaskRun, User
 from onyx.db.scheduled_task import (
     get_run_of_chat_session,
@@ -40,6 +45,7 @@ from onyx.scheduled_tasks.models import (
     RunSummary,
     ScheduledTaskDetail,
     ScheduledTaskListItem,
+    SchedulePreview,
     TaskCreate,
     TaskName,
     TaskPrompt,
@@ -136,6 +142,16 @@ class ScheduledTaskPatch(_Forbid):
         return self
 
 
+class SchedulePreviewRequest(_Forbid):
+    """Request body for ``POST /scheduled-tasks/schedule-preview``. The
+    payload stays raw: a payload that a save refuses is a preview result,
+    not a request error."""
+
+    editor_mode: EditorMode
+    editor_payload: dict[str, Any]
+    timezone: TimezoneName = "UTC"
+
+
 class ScheduledRunContextResponse(BaseModel):
     """The run of a scheduled-run session, for the banner above its chat."""
 
@@ -143,6 +159,7 @@ class ScheduledRunContextResponse(BaseModel):
     task_id: str
     task_name: str
     status: ScheduledTaskRunStatus
+    trigger_source: ScheduledTaskTriggerSource
     started_at: datetime
     finished_at: datetime | None
     revision: int
@@ -155,6 +172,7 @@ class ScheduledRunContextResponse(BaseModel):
             task_id=str(run.task_id),
             task_name=run.task.name,
             status=run.status,
+            trigger_source=run.trigger_source,
             started_at=run.started_at,
             finished_at=run.finished_at,
             revision=run.version,
@@ -224,6 +242,21 @@ def list_new_task_action_policies(
 ) -> list[TaskIntegrationView]:
     """The catalog a new task starts from."""
     return list_task_integration_views(db_session, user, None)
+
+
+@router.post("/schedule-preview")
+def preview_schedule(
+    request: SchedulePreviewRequest,
+    _: User = Depends(require_permission(Permission.BASIC_ACCESS)),
+) -> SchedulePreview:
+    """The description and next fires of an editor schedule before a save,
+    or the reason that a save would refuse it."""
+    return operations.preview_schedule(
+        request.editor_mode,
+        request.editor_payload,
+        request.timezone,
+        datetime.now(tz=UTC),
+    )
 
 
 @router.get("/chat-sessions/{chat_session_id}/run")

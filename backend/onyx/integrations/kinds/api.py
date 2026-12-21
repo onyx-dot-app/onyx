@@ -311,6 +311,7 @@ class ApiKindHandler(IntegrationKindHandler):
                     credentials=ctx.credentials,
                     acting_user_id=ctx.user_id,
                     member_private=member_private,
+                    namespace_description=integration.description,
                 )
                 for action in actions
                 if action.key in fields
@@ -334,6 +335,7 @@ class ApiKindHandler(IntegrationKindHandler):
                 credentials=ctx.credentials,
                 acting_user_id=ctx.user_id,
                 member_private=member_private,
+                namespace_description=integration.description,
             )
         ]
 

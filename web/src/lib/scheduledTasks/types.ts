@@ -1,6 +1,7 @@
 import type {
   ScheduledRunSummary as BaseScheduledRunSummary,
   ScheduledTaskRunStatus,
+  ScheduledTaskTriggerSource,
 } from "@/lib/scheduledTasks/taskTypes";
 
 export type {
@@ -16,6 +17,7 @@ export interface ScheduledRunContext {
   task_id: string;
   task_name: string;
   status: ScheduledRunStatus;
+  trigger_source: ScheduledTaskTriggerSource;
   started_at: string;
   finished_at: string | null;
   revision: number;

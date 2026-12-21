@@ -87,8 +87,9 @@ compaction candidate. The list on each model call:
 
 ```
 [system]                    base prompt, shared user-information framing, tool guidance   stable
-[user information]          SYSTEM message: per-user block                                stable
-[skills catalog]            SYSTEM message: the user's chat skills                        stable
+[user information]          SYSTEM message: per-user block, MEMORY.md of the snapshot    stable while warm
+[skills catalog]            SYSTEM message: the snapshot's chat skills                  stable while warm
+[deferred namespaces]       SYSTEM message: code mode's deferred namespaces, full list    stable while warm
 [custom agent prompt]       USER message, fixed before conversation history               stable
 [chat files]                USER message: chat session ID and the chat's file IDs          stable
 [project files and images]  USER message, JSON documents and image content blocks          stable
@@ -96,6 +97,8 @@ compaction candidate. The list on each model call:
 [chronological history]     questions, attachments, assistant messages, full tool results stable
   [tool images]             in each tool result, or a USER message after a step's last tool result (route)
   [mentioned picks]         USER message: recorded <skill> SKILL.md, or an <integration> message, right after the message that picked it
+  [context change]          USER <system-reminder> before the first assistant message told of another chat context snapshot
+[context change]            the same, for the current step, when its chat context changed
 [request-only context]      USER reminder, supplied only for the current request
 [oversized-files notice]    USER, names the retrieval tools offered this step
 [forgotten-files notice]    USER, files that are not in the working history
@@ -110,7 +113,11 @@ adapter). Some chat templates, such as Qwen's on vLLM, reject a second system
 message with a 400.
 
 The notices and reminders change between steps, so they stay after the stable
-prefix. Prompt assembly marks the stable part as cacheable
+prefix. Claude models that bind thinking to the conversation (Fable and Mythos
+5.1+, Opus, Sonnet and Haiku 5.5+) reject a thinking block when anything sent
+before it changed, so the chat agent resends each earlier step's context before
+that step's assistant message (after the chat context change reminder of that
+step), and only the current run keeps its thinking. Prompt assembly marks the stable part as cacheable
 (`chat/prompt_formatting.py:prepare_model_messages`), and provider-side prefix
 caching uses it for supported providers. Unsupported providers and Gemini, which caches implicitly, use the
 no-op adapter, which adds no cache markers. Anthropic breakpoints mark the head, the context before the newest
@@ -140,8 +147,53 @@ content ([[chat-persistence#code-mode-replay-content]]).
 The skills catalog is per user, so it is a separate message and not part of
 the shared system prompt. Each agent reads the user's current chat skills
 once, when it is built, and renders the catalog for its own model's window
-(`tools/tool_implementations/skills/skill_tools.py:skills_catalog_message`);
-a change to the user's skills changes the prefix from the catalog on.
+(`tools/tool_implementations/skills/skill_tools.py:skills_catalog`).
+
+### Chat context snapshot
+
+Three sections before the history can change between turns: MEMORY.md in the
+user information, the skills catalog, and the code mode deferred namespaces
+([[code-execution#code-mode-nested-calls-are-real-calls]]).
+`chat/context_snapshot.py` keeps them as one snapshot (`ContextSnapshot`), so
+a cached prompt prefix can be reused:
+
+- Each turn reads the user's current memory, skills and integrations; the
+  snapshot, not the turn setup, keeps a warm prefix the same.
+- Each step keeps how its snapshot differs from the step before
+  (`ChatMessageMetadata.context`, a `ContextChange`: the changed sections, or
+  at a baseline the sections that differ from the step before, every section
+  when no step before has one). The same form is in memory, in run
+  checkpoints and in saved history (`MessageRendering.context`), and
+  `step_context` folds the changes over the whole history. The runtime
+  records when it sent each step's request and to which provider, model and
+  tool family (`AssistantMessage.request`, a `SentRequest`), which saved
+  history keeps with the message.
+- `step_context` decides each step. A step is a new baseline when no earlier
+  step has a known snapshot, when a run starts and the newest request went
+  to another model (another provider, model or tool family) or more than its
+  cache lifetime ago (`PromptCacheProvider.cache_lifetime_seconds`, 5
+  minutes when it gives none), when the compaction checkpoint differs
+  from the one of the last baseline (`StepInput.checkpoint`), and when
+  MEMORY.md leaves the prompt (the user turned memory off), so no reminder
+  repeats an earlier MEMORY.md. Steps within a run are otherwise warm.
+- The prompt prefix holds the snapshot of the last baseline: the user
+  information has its MEMORY.md, and `prepare_prompt` adds the skills catalog
+  and the namespace list. `change_reminders` adds a user-turn
+  `<system-reminder>` before each later step whose snapshot differs, and at
+  the end for the current step: namespaces added or removed, MEMORY.md
+  changed (with its whole text), skills
+  removed, with a changed description or added, and
+  the whole list of integrations that skills need and the user cannot use,
+  when that list changes. Reminders
+  before the baseline are left out, since the prefix holds those changes.
+  Earlier requests of a warm chat stay a prefix of later ones.
+- History loading attaches each saved change to its message
+  (`chat/response.py:restore_response_sources`), for the root
+  (`chat/chat_utils.py:capture_chat_history`) and for an agent that a later
+  message restores (`db/chat_subagents.py:_load_history`). A saved change
+  can keep a MEMORY.md text after the user deletes that memory. Temporary
+  chats keep no change, so each of their turns starts a new baseline.
+
 The chat files message gives the chat session ID and lists the files the
 agent can use, with the ID that `GET /chat/file/{file_id}` accepts: the
 chat's attachments, the project's files and the agent's
@@ -150,7 +202,9 @@ chat templates refuse a system message after the custom agent prompt. Above
 `SESSION_FILE_LIST_MAX_FILES` files or `SESSION_FILE_LIST_MAX_CHARS` of list
 it gives only their count, and the turn gets the `list_files` tool
 (`tools/tool_implementations/list_files/list_files_tool.py`), which pages the
-files and filters them by a name glob and by source. The FileReader accepts an
+files and filters them by a name glob and by source. In code mode `list_files`
+and `read_file` are DEFERRED functions of the `chat_files` group, because a
+chat can get them after it starts. The FileReader accepts an
 attachment's user file ID as well as its stored file ID. Tools that take a chat session ID or a file ID get
 their values from it. It is built once per turn, so a new file changes the
 prefix from this message on.
@@ -183,11 +237,23 @@ mentions none.
 `backend/onyx/chat/README.md` has worked examples of the fixed
 preamble and growing history.
 
+**Rich answers.** `ChatTurnSetup.renders_rich_answers` decides whether a
+turn gets rich answers: the root agent's Mermaid line and the widget tools
+([[tools-framework]]) follow that one value; subagents get neither. It
+belongs to the chat session, not to the client that sent the turn, so a user
+who moves between phone and web in one chat gets the same answers.
+`chat/process_message.py:prepare_chat_turn` sets it once, false only for a bot
+session (`ChatSession.onyxbot_flow`) or a turn whose `SendMessageRequest.origin`
+is in `backend/onyx/server/query_and_chat/models.py:OTHER_SURFACE_ORIGINS` (the website widget, the Slack and Discord bots, the desktop
+launcher and `api`; a request that an API key or a PAT authenticates always
+sends as `api`, or `discordbot` for the Discord bot's key). Every other turn
+gets them: the web app, the extension, mobile, and the turns that the server
+starts (queued, resumed, scheduled), which send no origin (`unset`).
+
 **System prompt.** `chat/prompt_utils.py:build_system_prompt` resolves the
 `{{CURRENT_DATETIME}}`, `{{CITATION_GUIDANCE}}`, `{{REMINDER_TAG_DESCRIPTION}}`
 and `{{DIAGRAM_GUIDANCE}}` tags (the last has text only when the turn's
-client renders Mermaid diagrams, `chat/agent.py:DIAGRAM_CLIENT_ORIGINS`,
-and in token estimates), adds the shared user-information framing and company context, then adds
+turn gets rich answers, see the note above, and in token estimates), adds the shared user-information framing and company context, then adds
 a `# Tools` section with the guidance that spans tools: the search guidance,
 open a URL after a web search, the sandbox tools and code mode. With sandbox
 tools, a `# Environment` section with the VM's facts ends the prompt; it is the
@@ -292,8 +358,9 @@ reminder notice for the dropped images. The cache-prefix estimate (`llm/model_re
 counts what is sent, not the stored token counts.
 
 **Tool images.** `prepare_model_messages` also builds, on each request, the
-images of the image files in `CustomToolCallSummary.files` of each tool result
-and of the calls of a code mode program (`chat/tool_images.py`). Where they go
+images of the image files in `CustomToolCallSummary.files` of each direct tool
+result, and the images that a code mode program shows with `image()`
+(`CellWindow.images`; `chat/tool_images.py`). Where they go
 follows the route (`llm/model_capabilities.py:tool_results_take_images`, which
 mirrors `LitellmLLM._completion`):
 - The OpenAI Responses bridge, Anthropic Messages, Claude and Nova on
@@ -388,7 +455,9 @@ request again with those markers, and the rest of the run does the same.
 9. `replace-base-drops-user-block` **Replacing the base prompt drops the
    per-user block.** With `replace_base_system_prompt`, or with an empty default
    prompt, `build_chat_prompt` builds no user-information message, so memories
-   and preferences do not reach the model.
+   and preferences do not reach the model. `prompt_utils.prompt_has_user_info`
+   is that gate; `ChatFeature` also uses it to leave MEMORY.md out of the
+   chat context snapshot.
 10. `prompt-change-needs-eval` **Prompt wording and position change behaviour a
     lot.** Moving one sentence in the system prompt changed
     instruction-following from about 30% to about 90% (`chat/README.md`,
@@ -472,10 +541,8 @@ request again with those markers, and the rest of the run does the same.
 
 ## Known issues
 
-- **`COMPRESSION_TRIGGER_RATIO` is a false lead.** `configs/chat_configs.py`
-  still reads it, but nothing uses it. The trigger is a constant in
-  `agents/compaction.py`. `LOG_ONYX_MODEL_INTERACTIONS` in
-  `configs/app_configs.py` is also read but unused, and logs nothing.
+- **`LOG_ONYX_MODEL_INTERACTIONS` does nothing.** `configs/app_configs.py`
+  still reads it, but nothing uses it, and it logs nothing.
 - **A context-limit failure looks like an unknown error.** The user sees a
   retryable "unexpected error" when the fixed parts do not fit
   ([[#fixed-parts-must-fit]]).
@@ -533,8 +600,7 @@ request again with those markers, and the rest of the run does the same.
   `backend/tests/external_dependency_unit/answer/test_chat_compaction.py`: it
   patches `get_llm_for_persona` with a scripted model, sends a long turn, then
   lowers the model's `max_input_tokens` so the next turn compacts. A `SUMMARY`
-  row appears in `chat_message` with its parent on the response. Setting
-  `COMPRESSION_TRIGGER_RATIO` does nothing.
+  row appears in `chat_message` with its parent on the response.
 
 ---
 

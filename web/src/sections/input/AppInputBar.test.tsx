@@ -227,6 +227,7 @@ function Composer({
   queueOverride,
   initialContent,
   lockedTooltip,
+  setPresentingDocument,
 }: {
   agentId?: number;
   tools?: MinimalAgent["tools"];
@@ -237,6 +238,7 @@ function Composer({
   queueOverride?: ChatSessionQueue;
   initialContent?: ComposedMessage;
   lockedTooltip?: string;
+  setPresentingDocument?: AppInputBarProps["setPresentingDocument"];
 }) {
   const configuration = useToolConfiguration(agentId);
   const llmManager = useLlmManager();
@@ -267,6 +269,7 @@ function Composer({
         queue={queue}
         initialContent={initialContent}
         lockedTooltip={lockedTooltip}
+        setPresentingDocument={setPresentingDocument}
       />
     </>
   );
@@ -366,6 +369,64 @@ test("an uploading file shows its progress, and its remove control cancels the u
     mockProjectsContext.setCurrentMessageFiles.mock.lastCall?.[0];
   expect(removeFile([uploading])).toEqual([]);
   upload.finish();
+});
+
+test("an attached file opens in the viewer, and a file in processing does not", async () => {
+  const processing = {
+    ...projectFile("pending"),
+    status: UserFileStatus.PROCESSING,
+  };
+  mockProjectsContext.currentMessageFiles = [projectFile("notes"), processing];
+  const setPresentingDocument = jest.fn();
+  render(<Composer setPresentingDocument={setPresentingDocument} />);
+
+  expect(screen.getByText("pending.txt").closest("[role='button']")).toBeNull();
+  await setupUser().click(screen.getByRole("button", { name: /notes\.txt/ }));
+
+  expect(setPresentingDocument).toHaveBeenCalledTimes(1);
+  expect(setPresentingDocument).toHaveBeenCalledWith({
+    document_id: "project_file__notes-file-id",
+    semantic_identifier: "notes.txt",
+    file_id: "notes-file-id",
+  });
+});
+
+test("attached files send with no text", async () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  const onSubmit = jest.fn();
+  render(<Composer onSubmit={onSubmit} />);
+
+  const send = document.getElementById("onyx-chat-input-send-button");
+  expect(send).toBeEnabled();
+  await setupUser().click(send!);
+
+  expect(onSubmit).toHaveBeenCalledTimes(1);
+  expect(onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "" })
+  );
+});
+
+test("a composer with no text and no files does not send", () => {
+  mockProjectsContext.currentMessageFiles = [];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
+test("files that still upload do not send", () => {
+  mockProjectsContext.currentMessageFiles = [
+    { ...projectFile("temp_upload"), status: UserFileStatus.UPLOADING },
+  ];
+  render(<Composer />);
+
+  expect(document.getElementById("onyx-chat-input-send-button")).toBeDisabled();
+});
+
+test("an attached file is not a control when the composer has no viewer", () => {
+  mockProjectsContext.currentMessageFiles = [projectFile("notes")];
+  render(<Composer />);
+
+  expect(screen.getByText("notes.txt").closest("[role='button']")).toBeNull();
 });
 
 test("a composer for another chat drops the files a left composer kept", async () => {
@@ -1813,7 +1874,7 @@ describe("`/` skill mentions", () => {
     ).not.toBeNull();
     await user.keyboard("{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: `${large} /Google Calendar `,
+      message: `${large} /Google Calendar`,
       mentions: [
         {
           type: "integration",
@@ -1908,7 +1969,7 @@ describe("`/` skill mentions", () => {
     expect(skillTiles()).toHaveLength(1);
     await user.type(screen.getByRole("textbox"), "{Enter}");
     expect(onSubmit).toHaveBeenCalledWith({
-      message: "use /code-review ",
+      message: "use /code-review",
       mentions: [{ type: "skill", name: "code-review", index: 4 }],
     });
   });
@@ -2002,7 +2063,7 @@ describe("`/` skill mentions", () => {
         await pickCodeReview(user);
       },
       {
-        message: "/code-review vs use /code-review ",
+        message: "/code-review vs use /code-review",
         mentions: [{ type: "skill", name: "code-review", index: 20 }],
       },
     ],

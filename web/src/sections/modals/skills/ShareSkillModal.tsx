@@ -48,7 +48,6 @@ import {
 import TakenNameField, { canUseName } from "@/sections/skills/TakenNameField";
 import type {
   CustomSkill,
-  OrganizationLibraryDefaultAccess,
   SkillSharePermission,
   SkillInstallationPolicy,
 } from "@/lib/skills/types";
@@ -78,7 +77,11 @@ import {
 } from "@opal/icons";
 import { markdown } from "@opal/utils";
 import useUserSkills from "@/hooks/useUserSkills";
-import { usePolicyOptions, useSharingAllowed } from "@/lib/skills/hooks";
+import {
+  useOrganizationLibraryDefault,
+  usePolicyOptions,
+  useSharingAllowed,
+} from "@/lib/skills/hooks";
 import {
   INHERIT,
   fromPolicyChoice,
@@ -106,12 +109,17 @@ type ShareSkillModalProps = {
       /** The title until the skill loads. */
       fallbackTitle: string | RichStr;
       onSaved: () => void;
+      /** Opens as Move to organization, or Request for organization where
+       * publishing needs a review: General access starts at the
+       * organization, so a save publishes the skill. */
+      toOrganization?: boolean;
     }
 );
 
 export default function ShareSkillModal(props: ShareSkillModalProps) {
   const { open, onClose } = props;
   const skillId = props.mode === "edit" ? props.skillId : null;
+  const toOrganization = props.mode === "edit" && !!props.toOrganization;
   const { mutate } = useSWRConfig();
   const {
     data: loadedSkill,
@@ -243,7 +251,9 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
       }));
     setGroupSettings(nextGroupSettings);
     setInitialGroupSettings(nextGroupSettings);
-    setDraftState(nextState);
+    setDraftState(
+      toOrganization ? { ...nextState, isPublic: true } : nextState
+    );
     setInitialState(nextState);
     setBaseline(skill);
     setStagedUsers([]);
@@ -252,7 +262,15 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     setTransferTarget(null);
     setView("share");
     setHydrated(true);
-  }, [open, skill, loadedSkill, hydrated, skillId, isValidating]);
+  }, [
+    open,
+    skill,
+    loadedSkill,
+    hydrated,
+    skillId,
+    isValidating,
+    toOrganization,
+  ]);
 
   const effectiveState = useMemo(() => {
     if (!draftState) return null;
@@ -287,11 +305,8 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
     data: libraryDefault,
     error: libraryDefaultError,
     mutate: refreshLibraryDefault,
-  } = useSWR<OrganizationLibraryDefaultAccess>(
+  } = useOrganizationLibraryDefault(
     open && hydrated && isOrganizationManager && !isPublished
-      ? SWR_KEYS.organizationLibraryDefaultAccess
-      : null,
-    errorHandlingFetcher
   );
   const defaultPolicy = isPublishing
     ? (libraryDefault?.installation_policy ?? null)
@@ -966,7 +981,14 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 ? markdown(
                     t("share.header.transferTitle", { name: skill.name })
                   )
-                : t("share.header.title", { name: skill.name })
+                : toOrganization
+                  ? t(
+                      publishAction === "review"
+                        ? "share.header.requestTitle"
+                        : "share.header.moveTitle",
+                      { name: skill.name }
+                    )
+                  : t("share.header.title", { name: skill.name })
           }
           description={
             view === "share" && props.mode === "create"
@@ -1058,7 +1080,13 @@ export default function ShareSkillModal(props: ShareSkillModalProps) {
                 }
                 onClick={handleSave}
               >
-                {t("share.saveButton.label")}
+                {toOrganization
+                  ? t(
+                      publishAction === "review"
+                        ? "share.requestButton.label"
+                        : "share.moveButton.label"
+                    )
+                  : t("share.saveButton.label")}
               </Button>
             ) : null}
           </Section>

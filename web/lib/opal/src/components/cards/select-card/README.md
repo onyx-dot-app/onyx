@@ -53,6 +53,7 @@ Inherits **all** props from `InteractiveStatefulProps` (except `variant`, which 
 | `rounding`    | `Rounding`                  | `3`       | Corner radius step (`N / 4` rem, or `"full"`)                                                              |
 | `border`      | `BorderVariants`            | `"solid"` | Border style (`"none"` \| `"dashed"` \| `"solid"`)                                                         |
 | `pointerOnly` | `boolean`                   | `false`   | Clicks only: no tab stop and no key handling, for a card whose nested link or button gives keyboard access |
+| `height`      | `"fit" \| "full"`           | `"fit"`   | `"full"` fills the parent's height, such as a wrapper in a grid row that stretches                         |
 | `ref`         | `React.Ref<HTMLDivElement>` | —         | Ref forwarded to the root div                                                                              |
 | `children`    | `React.ReactNode`           | —         | Card content, or the header in expandable mode                                                             |
 

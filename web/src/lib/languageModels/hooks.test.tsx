@@ -1,6 +1,7 @@
 /**
  * @jest-environment jsdom
  */
+import type { DefaultModel } from "@onyx-ai/shared/api";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -10,7 +11,6 @@ import {
   useLanguageModels,
   useLlmDefaults,
 } from "@/lib/languageModels/hooks";
-import type { DefaultModel } from "@/lib/languageModels/types";
 
 const mockUseSWR = jest.fn();
 

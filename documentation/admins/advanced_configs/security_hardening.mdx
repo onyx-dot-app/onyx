@@ -68,7 +68,18 @@ Environment default: `VALID_EMAIL_DOMAINS`, comma-separated. The older singular 
 
 ### Disable Password Login & Signup
 
-Self-hosted only. Refuses password login and public registration so everyone signs in through SSO. Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled, so you cannot lock yourself out. There is no environment variable.
+Self-hosted only. Refuses password login and password signup so everyone signs in and signs up through SSO. Admins can still create password users from the Users page. Onyx refuses to save this while no SSO provider is enabled, so you cannot lock yourself out.
+
+Environment pin: `PASSWORD_AUTH_ENABLED`. Set it to `false` to turn password login and password signup off at deploy time, before the first start, or to `true` to keep them on. While it is set, it wins over the saved value and admins cannot change this setting.
+
+- `true`, `1` or `yes`: password login and password signup stay on.
+- `false`, `0` or `no`: password login and password signup are off. Users can still sign up through SSO.
+- Empty or not set: no pin. Admins control this setting.
+- Any other value: password login and password signup are off, and Onyx logs an error.
+
+<Warning>
+  The SSO provider check does not apply to the environment pin. Configure an SSO provider and test sign-in through it before you set `PASSWORD_AUTH_ENABLED=false`. If no SSO provider is enabled, no user can sign in.
+</Warning>
 
 ## Password Policy
 
@@ -156,15 +167,19 @@ Environment default: `MASK_CREDENTIAL_PREFIX`.
 
 Lets a custom LLM provider configuration set process environment variables for the duration of a call, for provider options that have no LiteLLM parameter. Turn it off to require every provider setting to have a LiteLLM equivalent. There is no environment variable. The default is on for self-hosted deployments. On Onyx Cloud this is always off, because one process serves many workspaces.
 
+Only upper-case credential names can be set, such as names that end in `_API_KEY`, `_TOKEN`, `_SECRET`, `_PROJECT_ID`, `_ACCOUNT_ID` or `_REGION`. Onyx refuses names that can change the server's own credentials, endpoints, files or runtime, for example `AWS_*`, `AZURE_*`, `GOOGLE_*`, names that contain `_URL`, `_BASE`, `_ENDPOINT`, `_FILE`, `_PATH` or `PROXY`, `SSL_*` and `PYTHON*`, and names that the server environment already sets. To change a provider endpoint, use the provider's API base field.
+
 ### SSRF Protection
 
 Self-hosted only. How strictly Onyx validates outbound HTTP requests against private and internal IP ranges, to block server-side request forgery.
 
-- **Validate All Requests** (default): Onyx refuses private and internal IPs for URL fetches started by the LLM (`open_url`, MCP, OAuth), JWT key fetches, and connectors that use a server address you enter, such as Jira, Confluence, GitHub, Windows File Share (SMB), and the Web connector. The redirects of these requests are also validated.
+- **Validate All Requests** (default): Onyx refuses private and internal IPs for URL fetches started by the LLM (`open_url`, MCP, OAuth), JWT key fetches, and connectors that use a server address you enter, such as Jira, Confluence, GitHub, Windows File Share (SMB), S3 Object Storage with an endpoint URL, and the Web connector. The redirects of these requests are also validated.
 - **Validate LLM Requests**: URL fetches started by the LLM (`open_url`, MCP, OAuth) are validated. Connectors an admin configured can still reach private IPs.
 - **Allow Private Network**: like Validate LLM Requests, and admin-configured MCP and OAuth endpoints, OpenAPI schema URLs and GraphQL introspection may also reach private LAN hosts. Loopback and cloud metadata addresses stay blocked.
 - **Disabled**: connectors and MCP, OAuth, and JWT key fetches may reach private and loopback hosts. Cloud metadata addresses stay blocked, and `open_url` still refuses loopback. Use only on a trusted network, for example to reach a local LLM backend.
 
 The server URLs of model providers (LLM, embedding, reranking, decision, image generation, and voice), tracing providers, and web search providers do not follow this level. They can reach private and loopback hosts, such as a local Ollama server on `localhost`, at every level. Cloud metadata addresses stay blocked.
+
+At every level, including **Disabled**, Onyx refuses link-local addresses, cloud metadata addresses, and the Kubernetes API of the cluster that Onyx runs in (the `kubernetes.default` service names and the `KUBERNETES_SERVICE_HOST` address). This applies to each outbound request that Onyx validates, also to redirects and to host names that resolve to these addresses.
 
 This one control replaces the older per-path environment variables. They now only seed the default level when nothing has been saved here: `OPEN_URL_VALIDATE_SSRF=false` or `MCP_SERVER_ALLOW_LOOPBACK=true` seeds **Disabled**, `MCP_SERVER_ALLOW_PRIVATE_NETWORK=true` seeds **Allow Private Network**, and otherwise the default is **Validate All Requests**. **Validate LLM Requests** can only be chosen here.

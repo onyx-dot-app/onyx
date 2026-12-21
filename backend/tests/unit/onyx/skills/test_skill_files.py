@@ -157,7 +157,7 @@ def test_assemble_skips_oversized_expansion_and_keeps_other_skills(
         io.BytesIO(_bundle("healthy")),
     ]
     monkeypatch.setattr(skill_files, "get_default_file_store", lambda: file_store)
-    monkeypatch.setattr(skill_files, "DEFAULT_PER_FILE_MAX_BYTES", 1_100, raising=False)
+    monkeypatch.setattr(skill_files, "DEFAULT_PER_FILE_MAX_BYTES", 1_100)
     oversized = _skill(is_valid=True)
     healthy = _skill(name="healthy", is_valid=True)
 

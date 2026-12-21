@@ -29,7 +29,6 @@ from onyx.db.skill import (
     set_skill_installation_policy,
     skill_user_states,
 )
-from onyx.db.utils import UNSET
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.api import (
@@ -54,7 +53,6 @@ from onyx.server.features.skill.models import (
 )
 from onyx.skills.built_in import BUILT_IN_SKILLS, DEEP_RESEARCH_SKILL_ID
 from onyx.skills.bundle import SKILL_MD_NAME, build_single_file_bundle, build_skill_md
-from onyx.skills.naming import RESERVED_NAME_DETAIL
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_group,
@@ -177,31 +175,6 @@ def test_viewer_share_cannot_patch_skill(
         )
 
     assert exc_info.value.error_code == OnyxErrorCode.NOT_FOUND
-
-
-def test_create_onyx_name_rejects_from_bundle_metadata(
-    db_session: Session,
-    test_user: User,  # noqa: ARG001
-) -> None:
-    user = make_user(db_session, standard_account=True)
-    bundle = build_single_file_bundle(
-        SKILL_MD_NAME,
-        build_skill_md(
-            name="onyx",
-            description="Reserved namespace",
-            instructions_markdown="Do the thing.",
-        ).encode("utf-8"),
-    )
-
-    with pytest.raises(OnyxError) as exc_info:
-        create_custom_skill(
-            bundle=_upload("unrelated-filename.zip", bundle),
-            user=user,
-            db_session=db_session,
-        )
-
-    assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
-    assert exc_info.value.detail == RESERVED_NAME_DETAIL
 
 
 def test_editor_create_rejects_whitespace_only_fields(
@@ -566,16 +539,6 @@ def test_sharing_without_policy_preserves_existing_policy(
     assert response.installation_policy == PluginInstallationPolicy.REQUIRED
     db_session.refresh(skill)
     assert skill.installation_policy == PluginInstallationPolicy.REQUIRED
-
-
-def test_sharing_policy_is_unchanged_when_missing_and_default_when_null() -> None:
-    assert SkillShareRequest.model_validate({}).to_change().installation_policy is UNSET
-    assert (
-        SkillShareRequest.model_validate({"installation_policy": None})
-        .to_change()
-        .installation_policy
-        is None
-    )
 
 
 def test_built_in_skill_response_reports_available_policy(

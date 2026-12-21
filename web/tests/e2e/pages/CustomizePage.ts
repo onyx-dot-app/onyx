@@ -3,8 +3,13 @@ import { AdminIntegrationsPage } from "@tests/e2e/pages/AdminIntegrationsPage";
 
 export type CustomizeTab = "Plugins" | "Skills" | "Integrations";
 
-/** The filter row of a tab: Discover, or only what the user created. */
-export type CatalogFilter = "discover" | "mine";
+/** The sections of a tab, in order, by their `?section=` value. */
+const SECTIONS = {
+  yours: /^Your (skills|integrations|plugins)$/,
+  organization: /^From your organization$/,
+  marketplaces: /^From your marketplaces$/,
+  onyx: /^From Onyx$/,
+} as const;
 
 /** The member Customize page: /app/customize/plugins, /skills and
  * /integrations. */
@@ -26,15 +31,8 @@ export class CustomizePage {
     return this.page.getByRole("heading", { level: 1, name: tab, exact: true });
   }
 
-  /** Opens a tab on a filter. Discover leaves out what the user created;
-   * "mine" (Created by you) shows only that. */
-  async goto(
-    tab: CustomizeTab = "Plugins",
-    filter: CatalogFilter = "discover"
-  ): Promise<void> {
-    await this.page.goto(
-      `/app/customize/${tab.toLowerCase()}${filter === "mine" ? "?filter=mine" : ""}`
-    );
+  async goto(tab: CustomizeTab = "Plugins"): Promise<void> {
+    await this.page.goto(`/app/customize/${tab.toLowerCase()}`);
     await expect(this.title(tab)).toBeVisible();
   }
 
@@ -59,30 +57,41 @@ export class CustomizePage {
     await expect(this.page).toHaveURL(/\/app\/customize\/skills$/);
   }
 
-  /** The user's own item is under Created by you, and not on Discover.
-   * Ends on Created by you. */
-  async expectCreatedByYou(tab: CustomizeTab, name: string): Promise<void> {
-    await this.goto(tab);
-    await this.search(name);
-    // The loaded list has no match; the loader would pass the count check.
+  /** The card is in a section of the current tab, such as "Your skills" or
+   * "From Onyx": the section's own page (Show all), searched for the name,
+   * lists it. A section's preview on the tab shows only its first rows, and
+   * a search on the tab lists every section's matches together. Ends on the
+   * section's page. */
+  async expectInSection(name: string, sectionTitle: string): Promise<void> {
+    const tab = /\/app\/customize\/(skills|plugins|integrations)\b/.exec(
+      new URL(this.page.url()).pathname
+    )?.[1];
+    expect(tab, "a Customize tab or item is open").toBeDefined();
+    const section = Object.entries(SECTIONS).find(([, title]) =>
+      title.test(sectionTitle)
+    )?.[0];
+    expect(section, `"${sectionTitle}" is a section`).toBeDefined();
+    await this.page.goto(`/app/customize/${tab}?section=${section}`);
     await expect(
-      this.page.getByRole("button", { name: "Clear search", exact: true })
+      this.page.getByRole("heading", {
+        level: 1,
+        name: sectionTitle,
+        exact: true,
+      })
     ).toBeVisible();
-    await expect(this.skillRow(name)).toHaveCount(0);
-    await this.goto(tab, "mine");
     await this.search(name);
-    await expect(this.skillRow(name)).toBeVisible();
+    await expect(this.card(name)).toBeVisible();
   }
 
-  /** Uninstall on the page of the user's own skill deletes it, after a
+  /** The trash on the page of the user's own skill deletes it, after a
    * confirmation, and returns to the skills. */
-  async deleteOwnSkillWithUninstall(name: string): Promise<void> {
+  async deleteOwnSkill(name: string): Promise<void> {
     await this.cardLink(name).click();
     await expect(this.page).toHaveURL(
       /\/app\/customize\/skills\/[0-9a-f-]{36}/
     );
     await this.page
-      .getByRole("button", { name: "Uninstall", exact: true })
+      .getByRole("button", { name: "Delete skill", exact: true })
       .click();
     const dialog = this.page.getByRole("dialog", { name: "Delete skill" });
     const response = this.page.waitForResponse(
@@ -96,9 +105,7 @@ export class CustomizePage {
     await expect(this.page).not.toHaveURL(/[0-9a-f-]{36}/);
   }
 
-  /** The link of a catalog card's name, which opens the item's page. The
-   * sidebar's Installed list has links with the same names, so look only in
-   * the cards. */
+  /** The link of a catalog card's name, which opens the item's page. */
   cardLink(name: string): Locator {
     return this.cards().getByRole("link", { name, exact: true });
   }
@@ -126,8 +133,8 @@ export class CustomizePage {
     return this.card(name);
   }
 
-  /** Connect on a catalog card: it turns the integration on and signs in
-   * when the integration needs the user's account. */
+  /** The "+" of a card: Connect of an integration, which turns it on and
+   * signs in when the integration needs the user's account. */
   connectButton(name: string): Locator {
     return this.page.getByRole("button", {
       name: `Connect ${name}`,
@@ -135,66 +142,55 @@ export class CustomizePage {
     });
   }
 
-  /** The "…" of an installed skill or plugin card, with Uninstall. */
-  moreButton(name: string): Locator {
+  /** The "+" of a skill or plugin card. */
+  enableButton(name: string): Locator {
     return this.page.getByRole("button", {
-      name: `More for ${name}`,
+      name: `Enable ${name}`,
       exact: true,
     });
   }
 
-  /** The "…" of an integration card, with Disconnect and Delete. */
-  integrationMenuButton(name: string): Locator {
+  /** The "…" of a card, with Disable, Disconnect, Delete and the links. */
+  moreButton(name: string): Locator {
     return this.page.getByRole("button", {
       name: `More actions for ${name}`,
       exact: true,
     });
   }
 
-  private disconnectMenuItem(): Locator {
-    return this.page.getByRole("menuitem", { name: "Disconnect", exact: true });
+  private menuItem(name: "Disable" | "Disconnect"): Locator {
+    return this.page.getByRole("menuitem", { name, exact: true });
   }
 
-  /** Whether the "…" menu of an integration card has Disconnect. A card
-   * with no Disconnect and no Delete has no menu. */
+  /** Clicks the "+" of a card. In the From sections it shows only while the
+   * pointer is on the card. */
+  private async clickPlus(name: string, plus: Locator): Promise<void> {
+    await this.card(name).hover();
+    await plus.click();
+  }
+
+  /** The "…" of an integration card has Disconnect: enabled, or disabled
+   * with the reason (Required). */
   private async expectDisconnectInMenu(
     name: string,
-    present: boolean
+    enabled: boolean
   ): Promise<void> {
-    const menu = this.integrationMenuButton(name);
-    if (!present && (await menu.count()) === 0) return;
-    await menu.click();
-    await expect(this.disconnectMenuItem()).toHaveCount(present ? 1 : 0);
+    await this.moreButton(name).click();
+    const item = this.menuItem("Disconnect");
+    if (enabled) await expect(item).toBeEnabled();
+    else await expect(item).toBeDisabled();
     await this.page.keyboard.press("Escape");
-    await expect(this.disconnectMenuItem()).toHaveCount(0);
+    await expect(item).toHaveCount(0);
   }
 
-  /** The plus of a catalog entry card: a link to the personal setup page,
-   * as is the whole card. */
-  setUpLink(name: string): Locator {
-    return this.integrationRow(name).getByRole("link", {
-      name: `Set up ${name}`,
-      exact: true,
-    });
-  }
-
-  /** Waits for a member's state of an integration on the catalog, with the
-   * same words as every surface: Connected has the badge and Disconnect in
-   * the card's "…" menu; Required has the badge and its state and no
-   * Disconnect; Not connected has Connect; Not available has its reason
-   * and no action; a catalog entry that the user can set up as their own
-   * has the Set up plus; an integration the user cannot see is absent.
-   * `reason` is the card's line of a Not available card. */
+  /** Waits for a member's state of an integration on the tab. Connected
+   * has no Connect and has Disconnect in the card's "…" menu. Not connected
+   * has the Connect "+". Required has the state in its card's line, and a
+   * disabled Disconnect that says why. An integration the user cannot see
+   * is absent. */
   async expectIntegrationState(
     name: string,
-    state:
-      | "connected"
-      | "required"
-      | "not_connected"
-      | "not_available"
-      | "set_up"
-      | "absent",
-    reason?: string
+    state: "connected" | "required" | "not_connected" | "absent"
   ): Promise<void> {
     const row = this.integrationRow(name);
     if (state === "absent") {
@@ -212,49 +208,22 @@ export class CustomizePage {
       return;
     }
     if (state === "not_connected") {
+      await row.hover();
       await expect(this.connectButton(name)).toBeVisible();
       return;
     }
-    await expect(this.connectButton(name)).toHaveCount(0);
-    if (state === "set_up") {
-      // A user who can set it up sees only Set up, not the member state.
-      await expect(this.setUpLink(name)).toBeVisible();
-      await expect(row.getByText("Not available", { exact: true })).toHaveCount(
-        0
-      );
-      return;
-    }
-    if (state === "not_available") {
-      await expect(
-        row.getByText("Not available", { exact: true })
-      ).toBeVisible();
-      await expect(
-        row.getByRole("button", { name: `Set up ${name}`, exact: true })
-      ).toHaveCount(0);
-      if (reason !== undefined)
-        await expect(row.getByText(reason, { exact: true })).toBeVisible();
-      return;
-    }
     if (state === "connected") {
-      await expect(row.getByText("Connected", { exact: true })).toBeVisible();
+      await expect(row).toBeVisible();
+      await expect(this.connectButton(name)).toHaveCount(0);
       await this.expectDisconnectInMenu(name, true);
       return;
     }
-    await expect(row.getByText("Required", { exact: true })).toBeVisible();
+    // The card's line joins its source and states with " · ".
+    await expect(row.getByText(/(^|· )Required( ·|$)/)).toBeVisible();
     await this.expectDisconnectInMenu(name, false);
   }
 
-  /** The card is in a section of the catalog, such as "From Onyx". */
-  async expectInSection(name: string, section: string): Promise<void> {
-    await expect(
-      this.page
-        .getByRole("region", { name: section, exact: true })
-        .locator(".opal-select-card")
-        .filter({ has: this.page.getByText(name, { exact: true }) })
-    ).toBeVisible();
-  }
-
-  /** Connects an integration that needs no sign-in from its catalog card. */
+  /** Connects an integration that needs no sign-in from its card's "+". */
   async connectIntegration(name: string): Promise<void> {
     const response = this.page.waitForResponse(
       (candidate) =>
@@ -262,7 +231,7 @@ export class CustomizePage {
           new URL(candidate.url()).pathname
         ) && candidate.request().method() === "PUT"
     );
-    await this.connectButton(name).click();
+    await this.clickPlus(name, this.connectButton(name));
     expect((await response).ok()).toBeTruthy();
     await this.expectIntegrationState(name, "connected");
   }
@@ -271,33 +240,33 @@ export class CustomizePage {
    * that tab. */
   async startOAuthConnect(name: string): Promise<Page> {
     const tab = this.page.context().waitForEvent("page");
-    await this.connectButton(name).click();
+    await this.clickPlus(name, this.connectButton(name));
     return tab;
   }
 
-  /** Disconnects an integration from the "…" menu of its card. */
+  /** Disconnects an integration from the "…" menu of its card. When plugins
+   * use it, a dialog asks to confirm first. */
   async disconnectIntegration(name: string): Promise<void> {
-    await this.integrationMenuButton(name).click();
-    await this.disconnectMenuItem().click();
+    await this.moreButton(name).click();
+    await this.menuItem("Disconnect").click();
+    const confirm = this.page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Disconnect", exact: true });
+    await expect(confirm.or(this.connectButton(name)).first()).toBeVisible();
+    if ((await confirm.count()) > 0) await confirm.click();
     await this.expectIntegrationState(name, "not_connected");
   }
 
-  /** Install from a plugin's catalog card. */
-  async installPlugin(name: string): Promise<void> {
-    await this.page
-      .getByRole("button", { name: `Install ${name}`, exact: true })
-      .click();
+  /** Enables a skill or plugin from the "+" of its card. */
+  async enable(name: string): Promise<void> {
+    await this.clickPlus(name, this.enableButton(name));
   }
 
-  /** Uninstall from the "…" menu of a plugin's catalog card. */
-  async uninstallPlugin(name: string): Promise<void> {
+  /** Disables a skill or plugin from the "…" menu of its card. */
+  async disable(name: string): Promise<void> {
     await this.moreButton(name).click();
-    await this.page
-      .getByRole("menuitem", { name: "Uninstall", exact: true })
-      .click();
-    await expect(
-      this.page.getByRole("button", { name: `Install ${name}`, exact: true })
-    ).toBeVisible();
+    await this.menuItem("Disable").click();
+    await expect(this.enableButton(name)).toHaveCount(1);
   }
 
   async search(query: string): Promise<void> {
@@ -340,7 +309,7 @@ export class CustomizePage {
         );
       }
     }
-    await addPage.openMoreOptions();
+    await addPage.openAdvanced();
     await expect(
       form.getByRole("combobox", { name: "Owner", exact: true })
     ).toHaveCount(0);

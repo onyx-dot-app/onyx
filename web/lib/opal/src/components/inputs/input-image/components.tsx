@@ -1,10 +1,9 @@
 "use client";
 
 import { cn } from "@opal/utils";
-import { SvgPlus, SvgX } from "@opal/icons";
+import { SvgEdit, SvgPlus, SvgX } from "@opal/icons";
 import { Hoverable } from "@opal/core";
-import { Tooltip } from "@opal/components/tooltip/components";
-import { Text } from "@opal/components/text/components";
+import { Button } from "@opal/components/buttons/button/components";
 import { useOpalStrings } from "@opal/strings";
 import { useImageDropzone } from "@opal/hooks/useImageDropzone";
 import type { RichStr } from "@opal/types";
@@ -116,8 +115,10 @@ export interface InputImageProps {
   /** Callback when file is rejected */
   onDropRejected?: (reason: string) => void;
 
-  /** Whether to show the edit overlay on hover (default: true) */
+  /** Whether to show the edit button over the image on hover (default: true) */
   showEditOverlay?: boolean;
+  /** The edit button's label. Default: "Edit". */
+  editLabel?: string;
 
   size?: number;
 
@@ -138,6 +139,7 @@ export default function InputImage({
   onDrop,
   onDropRejected,
   showEditOverlay = true,
+  editLabel,
   size = 120,
   className,
 }: InputImageProps) {
@@ -230,37 +232,24 @@ export default function InputImage({
                 <SvgPlus className="w-8 h-8 stroke-action-selection-05" />
               </div>
             )}
-
-            {showEditOverlay && isInteractive && hasImage && !isDragActive && (
-              <div className="absolute bottom-0 start-0 end-0 pointer-events-none">
-                <Hoverable.Item group="inputImage" variant="appear-on-hover">
-                  <div
-                    className={cn(
-                      "flex items-center justify-center",
-                      "pb-2.5 pt-1.5",
-                      "backdrop-blur-xs bg-mask-01",
-                      "pointer-events-none"
-                    )}
-                  >
-                    <div className="pointer-events-auto">
-                      <Tooltip tooltip={strings.edit} side="top">
-                        <div
-                          className={cn(
-                            "flex items-center justify-center",
-                            "px-1 py-0.5 rounded-08"
-                          )}
-                        >
-                          <Text color="text-03" font="secondary-action">
-                            {strings.edit}
-                          </Text>
-                        </div>
-                      </Tooltip>
-                    </div>
-                  </div>
-                </Hoverable.Item>
-              </div>
-            )}
           </button>
+
+          {/* A sibling of the image button: a button cannot hold a button. */}
+          {showEditOverlay && isInteractive && hasImage && !isDragActive && (
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+              <Hoverable.Item group="inputImage" variant="appear-on-hover">
+                <div className="pointer-events-auto">
+                  <Button
+                    prominence="secondary"
+                    icon={SvgEdit}
+                    onClick={handleClick}
+                  >
+                    {editLabel ?? strings.edit}
+                  </Button>
+                </div>
+              </Hoverable.Item>
+            </div>
+          )}
 
           {/* Remove button - top left corner (only when image is uploaded) */}
           {isInteractive && hasImage && onRemove && (
@@ -279,7 +268,7 @@ export default function InputImage({
                     "active:bg-theme-primary-06"
                   )}
                 >
-                  <SvgX className="h-4 w-4 stroke-text-inverted-05" />
+                  <SvgX className="h-4 w-4 stroke-theme-primary-foreground" />
                 </button>
               </Hoverable.Item>
             </div>

@@ -1,9 +1,5 @@
+import type { PluginRename, UserGroupInfo } from "@onyx-ai/shared/api";
 import type { AccountType, UserStatus } from "@/lib/types";
-
-export interface UserGroupInfo {
-  id: number;
-  name: string;
-}
 
 /** Backend response shape for user-management endpoints (`/manage/users*`). */
 export interface FullUserSnapshot {
@@ -62,12 +58,6 @@ export type StatusCountMap = {
 export interface PrivatePlugin {
   id: string;
   name: string;
-}
-
-export interface PluginRename {
-  plugin_id: string;
-  old_name: string;
-  new_name: string;
 }
 
 export interface TransferPrivatePluginsResponse {

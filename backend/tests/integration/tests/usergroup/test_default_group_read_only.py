@@ -28,10 +28,7 @@ ENTERPRISE_SKIP = pytest.mark.skipif(
 
 GROUP_URL = f"{API_SERVER_URL}/manage/admin/user-group"
 SPENDING_LIMITS_URL = f"{API_SERVER_URL}/admin/spending-limits"
-_SPENDING_LIMIT_CARD = {
-    "enabled": True,
-    "limits": [{"period": "DAILY", "token_budget": 1000}],
-}
+_SPENDING_LIMIT = {"period": "DAILY", "token_budget": 1000}
 
 
 @ENTERPRISE_SKIP
@@ -121,14 +118,24 @@ def test_default_group_rejects_every_non_membership_write(
         ),
         "delete": client.delete(f"{GROUP_URL}/{group.id}", headers=headers),
         # spending limits live on their own router, so they need their own guard
-        "spending_limit_pool": client.put(
-            f"{SPENDING_LIMITS_URL}/groups/{group.id}/pool",
-            json=_SPENDING_LIMIT_CARD,
+        "spending_limit_pool": client.post(
+            f"{SPENDING_LIMITS_URL}/groups/{group.id}/pool/limits",
+            json=_SPENDING_LIMIT,
             headers=headers,
         ),
-        "spending_limit_per_member": client.put(
+        "spending_limit_per_member": client.post(
+            f"{SPENDING_LIMITS_URL}/groups/{group.id}/per-member/limits",
+            json=_SPENDING_LIMIT,
+            headers=headers,
+        ),
+        "spending_limit_pool_switch": client.patch(
+            f"{SPENDING_LIMITS_URL}/groups/{group.id}/pool",
+            json={"enabled": False},
+            headers=headers,
+        ),
+        "spending_limit_per_member_switch": client.patch(
             f"{SPENDING_LIMITS_URL}/groups/{group.id}/per-member",
-            json=_SPENDING_LIMIT_CARD,
+            json={"enabled": False},
             headers=headers,
         ),
         "spending_limit_delete": client.delete(

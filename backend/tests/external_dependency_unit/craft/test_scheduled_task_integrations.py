@@ -10,8 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, object_session
 
 import onyx.integrations.craft as craft
-from onyx.agents.tools import InputMode, PendingToolInput, ToolInvocation
-from onyx.configs.constants import DEFAULT_PERSONA_ID, MessageType, NotificationType
+from onyx.configs.constants import DEFAULT_PERSONA_ID, NotificationType
 from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
@@ -19,7 +18,6 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     LinkValue,
     PluginInstallationPolicy,
-    QuestionOutcome,
     ScheduledTaskRunStatus,
     ScheduledTaskTriggerSource,
 )
@@ -28,10 +26,8 @@ from onyx.db.integration import (
     get_integration_by_id,
 )
 from onyx.db.models import (
-    ChatMessage,
     Integration,
     Notification,
-    QuestionRequest,
     ScheduledTask,
     ScheduledTask__RemovedIntegration,
     User,
@@ -53,7 +49,6 @@ from onyx.integrations.craft import (
     task_integration_problems,
 )
 from onyx.integrations.models import ActionSettings, ApprovalMode
-from onyx.llm.cancellation import CancellationSignal
 from onyx.scheduled_tasks.operations import remove_deleted_integration
 from onyx.server.features.scheduled_tasks.models import (
     TaskIntegrationProblem,
@@ -63,7 +58,6 @@ from onyx.server.features.scheduled_tasks.models import (
 from onyx.tools.models import (
     IntegrationChatRequest,
     IntegrationLinkConfiguration,
-    ToolContext,
 )
 from onyx.tools.tool_name import model_tool_name
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -380,152 +374,6 @@ def _connect_tool_ids(db_session: Session, owner: User, chat_id: UUID) -> set[st
     }
 
 
-@pytest.mark.parametrize(
-    "not_available", [False, True], ids=["sign-in", "not available"]
-)
-def test_a_run_asks_once_and_never_for_a_link_that_blocks_each_action(
-    db_session: Session, created: list[int], owner: User, not_available: bool
-) -> None:
-    blocked = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
-    asked = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
-    each_blocked = {"search": LinkValue.BLOCKED, "send_report": LinkValue.BLOCKED}
-    task_id = _create(
-        db_session, owner, [_link(blocked, each_blocked), _link(asked, {})]
-    )
-    if not_available:
-        blocked.installation_policy = asked.installation_policy = (
-            PluginInstallationPolicy.NOT_AVAILABLE
-        )
-        db_session.commit()
-    chat_id = _run_chat(db_session, task_id, owner)
-    assert _connect_tool_ids(db_session, owner, chat_id) & {
-        model_tool_name(blocked.name, "connect"),
-        model_tool_name(asked.name, "connect"),
-    } == {model_tool_name(asked.name, "connect")}
-
-    def connect_request(outcome: QuestionOutcome) -> None:
-        db_session.add(
-            QuestionRequest(
-                id=uuid4(),
-                chat_session_id=chat_id,
-                chat_message_id=response.id,
-                tool_call_id=f"call-{uuid4().hex}",
-                questions=[
-                    {
-                        "id": "connect",
-                        "header": "Connect",
-                        "question": "Connect it to continue.",
-                        "options": [],
-                        "connect": {"integration_id": asked.id, "name": asked.name},
-                    }
-                ],
-                outcome=outcome,
-            )
-        )
-        db_session.commit()
-
-    response = db_session.scalars(
-        select(ChatMessage).where(ChatMessage.chat_session_id == chat_id)
-    ).first() or ChatMessage(
-        chat_session_id=chat_id,
-        message="Report",
-        token_count=1,
-        message_type=MessageType.USER,
-    )
-    db_session.add(response)
-    db_session.flush()
-    # A request that a cancel closed is no answer: the run asks again.
-    connect_request(QuestionOutcome.CANCELLED)
-    assert model_tool_name(asked.name, "connect") in _connect_tool_ids(
-        db_session, owner, chat_id
-    )
-    connect_request(QuestionOutcome.ANSWERED)
-
-    assert model_tool_name(asked.name, "connect") not in _connect_tool_ids(
-        db_session, owner, chat_id
-    )
-
-
-@pytest.mark.parametrize(
-    "auth_mode, admin_change, needs_admin",
-    [
-        (INDIVIDUAL, None, False),
-        (SHARED, None, True),
-        (IntegrationAuthMode.NONE, "not_available", True),
-    ],
-    ids=["own sign-in", "shared sign-in", "not available"],
-)
-def test_a_run_waits_for_a_task_integration_it_cannot_use(
-    db_session: Session,
-    created: list[int],
-    owner: User,
-    auth_mode: IntegrationAuthMode,
-    admin_change: str | None,
-    needs_admin: bool,
-) -> None:
-    integration = _mcp(db_session, created, owner, auth_mode=auth_mode)
-    task_id = _create(db_session, owner, [_link(integration, {})])
-    if admin_change == "not_available":
-        integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
-    chat = create_chat_session(
-        db_session,
-        description="Report",
-        user_id=owner.id,
-        persona_id=DEFAULT_PERSONA_ID,
-    )
-    run = insert_run(
-        db_session=db_session,
-        task_id=task_id,
-        trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
-    )
-    mark_run_status(
-        db_session=db_session,
-        run_id=run.id,
-        status=ScheduledTaskRunStatus.RUNNING,
-        chat_session_id=chat.id,
-    )
-    db_session.commit()
-
-    tools = build_integration_chat_tools(
-        db_session,
-        owner,
-        IntegrationChatRequest(
-            persona_id=DEFAULT_PERSONA_ID,
-            integration_links=[],
-            approval_mode=ApprovalMode.INTERACTIVE,
-            chat_session_id=chat.id,
-        ),
-    )
-
-    [tool] = [
-        tool
-        for tool in tools
-        if tool.name == model_tool_name(integration.name, "connect")
-    ]
-    asked: list[tuple[int, bool]] = []
-    pending = PendingToolInput(
-        request_id="request", prompt="Connect", mode=InputMode.RESULT
-    )
-
-    def ask(
-        call_id: str,  # noqa: ARG001
-        integration_id: int,
-        name: str,  # noqa: ARG001
-        admin: bool,
-    ) -> PendingToolInput:
-        asked.append((integration_id, admin))
-        return pending
-
-    invocation = ToolInvocation(
-        call_id="call",
-        arguments={},
-        cancellation=CancellationSignal(),
-        update=lambda _: None,
-    )
-    assert tool.run(invocation, ToolContext(ask_to_connect=ask)) is pending
-    assert asked == [(integration.id, needs_admin)]
-
-
 def test_an_integration_deleted_during_the_check_does_not_block_the_run(
     db_session: Session, created: list[int], owner: User
 ) -> None:
@@ -575,45 +423,14 @@ def test_deleting_a_task_deletes_its_removed_integration_records(
     assert records() == []
 
 
-@pytest.mark.parametrize(
-    "default, allowed, offered",
-    [
-        (LinkValue.INHERIT, None, True),
-        (LinkValue.BLOCKED, None, False),
-        (LinkValue.INHERIT, frozenset(), False),
-    ],
-    ids=["unloaded actions", "blocked default", "no allowed action"],
-)
-def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_left(
-    db_session: Session,
-    created: list[int],
-    owner: User,
-    default: LinkValue,
-    allowed: frozenset[int] | None,
-    offered: bool,
+def test_a_run_gets_no_tool_of_a_task_integration_it_cannot_use(
+    db_session: Session, created: list[int], owner: User
 ) -> None:
-    integration, _ = make_mcp_integration(
-        db_session,
-        server_url=f"https://api-{uuid4().hex[:8]}.example.com/mcp",
-        name=f"task-mcp-{uuid4().hex[:8]}",
-        tools=(),
-    )
-    created.append(integration.id)
-    give_access(db_session, [integration])
-    task_id = _create(
-        db_session,
-        owner,
-        [
-            IntegrationLinkConfiguration(
-                integration_id=integration.id,
-                action_settings=ActionSettings(default=default),
-            )
-        ],
-    )
-    integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
-    db_session.commit()
+    """The run's agent finds it with its connector functions and shows a
+    connect card in the run's chat."""
+    integration = _mcp(db_session, created, owner, auth_mode=INDIVIDUAL)
+    task_id = _create(db_session, owner, [_link(integration, {})])
     chat_id = _run_chat(db_session, task_id, owner)
-
     names = {
         tool.name
         for tool in build_integration_chat_tools(
@@ -624,10 +441,9 @@ def test_a_not_available_integration_gets_a_connect_tool_only_with_an_action_lef
                 integration_links=[],
                 approval_mode=ApprovalMode.INTERACTIVE,
                 chat_session_id=chat_id,
-                allowed_integrations=(
-                    None if allowed is None else {integration.id: allowed}
-                ),
             ),
         )
     }
-    assert (model_tool_name(integration.name, "connect") in names) is offered
+    assert not any(
+        name.startswith(model_tool_name(integration.name, "")) for name in names
+    )

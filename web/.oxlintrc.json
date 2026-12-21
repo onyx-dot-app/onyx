@@ -92,8 +92,33 @@
       {
         "paths": [
           {
+            "name": "@/lib/answerText/codeFence",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/codeHighlight/language",
+            "message": "Import from @onyx-ai/shared/utils."
+          },
+          {
+            "name": "@/lib/widgets/document",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
+            "name": "@/lib/appearance/answerPalette",
+            "message": "Import from @onyx-ai/shared/widgets."
+          },
+          {
             "name": "lucide-react",
             "message": "Use icons from `@opal/icons`."
+          },
+          {
+            "name": "@opal/navigation",
+            "importNames": [
+              "useRoutePathname",
+              "useRouteSearchParams",
+              "RouteUrl"
+            ],
+            "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
           }
         ],
         "patterns": [
@@ -196,6 +221,7 @@
     {
       "files": ["src/**"],
       "rules": {
+        "style/no-duplicate-api-type": "error",
         "i18n/no-raw-jsx-text": "error"
       }
     },
@@ -326,8 +352,33 @@
           {
             "paths": [
               {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
                 "name": "lucide-react",
                 "message": "Use icons from `@opal/icons`."
+              },
+              {
+                "name": "@opal/navigation",
+                "importNames": [
+                  "useRoutePathname",
+                  "useRouteSearchParams",
+                  "RouteUrl"
+                ],
+                "message": "The rendered route follows a click late. Read the URL with `usePathname`, `useSearchParams` or `useUrl`: they follow the click at once. The rendered route is only for code that decides what is mounted for it."
               }
             ],
             "patterns": [
@@ -387,7 +438,6 @@
         "src/app/admin/documents/sets/new/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
         "src/app/admin/oauth-test/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/lib/timeline/chat/message/FileDisplay.tsx",
@@ -471,7 +521,6 @@
         "src/refresh-components/tiles/FileTile.tsx",
         "src/sections/Suggestions.tsx",
         "src/sections/actions/PolicyEditor.tsx",
-        "src/sections/actions/PolicyToggle.tsx",
         "src/sections/admin/AdminListHeader.tsx",
         "src/sections/cards/FileCard.tsx",
         "src/lib/chatScroll/components/ChatScrollContainer.tsx",
@@ -533,10 +582,7 @@
         "src/views/admin/connectors/AddConnectorPage/sections/AuthenticationAccountSection.tsx",
         "src/views/admin/connectors/CatalogPage.tsx",
         "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/SharingSettingsSection.tsx"
       ],
       "rules": {
         "opal/no-layout-div": "warn"
@@ -703,17 +749,13 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/feedback/page.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/anonymous/[[]id]/AnonymousPage.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/FullImageModal.tsx",
         "src/app/ee/admin/standard-answer/page.tsx",
         "src/lib/timeline/chat/message/Resubmit.tsx",
         "src/lib/timeline/chat/message/messageComponents/markdownUtils.tsx",
-        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx",
-        "src/views/admin/connectors/FederatedDetailPage/index.tsx",
-        "src/views/admin/connectors/OAuthCallbackPage/index.tsx",
-        "src/views/admin/connectors/OAuthFinalizePage/index.tsx"
+        "src/views/admin/connectors/ConnectorDetailPage/InlineFileManagement.tsx"
       ],
       "rules": {
         "opal/no-theme-bypass-classes": "warn"
@@ -747,7 +789,6 @@
         "src/app/admin/documents/feedback/DocumentFeedbackTable.tsx",
         "src/app/admin/documents/sets/DocumentSetCreationForm.tsx",
         "src/app/admin/documents/sets/page.tsx",
-        "src/app/admin/systeminfo/page.tsx",
         "src/app/app/components/AppPopup.tsx",
         "src/app/app/components/files/images/InMessageImage.tsx",
         "src/app/auth/forgot-password/page.tsx",
@@ -835,6 +876,22 @@
           "error",
           {
             "paths": [
+              {
+                "name": "@/lib/answerText/codeFence",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/codeHighlight/language",
+                "message": "Import from @onyx-ai/shared/utils."
+              },
+              {
+                "name": "@/lib/widgets/document",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
+              {
+                "name": "@/lib/appearance/answerPalette",
+                "message": "Import from @onyx-ai/shared/widgets."
+              },
               {
                 "name": "@playwright/test",
                 "importNames": ["test"],

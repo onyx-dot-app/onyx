@@ -30,6 +30,12 @@ from onyx.connectors.confluence.source_operations import (
     ConfluenceRestSpacePermissionsNotAvailableError,
     ConfluenceSpacePermissionsVariant,
 )
+from onyx.connectors.dealcloud.models import (
+    DealCloudEntryType,
+    DealCloudUser,
+    DealCloudUserGroup,
+    DealCloudUserGroupRef,
+)
 from onyx.connectors.egnyte.models import (
     EgnyteFile,
     EgnyteFolder,
@@ -80,6 +86,7 @@ from onyx.connectors.slack.source_operations import (
     SlackAuthTestResponse,
     SlackChannelMembersPage,
     SlackChannelsPage,
+    SlackOrgChannelsPage,
     SlackTeamsPage,
     SlackUsersPage,
 )
@@ -153,8 +160,22 @@ def _configure_confluence_rest_spy(spy: MagicMock) -> None:
 def _configure_slack_spy(spy: MagicMock) -> None:
     """A Grid org with one workspace, where the bot sees one channel with one
     member and one user, so the checks that read an item after they find one
-    run."""
+    run. The account has an Org Admin token for the same org that can search
+    its one private channel."""
     spy.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    spy.check_org_admin_auth.return_value = SlackAuthTestResponse(
+        ok=True,
+        enterprise_id="E1",
+        is_enterprise_install=True,
+        granted_scopes=["admin.conversations:read", "admin.conversations:write"],
+    )
+    spy.search_org_private_channels.side_effect = lambda **_kwargs: iter(
+        [
+            SlackOrgChannelsPage(
+                conversations=[{"id": "G1", "name": "secret"}], total_count=1
+            )
+        ]
+    )
     spy.list_teams.side_effect = lambda **_kwargs: iter(
         [SlackTeamsPage(teams=[{"id": "T1", "name": "Acme"}])]
     )
@@ -406,7 +427,8 @@ def _configure_zendesk_spy(spy: MagicMock) -> None:
     spy.iterate_organizations.side_effect = lambda: iter([[ZendeskOrganization(id=1)]])
     spy.iterate_organization_users.side_effect = lambda **_kwargs: iter([[]])
     spy.list_user_segments.return_value = []
-    spy.count_brands.return_value = 1
+    spy.list_brand_ids.return_value = [1]
+    spy.iterate_brand_memberships.side_effect = lambda: iter([[]])
 
 
 def _configure_azure_datalake_spy(spy: MagicMock) -> None:
@@ -464,6 +486,28 @@ def _configure_asana_spy(spy: MagicMock) -> None:
     )
     spy.iterate_task_stories.side_effect = lambda **_kwargs: iter(
         [{"gid": "5", "resource_subtype": "comment_added"}]
+    )
+
+
+def _configure_dealcloud_spy(spy: MagicMock) -> None:
+    """One object holding one entry, and one group that reads everything, so
+    the checks reach the row read and the group read."""
+    spy.list_entry_types.return_value = [
+        DealCloudEntryType(
+            id=2014, api_name="Company", plural_name="Companies", entry_list_type=1
+        )
+    ]
+    spy.list_entry_ids.return_value = [7]
+    spy.list_active_users.return_value = [DealCloudUser(id=1, email="a@example.com")]
+    spy.list_user_groups.return_value = [DealCloudUserGroupRef(id=5)]
+    spy.get_user_group.return_value = DealCloudUserGroup.model_validate(
+        {
+            "id": 5,
+            "name": "All",
+            "readData": "All",
+            "entryLevelCapabilities": {"read": {"allEntryListsAllowed": True}},
+            "users": [1],
+        }
     )
 
 
@@ -570,6 +614,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
     DocumentSource.SMB: [_configure_smb_spy],
+    DocumentSource.DEALCLOUD: [_configure_dealcloud_spy],
 }
 
 # The connector config the checks read, per source (default: empty). Every
@@ -609,6 +654,9 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
             "path_prefix": "docs",
             "share_permissions_confirmed": True,
         }
+    ],
+    DocumentSource.DEALCLOUD: [
+        {"base_url": "https://example.dealcloud.com", "entry_types": ["Company"]}
     ],
 }
 

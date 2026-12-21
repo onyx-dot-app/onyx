@@ -51,9 +51,9 @@ export class ChatPage {
   readonly humanMessageBubbles: Locator;
   readonly aiMessages: Locator;
   readonly agentResultsFollowUps: Locator;
-  /** The chat's activity card, which opens when agents start. */
+  /** The chat's activity menu, which opens when agents start. */
   readonly activityPanel: Locator;
-  /** One Stop button per live agent in the activity card. */
+  /** One Stop button per live agent in the activity menu. */
   readonly stopAgentButtons: Locator;
   /** One row per message; far from the viewport, an empty placeholder. */
   readonly messageRows: Locator;
@@ -94,7 +94,7 @@ export class ChatPage {
     this.agentResultsFollowUps = this.scrollContainer.locator(
       "[data-agent-results]"
     );
-    this.activityPanel = page.getByRole("region", { name: "Activity" });
+    this.activityPanel = page.getByRole("menu", { name: "Activity" });
     this.stopAgentButtons = this.activityPanel.getByRole("button", {
       name: /^Stop /,
     });
@@ -121,7 +121,11 @@ export class ChatPage {
     this.modelPills = this.modelSelector.locator(
       "button:not([aria-label='Add Model'])"
     );
-    this.modelPopover = page.getByRole("dialog");
+    // The listbox keeps its name in every view; the search field is gone in
+    // the settings view.
+    this.modelPopover = page.locator(".opal-dropdown").filter({
+      has: page.getByRole("listbox", { name: "Search models..." }),
+    });
     this.modelSearchInput =
       this.modelPopover.getByPlaceholder("Search models...");
     this.modelOptions = this.modelPopover.locator("[data-interactive-state]");
@@ -517,9 +521,9 @@ export class ChatPage {
     once = false
   ): Promise<PanelFrame[]> {
     await this.page.evaluate((once) => {
-      const panel = document.querySelector(
-        'aside[aria-label="Files"]'
-      )?.parentElement;
+      // The panel holds its content in a box of the content's full width.
+      const panel = document.querySelector('aside[aria-label="Files"]')
+        ?.parentElement?.parentElement;
       const row = panel?.parentElement?.parentElement?.parentElement;
       const pageColumn = document.querySelector("[data-app-page]");
       if (!panel || !row || !pageColumn)
@@ -654,6 +658,13 @@ export class ChatPage {
     if (skills) await this.waitForChatSkills();
   }
 
+  async goBackToSession(sessionId: string): Promise<void> {
+    await this.page.goBack();
+    await this.page.waitForURL(
+      (url) => url.searchParams.get("chatId") === sessionId
+    );
+  }
+
   /** Shares the open chat with the organization and opens its shared view,
    *  where the viewer only reads the chat. */
   async openSharedView(): Promise<void> {
@@ -678,7 +689,55 @@ export class ChatPage {
 
   /** With `skills`, also waits until the composer has the user's chat
    * skills, so that `/` opens the picker at once. */
-  /** Stops one live agent, by its name, from the activity card. */
+  private get activityButton(): Locator {
+    return this.page.getByRole("button", { name: "Activity", exact: true });
+  }
+
+  /** Opens the activity menu when its button shows and it is closed. The
+   * menu also opens by itself, so a caller retries around this. */
+  private async showActivityMenu(): Promise<void> {
+    if (
+      (await this.activityButton.isVisible()) &&
+      !(await this.activityPanel.isVisible())
+    )
+      await this.activityButton.click();
+  }
+
+  /** Closes the activity menu. Open, it covers the top messages of the
+   * chat, and their buttons take no click. */
+  async hideActivityMenu(): Promise<void> {
+    await expect(async () => {
+      if (await this.activityPanel.isVisible())
+        await this.activityButton.click();
+      await expect(this.activityPanel).toBeHidden({ timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The activity menu lists a live agent. A press outside closes the
+   * menu, so this opens it first. */
+  async expectLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      await expect(this.stopAgentButtons.first()).toBeVisible({
+        timeout: 2000,
+      });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** The chat has no live agent. A closed menu shows no agent at all, so
+   * this reads the open menu, or a chat with no Activity button. */
+  async expectNoLiveAgents(): Promise<void> {
+    await expect(async () => {
+      await this.showActivityMenu();
+      // The menu can open by itself just before the click, which then
+      // closes it.
+      if (await this.activityButton.isVisible())
+        await expect(this.activityPanel).toBeVisible({ timeout: 2000 });
+      await expect(this.stopAgentButtons).toHaveCount(0, { timeout: 2000 });
+    }).toPass({ timeout: 15000 });
+  }
+
+  /** Stops one live agent, by its name, from the activity menu. */
   async stopAgent(name: string): Promise<void> {
     await this.activityPanel.getByText(name, { exact: true }).hover();
     await this.activityPanel
@@ -1051,6 +1110,10 @@ export class ChatPage {
 
   async expectCompleteAnswers(count: number): Promise<void> {
     await expect(this.aiMessages).toHaveCount(count);
+    await expect(this.inputBar.container).toHaveAttribute(
+      "data-accepts-send",
+      "true"
+    );
     await expect(this.inputBar.sendButton).toBeDisabled();
   }
 
@@ -1190,6 +1253,19 @@ export class ChatPage {
   async closeModelPicker(): Promise<void> {
     await this.page.keyboard.press("Escape");
     await expect(this.modelPopover).toBeHidden();
+  }
+
+  /** Searches the model picker for `query`, returns unique trimmed option texts, and closes it. */
+  async getModelOptionTexts(query: string): Promise<string[]> {
+    if (await this.modelPopover.isVisible()) {
+      await this.closeModelPicker();
+    }
+    await this.openModelList(query);
+    const optionTexts = await this.modelPopover
+      .getByRole("option")
+      .allTextContents();
+    await this.closeModelPicker();
+    return Array.from(new Set(optionTexts.map((text) => text.trim())));
   }
 
   /** The settings button shows only while its row is hovered. */

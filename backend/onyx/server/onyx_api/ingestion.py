@@ -59,6 +59,12 @@ logger = setup_logger()
 # How long a delete request waits for an in-flight index write of the document.
 _DELETE_WRITE_LOCK_WAIT_S = 30
 
+MISSING_CC_PAIR_ID_WARNING = (
+    "The request has no cc_pair_id, so Onyx uses the default "
+    "connector-credential pair, which is public to every user. A later release "
+    "will require cc_pair_id."
+)
+
 # not using /api to avoid confusion with nginx api path routing
 router = APIRouter(prefix="/onyx-api", tags=PUBLIC_API_TAGS)
 
@@ -150,6 +156,7 @@ def upsert_ingestion_doc(
 
     document = Document.from_base(doc_info.document)
 
+    uses_default_cc_pair = not doc_info.cc_pair_id
     target_cc_pair_id = doc_info.cc_pair_id or DEFAULT_CC_PAIR_ID
     cc_pair = get_connector_credential_pair_from_id(
         db_session=db_session,
@@ -193,6 +200,15 @@ def upsert_ingestion_doc(
         raise OnyxError(
             OnyxErrorCode.VALIDATION_ERROR,
             "Document ID is reserved for a user file",
+        )
+
+    # Logged before the writes: a failed secondary write can leave the document
+    # public in the primary index.
+    if uses_default_cc_pair:
+        logger.warning(
+            "Ingestion request without cc_pair_id: writing document %s to the "
+            "default connector-credential pair, which is public.",
+            document.id,
         )
 
     # On the playground, documents pushed here count against the chunk limit, as
@@ -260,6 +276,7 @@ def upsert_ingestion_doc(
     return IngestionResult(
         document_id=document.id,
         already_existed=indexing_pipeline_result.new_docs == 0,
+        warnings=[MISSING_CC_PAIR_ID_WARNING] if uses_default_cc_pair else [],
     )
 
 

@@ -112,6 +112,8 @@ export interface DropdownRowProps {
 export interface DropdownCustom extends DropdownRowBase {
   kind: "custom";
   id: string;
+  /** Marks the row as selected (for foldable group defaults and `aria-selected`). */
+  selected?: boolean;
   onActivate?: (views: DropdownViews) => void;
   onSecondary?: (views: DropdownViews) => void;
   /** Stay open after `onActivate`. */
@@ -176,6 +178,11 @@ export type DropdownSearch = Omit<
   Record<`data-${string}`, string | undefined> & {
     placeholder: string;
     onChange?: (query: string) => void;
+    /**
+     * For a view's search: a Back button in the place of the search icon,
+     * with this accessible name. It goes back one view, so the view needs no Back row.
+     */
+    back?: string;
   };
 
 /**
@@ -190,6 +197,8 @@ export interface DropdownView {
   search?: DropdownSearch;
   /** The list's width while this view is on top; else the list's own. */
   width?: DropdownWidth;
+  /** Max height of this view's scroll region; else the list's own. */
+  maxHeight?: string;
 }
 
 /**

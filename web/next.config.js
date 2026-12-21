@@ -8,6 +8,10 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 const nextConfig = {
   productionBrowserSourceMaps: false,
   poweredByHeader: false,
+  // React sends the page's preloads as a `Link` response header too, up to
+  // this length. Next's default of 6000 is more than the 4 KB that nginx
+  // reads a response's headers into by default, and nginx then answers 502.
+  reactMaxHeadersLength: 2000,
   output: "standalone",
   typescript: {
     ignoreBuildErrors: process.env.SKIP_TYPE_CHECK === "1",
@@ -18,8 +22,9 @@ const nextConfig = {
     useTypeScriptCli: true,
     // Next truncates larger bodies before they reach the API catch-all. This
     // applies when requests reach Next directly (local dev); nginx and the Helm
-    // ingress send /api to the backend. Skill uploads allow a 25 MiB ZIP.
-    proxyClientMaxBodySize: "32mb",
+    // ingress send /api to the backend. Browser file chooser uploads allow
+    // 50 MiB in all, plus the multipart overhead.
+    proxyClientMaxBodySize: "64mb",
   },
   transpilePackages: ["@onyx-ai/opal", "@onyx-ai/shared"],
   typedRoutes: true,
@@ -69,6 +74,16 @@ const nextConfig = {
           },
         ],
       },
+      // Chat visuals run in sandboxed frames with an opaque origin, which
+      // load the interface fonts and the icon font as cross-origin requests.
+      ...[
+        "/_next/static/media/:path*",
+        "/fonts/:path*",
+        "/widget-libs/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
+      })),
     ];
   },
   async rewrites() {
@@ -175,6 +190,12 @@ const nextConfig = {
       {
         source: "/admin/mcp-actions/:path*",
         destination: "/admin/integrations",
+        permanent: false,
+      },
+      // Sandbox status moved into Service Status.
+      {
+        source: "/admin/sandbox",
+        destination: "/admin/service-status",
         permanent: false,
       },
       {

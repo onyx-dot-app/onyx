@@ -15,6 +15,7 @@ var (
 	// own project name when it is empty.
 	rootProject  string
 	rootIsolated bool
+	rootOwnData  bool
 )
 
 func flagProjectName() string { return rootProject }
@@ -24,6 +25,7 @@ type RootOptions struct {
 	Debug    bool
 	Project  string
 	Isolated bool
+	OwnData  bool
 }
 
 // NewRootCommand creates the root command.
@@ -45,6 +47,7 @@ func NewRootCommand() *cobra.Command {
 			})
 			rootProject = opts.Project
 			rootIsolated = opts.Isolated
+			rootOwnData = opts.OwnData
 		},
 		Version: fmt.Sprintf("%s\ncommit %s", Version, Commit),
 	}
@@ -52,6 +55,8 @@ func NewRootCommand() *cobra.Command {
 	cmd.PersistentFlags().BoolVar(&opts.Debug, "debug", false, "run in debug mode")
 	cmd.PersistentFlags().StringVar(&opts.Project, "project", "", "Infrastructure project (default: saved shared or isolated target)")
 	cmd.PersistentFlags().BoolVar(&opts.Isolated, "isolated", false, "Use this worktree's separate infrastructure and data")
+	cmd.PersistentFlags().BoolVar(&opts.OwnData, "own-data", false, "Use this worktree's own data on the servers that own-data worktrees share")
+	cmd.MarkFlagsMutuallyExclusive("isolated", "own-data")
 
 	cmd.AddCommand(NewAuditCommand())
 	cmd.AddCommand(NewBackendCommand())
@@ -75,6 +80,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewStampCommand())
 	cmd.AddCommand(NewRunCICommand())
 	cmd.AddCommand(NewScreenshotDiffCommand())
+	cmd.AddCommand(NewSeedCommand())
 	cmd.AddCommand(NewStackCommand())
 	cmd.AddCommand(NewTestCommand())
 	cmd.AddCommand(NewCoverageCommand())
@@ -88,7 +94,7 @@ func NewRootCommand() *cobra.Command {
 	cmd.AddCommand(NewInstallSkillCommand())
 	cmd.AddCommand(NewReleaseCommand())
 	groups := map[string][]string{
-		"local":       {"stack", "backend", "web", "desktop", "dev", "craft-dev"},
+		"local":       {"stack", "seed", "backend", "web", "desktop", "dev", "craft-dev"},
 		"infra":       {"compose", "env", "logs", "pull", "db", "object-store"},
 		"quality":     {"test", "coverage", "type-coverage", "fmt", "lint", "check-getattr", "check-lazy-imports", "audit"},
 		"ci":          {"run-ci", "trace", "screenshot-diff"},

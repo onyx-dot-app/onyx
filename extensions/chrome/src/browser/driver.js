@@ -8,7 +8,7 @@ const MAX_SNAPSHOT_CHARS = 20_000;
 const MAX_TABS = 8;
 const POLL_MS = 100;
 // User input in a tab holds it this long after the last input.
-const HUMAN_HOLD_MS = 8_000;
+const HUMAN_HOLD_MS = 3_000;
 // Input events up to this long after an agent dispatch are the agent's.
 const AGENT_INPUT_MARGIN_MS = 400;
 const HUMAN_BINDING = "__onyxHumanInput";
@@ -40,13 +40,15 @@ const outsideMessage = (url) =>
   `${originOf(url) ?? url} is not a site that this chat may use yet. ` +
   "Open the page URL with browser_open, so Onyx asks the user to allow the site.";
 
+// Match the clock used by event timestamps in the page.
+const inputTime = () => performance.timeOrigin + performance.now();
+
 function humanControlError(tabId) {
-  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - Date.now()) / 1000));
+  const seconds = Math.max(1, Math.ceil(((tabStates.get(tabId)?.humanUntil ?? 0) - inputTime()) / 1000));
   return new OperationError(
     "human_control",
-    `The user is using this tab. Control returns ${HUMAN_HOLD_MS / 1000} seconds after their last input, ` +
-      `in about ${seconds} seconds if they stop now. Wait at least that long before you try again, ` +
-      "or ask the user in chat to stop."
+    `A click or key press paused actions on this tab. Wait about ${seconds} seconds, then check the page before retrying. ` +
+      "The user can keep watching. Moving the pointer or scrolling does not pause actions."
   );
 }
 
@@ -62,7 +64,7 @@ const HUMAN_INPUT_SCRIPT = `(() => {
   for (const type of ["pointerdown", "keydown"]) {
     addEventListener(type, (event) => {
       if (!event.isTrusted) return;
-      try { ${HUMAN_BINDING}(type); } catch {}
+      try { ${HUMAN_BINDING}(String(performance.timeOrigin + event.timeStamp)); } catch {}
     }, true);
   }
 })()`;
@@ -136,7 +138,7 @@ export function forgetTab(tabId) {
 }
 
 export function isHumanControlled(tabId) {
-  return (tabStates.get(tabId)?.humanUntil ?? 0) > Date.now();
+  return (tabStates.get(tabId)?.humanUntil ?? 0) > inputTime();
 }
 
 const send = (tabId, method, params = {}) => chrome.debugger.sendCommand({ tabId }, method, params);
@@ -177,6 +179,7 @@ export function attach(tabId) {
     await send(tabId, "Page.addScriptToEvaluateOnNewDocument", { source: HUMAN_INPUT_SCRIPT, worldName: WORLD });
     const frames = await frameUrls(tabId);
     state.mainFrameId = frames.keys().next().value ?? null;
+    state.mainFrameUrl = frames.get(state.mainFrameId)?.url;
     for (const frameId of frames.keys()) {
       const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD }).catch(() => null);
       // A frame that navigates meanwhile is gone; its next document gets the script.
@@ -207,7 +210,6 @@ export async function detach(tabId) {
 export function handleEvent({ tabId }, method, params) {
   const state = tabStates.get(tabId);
   if (!state) return;
-  const now = Date.now();
   if (method === "Page.javascriptDialogOpening") {
     const message = String(params.message ?? "").slice(0, 2000);
     state.dialog = { type: params.type, message, origin: params.url ?? "" };
@@ -220,19 +222,28 @@ export function handleEvent({ tabId }, method, params) {
     state.commits += 1;
     if (!params.frame?.parentId) {
       state.pageCommits += 1;
+      state.mainFrameId = params.frame.id;
+      state.mainFrameUrl = params.frame.url;
+      if (!state.glowOrigins?.includes(originOf(params.frame.url)))
+        state.glowUntil = 0;
+      state.cursorContext = null;
       clearTabRefs(state);
     }
+  } else if (method === "Page.domContentEventFired" && state.glowUntil > Date.now()) {
+    // A click can replace the document between calls. Restore the frame
+    // without extending the idle timeout.
+    void cursorCall(tabId, ["glow", 0, 0]);
   } else if (method === "Page.navigatedWithinDocument") {
     // A child frame's fragment change is not the page's move.
     if (params.frameId === state.mainFrameId) {
       state.commits += 1;
       state.pageCommits += 1;
     }
-  } else if (
-    method === "Runtime.bindingCalled" &&
-    params.name === HUMAN_BINDING &&
-    now > state.agentInputUntil + AGENT_INPUT_MARGIN_MS
-  ) {
+  } else if (method === "Runtime.bindingCalled" && params.name === HUMAN_BINDING) {
+    const now = inputTime();
+    // A busy page can deliver the agent's own input after the margin expires.
+    const eventTime = Number(params.payload) || now;
+    if (eventTime <= state.agentInputUntil + AGENT_INPUT_MARGIN_MS) return;
     state.humanUntil = now + HUMAN_HOLD_MS;
     clearTabRefs(state);
   }
@@ -632,7 +643,7 @@ async function actionPoint(ctx, objectId, { scroll = true } = {}) {
 async function input(ctx, method, params) {
   await checkLive(ctx);
   const state = stateOf(ctx.tabId);
-  state.agentInputUntil = Date.now() + 1_000;
+  state.agentInputUntil = inputTime() + 1_000;
   const sent = send(ctx.tabId, method, params);
   sent.catch(() => {});
   let waiter;
@@ -643,7 +654,7 @@ async function input(ctx, method, params) {
     await Promise.race([sent, dialogOpened]);
   } finally {
     state.dialogWaiters = state.dialogWaiters.filter((resolve) => resolve !== waiter);
-    state.agentInputUntil = Date.now();
+    state.agentInputUntil = inputTime();
   }
 }
 
@@ -949,9 +960,11 @@ function isConnected() {
 
 /** Glow around the page while the agent works in the tab, kept for
  * GLOW_IDLE_MS after the last call. Not awaited: the call never waits for it. */
-function glowTab(tabId) {
+function glowTab(grant, tabId) {
   const state = tabStates.get(tabId);
-  if (state) state.glowUntil = Date.now() + GLOW_IDLE_MS;
+  if (!state || !pageShared(grant, state.mainFrameUrl ?? "")) return;
+  state.glowOrigins = grant.origins;
+  state.glowUntil = Date.now() + GLOW_IDLE_MS;
   void cursorCall(tabId, ["glow", 0, 0]);
   glowRefresh ||= setInterval(refreshGlows, GLOW_REFRESH_MS);
 }
@@ -1120,13 +1133,15 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       const url = optString(params, "url") === undefined ? undefined : normalizeUrl(params.url);
       if (url !== undefined && !isShared(grant, url)) throw fail(outsideMessage(url));
       if (params.newTab !== true && grant.current != null) {
-        // Without a URL, the call reads nothing of the page and does not
-        // attach: the tab may be on any site.
-        if (url === undefined) await checkTab(grant, grant.current, true);
-        else await sharedTab(grant, grant.current, { leaving: true, writable: true });
-        if (url !== undefined) {
+        if (url === undefined) {
+          // A side panel starts on an existing tab. The relay only attaches
+          // it after site approval, even though open can list any tab.
+          const tab = await checkTab(grant, grant.current, true);
+          if (pageShared(grant, tab.url ?? "")) glowTab(grant, grant.current);
+        } else {
+          await sharedTab(grant, grant.current, { leaving: true, writable: true });
           await navigateTab(grant, grant.current, { url }, "domcontentloaded", deadline);
-          glowTab(grant.current);
+          glowTab(grant, grant.current);
         }
         return result(grant.current);
       }
@@ -1157,7 +1172,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           () => new OperationError("timeout", "The page did not start to load in time. Check browser_status.")
         );
       await waitForReady(tab.id, "domcontentloaded", deadline);
-      glowTab(tab.id);
+      glowTab(grant, tab.id);
       return result(tab.id);
     }
     case "navigate": {
@@ -1173,7 +1188,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
         await hooks.setCurrent(tabId);
         await navigateTab(grant, tabId, url === undefined ? { history } : { url: normalizeUrl(url) }, "load", deadline);
         // The new page has no glow yet
-        glowTab(tabId);
+        glowTab(grant, tabId);
       } catch (error) {
         // A refused move from a page that the chat may not use leaves no
         // attachment behind.
@@ -1194,7 +1209,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       if (optString(params, "screenshotPath") !== undefined)
         throw invalid("screenshot_path is not available in the user's Chrome.");
       await hooks.setCurrent(tabId);
-      glowTab(tabId);
+      glowTab(grant, tabId);
       // A snapshot that ran past its deadline may end after a newer one; only
       // the newest snapshot that is still in time changes the tab's refs.
       const late = () =>
@@ -1227,7 +1242,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       const tabId = resolveTab(grant, params);
       await sharedTab(grant, tabId, { writable: true });
       await hooks.setCurrent(tabId);
-      glowTab(tabId);
+      glowTab(grant, tabId);
       const message = await act({ grant, tabId, deadline }, params);
       return result(tabId, message === undefined ? {} : { message });
     }
@@ -1239,7 +1254,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       const hasTarget = target.ref !== undefined || target.selector !== undefined;
       if (!hasTarget && text === undefined && urlIncludes === undefined)
         throw invalid("Pass ref, selector, text or urlIncludes.");
-      glowTab(tabId);
+      glowTab(grant, tabId);
       // A ref inside a child frame needs that frame's document unchanged; a
       // selector or a ref in the page itself needs only the page's.
       const refKey =
@@ -1329,6 +1344,7 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       state.dialog = null;
       clearTabRefs(state);
       await hooks.setCurrent(tabId);
+      glowTab(grant, tabId);
       return result(tabId);
     }
     case "evaluate":

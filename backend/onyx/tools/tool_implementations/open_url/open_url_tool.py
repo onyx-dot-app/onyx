@@ -530,9 +530,7 @@ class OpenURLTool(Tool):
     def id(self) -> int:
         return self._id
 
-    @property
-    def code_mode_exposure(self) -> CodeModeExposure:
-        return CodeModeExposure.IMMEDIATE
+    code_mode_exposure = CodeModeExposure.IMMEDIATE
 
     @property
     def name(self) -> str:

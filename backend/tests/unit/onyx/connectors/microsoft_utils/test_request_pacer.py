@@ -13,6 +13,7 @@ from office365.runtime.auth.token_response import TokenResponse
 from office365.sharepoint.client_context import ClientContext
 from typing_extensions import override
 
+from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
 from onyx.connectors.interfaces import SourceApiLimiter
 from onyx.connectors.microsoft_utils import graph_client as graph_client_module
 from onyx.connectors.microsoft_utils.drive_items import (
@@ -419,3 +420,30 @@ def test_every_request_of_a_rest_context_costs_a_rest_call(
     sleep_and_retry(context.web.role_assignments.get(), "list_role_assignments")
 
     assert limiter.costs == [RU_COSTS[MicrosoftCall.REST]]
+
+
+def test_the_requests_of_an_sdk_client_have_a_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    timeouts: list[float | None] = []
+
+    def _get(**kwargs: Any) -> requests.Response:
+        timeouts.append(kwargs.get("timeout"))
+        return _response(200)
+
+    monkeypatch.setattr("office365.runtime.client_request.requests.get", _get)
+    graph = prepare_sdk_client(
+        GraphClient(lambda: {"token_type": "Bearer", "access_token": "token"}),
+        lambda: None,
+    )
+    rest = prepare_sdk_client(
+        ClientContext("https://tenant.sharepoint.com/sites/a").with_access_token(
+            lambda: TokenResponse(access_token="token", token_type="Bearer")
+        ),
+        lambda: None,
+    )
+
+    sleep_and_retry(graph.me.get(), "get_me")
+    sleep_and_retry(rest.web.get(), "get_web")
+
+    assert timeouts == [REQUEST_TIMEOUT_SECONDS, REQUEST_TIMEOUT_SECONDS]

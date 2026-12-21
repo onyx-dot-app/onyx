@@ -1,8 +1,16 @@
 "use client";
 
+import CustomizePanel from "@/sections/customize/CustomizePanel";
+import { useListCrumb } from "@/sections/customize/useListCrumb";
 import { useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { Badge, Button, MessageCard, type TableColumn } from "@opal/components";
+import {
+  Badge,
+  Button,
+  MessageCard,
+  type TableCellValue,
+  type TableColumn,
+} from "@opal/components";
 import AdminTable, { AdminNameCell } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import {
@@ -11,10 +19,9 @@ import {
   Section,
   toast,
 } from "@opal/layouts";
-import { SvgXCircle } from "@opal/icons";
+import { SvgTrash, SvgXCircle } from "@opal/icons";
 import { SvgUnPlugged } from "@opal/illustrations";
 import { useNavigation, useParams, usePathname } from "@opal/navigation";
-import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import { useScreenSize } from "@opal/hooks";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
@@ -57,11 +64,16 @@ import CustomizeLayout from "@/sections/customize/CustomizeLayout";
 import { AdminSourceFilter } from "@/sections/customize/AdminTable";
 import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 
+type AdminState = Parameters<
+  ReturnType<typeof useIntegrationStateCopy>["adminLabel"]
+>[0];
+
 /** A row of the admin table: an integration, or a catalog entry that the
- * user can set up. */
-type Row =
+ * user can set up, with its access, or what it waits for. */
+type Row = (
   | { integration: AdminIntegration; entry?: never }
-  | { entry: CatalogIntegrationView; integration?: never };
+  | { entry: CatalogIntegrationView; integration?: never }
+) & { state: AdminState };
 
 function rowId(row: Row): string {
   return row.integration
@@ -84,6 +96,8 @@ function setUpHref(row: Row) {
  * subpages in its place, from the URL. */
 export default function IntegrationsPage() {
   const t = useTranslations("admin.integrations");
+  const detailCopy = useTranslations("customize.detail");
+  const listCrumb = useListCrumb("integrations");
   const locale = useLocale();
   const navigation = useNavigation();
   const params = useParams<{ integrationId?: string }>();
@@ -124,9 +138,7 @@ export default function IntegrationsPage() {
   const hasRequested = requested.total > 0 || requested.failed;
   const integrations = sortIntegrations(data ?? [], locale).filter(
     (integration) =>
-      (kind === null ||
-        integration.kind === kind ||
-        (kind === "onyx" && integration.catalog_key !== null)) &&
+      (kind === null || integration.kind === kind) &&
       `${integration.name} ${integration.description ?? ""}`
         .toLocaleLowerCase()
         .includes(search)
@@ -144,7 +156,13 @@ export default function IntegrationsPage() {
       .map((integration) => integration.catalog_key)
   );
   const rows: Row[] = [
-    ...integrations.map((integration) => ({ integration })),
+    ...integrations.map((integration) => ({
+      integration,
+      state:
+        integration.setup_reason === null
+          ? integration.state
+          : stateCopy.adminSetupState(integration),
+    })),
     ...(catalog.data ?? [])
       .filter(
         (entry) =>
@@ -155,7 +173,7 @@ export default function IntegrationsPage() {
             .toLocaleLowerCase()
             .includes(search)
       )
-      .map((entry) => ({ entry })),
+      .map((entry) => ({ entry, state: "needs_setup" as const })),
   ];
   const hasAny =
     (data ?? []).length > 0 ||
@@ -205,11 +223,14 @@ export default function IntegrationsPage() {
               : t("selectReason.notManaged"),
     },
     {
-      kind: "display",
+      kind: "data",
       id: "name",
       title: t("columns.name"),
-      width: { weight: 40 },
-      cell: (row) =>
+      value: (row) => (row.integration ? row.integration.name : row.entry.name),
+      weight: 40,
+      minWidth: 200,
+      truncate: true,
+      cell: (_name: TableCellValue, row: Row) =>
         row.integration ? (
           <IntegrationName integration={row.integration} />
         ) : (
@@ -225,11 +246,12 @@ export default function IntegrationsPage() {
       ? []
       : [
           {
-            kind: "display" as const,
-            id: "state",
-            title: t("columns.state"),
-            width: { weight: 20 },
-            cell: (row: Row) => (
+            kind: "data" as const,
+            id: "access",
+            title: t("columns.access"),
+            value: (row: Row) => stateCopy.adminLabel(row.state),
+            weight: 20,
+            cell: (_state: TableCellValue, row: Row) => (
               <Section
                 height="auto"
                 alignItems="stretch"
@@ -249,11 +271,7 @@ export default function IntegrationsPage() {
                       prominence="tertiary"
                       onClick={() => navigation.go(setUpHref(row))}
                     >
-                      {stateCopy.adminLabel(
-                        row.integration
-                          ? stateCopy.adminSetupState(row.integration)
-                          : "needs_setup"
-                      )}
+                      {stateCopy.adminLabel(row.state)}
                     </Button>
                   </Section>
                 ) : (
@@ -263,13 +281,7 @@ export default function IntegrationsPage() {
                     justifyContent="start"
                     height="auto"
                   >
-                    <Badge
-                      {...stateCopy.adminBadge(
-                        row.integration
-                          ? stateCopy.adminSetupState(row.integration)
-                          : "needs_setup"
-                      )}
-                    />
+                    <Badge {...stateCopy.adminBadge(row.state)} />
                   </Section>
                 )}
               </Section>
@@ -279,7 +291,6 @@ export default function IntegrationsPage() {
     {
       kind: "actions",
       showColumnVisibility: false,
-      showSorting: false,
       cell: (row) =>
         row.integration && (
           <IntegrationAdminMenu
@@ -295,13 +306,22 @@ export default function IntegrationsPage() {
 
   if (openId !== null)
     return <IntegrationDetailPage key={openId} integrationId={openId} />;
+  // A malformed id matches no integration.
+  if (params.integrationId !== undefined)
+    return (
+      <CustomizePanel
+        trail={[listCrumb]}
+        title=""
+        loading={false}
+        error={false}
+        notFound={detailCopy("notFoundMessage", { kind: "integration" })}
+      />
+    );
   if (openAdd) return <AddIntegrationPage />;
 
   return (
     <CustomizeLayout
-      icon={ADMIN_ROUTES.INTEGRATIONS.icon}
       tab="integrations"
-      description={t("description")}
       controls={
         <>
           {(hasRequested || showRequested) && (
@@ -377,7 +397,6 @@ export default function IntegrationsPage() {
                 options={[
                   { value: "mcp", title: t("filters.mcp") },
                   { value: "api", title: t("filters.api") },
-                  { value: "onyx", title: t("filters.onyx") },
                 ]}
                 onChange={setKind}
               />,
@@ -393,8 +412,8 @@ export default function IntegrationsPage() {
                   items={[
                     {
                       kind: "action",
-                      id: "uninstall",
-                      icon: SvgXCircle,
+                      id: "delete",
+                      icon: SvgTrash,
                       title: t("detail.overview.delete.label"),
                       danger: true,
                       onSelect: () => setConfirmUninstall(true),

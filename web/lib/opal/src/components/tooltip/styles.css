@@ -4,7 +4,7 @@
   z-index: var(--z-tooltip);
   max-width: 20rem;
   overflow-wrap: break-word;
-  @apply rounded-08 px-3 py-2 text-sm
+  @apply rounded-04 px-1.5 py-1 text-sm
     bg-background-neutral-dark-03 text-text-light-05
     animate-in fade-in-0 zoom-in-95
     data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95

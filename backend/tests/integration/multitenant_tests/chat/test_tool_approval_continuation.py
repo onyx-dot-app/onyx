@@ -5,6 +5,7 @@ from collections.abc import Callable, Iterator
 from uuid import uuid4
 
 import httpx2
+import pytest
 
 from ee.onyx.db.user_tenant_mapping import get_tenant_id_for_email
 from onyx.chat.run_store import RESUME_FAILED_MESSAGE
@@ -24,12 +25,15 @@ from onyx.server.query_and_chat.streaming_models import (
     PacketObj,
     ToolApprovalRequest,
 )
+from onyx.utils.url import OutboundSSRFParams
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import (
     MOCK_LLM_API_KEY,
     MOCK_LLM_MAX_INPUT_TOKENS,
     MOCK_LLM_MODEL_NAME,
     MockLLMScript,
+    program_call_result,
+    tool_call_reply,
 )
 from tests.integration.common_utils.managers.user import UserManager
 from tests.integration.mock_services.mock_llm_server.models import (
@@ -42,6 +46,21 @@ _SCHEDULE = (
     "BEGIN:VEVENT\nDTSTART;TZID=Europe/Berlin:20300107T090000\n"
     "RRULE:FREQ=WEEKLY;BYDAY=MO\nEND:VEVENT"
 )
+
+
+@pytest.fixture
+def _llm_reaches_loopback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The mock LLM listens on loopback, which multi-tenant refuses for an
+    admin-configured base URL. The api_server runs in this process, so this
+    gives its LiteLLM requests the self-hosted policy for one test."""
+    monkeypatch.setattr(
+        "onyx.llm.litellm_singleton.ssrf_guard._POLICY",
+        OutboundSSRFParams(
+            allow_private_network=True,
+            block_loopback_and_link_local=False,
+            block_link_local_only=True,
+        ),
+    )
 
 
 def _use_mock_llm(tenant_id: str, api_base: str) -> None:
@@ -80,6 +99,7 @@ def _packets(response: httpx2.Response) -> Iterator[tuple[str, PacketObj]]:
 
 def test_approved_tool_call_continues_the_response(
     reset_multitenant: None,  # noqa: ARG001
+    _llm_reaches_loopback: None,
     new_mock_llm_script: Callable[[], MockLLMScript],
     streaming_api: str,
 ) -> None:
@@ -93,19 +113,18 @@ def test_approved_tool_call_continues_the_response(
     _use_mock_llm(get_tenant_id_for_email(admin.email), mock_llm.api_base)
     mock_llm.conversation(
         unique,
-        Reply(
-            tool_calls=[
-                ToolCall(
-                    id="create",
-                    name="automations_create",
-                    arguments={
-                        "title": "Weekly notes",
-                        "prompt": "Write the weekly notes.",
-                        "schedule": _SCHEDULE,
-                        "timing_mode": "flexible_schedule",
-                    },
-                )
-            ]
+        tool_call_reply(
+            ToolCall(
+                id="create",
+                name="automations_create",
+                arguments={
+                    "title": "Weekly notes",
+                    "prompt": "Write the weekly notes.",
+                    "schedule": _SCHEDULE,
+                    "timing_mode": "flexible_schedule",
+                },
+            ),
+            print_results=True,
         ),
         Reply(
             text="Created it.",
@@ -146,7 +165,7 @@ def test_approved_tool_call_continues_the_response(
         assert [p.stop_reason for _, p in continued if isinstance(p, OverallStop)][
             -1
         ] == "finished"
-        created = mock_llm.requests_in(unique)[-1].tool_result("create")
+        created = program_call_result(mock_llm.requests_in(unique)[-1], "create")
         assert created is not None
         http.delete(
             f"/scheduled-tasks/{json.loads(created)['automation']['id']}"

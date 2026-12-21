@@ -1,5 +1,6 @@
 """The generic card of a result without details shows its content once, live
-as on replay: a tool of the agent, and a call inside a code mode cell."""
+as on replay: a tool of the agent, and a call inside a code mode cell. The
+card shows the start of each long argument."""
 
 from onyx.agents.runtime import Agent
 from onyx.agents.tools import AgentTool, ToolInvocation
@@ -9,6 +10,7 @@ from onyx.chat.presentation import (
     project_response,
     replay_response,
 )
+from onyx.chat.renderer import MAX_DISPLAYED_ARGUMENT_CHARS
 from onyx.llm.cancellation import CancellationSignal
 from onyx.llm.interfaces import GenerationContext
 from onyx.llm.models import (
@@ -25,6 +27,7 @@ from onyx.tools.tool_implementations.code_mode.models import (
     CodeModeCall,
     CodeModeExecutionResult,
 )
+from onyx.tools.tool_implementations.utils import truncate_output
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
 
@@ -109,3 +112,22 @@ def test_a_program_call_without_details_shows_its_content_once() -> None:
     )
     assert _deltas(live) == [(0, "found it")]
     assert _deltas(replayed) == _deltas(live)
+
+
+def test_the_generic_card_shows_the_start_of_each_long_argument() -> None:
+    long = "x" * (MAX_DISPLAYED_ARGUMENT_CHARS + 500)
+    live, replayed = _live_and_replayed(
+        ToolCall(
+            id="lookup",
+            name="lookup",
+            arguments={"text": long, "items": [{"note": long}], "limit": 3},
+        ),
+        ToolResult(content="found it"),
+    )
+    shown = truncate_output(long, MAX_DISPLAYED_ARGUMENT_CHARS)
+    for output in (live, replayed):
+        assert [
+            packet.obj.tool_args
+            for packet in output
+            if isinstance(packet.obj, packets.CustomToolArgs)
+        ] == [{"text": shown, "items": [{"note": shown}], "limit": 3}]

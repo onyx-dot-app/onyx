@@ -74,10 +74,18 @@ export class SidebarChatRow {
     await expect(confirmation).toBeHidden();
   }
 
-  /** Types a new name into the rename editor and submits it. */
+  /** Types a new name into the rename editor, submits it, and waits for the rename API to succeed. */
   async submitRename(newName: string): Promise<void> {
     await this.renameInput.fill(newName);
-    await this.renameInput.press("Enter");
+    const [response] = await Promise.all([
+      this.page.waitForResponse(
+        (res) =>
+          res.url().includes("/api/chat/rename-chat-session") &&
+          res.request().method() === "PUT"
+      ),
+      this.renameInput.press("Enter"),
+    ]);
+    expect(response.ok()).toBe(true);
   }
 }
 

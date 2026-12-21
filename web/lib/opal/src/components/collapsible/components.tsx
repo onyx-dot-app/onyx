@@ -17,10 +17,13 @@ import { SvgExpand, SvgFold } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import { useAncestorDims } from "@opal/core/disabled/context";
+import type { ContentExtrasFont } from "@opal/layouts/content/components";
 
 interface CollapsibleProps {
   title: string | RichStr;
   description?: string | RichStr;
+  /** The title's font. @default "main-content-emphasis" */
+  font?: ContentExtrasFont;
   /** Badge shown next to the title. */
   tag?: BadgeProps;
   /** Controlled open state. */
@@ -71,6 +74,7 @@ type CollapsibleSectionLayoutProps = Omit<
 function CollapsibleSectionLayout({
   title,
   description,
+  font = "main-content-emphasis",
   tag,
   rightChildren,
   children,
@@ -90,7 +94,7 @@ function CollapsibleSectionLayout({
     >
       <CollapsibleHeader name={title} rightChildren={rightChildren}>
         <Content
-          font="main-content-emphasis"
+          font={font}
           title={title}
           description={description}
           badge={tag}

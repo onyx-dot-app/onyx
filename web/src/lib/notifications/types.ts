@@ -15,6 +15,7 @@ export enum NotificationType {
   SCHEDULED_TASK_INTEGRATION_REMOVED = "scheduled_task_integration_removed",
   SCHEDULED_TASK_PAUSED = "scheduled_task_paused",
   OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue",
+  SPENDING_LIMIT_ALERT = "spending_limit_alert",
 
   RELEASE_NOTES = "release_notes",
   FEATURE_ANNOUNCEMENT = "feature_announcement",
@@ -53,9 +54,4 @@ export interface NotificationsResponse {
   page_num: number;
   page_size: number;
   has_more: boolean;
-}
-
-export interface NotificationSummary {
-  total_items: number;
-  undismissed_count: number;
 }

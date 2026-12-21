@@ -1,4 +1,4 @@
-import { parseCodeFence } from "@/lib/answerText/codeFence";
+import { parseCodeFence } from "@onyx-ai/shared/utils";
 
 test.each([
   ["ts", 'title="src/a.ts"', "ts", "src/a.ts"],

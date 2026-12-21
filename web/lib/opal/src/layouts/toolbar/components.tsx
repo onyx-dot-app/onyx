@@ -5,7 +5,7 @@ import { Section } from "@opal/layouts/general/components";
 
 interface ToolbarProps {
   /** The search field, at the start of the row. */
-  search: ReactNode;
+  search?: ReactNode;
   /** Filter inputs after the search field, each in its own box. */
   filters?: ReactNode[];
   /** At the end of the row, before the actions, such as the count of the
@@ -29,9 +29,11 @@ function Toolbar({ search, filters = [], summary, actions }: ToolbarProps) {
       gap={2}
       wrap
     >
-      <Section height="auto" alignItems="stretch" basis={18}>
-        {search}
-      </Section>
+      {search && (
+        <Section height="auto" alignItems="stretch" basis={18}>
+          {search}
+        </Section>
+      )}
       {Children.toArray(filters).map((filter, index) => (
         <Section
           key={isValidElement(filter) ? (filter.key ?? index) : index}

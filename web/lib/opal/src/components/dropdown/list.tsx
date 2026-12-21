@@ -15,11 +15,13 @@ import { useOpalStrings } from "@opal/strings";
 import usePresence from "@opal/hooks/usePresence";
 import { ShadowDiv } from "@opal/components/shadow-div/components";
 import InputTypeIn from "@opal/components/inputs/texts/input-type-in/components";
+import { Button } from "@opal/components/buttons/button/components";
 import { Divider } from "@opal/components/divider/components";
 import { Text } from "@opal/components/text/components";
 import { LineItemButton } from "@opal/components/buttons/line-item-button/components";
-import { SvgPlus } from "@opal/icons";
+import { SvgChevronLeft, SvgPlus } from "@opal/icons";
 import { ModalPortalContext } from "@opal/components/modal/context";
+import { DropdownViewsContext } from "@opal/components/dropdown/context";
 import {
   createElementId,
   groupElementId,
@@ -359,6 +361,7 @@ export const DropdownList = forwardRef<HTMLDivElement, DropdownListProps>(
               searchRef={searchRef}
               data-enter={enter ?? undefined}
               {...(shownFrozen?.props ?? cardProps)}
+              onActivate={shownFrozen ? () => {} : cardProps.onActivate}
             />
             {exiting && (
               // The card that just left, rendered after the live one so an
@@ -504,8 +507,11 @@ function Card({
     placeholder = "",
     onChange = () => {},
     onKeyDown,
+    back,
+    leftChildren,
     ...fieldProps
   } = searchField ?? {};
+  const views = useContext(DropdownViewsContext);
   const totalRows = groups.reduce(
     (count, group) => count + group.rows.length,
     0
@@ -538,7 +544,26 @@ function Card({
           <InputTypeIn
             {...fieldProps}
             ref={searchRef}
-            icon="search"
+            // A view's Back button takes the place of the search icon, so
+            // its icon is in the column of the rows' icons.
+            icon={back === undefined ? "search" : undefined}
+            type={back === undefined ? undefined : "search"}
+            leftChildren={
+              back === undefined ? (
+                leftChildren
+              ) : (
+                <div className="opal-dropdown-search-back">
+                  <Button
+                    icon={SvgChevronLeft}
+                    prominence="tertiary"
+                    size="sm"
+                    aria-label={back}
+                    tooltip={back}
+                    onClick={() => views?.pop()}
+                  />
+                </div>
+              )
+            }
             variant="internal"
             placeholder={placeholder}
             aria-label={placeholder}

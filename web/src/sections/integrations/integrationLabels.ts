@@ -12,12 +12,14 @@ import {
   type IntegrationAccess,
   type IntegrationShape,
   type IntegrationStateReason,
+  type IntegrationStatus,
 } from "@/lib/integrations/types";
 import type {
   MemberIntegrationState,
   PluginNeedState,
 } from "@onyx-ai/shared/api";
 import { useMemberReason } from "@/lib/integrations/hooks";
+import { waitsForSetup } from "@/lib/integrations/connect";
 
 export const INTEGRATION_SHAPE_ICONS: Record<
   IntegrationShape,
@@ -27,15 +29,6 @@ export const INTEGRATION_SHAPE_ICONS: Record<
   openapi: SvgCodeFile,
   graphql: SvgCodeFile,
 };
-
-// The reasons that only someone who can set the integration up fixes. A
-// member reads "Ask your admin…"; that user gets Set up.
-const SETUP_REASONS: readonly IntegrationStateReason[] = [
-  "not_set_up",
-  "missing_client",
-  "missing_header_template",
-  "organization_not_connected",
-];
 
 // The reasons whose copy is generic, so the service's own words help.
 const SERVICE_WORD_REASONS: readonly IntegrationStateReason[] = [
@@ -91,7 +84,7 @@ export function useIntegrationStateCopy() {
         reason?: IntegrationStateReason | null;
       }) =>
         access.state === "not_available" &&
-        (!access.reason || SETUP_REASONS.includes(access.reason)),
+        (!access.reason || waitsForSetup(access)),
       memberReason,
       /** The one text color of a member reason on every surface. Only a new
        * Onyx sign-in fixes an Onyx login that does not work, so it shows as
@@ -101,6 +94,13 @@ export function useIntegrationStateCopy() {
           ? ("status-error-05" as const)
           : ("text-03" as const),
       adminLabel: (state: AdminState) => t("admin", { state }),
+      /** The state of the organization account of a saved sign-in. */
+      organizationLabel: (state: IntegrationStatus["state"] | undefined) =>
+        state === "needs_reconnect"
+          ? t("admin", { state })
+          : t("member", {
+              state: state === "connected" ? "connected" : "not_connected",
+            }),
       adminBadge: (state: AdminState): BadgeProps => ({
         title: t("admin", { state }),
         color: ADMIN_STATE_COLORS[state],
@@ -129,6 +129,11 @@ export function useIntegrationStateCopy() {
           t("adminReason", { reason: "not_set_up" })
         );
       },
+      /** What a user who manages the integration does about a setup that
+       * is not finished: the admin's words, not "Ask your admin". */
+      setupReason: (reason: IntegrationStateReason | null | undefined) =>
+        t("adminReason", { reason: known(reason ?? "not_set_up") }) ||
+        t("adminReason", { reason: "not_set_up" }),
       /** The service's own words, for a reason whose copy is generic. */
       serviceMessage: (
         value: Pick<IntegrationAccess, "reason" | "message">

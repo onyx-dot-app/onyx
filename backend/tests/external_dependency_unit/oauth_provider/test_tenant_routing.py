@@ -41,7 +41,7 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
 ) -> None:
     catalog_engine = migration_database
     PublicBase.metadata.create_all(catalog_engine)
-    tenant_ids = ["tenant_oauth_a", "tenant_oauth_b"]
+    tenant_ids = [f"tenant_{uuid4()}", f"tenant_{uuid4()}"]
     with catalog_engine.begin() as connection:
         for tenant_id in tenant_ids:
             connection.execute(text(f'CREATE SCHEMA "{tenant_id}"'))
@@ -132,6 +132,7 @@ async def test_cloud_token_tenant_wins_over_cookie_without_membership_bypass(
                     user_id=user.id,
                     client_id="tenant-test-client",
                     client_name="Tenant test",
+                    redirect_host="127.0.0.1",
                     resource="http://localhost:3000/mcp/",
                     scopes=list(OAUTH_PROVIDER_SCOPES),
                     issue_refresh=True,

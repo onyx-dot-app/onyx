@@ -18,7 +18,6 @@ MASK_CREDENTIAL_SHORT = MASK_CREDENTIAL_CHAR * 12
 # Pattern produced by mask_string for strings >= 14 chars: "abcd...wxyz" (exactly 11 chars)
 MASK_CREDENTIAL_LONG_RE = re.compile(r"^.{4}\.{3}.{4}$")
 
-SOURCE_TYPE = "source_type"
 # stored in the `metadata` of a chunk. Used to signify that this chunk should
 # not be used for QA. For example, Google Drive file types which can't be parsed
 # are still useful as a search result but not for QA.
@@ -137,6 +136,8 @@ KV_TABULAR_RECHUNK_PROGRESS_KEY = "tabular_rechunk_progress"
 KV_SUGGESTED_QUESTIONS_POOL_KEY = "suggested_questions_pool"
 KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
 KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
+# Formatted with the user id: the lifecycle emails sent to that person.
+KV_LIFECYCLE_EMAILS_KEY = "lifecycle_emails:{}"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -375,6 +376,7 @@ class DocumentSource(str, Enum):
     JIRA_SERVICE_MANAGEMENT = "jira_service_management"
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
+    DEALCLOUD = "dealcloud"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -418,6 +420,8 @@ class NotificationType(str, Enum):
     OPENSEARCH_CLUSTER_ISSUE = "opensearch_cluster_issue"
     # An admin denied the user's request to publish a skill version.
     SKILL_REVIEW_DENIED = "skill_review_denied"
+    # An ALERT_ONLY spending limit was reached, for admins and group managers.
+    SPENDING_LIMIT_ALERT = "spending_limit_alert"
 
 
 class BlobType(str, Enum):
@@ -480,10 +484,9 @@ class TokenRateLimitScope(str, Enum):
     USER_GROUP_MEMBER = "user_group_member"
 
 
-# TODO(evan-onyx): deliver alert-only notifications and expose ALERT_ONLY in the admin UI.
 class TokenRateLimitAction(str, Enum):
-    """BLOCK rows are enforced. ALERT_ONLY rows are stored, and nothing reads
-    them yet."""
+    """A BLOCK limit stops usage when reached. An ALERT_ONLY limit notifies
+    admins, once per period, and usage continues."""
 
     BLOCK = "BLOCK"
     ALERT_ONLY = "ALERT_ONLY"
@@ -656,6 +659,10 @@ class OnyxCeleryQueues:
     # consumed by the light worker. Each run is one model call.
     MEMORY_DREAMING = "memory_dreaming"
 
+    # Playground emails, consumed by the light worker, so a slow mail server
+    # never holds the monitoring worker that refills the tenant pool.
+    PLAYGROUND_EMAILS = "playground_emails"
+
 
 class OnyxCeleryWorker(StrEnum):
     """A Celery worker, named after its onyx.background.celery.versioned_apps
@@ -691,6 +698,7 @@ CELERY_WORKER_QUEUES: dict[OnyxCeleryWorker, tuple[str, ...]] = {
         OnyxCeleryQueues.SUGGESTED_QUESTIONS,
         OnyxCeleryQueues.CHAT_COMPACTION,
         OnyxCeleryQueues.MEMORY_DREAMING,
+        OnyxCeleryQueues.PLAYGROUND_EMAILS,
     ),
     OnyxCeleryWorker.HEAVY: (
         OnyxCeleryQueues.CONNECTOR_PRUNING,
@@ -750,6 +758,7 @@ class OnyxRedisLocks:
     CHAT_TTL_CHAIN_ACTIVE = "da_lock:chat_ttl_chain_active"
     CHECK_AVAILABLE_TENANTS_LOCK = "da_lock:check_available_tenants"
     CLOUD_PRE_PROVISION_TENANT_LOCK = "da_lock:pre_provision_tenant"
+    PLAYGROUND_SIGNUPS_OPEN_EMAIL_LOCK = "da_lock:playground_signups_open_email"
 
     PRUNING_LOCK_PREFIX = "da_lock:pruning"
     ORPHAN_TAG_SWEEP_LOCK = "da_lock:orphan_tag_sweep"
@@ -842,6 +851,9 @@ class OnyxCeleryTask:
     CLOUD_MONITOR_CELERY_PIDBOX = (
         f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_monitor_celery_pidbox"
     )
+    CLOUD_PLAYGROUND_TELL_REFUSED_SIGNUPS = (
+        f"{ONYX_CLOUD_CELERY_TASK_PREFIX}_playground_tell_refused_signups"
+    )
 
     CHECK_FOR_CONNECTOR_DELETION = "check_for_connector_deletion_task"
     CHECK_FOR_VESPA_SYNC_TASK = "check_for_vespa_sync_task"
@@ -871,6 +883,9 @@ class OnyxCeleryTask:
     # Playground suggested questions
     GENERATE_SUGGESTED_QUESTIONS_POOL = "generate_suggested_questions_pool"
     GENERATE_SUGGESTED_QUESTIONS_FOR_USER = "generate_suggested_questions_for_user"
+
+    # Playground emails
+    PLAYGROUND_SEND_DUE_EMAIL = "playground_send_due_email"
 
     # Published file indexing
     CHECK_FOR_CHAT_ARTIFACT_INDEXING = "check_for_chat_artifact_indexing"
@@ -1072,6 +1087,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.JIRA_SERVICE_MANAGEMENT: "Service desk requests and tickets",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
     DocumentSource.SMB: "Files on Windows file shares (SMB)",
+    DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
 }
 
 # Prefix of the file id of a query-history report in the file store.

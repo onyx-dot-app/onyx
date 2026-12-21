@@ -413,9 +413,9 @@ interface DropdownDataBaseProps {
   /** What the list says when it has no rows at all. Opal's own text when left out. */
   emptyText?: string | RichStr;
   /**
-   * The rows scrolled near their end. `shown` is the options on show, a
-   * folded group's rows left out, so a caller pages in only what is being
-   * read.
+   * The root view's rows scrolled near their end. `shown` is the options
+   * on show, a folded group's rows left out, so a caller pages in only what
+   * is being read. A pushed view does not call it.
    */
   onReachEnd?: (shown: DropdownOption[]) => void;
   /**
@@ -708,6 +708,7 @@ function DropdownData(props: DropdownDataProps) {
       if (row.kind === "option") {
         return values ? values.has(row.value) : row.value === value;
       }
+      if (row.kind === "custom") return Boolean(row.selected);
       return row.kind === "toggle" && row.checked;
     },
     [values, value]
@@ -739,7 +740,7 @@ function DropdownData(props: DropdownDataProps) {
   const onCreate = create?.onCreate;
   const activateRow = useCallback(
     (row: DropdownRow) => {
-      if (row.disabled) return;
+      if (!isOpen || row.disabled) return;
       activatingRef.current = rowElementId(id, row);
       switch (row.kind) {
         case "option": {
@@ -767,10 +768,11 @@ function DropdownData(props: DropdownDataProps) {
         }
       }
     },
-    [id, onSelect, views, runHandler, closeOnSelect, setIsOpen]
+    [isOpen, id, onSelect, views, runHandler, closeOnSelect, setIsOpen]
   );
   const activate = useCallback(
     (item: NavItem) => {
+      if (!isOpen) return;
       if (item.kind === "row") {
         const { row } = item;
         if (
@@ -786,7 +788,7 @@ function DropdownData(props: DropdownDataProps) {
       } else if (item.kind === "create") onCreate?.(item.text);
       else toggleGroup(item.group);
     },
-    [id, activateRow, onCreate, toggleGroup]
+    [isOpen, id, activateRow, onCreate, toggleGroup]
   );
   const secondary = useCallback(
     (item: NavItem) => {
@@ -929,10 +931,12 @@ function DropdownData(props: DropdownDataProps) {
         onActivate={activateRow}
         onToggleGroup={handleGroupToggle}
         create={create}
-        maxHeight={maxHeight}
+        maxHeight={topView?.maxHeight ?? maxHeight}
         noMatchText={noMatchText}
         emptyText={emptyText}
-        onReachEnd={onReachEnd && (() => onReachEnd(shownOptions))}
+        onReachEnd={
+          !top && onReachEnd ? () => onReachEnd(shownOptions) : undefined
+        }
         onMouseMove={() => {
           if (isKeyboardNav) {
             setIsKeyboardNav(false);

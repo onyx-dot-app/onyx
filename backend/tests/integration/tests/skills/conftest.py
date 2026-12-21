@@ -12,6 +12,7 @@ from sqlalchemy import update
 
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.models import User__UserGroup
+from onyx.server.features.skill.models import SkillResponse
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.integration.common_utils.constants import ADMIN_USER_NAME, API_SERVER_URL
@@ -55,8 +56,20 @@ def share_skill(
     )
 
 
+def update_skill_sharing(
+    user: DATestUser, skill_id: UUID, body: dict[str, Any]
+) -> SkillResponse:
+    response = share_skill(user, skill_id, body)
+    response.raise_for_status()
+    return SkillResponse.model_validate(response.json())
+
+
+def listed_skills(user: DATestUser) -> dict[UUID, SkillResponse]:
+    return {skill.id: skill for skill in SkillManager.list_for_user(user).customs}
+
+
 def visible_skill_ids(user: DATestUser) -> set[UUID]:
-    return {skill.id for skill in SkillManager.list_for_user(user).customs}
+    return set(listed_skills(user))
 
 
 def promote_to_manager(user_id: str, group_id: int) -> None:

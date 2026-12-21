@@ -87,13 +87,11 @@ def test_user_group_deletion(
     )
     # Disabled: only the rows' lifetime matters here, not enforcement.
     for card in ("pool", "per-member"):
-        response = SpendingLimitsManager.put_card(
-            f"groups/{user_group.id}/{card}",
-            [{"period": "DAILY", "cost_budget_cents": 100}],
-            admin_user,
-            enabled=False,
+        path = f"groups/{user_group.id}/{card}"
+        SpendingLimitsManager.add_limit(
+            path, {"period": "DAILY", "cost_budget_cents": 100}, admin_user
         )
-        response.raise_for_status()
+        SpendingLimitsManager.set_card_enabled(path, False, admin_user)
 
     UserGroupManager.wait_for_sync(
         user_groups_to_check=[user_group], user_performing_action=admin_user

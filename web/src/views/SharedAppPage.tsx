@@ -245,9 +245,9 @@ export default function SharedAppPage({
 
   // The latest question's row, as the owner's page anchors its view
   const anchorMessage = source.messages.at(-2) ?? source.messages[0];
-  const anchorSelector = anchorMessage
-    ? `#${messageRowId(anchorMessage)}`
-    : undefined;
+  // Place the view only once the saved row can be found in the DOM.
+  const anchorSelector =
+    isMounted && anchorMessage ? `#${messageRowId(anchorMessage)}` : undefined;
 
   if (source.messages.length === 0) {
     return (
@@ -316,7 +316,7 @@ export default function SharedAppPage({
                 show: showScrollButton && !shownSubagentId,
                 onClick: () => scrollRef.current?.scrollToBottom(),
               }}
-              top={
+              transcript={
                 <Section justifyContent="start" gap={0}>
                   {shownSubagentId ? (
                     // One of the chat's agents, read-only as the chat is

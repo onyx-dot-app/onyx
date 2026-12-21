@@ -24,11 +24,46 @@ icon: "comment"
   alt="Files Input"
 />
 
-Click **Attach Files** to add files to the chat. You can also drag files into the chat or paste an image. Onyx processes each file before you can send the message. Attached files appear under **Attached files** in the sources panel.
+Click **Attach Files** to add files to the chat. You can also drag files into the chat or paste an image. Onyx processes each file before you can send the message. To see a file before you send the message, select it in the input: it opens as a preview. Attached files appear under **Attached files** in the sources panel.
 
 <Note>
   To use a web page, paste its link in your message. The **Open URL** action reads it. Pages behind logins, captchas, or paywalls are not accessible. Use a [Connector](/overview/core_features/connectors) instead.
 </Note>
+
+### Format Text
+
+The input shows Markdown formatting while you type. The Markdown characters stay visible, so you can always edit them.
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/format_text.webp"
+  alt="Markdown formatting in the chat input"
+/>
+
+| Format | Type | Shortcut |
+| --- | --- | --- |
+| Bold | `**text**` | Ctrl/Cmd+B |
+| Italic | `*text*` or `_text_` | Ctrl/Cmd+I |
+| Underline | `__text__` | Ctrl/Cmd+U |
+| Strikethrough | `~~text~~` | Ctrl/Cmd+Shift+X |
+| Code | <code>\`text\`</code> |  |
+| Link | `[text](https://example.com)` |  |
+| Heading | `# `, `## `, up to `###### ` |  |
+| List | `- `, `* ` or `+ ` |  |
+| Numbered list | A number, a period and a space |  |
+| Task | `- [ ] ` or `- [x] ` |  |
+| Quote | `> ` |  |
+| Code block | A line of three backticks before and after the code |  |
+
+After you send the message, the chat shows the formatting without the Markdown characters, and a link opens in a new tab.
+
+A numbered list can start at any number. In a list, press Shift+Enter to start the next item. Press Shift+Enter in an empty item to leave the list.
+
+To put a list in a list, press Tab in a list item. Press Shift+Tab to move the item back.
+
+A task shows as a check box. Select the check box in the input to check or clear it.
+
+To open a link from the input, hold Ctrl or Cmd and select the link.
 
 ### Actions
 
@@ -40,7 +75,7 @@ Click **Attach Files** to add files to the chat. You can also drag files into th
 
 The actions button opens a menu where you force or block actions for the current chat. The built-in actions are:
 
-- [**Internal Search**](/overview/core_features/internal_search): Searches the knowledge indexed from [Connectors](/overview/core_features/connectors). Hover over **Internal Search** or select **Select Search Sources** to choose which sources to search.
+- [**Internal Search**](/overview/core_features/internal_search): Searches the knowledge indexed from [Connectors](/overview/core_features/connectors). Select the arrow on **Internal Search** to choose which sources to search. Select **Back** to return to the list.
 - [**Web Search**](/overview/core_features/web_search): Searches the internet. Appears after an admin connects a search engine.
 - [**Image Generation**](/overview/core_features/image_generation): Creates images. Appears after an admin connects an image provider.
 
@@ -115,8 +150,8 @@ When an answer used **Internal Search** or **Web Search**, a **Sources** button 
 The panel lists the documents from that search:
 
 - **Cited**: documents the answer cites, in citation order.
-- **Found** (or **Also found** when there are also cited documents): the other documents the search returned.
-- **Attached files**: files attached to the question.
+- **Found in Search** (or **Also Found** when there are also cited documents): the other documents the search returned. This group has no title when it is the only group.
+- **Attached Files**: files attached to the question.
 
 Each document from a search shows its title, its connector or website, the time since its last update, and up to three details from the connector, for example the Slack channel. An attached file shows its name.
 
@@ -145,15 +180,37 @@ The panel shows each file in its own format:
 
 The bar above the file has its buttons. For Markdown, CSV, HTML and SVG files, select **Show source** to see the file's text. Select **Show preview** to go back. The other buttons copy the file's text or download it.
 
+## Visuals
+
+<img
+  className="rounded-image"
+  src="/assets/overview/core_features/visuals.webp"
+  alt="A bar chart that Onyx drew in its answer, with the chart and table switch"
+/>
+
+Onyx can draw a visual in its answer: a chart, a diagram, a mockup of a screen, a small interactive tool, or a form that collects your input. Ask for it, for example "Chart this table" or "Make a loan calculator". For flowcharts, sequences, timelines, and state diagrams, Onyx can also write a Mermaid diagram.
+
+A visual shows in the answer, between the paragraphs that explain it, and uses the colors of Onyx, also in dark mode. It draws in as Onyx writes it. The visual stays in the chat when you reload it. A chart in a card has a switch at its top right that shows its values as a table.
+
+A visual runs in an isolated frame. It cannot use your Onyx session.
+
+Some visuals ask for your input, for example a budget range or a priority order. When you select the send button in the visual, the visual sends your choices as your next message. If Onyx is still responding, the web app queues the message. On mobile, wait for the answer to finish and tap **Retry**. If Onyx cannot confirm delivery, check the chat before you send again. A visual does not send the files in your mobile draft. If you use a keyboard on mobile, confirm the message before Onyx sends it. A visual in a shared chat does not send messages.
+
+Visuals and Mermaid diagrams appear in the web, desktop, and mobile apps and in the Chrome extension. On mobile, tap **Expand** and pinch to zoom. The full-screen view opens a new copy. Changes to forms and sliders stay in each view. Tap **Code** to read a Mermaid diagram's source or **Copy** to copy it. If the diagram cannot load, Onyx shows its source. If your server does not support mobile visuals, open the chat in the web app.
+
+Answers in Slack, in Discord, in the website widget, and through the API do not include visuals.
+
 ## Activity
 
-The **Activity** button in the chat header shows what the chat is doing. Select it to open the activity card:
+The **Activity** button in the chat header shows what the chat is doing. Select it to open the activity menu:
 
 - **Needs You**: tool approvals and questions that wait for your answer. Select one to go to it in the chat.
 - **Agents**: the background agents that the chat started. A running agent shows how long it has worked. Point to a running agent and select **Stop** to stop it and the agents that it started. The other agents keep working. Finished agents are under **Previous agents**. Select an agent to open its conversation.
 - **Files**: the files that the chat made. Select a file to open it in the Files panel.
 
-The card opens when a chat starts background agents. It stays open until you select **Activity** again.
+When Onyx needs results from other agents, the chat shows **Waiting for subagents**. When those agents finish, the step changes to **Waited for subagents**. Actions such as **Copy** appear when the answer is ready, even if other agents still work in the background.
+
+The menu opens when a chat starts background agents. To close it, select **Activity** again, press Esc, or click outside the menu.
 
 An agent's conversation opens in place of the chat. It shows the instructions that the agent received and its work. While the agent works, its output appears as it is written. The bar in place of the message box shows the agent's model and its state, such as **Running 12s** or **Completed in 1m 53s**. While the agent works, select **Stop** in the bar to stop it. To return to the chat, select its title in the header, **Subagent of**, or **Open parent**. In the chat, each agent shows as a card with its state and what it does now. Agents that one step starts together show under one header that counts them by state. Select a card to open that agent.
 
@@ -167,7 +224,9 @@ An agent's conversation opens in place of the chat. It shows the instructions th
 
 A **Project** groups chats with a shared set of **Files** and **Instructions**. Use Projects to organize ongoing work, or to reuse files and instructions without creating an Agent.
 
-Chats started in the Project use its files and instructions. To move an existing chat, open its menu in the sidebar and select **Move to Project**.
+Chats started in the Project use its files and instructions. Select the model for a new chat with the [Model Selector](#model-selector) above the input bar, as on a new session. To move an existing chat, open its menu in the sidebar and select **Move to Project**.
+
+To change the order of your Projects, drag a Project to a new place in the sidebar. Onyx keeps the order you set. A new Project goes to the end of the list.
 
 When the Project files do not fit in the model's context window, Onyx searches them and uses the relevant parts.
 
@@ -177,7 +236,7 @@ Start an **Incognito Chat** from the chat header before you send the first messa
 
 ## Memory
 
-Onyx can store facts from your chats and use them in later answers. It keeps them as files: `MEMORY.md` holds the main facts, and topic files hold details. Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory. Onyx asks before it removes an entry.
+Onyx can store facts from your chats and use them in later answers. It keeps them as files: `MEMORY.md` holds the main facts, and topic files hold details. Each change shows in the chat as an **Updated memory** step. Select **View memory** on the step to open your memory.
 
 To change your memory, ask in a chat, for example "Forget that I live in Berlin". In **Settings → Chat Preferences → Memory**, select a file to read it. To change it, type the change in the box below the memory window and press Enter. Onyx starts a new chat that makes the change.
 
@@ -185,7 +244,7 @@ Each file shows when it was last updated. Select the number next to an entry to 
 
 In **Settings → Chat Preferences → Memory**, turn these on or off:
 
-- **Search Past Chats**: Onyx searches your earlier chats when you ask about them.
+- **Search Past Chats**: Onyx searches your earlier chats when you ask about them. With Claude models, Onyx can also list and open your earlier chats, and read earlier parts of the current chat again.
 - **Reference Stored Memories**: Onyx reads your memory in each chat.
 - **Update Memories**: Onyx saves new facts. With this off, you cannot change your memory.
 

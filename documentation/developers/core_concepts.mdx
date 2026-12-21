@@ -118,6 +118,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
 
     **Code Execution**
 
+    - `code_mode_start` and `code_mode_delta` report a code mode program and its output. The final delta reports the program status and any error. Web chat shows only the tool calls the program makes. If the program fails or times out, the model still receives the error
     - `python_tool_start` and `python_tool_delta` show a Python step of an older chat. Onyx no longer has a Python tool, so only a replayed call sends them. `python_tool_delta` has `exit_code` when the saved result holds one. Sandbox chats run Python through the shell (see **Sandbox**)
 
     **Knowledge Base Query**
@@ -316,6 +317,7 @@ import AgentsPersonasAssistantsNote from '/snippets/agents-personas-assistants-n
       ZULIP = "zulip"
       LINEAR = "linear"
       YOUTRACK = "youtrack"
+      DEALCLOUD = "dealcloud"
       HUBSPOT = "hubspot"
       DOCUMENT360 = "document360"
       GONG = "gong"

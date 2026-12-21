@@ -105,6 +105,7 @@ export function preserveFailedMessages(
       isRetryable: node.isRetryable,
       errorDetails: node.errorDetails,
       packets: node.packets,
+      restoredPacketCount: node.restoredPacketCount,
       packetCount: node.packetCount,
       // A finished run waits for nothing, so its local stop is real.
       streamLost: node.streamLost && savedNode.responseStatus === "running",
@@ -157,6 +158,7 @@ export function prepareSavedChat(
         }),
         message: "",
         packets: [],
+        restoredPacketCount: undefined,
         packetCount: 0,
         replay: undefined,
       });
@@ -233,6 +235,7 @@ const refreshingSessions = new Map<
   string,
   {
     refresh: Promise<void>;
+    branchSave?: Promise<void>;
     controller: AbortController;
     reader: Promise<SessionError | void> | undefined;
   }
@@ -254,18 +257,28 @@ export function refreshChatSession(
   if (!session) return Promise.resolve();
   const controller = session.abortController;
   const reader = session.readerFinished;
+  const { branchSave } = session;
   const existing = refreshingSessions.get(sessionId);
-  if (existing?.controller === controller && existing.reader === reader)
+  if (
+    existing?.controller === controller &&
+    existing.reader === reader &&
+    existing.branchSave === branchSave
+  )
     return existing.refresh;
   const ownsRefresh = () => {
     const current = useChatSessionStore.getState().sessions.get(sessionId);
     return (
       current?.abortController === controller &&
-      current.readerFinished === reader
+      current.readerFinished === reader &&
+      current.branchSave === branchSave
     );
   };
   const refresh = (async () => {
     try {
+      if (branchSave && !savedLoad) {
+        await branchSave;
+        if (!ownsRefresh()) return;
+      }
       const chatLoad =
         savedLoad?.chatLoad ?? startChatLoad(session.messageTree);
       const saved =
@@ -352,7 +365,12 @@ export function refreshChatSession(
     if (refreshingSessions.get(sessionId)?.refresh === refresh)
       refreshingSessions.delete(sessionId);
   });
-  refreshingSessions.set(sessionId, { refresh, controller, reader });
+  refreshingSessions.set(sessionId, {
+    refresh,
+    controller,
+    reader,
+    branchSave,
+  });
   return refresh;
 }
 

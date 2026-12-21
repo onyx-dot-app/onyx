@@ -8,14 +8,14 @@ from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from onyx.agents.tools import ToolInvocation
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import Permission
 from onyx.db.file_record import get_filerecord_by_file_id_optional
-from onyx.db.models import Plugin, PluginVersion, User, User__UserGroup
+from onyx.db.models import Plugin, PluginVersion, User
 from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -41,7 +41,7 @@ from tests.external_dependency_unit.craft.db_helpers import (
 )
 from tests.external_dependency_unit.permission_grants import (
     delete_grant_group,
-    grant_through_group,
+    grant_only,
 )
 
 
@@ -296,12 +296,7 @@ def test_a_chat_save_of_a_new_skill_needs_create_plugins(
     enable_ee: None,  # noqa: ARG001 -- CE gives each user create:plugins
     author: User,
 ) -> None:
-    # Only basic access: the author leaves the default groups for a group that
-    # grants nothing else.
-    db_session.execute(
-        delete(User__UserGroup).where(User__UserGroup.user_id == author.id)
-    )
-    group = grant_through_group(db_session, author, [Permission.BASIC_ACCESS])
+    group = grant_only(db_session, author, [Permission.BASIC_ACCESS])
     db_session.commit()
     name = f"draft-{uuid4().hex[:8]}"
     added = "".join(f"+{line}\n" for line in _skill_md(name, "Body.").splitlines())

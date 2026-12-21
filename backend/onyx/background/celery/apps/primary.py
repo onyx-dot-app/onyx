@@ -29,6 +29,7 @@ from onyx.configs.constants import (
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
 from onyx.db.index_attempt import get_index_attempt, mark_attempt_canceled
 from onyx.db.indexing_coordination import IndexingCoordination
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.redis.redis_connector_delete import RedisConnectorDelete
 from onyx.redis.redis_connector_stop import RedisConnectorStop
 from onyx.redis.redis_document_set import RedisDocumentSet
@@ -116,6 +117,7 @@ def on_celeryd_init(sender: str, conf: Any = None, **kwargs: Any) -> None:
 @worker_init.connect
 def on_worker_init(sender: Worker, **kwargs: Any) -> None:
     logger.info("worker_init signal received.")
+    preload_litellm()
 
     SqlEngine.set_app_name(POSTGRES_CELERY_WORKER_PRIMARY_APP_NAME)
     pool_size = cast(int, sender.concurrency)  # ty: ignore[unresolved-attribute]

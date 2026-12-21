@@ -1,73 +1,5 @@
 "use client";
 
-/**
- * KeyValueInput - A comprehensive key-value pair input component
- *
- * Features:
- * - Two modes: 'line' (can remove all) and 'fixed-line' (minimum 1 item)
- * - Built-in validation for duplicate keys and empty keys
- * - Full accessibility with ARIA support
- * - Integrates with Formik, FormField, and custom form libraries
- * - Inline error display with danger-colored borders
- *
- * @example Basic Usage
- * ```tsx
- * const [items, setItems] = useState([{ key: "API_KEY", value: "value" }]);
- *
- * <KeyValueInput
- *   keyTitle="Variable Name"
- *   valueTitle="Value"
- *   items={items}
- *   onChange={setItems}
- *   mode="line"
- * />
- * ```
- *
- * @example With Formik Integration
- * ```tsx
- * <Formik initialValues={{ envVars: [] }}>
- *   {({ values, setFieldValue, setFieldError }) => (
- *     <FormField state={errors.envVars ? "error" : "idle"}>
- *       <FormField.Label>Environment Variables</FormField.Label>
- *       <FormField.Control asChild>
- *         <KeyValueInput
- *           keyTitle="Variable Name"
- *           valueTitle="Value"
- *           items={values.envVars}
- *           onChange={(items) => setFieldValue("envVars", items)}
- *           onValidationError={(error) => {
- *             if (error) {
- *               setFieldError("envVars", error);
- *             } else {
- *               setFieldError("envVars", undefined);
- *             }
- *           }}
- *         />
- *       </FormField.Control>
- *     </FormField>
- *   )}
- * </Formik>
- * ```
- *
- * @example With Local Error State
- * ```tsx
- * const [error, setError] = useState<string | null>(null);
- *
- * <FormField state={error ? "error" : "idle"}>
- *   <FormField.Label>Headers</FormField.Label>
- *   <FormField.Control asChild>
- *     <KeyValueInput
- *       keyTitle="Header"
- *       valueTitle="Value"
- *       items={headers}
- *       onChange={setHeaders}
- *       onValidationError={setError}
- *     />
- *   </FormField.Control>
- * </FormField>
- * ```
- */
-
 import React, {
   useCallback,
   useEffect,
@@ -96,37 +28,54 @@ type KeyValueError = {
   value?: string;
 };
 
-const GRID_COLS = {
+type KeyValueLayout = "equal" | "key-wide";
+type KeyValueValueType = "text" | "password";
+
+const LIST_GRID_COLS: Record<KeyValueLayout, string> = {
   equal: "grid-cols-[1fr_1fr_2.25rem]",
   "key-wide": "grid-cols-[3fr_2fr_2.25rem]",
-} as const;
+};
 
-interface KeyValueInputItemProps {
-  item: KeyValue;
-  onChange: (next: KeyValue) => void;
-  onRemove: () => void;
-  keyPlaceholder?: string;
-  valuePlaceholder?: string;
-  valueType: NonNullable<KeyValueInputProps["valueType"]>;
-  error?: KeyValueError;
-  canRemove: boolean;
-  disabled: boolean;
-  index: number;
+const PAIR_GRID_COLS: Record<KeyValueLayout, string> = {
+  equal: "grid-cols-[1fr_1fr]",
+  "key-wide": "grid-cols-[3fr_2fr]",
+};
+
+/** What a caller can set on one of the two fields of an `InputKeyValue`. */
+interface KeyValueFieldProps {
+  ref?: React.Ref<HTMLInputElement>;
+  "data-label"?: string;
+  /** The field's name when the pair shows no titles. */
+  "aria-label"?: string;
+  onBlur?: React.FocusEventHandler<HTMLInputElement>;
 }
 
-function KeyValueInputItem({
+interface KeyValueFieldsProps {
+  item: KeyValue;
+  onChange: (next: KeyValue) => void;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  valueType: KeyValueValueType;
+  error?: KeyValueError;
+  keyLabel: string;
+  valueLabel: string;
+  keyProps?: KeyValueFieldProps;
+  valueProps?: KeyValueFieldProps;
+}
+
+/** The key field and the value field of one pair, as two grid cells. */
+function KeyValueFields({
   item,
   onChange,
-  onRemove,
   keyPlaceholder,
   valuePlaceholder,
   valueType,
   error,
-  canRemove,
-  disabled,
-  index,
-}: KeyValueInputItemProps) {
-  const strings = useOpalStrings();
+  keyLabel,
+  valueLabel,
+  keyProps,
+  valueProps,
+}: KeyValueFieldsProps) {
   const [credential, setCredential] = useState({ ...item, revision: 0 });
   if (
     valueType === "password" &&
@@ -146,31 +95,77 @@ function KeyValueInputItem({
     <>
       <div className="flex flex-col gap-y-0.5">
         <InputTypeIn
+          {...keyProps}
           placeholder={keyPlaceholder}
+          variant={error?.key ? "error" : undefined}
           value={item.key}
           onChange={(e) => updateItem({ ...item, key: e.target.value })}
-          aria-label={strings.keyValueInput(
-            keyPlaceholder || strings.keyValueKey,
-            index + 1
-          )}
+          aria-label={keyLabel}
           aria-invalid={!!error?.key}
         />
         {error?.key && <InputErrorText>{error.key}</InputErrorText>}
       </div>
       <div className="flex flex-col gap-y-0.5">
         <ValueInput
+          {...valueProps}
           key={credential.revision}
           placeholder={valuePlaceholder}
+          variant={error?.value ? "error" : undefined}
           value={item.value}
           onChange={(e) => updateItem({ ...item, value: e.target.value })}
-          aria-label={strings.keyValueInput(
-            valuePlaceholder || strings.keyValueValue,
-            index + 1
-          )}
+          aria-label={valueLabel}
           aria-invalid={!!error?.value}
         />
         {error?.value && <InputErrorText>{error.value}</InputErrorText>}
       </div>
+    </>
+  );
+}
+
+interface KeyValueListItemProps {
+  item: KeyValue;
+  onChange: (next: KeyValue) => void;
+  onRemove: () => void;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  valueType: KeyValueValueType;
+  error?: KeyValueError;
+  canRemove: boolean;
+  disabled: boolean;
+  index: number;
+}
+
+function KeyValueListItem({
+  item,
+  onChange,
+  onRemove,
+  keyPlaceholder,
+  valuePlaceholder,
+  valueType,
+  error,
+  canRemove,
+  disabled,
+  index,
+}: KeyValueListItemProps) {
+  const strings = useOpalStrings();
+  return (
+    <>
+      <KeyValueFields
+        item={item}
+        onChange={onChange}
+        keyPlaceholder={keyPlaceholder}
+        valuePlaceholder={valuePlaceholder}
+        valueType={valueType}
+        error={error}
+        keyLabel={strings.keyValueInput(
+          keyPlaceholder || strings.keyValueKey,
+          index + 1
+        )}
+        valueLabel={strings.keyValueInput(
+          valuePlaceholder || strings.keyValueValue,
+          index + 1
+        )}
+      />
       <Button
         disabled={!canRemove || disabled}
         prominence="tertiary"
@@ -185,7 +180,7 @@ function KeyValueInputItem({
   );
 }
 
-export interface KeyValueInputProps extends WithoutStyles<
+export interface InputKeyValueListProps extends WithoutStyles<
   Omit<React.HTMLAttributes<HTMLDivElement>, "onChange">
 > {
   /** Title for the key column */
@@ -200,7 +195,7 @@ export interface KeyValueInputProps extends WithoutStyles<
   /** Placeholder for the value input */
   valuePlaceholder?: string;
 
-  valueType?: "text" | "password";
+  valueType?: KeyValueValueType;
 
   /** Array of key-value pairs */
   items: KeyValue[];
@@ -212,7 +207,7 @@ export interface KeyValueInputProps extends WithoutStyles<
   mode?: "line" | "fixed-line";
 
   /** Layout: 'equal' - both inputs same width, 'key-wide' - key input is wider (60/40 split) */
-  layout?: "equal" | "key-wide";
+  layout?: KeyValueLayout;
 
   /** Callback to handle validation errors - integrates with Formik or custom error handling. Called with error message when invalid, null when valid */
   onValidationError?: (errorMessage: string | null) => void;
@@ -232,7 +227,7 @@ export interface KeyValueInputProps extends WithoutStyles<
  * `disabledTooltip` apply to it too. The reason shows on the whole group,
  * not on each field.
  */
-export default function KeyValueInput({
+export function InputKeyValueList({
   keyTitle: keyTitleProp,
   valueTitle: valueTitleProp,
   keyPlaceholder,
@@ -247,7 +242,7 @@ export default function KeyValueInput({
   disabled: disabledProp,
   tooltip,
   ...rest
-}: KeyValueInputProps) {
+}: InputKeyValueListProps) {
   const disabled = useInputDisabled(disabledProp);
   const strings = useOpalStrings();
   const keyTitle = keyTitleProp ?? strings.keyValueKey;
@@ -358,7 +353,7 @@ export default function KeyValueInput({
     }
   }, [mode]);
 
-  const gridCols = GRID_COLS[layout];
+  const gridCols = LIST_GRID_COLS[layout];
 
   return (
     <InputTooltip tooltip={tooltip}>
@@ -382,7 +377,7 @@ export default function KeyValueInput({
               <div aria-hidden />
 
               {items.map((item, index) => (
-                <KeyValueInputItem
+                <KeyValueListItem
                   key={
                     valueType === "password"
                       ? `${items.length}-${index}`
@@ -420,6 +415,118 @@ export default function KeyValueInput({
         >
           {addButtonLabel}
         </Button>
+      </div>
+    </InputTooltip>
+  );
+}
+
+export interface InputKeyValueProps extends WithoutStyles<
+  Omit<React.HTMLAttributes<HTMLDivElement>, "onChange">
+> {
+  /** Title for the key column. With neither title, the pair shows no title row. */
+  keyTitle?: string;
+
+  /** Title for the value column */
+  valueTitle?: string;
+
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+
+  valueType?: KeyValueValueType;
+
+  /** The pair */
+  item: KeyValue;
+
+  /** Callback when the key or the value changes */
+  onChange: (next: KeyValue) => void;
+
+  /** Layout: 'equal' - both inputs same width, 'key-wide' - key input is wider (60/40 split) */
+  layout?: KeyValueLayout;
+
+  /** A red message under the key field */
+  keyError?: string;
+
+  /** A red message under the value field */
+  valueError?: string;
+
+  keyProps?: KeyValueFieldProps;
+  valueProps?: KeyValueFieldProps;
+
+  /** Disables both fields. */
+  disabled?: boolean;
+
+  /** Shown on hover, in any state. A disabled row's reason replaces it. */
+  tooltip?: string | RichStr;
+}
+
+/**
+ * One key/value pair: two titled fields side by side. For a list of pairs
+ * that the user adds to and removes from, use `InputKeyValueList`.
+ *
+ * Inside `InputHorizontal` or `InputVertical`, the row's `disabled` and
+ * `disabledTooltip` apply to it too.
+ */
+export function InputKeyValue({
+  keyTitle: keyTitleProp,
+  valueTitle: valueTitleProp,
+  keyPlaceholder,
+  valuePlaceholder,
+  valueType = "text",
+  item,
+  onChange,
+  layout = "equal",
+  keyError,
+  valueError,
+  keyProps,
+  valueProps,
+  disabled: disabledProp,
+  tooltip,
+  ...rest
+}: InputKeyValueProps) {
+  const disabled = useInputDisabled(disabledProp);
+  const strings = useOpalStrings();
+  const hasTitles = keyTitleProp !== undefined || valueTitleProp !== undefined;
+  const keyTitle = keyTitleProp ?? strings.keyValueKey;
+  const valueTitle = valueTitleProp ?? strings.keyValueValue;
+  const keyLabel = keyProps?.["aria-label"] ?? keyTitle;
+  const valueLabel = valueProps?.["aria-label"] ?? valueTitle;
+
+  return (
+    <InputTooltip tooltip={tooltip}>
+      <div
+        className={cn("w-full grid items-start gap-1", PAIR_GRID_COLS[layout])}
+        role="group"
+        aria-label={strings.keyValueGroup(keyLabel, valueLabel)}
+        {...rest}
+      >
+        {hasTitles && (
+          <>
+            <div className="pb-1">
+              <Text font="main-ui-action" color="text-05">
+                {keyTitle}
+              </Text>
+            </div>
+            <div className="pb-1">
+              <Text font="main-ui-action" color="text-05">
+                {valueTitle}
+              </Text>
+            </div>
+          </>
+        )}
+        <InputRowProvider disabled={disabled} hovered={false}>
+          <KeyValueFields
+            item={item}
+            onChange={onChange}
+            keyPlaceholder={keyPlaceholder}
+            valuePlaceholder={valuePlaceholder}
+            valueType={valueType}
+            error={{ key: keyError, value: valueError }}
+            keyLabel={keyLabel}
+            valueLabel={valueLabel}
+            keyProps={keyProps}
+            valueProps={valueProps}
+          />
+        </InputRowProvider>
       </div>
     </InputTooltip>
   );

@@ -1,3 +1,4 @@
+from datetime import datetime
 from uuid import UUID
 
 from celery import Celery
@@ -18,11 +19,22 @@ from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
+# A header, not a task kwarg: a worker of the previous release rejects an
+# unknown kwarg during a rolling upgrade, but ignores an unknown header.
+FIRE_AT_HEADER = "onyx_scheduled_fire_at"
 
-def send_scheduled_run(app: Celery, run_id: UUID, tenant_id: str) -> bool:
+
+def send_scheduled_run(
+    app: Celery,
+    run_id: UUID,
+    tenant_id: str,
+    *,
+    fire_at: datetime | None = None,
+) -> bool:
     """Send a committed QUEUED run to the executor. The message expires with
     the queue residency limit, the age at which the stuck-run sweeper fails
-    the run.
+    the run. ``fire_at`` is the schedule time of a scheduled fire; the
+    executor measures the dispatch lag from it.
 
     A run that cannot be sent fails at once and its owner is notified, so it
     does not block the next runs of its task. Returns whether it was sent."""
@@ -30,6 +42,7 @@ def send_scheduled_run(app: Celery, run_id: UUID, tenant_id: str) -> bool:
         app.send_task(
             OnyxCeleryTask.SCHEDULED_TASKS_RUN,
             kwargs={"run_id": str(run_id), "tenant_id": tenant_id},
+            headers={FIRE_AT_HEADER: fire_at.isoformat()} if fire_at else None,
             queue=OnyxCeleryQueues.SCHEDULED_TASKS,
             priority=OnyxCeleryPriority.MEDIUM,
             expires=SCHEDULED_RUN_QUEUE_RESIDENCY_SECONDS,

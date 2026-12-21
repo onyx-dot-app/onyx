@@ -489,8 +489,7 @@ def openai_model_rejects_reasoning_effort(model_name: str) -> bool:
 # must reach them as an explicit "none".
 def openai_model_supports_reasoning_none(model_name: str) -> bool:
     """Name-only, like `openai_model_rejects_reasoning_effort`: the names are
-    OpenAI's wherever they're hosted. Reads LiteLLM's per-model flag, which
-    is false for gpt-5, gpt-5-mini, the pro and chat variants and GPT-6."""
+    OpenAI's wherever they're hosted. Reads LiteLLM's per-model flag."""
     base_model_name = model_name.lower().split("/")[-1].removeprefix("openai.")
     try:
         model_map = get_model_map()
@@ -632,7 +631,7 @@ _OPENAI_CHAT_TOOLS_REQUIRE_REASONING_NONE_MIN_VERSION = (5, 4)
 
 # Tolerates vendor prefixes ("openai.gpt-5.6-sol") and alias suffixes
 # ("gpt-5.6-sol-01-ptu") so gateway and Azure deployment names match, while the
-# boundary keeps "chatgpt-4o-latest" out.
+# boundary keeps "chatgpt-6-luna" out.
 _OPENAI_GPT_VERSION_PATTERN = re.compile(r"(?:^|[^a-z0-9])gpt-(\d+)(?:\.(\d+))?")
 
 
@@ -690,9 +689,21 @@ _ANTHROPIC_THINKING_MIN_VERSION = (3, 7)
 
 _ANTHROPIC_ALWAYS_THINKING_TIERS = ("fable", "mythos")
 
+# Fine-grained tool streaming (`eager_input_streaming`) lists Claude 4.6 and
+# later; older deployments can reject the field.
+_ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION = (4, 6)
+
 _ANTHROPIC_OPUS_ALWAYS_THINKING_MIN_VERSION = (5, 5)
 
 _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION = (5, 5)
+
+_ANTHROPIC_THINKING_BINDING_MIN_VERSION = {
+    "fable": (5, 1),
+    "mythos": (5, 1),
+    "opus": (5, 5),
+    "sonnet": (5, 5),
+    "haiku": (5, 5),
+}
 
 
 def _normalize_anthropic_name(model_name: str) -> str | None:
@@ -782,6 +793,13 @@ def anthropic_identity_is_always_thinking(model_names: Sequence[str]) -> bool:
     return name is not None and anthropic_thinking_is_always_on(name)
 
 
+def anthropic_identity_streams_tool_input_eagerly(model_names: Sequence[str]) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and _anthropic_meets_version(
+        name, _ANTHROPIC_EAGER_INPUT_STREAMING_MIN_VERSION
+    )
+
+
 def anthropic_identity_turns_thinking_off_between_tools(
     model_names: Sequence[str],
 ) -> bool:
@@ -809,6 +827,21 @@ def anthropic_turns_thinking_off_between_tools(model_name: str) -> bool:
     return _anthropic_tier(model_name) == "sonnet" and _anthropic_meets_version(
         model_name, _ANTHROPIC_SONNET_BETWEEN_TOOLS_MIN_VERSION
     )
+
+
+def anthropic_binds_thinking_to_conversation(model_name: str) -> bool:
+    """True for the models whose thinking block is valid only while the system
+    prompt, the tools and every message before it are unchanged."""
+    tier = _anthropic_tier(model_name)
+    min_version = _ANTHROPIC_THINKING_BINDING_MIN_VERSION.get(tier or "")
+    return min_version is not None and _anthropic_meets_version(model_name, min_version)
+
+
+def anthropic_identity_binds_thinking_to_conversation(
+    model_names: Sequence[str],
+) -> bool:
+    name = _deciding_claude_name(model_names)
+    return name is not None and anthropic_binds_thinking_to_conversation(name)
 
 
 def anthropic_omits_sampling_params(model_name: str) -> bool:

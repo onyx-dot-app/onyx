@@ -88,7 +88,9 @@ export interface UserContextType {
 
 // A preference save that takes longer fails, and the next one starts.
 const PREFERENCE_SAVE_TIMEOUT_MS = 15_000;
-const UserContext = createContext<UserContextType | undefined>(undefined);
+export const UserContext = createContext<UserContextType | undefined>(
+  undefined
+);
 
 export function UserProvider({ children }: { children: React.ReactNode }) {
   const { user: fetchedUser, mutateUser, userError } = useCurrentUser();

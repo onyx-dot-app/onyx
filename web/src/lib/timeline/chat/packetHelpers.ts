@@ -1,6 +1,5 @@
 import {
   CODE_MODE_TOOL_TYPE,
-  CodeModeDelta,
   isCodeInterpreterToolType,
   MemoryToolPacket,
   Packet,
@@ -12,11 +11,13 @@ export const isNestedPacket = (packet: Packet): boolean =>
   packet.placement.sub_turn_index != null;
 
 // A parent-level SECTION_END or ERROR ends a group. A nested call ends with its
-// own SECTION_END while the parent tool keeps running.
+// own SECTION_END while the parent tool keeps running. A connected app's
+// packet is a whole step by itself.
 export const isGroupEndPacket = (packet: Packet): boolean =>
   !isNestedPacket(packet) &&
   (packet.obj.type === PacketType.SECTION_END ||
-    packet.obj.type === PacketType.ERROR);
+    packet.obj.type === PacketType.ERROR ||
+    packet.obj.type === PacketType.INTEGRATION_CONNECTED);
 
 /** A step's packets by call, in stream order: a step that groups calls holds
  *  the packets of several placements. */
@@ -77,17 +78,6 @@ export interface CodeModeProgram {
    * "running") keeps running in its cell, but the model acts next; a later
    * wait observation shows it running again. */
   running: boolean;
-  /** A final delta reported that the program failed or ran out of time. */
-  failed: boolean;
-}
-
-/** The packet's final delta of a program that failed or ran out of time. */
-export function failedProgramDelta(packet: Packet): CodeModeDelta | null {
-  const obj = packet.obj;
-  return obj.type === PacketType.CODE_MODE_DELTA &&
-    (obj.status === "failed" || obj.status === "timed_out")
-    ? obj
-    : null;
 }
 
 /** The program after one more packet of its group. Call it only for code mode packets. */
@@ -100,14 +90,12 @@ export function nextCodeModeProgram(
     return {
       cellId: program.cellId ?? obj.cell_id ?? null,
       running: true,
-      failed: program.failed,
     };
   }
   if (obj.type === PacketType.CODE_MODE_DELTA) {
     return {
       cellId: program.cellId ?? obj.cell_id ?? null,
       running: program.running && obj.status == null,
-      failed: program.failed || failedProgramDelta(packet) !== null,
     };
   }
   return program;

@@ -2,7 +2,6 @@
 
 from collections.abc import Generator
 from datetime import datetime, timezone
-from typing import NoReturn
 from uuid import uuid4
 
 import pytest
@@ -20,7 +19,6 @@ from onyx.db.models import (
     UserUsage,
 )
 from onyx.db.user_usage import (
-    TokenUsageBucket,
     get_period_window_reset,
     get_period_window_start,
     record_user_usage,
@@ -83,7 +81,9 @@ def _cost_limit(
     )
 
 
-def _record_cost(db_session: Session, user: User, cost_cents: float) -> None:
+def _record_cost(
+    db_session: Session, user: User, cost_cents: float, tokens: int = 2
+) -> None:
     window_start = get_period_window_start(
         datetime.now(timezone.utc), TokenRateLimitPeriod.DAILY
     )
@@ -95,7 +95,7 @@ def _record_cost(db_session: Session, user: User, cost_cents: float) -> None:
             flow=LLMFlow.CHAT_RESPONSE.value,
             provider=None,
             model_configuration_id=None,
-            input_tokens=1,
+            input_tokens=tokens - 1,
             output_tokens=1,
             cache_read_tokens=0,
             cost_cents=cost_cents,
@@ -103,10 +103,6 @@ def _record_cost(db_session: Session, user: User, cost_cents: float) -> None:
         ),
     )
     db_session.commit()
-
-
-def _fail_token_query(*_args: object) -> NoReturn:
-    raise AssertionError("cost-only enforcement queried token usage")
 
 
 def _assert_rate_limited(error: OnyxError, scope: TokenRateLimitScope) -> None:
@@ -137,10 +133,9 @@ def test_user_cost_isolated_and_longest_window_reported(
         _cost_limit(TokenRateLimitScope.USER, TokenRateLimitPeriod.WEEKLY),
     ]
     monkeypatch.setattr(
-        ee_token_limit, "fetch_member_allowance", lambda *_: budget_windows(limits)
-    )
-    monkeypatch.setattr(
-        ee_token_limit, "get_user_token_buckets_since", _fail_token_query
+        ee_token_limit,
+        "fetch_member_allowance",
+        lambda *_, **__: budget_windows(limits),
     )
 
     _record_cost(db_session, user, 50.0)
@@ -174,7 +169,7 @@ def _add_group_limit(
 
 
 def test_group_blocks_only_when_every_group_is_over_budget(
-    db_session: Session, monkeypatch: pytest.MonkeyPatch
+    db_session: Session,
 ) -> None:
     user = _create_user(db_session, "group_budget_user")
     spender = _create_user(db_session, "group_budget_spender")
@@ -191,9 +186,6 @@ def test_group_blocks_only_when_every_group_is_over_budget(
     _add_group_limit(db_session, under_budget_group, TokenRateLimitPeriod.DAILY)
     db_session.commit()
     _record_cost(db_session, spender, 150.0)
-    monkeypatch.setattr(
-        ee_token_limit, "get_group_token_buckets_since", _fail_token_query
-    )
 
     ee_token_limit._user_is_rate_limited_by_group(user.id, None)
 
@@ -227,18 +219,9 @@ def test_user_token_limit_resets_at_window_end(
     monkeypatch.setattr(
         ee_token_limit,
         "fetch_member_allowance",
-        lambda *_: budget_windows([limit]),
+        lambda *_, **__: budget_windows([limit]),
     )
-    monkeypatch.setattr(
-        ee_token_limit,
-        "get_user_token_buckets_since",
-        lambda *_: [
-            TokenUsageBucket(
-                window_start=datetime.now(timezone.utc),
-                tokens=1_000,
-            )
-        ],
-    )
+    _record_cost(db_session, user, 0.0, tokens=1_000)
 
     with pytest.raises(OnyxError) as exc_info:
         ee_token_limit._user_is_rate_limited(user.id, None)

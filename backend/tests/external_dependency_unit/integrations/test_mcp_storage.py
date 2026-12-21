@@ -15,6 +15,7 @@ from onyx.db.enums import (
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
+    MCPOAuthProviderMode,
     OAuthTokenEndpointAuthMethod,
 )
 from onyx.db.integration_connection import (
@@ -31,6 +32,7 @@ from onyx.integrations.connection_models import (
     read_connection_secret,
     read_oauth_client,
 )
+from onyx.integrations.integration_catalog import load_mcp_server_config
 from onyx.server.features.integrations.models import OAuthClientInput
 from onyx.server.features.mcp import oauth as mcp_oauth
 from onyx.server.features.mcp.credentials import (
@@ -40,6 +42,7 @@ from onyx.server.features.mcp.oauth import (
     TOKEN_EXPIRY_BUFFER_SECONDS,
     IntegrationTokenStorage,
     MCPClientRegistrationConflict,
+    integration_mcp_server_connection,
 )
 from tests.external_dependency_unit.conftest import MakeTestUser
 from tests.external_dependency_unit.integration_helpers import make_mcp_integration
@@ -182,6 +185,71 @@ def test_entered_client_id_without_registration(
     assert client.client_id == "own-client"
     assert client.client_secret == "own-secret"
     assert client.token_endpoint_auth_method == registered
+
+
+def test_a_manual_client_with_a_registration_document_is_entered(
+    db_session: Session,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.SHARED,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.MANUAL,
+            client_id="own-client",
+            client_secret="own-secret",
+            token_endpoint_auth_method=OAuthTokenEndpointAuthMethod.CLIENT_SECRET_BASIC,
+        ),
+    )
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    set_oauth_client_credentials__no_commit(
+        db_session,
+        oauth_client,
+        client_id="own-client",
+        client_secret="own-secret",
+        registration={
+            "client_info": _client("own-client").model_dump(mode="json")
+            | {"token_endpoint_auth_method": "client_secret_post"}
+        },
+    )
+    db_session.commit()
+
+    storage = IntegrationTokenStorage(integration.id, None)
+    client = asyncio.run(storage.get_client_info())
+    assert storage.entered_client_loaded is True
+    assert client is not None
+    assert client.client_secret == "own-secret"
+    assert client.token_endpoint_auth_method == "client_secret_basic"
+
+
+def test_an_entered_discovery_client_signs_in_at_the_discovered_endpoints(
+    db_session: Session,
+) -> None:
+    integration, _ = make_mcp_integration(
+        db_session,
+        auth_mode=IntegrationAuthMode.INDIVIDUAL,
+        auth_method=IntegrationAuthMethod.OAUTH2,
+        oauth_client=new_oauth_client(
+            IntegrationOAuthProviderMode.DISCOVERY,
+            client_id="own-client",
+            client_secret="own-secret",
+        ),
+    )
+    client = asyncio.run(
+        IntegrationTokenStorage(integration.id, None).get_client_info()
+    )
+    assert client is not None
+    assert client.client_id == "own-client"
+    assert client.client_secret == "own-secret"
+    # No stored method: OnyxOAuthContext picks it from the server metadata.
+    assert client.token_endpoint_auth_method is None
+
+    oauth_client = get_oauth_client(db_session, integration.id)
+    assert oauth_client is not None
+    endpoint = load_mcp_server_config(integration, db_session).endpoints[0]
+    connection = integration_mcp_server_connection(endpoint, integration, oauth_client)
+    assert connection.oauth_provider_mode is MCPOAuthProviderMode.AUTO_DISCOVERY
 
 
 @pytest.mark.parametrize(

@@ -15,7 +15,6 @@ interface ResponseCursorAnchorProps {
    * two, and follows text at once.
    */
   kind?: "slot" | "text";
-  addMargin?: boolean;
 }
 
 /**
@@ -24,17 +23,12 @@ interface ResponseCursorAnchorProps {
  */
 export function ResponseCursorAnchor({
   kind = "text",
-  addMargin = false,
 }: ResponseCursorAnchorProps) {
   return (
     <span
       aria-hidden
       {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: kind }}
-      className={cn(
-        STREAMING_CURSOR_CLASS_NAME,
-        "invisible",
-        addMargin && "ms-1"
-      )}
+      className={cn(STREAMING_CURSOR_CLASS_NAME, "invisible")}
     />
   );
 }
@@ -56,13 +50,20 @@ export function ResponseCursor() {
 
 /**
  * The cursor slot as a response item. A send mounts the response with the
- * slot already in it, so its space opens rather than snapping.
+ * slot already in it, so its space opens rather than snapping. A `hidden`
+ * item holds the cursor's place without showing it.
  */
-export function responseCursorItem(): ResponseItem {
+export function responseCursorItem({
+  hidden = false,
+}: { hidden?: boolean } = {}): ResponseItem {
   return {
     kind: "text",
     key: RESPONSE_CURSOR_KEY,
-    node: <ResponseCursor />,
+    node: hidden ? (
+      <span hidden {...{ [RESPONSE_CURSOR_ANCHOR_ATTRIBUTE]: "hidden" }} />
+    ) : (
+      <ResponseCursor />
+    ),
     appear: true,
   };
 }

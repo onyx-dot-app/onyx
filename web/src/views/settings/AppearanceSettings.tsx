@@ -6,7 +6,7 @@ import { InputHorizontal, InputVertical, Section, toast } from "@opal/layouts";
 import {
   InputSingleSelect,
   InputSwitch,
-  SelectButton,
+  InputChoice,
   SelectCard,
   Text,
 } from "@opal/components";
@@ -32,6 +32,10 @@ import {
   CHAT_BACKGROUND_NONE,
 } from "@/lib/constants/chatBackgrounds";
 import SettingsSection from "@/views/settings/SettingsSection";
+import ThemeColorSettings from "@/views/settings/ThemeColorSettings";
+import { themeColorsOf } from "@/lib/settings/themeColors";
+import { useTierAtLeast } from "@/lib/tiers/hooks";
+import { Tier } from "@/lib/tiers/types";
 
 const THEME_OPTIONS = [
   {
@@ -124,11 +128,15 @@ export default function AppearanceSettings() {
   const t = useTranslations("settings");
   const tBg = useTranslations("common.chatBackgrounds");
   const { user, updatePreferences, updateUserLanguage } = useUser();
-  const workspaceLanguage: Locale = useSettings().default_language;
+  const settings = useSettings();
+  const workspaceLanguage: Locale = settings.default_language;
+  // An admin turns this on, on the workspace theme page.
+  const userThemeColors = settings.enterprise?.allow_user_theme_colors === true;
   const { theme } = useTheme();
   const { chooseTheme, chooseChatBackground } = useAppearancePreferences();
   const { wideChat, setWideChat } = useWideChat();
   const { isMobile } = useScreenSize();
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const {
     enabled: smoothStreamingEnabled,
     setEnabled: setSmoothStreamingEnabled,
@@ -163,30 +171,21 @@ export default function AppearanceSettings() {
           description={t("appearance.colorMode.description")}
           center
         >
-          <Section
-            flexDirection="row"
-            width="fit"
-            height="auto"
-            gap={0.25}
+          <InputChoice
             data-testid="theme-preference"
-          >
-            {THEME_OPTIONS.map((option) => {
-              const selected = theme === option.value;
-              return (
-                <SelectButton
-                  key={option.value}
-                  icon={option.icon}
-                  state={selected ? "selected" : "empty"}
-                  tooltip={t(option.labelKey)}
-                  aria-label={t(option.labelKey)}
-                  aria-pressed={selected}
-                  onClick={() => {
-                    void chooseTheme(option.value);
-                  }}
-                />
-              );
-            })}
-          </Section>
+            label={t("appearance.colorMode.title")}
+            iconOnly
+            options={THEME_OPTIONS.map(({ value, icon, labelKey }) => ({
+              value,
+              icon,
+              label: t(labelKey),
+            }))}
+            value={
+              THEME_OPTIONS.find((option) => option.value === theme)?.value ??
+              null
+            }
+            onValueChange={(value) => void chooseTheme(value)}
+          />
         </InputHorizontal>
 
         <InputHorizontal
@@ -256,7 +255,7 @@ export default function AppearanceSettings() {
                       )}
                       {isSelected && (
                         <div className="absolute top-1.5 end-1.5 rounded-full bg-theme-primary-05 p-[0.1875rem]">
-                          <SvgCheck className="block w-2.5 h-2.5 stroke-text-inverted-05" />
+                          <SvgCheck className="block w-2.5 h-2.5 stroke-theme-primary-foreground" />
                         </div>
                       )}
                     </div>
@@ -302,6 +301,10 @@ export default function AppearanceSettings() {
           />
         </InputHorizontal>
       </SettingsSection>
+
+      {enterpriseTier && userThemeColors && user && (
+        <ThemeColorSettings saved={themeColorsOf(user.preferences)} />
+      )}
 
       <SettingsSection title={t("appearance.fonts.title")}>
         <AppearanceSelect

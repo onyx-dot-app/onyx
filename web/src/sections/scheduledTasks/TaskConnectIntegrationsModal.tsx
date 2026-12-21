@@ -2,15 +2,9 @@
 
 import { useReturnPath } from "@/lib/scheduledTasks/hooks";
 import { useTranslations } from "next-intl";
-import {
-  Button,
-  Card,
-  EmptyMessageCard,
-  Modal,
-  Text,
-  TextButton,
-} from "@opal/components";
-import { SvgPlug } from "@opal/icons";
+import { Button, Card, Modal, Text, TextButton } from "@opal/components";
+import { SvgUnPlugged } from "@opal/illustrations";
+import { IllustrationContent } from "@opal/layouts";
 import { richNodes } from "@opal/utils";
 import { customizeTabHref } from "@/lib/customize/paths";
 import { connectStep } from "@/lib/integrations/connect";
@@ -65,7 +59,7 @@ export default function TaskConnectIntegrationsModal({
           description={t("description")}
           onClose={onClose}
         />
-        <Modal.Body>
+        <Modal.Body alignItems="stretch">
           {members.isLoading ? (
             <Text as="p" font="secondary-body" color="text-03">
               {t("loading")}
@@ -76,7 +70,11 @@ export default function TaskConnectIntegrationsModal({
               message={tIntegrations("loadFailed")}
             />
           ) : candidates.length === 0 ? (
-            <EmptyMessageCard icon={SvgPlug} title={t("empty")} />
+            <IllustrationContent
+              size="sm"
+              illustration={SvgUnPlugged}
+              title={t("empty")}
+            />
           ) : (
             <Card
               padding={1}
@@ -116,9 +114,17 @@ interface CandidateRowProps {
   integration: MemberIntegration;
   onReady: (integrationId: number) => void;
   onRedirect?: (integrationId: number) => boolean | void;
+  /** Replaces the line that says what Connect does. */
+  status?: string;
 }
 
-function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
+/** An integration that Connect can turn on or sign in to. */
+export function CandidateRow({
+  integration,
+  onReady,
+  onRedirect,
+  status,
+}: CandidateRowProps) {
   const t = useTranslations("scheduledTasks.connectIntegrations");
   const returnPath = useReturnPath();
   const stateCopy = useIntegrationStateCopy();
@@ -127,12 +133,14 @@ function CandidateRow({ integration, onReady, onRedirect }: CandidateRowProps) {
     <IntegrationLine
       icon={integrationLogo(integration)}
       name={integration.name}
+      fullStatus={status !== undefined}
       status={
-        connectStep(integration) === "turn_on"
+        status ??
+        (connectStep(integration) === "turn_on"
           ? t("state.off")
           : stateCopy.memberReason(integration.access) === null
             ? t("state.signIn")
-            : richNodes(<MemberReasonText access={integration.access} />)
+            : richNodes(<MemberReasonText access={integration.access} />))
       }
     >
       <IntegrationConnectButton

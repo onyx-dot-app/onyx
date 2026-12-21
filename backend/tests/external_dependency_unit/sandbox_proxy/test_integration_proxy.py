@@ -909,14 +909,14 @@ def test_an_unavailable_mcp_action_keeps_its_settings_and_asks_by_default(
     assert policy("search") is ActionPolicy.ASK
 
 
-def test_a_tool_with_no_stored_default_takes_its_servers_rule_in_the_view_and_the_proxy(
+def test_a_google_write_tool_with_no_stored_default_asks_in_the_view_and_the_proxy(
     db_session: Session, created: list[int], user: User
 ) -> None:
-    """A stored tool of a server that confirms its actions itself, with no
-    stored default (a migrated row), is Allow in the Actions view and in the
-    proxy."""
+    """A stored Google tool that its server does not mark read-only, with no
+    stored default (a migrated row), is Ask in the Actions view and in the
+    proxy, and a read-only one is Allow."""
     gmail = integration_catalog.CATALOG["google_workspace"].product("gmail")
-    assert gmail is not None and gmail.confirms_actions
+    assert gmail is not None
     mcp = _mcp(db_session, created, gmail.url)
     _run(db_session, [mcp], user)
     db_session.execute(
@@ -927,11 +927,13 @@ def test_a_tool_with_no_stored_default_takes_its_servers_rule_in_the_view_and_th
     db_session.commit()
 
     views = {view.key: view for view in admin_actions(mcp, db_session).actions}
-    assert views["update"].default_policy is EffectivePolicy.ALLOW
-    matched = _evaluate(_request(gmail.url, _tool_call("update")), user)
-    assert isinstance(matched, AllMatchedActions)
-    [action] = matched.actions
-    assert action.policy is ActionPolicy.ALWAYS
+    assert views["update"].default_policy is EffectivePolicy.ASK
+    assert views["search"].default_policy is EffectivePolicy.ALLOW
+    for tool, policy in (("update", ActionPolicy.ASK), ("search", ActionPolicy.ALWAYS)):
+        matched = _evaluate(_request(gmail.url, _tool_call(tool)), user)
+        assert isinstance(matched, AllMatchedActions)
+        [action] = matched.actions
+        assert action.policy is policy
 
 
 def test_a_call_of_a_tool_with_no_stored_action_names_its_server(

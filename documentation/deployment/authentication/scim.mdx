@@ -71,6 +71,8 @@ Use these values in the identity provider's SCIM settings:
 - A deactivated user cannot sign in. Their chats and data stay in Onyx. Reactivate the user in the identity provider to restore access.
 - Groups that SCIM manages are user groups in **Admin Panel → Permissions → Groups**. Edit the members in the identity provider, not in Onyx.
 - Provisioned users count toward your seat limit.
+- Permission sync gives a user the access that a connector's source grants to any address in the user's `emails` list. Use this when a user's account in a source, such as Atlassian, has a different email from the email they sign in with. A change applies at each connector's next permission sync.
+- Onyx ignores an address that another Onyx account signs in with or that the identity provider lists for more than one user.
 
 ## Supported Attributes
 
@@ -82,7 +84,7 @@ Onyx publishes its schema at `/scim/v2/Schemas`, `/scim/v2/ResourceTypes`, and `
 | --- | --- |
 | `userName` | Email (unique identifier) |
 | `name.givenName`, `name.familyName`, `name.formatted` | Display name |
-| `emails[].value` | Email |
+| `emails[].value` | Email (primary value). Other values match synced permissions. |
 | `active` | Active or deactivated |
 | `externalId` | Identity provider ID |
 | `department`, `manager` (enterprise extension) | Stored for the user |

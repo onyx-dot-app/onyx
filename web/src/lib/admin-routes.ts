@@ -27,7 +27,6 @@ import {
   SvgSearchMenu,
   SvgServer,
   SvgCpu,
-  SvgDevKit,
   SvgShield,
   SvgThumbsUp,
   SvgUser,
@@ -474,18 +473,8 @@ export const ADMIN_ROUTES = {
     requiredTier: Tier.ENTERPRISE,
     visibleWhen: (f: FeatureFlags) => !f.enableCloud,
   },
-  // Cloud shares the search cluster across tenants, so it has no status page.
-  // The sandbox node registry is cluster-wide; not on multi-tenant cloud.
-  SANDBOX_STATUS: {
-    path: "/admin/sandbox",
-    icon: SvgDevKit,
-    title: "Sandbox Status",
-    sidebarLabel: "Sandbox Status",
-    requiredPermission: Permission.FULL_ADMIN_PANEL_ACCESS,
-    section: "Usage",
-    requiredTier: null,
-    visibleWhen: (f: FeatureFlags) => !f.enableCloud,
-  },
+  // Cloud shares the search cluster and the sandbox nodes across tenants, so
+  // it has no status page.
   SERVICE_STATUS: {
     path: "/admin/service-status",
     icon: SvgHardDrive,

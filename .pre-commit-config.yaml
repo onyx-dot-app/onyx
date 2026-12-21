@@ -230,12 +230,11 @@ repos:
         name: Check YAML
         # --unsafe relaxes check-yaml to syntax-only, so it accepts the
         # non-standard YAML this repo uses on purpose: custom tags
-        # (CloudFormation `!Ref`, docker-compose `!reset`) and multi-document
-        # files (e.g. vendored CRDs). Helm chart templates are excluded instead —
-        # their Go templating (`{{ ... }}`) isn't parseable as YAML at all.
+        # (docker-compose `!reset`) and multi-document files (e.g. vendored
+        # CRDs). Helm chart templates are excluded instead — their Go
+        # templating (`{{ ... }}`) isn't parseable as YAML at all.
         args: ["--unsafe"]
-        exclude: >-
-          (?x)^deployment/helm/charts/onyx/(templates|templates_disabled)/
+        exclude: ^deployment/helm/charts/onyx/templates/
 
   - repo: https://github.com/rhysd/actionlint
     rev: a443f344ff32813837fa49f7aa6cbc478d770e62 # frozen: v1.7.9
@@ -318,6 +317,14 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
         files: ^\.github/(workflows/.+\.ya?ml|scripts/check_pr_workflow_concurrency\.py)$
+      - id: workflow-credentials
+        name: Workflow jobs use the right environment and cache for credentials
+        language: python
+        entry: python .github/scripts/check_workflow_credentials.py
+        additional_dependencies: [PyYAML==6.0.3]
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^\.github/((workflows/.+|actions/.+/action)\.ya?ml|scripts/check_workflow_credentials\.py)$
       - id: cancel-superseded-runs-tests
         name: cancel_superseded_runs tests
         language: system
@@ -372,6 +379,13 @@ repos:
         always_run: true
         stages: [pre-commit]
         files: ^backend/alembic(_tenants)?/versions/.*\.py$
+      - id: migration-drops
+        name: ship compatible code before removing tables or columns
+        language: system
+        entry: python3 -m backend.lint.migration_drops
+        pass_filenames: false
+        stages: [pre-commit]
+        files: ^backend/alembic(_tenants)?/(versions|pending)/.*\.py$
       - id: celery-task-expires
         name: celery tasks are enqueued with an expiration
         description: "Fail a task send or beat schedule entry that has no expires"

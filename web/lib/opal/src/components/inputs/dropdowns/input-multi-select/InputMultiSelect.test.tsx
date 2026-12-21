@@ -28,7 +28,7 @@ describe("InputMultiSelect", () => {
         foldable: true,
         options: [
           { value: "gpt-6-sol", title: "GPT-6 Sol" },
-          { value: "gpt-4.1", title: "GPT-4.1" },
+          { value: "gpt-6-luna", title: "GPT-6 Luna" },
         ],
       },
       {

@@ -82,11 +82,6 @@ jest.mock("@/sections/skills/SkillLimitUsersBanner", () => ({
   default: () => null,
 }));
 
-jest.mock("@/sections/skills/SkillPublishingCard", () => ({
-  __esModule: true,
-  default: () => null,
-}));
-
 function customSkill(id: string, name: string): CustomSkill {
   return {
     source: "custom",
@@ -181,6 +176,27 @@ describe("admin SkillsPage", () => {
     window.history.replaceState(null, "", "/");
     mockStageSkillCreationDraft.mockReset();
     mockStageSkillCreationDraft.mockReturnValue("draft-id");
+  });
+
+  it("a manager opens the shared Policy page from the header, and the settings card is no longer at the bottom", async () => {
+    mockIsManager = true;
+    render(<SkillsPage />);
+    expect(
+      screen.queryByText("Skill publishing settings")
+    ).not.toBeInTheDocument();
+    await setupUser().click(screen.getByRole("button", { name: "Policy" }));
+    await waitFor(() =>
+      expect(window.location.pathname + window.location.search).toBe(
+        "/admin/plugins?policy="
+      )
+    );
+  });
+
+  it("a member gets no Policy button", () => {
+    render(<SkillsPage />);
+    expect(
+      screen.queryByRole("button", { name: "Policy" })
+    ).not.toBeInTheDocument();
   });
 
   it("opens a custom skill on its skill page", async () => {
@@ -470,11 +486,11 @@ describe("admin SkillsPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the admin description on the admin page", () => {
+  it("shows the same description as the Customize tab", () => {
     render(<SkillsPage />);
     expect(
       screen.getByText(
-        "Create and upload skills that teach the assistant a task, and choose who can use them."
+        "Instructions that teach the assistant how to do a specific task."
       )
     ).toBeInTheDocument();
   });
@@ -547,7 +563,7 @@ describe("admin SkillsPage", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     const dialog = screen.getByRole("dialog");
     const list = within(dialog).getByRole("list");
     expect(within(list).getAllByRole("listitem")).toHaveLength(3);
@@ -573,7 +589,7 @@ describe("admin SkillsPage", () => {
       );
     }
     await user.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.getByRole("menuitem", { name: "Uninstall" })).toHaveAttribute(
+    expect(screen.getByRole("menuitem", { name: "Delete" })).toHaveAttribute(
       "aria-disabled",
       "true"
     );
@@ -753,13 +769,13 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("button", { name: "More for invalid-skill" })
+      screen.getByRole("button", { name: "More actions for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     expect(mockBulkUpdateSkills).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent("invalid-skill");
-    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(mockBulkUpdateSkills).toHaveBeenCalledWith({
         action: "delete",
@@ -791,12 +807,12 @@ describe("admin SkillsPage", () => {
     render(<SkillsPage />);
     const user = setupUser();
     await user.click(
-      screen.getByRole("button", { name: "More for invalid-skill" })
+      screen.getByRole("button", { name: "More actions for invalid-skill" })
     );
-    await user.click(screen.getByRole("menuitem", { name: "Uninstall" }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
     await user.click(
       within(screen.getByRole("dialog")).getByRole("button", {
-        name: "Uninstall",
+        name: "Delete",
       })
     );
     await waitFor(() =>

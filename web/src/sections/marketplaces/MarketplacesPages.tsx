@@ -2,27 +2,30 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, MessageCard } from "@opal/components";
-import MoreMenu from "@/sections/customize/MoreMenu";
-import { Section, type SettingsTrailItem } from "@opal/layouts";
-import { SvgPlus, SvgRefreshCw } from "@opal/icons";
+import { MessageCard } from "@opal/components";
+import { Section } from "@opal/layouts";
+import { SvgPackage } from "@opal/icons";
+import { FetchError, isNotFoundError } from "@/lib/fetcher";
+import { usePanel } from "@/lib/customize/hooks";
+import { marketplacesHref } from "@/lib/customize/paths";
 import {
   useMarketplace,
   useMarketplaceTitle,
   type MarketplacesState,
 } from "@/lib/marketplaces/hooks";
 import type { MarketplaceDetail } from "@/lib/marketplaces/types";
-import { marketplaceSource } from "@/lib/marketplaces/utils";
 import {
   useInstallationPolicyCopy,
   useRefreshPluginLists,
 } from "@/lib/skills/hooks";
+import SvgEmpty from "@opal/illustrations/empty";
 import { DetailOverview } from "@/sections/customize/CustomizeDetailLayout";
+import { CustomizeEmpty } from "@/sections/customize/CustomizeList";
 import CustomizePanel, {
+  type CreatePageChrome,
   type DetailTab,
 } from "@/sections/customize/CustomizePanel";
-import { useListCrumb } from "@/sections/customize/useListCrumb";
-import InstallToggleButton from "@/sections/customize/InstallToggleButton";
+import { useListBack, useListCrumb } from "@/sections/customize/useListCrumb";
 import { AddMarketplaceForm } from "@/sections/marketplaces/AddMarketplaceForm";
 import MarketplaceEntries from "@/sections/marketplaces/MarketplaceEntries";
 import MarketplaceSyncStatus, {
@@ -60,29 +63,48 @@ interface MarketplacesPagesProps {
   onView: (view: MarketplacesView) => void;
   onOpenPlugin: (pluginId: string) => void;
   onAdded: (marketplace: MarketplaceDetail) => void;
+  /** How many plugins the Plugins table lists for each value of its
+   * marketplace filter, for a list that also has the marketplaces that no one
+   * adds. `"loading"` while the plugins load. */
+  pluginCounts?: ReadonlyMap<string, number> | "loading";
+  /** Opens the Plugins table on one value of its marketplace filter. */
+  onViewPlugins?: (filter: string) => void;
 }
 
-/** The marketplaces of a Plugins page, each view a subpage under Plugins >
- * Marketplaces: the list, the add form, or one marketplace. */
+/** The marketplaces of a Plugins page, each view a subpage under the trail
+ * Plugins › Marketplaces: the list, and the add form or one marketplace. */
 export default function MarketplacesPages({
   view,
   list,
   onView,
   onOpenPlugin,
   onAdded,
+  pluginCounts,
+  onViewPlugins,
 }: MarketplacesPagesProps) {
   const canCreate = useCanCreatePlugins();
   const t = useTranslations("plugins.marketplaces");
   const pluginsCrumb = useListCrumb("plugins");
+  const pluginsBack = useListBack("plugins");
+  const panel = usePanel();
   const toList = () => onView({ kind: "list" });
-  const trail: SettingsTrailItem[] = [
-    pluginsCrumb,
-    { label: t("page.title"), onClick: toList },
-  ];
+  // In Customize the pages sit under the trail Plugins › Marketplaces. In
+  // Admin each has a link back up, as admin Plugins' Requests and Policy do.
+  const chrome: CreatePageChrome =
+    panel === "admin"
+      ? {
+          back: { href: marketplacesHref(panel), title: t("page.title") },
+        }
+      : {
+          trail: [
+            pluginsCrumb,
+            { label: t("page.title"), href: marketplacesHref(panel) },
+          ],
+        };
 
   if (view.kind === "add" && canCreate)
     return (
-      <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={{ trail }} />
+      <AddMarketplaceForm onClose={toList} onAdded={onAdded} page={chrome} />
     );
 
   if (view.kind === "detail")
@@ -90,7 +112,7 @@ export default function MarketplacesPages({
       <MarketplaceDetailView
         id={view.id}
         list={list}
-        trail={trail}
+        chrome={chrome}
         onRemoved={toList}
         onOpenPlugin={onOpenPlugin}
       />
@@ -98,23 +120,39 @@ export default function MarketplacesPages({
 
   return (
     <CustomizePanel
-      trail={[pluginsCrumb]}
+      {...(panel === "admin"
+        ? { back: pluginsBack, icon: SvgPackage }
+        : { trail: [pluginsCrumb] })}
       title={t("page.title")}
-      description={t("page.description")}
-      actions={
-        canCreate && (
-          <Button icon={SvgPlus} onClick={() => onView({ kind: "add" })}>
-            {t("add.menuItem")}
-          </Button>
-        )
-      }
-      loading={false}
+      description={t(
+        pluginCounts ? "page.descriptionWithLibraries" : "page.description"
+      )}
+      header={{
+        primary: canCreate
+          ? {
+              label: t("add.menuItem"),
+              onClick: () => onView({ kind: "add" }),
+            }
+          : undefined,
+      }}
+      loading={pluginCounts === "loading"}
       error={false}
     >
-      <MarketplacesTable
-        list={list}
-        onOpen={(row) => onView({ kind: "detail", id: row.id })}
-      />
+      {/* With no row that no one adds, an empty list has nothing to show. */}
+      {!pluginCounts && !list.error && list.marketplaces?.length === 0 ? (
+        <CustomizeEmpty
+          illustration={SvgEmpty}
+          title={t("empty.title")}
+          description={t(canCreate ? "empty.description" : "empty.readOnly")}
+        />
+      ) : (
+        <MarketplacesTable
+          list={list}
+          onOpen={(row) => onView({ kind: "detail", id: row.id })}
+          pluginCounts={pluginCounts === "loading" ? undefined : pluginCounts}
+          onViewPlugins={onViewPlugins}
+        />
+      )}
     </CustomizePanel>
   );
 }
@@ -124,7 +162,8 @@ type DetailTabValue = "overview" | "entries";
 interface MarketplaceDetailViewProps {
   id: string;
   list: MarketplacesState;
-  trail: SettingsTrailItem[];
+  /** The way up: the trail Plugins › Marketplaces, or a link back. */
+  chrome: CreatePageChrome;
   onRemoved: () => void;
   onOpenPlugin: (pluginId: string) => void;
 }
@@ -132,13 +171,20 @@ interface MarketplaceDetailViewProps {
 function MarketplaceDetailView({
   id,
   list,
-  trail,
+  chrome,
   onRemoved,
   onOpenPlugin,
 }: MarketplaceDetailViewProps) {
   const t = useTranslations("plugins.marketplaces");
   const tabCopy = useTranslations("plugins.member.detail.tabs");
+  const headerCopy = useTranslations("customize.detail.header");
+  const detailCopy = useTranslations("customize.detail");
   const { marketplace, error, isLoading, refresh } = useMarketplace(id);
+  // A malformed id is refused (422), an unknown one is not found: both are
+  // a marketplace that is not there.
+  const gone =
+    isNotFoundError(error) ||
+    (error instanceof FetchError && error.status === 422);
   const refreshPluginLists = useRefreshPluginLists();
   const lastSync = useLastSyncCopy(false);
   const marketplaceTitle = useMarketplaceTitle();
@@ -229,41 +275,38 @@ function MarketplaceDetailView({
   ];
   return (
     <CustomizePanel
-      trail={trail}
+      {...chrome}
       title={name}
-      url={marketplace ? marketplaceSource(marketplace) : undefined}
       status={
         marketplace && <MarketplaceSyncStatus marketplace={marketplace} />
       }
-      actions={
-        marketplace?.can_manage && (
-          <>
-            <InstallToggleButton
-              installed
-              disabled={busy.has(marketplace.id)}
-              onClick={() => remove(marketplace)}
-            />
-            {canSync && (
-              <Button
-                prominence="secondary"
-                icon={SvgRefreshCw}
-                disabled={busy.has(marketplace.id) || marketplace.syncing}
-                onClick={() => syncNow(marketplace)}
-              >
-                {t("sync.now")}
-              </Button>
-            )}
-            <MoreMenu
-              header
-              width={60}
-              label={menuLabel}
-              items={menu(marketplace, true)}
-            />
-          </>
-        )
+      header={
+        marketplace?.can_manage
+          ? {
+              // Delete removes the marketplace and its plugins for everyone.
+              remove: {
+                label: headerCopy("delete", { kind: "marketplace" }),
+                disabled: busy.has(marketplace.id),
+                onClick: () => remove(marketplace),
+              },
+              overflow: {
+                label: menuLabel,
+                items: menu(marketplace, true),
+                width: 60,
+              },
+              secondary: canSync
+                ? {
+                    label: t("sync.now"),
+                    disabled: busy.has(marketplace.id) || marketplace.syncing,
+                    onClick: () => syncNow(marketplace),
+                  }
+                : undefined,
+            }
+          : undefined
       }
       loading={isLoading}
-      error={error ? t("detail.loadFailed") : false}
+      notFound={gone && detailCopy("notFoundMessage", { kind: "marketplace" })}
+      error={error && !gone ? t("detail.loadFailed") : false}
       tabs={tabs}
       tab={tab}
       onTabChange={setTab}

@@ -11,6 +11,8 @@ import React, {
   useState,
 } from "react";
 import { prefersReducedMotion } from "@opal/utils";
+import { spacingToRem } from "@opal/shared";
+import type { Spacing } from "@opal/types";
 
 /** How long a fold takes to open or close, in ms. */
 const FOLD_OPEN_MS: number = 200;
@@ -123,6 +125,13 @@ type FoldProps = {
   /** The fold's id, for a control that points at it with `aria-controls`. */
   id?: string;
   /**
+   * The height that a closed fold keeps, as a spacing step (`N / 4` rem), for
+   * long content that shows its start. Content shorter than it shows whole.
+   * Such a fold keeps its children, does not fade, and stays reachable while
+   * closed.
+   */
+  peek?: Spacing;
+  /**
    * Wraps the fold in a frame, such as a bordered box. The frame's height
    * follows the animation, so its edges move with it, and it stays visible;
    * only the content inside fades. A fully closed fold's frame has no height,
@@ -151,6 +160,7 @@ function FoldRoot({
   open,
   keepMounted = false,
   id,
+  peek,
   frame,
   children,
 }: FoldProps) {
@@ -167,7 +177,8 @@ function FoldRoot({
     setPreviousOpen(open);
     setClosing(!open);
   }
-  const mounted: boolean = keepMounted || open || closing;
+  const peeks = peek !== undefined;
+  const mounted: boolean = keepMounted || open || closing || peeks;
 
   // The running height and fade animations, and the pin's frame.
   const animationsRef = useRef<Animation[]>([]);
@@ -188,10 +199,20 @@ function FoldRoot({
     const box = boxRef.current;
     const content = contentRef.current;
     if (!box || !content) return;
+    // A fold that peeks is capped, not closed: its box keeps the height of
+    // its content up to the cap, and its content never fades.
+    const rest = () => {
+      if (peek === undefined) {
+        box.style.height = open ? "" : "0px";
+        content.style.opacity = open ? "" : "0";
+        return;
+      }
+      box.style.maxHeight = open ? "" : spacingToRem(peek);
+    };
+    const property = peek === undefined ? "height" : "maxHeight";
     if (firstRun.current) {
       firstRun.current = false;
-      box.style.height = open ? "" : "0px";
-      content.style.opacity = open ? "" : "0";
+      rest();
       return;
     }
     // A change mid-animation continues from the current (animated) height
@@ -204,8 +225,8 @@ function FoldRoot({
     frameRef.current = null;
 
     // The resting styles; the animations play over them.
-    box.style.height = open ? "" : "0px";
-    content.style.opacity = open ? "" : "0";
+    rest();
+    delete box.dataset.moving;
     const container = scrollArea?.containerRef.current ?? null;
     const item = rootRef.current?.parentElement ?? null;
     // Without the Web Animations API (jsdom, old browsers), the fold
@@ -216,34 +237,43 @@ function FoldRoot({
       else if (container && item) scrollToOpenEnd(container, item);
       return;
     }
-    let to = open ? content.offsetHeight : 0;
+    let to = 0;
+    if (open) to = content.offsetHeight;
+    else if (peek !== undefined) to = box.getBoundingClientRect().height;
     const timing = { duration: FOLD_OPEN_MS, easing: FOLD_EASING };
+    // The box clips while its height moves (see styles.css).
+    box.dataset.moving = "";
     let height = box.animate(
-      // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
-      [{ height: `${from}px` }, { height: `${to}px` }],
+      // An accordion moves layout: the content below and the scroll area
+      // follow the fold's height.
+      [{ [property]: `${from}px` }, { [property]: `${to}px` }],
       timing
     );
     // Opening: the content fades in once the height has finished, so the
     // body opens empty, then shows. Closing: it fades out as the height
     // starts to drop. The fade holds its start while it waits (`fill`).
-    const fade = content.animate(
-      [{ opacity: startOpacity }, { opacity: open ? 1 : 0 }],
-      {
-        duration: FOLD_FADE_MS,
-        delay: open ? FOLD_OPEN_MS : 0,
-        easing: open ? "ease-out" : "ease-in",
-        fill: "backwards",
-      }
-    );
-    animationsRef.current = [height, fade];
+    const fade =
+      peek === undefined
+        ? content.animate(
+            [{ opacity: startOpacity }, { opacity: open ? 1 : 0 }],
+            {
+              duration: FOLD_FADE_MS,
+              delay: open ? FOLD_OPEN_MS : 0,
+              easing: open ? "ease-out" : "ease-in",
+              fill: "backwards",
+            }
+          )
+        : null;
+    animationsRef.current = fade ? [height, fade] : [height];
     // The fold's clock before the running height animation started: content
     // that grows while the fold opens replaces it (below).
     let offset = 0;
     let resize: ResizeObserver | null = null;
     const onHeightFinish = () => {
       // The opening fade can still run; a toggle or unmount must cancel it.
-      animationsRef.current = [fade];
+      animationsRef.current = fade ? [fade] : [];
       resize?.disconnect();
+      delete box.dataset.moving;
       if (!open) setClosing(false);
     };
     height.onfinish = onHeightFinish;
@@ -331,12 +361,12 @@ function FoldRoot({
       height.cancel();
       offset = elapsed;
       height = box.animate(
-        // oxlint-disable-next-line react-doctor/no-layout-property-animation -- an accordion moves layout: the content below and the scroll area follow the fold's height
-        [{ height: `${current}px` }, { height: `${to}px` }],
+        // An accordion moves layout, as above.
+        [{ [property]: `${current}px` }, { [property]: `${to}px` }],
         { ...timing, duration: FOLD_OPEN_MS - elapsed }
       );
       height.onfinish = onHeightFinish;
-      animationsRef.current = [height, fade];
+      animationsRef.current = fade ? [height, fade] : [height];
       if (!container || !item) return;
       endTop = openEndTop(container, item, to - current);
       startFollow();
@@ -344,7 +374,7 @@ function FoldRoot({
     observer.observe(content);
     resize = observer;
     return () => observer.disconnect();
-  }, [open, scrollArea]);
+  }, [open, scrollArea, peek]);
 
   // The fade is on the content alone, so a frame around it stays visible.
   const box = (
@@ -367,9 +397,9 @@ function FoldRoot({
       data-mounted={mounted ? "true" : "false"}
       // Open or closing: the fold has height. Unlike `data-mounted`, false
       // once closed even when `keepMounted` keeps the children.
-      data-visible={open || closing ? "true" : "false"}
-      aria-hidden={!open || undefined}
-      inert={!open || undefined}
+      data-visible={open || closing || peeks ? "true" : "false"}
+      aria-hidden={(!open && !peeks) || undefined}
+      inert={(!open && !peeks) || undefined}
     >
       {frame ? frame(box) : box}
     </div>

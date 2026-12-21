@@ -830,6 +830,18 @@ export interface paths {
          *     its `value`, and a question that is not required can stay empty. `decline`
          *     declines the form.
          *
+         *     A browser switch card only accepts a card answer. Switch changes the
+         *     browser for this chat and starts a follow-up after the response ends.
+         *     Not now dismisses the card.
+         *
+         *     A connect card's request (`connect` on its question) does not hold up its
+         *     response, and only its card answers it. "Connect" says that the user
+         *     connected the app: the chat then uses it, and the agent learns of it, a
+         *     running turn at its next step, where the app's functions join the agent,
+         *     else a hidden follow-up turn; a scheduled run that failed for it runs on.
+         *     It is refused while the app does not work for the user or this chat's
+         *     turns do not get its tools. "Not now" dismisses the card.
+         *
          *     The answer is saved. Once nothing of its response waits, the response
          *     continues under a new stream ID; `continuation` names that stream when
          *     this answer started it or found it running. Only the answer's
@@ -880,7 +892,12 @@ export interface paths {
         /**
          * Upload Chat Browser Files
          * @description Write files for the browser's file chooser into the chat session
-         *     directory; returns their session-relative paths.
+         *     directory, and stage copies that the browser can read; returns their
+         *     paths for the `fileChooser` answer. The files hold at most
+         *     BROWSER_UPLOAD_MAX_BYTES in all, the browser's own cap, checked before
+         *     anything is written. When a write or the staging fails, the folders that
+         *     this request made are deleted with their files: the caller gets no paths
+         *     to them, and a retry writes new ones.
          */
         post: operations["upload_chat_browser_files"];
         delete?: never;
@@ -1075,6 +1092,27 @@ export interface paths {
         get: operations["list_new_task_action_policies"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scheduled-tasks/schedule-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Schedule
+         * @description The description and next fires of an editor schedule before a save,
+         *     or the reason that a save would refuse it.
+         */
+        post: operations["preview_schedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1789,6 +1827,23 @@ export interface paths {
         head?: never;
         /** Update User Appearance Api */
         patch: operations["update_user_appearance_api"];
+        trace?: never;
+    };
+    "/user/theme-colors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update User Theme Colors Api */
+        patch: operations["update_user_theme_colors_api"];
         trace?: never;
     };
     "/user/chat-background": {
@@ -3766,6 +3821,34 @@ export interface paths {
         /** Get Projects */
         get: operations["get_projects"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/user/projects/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Project Order
+         * @description Replace the order of your projects, and get them back in the new order.
+         *
+         *     Send the ids of all your projects, first to last. A project that the list
+         *     leaves out loses its place: it comes after the listed ones, oldest first.
+         *     An empty list clears the order. Onyx never changes the order by itself, and
+         *     a new project comes last.
+         *
+         *     A repeated id, or the id of a project that is not yours, returns 400 and
+         *     changes nothing.
+         */
+        put: operations["set_project_order"];
         post?: never;
         delete?: never;
         options?: never;
@@ -8374,6 +8457,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plugins/chat-skills/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Chat Skill Files For Current User
+         * @description The files of the user's custom chat skill `name`, or only the file at
+         *     `path`, for an MCP client that runs the skill itself. A built-in runs
+         *     only in Onyx.
+         */
+        get: operations["read_chat_skill_files_for_current_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plugins/bulk": {
         parameters: {
             query?: never;
@@ -8417,6 +8522,27 @@ export interface paths {
         };
         /** List Skill Review Requests */
         get: operations["list_skill_review_requests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugin Usage
+         * @description Each plugin of the caller's plugin list that a user used in chat in the
+         *     last ``PLUGIN_USAGE_DAYS`` days.
+         */
+        get: operations["list_plugin_usage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8653,9 +8779,31 @@ export interface paths {
         };
         /**
          * List Custom Skill Versions
-         * @description Every version, newest first.
+         * @description The versions the user may read, newest first: every version for an
+         *     editor; for anyone else, the version they run and the earlier ones.
          */
         get: operations["list_custom_skill_versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plugins/{plugin_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plugin Activity Events
+         * @description The saved versions, publish requests and decisions, newest first. Only
+         *     an organization-wide plugin manager sees who made a decision.
+         */
+        get: operations["list_plugin_activity_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8690,7 +8838,8 @@ export interface paths {
         };
         /**
          * Diff Custom Skill Version
-         * @description The files a version adds, removes or modifies from the published one.
+         * @description The files a version adds, removes or modifies from `base_version_id`,
+         *     a version of the same skill. Left out, the base is the published version.
          */
         get: operations["diff_custom_skill_version"];
         put?: never;
@@ -8731,8 +8880,7 @@ export interface paths {
         };
         /**
          * Download Custom Skill Version
-         * @description The stored ZIP of one version, for the owners and editors who see its
-         *     versions.
+         * @description The stored ZIP of one version, for anyone who can view the skill.
          */
         get: operations["download_custom_skill_version"];
         put?: never;
@@ -10927,75 +11075,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/admin/spending-limits/workspace/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Pool */
-        put: operations["put_workspace_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/workspace/per-user": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Workspace Per User */
-        put: operations["put_workspace_per_user"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Pool */
-        put: operations["put_group_pool"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/per-member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Put Group Per Member */
-        put: operations["put_group_per_member"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/spending-limits/groups/{group_id}/pool/limits/{limit_id}/reset-usage": {
+    "/admin/spending-limits/workspace/pool/limits": {
         parameters: {
             query?: never;
             header?: never;
@@ -11004,16 +11084,81 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Reset Group Pool Limit Usage
-         * @description Count one group pool limit's usage from now until its next reset.
-         *     Usage rows stay, so history and exports are unchanged.
-         */
-        post: operations["reset_group_pool_limit_usage"];
+        /** Create Workspace Pool Limit */
+        post: operations["create_workspace_pool_limit"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Workspace Per User Limit */
+        post: operations["create_workspace_per_user_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Pool Limit */
+        post: operations["create_group_pool_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Group Per Member Limit */
+        post: operations["create_group_per_member_limit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/limits/{limit_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Spending Limit */
+        delete: operations["delete_spending_limit"];
+        options?: never;
+        head?: never;
+        /** Update Spending Limit */
+        patch: operations["update_spending_limit"];
         trace?: never;
     };
     "/admin/spending-limits/limits/{limit_id}/reset-usage": {
@@ -11027,14 +11172,83 @@ export interface paths {
         put?: never;
         /**
          * Reset Spending Limit Usage
-         * @description Count any limit's usage from now until its next reset. Group managers
-         *     use the group pool route.
+         * @description Count one limit's usage from now until its next reset. Usage rows stay,
+         *     so history and exports are unchanged. The optional body names the period
+         *     and models the caller saw; another change since is a conflict.
          */
         post: operations["reset_spending_limit_usage"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Pool */
+        patch: operations["update_workspace_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/workspace/per-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Workspace Per User */
+        patch: operations["update_workspace_per_user"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/pool": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Pool */
+        patch: operations["update_group_pool"];
+        trace?: never;
+    };
+    "/admin/spending-limits/groups/{group_id}/per-member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Group Per Member */
+        patch: operations["update_group_per_member"];
         trace?: never;
     };
     "/admin/spending-limits/users/{user_id}/effective": {
@@ -11087,6 +11301,27 @@ export interface paths {
          * @description The searches of the last minutes: rate per minute, percentiles, samples.
          */
         get: operations["read_opensearch_searches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/service-status/workers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Worker Status
+         * @description The background workers, the queues each one reads, and the tasks that
+         *     wait in each queue.
+         */
+        get: operations["read_worker_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -12384,6 +12619,12 @@ export interface components {
              * @default []
              */
             group_ids: number[];
+            /** Restrict Personas */
+            restrict_personas?: boolean | null;
+            /** Allowed Persona Ids */
+            allowed_persona_ids?: number[] | null;
+            /** Can Read Chat History */
+            can_read_chat_history?: boolean | null;
         };
         /**
          * AbridgedSearchDoc
@@ -12781,6 +13022,21 @@ export interface components {
             /** Groups */
             groups: components["schemas"]["UserGroupInfo"][];
             /**
+             * Restrict Personas
+             * @default false
+             */
+            restrict_personas: boolean;
+            /**
+             * Allowed Persona Ids
+             * @default []
+             */
+            allowed_persona_ids: number[];
+            /**
+             * Can Read Chat History
+             * @default true
+             */
+            can_read_chat_history: boolean;
+            /**
              * User Id
              * Format: uuid
              */
@@ -13003,6 +13259,11 @@ export interface components {
              */
             magic_link_enabled: boolean;
             /**
+             * Email Configured
+             * @default false
+             */
+            email_configured: boolean;
+            /**
              * Is Playground
              * @default false
              */
@@ -13052,7 +13313,8 @@ export interface components {
         /**
          * BackfillSpec
          * @description A one-off run over a fixed window that leaves the pair's incremental
-         *     cursor alone, optionally with a config other than the saved one.
+         *     cursor alone, optionally with a config other than the saved one, or
+         *     limited to some hierarchy parents.
          */
         BackfillSpec: {
             /**
@@ -13069,6 +13331,8 @@ export interface components {
             connector_config_override?: {
                 [key: string]: unknown;
             } | null;
+            /** Parent Raw Node Ids */
+            parent_raw_node_ids?: string[] | null;
         };
         /** BaseFilters */
         "BaseFilters-Input": {
@@ -13526,7 +13790,8 @@ export interface components {
         BrowserTarget: "sandbox" | "chrome";
         /**
          * BrowserUploadResponse
-         * @description Paths of uploaded files, relative to the chat session directory.
+         * @description Paths of the staged copies of the uploaded files, which only the
+         *     browser can open. The `fileChooser` answer passes them; each is used once.
          */
         BrowserUploadResponse: {
             /** Paths */
@@ -14274,6 +14539,48 @@ export interface components {
             /** Rejected Files */
             rejected_files: components["schemas"]["RejectedFile"][];
         };
+        /** CeleryQueue */
+        CeleryQueue: {
+            /** Name */
+            name: string;
+            /** Waiting Count */
+            waiting_count: number;
+            /** Oldest Enqueued At */
+            oldest_enqueued_at: string | null;
+            /** Waiting Tasks */
+            waiting_tasks: components["schemas"]["WaitingTaskCount"][];
+            /** Read Count */
+            read_count: number;
+            /** Worker Names */
+            worker_names: string[];
+        };
+        /** CeleryStatus */
+        CeleryStatus: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /** Workers */
+            workers: components["schemas"]["CeleryWorker"][];
+            /** Queues */
+            queues: components["schemas"]["CeleryQueue"][];
+        };
+        /** CeleryWorker */
+        CeleryWorker: {
+            /** Name */
+            name: string;
+            /** Concurrency */
+            concurrency: number | null;
+            /** Queues Known */
+            queues_known: boolean;
+            /** Queues */
+            queues: string[];
+            /** Running */
+            running: components["schemas"]["RunningTask"][];
+            /** Reserved Count */
+            reserved_count: number;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Old Password */
@@ -14743,6 +15050,7 @@ export interface components {
             has_startable_input: boolean;
             /** Latest Response Id */
             latest_response_id?: number | null;
+            latest_response_status?: components["schemas"]["RunStatus"] | null;
             current_stream?: components["schemas"]["CurrentStreamInfo"] | null;
             /**
              * Approvals Version
@@ -14853,6 +15161,22 @@ export interface components {
             built_in_skill_id?: string | null;
             /** Plugin Id */
             plugin_id?: string | null;
+        };
+        /**
+         * ChatSkillFilesResponse
+         * @description The version of a custom chat skill and its files as stored, base64
+         *     encoded, by their path in the skill.
+         */
+        ChatSkillFilesResponse: {
+            /**
+             * Version Id
+             * Format: uuid
+             */
+            version_id: string;
+            /** Files */
+            files: {
+                [key: string]: string;
+            };
         };
         /**
          * ChatSubagent
@@ -15305,6 +15629,13 @@ export interface components {
              * @default false
              */
             needs_admin: boolean;
+            /** Scopes */
+            scopes?: string[];
+            /**
+             * Proactive
+             * @default false
+             */
+            proactive: boolean;
         };
         /** ConnectionFieldsRequest */
         ConnectionFieldsRequest: {
@@ -16680,7 +17011,7 @@ export interface components {
          * DocumentSource
          * @enum {string}
          */
-        DocumentSource: "ingestion_api" | "slack" | "web" | "google_drive" | "gmail" | "github" | "gitbook" | "gitlab" | "guru" | "bookstack" | "outline" | "confluence" | "jira" | "slab" | "productboard" | "file" | "coda" | "canvas" | "notion" | "zulip" | "linear" | "hubspot" | "document360" | "gong" | "google_sites" | "zendesk" | "loopio" | "box" | "dropbox" | "sharepoint" | "onedrive" | "teams" | "outlook" | "salesforce" | "discourse" | "axero" | "clickup" | "mediawiki" | "wikipedia" | "asana" | "s3" | "r2" | "google_cloud_storage" | "oci_storage" | "xenforo" | "not_applicable" | "discord" | "freshdesk" | "fireflies" | "zoom" | "egnyte" | "airtable" | "highspot" | "drupal_wiki" | "imap" | "bitbucket" | "testrail" | "braintrust" | "lumapps" | "youtrack" | "azure_datalake" | "smb" | "mock_connector" | "user_file" | "chat_artifact" | "craft_file";
+        DocumentSource: "ingestion_api" | "slack" | "web" | "google_drive" | "gmail" | "github" | "gitbook" | "gitlab" | "guru" | "bookstack" | "outline" | "confluence" | "jira" | "slab" | "productboard" | "file" | "coda" | "canvas" | "notion" | "zulip" | "linear" | "hubspot" | "document360" | "gong" | "google_sites" | "zendesk" | "loopio" | "box" | "dropbox" | "sharepoint" | "onedrive" | "teams" | "outlook" | "salesforce" | "discourse" | "axero" | "clickup" | "mediawiki" | "wikipedia" | "asana" | "s3" | "r2" | "google_cloud_storage" | "oci_storage" | "xenforo" | "not_applicable" | "discord" | "freshdesk" | "fireflies" | "zoom" | "egnyte" | "airtable" | "highspot" | "drupal_wiki" | "imap" | "bitbucket" | "testrail" | "braintrust" | "lumapps" | "youtrack" | "azure_datalake" | "smb" | "dealcloud" | "mock_connector" | "user_file" | "chat_artifact" | "craft_file";
         /** DocumentSummary */
         DocumentSummary: {
             /** Id */
@@ -17029,10 +17360,10 @@ export interface components {
          * @description One budget a user is held to, and where it comes from.
          */
         EffectiveSpendingLimit: {
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             period: components["schemas"]["TokenRateLimitPeriod"];
             unit: components["schemas"]["BudgetUnit"];
             /** Budget */
@@ -17133,6 +17464,12 @@ export interface components {
          *     NOTE: don't put anything sensitive in here, as this is accessible without auth.
          */
         EnterpriseSettings: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             /** Application Name */
             application_name?: string | null;
             /**
@@ -17172,6 +17509,11 @@ export interface components {
             custom_help_link_url?: string | null;
             /** Custom Help Link Label */
             custom_help_link_label?: string | null;
+            /**
+             * Allow User Theme Colors
+             * @default false
+             */
+            allow_user_theme_colors: boolean;
         };
         /**
          * EntitySpecResponse
@@ -17869,11 +18211,6 @@ export interface components {
             /** Cc Pairs */
             cc_pairs: components["schemas"]["ManagedCCPairEntry"][];
         };
-        /** GroupSpendingLimitCards */
-        GroupSpendingLimitCards: {
-            pool: components["schemas"]["SpendingLimitCard"];
-            per_member: components["schemas"]["SpendingLimitCard"];
-        };
         /** GroupSpendingLimits */
         GroupSpendingLimits: {
             pool: components["schemas"]["SpendingLimitCard"];
@@ -17884,6 +18221,16 @@ export interface components {
             group_name: string;
             /** Member Count */
             member_count: number;
+        };
+        /**
+         * GroupSpendingLimitsResponse
+         * @description A group's own page.
+         */
+        GroupSpendingLimitsResponse: {
+            pool: components["schemas"]["SpendingLimitCard"];
+            per_member: components["schemas"]["SpendingLimitCard"];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -18649,7 +18996,10 @@ export interface components {
         /** IngestionDocument */
         IngestionDocument: {
             document: components["schemas"]["DocumentBase"];
-            /** Cc Pair Id */
+            /**
+             * Cc Pair Id
+             * @description The connector-credential pair that the document belongs to. Deprecated: if you omit this field, the document goes to the default pair, which is public to every user. A later release will require this field.
+             */
             cc_pair_id?: number | null;
         };
         /** IngestionResult */
@@ -18658,12 +19008,17 @@ export interface components {
             document_id: string;
             /** Already Existed */
             already_existed: boolean;
+            /**
+             * Warnings
+             * @description Problems with a request that Onyx accepted. Empty when there are none.
+             */
+            warnings?: string[];
         };
         /**
          * InputSource
          * @enum {string}
          */
-        InputSource: "human" | "agent" | "agent_result";
+        InputSource: "human" | "agent" | "agent_result" | "connection";
         /**
          * InputType
          * @enum {string}
@@ -18788,30 +19143,43 @@ export interface components {
         /**
          * IntegrationAvailabilityUpdate
          * @description Who gets an integration, in one write: the company setting
-         *     (``state``), the groups to change (a group left out keeps its setting),
-         *     and the users that an admin gives it to. A scoped manager changes only
-         *     what ``IntegrationAccessScope`` allows.
+         *     (``state``), the group settings, and the user grants to add and to
+         *     remove.
          */
         IntegrationAvailabilityUpdate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
-            /**
-             * Group Settings
-             * @default []
-             */
-            group_settings: components["schemas"]["IntegrationGroupSettingChange"][];
-            /**
-             * Added User Ids
-             * @default []
-             */
-            added_user_ids: string[];
             /**
              * Removed User Ids
              * @default []
              */
             removed_user_ids: string[];
         };
-        /** IntegrationCreate */
+        /** IntegrationConnected */
+        IntegrationConnected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "integration_connected";
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * IntegrationCreate
+         * @description A new integration, with the group settings and the user grants that it
+         *     starts with. A personal integration takes none.
+         */
         IntegrationCreate: {
+            /** Group Settings */
+            group_settings?: components["schemas"]["IntegrationGroupSettingChange"][];
+            /** Added User Ids */
+            added_user_ids?: string[];
             state?: components["schemas"]["IntegrationAvailability"] | null;
             /** Name */
             name: string;
@@ -19008,6 +19376,10 @@ export interface components {
             oauth_client?: components["schemas"]["OAuthClientInput"] | null;
             /** Config */
             config?: (components["schemas"]["McpServerConfigInput"] | components["schemas"]["OpenApiConfigInput"] | components["schemas"]["GraphQLConfigInput"]) | null;
+            /** Organization Fields */
+            organization_fields?: {
+                [key: string]: string;
+            } | null;
         };
         /** IntegrationUserGrantView */
         IntegrationUserGrantView: {
@@ -20344,12 +20716,17 @@ export interface components {
              * @enum {string}
              */
             type: "memory_tool_delta";
-            /** Command */
-            command: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats";
+            /**
+             * Command
+             * @enum {string}
+             */
+            command: "list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename";
             /** Path */
             path?: string | null;
             /** Query */
             query?: string | null;
+            /** Changed */
+            changed?: boolean | null;
         };
         /** MemoryToolNoAccess */
         MemoryToolNoAccess: {
@@ -20367,7 +20744,7 @@ export interface components {
              */
             type: "memory_tool_start";
             /** Command */
-            command?: ("view" | "create" | "str_replace" | "append" | "insert" | "delete" | "rename") | "search_chats" | null;
+            command?: ("list" | "read" | "write" | "create" | "str_replace" | "append" | "delete" | "remember" | "search_chats" | "search_past_chats" | "search_personal_context" | "recent_chats" | "read_chat" | "view" | "insert" | "rename") | null;
             /** Path */
             path?: string | null;
             /** Query */
@@ -20381,7 +20758,8 @@ export interface components {
         /**
          * MessageOrigin
          * @description Origin of a chat message, for telemetry. The Slack and Discord bot
-         *     origins also keep the sandbox tools out of the turn.
+         *     origins also keep the sandbox tools out of the turn, and
+         *     OTHER_SURFACE_ORIGINS keeps rich answers out of it.
          * @enum {string}
          */
         MessageOrigin: "webapp" | "chrome_extension" | "api" | "slackbot" | "widget" | "discordbot" | "mobile" | "desktop" | "unknown" | "unset";
@@ -20802,7 +21180,7 @@ export interface components {
          * NotificationType
          * @enum {string}
          */
-        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied";
+        NotificationType: "reindex" | "persona_shared" | "two_day_trial_ending" | "release_notes" | "assistant_files_ready" | "feature_announcement" | "system_announcement" | "connector_repeated_errors" | "connector_invalid" | "license_expiry_warning" | "scheduled_task_failed" | "scheduled_task_awaiting_approval" | "scheduled_task_pre_approved_action" | "scheduled_task_needs_sign_in" | "scheduled_task_integration_removed" | "scheduled_task_paused" | "opensearch_cluster_issue" | "skill_review_denied" | "spending_limit_alert";
         /** OAuth2AuthorizeResponse */
         OAuth2AuthorizeResponse: {
             /** Authorization Url */
@@ -20896,6 +21274,11 @@ export interface components {
             /** Client Secret */
             client_secret?: string | null;
         };
+        /**
+         * OAuthClientRegistration
+         * @enum {string}
+         */
+        OAuthClientRegistration: "dynamic_registration" | "client_id_metadata_document";
         /** OAuthClientView */
         OAuthClientView: {
             provider_mode: components["schemas"]["IntegrationOAuthProviderMode"];
@@ -20914,8 +21297,8 @@ export interface components {
             token_endpoint_auth_method: components["schemas"]["OAuthTokenEndpointAuthMethod"] | null;
             /** Client Id */
             client_id: string | null;
-            /** Has Client Secret */
-            has_client_secret: boolean;
+            /** Client Secret */
+            client_secret: string | null;
         };
         /** OAuthConsentDecision */
         OAuthConsentDecision: {
@@ -20933,8 +21316,16 @@ export interface components {
         OAuthConsentInfo: {
             /** Client Name */
             client_name: string;
-            /** Redirect Origin */
-            redirect_origin: string;
+            registration: components["schemas"]["OAuthClientRegistration"];
+            /**
+             * Verified
+             * @default false
+             */
+            verified: boolean;
+            /** Redirect Host */
+            redirect_host: string;
+            /** Client Id Host */
+            client_id_host: string | null;
             /** Account Email */
             account_email: string;
             /** Workspace Name */
@@ -20974,6 +21365,8 @@ export interface components {
             client_id: string;
             /** Client Name */
             client_name: string;
+            /** Redirect Host */
+            redirect_host: string | null;
             /** Resource */
             resource: string;
             /** Scopes */
@@ -21271,7 +21664,7 @@ export interface components {
         Packet: {
             placement: components["schemas"]["Placement"];
             /** Obj */
-            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
+            obj: components["schemas"]["UserMessagePacket"] | components["schemas"]["IntegrationConnected"] | components["schemas"]["OverallStop"] | components["schemas"]["SectionEnd"] | components["schemas"]["PacketException"] | components["schemas"]["ChatHeartbeat"] | components["schemas"]["AgentResponseStart"] | components["schemas"]["AgentResponseDelta"] | components["schemas"]["SearchToolStart"] | components["schemas"]["SearchToolQueriesDelta"] | components["schemas"]["SearchToolFilterDelta"] | components["schemas"]["SearchToolDocumentsDelta"] | components["schemas"]["ImageGenerationToolStart"] | components["schemas"]["ImageGenerationToolHeartbeat"] | components["schemas"]["ImageGenerationFinal"] | components["schemas"]["WidgetGuideStart"] | components["schemas"]["ShowWidgetStart"] | components["schemas"]["OpenUrlStart"] | components["schemas"]["OpenUrlUrls"] | components["schemas"]["OpenUrlDocuments"] | components["schemas"]["PythonToolStart"] | components["schemas"]["PythonToolDelta"] | components["schemas"]["CustomToolStart"] | components["schemas"]["CustomToolArgs"] | components["schemas"]["CustomToolDelta"] | components["schemas"]["ToolApprovalRequest"] | components["schemas"]["ToolApprovalResolved"] | components["schemas"]["ToolQuestionRequest"] | components["schemas"]["ToolQuestionResolved"] | components["schemas"]["ReplayEnd"] | components["schemas"]["FileReaderStart"] | components["schemas"]["FileReaderResult"] | components["schemas"]["MemoryToolStart"] | components["schemas"]["MemoryToolDelta"] | components["schemas"]["MemoryToolNoAccess"] | components["schemas"]["PostgresToolStart"] | components["schemas"]["PostgresToolDocuments"] | components["schemas"]["ReasoningStart"] | components["schemas"]["ReasoningDelta"] | components["schemas"]["ReasoningDone"] | components["schemas"]["CitationInfo"] | components["schemas"]["ToolCallDebug"] | components["schemas"]["ToolCallArgumentDelta"] | components["schemas"]["DeepResearchPlanStart"] | components["schemas"]["DeepResearchPlanDelta"] | components["schemas"]["ResearchAgentStart"] | components["schemas"]["IntermediateReportStart"] | components["schemas"]["IntermediateReportDelta"] | components["schemas"]["IntermediateReportCitedDocs"] | components["schemas"]["CodeModeStart"] | components["schemas"]["CodeModeDelta"] | components["schemas"]["ExecCommandStart"] | components["schemas"]["WriteStdinStart"] | components["schemas"]["ExecOutputDelta"] | components["schemas"]["ExecEnd"] | components["schemas"]["FileToolProgress"] | components["schemas"]["ApplyPatchStart"] | components["schemas"]["ApplyPatchEnd"] | components["schemas"]["PublishFilesStart"] | components["schemas"]["PublishFilesEnd"];
         };
         /** PacketException */
         PacketException: {
@@ -21361,10 +21754,16 @@ export interface components {
         };
         /**
          * PendingBackfillSnapshot
-         * @description A backfill an applied edit requested, until an attempt of it succeeds.
-         *     The beat retries a failed one after ``retry_after``.
+         * @description A backfill that an applied edit or a new parent at the source
+         *     requested, until an attempt of it succeeds. The beat retries a failed one
+         *     after ``retry_after``.
          */
         PendingBackfillSnapshot: {
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
             /**
              * Window Start
              * Format: date-time
@@ -21382,6 +21781,8 @@ export interface components {
             requested_at: string;
             /** Scoped */
             scoped: boolean;
+            /** New Parent Count */
+            new_parent_count: number | null;
             /** Attempt Id */
             attempt_id: number | null;
             /** Failure Count */
@@ -21849,6 +22250,34 @@ export interface components {
          * @enum {string}
          */
         PlaygroundRestrictedFeature: "llm_providers" | "sso" | "scim" | "whitelabel" | "hooks" | "log_export" | "standard_answers" | "spending_limits" | "anonymous_access" | "llm_gateway" | "service_account_keys" | "embedding" | "recursive_crawl";
+        /**
+         * PluginActivityEvent
+         * @description One event in the history of a plugin, from its version and review
+         *     request rows.
+         */
+        PluginActivityEvent: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "version_saved" | "review_requested" | "approved" | "denied";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Version Number */
+            version_number: number;
+            /** By Email */
+            by_email: string | null;
+            /** Reason */
+            reason?: string | null;
+        };
         /** PluginAuthor */
         PluginAuthor: {
             /** Name */
@@ -21966,6 +22395,11 @@ export interface components {
              * @default false
              */
             can_set_up: boolean;
+            /**
+             * Can Set Up Personally
+             * @default false
+             */
+            can_set_up_personally: boolean;
             /** Supported */
             readonly supported: boolean;
         };
@@ -22057,6 +22491,16 @@ export interface components {
              * @default false
              */
             name_taken: boolean;
+        };
+        /** PluginUsageResponse */
+        PluginUsageResponse: {
+            /**
+             * Plugin Id
+             * Format: uuid
+             */
+            plugin_id: string;
+            /** Users */
+            users: number;
         };
         /**
          * PopupDismissal
@@ -22172,6 +22616,14 @@ export interface components {
         ProjectInstructionsResponse: {
             /** Instructions */
             instructions: string | null;
+        };
+        /** ProjectOrderRequest */
+        ProjectOrderRequest: {
+            /**
+             * Project Ids
+             * @description The ids of all your projects, first to last. The list replaces the whole order: a project that it leaves out loses its place and comes after the listed ones, oldest first. An empty list clears the order.
+             */
+            project_ids: number[];
         };
         /** ProjectPayload */
         ProjectPayload: {
@@ -22847,6 +23299,13 @@ export interface components {
             /** Viewed Revision */
             viewed_revision: number | null;
         };
+        /** RunningTask */
+        RunningTask: {
+            /** Task Name */
+            task_name: string;
+            /** Started At */
+            started_at: string | null;
+        };
         /** RunsViewedRequest */
         RunsViewedRequest: {
             /** Revisions */
@@ -23134,6 +23593,43 @@ export interface components {
             use_port_flow?: boolean | null;
         };
         /**
+         * SchedulePreview
+         * @description An editor schedule that is not saved: its description and next fires,
+         *     or the reason that a save would refuse it.
+         */
+        SchedulePreview: {
+            /** Human Readable Schedule */
+            human_readable_schedule: string | null;
+            /** Next Runs */
+            next_runs: string[];
+            /** Error */
+            error: string | null;
+            /** Min Interval Minutes */
+            min_interval_minutes: number;
+        };
+        /**
+         * SchedulePreviewRequest
+         * @description Request body for ``POST /scheduled-tasks/schedule-preview``. The
+         *     payload stays raw: a payload that a save refuses is a preview result,
+         *     not a request error.
+         */
+        SchedulePreviewRequest: {
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            /** Editor Payload */
+            editor_payload: {
+                [key: string]: unknown;
+            };
+            /**
+             * Timezone
+             * @default UTC
+             */
+            timezone: string;
+        };
+        /**
          * ScheduledRunContextResponse
          * @description The run of a scheduled-run session, for the banner above its chat.
          */
@@ -23145,6 +23641,7 @@ export interface components {
             /** Task Name */
             task_name: string;
             status: components["schemas"]["ScheduledTaskRunStatus"];
+            trigger_source: components["schemas"]["ScheduledTaskTriggerSource"];
             /**
              * Started At
              * Format: date-time
@@ -23230,6 +23727,8 @@ export interface components {
             updated_at: string;
             /** Next Runs */
             next_runs: string[];
+            /** Pending Dispatch At */
+            pending_dispatch_at: string | null;
             /** Integration Problems */
             integration_problems: components["schemas"]["TaskIntegrationProblem"][];
             /** Integrations */
@@ -24408,6 +24907,25 @@ export interface components {
             /** Latest Message Id */
             latest_message_id?: number | null;
         };
+        /**
+         * ShowWidgetStart
+         * @description A visual that the model drew. The saved call arguments hold it, so a
+         *     reload builds the same packet. `complete` is false for a call that
+         *     stopped while the model wrote it; the code is then partial.
+         */
+        ShowWidgetStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "show_widget_start";
+            /** Title */
+            title: string;
+            /** Widget Code */
+            widget_code: string;
+            /** Complete */
+            complete: boolean;
+        };
         /** SimilarCredentialSnapshot */
         SimilarCredentialSnapshot: {
             /** Credential Json */
@@ -25011,6 +25529,8 @@ export interface components {
             created_by_email: string | null;
             /** Is Current */
             is_current: boolean;
+            /** User Runs */
+            user_runs: boolean;
             /**
              * Review Status
              * @enum {string}
@@ -25194,25 +25714,56 @@ export interface components {
             limits: components["schemas"]["SpendingLimitView"][];
         };
         /**
-         * SpendingLimitCardRequest
-         * @description Replaces every limit on one card.
+         * SpendingLimitCardUpdate
+         * @description Turns every limit on one card on or off.
          */
-        SpendingLimitCardRequest: {
+        SpendingLimitCardUpdate: {
             /** Enabled */
             enabled: boolean;
-            /** Limits */
-            limits: components["schemas"]["SpendingLimitRequest"][];
+        };
+        /**
+         * SpendingLimitExpectation
+         * @description The limit's period and models as the caller last saw them. When set,
+         *     a change or reset is refused if another change gave the limit another
+         *     period or other models since, so it cannot act on a different budget.
+         */
+        SpendingLimitExpectation: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
         };
         /**
          * SpendingLimitRequest
          * @description One limit on a card. A BLOCK row or an absolute ALERT_ONLY row sets a
          *     token budget (thousands), a cost budget, or both; a percentage ALERT_ONLY
-         *     row sets only `threshold_percent`.
+         *     row sets only `threshold_percent`. No model ids: all models. An unknown
+         *     field is refused: the retired `model_configuration_id` must not read as
+         *     an all-models request.
          */
         SpendingLimitRequest: {
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id?: number | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Token Budget */
+            token_budget?: number | null;
+            /** Cost Budget Cents */
+            cost_budget_cents?: number | null;
+            /** @default BLOCK */
+            action: components["schemas"]["TokenRateLimitAction"];
+            /** Threshold Percent */
+            threshold_percent?: number | null;
+        };
+        /**
+         * SpendingLimitUpdate
+         * @description A change to one limit, with the state it was based on.
+         */
+        SpendingLimitUpdate: {
+            expected_period?: components["schemas"]["TokenRateLimitPeriod"] | null;
+            /** Expected Model Configuration Ids */
+            expected_model_configuration_ids?: number[] | null;
+            period: components["schemas"]["TokenRateLimitPeriod"];
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
             /** Token Budget */
             token_budget?: number | null;
             /** Cost Budget Cents */
@@ -25227,10 +25778,10 @@ export interface components {
             /** Id */
             id: number;
             period: components["schemas"]["TokenRateLimitPeriod"];
-            /** Model Configuration Id */
-            model_configuration_id: number | null;
-            /** Model Name */
-            model_name: string | null;
+            /** Model Configuration Ids */
+            model_configuration_ids?: number[];
+            /** Model Names */
+            model_names?: string[];
             /** Token Budget */
             token_budget: number | null;
             /** Cost Budget Cents */
@@ -25254,6 +25805,8 @@ export interface components {
             workspace_per_user: components["schemas"]["SpendingLimitCard"];
             /** Groups */
             groups: components["schemas"]["GroupSpendingLimits"][];
+            /** Unpriced Model Configuration Ids */
+            unpriced_model_configuration_ids?: number[];
         };
         /**
          * StageScope
@@ -25914,6 +26467,18 @@ export interface components {
             heading?: string | null;
         };
         /**
+         * ThemeColors
+         * @description None follows the workspace theme for a user, and the stock theme for the workspace.
+         */
+        ThemeColors: {
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
+        };
+        /**
          * ThemePreference
          * @enum {string}
          */
@@ -25960,8 +26525,8 @@ export interface components {
         };
         /**
          * TokenRateLimitAction
-         * @description BLOCK rows are enforced. ALERT_ONLY rows are stored, and nothing reads
-         *     them yet.
+         * @description A BLOCK limit stops usage when reached. An ALERT_ONLY limit notifies
+         *     admins, once per period, and usage continues.
          * @enum {string}
          */
         TokenRateLimitAction: "BLOCK" | "ALERT_ONLY";
@@ -26174,6 +26739,7 @@ export interface components {
             /** Description */
             description?: string | null;
             connect?: components["schemas"]["ConnectTarget"] | null;
+            browser_switch?: components["schemas"]["BrowserTarget"] | null;
         };
         /**
          * ToolQuestionAnswer
@@ -27052,6 +27618,12 @@ export interface components {
             language?: string | null;
             /** Chat Background */
             chat_background?: string | null;
+            /** Theme Base Color */
+            theme_base_color?: string | null;
+            /** Theme Accent Color */
+            theme_accent_color?: string | null;
+            /** Theme Contrast */
+            theme_contrast?: number | null;
             default_app_mode: components["schemas"]["DefaultAppMode"];
             default_browser: components["schemas"]["DefaultBrowser"];
             interface_font: components["schemas"]["InterfaceFont"];
@@ -27653,6 +28225,15 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** WaitingTaskCount */
+        WaitingTaskCount: {
+            /** Task Name */
+            task_name: string;
+            /** Count */
+            count: number;
+            /** Expired Count */
+            expired_count: number;
+        };
         /** WebContentProviderConfig */
         WebContentProviderConfig: {
             /** Timeout Seconds */
@@ -27826,6 +28407,19 @@ export interface components {
             /** Known Models */
             known_models?: components["schemas"]["ModelConfigurationView"][];
             recommended_default_model?: components["schemas"]["SimpleKnownModel"] | null;
+        };
+        /**
+         * WidgetGuideStart
+         * @description A call of the widget guide, whatever name its model family calls it.
+         */
+        WidgetGuideStart: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "widget_guide_start";
+            /** Modules */
+            modules: string[];
         };
         /** WriteStdinStart */
         WriteStdinStart: {
@@ -28052,6 +28646,207 @@ export interface components {
                 [key: string]: string | string[];
             } | null;
         };
+        /** DemoAutomation */
+        DemoAutomation: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Prompt */
+            prompt: string;
+            /** Human Readable Schedule */
+            human_readable_schedule: string;
+            /** Rrule */
+            rrule: string;
+            /** Timezone */
+            timezone: string;
+            /** Cron Expression */
+            cron_expression: string | null;
+            /**
+             * Editor Mode
+             * @enum {string}
+             */
+            editor_mode: "interval" | "daily_weekly" | "advanced";
+            editor_state: components["schemas"]["EditorState"] | null;
+            status: components["schemas"]["ScheduledTaskStatus"];
+            /** Next Run At */
+            next_run_at: string | null;
+            last_run: components["schemas"]["RunSummary"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Next Runs */
+            next_runs: string[];
+            /** Pending Dispatch At */
+            pending_dispatch_at: string | null;
+            /** Integration Problems */
+            integration_problems: components["schemas"]["TaskIntegrationProblem"][];
+            /** Integrations */
+            integrations: components["schemas"]["IntegrationLinkConfiguration-Output"][];
+            /** Unviewed Run Count */
+            unviewed_run_count: number;
+            /** History */
+            history: components["schemas"]["RunSummary"][];
+        };
+        /** DemoCommand */
+        DemoCommand: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Id */
+            id: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "run" | "pause" | "resume" | "sync";
+        };
+        /** DemoRecord */
+        DemoRecord: {
+            /** Id */
+            id: string;
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin";
+            /** Category */
+            category: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** State */
+            state: string;
+        };
+        /** LocalEndpoint */
+        LocalEndpoint: {
+            /** Name */
+            name: string;
+            /** Url */
+            url: string;
+            /**
+             * Shape
+             * @enum {string}
+             */
+            shape: "graphql" | "openapi" | "mcp_server";
+        };
+        /** LocalServices */
+        LocalServices: {
+            /**
+             * Running
+             * @default false
+             */
+            running: boolean;
+            /**
+             * Registered
+             * @default false
+             */
+            registered: boolean;
+            /**
+             * Providers
+             * @default []
+             */
+            providers: components["schemas"]["LocalEndpoint"][];
+        };
+        /** MockRun */
+        MockRun: {
+            /** Task Id */
+            task_id: string;
+            /**
+             * Chat Session Id
+             * Format: uuid
+             */
+            chat_session_id: string;
+            /** Summary */
+            summary: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Finished At
+             * Format: date-time
+             */
+            finished_at: string;
+        };
+        /** SeedState */
+        SeedState: {
+            /** Ids */
+            ids: string[];
+            /** Total */
+            total: number;
+            /** Kept */
+            kept: number;
+        };
+        /** WorkspaceSeedRequest */
+        WorkspaceSeedRequest: {
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Scope */
+            scope: ("chats" | "projects" | "agents" | "automations" | "skills" | "integrations" | "plugins" | "admin") | "all";
+            /**
+             * Preset
+             * @enum {string}
+             */
+            preset: "populated" | "large" | "degraded" | "restricted" | "empty";
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "seed" | "clear" | "reset";
+            /**
+             * Include Modified
+             * @default false
+             */
+            include_modified: boolean;
+        };
+        /** WorkspaceSeedState */
+        WorkspaceSeedState: {
+            /** Automations */
+            automations?: components["schemas"]["DemoAutomation"][];
+            /**
+             * Revision
+             * @default null
+             */
+            revision: string | null;
+            /** Profiles */
+            profiles: {
+                [key: string]: "populated" | "large" | "degraded" | "restricted" | "empty";
+            };
+            /** Ids */
+            ids: {
+                [key: string]: string[];
+            };
+            /** Run Chats */
+            run_chats: {
+                [key: string]: string;
+            };
+            /** Records */
+            records: components["schemas"]["DemoRecord"][];
+            /** Mock Chats */
+            mock_chats: string[];
+            /** Runs */
+            runs: components["schemas"]["MockRun"][];
+            gallery: components["schemas"]["SeedState"];
+            /** Retained */
+            retained?: {
+                [key: string]: string[];
+            };
+        };
     };
     responses: never;
     parameters: never;
@@ -28204,6 +28999,9 @@ export type CatalogProductInput = components['schemas']['CatalogProductInput'];
 export type CatalogProductView = components['schemas']['CatalogProductView'];
 export type CatalogSetupStep = components['schemas']['CatalogSetupStep'];
 export type CategorizedFilesSnapshot = components['schemas']['CategorizedFilesSnapshot'];
+export type CeleryQueue = components['schemas']['CeleryQueue'];
+export type CeleryStatus = components['schemas']['CeleryStatus'];
+export type CeleryWorker = components['schemas']['CeleryWorker'];
 export type ChangePasswordRequest = components['schemas']['ChangePasswordRequest'];
 export type ChangedSkill = components['schemas']['ChangedSkill'];
 export type ChannelConfig = components['schemas']['ChannelConfig'];
@@ -28235,6 +29033,7 @@ export type ChatSessionSummary = components['schemas']['ChatSessionSummary'];
 export type ChatSessionUpdateRequest = components['schemas']['ChatSessionUpdateRequest'];
 export type ChatSessionsResponse = components['schemas']['ChatSessionsResponse'];
 export type ChatSkill = components['schemas']['ChatSkill'];
+export type ChatSkillFilesResponse = components['schemas']['ChatSkillFilesResponse'];
 export type ChatSubagent = components['schemas']['ChatSubagent'];
 export type ChatSubagentHistory = components['schemas']['ChatSubagentHistory'];
 export type CheckAdvisory = components['schemas']['CheckAdvisory'];
@@ -28450,8 +29249,8 @@ export type GrantTab = components['schemas']['GrantTab'];
 export type GraphQlConfigInput = components['schemas']['GraphQLConfigInput'];
 export type GraphQlIntrospectRequest = components['schemas']['GraphQLIntrospectRequest'];
 export type GroupManagedCcPairsUpdateRequest = components['schemas']['GroupManagedCCPairsUpdateRequest'];
-export type GroupSpendingLimitCards = components['schemas']['GroupSpendingLimitCards'];
 export type GroupSpendingLimits = components['schemas']['GroupSpendingLimits'];
+export type GroupSpendingLimitsResponse = components['schemas']['GroupSpendingLimitsResponse'];
 export type HttpValidationError = components['schemas']['HTTPValidationError'];
 export type HarnessBackend = components['schemas']['HarnessBackend'];
 export type Header = components['schemas']['Header'];
@@ -28524,6 +29323,7 @@ export type IntegrationAuthMethod = components['schemas']['IntegrationAuthMethod
 export type IntegrationAuthMode = components['schemas']['IntegrationAuthMode'];
 export type IntegrationAvailability = components['schemas']['IntegrationAvailability'];
 export type IntegrationAvailabilityUpdate = components['schemas']['IntegrationAvailabilityUpdate'];
+export type IntegrationConnected = components['schemas']['IntegrationConnected'];
 export type IntegrationCreate = components['schemas']['IntegrationCreate'];
 export type IntegrationEnableRequest = components['schemas']['IntegrationEnableRequest'];
 export type IntegrationEntry = components['schemas']['IntegrationEntry'];
@@ -28665,6 +29465,7 @@ export type OAuthCaptchaVerifyRequest = components['schemas']['OAuthCaptchaVerif
 export type OAuthCaptchaVerifyResponse = components['schemas']['OAuthCaptchaVerifyResponse'];
 export type OAuthClaimsSnapshot = components['schemas']['OAuthClaimsSnapshot'];
 export type OAuthClientInput = components['schemas']['OAuthClientInput'];
+export type OAuthClientRegistration = components['schemas']['OAuthClientRegistration'];
 export type OAuthClientView = components['schemas']['OAuthClientView'];
 export type OAuthConsentDecision = components['schemas']['OAuthConsentDecision'];
 export type OAuthConsentInfo = components['schemas']['OAuthConsentInfo'];
@@ -28735,6 +29536,7 @@ export type Placement = components['schemas']['Placement'];
 export type PlanType = components['schemas']['PlanType'];
 export type PlaygroundCaps = components['schemas']['PlaygroundCaps'];
 export type PlaygroundRestrictedFeature = components['schemas']['PlaygroundRestrictedFeature'];
+export type PluginActivityEvent = components['schemas']['PluginActivityEvent'];
 export type PluginAuthor = components['schemas']['PluginAuthor'];
 export type PluginDetail = components['schemas']['PluginDetail'];
 export type PluginHook = components['schemas']['PluginHook'];
@@ -28751,6 +29553,7 @@ export type PluginUploadPreview = components['schemas']['PluginUploadPreview'];
 export type PluginUploadResponse = components['schemas']['PluginUploadResponse'];
 export type PluginUploadSkill = components['schemas']['PluginUploadSkill'];
 export type PluginUploadTarget = components['schemas']['PluginUploadTarget'];
+export type PluginUsageResponse = components['schemas']['PluginUsageResponse'];
 export type PopupDismissal = components['schemas']['PopupDismissal'];
 export type PortActionRequest = components['schemas']['PortActionRequest'];
 export type PortActionResponse = components['schemas']['PortActionResponse'];
@@ -28765,6 +29568,7 @@ export type ProductGatingFullSyncRequest = components['schemas']['ProductGatingF
 export type ProductGatingRequest = components['schemas']['ProductGatingRequest'];
 export type ProductGatingResponse = components['schemas']['ProductGatingResponse'];
 export type ProjectInstructionsResponse = components['schemas']['ProjectInstructionsResponse'];
+export type ProjectOrderRequest = components['schemas']['ProjectOrderRequest'];
 export type ProjectPayload = components['schemas']['ProjectPayload'];
 export type ProposedPairState = components['schemas']['ProposedPairState'];
 export type ProposedPairingValidation = components['schemas']['ProposedPairingValidation'];
@@ -28813,6 +29617,7 @@ export type RunListResponse = components['schemas']['RunListResponse'];
 export type RunNowResponse = components['schemas']['RunNowResponse'];
 export type RunStatus = components['schemas']['RunStatus'];
 export type RunSummary = components['schemas']['RunSummary'];
+export type RunningTask = components['schemas']['RunningTask'];
 export type RunsViewedRequest = components['schemas']['RunsViewedRequest'];
 export type SsoDiscoveryRequest = components['schemas']['SSODiscoveryRequest'];
 export type SsoDiscoveryResponse = components['schemas']['SSODiscoveryResponse'];
@@ -28834,6 +29639,8 @@ export type SandboxStatus = components['schemas']['SandboxStatus'];
 export type SandboxToolsOffReason = components['schemas']['SandboxToolsOffReason'];
 export type SavedSearchDoc = components['schemas']['SavedSearchDoc'];
 export type SavedSearchSettings = components['schemas']['SavedSearchSettings'];
+export type SchedulePreview = components['schemas']['SchedulePreview'];
+export type SchedulePreviewRequest = components['schemas']['SchedulePreviewRequest'];
 export type ScheduledRunContextResponse = components['schemas']['ScheduledRunContextResponse'];
 export type ScheduledTaskCreate = components['schemas']['ScheduledTaskCreate'];
 export type ScheduledTaskDetail = components['schemas']['ScheduledTaskDetail'];
@@ -28897,6 +29704,7 @@ export type SetGroupManagerRequest = components['schemas']['SetGroupManagerReque
 export type SetPreferredResponseRequest = components['schemas']['SetPreferredResponseRequest'];
 export type Settings = components['schemas']['Settings'];
 export type SharedChatStatus = components['schemas']['SharedChatStatus'];
+export type ShowWidgetStart = components['schemas']['ShowWidgetStart'];
 export type SimilarCredentialSnapshot = components['schemas']['SimilarCredentialSnapshot'];
 export type SimpleKnownModel = components['schemas']['SimpleKnownModel'];
 export type SkillAccessLevel = components['schemas']['SkillAccessLevel'];
@@ -28944,8 +29752,10 @@ export type SourceStatistics = components['schemas']['SourceStatistics'];
 export type SourceSummary = components['schemas']['SourceSummary'];
 export type SourceTag = components['schemas']['SourceTag'];
 export type SpendingLimitCard = components['schemas']['SpendingLimitCard'];
-export type SpendingLimitCardRequest = components['schemas']['SpendingLimitCardRequest'];
+export type SpendingLimitCardUpdate = components['schemas']['SpendingLimitCardUpdate'];
+export type SpendingLimitExpectation = components['schemas']['SpendingLimitExpectation'];
 export type SpendingLimitRequest = components['schemas']['SpendingLimitRequest'];
+export type SpendingLimitUpdate = components['schemas']['SpendingLimitUpdate'];
 export type SpendingLimitView = components['schemas']['SpendingLimitView'];
 export type SpendingLimitsResponse = components['schemas']['SpendingLimitsResponse'];
 export type StageScope = components['schemas']['StageScope'];
@@ -29007,6 +29817,7 @@ export type TestImageGenerationRequest = components['schemas']['TestImageGenerat
 export type TestLlmRequest = components['schemas']['TestLLMRequest'];
 export type TestUpsertRequest = components['schemas']['TestUpsertRequest'];
 export type TextSection = components['schemas']['TextSection'];
+export type ThemeColors = components['schemas']['ThemeColors'];
 export type ThemePreference = components['schemas']['ThemePreference'];
 export type ThemePreferenceRequest = components['schemas']['ThemePreferenceRequest'];
 export type Tier = components['schemas']['Tier'];
@@ -29111,6 +29922,7 @@ export type VoiceOption = components['schemas']['VoiceOption'];
 export type VoiceSettingsUpdateRequest = components['schemas']['VoiceSettingsUpdateRequest'];
 export type VoiceStatusResponse = components['schemas']['VoiceStatusResponse'];
 export type WsTokenResponse = components['schemas']['WSTokenResponse'];
+export type WaitingTaskCount = components['schemas']['WaitingTaskCount'];
 export type WebContentProviderConfig = components['schemas']['WebContentProviderConfig'];
 export type WebContentProviderTestRequest = components['schemas']['WebContentProviderTestRequest'];
 export type WebContentProviderType = components['schemas']['WebContentProviderType'];
@@ -29124,6 +29936,7 @@ export type WebSearchToolRequest = components['schemas']['WebSearchToolRequest']
 export type WebSearchToolResponse = components['schemas']['WebSearchToolResponse'];
 export type WebSearchWithContentResponse = components['schemas']['WebSearchWithContentResponse'];
 export type WellKnownLlmProviderDescriptor = components['schemas']['WellKnownLLMProviderDescriptor'];
+export type WidgetGuideStart = components['schemas']['WidgetGuideStart'];
 export type WriteStdinStart = components['schemas']['WriteStdinStart'];
 export type EeOnyxServerBillingModelsBillingInformationResponse = components['schemas']['ee__onyx__server__billing__models__BillingInformationResponse'];
 export type EeOnyxServerBillingModelsCreateCheckoutSessionRequest = components['schemas']['ee__onyx__server__billing__models__CreateCheckoutSessionRequest'];
@@ -29142,13 +29955,20 @@ export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionRequest = compone
 export type EeOnyxServerTenantsProxyCreateCustomerPortalSessionResponse = components['schemas']['ee__onyx__server__tenants__proxy__CreateCustomerPortalSessionResponse'];
 export type OnyxDocumentIndexOpensearchModelsSearchResult = components['schemas']['onyx__document_index__opensearch__models__SearchResult'];
 export type OnyxServerFeaturesSearchModelsSearchResult = components['schemas']['onyx__server__features__search__models__SearchResult'];
+export type DemoAutomation = components['schemas']['DemoAutomation'];
+export type DemoCommand = components['schemas']['DemoCommand'];
+export type DemoRecord = components['schemas']['DemoRecord'];
+export type LocalEndpoint = components['schemas']['LocalEndpoint'];
+export type LocalServices = components['schemas']['LocalServices'];
+export type MockRun = components['schemas']['MockRun'];
+export type SeedState = components['schemas']['SeedState'];
+export type WorkspaceSeedRequest = components['schemas']['WorkspaceSeedRequest'];
+export type WorkspaceSeedState = components['schemas']['WorkspaceSeedState'];
 export type $defs = Record<string, never>;
 export interface operations {
     change_my_password: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29181,9 +30001,7 @@ export interface operations {
     };
     admin_reset_user_password: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29222,7 +30040,6 @@ export interface operations {
                 include_failed_chats?: boolean;
                 page_size?: number;
                 before?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -29252,9 +30069,7 @@ export interface operations {
     };
     update_chat_session_temperature: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29287,9 +30102,7 @@ export interface operations {
     };
     update_chat_session_reasoning: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29322,9 +30135,7 @@ export interface operations {
     };
     update_chat_session_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29364,7 +30175,6 @@ export interface operations {
                 limit?: number | null;
                 /** @description With `limit`, return the page that ends before this message. Pass the oldest loaded message to load the next older page. */
                 before_message_id?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -29396,9 +30206,7 @@ export interface operations {
     };
     create_new_chat_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29431,9 +30239,7 @@ export interface operations {
     };
     rename_chat_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29466,9 +30272,7 @@ export interface operations {
     };
     patch_chat_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -29503,9 +30307,7 @@ export interface operations {
     };
     delete_all_chat_sessions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29521,22 +30323,12 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     delete_chat_session_by_id: {
         parameters: {
             query?: {
                 hard_delete?: boolean | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -29568,9 +30360,7 @@ export interface operations {
     };
     get_incognito_availability: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29586,22 +30376,11 @@ export interface operations {
                     "application/json": components["schemas"]["IncognitoAvailabilityResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     end_incognito_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -29632,9 +30411,7 @@ export interface operations {
     };
     handle_send_chat_message: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29671,9 +30448,7 @@ export interface operations {
     };
     set_message_as_latest: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29706,9 +30481,7 @@ export interface operations {
     };
     set_preferred_response_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29741,9 +30514,7 @@ export interface operations {
     };
     create_chat_feedback: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29778,7 +30549,6 @@ export interface operations {
         parameters: {
             query: {
                 chat_message_id: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -29810,7 +30580,6 @@ export interface operations {
         parameters: {
             query: {
                 persona_id: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -29840,9 +30609,7 @@ export interface operations {
     };
     seed_chat_from_slack: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -29877,7 +30644,6 @@ export interface operations {
         parameters: {
             query?: {
                 version?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -29912,7 +30678,6 @@ export interface operations {
             query?: {
                 parsed?: boolean;
                 preview?: "pdf" | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -29944,9 +30709,7 @@ export interface operations {
     };
     fetch_chat_session_file: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -29978,9 +30741,7 @@ export interface operations {
     };
     make_chat_file_preview: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 file_id: string;
@@ -30015,7 +30776,6 @@ export interface operations {
                 query?: string | null;
                 page?: number;
                 page_size?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -30045,9 +30805,7 @@ export interface operations {
     };
     get_shared_chat_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30078,9 +30836,7 @@ export interface operations {
     };
     get_chat_session_processing_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30113,7 +30869,6 @@ export interface operations {
         parameters: {
             query?: {
                 is_shared?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -30147,7 +30902,6 @@ export interface operations {
         parameters: {
             query?: {
                 is_shared?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -30184,7 +30938,6 @@ export interface operations {
                 stream_id: number;
                 cursor?: number;
                 is_shared?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -30221,7 +30974,6 @@ export interface operations {
                 cursor?: number;
                 stream_id?: number | null;
                 is_shared?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -30253,9 +31005,7 @@ export interface operations {
     };
     list_pending_chat_messages: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30286,9 +31036,7 @@ export interface operations {
     };
     submit_pending_chat_message: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30323,9 +31071,7 @@ export interface operations {
     };
     withdraw_pending_chat_message: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30357,9 +31103,7 @@ export interface operations {
     };
     interrupt_with_pending_chat_message: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30391,9 +31135,7 @@ export interface operations {
     };
     update_chat_tool_options: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30428,9 +31170,7 @@ export interface operations {
     };
     stop_chat_subagents: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -30465,9 +31205,7 @@ export interface operations {
     };
     decide_approval: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 approval_id: string;
@@ -30502,9 +31240,7 @@ export interface operations {
     };
     answer_questions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 question_request_id: string;
@@ -30541,7 +31277,6 @@ export interface operations {
         parameters: {
             query?: {
                 stream_id?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -30573,9 +31308,7 @@ export interface operations {
     };
     upload_chat_browser_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30610,9 +31343,7 @@ export interface operations {
     };
     clear_chat_browser_data: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30643,9 +31374,7 @@ export interface operations {
     };
     download_chat_browser_file: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30677,9 +31406,7 @@ export interface operations {
     };
     create_extension_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30695,22 +31422,11 @@ export interface operations {
                     "application/json": components["schemas"]["ExtensionTokenResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_chrome_installations: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30726,22 +31442,11 @@ export interface operations {
                     "application/json": components["schemas"]["Installation"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_chrome_browser_state: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30772,9 +31477,7 @@ export interface operations {
     };
     set_chrome_switch: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30809,9 +31512,7 @@ export interface operations {
     };
     stop_chrome_browser: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30842,9 +31543,7 @@ export interface operations {
     };
     show_chrome_tab: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -30875,9 +31574,7 @@ export interface operations {
     };
     list_scheduled_tasks: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30893,22 +31590,11 @@ export interface operations {
                     "application/json": components["schemas"]["ScheduledTaskListResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_task: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30941,9 +31627,7 @@ export interface operations {
     };
     get_unviewed_task_count: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30959,22 +31643,11 @@ export interface operations {
                     "application/json": components["schemas"]["UnviewedTaskCountResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_new_task_action_policies: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -30990,6 +31663,30 @@ export interface operations {
                     "application/json": components["schemas"]["TaskIntegrationView"][];
                 };
             };
+        };
+    };
+    preview_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -31003,9 +31700,7 @@ export interface operations {
     };
     get_chat_session_run: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -31036,9 +31731,7 @@ export interface operations {
     };
     get_task: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31069,9 +31762,7 @@ export interface operations {
     };
     delete_task: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31102,9 +31793,7 @@ export interface operations {
     };
     patch_task: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31139,9 +31828,7 @@ export interface operations {
     };
     remove_deleted_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31173,9 +31860,7 @@ export interface operations {
     };
     run_now: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31210,7 +31895,6 @@ export interface operations {
                 cursor?: string | null;
                 limit?: number;
                 unviewed?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -31242,9 +31926,7 @@ export interface operations {
     };
     view_task_runs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31279,9 +31961,7 @@ export interface operations {
     };
     list_task_action_policies: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 task_id: string;
@@ -31316,7 +31996,6 @@ export interface operations {
                 match_pattern?: string | null;
                 allow_prefix?: boolean;
                 limit?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31352,7 +32031,6 @@ export interface operations {
         parameters: {
             query: {
                 document_id: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31385,7 +32063,6 @@ export interface operations {
             query: {
                 document_id: string;
                 max_chars?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31418,7 +32095,6 @@ export interface operations {
             query: {
                 document_id: string;
                 chunk_id: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31448,9 +32124,7 @@ export interface operations {
     };
     set_user_admin_access_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31483,9 +32157,7 @@ export interface operations {
     };
     test_upsert_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31524,7 +32196,6 @@ export interface operations {
                 page_size?: number;
                 is_active?: boolean | null;
                 account_types?: components["schemas"]["AccountType"][];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31554,9 +32225,7 @@ export interface operations {
     };
     list_all_accepted_users: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31572,22 +32241,11 @@ export interface operations {
                     "application/json": components["schemas"]["FullUserSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_user_counts: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31607,22 +32265,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_invited_users: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31638,15 +32285,6 @@ export interface operations {
                     "application/json": components["schemas"]["InvitedUserSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_all_users: {
@@ -31657,7 +32295,6 @@ export interface operations {
                 slack_users_page?: number | null;
                 invited_page?: number | null;
                 include_api_keys?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31687,9 +32324,7 @@ export interface operations {
     };
     download_users_csv: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31705,22 +32340,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     bulk_invite_users: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31753,9 +32377,7 @@ export interface operations {
     };
     remove_invited_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31788,9 +32410,7 @@ export interface operations {
     };
     deactivate_user_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31823,9 +32443,7 @@ export interface operations {
     };
     delete_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31858,9 +32476,7 @@ export interface operations {
     };
     transfer_private_plugins: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31893,9 +32509,7 @@ export interface operations {
     };
     activate_user_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31928,9 +32542,7 @@ export interface operations {
     };
     get_valid_domains: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -31946,15 +32558,6 @@ export interface operations {
                     "application/json": string[];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_all_users_basic_info: {
@@ -31962,7 +32565,6 @@ export interface operations {
             query?: {
                 include_api_keys?: boolean;
                 manageable_for?: components["schemas"]["Permission"] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -31992,9 +32594,7 @@ export interface operations {
     };
     get_current_user_permissions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32010,22 +32610,11 @@ export interface operations {
                     "application/json": components["schemas"]["UserPermissionsResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     verify_user_logged_in: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32041,22 +32630,11 @@ export interface operations {
                     "application/json": components["schemas"]["UserInfo"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_user_temperature_default_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32089,9 +32667,7 @@ export interface operations {
     };
     update_user_reasoning_effort_default_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32126,7 +32702,6 @@ export interface operations {
         parameters: {
             query: {
                 temperature_override_enabled: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -32158,7 +32733,6 @@ export interface operations {
         parameters: {
             query: {
                 paste_as_tile: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -32190,7 +32764,6 @@ export interface operations {
         parameters: {
             query: {
                 interrupt_on_send: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -32220,9 +32793,7 @@ export interface operations {
     };
     update_user_auto_scroll_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32255,9 +32826,7 @@ export interface operations {
     };
     update_user_theme_preference_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32290,9 +32859,7 @@ export interface operations {
     };
     update_user_language_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32325,9 +32892,7 @@ export interface operations {
     };
     update_user_appearance_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32358,11 +32923,42 @@ export interface operations {
             };
         };
     };
+    update_user_theme_colors_api: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeColors"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_user_chat_background_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32395,9 +32991,7 @@ export interface operations {
     };
     update_user_default_app_mode_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32430,9 +33024,7 @@ export interface operations {
     };
     update_user_default_browser_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32465,9 +33057,7 @@ export interface operations {
     };
     update_user_default_model_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32500,9 +33090,7 @@ export interface operations {
     };
     update_user_personalization_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32535,9 +33123,7 @@ export interface operations {
     };
     upload_user_profile_image: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32570,9 +33156,7 @@ export interface operations {
     };
     delete_user_profile_image: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32588,22 +33172,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_user_profile_image: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_id: string;
@@ -32634,9 +33207,7 @@ export interface operations {
     };
     set_pinned_personas_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32671,7 +33242,6 @@ export interface operations {
         parameters: {
             query: {
                 show: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -32703,9 +33273,7 @@ export interface operations {
     };
     get_user_assistant_preferences: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32723,22 +33291,11 @@ export interface operations {
                     } | null;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_assistant_preferences_for_user_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 assistant_id: number;
@@ -32773,9 +33330,7 @@ export interface operations {
     };
     get_recent_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32791,22 +33346,12 @@ export interface operations {
                     "application/json": components["schemas"]["UserFileSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_oauth_login_claims: {
         parameters: {
             query?: {
                 email?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -32836,9 +33381,7 @@ export interface operations {
     };
     admin_search: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32874,7 +33417,6 @@ export interface operations {
             query: {
                 ascending: boolean;
                 limit: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -32904,9 +33446,7 @@ export interface operations {
     };
     document_boost_update: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32939,9 +33479,7 @@ export interface operations {
     };
     document_hidden_update: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32974,9 +33512,7 @@ export interface operations {
     };
     validate_existing_genai_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -32992,22 +33528,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_deletion_attempt_for_connector_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33048,7 +33573,6 @@ export interface operations {
                 include_resolved?: boolean;
                 page_num?: number;
                 page_size?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33078,9 +33602,7 @@ export interface operations {
     };
     upsert_service_account_credential: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33113,9 +33635,7 @@ export interface operations {
     };
     upsert_gmail_service_account_credential: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33148,9 +33668,7 @@ export interface operations {
     };
     get_connector_group_restrictions_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33166,22 +33684,11 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorGroupRestrictionsStatus"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     check_drive_tokens: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -33214,7 +33721,6 @@ export interface operations {
         parameters: {
             query?: {
                 unzip?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33251,7 +33757,6 @@ export interface operations {
             query?: {
                 page_num?: number;
                 page_size?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -33283,9 +33788,7 @@ export interface operations {
     };
     update_connector_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -33322,7 +33825,6 @@ export interface operations {
         parameters: {
             query?: {
                 credential?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33352,9 +33854,7 @@ export interface operations {
     };
     create_connector_from_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33391,7 +33891,6 @@ export interface operations {
                 secondary_index?: boolean;
                 /** @description If true, return editable document sets */
                 get_editable?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33421,9 +33920,7 @@ export interface operations {
     };
     get_connector_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33439,22 +33936,11 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorStatus"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_connector_indexing_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33489,7 +33975,6 @@ export interface operations {
         parameters: {
             query?: {
                 paused?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33523,9 +34008,7 @@ export interface operations {
     };
     create_connector_with_credential: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33558,9 +34041,7 @@ export interface operations {
     };
     delete_connector_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -33591,9 +34072,7 @@ export interface operations {
     };
     update_connector_from_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -33628,9 +34107,7 @@ export interface operations {
     };
     connector_run_once: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33663,9 +34140,7 @@ export interface operations {
     };
     gmail_auth: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: string;
@@ -33696,9 +34171,7 @@ export interface operations {
     };
     google_drive_auth: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: string;
@@ -33732,7 +34205,6 @@ export interface operations {
             query: {
                 state: string;
                 code: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33765,7 +34237,6 @@ export interface operations {
             query: {
                 state: string;
                 code: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33795,9 +34266,7 @@ export interface operations {
     };
     get_connectors: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33813,22 +34282,12 @@ export interface operations {
                     "application/json": components["schemas"]["ConnectorSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_indexed_sources: {
         parameters: {
             query?: {
                 include_ingestion_api?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -33858,9 +34317,7 @@ export interface operations {
     };
     get_connector_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -33891,9 +34348,7 @@ export interface operations {
     };
     submit_connector_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33926,9 +34381,7 @@ export interface operations {
     };
     get_basic_connector_indexing_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33944,22 +34397,11 @@ export interface operations {
                     "application/json": components["schemas"]["BasicCCPairInfo"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_event_sources: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -33975,22 +34417,11 @@ export interface operations {
                     "application/json": components["schemas"]["EventSourceSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_playground_caps: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34006,22 +34437,11 @@ export interface operations {
                     "application/json": components["schemas"]["PlaygroundCaps"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_credentials_admin: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34037,22 +34457,11 @@ export interface operations {
                     "application/json": components["schemas"]["CredentialSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_cc_source_full_info: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 source_type: components["schemas"]["DocumentSource"];
@@ -34085,7 +34494,6 @@ export interface operations {
         parameters: {
             query?: {
                 exclude_connector_id?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -34117,9 +34525,7 @@ export interface operations {
     };
     update_credential_data: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34154,9 +34560,7 @@ export interface operations {
     };
     delete_credential_by_id_admin: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34187,9 +34591,7 @@ export interface operations {
     };
     swap_credentials_for_connector: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34222,9 +34624,7 @@ export interface operations {
     };
     list_credentials: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34240,22 +34640,11 @@ export interface operations {
                     "application/json": components["schemas"]["CredentialSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_credential_from_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34288,9 +34677,7 @@ export interface operations {
     };
     create_credential_with_private_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34323,9 +34710,7 @@ export interface operations {
     };
     get_credential_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34356,9 +34741,7 @@ export interface operations {
     };
     delete_credential_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34389,9 +34772,7 @@ export interface operations {
     };
     update_credential_from_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34426,9 +34807,7 @@ export interface operations {
     };
     update_credential_private_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34463,9 +34842,7 @@ export interface operations {
     };
     update_credential_sharing_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34500,9 +34877,7 @@ export interface operations {
     };
     force_delete_credential_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34533,9 +34908,7 @@ export interface operations {
     };
     trigger_capability_check: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34572,7 +34945,6 @@ export interface operations {
         parameters: {
             query?: {
                 connector_id?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -34606,7 +34978,6 @@ export interface operations {
         parameters: {
             query: {
                 source: components["schemas"]["DocumentSource"];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -34636,9 +35007,7 @@ export interface operations {
     };
     check_credential_binding: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 credential_id: number;
@@ -34673,9 +35042,7 @@ export interface operations {
     };
     check_draft_credential_binding: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34708,9 +35075,7 @@ export interface operations {
     };
     plan_draft_checks: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34743,9 +35108,7 @@ export interface operations {
     };
     start_draft_check_run: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -34778,9 +35141,7 @@ export interface operations {
     };
     cancel_draft_check_run: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 run_id: string;
@@ -34811,9 +35172,7 @@ export interface operations {
     };
     get_draft_check_run: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 run_id: string;
@@ -34847,7 +35206,6 @@ export interface operations {
             query?: {
                 page_num?: number;
                 page_size?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -34879,9 +35237,7 @@ export interface operations {
     };
     get_index_attempt_stage_metrics: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 index_attempt_id: number;
@@ -34923,7 +35279,6 @@ export interface operations {
                 errors?: components["schemas"]["CCPairRunErrors"] | null;
                 superseded?: boolean | null;
                 resolved?: boolean | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -34955,9 +35310,7 @@ export interface operations {
     };
     resolve_cc_pair_runs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -34999,7 +35352,6 @@ export interface operations {
                 until?: string | null;
                 kinds?: components["schemas"]["CCPairRunKind"][] | null;
                 status_groups?: components["schemas"]["CCPairRunStatusGroup"][] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -35031,9 +35383,7 @@ export interface operations {
     };
     resolve_matching_cc_pair_runs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35073,7 +35423,6 @@ export interface operations {
                 bins?: number | null;
                 /** @description The caller's UTC offset in minutes, east positive. */
                 tz_offset_minutes?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -35105,9 +35454,7 @@ export interface operations {
     };
     cancel_index_attempt: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 index_attempt_id: number;
@@ -35138,9 +35485,7 @@ export interface operations {
     };
     get_cc_pair_full_info: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35171,9 +35516,7 @@ export interface operations {
     };
     get_cc_pair_hierarchy_breakdown: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35204,9 +35547,7 @@ export interface operations {
     };
     update_cc_pair_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35243,7 +35584,6 @@ export interface operations {
         parameters: {
             query: {
                 new_name: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -35275,9 +35615,7 @@ export interface operations {
     };
     update_cc_pair_property: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35312,9 +35650,7 @@ export interface operations {
     };
     release_indexing_hold: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35345,9 +35681,7 @@ export interface operations {
     };
     get_cc_pair_last_pruned: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35378,9 +35712,7 @@ export interface operations {
     };
     prune_cc_pair: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35411,9 +35743,7 @@ export interface operations {
     };
     get_docs_sync_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35451,7 +35781,6 @@ export interface operations {
                 index_attempt_id?: number | null;
                 q?: string | null;
                 order?: components["schemas"]["IndexAttemptErrorOrder"];
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -35483,9 +35812,7 @@ export interface operations {
     };
     get_cc_pair_document_types: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35516,9 +35843,7 @@ export interface operations {
     };
     resolve_cc_pair_indexing_errors: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35553,9 +35878,7 @@ export interface operations {
     };
     associate_credential_to_connector: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -35591,9 +35914,7 @@ export interface operations {
     };
     dissociate_credential_from_connector: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 connector_id: number;
@@ -35630,7 +35951,6 @@ export interface operations {
                 bins?: number | null;
                 /** @description The caller's UTC offset in minutes, east positive. */
                 tz_offset_minutes?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -35665,7 +35985,6 @@ export interface operations {
                 page_size?: number;
                 q?: string | null;
                 status?: components["schemas"]["IndexingConnectorStatus"][] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -35703,7 +36022,6 @@ export interface operations {
                 kinds?: components["schemas"]["CCPairRunKind"][] | null;
                 cc_pair_ids?: number[] | null;
                 status_groups?: components["schemas"]["CCPairRunStatusGroup"][] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -35733,9 +36051,7 @@ export interface operations {
     };
     resolve_indexing_runs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -35780,7 +36096,6 @@ export interface operations {
                 superseded?: boolean | null;
                 resolved?: boolean | null;
                 cc_pair_ids?: number[] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -35810,9 +36125,7 @@ export interface operations {
     };
     plan_cc_pair_edit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35847,9 +36160,7 @@ export interface operations {
     };
     get_cc_pair_edit_plan: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35881,9 +36192,7 @@ export interface operations {
     };
     apply_cc_pair_edit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35918,9 +36227,7 @@ export interface operations {
     };
     start_cc_pair_edit_checks: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35955,9 +36262,7 @@ export interface operations {
     };
     stage_cc_pair_edit_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -35992,9 +36297,7 @@ export interface operations {
     };
     submit_targeted_reindex: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36027,9 +36330,7 @@ export interface operations {
     };
     get_targeted_reindex_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 job_id: number;
@@ -36060,14 +36361,36 @@ export interface operations {
     };
     get_projects: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProjectSnapshot"][];
+                };
+            };
+        };
+    };
+    set_project_order: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectOrderRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -36093,7 +36416,6 @@ export interface operations {
         parameters: {
             query: {
                 name: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -36123,9 +36445,7 @@ export interface operations {
     };
     upload_user_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36158,9 +36478,7 @@ export interface operations {
     };
     get_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36191,9 +36509,7 @@ export interface operations {
     };
     delete_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36224,9 +36540,7 @@ export interface operations {
     };
     update_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36261,9 +36575,7 @@ export interface operations {
     };
     get_files_in_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36294,9 +36606,7 @@ export interface operations {
     };
     link_user_file_to_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36328,9 +36638,7 @@ export interface operations {
     };
     unlink_user_file_from_project: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36362,9 +36670,7 @@ export interface operations {
     };
     get_project_instructions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36395,9 +36701,7 @@ export interface operations {
     };
     upsert_project_instructions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36432,9 +36736,7 @@ export interface operations {
     };
     get_project_details: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36465,9 +36767,7 @@ export interface operations {
     };
     get_user_file: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 file_id: string;
@@ -36498,9 +36798,7 @@ export interface operations {
     };
     delete_user_file: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 file_id: string;
@@ -36531,9 +36829,7 @@ export interface operations {
     };
     get_user_file_statuses: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36566,9 +36862,7 @@ export interface operations {
     };
     move_chat_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36603,9 +36897,7 @@ export interface operations {
     };
     remove_chat_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36638,9 +36930,7 @@ export interface operations {
     };
     get_chat_session_project_token_count: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -36671,9 +36961,7 @@ export interface operations {
     };
     get_chat_session_project_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -36704,9 +36992,7 @@ export interface operations {
     };
     get_project_total_token_count: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 project_id: number;
@@ -36737,9 +37023,7 @@ export interface operations {
     };
     get_admin_sandbox_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36755,22 +37039,11 @@ export interface operations {
                     "application/json": components["schemas"]["SandboxStatus"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     generate_image: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36803,9 +37076,7 @@ export interface operations {
     };
     create_document_set: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36838,9 +37109,7 @@ export interface operations {
     };
     patch_document_set: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -36873,9 +37142,7 @@ export interface operations {
     };
     get_document_set: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 document_set_id: number;
@@ -36906,9 +37173,7 @@ export interface operations {
     };
     delete_document_set: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 document_set_id: number;
@@ -36944,7 +37209,6 @@ export interface operations {
                 get_editable?: boolean;
                 /** @description If true, return only document sets the user can search */
                 searchable_only?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -36974,9 +37238,7 @@ export interface operations {
     };
     document_set_public: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37011,7 +37273,6 @@ export interface operations {
         parameters: {
             query: {
                 source: components["schemas"]["DocumentSource"];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -37041,9 +37302,7 @@ export interface operations {
     };
     list_accessible_hierarchy_node_documents: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37079,7 +37338,6 @@ export interface operations {
             query: {
                 query: string;
                 source?: components["schemas"]["DocumentSource"][] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -37109,9 +37367,7 @@ export interface operations {
     };
     get_hierarchy_node: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 node_id: number;
@@ -37142,9 +37398,7 @@ export interface operations {
     };
     search: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37177,9 +37431,7 @@ export interface operations {
     };
     raw_search: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37212,9 +37464,7 @@ export interface operations {
     };
     postgres_query: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37247,9 +37497,7 @@ export interface operations {
     };
     set_new_search_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37282,9 +37530,7 @@ export interface operations {
     };
     cancel_new_embedding: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37300,22 +37546,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     delete_search_settings_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37348,9 +37583,7 @@ export interface operations {
     };
     get_vector_quantization_support: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37366,22 +37599,11 @@ export interface operations {
                     "application/json": components["schemas"]["VectorQuantizationSupport"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_current_search_settings_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37397,22 +37619,11 @@ export interface operations {
                     "application/json": components["schemas"]["SavedSearchSettings"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_secondary_search_settings_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37428,22 +37639,11 @@ export interface operations {
                     "application/json": components["schemas"]["SavedSearchSettings"] | null;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_reindex_progress: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37459,22 +37659,11 @@ export interface operations {
                     "application/json": components["schemas"]["ReindexProgress"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_reindex_errors: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37490,22 +37679,11 @@ export interface operations {
                     "application/json": components["schemas"]["ReindexErrorRow"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     resume_paused_port: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37538,9 +37716,7 @@ export interface operations {
     };
     get_all_search_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37556,22 +37732,11 @@ export interface operations {
                     "application/json": components["schemas"]["FullModelVersionResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_saved_search_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37604,9 +37769,7 @@ export interface operations {
     };
     unstructured_api_key_set: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37622,22 +37785,11 @@ export interface operations {
                     "application/json": boolean;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_unstructured_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37670,9 +37822,7 @@ export interface operations {
     };
     delete_unstructured_api_key_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37688,22 +37838,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_slack_channel_configs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37719,22 +37858,11 @@ export interface operations {
                     "application/json": components["schemas"]["SlackChannelConfig"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_slack_channel_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37767,9 +37895,7 @@ export interface operations {
     };
     delete_slack_channel_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 slack_channel_config_id: number;
@@ -37800,9 +37926,7 @@ export interface operations {
     };
     patch_slack_channel_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 slack_channel_config_id: number;
@@ -37837,9 +37961,7 @@ export interface operations {
     };
     list_bots: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37855,22 +37977,11 @@ export interface operations {
                     "application/json": components["schemas"]["SlackBot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_bot: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -37903,9 +38014,7 @@ export interface operations {
     };
     get_bot_by_id: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 slack_bot_id: number;
@@ -37936,9 +38045,7 @@ export interface operations {
     };
     delete_bot: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 slack_bot_id: number;
@@ -37969,9 +38076,7 @@ export interface operations {
     };
     patch_bot: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 slack_bot_id: number;
@@ -38006,9 +38111,7 @@ export interface operations {
     };
     list_bot_configs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 bot_id: number;
@@ -38039,9 +38142,7 @@ export interface operations {
     };
     get_bot_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38057,22 +38158,11 @@ export interface operations {
                     "application/json": components["schemas"]["DiscordBotConfigResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_bot_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38105,9 +38195,7 @@ export interface operations {
     };
     delete_bot_config_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38123,24 +38211,13 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
     delete_service_api_key_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38158,22 +38235,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_guild_configs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38189,22 +38255,11 @@ export interface operations {
                     "application/json": components["schemas"]["DiscordGuildConfigResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_guild_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38220,22 +38275,11 @@ export interface operations {
                     "application/json": components["schemas"]["DiscordGuildConfigCreateResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_guild_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 config_id: number;
@@ -38266,9 +38310,7 @@ export interface operations {
     };
     delete_guild_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 config_id: number;
@@ -38301,9 +38343,7 @@ export interface operations {
     };
     update_guild_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 config_id: number;
@@ -38338,9 +38378,7 @@ export interface operations {
     };
     list_channel_configs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 config_id: number;
@@ -38371,9 +38409,7 @@ export interface operations {
     };
     update_channel_request: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 guild_config_id: number;
@@ -38409,9 +38445,7 @@ export interface operations {
     };
     patch_user_persona_public_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38449,7 +38483,6 @@ export interface operations {
             query?: {
                 include_deleted?: boolean;
                 persona_ids?: number[];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -38479,9 +38512,7 @@ export interface operations {
     };
     create_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38514,9 +38545,7 @@ export interface operations {
     };
     get_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38547,9 +38576,7 @@ export interface operations {
     };
     delete_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38580,9 +38607,7 @@ export interface operations {
     };
     update_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38617,9 +38642,7 @@ export interface operations {
     };
     get_labels: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38635,22 +38658,11 @@ export interface operations {
                     "application/json": components["schemas"]["PersonaLabelResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_label: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -38683,9 +38695,7 @@ export interface operations {
     };
     share_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38720,9 +38730,7 @@ export interface operations {
     };
     transfer_persona_ownership_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38757,9 +38765,7 @@ export interface operations {
     };
     leave_persona_shares: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38790,9 +38796,7 @@ export interface operations {
     };
     get_persona_avatar: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38823,9 +38827,7 @@ export interface operations {
     };
     patch_persona_visibility: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38860,9 +38862,7 @@ export interface operations {
     };
     patch_persona_featured_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38901,7 +38901,6 @@ export interface operations {
                 include_deleted?: boolean;
                 /** @description If true, return editable personas */
                 get_editable?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -38931,9 +38930,7 @@ export interface operations {
     };
     undelete_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -38964,9 +38961,7 @@ export interface operations {
     };
     upload_file: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39001,9 +38996,7 @@ export interface operations {
     };
     delete_label: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 label_id: number;
@@ -39034,9 +39027,7 @@ export interface operations {
     };
     patch_persona_label: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 label_id: number;
@@ -39082,7 +39073,6 @@ export interface operations {
                 get_editable?: boolean;
                 /** @description If true, includes builtin/default personas. */
                 include_default?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -39112,9 +39102,7 @@ export interface operations {
     };
     patch_agents_display_priorities: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39158,7 +39146,6 @@ export interface operations {
                 get_editable?: boolean;
                 /** @description If true, includes builtin/default personas. */
                 include_default?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -39188,9 +39175,7 @@ export interface operations {
     };
     get_default_assistant_configuration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39206,22 +39191,11 @@ export interface operations {
                     "application/json": components["schemas"]["DefaultAssistantConfiguration"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_default_assistant: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39254,9 +39228,7 @@ export interface operations {
     };
     update_default_assistant_tools: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39294,7 +39266,6 @@ export interface operations {
                 page_size?: number;
                 notif_type?: components["schemas"]["NotificationType"] | null;
                 min_severity?: components["schemas"]["NotificationSeverity"] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -39324,9 +39295,7 @@ export interface operations {
     };
     get_notifications_summary_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39342,22 +39311,11 @@ export interface operations {
                     "application/json": components["schemas"]["NotificationSummary"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     dismiss_all_notifications_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39373,22 +39331,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     dismiss_notification_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 notification_id: number;
@@ -39419,9 +39366,7 @@ export interface operations {
     };
     get_admin_banner_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39437,22 +39382,11 @@ export interface operations {
                     "application/json": components["schemas"]["AdminBanner"] | null;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_admin_banner: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39485,9 +39419,7 @@ export interface operations {
     };
     delete_admin_banner: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39501,22 +39433,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_openapi_tools: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39532,22 +39453,11 @@ export interface operations {
                     "application/json": components["schemas"]["ToolSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_custom_tool: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 tool_id: number;
@@ -39578,9 +39488,7 @@ export interface operations {
     };
     update_tool_user_preferences: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 tool_id: number;
@@ -39615,9 +39523,7 @@ export interface operations {
     };
     list_tools: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39633,22 +39539,11 @@ export interface operations {
                     "application/json": components["schemas"]["ToolSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_custom_tool: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39681,9 +39576,7 @@ export interface operations {
     };
     update_custom_tool: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 tool_id: number;
@@ -39718,9 +39611,7 @@ export interface operations {
     };
     delete_custom_tool: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 tool_id: number;
@@ -39751,9 +39642,7 @@ export interface operations {
     };
     validate_tool: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39886,9 +39775,7 @@ export interface operations {
     };
     get_docs_by_connector_credential_pair: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -39919,9 +39806,7 @@ export interface operations {
     };
     get_ingestion_docs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39937,22 +39822,11 @@ export interface operations {
                     "application/json": components["schemas"]["DocMinimalInfo"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_ingestion_doc: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -39985,9 +39859,7 @@ export interface operations {
     };
     delete_ingestion_doc: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 document_id: string;
@@ -40018,9 +39890,7 @@ export interface operations {
     };
     fetch_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40036,22 +39906,11 @@ export interface operations {
                     "application/json": components["schemas"]["UserSettings"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     admin_patch_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40084,9 +39943,7 @@ export interface operations {
     };
     get_security_settings_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40100,24 +39957,13 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SecuritySettings"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
     put_security_settings_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40133,22 +39979,11 @@ export interface operations {
                     "application/json": components["schemas"]["SecuritySettings"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_pinned_fields_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40164,22 +39999,11 @@ export interface operations {
                     "application/json": string[];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_supported_sso_provider_types: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40195,22 +40019,11 @@ export interface operations {
                     "application/json": components["schemas"]["SSOProviderType"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_sso_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40226,22 +40039,11 @@ export interface operations {
                     "application/json": components["schemas"]["SSOProviderResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_sso_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40274,9 +40076,7 @@ export interface operations {
     };
     delete_sso_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -40307,9 +40107,7 @@ export interface operations {
     };
     update_sso_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -40344,9 +40142,7 @@ export interface operations {
     };
     set_sso_provider_enabled_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -40381,9 +40177,7 @@ export interface operations {
     };
     sso_provider_handoff_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -40414,9 +40208,7 @@ export interface operations {
     };
     sso_domain_records_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40449,9 +40241,7 @@ export interface operations {
     };
     verify_sso_domain_via_dns_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40484,9 +40274,7 @@ export interface operations {
     };
     fetch_custom_provider_names: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40502,15 +40290,6 @@ export interface operations {
                     "application/json": components["schemas"]["CustomProviderOption"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     fetch_catalog_capabilities: {
@@ -40518,7 +40297,6 @@ export interface operations {
             query: {
                 provider_type: string;
                 model_names?: string[];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -40548,9 +40326,7 @@ export interface operations {
     };
     fetch_llm_options: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40566,22 +40342,11 @@ export interface operations {
                     "application/json": components["schemas"]["WellKnownLLMProviderDescriptor"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     fetch_llm_provider_options: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_name: string;
@@ -40612,9 +40377,7 @@ export interface operations {
     };
     test_llm_configuration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40647,9 +40410,7 @@ export interface operations {
     };
     test_default_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40665,15 +40426,6 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_llm_providers: {
@@ -40682,7 +40434,6 @@ export interface operations {
                 include_image_gen?: boolean;
                 /** @description Return each provider's first page of models plus the workspace defaults, with next_model_configuration_offset, instead of every model */
                 page_models?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -40715,7 +40466,6 @@ export interface operations {
             query?: {
                 /** @description True if creating a new one, False if updating an existing provider */
                 is_creation?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -40751,7 +40501,6 @@ export interface operations {
         parameters: {
             query?: {
                 include_image_gen?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -40785,7 +40534,6 @@ export interface operations {
         parameters: {
             query?: {
                 force?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -40817,9 +40565,7 @@ export interface operations {
     };
     list_llm_provider_voices: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -40852,7 +40598,6 @@ export interface operations {
         parameters: {
             query: {
                 provider_type: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -40882,9 +40627,7 @@ export interface operations {
     };
     list_router_model_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40900,22 +40643,11 @@ export interface operations {
                     "application/json": components["schemas"]["LLMProviderView"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_model_routing: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40948,9 +40680,7 @@ export interface operations {
     };
     put_decision_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -40983,9 +40713,7 @@ export interface operations {
     };
     test_decision_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41018,9 +40746,7 @@ export interface operations {
     };
     update_defaults: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41053,9 +40779,7 @@ export interface operations {
     };
     set_provider_as_default: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41088,9 +40812,7 @@ export interface operations {
     };
     set_provider_as_default_vision: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41123,9 +40845,7 @@ export interface operations {
     };
     set_provider_as_default_chat_naming: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41158,9 +40878,7 @@ export interface operations {
     };
     clear_default_chat_naming: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41176,22 +40894,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     set_provider_as_default_search_selection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41224,9 +40931,7 @@ export interface operations {
     };
     clear_default_search_selection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41242,22 +40947,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     set_default_memory_dreaming_model: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41290,9 +40984,7 @@ export interface operations {
     };
     clear_default_memory_dreaming: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41308,22 +41000,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     set_provider_as_default_auto_approval: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41356,9 +41037,7 @@ export interface operations {
     };
     clear_default_auto_approval: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41374,22 +41053,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_auto_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41407,22 +41075,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_vision_capable_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41438,22 +41095,11 @@ export interface operations {
                     "application/json": components["schemas"]["LLMProviderResponse_VisionProviderResponse_"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_provider_contextual_cost: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41469,22 +41115,11 @@ export interface operations {
                     "application/json": components["schemas"]["LLMCost"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_bedrock_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41517,9 +41152,7 @@ export interface operations {
     };
     get_ollama_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41552,9 +41185,7 @@ export interface operations {
     };
     get_typesafe_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41587,9 +41218,7 @@ export interface operations {
     };
     get_openrouter_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41622,9 +41251,7 @@ export interface operations {
     };
     get_lm_studio_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41657,9 +41284,7 @@ export interface operations {
     };
     get_litellm_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41692,9 +41317,7 @@ export interface operations {
     };
     get_bifrost_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41727,9 +41350,7 @@ export interface operations {
     };
     get_nebius_tokenfactory_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41762,9 +41383,7 @@ export interface operations {
     };
     get_openai_compatible_server_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41797,9 +41416,7 @@ export interface operations {
     };
     get_vercel_ai_gateway_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41832,9 +41449,7 @@ export interface operations {
     };
     get_azure_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41867,9 +41482,7 @@ export interface operations {
     };
     get_truefoundry_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41902,9 +41515,7 @@ export interface operations {
     };
     get_portkey_available_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41937,9 +41548,7 @@ export interface operations {
     };
     get_kg_exposed: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41955,22 +41564,11 @@ export interface operations {
                     "application/json": boolean;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     reset_kg: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -41986,22 +41584,11 @@ export interface operations {
                     "application/json": components["schemas"]["SourceAndEntityTypeView"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_kg_config: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42017,22 +41604,11 @@ export interface operations {
                     "application/json": components["schemas"]["KGConfig"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     enable_or_disable_kg: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42065,9 +41641,7 @@ export interface operations {
     };
     get_kg_entity_types: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42083,22 +41657,11 @@ export interface operations {
                     "application/json": components["schemas"]["SourceAndEntityTypeView"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_kg_entity_types: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42136,7 +41699,6 @@ export interface operations {
                 query?: string | null;
                 persona_id?: number | null;
                 flow_type?: components["schemas"]["LLMModelFlowType"] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -42168,9 +41730,7 @@ export interface operations {
     };
     list_llm_provider_basics: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42186,22 +41746,11 @@ export interface operations {
                     "application/json": components["schemas"]["LLMProviderResponse_LLMProviderDescriptor_"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_llm_providers_for_persona: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -42232,9 +41781,7 @@ export interface operations {
     };
     test_image_generation: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42267,9 +41814,7 @@ export interface operations {
     };
     list_llm_provider_image_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42285,22 +41830,11 @@ export interface operations {
                     "application/json": components["schemas"]["ImageGenerationLLMProvider"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_catalog_image_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider: string;
@@ -42331,9 +41865,7 @@ export interface operations {
     };
     test_embedding_configuration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42366,9 +41898,7 @@ export interface operations {
     };
     list_embedding_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42384,22 +41914,11 @@ export interface operations {
                     "application/json": components["schemas"]["EmbeddingModelDetail"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_embedding_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42415,22 +41934,11 @@ export interface operations {
                     "application/json": components["schemas"]["CloudEmbeddingProvider"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     put_cloud_embedding_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42463,9 +41971,7 @@ export interface operations {
     };
     get_embedding_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_type: components["schemas"]["EmbeddingProvider"];
@@ -42496,9 +42002,7 @@ export interface operations {
     };
     delete_embedding_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_type: components["schemas"]["EmbeddingProvider"];
@@ -42529,9 +42033,7 @@ export interface operations {
     };
     execute_web_search: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42564,9 +42066,7 @@ export interface operations {
     };
     execute_web_search_lite: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42599,9 +42099,7 @@ export interface operations {
     };
     execute_open_urls: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42634,9 +42132,7 @@ export interface operations {
     };
     list_search_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42652,22 +42148,11 @@ export interface operations {
                     "application/json": components["schemas"]["WebSearchProviderView"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_search_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42700,9 +42185,7 @@ export interface operations {
     };
     delete_search_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -42731,9 +42214,7 @@ export interface operations {
     };
     activate_search_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -42764,9 +42245,7 @@ export interface operations {
     };
     deactivate_search_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -42799,9 +42278,7 @@ export interface operations {
     };
     test_search_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42836,9 +42313,7 @@ export interface operations {
     };
     list_content_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42854,22 +42329,11 @@ export interface operations {
                     "application/json": components["schemas"]["WebContentProviderView"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_content_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42902,9 +42366,7 @@ export interface operations {
     };
     delete_content_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -42933,9 +42395,7 @@ export interface operations {
     };
     activate_content_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -42966,9 +42426,7 @@ export interface operations {
     };
     reset_content_provider_default: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -42986,22 +42444,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     deactivate_content_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_id: number;
@@ -43034,9 +42481,7 @@ export interface operations {
     };
     test_content_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43071,9 +42516,7 @@ export interface operations {
     };
     list_tracing_providers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43089,22 +42532,11 @@ export interface operations {
                     "application/json": components["schemas"]["TracingProviderView"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     upsert_tracing_provider_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43137,9 +42569,7 @@ export interface operations {
     };
     disconnect_tracing_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_type: components["schemas"]["TracingProviderType"];
@@ -43170,9 +42600,7 @@ export interface operations {
     };
     test_tracing_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43207,9 +42635,7 @@ export interface operations {
     };
     adopt_env_tracing_provider: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 provider_type: components["schemas"]["TracingProviderType"];
@@ -43240,9 +42666,7 @@ export interface operations {
     };
     get_voice_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43258,22 +42682,11 @@ export interface operations {
                     "application/json": components["schemas"]["VoiceStatusResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     transcribe_audio: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43308,9 +42721,7 @@ export interface operations {
     };
     synthesize_speech: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43343,9 +42754,7 @@ export interface operations {
     };
     update_voice_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43380,9 +42789,7 @@ export interface operations {
     };
     get_ws_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43398,22 +42805,11 @@ export interface operations {
                     "application/json": components["schemas"]["WSTokenResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_cost_overrides: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43429,22 +42825,11 @@ export interface operations {
                     "application/json": components["schemas"]["CostOverride"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_cost_override_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43477,9 +42862,7 @@ export interface operations {
     };
     update_cost_override_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 model_configuration_id: number;
@@ -43514,9 +42897,7 @@ export interface operations {
     };
     delete_cost_override_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 model_configuration_id: number;
@@ -43551,7 +42932,6 @@ export interface operations {
                 days?: number | null;
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -43585,7 +42965,6 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 model?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -43619,7 +42998,6 @@ export interface operations {
                 start?: string | null;
                 end?: string | null;
                 model?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -43649,9 +43027,7 @@ export interface operations {
     };
     reset_usage: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43684,9 +43060,7 @@ export interface operations {
     };
     list_api_keys: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43702,22 +43076,11 @@ export interface operations {
                     "application/json": components["schemas"]["ApiKeyDescriptor"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -43750,9 +43113,7 @@ export interface operations {
     };
     get_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 api_key_id: number;
@@ -43783,9 +43144,7 @@ export interface operations {
     };
     delete_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 api_key_id: number;
@@ -43816,9 +43175,7 @@ export interface operations {
     };
     update_existing_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 api_key_id: number;
@@ -43853,9 +43210,7 @@ export interface operations {
     };
     regenerate_existing_api_key: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 api_key_id: number;
@@ -43888,7 +43243,6 @@ export interface operations {
         parameters: {
             query?: {
                 desired_return_url?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -43923,7 +43277,6 @@ export interface operations {
             query: {
                 code: string;
                 state: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -43955,9 +43308,7 @@ export interface operations {
     };
     oauth_details: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 source: components["schemas"]["DocumentSource"];
@@ -43988,9 +43339,7 @@ export interface operations {
     };
     get_federated_connectors: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44006,22 +43355,11 @@ export interface operations {
                     "application/json": components["schemas"]["FederatedConnectorStatus"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_federated_connector: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44054,9 +43392,7 @@ export interface operations {
     };
     get_entities: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44087,9 +43423,7 @@ export interface operations {
     };
     get_credentials_schema: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44120,9 +43454,7 @@ export interface operations {
     };
     get_configuration_schema_by_source: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 source: components["schemas"]["FederatedConnectorSource"];
@@ -44153,9 +43485,7 @@ export interface operations {
     };
     get_credentials_schema_by_source: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 source: components["schemas"]["FederatedConnectorSource"];
@@ -44186,9 +43516,7 @@ export interface operations {
     };
     validate_credentials: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 source: components["schemas"]["FederatedConnectorSource"];
@@ -44223,9 +43551,7 @@ export interface operations {
     };
     validate_entities: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44256,9 +43582,7 @@ export interface operations {
     };
     get_authorize_url: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44289,9 +43613,7 @@ export interface operations {
     };
     handle_oauth_callback_generic: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44307,22 +43629,11 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthCallbackResult"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_user_oauth_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44338,22 +43649,11 @@ export interface operations {
                     "application/json": components["schemas"]["UserOAuthStatus"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_federated_connector_detail: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44384,9 +43684,7 @@ export interface operations {
     };
     update_federated_connector_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44421,9 +43719,7 @@ export interface operations {
     };
     delete_federated_connector_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44454,9 +43750,7 @@ export interface operations {
     };
     disconnect_oauth_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: number;
@@ -44507,9 +43801,7 @@ export interface operations {
     };
     stream_mcp_setup_probe: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44542,9 +43834,7 @@ export interface operations {
     };
     discover_admin_oauth: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44577,9 +43867,7 @@ export interface operations {
     };
     upsert_mcp_server_alias: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44612,9 +43900,7 @@ export interface operations {
     };
     get_mcp_server_alias: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 server_id: number;
@@ -44645,9 +43931,7 @@ export interface operations {
     };
     delete_mcp_server_alias: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 server_id: number;
@@ -44678,9 +43962,7 @@ export interface operations {
     };
     update_mcp_server_alias: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 server_id: number;
@@ -44715,9 +43997,7 @@ export interface operations {
     };
     import_openapi_spec_integrations_openapi_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44750,9 +44030,7 @@ export interface operations {
     };
     introspect_graphql_integrations_graphql_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44785,9 +44063,7 @@ export interface operations {
     };
     list_integrations_for_member: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44803,22 +44079,11 @@ export interface operations {
                     "application/json": components["schemas"]["MemberIntegration"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_own_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -44851,9 +44116,7 @@ export interface operations {
     };
     get_own_integration_configuration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -44884,9 +44147,7 @@ export interface operations {
     };
     get_integration_for_member: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -44917,9 +44178,7 @@ export interface operations {
     };
     delete_own_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -44948,9 +44207,7 @@ export interface operations {
     };
     update_own_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -44985,9 +44242,7 @@ export interface operations {
     };
     list_catalog_for_member: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45003,22 +44258,12 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogIntegrationView"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_catalog_sign_in_scopes: {
         parameters: {
             query?: {
                 products?: string[];
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -45050,9 +44295,7 @@ export interface operations {
     };
     get_agent_catalog: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45068,22 +44311,11 @@ export interface operations {
                     "application/json": components["schemas"]["AgentIntegrationOption"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_agent_integration_ids: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -45114,9 +44346,7 @@ export interface operations {
     };
     set_integration_enabled: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45151,9 +44381,7 @@ export interface operations {
     };
     save_member_connection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45188,9 +44416,7 @@ export interface operations {
     };
     delete_member_connection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45221,9 +44447,7 @@ export interface operations {
     };
     list_integrations_admin: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45239,22 +44463,11 @@ export interface operations {
                     "application/json": components["schemas"]["AdminIntegration"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45287,9 +44500,7 @@ export interface operations {
     };
     list_requested_integrations: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45305,22 +44516,11 @@ export interface operations {
                     "application/json": components["schemas"]["RequestedServer"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     import_openapi_spec_admin_integrations_openapi_import_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45353,9 +44553,7 @@ export interface operations {
     };
     introspect_graphql_admin_integrations_graphql_introspect_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45388,9 +44586,7 @@ export interface operations {
     };
     get_integration_admin: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45421,9 +44617,7 @@ export interface operations {
     };
     delete_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45452,9 +44646,7 @@ export interface operations {
     };
     update_integration: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45489,9 +44681,7 @@ export interface operations {
     };
     set_integration_availability: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45526,9 +44716,7 @@ export interface operations {
     };
     get_integration_actions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45559,9 +44747,7 @@ export interface operations {
     };
     set_integration_actions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45596,9 +44782,7 @@ export interface operations {
     };
     refresh_integration_actions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45629,9 +44813,7 @@ export interface operations {
     };
     link_integration_server_url: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45668,7 +44850,6 @@ export interface operations {
         parameters: {
             query: {
                 url: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -45702,7 +44883,6 @@ export interface operations {
         parameters: {
             query?: {
                 action_id?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -45734,9 +44914,7 @@ export interface operations {
     };
     save_organization_connection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45771,9 +44949,7 @@ export interface operations {
     };
     delete_organization_connection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45804,9 +44980,7 @@ export interface operations {
     };
     start_oauth: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45841,9 +45015,7 @@ export interface operations {
     };
     oauth_callback_integrations_oauth_callback_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45876,9 +45048,7 @@ export interface operations {
     };
     get_action_grants: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45909,9 +45079,7 @@ export interface operations {
     };
     save_action_grants: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 integration_id: number;
@@ -45946,9 +45114,7 @@ export interface operations {
     };
     get_agent_integration_ids_for_mobile: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 persona_id: number;
@@ -45979,9 +45145,7 @@ export interface operations {
     };
     list_skills_for_current_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -45997,22 +45161,11 @@ export interface operations {
                     "application/json": components["schemas"]["SkillsList"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_chat_skills_for_current_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46028,6 +45181,29 @@ export interface operations {
                     "application/json": components["schemas"]["ChatSkill"][];
                 };
             };
+        };
+    };
+    read_chat_skill_files_for_current_user: {
+        parameters: {
+            query: {
+                name: string;
+                path?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatSkillFilesResponse"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -46041,9 +45217,7 @@ export interface operations {
     };
     bulk_update_skills: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46076,9 +45250,7 @@ export interface operations {
     };
     set_skill_enabled_for_current_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46113,9 +45285,7 @@ export interface operations {
     };
     list_skill_review_requests: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46131,22 +45301,31 @@ export interface operations {
                     "application/json": components["schemas"]["SkillReviewRequestResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
+        };
+    };
+    list_plugin_usage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["PluginUsageResponse"][];
                 };
             };
         };
     };
     get_organization_library_default_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46162,22 +45341,11 @@ export interface operations {
                     "application/json": components["schemas"]["OrganizationLibraryDefaultAccess"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     set_organization_library_default_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46210,9 +45378,7 @@ export interface operations {
     };
     list_users_over_skill_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46228,22 +45394,11 @@ export interface operations {
                     "application/json": components["schemas"]["SkillLimitUsersResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     fetch_skill_for_current_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46274,9 +45429,7 @@ export interface operations {
     };
     delete_current_user_skill: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46307,9 +45460,7 @@ export interface operations {
     };
     patch_current_user_skill: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46346,7 +45497,6 @@ export interface operations {
         parameters: {
             query?: {
                 path?: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -46380,7 +45530,6 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -46412,9 +45561,7 @@ export interface operations {
     };
     create_custom_skill: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46447,9 +45594,7 @@ export interface operations {
     };
     create_custom_skills_batch: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46482,9 +45627,7 @@ export interface operations {
     };
     inspect_plugin_upload: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46517,9 +45660,7 @@ export interface operations {
     };
     save_plugin_upload: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46552,9 +45693,7 @@ export interface operations {
     };
     create_custom_skill_from_editor: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46587,9 +45726,7 @@ export interface operations {
     };
     fetch_custom_skill_for_edit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46620,9 +45757,7 @@ export interface operations {
     };
     inspect_custom_skill_bundle_upload: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -46655,9 +45790,7 @@ export interface operations {
     };
     list_custom_skill_versions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46686,11 +45819,40 @@ export interface operations {
             };
         };
     };
+    list_plugin_activity_events: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plugin_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PluginActivityEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     preview_custom_skill_version: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46723,7 +45885,7 @@ export interface operations {
     diff_custom_skill_version: {
         parameters: {
             query?: {
-                tenant_id?: string | null;
+                base_version_id?: string | null;
             };
             header?: never;
             path: {
@@ -46758,7 +45920,6 @@ export interface operations {
         parameters: {
             query: {
                 path: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -46791,9 +45952,7 @@ export interface operations {
     };
     download_custom_skill_version: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46825,9 +45984,7 @@ export interface operations {
     };
     restore_custom_skill_version: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46863,9 +46020,7 @@ export interface operations {
     };
     publish_current_user_skill: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46900,9 +46055,7 @@ export interface operations {
     };
     approve_skill_review: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46934,9 +46087,7 @@ export interface operations {
     };
     deny_skill_review: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -46972,9 +46123,7 @@ export interface operations {
     };
     replace_current_user_skill_bundle: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -47009,9 +46158,7 @@ export interface operations {
     };
     upload_current_user_skill_files: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -47049,7 +46196,6 @@ export interface operations {
             query: {
                 path: string;
                 base_version_id?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -47081,9 +46227,7 @@ export interface operations {
     };
     fetch_custom_skill_sharing: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -47114,9 +46258,7 @@ export interface operations {
     };
     share_current_user_skill: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -47151,9 +46293,7 @@ export interface operations {
     };
     transfer_current_user_skill_ownership: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 plugin_id: string;
@@ -47188,9 +46328,7 @@ export interface operations {
     };
     preview_marketplace: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47223,9 +46361,7 @@ export interface operations {
     };
     list_marketplaces: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47241,22 +46377,11 @@ export interface operations {
                     "application/json": components["schemas"]["MarketplaceList"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_marketplace: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47289,9 +46414,7 @@ export interface operations {
     };
     get_marketplace: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 marketplace_id: string;
@@ -47322,9 +46445,7 @@ export interface operations {
     };
     delete_marketplace: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 marketplace_id: string;
@@ -47355,9 +46476,7 @@ export interface operations {
     };
     sync_marketplace_now: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 marketplace_id: string;
@@ -47388,9 +46507,7 @@ export interface operations {
     };
     set_marketplace_default_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 marketplace_id: string;
@@ -47425,9 +46542,7 @@ export interface operations {
     };
     replace_marketplace_login: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 marketplace_id: string;
@@ -47458,9 +46573,7 @@ export interface operations {
     };
     list_selectable_scopes: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47476,22 +46589,11 @@ export interface operations {
                     "application/json": components["schemas"]["PatScopeOption"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_tokens: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47507,22 +46609,11 @@ export interface operations {
                     "application/json": components["schemas"]["TokenResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47555,9 +46646,7 @@ export interface operations {
     };
     delete_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 token_id: number;
@@ -47623,9 +46712,7 @@ export interface operations {
     };
     introspect: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47641,22 +46728,12 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthProviderIntrospection"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     consent_details: {
         parameters: {
             query: {
                 request: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -47686,9 +46763,7 @@ export interface operations {
     };
     decide_consent: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47721,9 +46796,7 @@ export interface operations {
     };
     connected_clients: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47739,22 +46812,11 @@ export interface operations {
                     "application/json": components["schemas"]["OAuthProviderGrantInfo"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     disconnect_client: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 grant_id: string;
@@ -47787,9 +46849,7 @@ export interface operations {
     };
     "auth:redis.login": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47838,9 +46898,7 @@ export interface operations {
     };
     "auth:redis.logout": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47870,22 +46928,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     "register:register": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47927,9 +46974,7 @@ export interface operations {
     };
     "reset:forgot_password": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -47962,9 +47007,7 @@ export interface operations {
     };
     "reset:reset_password": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48006,9 +47049,7 @@ export interface operations {
     };
     "verify:request-token": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48041,9 +47082,7 @@ export interface operations {
     };
     "verify:verify": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48085,9 +47124,7 @@ export interface operations {
     };
     "users:current_user": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48110,22 +47147,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     "users:patch_current_user": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48174,9 +47200,7 @@ export interface operations {
     };
     "users:user": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
@@ -48228,9 +47252,7 @@ export interface operations {
     };
     "users:delete_user": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
@@ -48280,9 +47302,7 @@ export interface operations {
     };
     "users:patch_user": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 id: string;
@@ -48347,9 +47367,7 @@ export interface operations {
     };
     "auth:mobile-bearer.login": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48397,9 +47415,7 @@ export interface operations {
     };
     "auth:mobile-bearer.logout": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48422,22 +47438,11 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     "auth:mobile-bearer.refresh": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48465,15 +47470,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
             };
         };
     };
@@ -48545,9 +47541,7 @@ export interface operations {
     };
     redeem_magic_link: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48622,7 +47616,6 @@ export interface operations {
         parameters: {
             query: {
                 ticket: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -48683,9 +47676,7 @@ export interface operations {
     };
     saml_logout: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48699,15 +47690,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -48754,7 +47736,6 @@ export interface operations {
                 code?: string | null;
                 state?: string | null;
                 error?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -48788,7 +47769,6 @@ export interface operations {
                 code?: string | null;
                 state?: string | null;
                 error?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -48853,9 +47833,7 @@ export interface operations {
     };
     "auth:redis.refresh": {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -48884,15 +47862,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
             };
         };
     };
@@ -48958,7 +47927,6 @@ export interface operations {
                 state?: string | null;
                 error?: string | null;
                 code_verifier?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49000,7 +47968,6 @@ export interface operations {
             query?: {
                 include_default?: boolean;
                 include_users?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49030,9 +47997,7 @@ export interface operations {
     };
     create_user_group: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -49065,9 +48030,7 @@ export interface operations {
     };
     get_user_group: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49098,9 +48061,7 @@ export interface operations {
     };
     delete_user_group: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49131,9 +48092,7 @@ export interface operations {
     };
     patch_user_group: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49171,7 +48130,6 @@ export interface operations {
             query?: {
                 include_default?: boolean;
                 manageable_for?: components["schemas"]["Permission"] | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49201,9 +48159,7 @@ export interface operations {
     };
     get_permission_registry: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -49219,22 +48175,12 @@ export interface operations {
                     "application/json": components["schemas"]["PermissionRegistryEntry"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_user_group_permissions: {
         parameters: {
             query?: {
                 include_non_toggleable?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -49266,9 +48212,7 @@ export interface operations {
     };
     set_user_group_permissions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49303,9 +48247,7 @@ export interface operations {
     };
     rename_user_group_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -49338,9 +48280,7 @@ export interface operations {
     };
     patch_user_group_incognito: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49375,9 +48315,7 @@ export interface operations {
     };
     set_user_group_data_access_cc_pairs_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49412,9 +48350,7 @@ export interface operations {
     };
     set_group_managed_cc_pairs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49449,9 +48385,7 @@ export interface operations {
     };
     add_users: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49486,9 +48420,7 @@ export interface operations {
     };
     update_group_agents: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49523,9 +48455,7 @@ export interface operations {
     };
     update_group_document_sets: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49560,9 +48490,7 @@ export interface operations {
     };
     set_group_manager: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_group_id: number;
@@ -49600,7 +48528,6 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49633,7 +48560,6 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49666,7 +48592,6 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49700,7 +48625,6 @@ export interface operations {
                 persona_id: number;
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49734,7 +48658,6 @@ export interface operations {
                 persona_id: number;
                 start: string;
                 end: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49767,7 +48690,6 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -49801,7 +48723,6 @@ export interface operations {
         parameters: {
             query: {
                 user_id: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49837,7 +48758,6 @@ export interface operations {
                 feedback_type?: components["schemas"]["QAFeedbackType"] | null;
                 start_time?: string | null;
                 end_time?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49867,9 +48787,7 @@ export interface operations {
     };
     get_chat_session_admin: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 chat_session_id: string;
@@ -49900,9 +48818,7 @@ export interface operations {
     };
     list_all_query_history_exports: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -49918,15 +48834,6 @@ export interface operations {
                     "application/json": components["schemas"]["QueryHistoryExport"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     start_query_history_export: {
@@ -49934,7 +48841,6 @@ export interface operations {
             query?: {
                 start?: string | null;
                 end?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -49968,7 +48874,6 @@ export interface operations {
         parameters: {
             query: {
                 request_id: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50002,7 +48907,6 @@ export interface operations {
         parameters: {
             query: {
                 request_id: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50032,9 +48936,7 @@ export interface operations {
     };
     get_standard_answer: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50067,9 +48969,7 @@ export interface operations {
     };
     search_flow_classification: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50102,9 +49002,7 @@ export interface operations {
     };
     handle_send_search_message: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50144,7 +49042,6 @@ export interface operations {
             query?: {
                 limit?: number;
                 filter_days?: number | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50174,9 +49071,7 @@ export interface operations {
     };
     list_standard_answers: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50192,22 +49087,11 @@ export interface operations {
                     "application/json": components["schemas"]["StandardAnswer"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_standard_answer: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50240,9 +49124,7 @@ export interface operations {
     };
     delete_standard_answer: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 standard_answer_id: number;
@@ -50273,9 +49155,7 @@ export interface operations {
     };
     patch_standard_answer: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 standard_answer_id: number;
@@ -50310,9 +49190,7 @@ export interface operations {
     };
     list_standard_answer_categories: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50328,22 +49206,11 @@ export interface operations {
                     "application/json": components["schemas"]["StandardAnswerCategory"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_standard_answer_category: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -50376,9 +49243,7 @@ export interface operations {
     };
     delete_standard_answer_category: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 standard_answer_category_id: number;
@@ -50409,9 +49274,7 @@ export interface operations {
     };
     patch_standard_answer_category: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 standard_answer_category_id: number;
@@ -50449,7 +49312,6 @@ export interface operations {
             query: {
                 code: string;
                 state: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50481,7 +49343,6 @@ export interface operations {
         parameters: {
             query: {
                 credential_id: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50516,7 +49377,6 @@ export interface operations {
                 cloud_id: string;
                 cloud_name: string;
                 cloud_url: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50549,7 +49409,6 @@ export interface operations {
             query: {
                 code: string;
                 state: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50582,7 +49441,6 @@ export interface operations {
             query: {
                 code: string;
                 state: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50615,7 +49473,6 @@ export interface operations {
             query: {
                 connector: components["schemas"]["DocumentSource"];
                 redirect_on_success: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50645,9 +49502,7 @@ export interface operations {
     };
     get_cc_pair_latest_sync: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50678,9 +49533,7 @@ export interface operations {
     };
     sync_cc_pair: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50711,9 +49564,7 @@ export interface operations {
     };
     get_cc_pair_latest_group_sync: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50744,9 +49595,7 @@ export interface operations {
     };
     sync_cc_pair_groups: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50777,9 +49626,7 @@ export interface operations {
     };
     get_cc_pair_data_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50810,9 +49657,7 @@ export interface operations {
     };
     set_cc_pair_data_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50847,9 +49692,7 @@ export interface operations {
     };
     get_cc_pair_manage_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50880,9 +49723,7 @@ export interface operations {
     };
     set_cc_pair_manage_access: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -50919,7 +49760,6 @@ export interface operations {
         parameters: {
             query?: {
                 data_access?: number[];
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -50957,7 +49797,6 @@ export interface operations {
                 entity_kind?: components["schemas"]["SyncEntityKind"] | null;
                 order?: components["schemas"]["IndexAttemptErrorOrder"];
                 q?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -50989,9 +49828,7 @@ export interface operations {
     };
     resolve_cc_pair_sync_errors: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 cc_pair_id: number;
@@ -51026,9 +49863,7 @@ export interface operations {
     };
     eval_run: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51061,9 +49896,7 @@ export interface operations {
     };
     get_hook_point_specs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51079,22 +49912,11 @@ export interface operations {
                     "application/json": components["schemas"]["HookPointMetaResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     list_hooks: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51110,22 +49932,11 @@ export interface operations {
                     "application/json": components["schemas"]["HookResponse"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51158,9 +49969,7 @@ export interface operations {
     };
     get_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51191,9 +50000,7 @@ export interface operations {
     };
     delete_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51224,9 +50031,7 @@ export interface operations {
     };
     update_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51261,9 +50066,7 @@ export interface operations {
     };
     activate_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51294,9 +50097,7 @@ export interface operations {
     };
     validate_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51327,9 +50128,7 @@ export interface operations {
     };
     deactivate_hook: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 hook_id: number;
@@ -51362,7 +50161,6 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                tenant_id?: string | null;
             };
             header?: never;
             path: {
@@ -51394,9 +50192,7 @@ export interface operations {
     };
     gateway_list_models: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51412,22 +50208,11 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     gateway_chat_completions: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51460,9 +50245,7 @@ export interface operations {
     };
     gateway_responses: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51495,9 +50278,7 @@ export interface operations {
     };
     gateway_anthropic_messages: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51530,9 +50311,7 @@ export interface operations {
     };
     gateway_anthropic_count_tokens: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51565,9 +50344,7 @@ export interface operations {
     };
     admin_ee_put_settings: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51602,7 +50379,6 @@ export interface operations {
         parameters: {
             query?: {
                 is_logotype?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -51636,9 +50412,7 @@ export interface operations {
     };
     upload_custom_analytics_script: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51671,9 +50445,7 @@ export interface operations {
     };
     get_active_scim_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51689,22 +50461,11 @@ export interface operations {
                     "application/json": components["schemas"]["ScimTokenResponse"] | null;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_scim_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51737,9 +50498,7 @@ export interface operations {
     };
     get_spending_limits: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -51755,22 +50514,11 @@ export interface operations {
                     "application/json": components["schemas"]["SpendingLimitsResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_group_spending_limits: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 group_id: number;
@@ -51785,7 +50533,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GroupSpendingLimitCards"];
+                    "application/json": components["schemas"]["GroupSpendingLimitsResponse"];
                 };
             };
             /** @description Validation Error */
@@ -51801,9 +50549,7 @@ export interface operations {
     };
     delete_group_spending_limits: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 group_id: number;
@@ -51832,18 +50578,16 @@ export interface operations {
             };
         };
     };
-    put_workspace_pool: {
+    create_workspace_pool_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -51867,18 +50611,16 @@ export interface operations {
             };
         };
     };
-    put_workspace_per_user: {
+    create_workspace_per_user_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -51902,11 +50644,9 @@ export interface operations {
             };
         };
     };
-    put_group_pool: {
+    create_group_pool_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 group_id: number;
@@ -51915,7 +50655,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -51939,11 +50679,9 @@ export interface operations {
             };
         };
     };
-    put_group_per_member: {
+    create_group_per_member_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 group_id: number;
@@ -51952,7 +50690,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SpendingLimitCardRequest"];
+                "application/json": components["schemas"]["SpendingLimitRequest"];
             };
         };
         responses: {
@@ -51976,19 +50714,51 @@ export interface operations {
             };
         };
     };
-    reset_group_pool_limit_usage: {
+    delete_spending_limit: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
-                group_id: number;
                 limit_id: number;
             };
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_spending_limit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                limit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -52012,16 +50782,154 @@ export interface operations {
     };
     reset_spending_limit_usage: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 limit_id: number;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitExpectation"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_per_user: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_pool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpendingLimitCard"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_per_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpendingLimitCardUpdate"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -52045,9 +50953,7 @@ export interface operations {
     };
     get_effective_spending_limits: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 user_id: string;
@@ -52080,7 +50986,6 @@ export interface operations {
         parameters: {
             query?: {
                 refresh?: boolean;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -52110,9 +51015,7 @@ export interface operations {
     };
     read_opensearch_searches: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52128,6 +51031,28 @@ export interface operations {
                     "application/json": components["schemas"]["SearchActivity"];
                 };
             };
+        };
+    };
+    read_worker_status: {
+        parameters: {
+            query?: {
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CeleryStatus"];
+                };
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -52141,9 +51066,7 @@ export interface operations {
     };
     refresh_access_token: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52267,9 +51190,7 @@ export interface operations {
     };
     fetch_usage_report_jobs: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52285,22 +51206,11 @@ export interface operations {
                     "application/json": components["schemas"]["UsageReportJob"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     fetch_usage_reports: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52316,22 +51226,11 @@ export interface operations {
                     "application/json": components["schemas"]["UsageReportMetadata"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     generate_report: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52362,9 +51261,7 @@ export interface operations {
     };
     read_usage_report: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 report_name: string;
@@ -52395,9 +51292,7 @@ export interface operations {
     };
     start_log_export: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52413,22 +51308,11 @@ export interface operations {
                     "application/json": components["schemas"]["LogExportStartResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_log_export_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 export_id: string;
@@ -52459,9 +51343,7 @@ export interface operations {
     };
     download_log_export: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 export_id: string;
@@ -52492,9 +51374,7 @@ export interface operations {
     };
     get_audit_stream_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52510,22 +51390,11 @@ export interface operations {
                     "application/json": components["schemas"]["AuditStreamStatus"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_license_status: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52541,22 +51410,11 @@ export interface operations {
                     "application/json": components["schemas"]["LicenseStatusResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     delete_license: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52574,22 +51432,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_seat_usage: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52605,22 +51452,12 @@ export interface operations {
                     "application/json": components["schemas"]["SeatUsageResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     claim_license: {
         parameters: {
             query?: {
                 session_id?: string | null;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -52650,9 +51487,7 @@ export interface operations {
     };
     upload_license: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52685,9 +51520,7 @@ export interface operations {
     };
     refresh_license_cache_endpoint: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52703,22 +51536,11 @@ export interface operations {
                     "application/json": components["schemas"]["LicenseStatusResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     downgrade_to_community: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52734,22 +51556,11 @@ export interface operations {
                     "application/json": components["schemas"]["CommunityDowngradeResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_checkout_session_admin_billing_create_checkout_session_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52782,9 +51593,7 @@ export interface operations {
     };
     create_customer_portal_session_admin_billing_create_customer_portal_session_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52817,9 +51626,7 @@ export interface operations {
     };
     get_billing_information: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52835,22 +51642,11 @@ export interface operations {
                     "application/json": components["schemas"]["ee__onyx__server__billing__models__BillingInformationResponse"] | components["schemas"]["ee__onyx__server__billing__models__SubscriptionStatusResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_seats_admin_billing_seats_update_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52883,9 +51679,7 @@ export interface operations {
     };
     end_trial: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52899,15 +51693,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EndTrialResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -52934,9 +51719,7 @@ export interface operations {
     };
     reset_stripe_connection: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52952,22 +51735,11 @@ export interface operations {
                     "application/json": components["schemas"]["ResetConnectionResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     get_anonymous_user_path_api: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -52983,22 +51755,12 @@ export interface operations {
                     "application/json": components["schemas"]["AnonymousUserPath"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     set_anonymous_user_path_api: {
         parameters: {
             query: {
                 anonymous_user_path: string;
-                tenant_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -53257,9 +52019,7 @@ export interface operations {
     };
     leave_organization: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53292,9 +52052,7 @@ export interface operations {
     };
     get_existing_tenant_by_domain: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53310,22 +52068,11 @@ export interface operations {
                     "application/json": components["schemas"]["TenantByDomainResponse"] | null;
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     request_invite: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53358,9 +52105,7 @@ export interface operations {
     };
     list_pending_users: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53376,22 +52121,11 @@ export interface operations {
                     "application/json": components["schemas"]["PendingUserSnapshot"][];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     approve_user: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53424,9 +52158,7 @@ export interface operations {
     };
     accept_invite: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53459,9 +52191,7 @@ export interface operations {
     };
     deny_invite: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53494,9 +52224,7 @@ export interface operations {
     };
     billing_information: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53512,22 +52240,11 @@ export interface operations {
                     "application/json": components["schemas"]["BillingInformation"] | components["schemas"]["ee__onyx__server__tenants__models__SubscriptionStatusResponse"];
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     update_seats_tenants_seats_update_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53560,9 +52277,7 @@ export interface operations {
     };
     create_customer_portal_session_tenants_create_customer_portal_session_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53580,22 +52295,11 @@ export interface operations {
                     };
                 };
             };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
         };
     };
     create_checkout_session_tenants_create_checkout_session_post: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
@@ -53630,9 +52334,7 @@ export interface operations {
     };
     create_subscription_session: {
         parameters: {
-            query?: {
-                tenant_id?: string | null;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

@@ -921,8 +921,20 @@ export function useToolConfiguration(
   );
 
   const isChat = key !== null && isChatKey(key);
+  // Until this key's entry is read, the tools are neutral. The approval mode
+  // is the account's, not the key's, so the last one stays: a switch between
+  // two chats that do not exist yet (a new session and a project's page)
+  // must not show the default mode for one paint.
+  const heldApprovalMode = entry.configuration.approvalMode;
+  const unreadConfiguration = useMemo(
+    () =>
+      heldApprovalMode === NEUTRAL.approvalMode
+        ? NEUTRAL
+        : { ...NEUTRAL, approvalMode: heldApprovalMode },
+    [heldApprovalMode]
+  );
   const newChatConfiguration =
-    entry.key !== key ? NEUTRAL : entry.configuration;
+    entry.key !== key ? unreadConfiguration : entry.configuration;
   const configuration = isChat
     ? (chatConfiguration ?? NEUTRAL)
     : newChatConfiguration;

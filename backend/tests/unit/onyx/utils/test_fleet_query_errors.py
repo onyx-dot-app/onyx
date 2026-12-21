@@ -133,11 +133,14 @@ def test_blocking_client_errors_count_as_failures(
     assert data["error_source"] == "onyx"
 
 
-def test_bad_input_is_still_not_a_failed_query(sink: Mock) -> None:
+@pytest.mark.parametrize(
+    "code", [OnyxErrorCode.VALIDATION_ERROR, OnyxErrorCode.CREDENTIAL_INVALID]
+)
+def test_bad_input_is_still_not_a_failed_query(sink: Mock, code: OnyxErrorCode) -> None:
     observation = telemetry.QueryObservation(
         channel="web", mode=telemetry.QueryMode.CHAT
     )
-    observation.failed(OnyxError(OnyxErrorCode.VALIDATION_ERROR, "PRIVATE"))
+    observation.failed(OnyxError(code, "PRIVATE"))
     observation.finish()
 
     sink.assert_not_called()

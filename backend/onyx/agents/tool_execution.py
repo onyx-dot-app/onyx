@@ -154,12 +154,13 @@ class ToolBatch:
             decision = self.run.config.hooks.before_tool_call(self._context(call))
             if decision is not None:
                 return decision
-        if call.name not in self.run.config.approval_required:
+        gated = self.run.config.approval_tool(call.name)
+        if gated is None:
             return None
         approvals = self.run.approvals
         if approvals is None:
             return cannot_ask_result(call.name)
-        decision = approvals.request_approval(self.run, tool_call, nested_call)
+        decision = approvals.request_approval(self.run, tool_call, nested_call, gated)
         if isinstance(decision, PendingToolInput):
             return decision.model_copy(update={"approval": True})
         if isinstance(decision, ToolProgress):
@@ -204,6 +205,7 @@ class ToolBatch:
         calls: list[ToolCall],
         *,
         approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
@@ -213,6 +215,7 @@ class ToolBatch:
             outcome = self._execute_tool(
                 calls=calls,
                 approved=approved,
+                approval_id=approval_id,
                 children=children,
                 nested_answers=nested_answers,
                 merged_arguments=merged_arguments,
@@ -376,7 +379,11 @@ class ToolBatch:
                 ToolResult(content=UNAVAILABLE_CALL_MESSAGE, is_error=True), [call]
             )
         elif isinstance(pending, PendingToolInput):
-            self._start([call], approved=True)
+            self._start(
+                [call],
+                approved=True,
+                approval_id=pending.request_id if pending.approval else None,
+            )
         else:
             self._start(
                 [call],
@@ -420,6 +427,7 @@ class ToolBatch:
                 input_requests=_InputRequests(
                     self, call, opened.message_id, opened.step_index
                 ),
+                run_id=self.run.id,
             )
             try:
                 taken = tool.continue_open_input(invocation, answered)
@@ -446,7 +454,7 @@ class ToolBatch:
             or tool.merge_arguments is None
             or tool.prepare_arguments is not None
             or self.run.config.hooks.before_tool_call is not None
-            or call.name in self.run.config.approval_required
+            or self.run.config.approval_tool(call.name) is not None
             or not call.arguments_complete
             or call.argument_error
             or self.message.stop_reason == "length"
@@ -527,11 +535,13 @@ class ToolBatch:
         *,
         calls: list[ToolCall],
         approved: bool = False,
+        approval_id: str | None = None,
         children: list[RunState] | None = None,
         nested_answers: list[NestedInputAnswer] | None = None,
         merged_arguments: dict[str, JsonValue] | None = None,
     ) -> ToolOutcome:
-        """`approved` starts a call whose request the user approved.
+        """`approved` starts a call whose request the user approved;
+        `approval_id` names that request when the run's approvals opened it.
         `nested_answers` continue a call that waited for the requests of calls
         that its tool made.
 
@@ -628,10 +638,12 @@ class ToolBatch:
             else None,
             nested_calls=_NestedCallGate(self, call, self.message_id, self.step.index)
             if self.run.config.hooks.before_tool_call is not None
-            or self.run.config.approval_required
+            or self.run.config.approval_tools
             else None,
             run_work=self.run.work,
             input_requests=_InputRequests(self, call, self.message_id, self.step.index),
+            run_id=self.run.id,
+            approval_id=approval_id,
         )
         try:
             if children is not None:

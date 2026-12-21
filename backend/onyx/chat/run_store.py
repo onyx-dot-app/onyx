@@ -49,7 +49,6 @@ from onyx.agents.runtime import (
     RunNotTransferable,
     RunReleased,
 )
-from onyx.agents.tool_execution import cannot_ask_result
 from onyx.agents.tools import (
     HumanToolAnswer,
     InputKind,
@@ -90,6 +89,7 @@ from onyx.chat.response import (
 )
 from onyx.chat.restoration import persist_checkpoint_files
 from onyx.chat.tool_approvals import (
+    gated_tool,
     open_tool_approval,
     record_auto_approval,
     tool_answer,
@@ -109,6 +109,7 @@ from onyx.db.chat import (
     agent_path_from_ancestors,
     foreground_tree_response_ids,
     get_selected_branch,
+    lock_agent,
     session_ancestors,
 )
 from onyx.db.chat_checkpoint import (
@@ -125,7 +126,6 @@ from onyx.db.chat_inputs import (
     enqueue_message,
     fail_inbox_start__no_commit,
     fail_response_start__no_commit,
-    lock_agent,
     read_chat_inbox,
     read_run_inputs,
     reserve_inbox_run__no_commit,
@@ -163,9 +163,10 @@ from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
+from onyx.skills.built_in import skills_for_tools
 from onyx.skills.chat import accept_picks
 from onyx.tools.interface import Tool
-from onyx.tools.models import ToolApprovalScope, ToolOptions
+from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import FormRequest
 from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.sandbox.sandbox_tools import SandboxTool
@@ -400,13 +401,6 @@ def _waits_on_user(request: PendingToolInput) -> bool:
     return request.approval or _is_question(request)
 
 
-def _is_connect_request(request: PendingToolInput) -> bool:
-    """A question that the server wrote to ask the user to connect an
-    integration (tool_questions.py:open_connect_request). Such a question
-    carries what it shows."""
-    return _is_question(request) and request.input_kind is InputKind.CONNECT
-
-
 def _approves_another_action(
     approval: ApprovalRequest, identities: Mapping[str, int]
 ) -> bool:
@@ -577,9 +571,8 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # first poll scans, which also finds inbox work left by earlier turns.
         self._has_running_children = True
         self._next_input_poll = 0.0
-        self._gated_tools: dict[str, tuple[Tool, ToolApprovalScope]] = {}
         self._tool_identities: dict[str, int] = {}
-        self.add_gated_tools(tools)
+        self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
         # one, releasing a run closes none.
@@ -735,7 +728,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(int(request.parent_run_id))
         if parent is None or parent.run.agent_id != request.parent_id:
             raise ValueError("Message sender has no execution ownership")
-        self._save_output(parent, parent.run.snapshot(include_children=False))
+        self._save_output(parent)
         with _ownership_lock(self.cache, int(request.parent_run_id)):
             self._require_owner(parent)
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
@@ -793,14 +786,18 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             accepted = (
                 accept_picks(
                     picks,
-                    list_chat_skills(
-                        session, self._user, with_sandbox=self._sandbox_tools
+                    skills_for_tools(
+                        list_chat_skills(
+                            session, self._user, with_sandbox=self._sandbox_tools
+                        ),
+                        (),
                     ),
                     mentionable_integrations(
                         self._user, self._persona_id, picks, session
                     ),
                     self._user.id,
                     session,
+                    tenant_id=self.tenant_id,
                     with_sandbox=self._sandbox_tools,
                 )
                 if any(picks)
@@ -1102,46 +1099,49 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             snapshot.model_copy(update={"child_runs": []}), registrations
         )
 
-    def _save_output(self, owned: _OwnedRun, snapshot: RunState) -> None:
+    def _save_output(self, owned: _OwnedRun) -> RunState:
         response_id = int(owned.run.id)
-        display = None
-        if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
-            requested = self.cache.get(_stop_key(response_id))
-            reason: CancelReason = "user" if requested == b"user" else "requested"
-            if requested is not None and (
-                reason == "user" or snapshot.status != RunStatus.CANCELLED
-            ):
-                # The control poll reads Stop late, so a run can finish, or
-                # cancel for another reason, after Stop returned. A user Stop
-                # still wins: its result wakes no agent.
-                snapshot = snapshot.model_copy(
-                    update={
-                        "status": RunStatus.CANCELLED,
-                        "failure": cancellation_failure(reason),
-                    }
-                )
-            display = project_response(
-                snapshot,
-                tool_ids={
-                    call.name: self._tool_ids.get(call.name)
-                    for step in snapshot.steps
-                    for call in step.message.tool_calls
-                },
-                registrations=self._coordinator.registrations()
-                if self._coordinator
-                else (),
-            )
-        record = display.response if display is not None else self._record(snapshot)
-        if record is None:
-            raise ValueError("Response projection has no accepted content")
         dumps: list[str] = []
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
+            snapshot = owned.run.snapshot(include_children=False)
+            display = None
+            if snapshot.parent_run_id is not None and snapshot.status.is_terminal:
+                requested = self.cache.get(_stop_key(response_id))
+                reason: CancelReason = "user" if requested == b"user" else "requested"
+                if requested is not None and (
+                    reason == "user" or snapshot.status != RunStatus.CANCELLED
+                ):
+                    # The control poll reads Stop late, so a run can finish, or
+                    # cancel for another reason, after Stop returned. A user Stop
+                    # still wins: its result wakes no agent.
+                    snapshot = snapshot.model_copy(
+                        update={
+                            "status": RunStatus.CANCELLED,
+                            "failure": cancellation_failure(reason),
+                        }
+                    )
+                display = project_response(
+                    snapshot,
+                    tool_ids={
+                        call.name: self._tool_ids.get(call.name)
+                        for step in snapshot.steps
+                        for call in step.message.tool_calls
+                    },
+                    registrations=self._coordinator.registrations()
+                    if self._coordinator
+                    else (),
+                )
+            record = display.response if display is not None else self._record(snapshot)
+            if record is None:
+                raise ValueError("Response projection has no accepted content")
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 check_checkpoint_owner__no_commit(
                     session, response_id, owned.owner.ownership_version
                 )
-                if snapshot.status.is_terminal:
+                if snapshot.status.is_terminal and not (
+                    response_id == self.response_id and self._root_response is not None
+                ):
                     dumps = finish_checkpoint__no_commit(session, response_id)
                 if display is None:
                     save_response_record__no_commit(
@@ -1166,6 +1166,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         presentation=display.presentation,
                     )
         delete_files_best_effort(dumps, CHECKPOINT_DUMP_CLEANUP)
+        return snapshot
 
     def _claim_reservation(
         self,
@@ -1289,8 +1290,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             parent = self._owned.get(parent_response_id)
         if parent is None:
             raise ValueError("Parent response has no execution ownership")
-        parent_snapshot = parent.run.snapshot(include_children=False)
-        self._save_output(parent, parent_snapshot)
+        parent_snapshot = self._save_output(parent)
         # A spawned agent works in the background; foreground tools wait for their child.
         delivers_result = any(
             call.id == parent_tool_call_id and call.name in SPAWN_TOOL_NAMES
@@ -1454,7 +1454,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         if owned is None:
             raise ValueError("Run has no storage ownership")
         if response_id != self.response_id or self._root_response is None:
-            self._save_output(owned, run.snapshot(include_children=False))
+            self._save_output(owned)
             return
         with _ownership_lock(self.cache, response_id):
             self._require_owner(owned)
@@ -1618,13 +1618,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     def _submit_saved_answers(self, runs: Sequence[Run]) -> None:
         """Give live runs the answers saved for their waiting requests, so a
         decision applies without a park. A deleted row waits for the run to
-        park; its resume ends the call. So does a connect request: its answer
-        changes the run's tools, and only a resume builds them again."""
+        park; its resume ends the call."""
         waits = [
             (run, request)
             for run in runs
             for request in run.pending_inputs
-            if _waits_on_user(request) and not _is_connect_request(request)
+            if _waits_on_user(request)
         ]
         if not waits:
             return
@@ -1682,15 +1681,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
-    def add_gated_tools(self, tools: Sequence[Tool]) -> None:
-        """Gate the calls of `tools` that wait for approval: the configured
-        tools, and the tools that only a root agent offers. A saved approval
-        applies only to a tool of the action it names."""
-        self._gated_tools |= {
-            tool.name: (tool, scope)
-            for tool in tools
-            if (scope := tool.approval) is not None
-        }
+    def add_tool_identities(self, tools: Sequence[Tool]) -> None:
+        """Record the action of each integration tool of `tools`: the
+        configured tools, and the tools that only a root agent offers. A
+        saved approval applies only to a tool of the action it names."""
         self._tool_identities |= {
             tool.name: action.action_id
             for tool in tools
@@ -1698,10 +1692,17 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         }
 
     def request_approval(
-        self, run: Run, tool_call: ToolCall, nested_call: ToolCall | None
+        self,
+        run: Run,
+        tool_call: ToolCall,
+        nested_call: ToolCall | None,
+        tool: object,
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
+        tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        tool, scope = self._gated_tools[call.name]
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        self.add_tool_identities([tool])
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
@@ -1740,8 +1741,6 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             # now, so the call asks as Ask does.
             if approved is not None:
                 return approved
-            if self._approval_mode is not ApprovalMode.INTERACTIVE:
-                return cannot_ask_result(call.name)
         pending = open_tool_approval(
             tenant_id=self.tenant_id,
             chat_session_id=self.chat_session_id,
@@ -1752,6 +1751,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             details=details,
             arguments=arguments,
             scope=scope,
+            can_wait=self._approval_mode is ApprovalMode.INTERACTIVE,
         )
         if isinstance(pending, PendingToolInput):
             self._approval_opened = True

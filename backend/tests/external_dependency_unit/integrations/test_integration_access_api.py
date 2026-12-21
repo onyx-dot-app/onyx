@@ -133,6 +133,8 @@ def _create(
     state: IntegrationAvailability | None = None,
     sign_in: bool = False,
     own_key: bool = False,
+    group_settings: list[IntegrationGroupSettingChange] | None = None,
+    user_ids: list[UUID] | None = None,
 ) -> int:
     """An OpenAPI integration. ``sign_in``: it needs an organization key,
     which no one saved. ``own_key``: each user signs in with a key."""
@@ -150,6 +152,8 @@ def _create(
             auth_method=IntegrationAuthMethod.API_KEY if keyed else None,
             header_template={"X-Api-Key": "{api_key}"} if keyed else None,
             config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
+            group_settings=group_settings or [],
+            added_user_ids=user_ids or [],
         ),
         user,
         db_session,
@@ -1603,6 +1607,151 @@ def test_a_required_integration_that_needs_setup_is_not_created(
     assert _installation_policy(db_session, integration_id) is (
         PluginInstallationPolicy.REQUIRED
     )
+
+
+def _integration_count(admin: User, db_session: Session) -> int:
+    db_session.rollback()
+    return len(admin_api.list_integrations_admin(admin, db_session))
+
+
+def test_a_create_saves_its_group_settings_and_user_grants(
+    db_session: Session,
+    admin: User,
+    member: User,
+    other: User,
+    group: UserGroup,
+    created: list[int],
+) -> None:
+    """``member`` is in ``group``; ``other`` gets a grant. The setup of a
+    shared key is pending, which only a Required setting waits for."""
+    integration_id = _create(
+        admin,
+        db_session,
+        created,
+        state=IntegrationAvailability.OFF,
+        sign_in=True,
+        group_settings=[
+            IntegrationGroupSettingChange(
+                group_id=group.id, state=IntegrationAvailability.AVAILABLE
+            )
+        ],
+        user_ids=[other.id],
+    )
+
+    db_session.expire_all()
+    detail = admin_api.get_integration_admin(integration_id, admin, db_session)
+    assert detail.state is IntegrationAvailability.OFF
+    assert [(setting.group_id, setting.state) for setting in detail.group_settings] == [
+        (group.id, IntegrationAvailability.AVAILABLE)
+    ]
+    assert [grant.user_id for grant in detail.user_grants] == [other.id]
+    for user in (member, other):
+        assert _member_access(user, integration_id, db_session) is not None
+
+
+def test_a_create_with_a_required_group_that_needs_setup_creates_nothing(
+    db_session: Session,
+    admin: User,
+    other: User,
+    group: UserGroup,
+) -> None:
+    before = _integration_count(admin, db_session)
+
+    with pytest.raises(OnyxError, match="Finish its setup, then make it Required"):
+        _create(
+            admin,
+            db_session,
+            [],
+            state=IntegrationAvailability.AVAILABLE,
+            sign_in=True,
+            group_settings=[
+                IntegrationGroupSettingChange(
+                    group_id=group.id, state=IntegrationAvailability.REQUIRED
+                )
+            ],
+            user_ids=[other.id],
+        )
+
+    assert _integration_count(admin, db_session) == before
+
+
+def test_a_scoped_manager_creates_with_access_only_within_its_groups(
+    db_session: Session,
+    admin: User,
+    scoped: User,
+    member: User,
+    other: User,
+    group: UserGroup,
+    managed_group: UserGroup,
+    created: list[int],
+) -> None:
+    """``member`` is in ``managed_group``, which ``scoped`` manages; ``group``
+    and ``other`` are outside its scope."""
+    before = _integration_count(admin, db_session)
+    for group_id, user_id in ((group.id, member.id), (managed_group.id, other.id)):
+        with pytest.raises(OnyxError) as refused:
+            _create(
+                scoped,
+                db_session,
+                created,
+                group_settings=[
+                    IntegrationGroupSettingChange(
+                        group_id=group_id, state=IntegrationAvailability.AVAILABLE
+                    )
+                ],
+                user_ids=[user_id],
+            )
+        assert refused.value.status_code == 403
+        assert _integration_count(admin, db_session) == before
+
+    integration_id = _create(
+        scoped,
+        db_session,
+        created,
+        group_settings=[
+            IntegrationGroupSettingChange(
+                group_id=managed_group.id, state=IntegrationAvailability.AVAILABLE
+            )
+        ],
+        user_ids=[member.id],
+    )
+
+    detail = admin_api.get_integration_admin(integration_id, scoped, db_session)
+    assert detail.can_manage
+    assert detail.state is IntegrationAvailability.OFF
+    assert [setting.group_id for setting in detail.group_settings] == [managed_group.id]
+    assert [grant.user_id for grant in detail.user_grants] == [member.id]
+
+
+@pytest.mark.parametrize("grant", ["user", "group"])
+def test_a_personal_add_takes_no_group_settings_or_user_grants(
+    db_session: Session, admin: User, member: User, group: UserGroup, grant: str
+) -> None:
+    before = _integration_count(admin, db_session)
+
+    with pytest.raises(OnyxError) as refused:
+        api.create_own_integration(
+            IntegrationCreate(
+                name=f"weather-{uuid4().hex[:8]}",
+                auth_mode=IntegrationAuthMode.NONE,
+                config=OpenApiConfigInput(openapi_document=json.dumps(OPENAPI_SPEC)),
+                added_user_ids=[member.id] if grant == "user" else [],
+                group_settings=(
+                    [
+                        IntegrationGroupSettingChange(
+                            group_id=group.id, state=IntegrationAvailability.AVAILABLE
+                        )
+                    ]
+                    if grant == "group"
+                    else []
+                ),
+            ),
+            admin,
+            db_session,
+        )
+
+    assert refused.value.status_code == 400
+    assert _integration_count(admin, db_session) == before
 
 
 def test_an_onyx_login_integration_with_no_login_token_says_how_to_fix_it(

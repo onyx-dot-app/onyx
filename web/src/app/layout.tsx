@@ -3,6 +3,9 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { GTM_ENABLED, MODAL_ROOT_ID } from "@/lib/constants";
 import { generateFaviconMetadata } from "@/lib/app/svcSS";
+import { fetchEnterpriseSettingsSS } from "@/lib/settings/svcSS";
+import { themeColorsOf } from "@/lib/settings/themeColors";
+import { AppThemeColors } from "@/lib/settings/components";
 import AppProvider from "@/providers/AppProvider";
 import { PHProvider } from "./providers";
 import {
@@ -26,6 +29,7 @@ import AppHealthBanner from "@/sections/banners/HealthBanner";
 import BannerQueue from "@/sections/banners/BannerQueue";
 import { AuthenticationShell } from "@/lib/auth/components";
 import ProductGatingWrapper from "@/providers/ProductGatingWrapper";
+import AppShell from "@/layouts/chromes/AppShell";
 import SWRConfigProvider from "@/providers/SWRConfigProvider";
 import { NextIntlClientProvider } from "next-intl";
 import OpalStringsBridge from "@/i18n/OpalStringsBridge";
@@ -38,6 +42,7 @@ import {
   APPEARANCE_COOKIE_NAME,
   appearanceAttributes,
   parseAppearanceCookie,
+  parseThemeColorsCookie,
 } from "@/lib/appearance/preferences";
 
 // The fallbacks after each loaded font in the --font-* variables on <html>
@@ -132,6 +137,8 @@ export default async function Layout({ children }: LayoutProps) {
   // default when there is none (see src/i18n/request.ts).
   const locale = await getLocale();
   const messages = await getMessages();
+  const enterpriseSettings = await fetchEnterpriseSettingsSS();
+  const workspaceThemeColors = themeColorsOf(enterpriseSettings);
   // <html lang> and the direction drop the numbering extension, which belongs
   // to Intl, not the document. UserProvider refreshes when <html lang> differs
   // from the effective language.
@@ -139,10 +146,15 @@ export default async function Layout({ children }: LayoutProps) {
 
   const cookieStore = await cookies();
   // The backend keeps this cookie in step with the saved preferences (see
-  // src/lib/appearance/preferences.ts), so the first paint already has the user's fonts.
-  const appearance = parseAppearanceCookie(
-    cookieStore.get(APPEARANCE_COOKIE_NAME)?.value
-  );
+  // src/lib/appearance/preferences.ts), so the first paint already has the
+  // user's fonts and theme colors.
+  const appearanceCookie = cookieStore.get(APPEARANCE_COOKIE_NAME)?.value;
+  const appearance = parseAppearanceCookie(appearanceCookie);
+  // A cookie from before the admin turned personal colors off still holds
+  // them, until the next /me response replaces it.
+  const userThemeColors = enterpriseSettings?.allow_user_theme_colors
+    ? parseThemeColorsCookie(appearanceCookie)
+    : themeColorsOf(null);
 
   let dir: HtmlDir = htmlDirForLocale(language);
   // Dev-only escape hatch so QA can preview either direction without
@@ -248,6 +260,10 @@ export default async function Layout({ children }: LayoutProps) {
                           <BannerQueue />
                           <AuthenticationShell>
                             <AppProvider>
+                              <AppThemeColors
+                                serverWorkspaceColors={workspaceThemeColors}
+                                serverUserColors={userThemeColors}
+                              />
                               <PostHogRuntimeInitializer />
                               <CustomAnalyticsScript />
                               <PostHogPageTracker />
@@ -256,7 +272,7 @@ export default async function Layout({ children }: LayoutProps) {
                                 className="h-screen w-screen"
                               >
                                 <ProductGatingWrapper>
-                                  {children}
+                                  <AppShell>{children}</AppShell>
                                 </ProductGatingWrapper>
                               </div>
                               <WebVitals />

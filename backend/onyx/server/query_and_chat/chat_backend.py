@@ -17,20 +17,20 @@ from fastapi import (
     Response,
 )
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.access.access import user_can_access_chat_file
 from onyx.agents.models import MessageDelivery, RunFailureKind, RunStatus
-from onyx.auth.api_key import get_hashed_api_key_from_request
+from onyx.auth.api_key import get_api_key_from_request
 from onyx.auth.pat import get_hashed_pat_from_request
 from onyx.auth.permissions import (
     has_explicit_permission,
     require_permission,
     token_allows,
 )
-from onyx.auth.users import current_chat_accessible_user
 from onyx.background.task_utils import enqueue_user_file_deletes
+from onyx.browser_extension.relay import connected_installations, end_grant
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.chat.agent_stream import read_agent_stream_pointer
@@ -45,6 +45,7 @@ from onyx.chat.chat_processing_checker import (
 from onyx.chat.chat_utils import (
     create_chat_session_from_request,
 )
+from onyx.chat.connections import answer_connect_card__no_commit
 from onyx.chat.errors import unhandled_stream_error
 from onyx.chat.file_preview import (
     convert_chat_file_preview_pdf,
@@ -57,6 +58,7 @@ from onyx.chat.incognito import (
 )
 from onyx.chat.incognito_context import teardown_incognito_session
 from onyx.chat.models import (
+    AnswerStream,
     ChatFullResponse,
     ChatResponseOutcome,
     CreateChatSessionID,
@@ -78,6 +80,7 @@ from onyx.chat.run_store import (
     request_response_stop,
     stop_response,
 )
+from onyx.chat.session_model import validate_session_request
 from onyx.chat.session_naming import name_chat_session
 from onyx.chat.stop_signal_checker import request_stop
 from onyx.chat.stream_buffer import StreamChunkRead, read_stream_chunks
@@ -101,6 +104,7 @@ from onyx.db.access import (
     user_can_read_chat_session,
 )
 from onyx.db.action_approval import get_chat_action_approval_for_user
+from onyx.db.api_key import fetch_api_key_chat_scope, require_api_key_chat_history
 from onyx.db.approval_request import (
     approval_scope,
     approvals_version,
@@ -128,6 +132,8 @@ from onyx.db.chat import (
     get_latest_chat_message_id,
     get_owned_chat_session,
     get_selected_branch,
+    lock_agent,
+    lock_chat_session_for_edit,
     response_invocation_chain,
     set_as_latest_chat_message,
     set_chat_session_tool_options__no_commit,
@@ -143,7 +149,6 @@ from onyx.db.chat_inputs import (
     get_human_input_session,
     interrupt_human_message__no_commit,
     list_human_messages,
-    lock_agent,
     pause_chat_queue__no_commit,
     read_chat_inbox,
     submit_human_message__no_commit,
@@ -176,8 +181,6 @@ from onyx.db.incognito import (
     is_incognito_teardown_target,
     mark_incognito_user_files_deleting,
 )
-from onyx.db.integration_access import load_user_integration_states
-from onyx.db.integration_policy import list_chat_task_link_settings
 from onyx.db.models import (
     ApprovalRequest,
     ChatMessage,
@@ -191,7 +194,8 @@ from onyx.db.question_request import (
     get_response_question_requests,
     resolve_question_requests__no_commit,
 )
-from onyx.db.scheduled_task import resume_needs_integration_run__no_commit
+from onyx.db.seeding import environment
+from onyx.db.seeding.mock_ids import is_mock_chat_id
 from onyx.db.usage import UsageType
 from onyx.db.user_file import get_file_id_by_user_file_id
 from onyx.error_handling.error_codes import OnyxErrorCode
@@ -205,11 +209,9 @@ from onyx.file_store.serving import (
     resolve_inline_disposition,
 )
 from onyx.indexing.chat_artifact_index import delete_chat_artifacts_from_index
-from onyx.integrations.access import turn_on_after_connect__no_commit
 from onyx.integrations.actions import resolve_action_names
 from onyx.integrations.models import ApprovalMode
 from onyx.integrations.policy import action_always_asks
-from onyx.integrations.service import check_chat_can_use
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.factory import (
     get_llm_for_persona,
@@ -220,6 +222,8 @@ from onyx.llm.models import (
     ReasoningEffort,
     parse_user_selectable_reasoning_effort,
 )
+from onyx.microvm.availability import browser_tools_available, sandbox_tools_available
+from onyx.oauth_provider.auth import get_oauth_provider_token_info
 from onyx.secondary_llm_flows.chat_session_naming import (
     DEFAULT_CHAT_SESSION_NAME,
 )
@@ -238,6 +242,7 @@ from onyx.server.query_and_chat.command_approvals import (
     decide_command_approval,
     saved_answer_or_conflict,
 )
+from onyx.server.query_and_chat.dev_examples import add_example_steps
 from onyx.server.query_and_chat.models import (
     ApprovalDecisionResponse,
     ChatApprovalDecisionRequest,
@@ -290,6 +295,7 @@ from onyx.server.query_and_chat.streaming_models import (
 from onyx.server.query_and_chat.token_limit import (
     check_token_rate_limits,
 )
+from onyx.server.settings.store import load_browser_enabled
 from onyx.server.usage_limits import (
     check_usage_and_raise,
     is_usage_limits_enabled,
@@ -298,6 +304,8 @@ from onyx.server.usage_limits import (
 from onyx.server.utils import get_json_line
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.mcp.elicitation import elicitation_content
+from onyx.tools.tool_implementations.question.models import SWITCH_LABEL
+from onyx.tools.tool_implementations.sandbox.models import BrowserTarget
 from onyx.tools.tool_implementations.subagents.models import ChatConfiguration
 from onyx.utils.audit import (
     AuditAction,
@@ -369,6 +377,7 @@ def get_user_chat_sessions(
     page_size: int = Query(default=50, ge=1, le=100),
     before: str | None = Query(default=None),
 ) -> ChatSessionsResponse:
+    require_api_key_chat_history(db_session, user)
     user_id = user.id
 
     try:
@@ -428,7 +437,7 @@ def update_chat_session_temperature(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -468,7 +477,7 @@ def update_chat_session_reasoning(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -503,7 +512,7 @@ def update_chat_session_model(
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
     db_session: Session = Depends(get_session),
 ) -> None:
-    chat_session = get_chat_session_by_id(
+    chat_session = lock_chat_session_for_edit(
         chat_session_id=update_thread_req.chat_session_id,
         user_id=user.id,
         db_session=db_session,
@@ -665,6 +674,19 @@ def get_chat_session(
     chat_message_details, replay_packet_lists = _session_messages_and_packets(
         db_session, session_id, user_id, page_message_ids
     )
+    if (
+        environment.LOCAL_SEEDING
+        and session_id.version == 5
+        and user_id is not None
+        and not is_shared
+    ):
+        add_example_steps(
+            session_id,
+            chat_session.time_created,
+            user_id,
+            chat_message_details,
+            replay_packet_lists,
+        )
     # The client keeps the list from a latest-page load, and the shared view
     # from its full load; an older page does not need it. Read after the
     # replay, so the list holds every file that a replayed call published.
@@ -1011,6 +1033,52 @@ def _reject_while_user_input_waits(db_session: Session, chat_session_id: UUID) -
         raise OnyxError(OnyxErrorCode.APPROVAL_PENDING, USER_INPUT_PENDING)
 
 
+def _limit_mcp_oauth_turn(
+    chat_message_req: SendMessageRequest, request: Request
+) -> bool:
+    """Whether an OAuth provider token, an MCP client, sends the message. The
+    consent screen grants such an app new chats only, and never the user's own
+    Chrome."""
+    if get_oauth_provider_token_info(request) is None:
+        return False
+    if chat_message_req.chat_session_id is not None:
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT,
+            "An app connected through OAuth can only start new chats.",
+        )
+    chat_message_req.browser = BrowserTarget.SANDBOX
+    return True
+
+
+def _stream_chat_response(
+    packets: AnswerStream, protocol_version: int = 1
+) -> StreamingResponse:
+    def stream_generator() -> Generator[str, None, None]:
+        # v2 re-shapes each object as an ACP update (acp_stream.py).
+        acp = ChatAcpTranslator() if protocol_version == 2 else None
+        try:
+            for obj in packets:
+                if acp is None:
+                    yield get_json_line(obj.model_dump())
+                else:
+                    for update in acp.translate(obj.model_dump()):
+                        yield get_json_line(update)
+
+        except Exception as e:
+            logger.exception("Error in chat message streaming")
+            error = unhandled_stream_error(e).model_dump()
+            if acp is None:
+                yield get_json_line(error)
+            else:
+                for update in acp.translate(error):
+                    yield get_json_line(update)
+
+        finally:
+            logger.debug("Stream generator finished")
+
+    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+
+
 # NOTE: This endpoint is extremely central to the application, any changes to it should be reviewed and approved by an experienced
 # team member. It is very important to 1. avoid bloat and 2. that this remains backwards compatible across versions.
 @router.post(
@@ -1105,18 +1173,27 @@ def handle_send_chat_message(
     discord_bot = getattr(  # ods: ignore[getattr]
         request.state, "discord_bot_api_key", False
     )
-    # Override origin to API when authenticated via API key or PAT
-    # to prevent clients from polluting telemetry data
-    if get_hashed_api_key_from_request(request) or get_hashed_pat_from_request(request):
+    mcp_oauth_client = _limit_mcp_oauth_turn(chat_message_req, request)
+    # Override origin to API when authenticated via API key, PAT or OAuth
+    # token to prevent clients from polluting telemetry data
+    if (
+        get_api_key_from_request(request)
+        or get_hashed_pat_from_request(request)
+        or mcp_oauth_client
+    ):
         chat_message_req.origin = (
             MessageOrigin.DISCORDBOT if discord_bot else MessageOrigin.API
         )
 
-    # Discord cannot show approval requests, so a turn of the Discord bot's
-    # service API key is not offered an action that would ask.
+    # Discord and MCP clients cannot show approval requests, so their turns
+    # are not offered an action that would ask.
     approval_mode = (
-        ApprovalMode.NO_APPROVER if discord_bot else ApprovalMode.INTERACTIVE
+        ApprovalMode.NO_APPROVER
+        if discord_bot or mcp_oauth_client
+        else ApprovalMode.INTERACTIVE
     )
+
+    validate_session_request(chat_message_req)
 
     # Multi-model streaming path: 2-3 LLMs in parallel (streaming only)
     is_multi_model = (
@@ -1127,30 +1204,21 @@ def handle_send_chat_message(
         # Narrowed here; is_multi_model already checked llm_overrides is not None
         llm_overrides = chat_message_req.llm_overrides or []
 
-        def multi_model_stream_generator() -> Generator[str, None, None]:
-            try:
-                for obj in handle_multi_model_stream(
-                    new_msg_req=chat_message_req,
-                    user=user,
-                    llm_overrides=llm_overrides,
-                    litellm_additional_headers=get_relevant_headers(
-                        request.headers, LITELLM_PASS_THROUGH_HEADERS
-                    ),
-                    custom_tool_additional_headers=get_relevant_headers(
-                        request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
-                    ),
-                    mcp_headers=chat_message_req.mcp_headers,
-                    request_headers=dict(request.headers),
-                    approval_mode=approval_mode,
-                ):
-                    yield get_json_line(obj.model_dump())
-            except Exception as e:
-                logger.exception("Error in multi-model streaming")
-                yield get_json_line(unhandled_stream_error(e).model_dump())
-
-        return StreamingResponse(
-            multi_model_stream_generator(), media_type="text/event-stream"
+        packets = handle_multi_model_stream(
+            new_msg_req=chat_message_req,
+            user=user,
+            llm_overrides=llm_overrides,
+            litellm_additional_headers=get_relevant_headers(
+                request.headers, LITELLM_PASS_THROUGH_HEADERS
+            ),
+            custom_tool_additional_headers=get_relevant_headers(
+                request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
+            ),
+            mcp_headers=chat_message_req.mcp_headers,
+            request_headers=dict(request.headers),
+            approval_mode=approval_mode,
         )
+        return _stream_chat_response(packets)
 
     if is_multi_model and not chat_message_req.stream:
         raise OnyxError(
@@ -1201,46 +1269,22 @@ def handle_send_chat_message(
             result.chat_session_id = chat_message_req.chat_session_id
         return result
 
-    # Streaming path, normal Onyx UI behavior
-    def stream_generator() -> Generator[str, None, None]:
-        response_future = Future[ChatResponseOutcome]()
-        # v2 re-shapes each object as an ACP update (acp_stream.py).
-        acp = ChatAcpTranslator() if chat_message_req.protocol_version == 2 else None
-        try:
-            for obj in handle_stream_message_objects(
-                new_msg_req=chat_message_req,
-                user=user,
-                litellm_additional_headers=get_relevant_headers(
-                    request.headers, LITELLM_PASS_THROUGH_HEADERS
-                ),
-                custom_tool_additional_headers=get_relevant_headers(
-                    request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
-                ),
-                mcp_headers=chat_message_req.mcp_headers,
-                request_headers=dict(request.headers),
-                additional_context=chat_message_req.additional_context,
-                response_future=response_future,
-                approval_mode=approval_mode,
-            ):
-                if acp is None:
-                    yield get_json_line(obj.model_dump())
-                else:
-                    for update in acp.translate(obj.model_dump()):
-                        yield get_json_line(update)
-
-        except Exception as e:
-            logger.exception("Error in chat message streaming")
-            error = unhandled_stream_error(e).model_dump()
-            if acp is None:
-                yield get_json_line(error)
-            else:
-                for update in acp.translate(error):
-                    yield get_json_line(update)
-
-        finally:
-            logger.debug("Stream generator finished")
-
-    return StreamingResponse(stream_generator(), media_type="text/event-stream")
+    packets = handle_stream_message_objects(
+        new_msg_req=chat_message_req,
+        user=user,
+        litellm_additional_headers=get_relevant_headers(
+            request.headers, LITELLM_PASS_THROUGH_HEADERS
+        ),
+        custom_tool_additional_headers=get_relevant_headers(
+            request.headers, CUSTOM_TOOL_PASS_THROUGH_HEADERS
+        ),
+        mcp_headers=chat_message_req.mcp_headers,
+        request_headers=dict(request.headers),
+        additional_context=chat_message_req.additional_context,
+        response_future=Future[ChatResponseOutcome](),
+        approval_mode=approval_mode,
+    )
+    return _stream_chat_response(packets, chat_message_req.protocol_version)
 
 
 @router.put("/set-message-as-latest")
@@ -1294,7 +1338,9 @@ def set_preferred_response_endpoint(
 )
 def create_chat_feedback(
     feedback: ChatFeedbackRequest,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1315,7 +1361,9 @@ def create_chat_feedback(
 )
 def remove_chat_feedback(
     chat_message_id: int,
-    user: User = Depends(current_chat_accessible_user),
+    user: User = Depends(
+        require_permission(Permission.WRITE_CHAT, allow_anonymous=True)
+    ),
     db_session: Session = Depends(get_session),
 ) -> None:
     user_id = user.id
@@ -1688,6 +1736,7 @@ def search_chats(
     Search for chat sessions based on the provided query.
     If no query is provided, returns recent chat sessions.
     """
+    require_api_key_chat_history(db_session, user)
 
     # Use the enhanced database function for chat search
     chat_sessions, has_more = search_chat_sessions(
@@ -1831,6 +1880,7 @@ def get_chat_session_processing_status(
     resumes_agents = any(not run.is_root for run in inbox.resumable_runs)
     status = ChatSessionProcessingStatus(
         latest_response_id=inbox.selected_response_id,
+        latest_response_status=inbox.selected_response_status,
         has_active_subagents=any(result.is_running for result in inbox.results)
         or bool(inbox.child_work)
         or resumes_agents,
@@ -2352,7 +2402,20 @@ def submit_pending_chat_message(
     _api_key_usage_check: None = Depends(check_api_key_usage),
 ) -> PendingChatMessage:
     """Submit text for the next step, normal completion, or interruption."""
+    if is_mock_chat_id(session_id):
+        raise OnyxError(
+            OnyxErrorCode.INVALID_INPUT, "Mock chats run one message at a time."
+        )
     chat_session = get_human_input_session(db_session, session_id, user)
+    # A running response takes a sent message without a new turn's checks.
+    key_scope = fetch_api_key_chat_scope(db_session, user)
+    if key_scope is not None:
+        key_scope.check_persona(chat_session.persona_id)
+        key_scope.check_project(chat_session.project_id)
+        key_scope.check_message_input(
+            overrides_model=body.llm_override is not None,
+            has_mentions=bool(body.mentions) or body.deep_research,
+        )
     _reject_while_user_input_waits(db_session, session_id)
     cache = get_cache_backend()
     pending = submit_human_message__no_commit(
@@ -2662,6 +2725,18 @@ def answer_questions(
     its `value`, and a question that is not required can stay empty. `decline`
     declines the form.
 
+    A browser switch card only accepts a card answer. Switch changes the
+    browser for this chat and starts a follow-up after the response ends.
+    Not now dismisses the card.
+
+    A connect card's request (`connect` on its question) does not hold up its
+    response, and only its card answers it. "Connect" says that the user
+    connected the app: the chat then uses it, and the agent learns of it, a
+    running turn at its next step, where the app's functions join the agent,
+    else a hidden follow-up turn; a scheduled run that failed for it runs on.
+    It is refused while the app does not work for the user or this chat's
+    turns do not get its tools. "Not now" dismisses the card.
+
     The answer is saved. Once nothing of its response waits, the response
     continues under a new stream ID; `continuation` names that stream when
     this answer started it or found it running. Only the answer's
@@ -2778,44 +2853,70 @@ def answer_questions(
                 elicitation_content(saved.elicitation, answers)
             except ValueError as error:
                 raise OnyxError(OnyxErrorCode.INVALID_INPUT, str(error)) from error
+        saved_answers: list[dict[str, JsonValue]] = [
+            # A field's value is saved only for an MCP server's form.
+            answer.model_dump(
+                mode="json", exclude={"value"} if answer.value is None else None
+            )
+            for answer in answers
+        ]
+        browser = saved.questions[0].browser_switch
+        switch = browser is not None and answers[0].option_labels == [SWITCH_LABEL]
+        if switch:
+            lock_agent(db_session, str(chat_session.id))
         target = connect_target(saved.questions)
-        if target is not None and saved.outcome is None and connected(answers):
-            # The card says that the user connected. The run continues only
-            # when it then gets the integration's tools, which the chat of a
-            # task run gets only while its task links the integration and the
-            # owner has access to it.
-            task_links = list_chat_task_link_settings(db_session, chat_session.id)
-            if task_links is not None and (
-                target.integration_id not in task_links
-                or not load_user_integration_states(
-                    [user.id], db_session, [target.integration_id]
+        if target is not None:
+            answered = (
+                [question_request_id]
+                if saved.outcome is None
+                and answer_connect_card__no_commit(
+                    db_session,
+                    user,
+                    chat_session,
+                    question_request_id,
+                    target,
+                    connected=connected(answers),
+                    answers=saved_answers,
                 )
+                else []
+            )
+        else:
+            answered = resolve_question_requests__no_commit(
+                db_session,
+                QuestionOutcome.ANSWERED,
+                question_request_ids=[question_request_id],
+                answered_via=QuestionAnsweredVia.CARD,
+                answers=saved_answers,
+            )
+        if switch and answered:
+            selected, _ = get_selected_branch(db_session, chat_session.id)
+            if selected is None or selected.id != response_id:
+                raise OnyxError(
+                    OnyxErrorCode.CONFLICT, "This browser offer has expired."
+                )
+            use_chrome = browser is BrowserTarget.CHROME
+            tenant_id = get_current_tenant_id()
+            if use_chrome:
+                available = load_browser_enabled(chrome=True) and bool(
+                    connected_installations(tenant_id, user.id)
+                )
+            else:
+                available = (
+                    load_browser_enabled()
+                    and sandbox_tools_available()
+                    and browser_tools_available(resumed=False)
+                )
+            if (
+                not available
+                or chat_session.incognito_record_mode is not None
+                or chat_session.spawned_by_message_id is not None
             ):
                 raise OnyxError(
-                    OnyxErrorCode.INVALID_INPUT,
-                    f"{target.name} is not available to this task",
+                    OnyxErrorCode.INVALID_INPUT, "This browser is no longer available."
                 )
-            check_chat_can_use(target.integration_id, target.name, user, db_session)
-            turn_on_after_connect__no_commit(
-                user,
-                target.integration_id,
-                chat_session.persona_id,
-                chat_session.id,
-                db_session,
-            )
-        answered = resolve_question_requests__no_commit(
-            db_session,
-            QuestionOutcome.ANSWERED,
-            question_request_ids=[question_request_id],
-            answered_via=QuestionAnsweredVia.CARD,
-            answers=[
-                # A field's value is saved only for an MCP server's form.
-                answer.model_dump(
-                    mode="json", exclude={"value"} if answer.value is None else None
-                )
-                for answer in answers
-            ],
-        )
+            chat_session.use_chrome = use_chrome
+            if not use_chrome:
+                end_grant(tenant_id, user.id, chat_session.id, notify=True)
         if not answered:
             # A repeat, also of answers that a concurrent request saved,
             # returns them.
@@ -2830,8 +2931,6 @@ def answer_questions(
             OnyxErrorCode.CONFLICT,
             "This question was already answered or is no longer waiting",
         )
-    if answered:
-        resume_needs_integration_run__no_commit(db_session, question.chat_session_id)
     return QuestionAnswersResponse(
         question_request_id=question_request_id,
         answered_question_request_ids=(

@@ -323,4 +323,21 @@ def test_anonymous_login_check_follows_the_restriction(
     monkeypatch.setattr("onyx.cache.factory.get_cache_backend", lambda **_k: cache)
     monkeypatch.setattr(playground, "IS_PLAYGROUND", playground_on)
 
-    assert users.anonymous_user_enabled() is not playground_on
+    assert users.anonymous_user_enabled(tenant_id="tenant_dev") is not playground_on
+
+
+def test_missing_anonymous_workspace_never_reads_the_current_workspace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onyx.auth import users
+    from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
+
+    cache = MagicMock()
+    monkeypatch.setattr("onyx.cache.factory.get_cache_backend", cache)
+    monkeypatch.setattr(playground, "IS_PLAYGROUND", False)
+    token = CURRENT_TENANT_ID_CONTEXTVAR.set("tenant_dev")
+    try:
+        assert not users.anonymous_user_enabled(tenant_id=None)
+        cache.assert_not_called()
+    finally:
+        CURRENT_TENANT_ID_CONTEXTVAR.reset(token)

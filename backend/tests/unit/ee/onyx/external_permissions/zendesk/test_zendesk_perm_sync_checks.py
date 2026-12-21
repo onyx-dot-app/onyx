@@ -7,12 +7,19 @@ from ee.onyx.external_permissions.zendesk.capability_checks import (
     build_zendesk_doc_permission_sync_checks,
 )
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.capability_checks.form_state import validate_form_state
 from onyx.connectors.capability_checks.models import (
+    CapabilityCheck,
     CapabilityCheckContext,
     CheckOutput,
 )
-from onyx.connectors.exceptions import ConnectorValidationError
-from onyx.connectors.zendesk.models import ZendeskTicketPage, ZendeskUser
+from onyx.connectors.exceptions import InsufficientPermissionsError
+from onyx.connectors.zendesk.config import ZendeskConnectorConfig
+from onyx.connectors.zendesk.models import (
+    ZendeskMembership,
+    ZendeskTicketPage,
+    ZendeskUser,
+)
 from onyx.connectors.zendesk.source_operations import ZendeskSourceOperations
 
 
@@ -59,24 +66,41 @@ def test_ticket_check_only_warns_without_user_emails() -> None:
     assert output.advisories
 
 
-def _run_brand_check(brands: int) -> None:
+def _brand_check() -> CapabilityCheck[Any]:
+    return next(
+        c
+        for c in build_zendesk_doc_permission_sync_checks()
+        if c.check_id == "zendesk_brand_memberships"
+    )
+
+
+def _run_brand_check(
+    brand_ids: list[int], pages: list[list[ZendeskMembership]]
+) -> None:
     gateway = MagicMock(spec=ZendeskSourceOperations)
-    gateway.count_brands.return_value = brands
+    gateway.list_brand_ids.return_value = brand_ids
+    gateway.iterate_brand_memberships.return_value = iter(pages)
     context = CapabilityCheckContext(
         source=DocumentSource.ZENDESK,
         credential_json={},
         connector_specific_config={"content_type": "tickets"},
         source_operations=gateway,
     )
-    check = next(
-        c
-        for c in build_zendesk_doc_permission_sync_checks()
-        if c.check_id == "zendesk_single_brand"
+    _brand_check().run(context)
+
+
+def test_brand_check_needs_memberships_only_with_several_brands() -> None:
+    _run_brand_check([1], [])
+    _run_brand_check([1, 2], [[ZendeskMembership(user_id=5, container_id=1)]])
+    with pytest.raises(InsufficientPermissionsError, match="more than one brand"):
+        _run_brand_check([1, 2], [])
+
+
+@pytest.mark.parametrize(
+    "content_type, applies", [("tickets", True), ("articles", False)]
+)
+def test_brand_check_applies_to_tickets(content_type: str, applies: bool) -> None:
+    form_state = validate_form_state(
+        ZendeskConnectorConfig, {"content_type": content_type}
     )
-    check.run(context)
-
-
-def test_brand_check_refuses_multi_brand_accounts() -> None:
-    _run_brand_check(1)
-    with pytest.raises(ConnectorValidationError, match="more than one brand"):
-        _run_brand_check(2)
+    assert _brand_check().applies(form_state) is applies

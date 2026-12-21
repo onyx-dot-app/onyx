@@ -1,17 +1,22 @@
 /**
- * All of the app's navigation: eager `go` / `linkTo` / `clampedBack`, the
- * `PendingRoute` loader, and Next's own URL reads and server helpers, so code
+ * All of the app's navigation: eager `go` / `linkTo` / `clampedBack`, the URL
+ * reads that follow a click at once, the `PendingRoute` loader, and Next's
+ * own route reads and server helpers, so code
  * outside Opal never imports `next/navigation` or `next/link`. See README.md.
  */
 export {
   useNavigation,
   useUrl,
   subscribeUrl,
-  useUrlPathname,
-  useUrlQuery,
+  usePathname,
+  useQuery,
+  useSearchParams,
+  useRoutePathname,
+  useRouteSearchParams,
   useRenderedPathname,
   useRouteRendering,
   loadPage,
+  otherOriginUrl,
   isPlainClick,
   isAppRoute,
   Navigation,
@@ -21,6 +26,7 @@ export {
 export {
   NavLink,
   PendingRoute,
+  RouteUrl,
   KeptPage,
   ShownOnly,
   useKeptPageShown,
@@ -31,8 +37,6 @@ export {
   type PendingRouteProps,
 } from "@opal/navigation/components";
 export {
-  usePathname,
-  useSearchParams,
   useParams,
   useSelectedLayoutSegment,
   useSelectedLayoutSegments,

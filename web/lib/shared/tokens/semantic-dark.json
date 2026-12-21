@@ -216,6 +216,10 @@
       "value": "{onyx-chrome-20}",
       "type": "color"
     },
+    "theme-primary-foreground": {
+      "value": "{alpha-grey-100-90}",
+      "type": "color"
+    },
     "theme-gradient-05": {
       "value": "{grey-100}",
       "type": "color"
@@ -542,6 +546,10 @@
     },
     "action-selection-00": {
       "value": "{blue-95}",
+      "type": "color"
+    },
+    "action-mask-highlight-02": {
+      "value": "{blue-45-a20}",
       "type": "color"
     },
     "action-danger-06": {

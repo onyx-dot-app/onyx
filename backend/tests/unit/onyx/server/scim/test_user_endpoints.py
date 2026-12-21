@@ -1113,9 +1113,9 @@ class TestEntraTombstoneRename:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="ralf@mane.com", is_active=True)
+        user = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = user
-        tombstone = f"{_TOMBSTONE_HEX}ralf@mane.com"
+        tombstone = f"{_TOMBSTONE_HEX}member@example.com"
 
         result = replace_user(
             user_id=str(user.id),
@@ -1128,7 +1128,7 @@ class TestEntraTombstoneRename:
         resource = parse_scim_user(result)
         assert resource.userName == tombstone
         _, kwargs = mock_dal.update_user.call_args
-        assert kwargs["email"] == "ralf@mane.com"
+        assert kwargs["email"] == "member@example.com"
         assert kwargs["is_active"] is False
         assert (
             mock_dal.sync_user_external_id.call_args.kwargs["scim_username"]
@@ -1142,15 +1142,15 @@ class TestEntraTombstoneRename:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="ralf@mane.com", is_active=True)
+        user = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com",
+                userName="member@example.com",
                 active=False,
-                emails=_emails(f"{_TOMBSTONE_HEX}ralf@mane.com"),
+                emails=_emails(f"{_TOMBSTONE_HEX}member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1169,13 +1169,13 @@ class TestEntraTombstoneRename:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="ralf@mane.com", is_active=True)
+        user = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         result = patch_user(
             user_id=str(user.id),
             patch_request=_user_patch(
-                active=False, email=f"{_TOMBSTONE_HEX}ralf@mane.com"
+                active=False, email=f"{_TOMBSTONE_HEX}member@example.com"
             ),
             _token=mock_token,
             provider=provider,
@@ -1196,12 +1196,12 @@ class TestEntraTombstoneRename:
     ) -> None:
         """Deprovisioning an admin must not trip the privileged-move guard."""
         user = make_db_user(
-            email="admin@mane.com",
+            email="admin@example.com",
             is_active=True,
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
         mock_dal.get_user.return_value = user
-        tombstone = f"{_TOMBSTONE_HEX}admin@mane.com"
+        tombstone = f"{_TOMBSTONE_HEX}admin@example.com"
 
         result = replace_user(
             user_id=str(user.id),
@@ -1223,14 +1223,14 @@ class TestEntraTombstoneRename:
         provider: ScimProvider,
     ) -> None:
         """A hex prefix only counts as a tombstone of the CURRENT email."""
-        user = make_db_user(email="ralf@mane.com", is_active=True)
+        user = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = user
-        changed = f"{_TOMBSTONE_HEX}other@mane.com"
+        changed = f"{_TOMBSTONE_HEX}other@example.com"
 
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com", active=True, emails=_emails(changed)
+                userName="member@example.com", active=True, emails=_emails(changed)
             ),
             _token=mock_token,
             provider=provider,
@@ -1253,12 +1253,12 @@ class TestUsernameDecoupling:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         result = replace_user(
             user_id=str(user.id),
-            user_resource=make_scim_user(userName="renamed@mane.com", active=True),
+            user_resource=make_scim_user(userName="renamed@example.com", active=True),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -1266,14 +1266,14 @@ class TestUsernameDecoupling:
 
         resource = parse_scim_user(result)
         _, kwargs = mock_dal.update_user.call_args
-        assert kwargs["email"] == "old@mane.com"
+        assert kwargs["email"] == "old@example.com"
         assert (
             mock_dal.sync_user_external_id.call_args.kwargs["scim_username"]
-            == "renamed@mane.com"
+            == "renamed@example.com"
         )
         # The response must report the login email, or a GET-then-PUT IdP
         # would feed the userName back as an email change.
-        assert resource.emails[0].value == "old@mane.com"
+        assert resource.emails[0].value == "old@example.com"
 
     def test_patch_secondary_email_update_keeps_login_email(
         self,
@@ -1284,13 +1284,13 @@ class TestUsernameDecoupling:
     ) -> None:
         """A filtered update of a secondary entry must not move the login
         email to a drifted stored primary."""
-        user = make_db_user(email="current@mane.com", is_active=True)
-        drifted_owner = make_db_user(email="stale@mane.com", is_active=True)
+        user = make_db_user(email="current@example.com", is_active=True)
+        drifted_owner = make_db_user(email="stale@example.com", is_active=True)
         mapping = make_user_mapping(
             user_id=user.id,
             scim_emails_json=(
-                '[{"value": "stale@mane.com", "type": "home", "primary": true},'
-                ' {"value": "work@mane.com", "type": "work", "primary": false}]'
+                '[{"value": "stale@example.com", "type": "home", "primary": true},'
+                ' {"value": "work@example.com", "type": "work", "primary": false}]'
             ),
         )
         mock_dal.get_user.return_value = user
@@ -1303,7 +1303,7 @@ class TestUsernameDecoupling:
                 ScimPatchOperation(
                     op=ScimPatchOperationType.REPLACE,
                     path='emails[type eq "work"].value',
-                    value="new-work@mane.com",
+                    value="new-work@example.com",
                 )
             ]
         )
@@ -1323,7 +1323,7 @@ class TestUsernameDecoupling:
         assert args[0] is user
         assert kwargs["email"] is None
         fields = mock_dal.sync_user_external_id.call_args.kwargs["fields"]
-        assert "new-work@mane.com" in (fields.scim_emails_json or "")
+        assert "new-work@example.com" in (fields.scim_emails_json or "")
 
     def test_patch_explicit_emails_path_updates_email(
         self,
@@ -1333,14 +1333,16 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """A list value on an explicit emails path must parse as emails."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         patch_req = ScimPatchRequest(
             Operations=[
                 ScimPatchOperation(
                     op=ScimPatchOperationType.REPLACE,
                     path="emails",
-                    value=[{"value": "new@mane.com", "type": "work", "primary": True}],
+                    value=[
+                        {"value": "new@example.com", "type": "work", "primary": True}
+                    ],
                 )
             ]
         )
@@ -1355,7 +1357,7 @@ class TestUsernameDecoupling:
 
         parse_scim_user(result)
         _, kwargs = mock_dal.update_user.call_args
-        assert kwargs["email"] == "new@mane.com"
+        assert kwargs["email"] == "new@example.com"
 
     def test_patch_malformed_manager_value_returns_400(
         self,
@@ -1365,7 +1367,7 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """A non-string enterprise manager value is a 400, not a 500."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         patch_req = ScimPatchRequest(
             Operations=[
@@ -1398,14 +1400,14 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """A value that cannot rebuild a valid user resource is a 400."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         patch_req = ScimPatchRequest(
             Operations=[
                 ScimPatchOperation(
                     op=ScimPatchOperationType.REPLACE,
                     path="emails",
-                    value=[{"value": "new@mane.com", "display": "New"}],
+                    value=[{"value": "new@example.com", "display": "New"}],
                 )
             ]
         )
@@ -1428,13 +1430,13 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """A carried emails list with only blank values must not persist."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         put_result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com", active=True, emails=_emails("   ")
+                userName="old@example.com", active=True, emails=_emails("   ")
             ),
             _token=mock_token,
             provider=provider,
@@ -1458,15 +1460,15 @@ class TestUsernameDecoupling:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com",
+                userName="old@example.com",
                 active=True,
-                emails=_emails("new@mane.com"),
+                emails=_emails("new@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1475,7 +1477,7 @@ class TestUsernameDecoupling:
 
         parse_scim_user(result)
         _, kwargs = mock_dal.update_user.call_args
-        assert kwargs["email"] == "new@mane.com"
+        assert kwargs["email"] == "new@example.com"
 
     def test_create_seeds_email_from_primary_email(
         self,
@@ -1490,7 +1492,7 @@ class TestUsernameDecoupling:
             result = create_user(
                 user_resource=make_scim_user(
                     userName="upn@corp.onmicrosoft.com",
-                    emails=_emails("person@mane.com"),
+                    emails=_emails("person@example.com"),
                 ),
                 _token=mock_token,
                 provider=provider,
@@ -1499,7 +1501,7 @@ class TestUsernameDecoupling:
 
         parse_scim_user(result, status=201)
         created = mock_dal.add_user.call_args[0][0]
-        assert created.email == "person@mane.com"
+        assert created.email == "person@example.com"
         assert (
             mock_dal.create_user_mapping.call_args.kwargs["scim_username"]
             == "upn@corp.onmicrosoft.com"
@@ -1513,13 +1515,13 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """Path-less values carry userName under any casing (extra='allow')."""
-        user = make_db_user(email="ralf@mane.com", is_active=True)
+        user = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         patch_req = ScimPatchRequest(
             Operations=[
                 ScimPatchOperation(
                     op=ScimPatchOperationType.REPLACE,
-                    value={"UserName": "Renamed@mane.com", "active": True},
+                    value={"UserName": "Renamed@example.com", "active": True},
                 )
             ]
         )
@@ -1535,7 +1537,7 @@ class TestUsernameDecoupling:
         parse_scim_user(result)
         assert (
             mock_dal.sync_user_external_id.call_args.kwargs["scim_username"]
-            == "Renamed@mane.com"
+            == "Renamed@example.com"
         )
 
     def test_put_rename_onto_provisioned_username_returns_409(
@@ -1547,15 +1549,15 @@ class TestUsernameDecoupling:
     ) -> None:
         """A userName another mapping already holds conflicts even when that
         mapping's account email has diverged from it."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         mock_dal.get_user_mapping_by_scim_username.return_value = make_user_mapping(
-            user_id=uuid4(), scim_username="Taken@mane.com"
+            user_id=uuid4(), scim_username="Taken@example.com"
         )
 
         result = replace_user(
             user_id=str(user.id),
-            user_resource=make_scim_user(userName="taken@mane.com", active=True),
+            user_resource=make_scim_user(userName="taken@example.com", active=True),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -1572,7 +1574,7 @@ class TestUsernameDecoupling:
         provider: ScimProvider,
     ) -> None:
         """A whitespace-only userName must not blank the mapping or email."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
 
         result = replace_user(
@@ -1595,9 +1597,9 @@ class TestEmailCollisionResolution:
         self, mock_dal: MagicMock, **stale_kwargs: object
     ) -> tuple[MagicMock, MagicMock, MagicMock]:
         stale = make_db_user(
-            email=f"{_TOMBSTONE_HEX}ralf@mane.com", is_active=False, **stale_kwargs
+            email=f"{_TOMBSTONE_HEX}member@example.com", is_active=False, **stale_kwargs
         )
-        clean = make_db_user(email="ralf@mane.com", is_active=True)
+        clean = make_db_user(email="member@example.com", is_active=True)
         stale_mapping = make_user_mapping(user_id=stale.id)
         mock_dal.get_user.return_value = stale
         mock_dal.get_user_by_email.return_value = clean
@@ -1618,9 +1620,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(stale.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com",
+                userName="member@example.com",
                 active=True,
-                emails=_emails("ralf@mane.com"),
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1647,7 +1649,7 @@ class TestEmailCollisionResolution:
         result = patch_user(
             user_id=str(stale.id),
             patch_request=_user_patch(
-                username="ralf@mane.com", active=True, email="ralf@mane.com"
+                username="member@example.com", active=True, email="member@example.com"
             ),
             _token=mock_token,
             provider=provider,
@@ -1671,8 +1673,8 @@ class TestEmailCollisionResolution:
         """Deactivating the active source frees the seat the adopted inactive
         target needs, so a tenant at capacity must not 403."""
         mock_seats.return_value = "No seats"
-        stale = make_db_user(email="old@mane.com", is_active=True)
-        clean = make_db_user(email="ralf@mane.com", is_active=False)
+        stale = make_db_user(email="old@example.com", is_active=True)
+        clean = make_db_user(email="member@example.com", is_active=False)
         stale_mapping = make_user_mapping(user_id=stale.id)
         mock_dal.get_user.return_value = stale
         mock_dal.get_user_by_email.return_value = clean
@@ -1683,9 +1685,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(stale.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com",
+                userName="member@example.com",
                 active=True,
-                emails=_emails("ralf@mane.com"),
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1709,11 +1711,11 @@ class TestEmailCollisionResolution:
         none and reactivating the adopted target must still be checked."""
         mock_seats.return_value = "No seats"
         stale = make_db_user(
-            email="old@mane.com",
+            email="old@example.com",
             is_active=True,
             account_type=AccountType.EXT_PERM_USER,
         )
-        clean = make_db_user(email="ralf@mane.com", is_active=False)
+        clean = make_db_user(email="member@example.com", is_active=False)
         mock_dal.get_user.return_value = stale
         mock_dal.get_user_by_email.return_value = clean
         mock_dal.get_user_mapping_by_user_id.return_value = None
@@ -1721,9 +1723,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(stale.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com",
+                userName="member@example.com",
                 active=True,
-                emails=_emails("ralf@mane.com"),
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1740,8 +1742,8 @@ class TestEmailCollisionResolution:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="old@mane.com")
-        other = make_db_user(email="taken@mane.com")
+        user = make_db_user(email="old@example.com")
+        other = make_db_user(email="taken@example.com")
         mock_dal.get_user.return_value = user
         mock_dal.get_user_by_email.return_value = other
         mock_dal.get_user_mapping_by_user_id.side_effect = lambda uid: (
@@ -1751,9 +1753,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com",
+                userName="old@example.com",
                 active=True,
-                emails=_emails("taken@mane.com"),
+                emails=_emails("taken@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1770,15 +1772,17 @@ class TestEmailCollisionResolution:
         provider: ScimProvider,
     ) -> None:
         """System accounts must never come under IdP control via adoption."""
-        user = make_db_user(email="old@mane.com", is_active=True)
-        bot = make_db_user(email="bot@mane.com", account_type=AccountType.BOT)
+        user = make_db_user(email="old@example.com", is_active=True)
+        bot = make_db_user(email="bot@example.com", account_type=AccountType.BOT)
         mock_dal.get_user.return_value = user
         mock_dal.get_user_by_email.return_value = bot
 
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com", active=True, emails=_emails("bot@mane.com")
+                userName="old@example.com",
+                active=True,
+                emails=_emails("bot@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1799,9 +1803,9 @@ class TestEmailCollisionResolution:
         provider: ScimProvider,
     ) -> None:
         """EXT_PERM shadows are merged by email reconciliation, not adopted."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         shadow = make_db_user(
-            email="ralf@mane.com", account_type=AccountType.EXT_PERM_USER
+            email="member@example.com", account_type=AccountType.EXT_PERM_USER
         )
         mock_dal.get_user.return_value = user
         mock_dal.get_user_by_email.return_value = shadow
@@ -1809,7 +1813,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com", active=True, emails=_emails("ralf@mane.com")
+                userName="old@example.com",
+                active=True,
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1821,7 +1827,7 @@ class TestEmailCollisionResolution:
         mock_dal.deactivate_user.assert_not_called()
         args, kwargs = mock_dal.update_user.call_args
         assert args[0] is user
-        assert kwargs["email"] == "ralf@mane.com"
+        assert kwargs["email"] == "member@example.com"
 
     def test_put_adoption_allowed_for_admin_source(
         self,
@@ -1839,9 +1845,9 @@ class TestEmailCollisionResolution:
         result = replace_user(
             user_id=str(stale.id),
             user_resource=make_scim_user(
-                userName="ralf@mane.com",
+                userName="member@example.com",
                 active=True,
-                emails=_emails("ralf@mane.com"),
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1863,14 +1869,16 @@ class TestEmailCollisionResolution:
     ) -> None:
         """The email reconcile inside update_user can autoflush a concurrent
         change into a unique violation. It must return 409, not 500."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         mock_dal.update_user.side_effect = IntegrityError("dup", {}, Exception())
 
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com", active=True, emails=_emails("new@mane.com")
+                userName="old@example.com",
+                active=True,
+                emails=_emails("new@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1890,13 +1898,13 @@ class TestEmailCollisionResolution:
     ) -> None:
         """A concurrent change can slip past the lookups and hit a unique
         index at commit. It must return a clean 409, not a 500."""
-        user = make_db_user(email="old@mane.com", is_active=True)
+        user = make_db_user(email="old@example.com", is_active=True)
         mock_dal.get_user.return_value = user
         mock_dal.commit.side_effect = IntegrityError("dup", {}, Exception())
 
         result = replace_user(
             user_id=str(user.id),
-            user_resource=make_scim_user(userName="new@mane.com", active=True),
+            user_resource=make_scim_user(userName="new@example.com", active=True),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -1914,9 +1922,11 @@ class TestEmailCollisionResolution:
     ) -> None:
         """A PATCH that does not touch userName or emails must not act on
         stored values that have drifted (no adoption, no 409)."""
-        user = make_db_user(email="current@mane.com", is_active=True)
-        drifted_owner = make_db_user(email="drifted@mane.com", is_active=True)
-        mapping = make_user_mapping(user_id=user.id, scim_username="drifted@mane.com")
+        user = make_db_user(email="current@example.com", is_active=True)
+        drifted_owner = make_db_user(email="drifted@example.com", is_active=True)
+        mapping = make_user_mapping(
+            user_id=user.id, scim_username="drifted@example.com"
+        )
         mock_dal.get_user.return_value = user
         mock_dal.get_user_by_email.return_value = drifted_owner
         mock_dal.get_user_mapping_by_user_id.side_effect = lambda uid: (
@@ -1964,7 +1974,7 @@ class TestPrivilegedEmailMove:
         provider: ScimProvider,
     ) -> None:
         user = make_db_user(
-            email="admin@mane.com",
+            email="admin@example.com",
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
         mock_dal.get_user.return_value = user
@@ -1972,9 +1982,9 @@ class TestPrivilegedEmailMove:
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="admin@mane.com",
+                userName="admin@example.com",
                 active=True,
-                emails=_emails("moved@mane.com"),
+                emails=_emails("moved@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -1991,12 +2001,12 @@ class TestPrivilegedEmailMove:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="manager@mane.com", is_group_manager=True)
+        user = make_db_user(email="manager@example.com", is_group_manager=True)
         mock_dal.get_user.return_value = user
 
         result = patch_user(
             user_id=str(user.id),
-            patch_request=_user_patch(email="moved@mane.com"),
+            patch_request=_user_patch(email="moved@example.com"),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -2013,9 +2023,9 @@ class TestPrivilegedEmailMove:
         provider: ScimProvider,
     ) -> None:
         """Adoption must not hand the IdP control of a privileged account."""
-        user = make_db_user(email="old@mane.com")
+        user = make_db_user(email="old@example.com")
         admin = make_db_user(
-            email="admin@mane.com",
+            email="admin@example.com",
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
         mock_dal.get_user.return_value = user
@@ -2024,9 +2034,9 @@ class TestPrivilegedEmailMove:
         result = replace_user(
             user_id=str(user.id),
             user_resource=make_scim_user(
-                userName="old@mane.com",
+                userName="old@example.com",
                 active=True,
-                emails=_emails("admin@mane.com"),
+                emails=_emails("admin@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -2045,14 +2055,14 @@ class TestPrivilegedEmailMove:
         mock_dal: MagicMock,
         provider: ScimProvider,
     ) -> None:
-        user = make_db_user(email="old@mane.com")
-        manager = make_db_user(email="manager@mane.com", is_group_manager=True)
+        user = make_db_user(email="old@example.com")
+        manager = make_db_user(email="manager@example.com", is_group_manager=True)
         mock_dal.get_user.return_value = user
         mock_dal.get_user_by_email.return_value = manager
 
         result = patch_user(
             user_id=str(user.id),
-            patch_request=_user_patch(email="manager@mane.com"),
+            patch_request=_user_patch(email="manager@example.com"),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -2074,20 +2084,20 @@ class TestPrivilegedEmailMove:
         An inactive privileged source (the deprovisioned-then-restored case)
         may still be adopted away."""
         source = make_db_user(
-            email="old@mane.com",
+            email="old@example.com",
             is_active=True,
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
-        clean = make_db_user(email="ralf@mane.com", is_active=True)
+        clean = make_db_user(email="member@example.com", is_active=True)
         mock_dal.get_user.return_value = source
         mock_dal.get_user_by_email.return_value = clean
 
         result = replace_user(
             user_id=str(source.id),
             user_resource=make_scim_user(
-                userName="old@mane.com",
+                userName="old@example.com",
                 active=True,
-                emails=_emails("ralf@mane.com"),
+                emails=_emails("member@example.com"),
             ),
             _token=mock_token,
             provider=provider,
@@ -2107,7 +2117,7 @@ class TestPrivilegedEmailMove:
     ) -> None:
         """userName only records on the mapping, so renaming an admin is allowed."""
         user = make_db_user(
-            email="admin@mane.com",
+            email="admin@example.com",
             is_active=True,
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
@@ -2115,7 +2125,7 @@ class TestPrivilegedEmailMove:
 
         result = replace_user(
             user_id=str(user.id),
-            user_resource=make_scim_user(userName="renamed@mane.com", active=True),
+            user_resource=make_scim_user(userName="renamed@example.com", active=True),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,
@@ -2123,10 +2133,10 @@ class TestPrivilegedEmailMove:
 
         parse_scim_user(result)
         _, kwargs = mock_dal.update_user.call_args
-        assert kwargs["email"] == "admin@mane.com"
+        assert kwargs["email"] == "admin@example.com"
         assert (
             mock_dal.sync_user_external_id.call_args.kwargs["scim_username"]
-            == "renamed@mane.com"
+            == "renamed@example.com"
         )
 
     def test_put_admin_without_email_change_is_allowed(
@@ -2137,7 +2147,7 @@ class TestPrivilegedEmailMove:
         provider: ScimProvider,
     ) -> None:
         user = make_db_user(
-            email="admin@mane.com",
+            email="admin@example.com",
             is_active=True,
             effective_permissions=[Permission.FULL_ADMIN_PANEL_ACCESS.value],
         )
@@ -2145,7 +2155,7 @@ class TestPrivilegedEmailMove:
 
         result = replace_user(
             user_id=str(user.id),
-            user_resource=make_scim_user(userName="admin@mane.com", active=False),
+            user_resource=make_scim_user(userName="admin@example.com", active=False),
             _token=mock_token,
             provider=provider,
             db_session=mock_db_session,

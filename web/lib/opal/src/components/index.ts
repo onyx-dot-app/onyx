@@ -54,6 +54,12 @@ export {
   type LineItemButtonProps,
 } from "@opal/components/buttons/line-item-button/components";
 
+/* FileTree */
+export {
+  FileTree,
+  type FileTreeProps,
+} from "@opal/components/file-tree/components";
+
 /* SidebarTab */
 export {
   SidebarTab,
@@ -93,9 +99,11 @@ export { default as InputAvatar } from "@opal/components/inputs/input-avatar/com
 
 /* InputKeyValue */
 export {
-  default as InputKeyValue,
+  InputKeyValue,
+  InputKeyValueList,
+  type InputKeyValueListProps,
+  type InputKeyValueProps,
   type KeyValue,
-  type KeyValueInputProps,
 } from "@opal/components/inputs/input-key-value/components";
 
 /* InputImage */
@@ -113,6 +121,12 @@ export {
   getCurrencyParts,
   type CurrencyParts,
 } from "@opal/components/inputs/numbers/input-currency/currency";
+
+/* InputColor */
+export {
+  InputColor,
+  type InputColorProps,
+} from "@opal/components/inputs/input-color/components";
 
 /* InputNumber */
 export {

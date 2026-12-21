@@ -593,6 +593,20 @@ func TestErrors(t *testing.T) {
 	}
 }
 
+// Clients put the ErrorInfo reason in front of the message, so a message
+// that names the reason too shows it twice.
+func TestErrorMessageLeavesOutTheReason(t *testing.T) {
+	h := newHarness(t, execs.Config{MaxDeadline: time.Hour}, Config{})
+	c := h.initialized()
+	_, err := c.Inspect(keyed(context.Background()), &pb.InspectRequest{ExecutionId: "nope"})
+	if reason(err) != "EXECUTION_NOT_FOUND" {
+		t.Fatalf("unknown id: %v", err)
+	}
+	if msg := status.Convert(err).Message(); strings.Contains(msg, "EXECUTION_NOT_FOUND") {
+		t.Fatalf("the message names the reason: %q", msg)
+	}
+}
+
 func TestInteract(t *testing.T) {
 	h := newHarness(t, execs.Config{}, Config{})
 	c := h.initialized()

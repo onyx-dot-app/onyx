@@ -191,10 +191,10 @@ class IndexFilters(BaseFilters, UserFileFilters, AssistantKnowledgeFilters):
     # Only read when access_control_list is not None.
     cc_pair_access: CCPairAccessFilter | None = None
     tenant_id: str | None = None
-    # Operator-forced document-set scope (NAMES, not IDs). When set, retrieval is
-    # restricted to these sets via a standalone AND clause — distinct from
-    # `document_set` (a user/persona OR-scope). Set only on the Search UI path
-    # (from FORCED_DOCUMENT_SET_NAMES); None = no restriction.
+    # Document-set scope (NAMES, not IDs) applied as a standalone AND clause,
+    # distinct from `document_set` (a part of the OR-ed knowledge scope). The
+    # Search UI sets it from FORCED_DOCUMENT_SET_NAMES; chat sets it from the
+    # request's sets when the agent has its own knowledge. None = no restriction.
     forced_document_set: list[str] | None = None
 
 

@@ -254,7 +254,7 @@ def test_a_rename_keeps_the_schedule_and_its_timezone(
     response = _create_task(
         admin_user,
         editor_mode="interval",
-        editor_payload={"unit": "minutes", "every": 45},
+        editor_payload={"unit": "minutes", "every": 90},
         timezone="Asia/Tokyo",
     )
     response.raise_for_status()
@@ -793,3 +793,179 @@ def test_a_paused_task_rejects_a_cron_with_no_future_run(
     )
     assert patch.status_code == 400
     assert "no run in the next 10 years" in patch.json()["detail"]
+
+
+def test_a_schedule_faster_than_the_minimum_interval_is_refused(
+    admin_user: DATestUser,
+) -> None:
+    """The API and the agent tools save through the same check, so a user
+    cannot fill the run history with a fire each minute."""
+    too_fast = _create_task(admin_user, editor_payload={"unit": "minutes", "every": 5})
+    assert too_fast.status_code == 400
+    assert "at most one time every 60 minutes" in too_fast.json()["detail"]
+    cron = _create_task(
+        admin_user,
+        editor_mode="advanced",
+        editor_payload={"cron": "*/5 * * * *"},
+    )
+    assert cron.status_code == 400
+
+    created = _create_task(admin_user, editor_payload={"unit": "minutes", "every": 60})
+    created.raise_for_status()
+    patch = _patch_task(
+        admin_user,
+        UUID(created.json()["id"]),
+        {
+            "editor_mode": "interval",
+            "editor_payload": {"unit": "minutes", "every": 1},
+        },
+    )
+    assert patch.status_code == 400
+    assert "at most one time every 60 minutes" in patch.json()["detail"]
+
+
+def _preview(
+    user: DATestUser,
+    editor_mode: str,
+    editor_payload: dict[str, Any],
+    timezone: str = "UTC",
+) -> httpx2.Response:
+    return client.post(
+        _url("schedule-preview"),
+        json={
+            "editor_mode": editor_mode,
+            "editor_payload": editor_payload,
+            "timezone": timezone,
+        },
+        headers=user.headers,
+        cookies=user.cookies,
+    )
+
+
+def test_a_schedule_preview_gives_the_runs_that_a_save_would_store(
+    admin_user: DATestUser,
+) -> None:
+    payload = {"time_of_day": "09:00", "weekdays": [1, 2, 3, 4, 5]}
+    preview = _preview(admin_user, "daily_weekly", payload, "America/Los_Angeles")
+    preview.raise_for_status()
+    created = _create_task(
+        admin_user,
+        editor_mode="daily_weekly",
+        editor_payload=payload,
+        timezone="America/Los_Angeles",
+    )
+    created.raise_for_status()
+    after = datetime.now(tz=ZoneInfo("UTC"))
+
+    def ahead(runs: list[str]) -> list[str]:
+        return [run for run in runs if datetime.fromisoformat(run) > after]
+
+    # A fire between the two requests leaves the window of the preview
+    # first; the runs that are still ahead must agree.
+    previewed, stored = (
+        ahead(preview.json()["next_runs"]),
+        ahead(created.json()["next_runs"]),
+    )
+    assert preview.json()["error"] is None
+    assert (
+        preview.json()["human_readable_schedule"]
+        == created.json()["human_readable_schedule"]
+    )
+    assert len(previewed) >= 2
+    assert previewed == stored[: len(previewed)]
+
+
+def test_a_schedule_preview_describes_a_cron_schedule(admin_user: DATestUser) -> None:
+    preview = _preview(admin_user, "advanced", {"cron": "30 8 * * 1"}, "Asia/Tokyo")
+    preview.raise_for_status()
+    body = preview.json()
+
+    assert body["error"] is None
+    assert body["human_readable_schedule"] == "Every week on Monday at 8:30 AM"
+    local_runs = [
+        datetime.fromisoformat(run).astimezone(ZoneInfo("Asia/Tokyo"))
+        for run in body["next_runs"]
+    ]
+    assert [b - a for a, b in pairwise(local_runs)] == [timedelta(days=7)] * 2
+    assert all(
+        (run.isoweekday(), run.hour, run.minute) == (1, 8, 30) for run in local_runs
+    )
+
+
+def test_an_interval_preview_counts_from_now(admin_user: DATestUser) -> None:
+    before = datetime.now(tz=ZoneInfo("UTC"))
+    preview = _preview(admin_user, "interval", {"unit": "minutes", "every": 75})
+    preview.raise_for_status()
+    after = datetime.now(tz=ZoneInfo("UTC"))
+    runs = [datetime.fromisoformat(run) for run in preview.json()["next_runs"]]
+
+    assert preview.json()["human_readable_schedule"] == "Every 75 minutes"
+    assert [b - a for a, b in pairwise(runs)] == [timedelta(minutes=75)] * 2
+    step = timedelta(minutes=75)
+    assert (
+        before.replace(second=0, microsecond=0) + step
+        <= runs[0]
+        <= after.replace(second=0, microsecond=0) + step
+    )
+
+
+@pytest.mark.parametrize(
+    ("editor_mode", "editor_payload", "error"),
+    [
+        (
+            "advanced",
+            {"cron": "0 9 * * 8"},
+            "The day of week field '8' is not valid. Use 0-7 or SUN-SAT.",
+        ),
+        (
+            "advanced",
+            {"cron": "0 25 * * *"},
+            "The hour field '25' is not valid. Use 0-23.",
+        ),
+        (
+            "advanced",
+            {"cron": "0 9 * *"},
+            "Cron expression must have exactly 5 fields",
+        ),
+        (
+            "advanced",
+            {"cron": "0 9 30 2 *"},
+            "The schedule has no run in the next 10 years. Onyx looks 10 years ahead.",
+        ),
+        (
+            "interval",
+            {"unit": "days", "every": 2},
+            "time_of_day is required when unit == 'days'",
+        ),
+    ],
+)
+def test_a_schedule_preview_gives_the_reason_that_a_save_refuses(
+    admin_user: DATestUser,
+    editor_mode: str,
+    editor_payload: dict[str, Any],
+    error: str,
+) -> None:
+    preview = _preview(admin_user, editor_mode, editor_payload)
+    preview.raise_for_status()
+
+    assert preview.json() == {
+        "human_readable_schedule": None,
+        "next_runs": [],
+        "error": error,
+        "min_interval_minutes": 60,
+    }
+    assert _create_task(
+        admin_user, editor_mode=editor_mode, editor_payload=editor_payload
+    ).status_code in (400, 422)
+
+
+def test_a_schedule_preview_rejects_an_unknown_mode_or_timezone(
+    admin_user: DATestUser,
+) -> None:
+    assert _preview(admin_user, "yearly", {"cron": "0 9 * * *"}).status_code == 422
+    assert (
+        _preview(
+            admin_user, "advanced", {"cron": "0 9 * * *"}, "Mars/Olympus_Mons"
+        ).status_code
+        == 422
+    )

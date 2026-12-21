@@ -15,7 +15,8 @@ import {
 } from "@opal/components";
 import type { RichStr } from "@opal/types";
 import { errorHandlingFetcher, fetchErrorDetail } from "@/lib/fetcher";
-import { getLanguageFromPath } from "@/lib/codeHighlight/language";
+import { getLanguageFromPath } from "@onyx-ai/shared/utils";
+import { indentJson } from "@/lib/filePreview/indentJson";
 import {
   readUploadedFileText,
   type PreparedSkillFilesUpload,
@@ -38,6 +39,12 @@ export function firstLines(text: string): [string, boolean] {
 
 export function isMarkdownPath(path: string): boolean {
   return getLanguageFromPath(path) === "markdown";
+}
+
+/** A JSON file that is on one line, indented so that a person can read it.
+ * Any other text as it is. */
+export function readableText(path: string, text: string): string {
+  return getLanguageFromPath(path) === "json" ? indentJson(text) : text;
 }
 
 /** The path in the skill that a link in the file at `from` names. Null for
@@ -218,15 +225,25 @@ interface FileTextProps {
   text: string;
   rendered: boolean;
   links: Partial<Components>;
+  /** The note under a text cut at `MAX_SHOWN_LINES`, where the reader has
+   * another way to the whole file. */
+  truncatedNote?: string | RichStr;
 }
 
-/** The source highlighted by its extension, or a markdown file rendered. */
-function FileText({ path, text, rendered, links }: FileTextProps) {
+/** The source highlighted by its extension, or a markdown file rendered. It
+ * fills the viewer pane, which scrolls it. */
+export function FileText({
+  path,
+  text,
+  rendered,
+  links,
+  truncatedNote,
+}: FileTextProps) {
   const t = useTranslations("customize.skillPage.contents");
-  const [shown, cut] = firstLines(text);
+  const [shown, cut] = firstLines(readableText(path, text));
   const markdown = rendered && isMarkdownPath(path);
   const lines = useCodeLines(markdown ? "" : shown, getLanguageFromPath(path));
-  const truncated = t("truncated", { count: MAX_SHOWN_LINES });
+  const truncated = truncatedNote ?? t("truncated", { count: MAX_SHOWN_LINES });
   if (markdown)
     return (
       <>
@@ -239,8 +256,8 @@ function FileText({ path, text, rendered, links }: FileTextProps) {
       </>
     );
   return (
-    <CodePanel>
-      <CodePanel.Lines lineNumbers lines={lines} copyText={text} />
+    <CodePanel bare>
+      <CodePanel.Lines lineNumbers grow lines={lines} copyText={text} />
       {cut && <CodePanel.Footer title={truncated} />}
     </CodePanel>
   );

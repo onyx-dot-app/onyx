@@ -52,6 +52,12 @@ Controlled sidebar that handles three viewport sizes:
 `flex-1 overflow-auto` scrollable slot inside `App`. Place page content here.
 Accepts all standard `div` props.
 
+The slot clips at its end. A page with content there that paints outside its
+box, such as a shadow, puts `data-bleed-bottom` on its root (the slot's child,
+or that child's child). The slot then clips 1.25rem lower, under the footer.
+The root takes the extra room with `box-content pb-5 -mb-5`, so the page's
+content keeps its height and the slot does not scroll.
+
 ### LeftPanel / RightPanel
 
 Permanent `shrink-0` columns that push `App` rather than overlaying it.

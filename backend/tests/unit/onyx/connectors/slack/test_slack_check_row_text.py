@@ -122,6 +122,7 @@ def test_variants_of_a_probe_share_one_row() -> None:
 def test_sign_in_and_grid_listing_unlock_the_form() -> None:
     assert {check.check_id for check in _ALL_CHECKS if check.validates_binding} == {
         "slack_token_auth",
+        "slack_org_admin_token_auth",
         "slack_grid_workspace_listing",
     }
 

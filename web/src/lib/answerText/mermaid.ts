@@ -1,4 +1,5 @@
 import { mermaidThemeConfig } from "@/lib/answerText/mermaidTheme";
+import { readThemeTokens } from "@/lib/appearance/themeTokens";
 
 export type MermaidTheme = "light" | "dark";
 
@@ -95,13 +96,15 @@ export function scopedDiagramCss(
     .join("\n");
 }
 
+interface RenderEntry {
+  promise: Promise<MermaidRender>;
+  result?: MermaidRender;
+}
+
 // Renders by source and theme, for the interface font they were drawn in.
 const cache = {
   font: "",
-  entries: new Map<
-    string,
-    { promise: Promise<MermaidRender>; result?: MermaidRender }
-  >(),
+  entries: new Map<string, RenderEntry>(),
 };
 // Mermaid keeps global state while it renders, so one render runs at a time.
 let queue: Promise<unknown> = Promise.resolve();
@@ -121,6 +124,10 @@ export function cachedMermaid(
   return cache.entries.get(`${theme}\n${source}`)?.result;
 }
 
+function pageTheme(): MermaidTheme {
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
 async function renderNow(
   source: string,
   fontFamily: string
@@ -133,12 +140,8 @@ async function renderNow(
   ]);
   // The page's theme now. next-themes sets its class in an effect that runs
   // after the effect that asked for this render, so it can differ.
-  const theme: MermaidTheme = document.documentElement.classList.contains(
-    "dark"
-  )
-    ? "dark"
-    : "light";
-  const style = getComputedStyle(document.documentElement);
+  const theme = pageTheme();
+  const token = readThemeTokens();
   // Token values can be any CSS colour (`gray`, `#fff9`): the browser
   // computes each one to rgb() on a probe. A theme error rejects, like a
   // failed import: it is not a property of the source.
@@ -147,7 +150,7 @@ async function renderNow(
   try {
     config = mermaidThemeConfig(
       (name) => {
-        const value = style.getPropertyValue(`--${name}`).trim();
+        const value = token(name);
         if (!value) return "";
         probe.style.color = value;
         return getComputedStyle(probe).color;
@@ -320,10 +323,7 @@ export function renderMermaid(
   source: string,
   theme: MermaidTheme
 ): Promise<MermaidRender> {
-  const fontFamily =
-    getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-interface")
-      .trim() || "sans-serif";
+  const fontFamily = readThemeTokens()("font-interface") || "sans-serif";
   if (fontFamily !== cache.font) {
     cache.entries.clear();
     cache.font = fontFamily;
@@ -338,18 +338,24 @@ export function renderMermaid(
   const task = () => renderNow(source, fontFamily);
   const run = queue.then(task, task);
   queue = run.catch(() => undefined);
-  const entry: { promise: Promise<MermaidRender>; result?: MermaidRender } = {
-    promise: run.then(({ render }) => render),
+  const entry: RenderEntry = {
+    promise: run.then(({ render, theme: drawn }) => {
+      if (drawn === theme) {
+        entry.result = render;
+      } else {
+        forget();
+        // A second switch can reuse this pending request. If its theme
+        // is current again, draw with the current tokens before delivery.
+        if (pageTheme() === theme) return renderMermaid(source, theme);
+      }
+      return render;
+    }),
   };
   const forget = () => {
     if (cache.entries.get(key) === entry) cache.entries.delete(key);
   };
   cache.entries.set(key, entry);
-  run.then((done) => {
-    entry.result = done.render;
-    // Drawn in another theme than asked for: not this key's render.
-    if (done.theme !== theme) forget();
-  }, forget);
+  run.catch(forget);
   const oldest = cache.entries.keys().next().value;
   if (cache.entries.size > MERMAID_CACHE_LIMIT && oldest !== undefined) {
     cache.entries.delete(oldest);

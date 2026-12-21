@@ -106,6 +106,28 @@ Kubernetes API, so no other Onyx pod gets that access.
 {{- end }}
 
 {{/*
+Pod-spec line that turns off the service account token for a component that
+makes no Kubernetes API call. Pass (list $ "<values key>" <its values>).
+"<values key>.automountServiceAccountToken" (true or false) overrides it.
+Without an override, no line renders, so the service account decides, when
+the values show a possible user of the token: pod annotations (a secret
+injector such as the Vault agent refuses a pod without it), or the token path.
+Cloud workload identities use a separate token volume or a metadata server.
+*/}}
+{{- define "onyx.automountServiceAccountToken" -}}
+{{- $ctx := index . 0 -}}
+{{- $values := index . 2 | default dict -}}
+{{- $override := toString $values.automountServiceAccountToken | replace "<nil>" "" -}}
+{{- if has $override (list "true" "false") -}}
+automountServiceAccountToken: {{ $override }}
+{{- else if $override -}}
+{{- fail (printf "%s.automountServiceAccountToken must be true, false or empty, not %q" (index . 1) $override) -}}
+{{- else if not (or $values.podAnnotations (contains "kubernetes.io/serviceaccount" (toJson (list $values $ctx.Values.configMap)))) -}}
+automountServiceAccountToken: false
+{{- end -}}
+{{- end }}
+
+{{/*
 Render a container securityContext. Kubernetes rejects
 allowPrivilegeEscalation=false alongside privileged or CAP_SYS_ADMIN, so the
 default is dropped when an override asks for either.
@@ -130,15 +152,41 @@ Set secret name
 Create env vars from secrets (global secrets only — skips entries with allPods: false)
 */}}
 {{- define "onyx.envSecrets" -}}
-    {{- range $secretSuffix, $secretContent := .Values.auth }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" list) }}
+{{- end }}
+
+{{/*
+The global secrets for the web server and the model servers, which use no data
+store, sign-in or email credential. Entries that a deployment adds under auth
+stay, for example a model registry token.
+*/}}
+{{- define "onyx.envSecretsNonBackend" -}}
+{{- $backendOnly := list
+    "POSTGRES_USER" "POSTGRES_PASSWORD"
+    "DB_READONLY_USER" "DB_READONLY_PASSWORD"
+    "REDIS_PASSWORD"
+    "S3_AWS_ACCESS_KEY_ID" "S3_AWS_SECRET_ACCESS_KEY"
+    "OPENSEARCH_ADMIN_USERNAME" "OPENSEARCH_ADMIN_PASSWORD"
+    "OAUTH_CLIENT_ID" "OAUTH_CLIENT_SECRET"
+    "SMTP_PASS"
+    "USER_AUTH_SECRET" }}
+{{- include "onyx.envSecretsExcept" (dict "auth" .Values.auth "except" $backendOnly) }}
+{{- end }}
+
+{{- define "onyx.envSecretsExcept" -}}
+    {{- $except := .except }}
+    {{- range $secretSuffix, $secretContent := .auth }}
     {{- $allPods := or (not (hasKey $secretContent "allPods")) (ne (toString $secretContent.allPods) "false") }}
     {{- if and (ne $secretSuffix "metricsAuth") (ne (toString $secretContent.enabled) "false") ($secretContent.secretKeys) $allPods }}
     {{- range $name, $key := $secretContent.secretKeys }}
-- name: {{ $name | upper | replace "-" "_" | quote }}
+    {{- $envName := $name | upper | replace "-" "_" }}
+    {{- if not (has $envName $except) }}
+- name: {{ $envName | quote }}
   valueFrom:
     secretKeyRef:
       name: {{ include "onyx.secretName" $secretContent }}
       key: {{ default $name $key }}
+    {{- end }}
     {{- end }}
     {{- end }}
     {{- end }}
@@ -326,6 +374,15 @@ or an api or celery_shared image tag that overrides it. A "latest" or
 {{- end }}
 
 {{/*
+The Onyx image tag: global.version, else the chart appVersion. A published
+chart carries a release tag as its appVersion, so a default install runs
+that release and does not follow the moving "latest" image tag.
+*/}}
+{{- define "onyx.appVersion" -}}
+{{- toString (.Values.global.version | default .Chart.AppVersion) -}}
+{{- end }}
+
+{{/*
 "true" when global.version is unset, empty, "latest" or "latest-dev". A published
 chart carries the newest stable Onyx tag as its appVersion
 (helm-chart-releases.yml), the release that "latest" points at. It says
@@ -424,10 +481,13 @@ otherwise.
 {{- if include "onyx.harnessSandboxEnabled" . -}}true{{- end -}}
 {{- end }}
 
-{{/* The craft-runtime container image of harness sandbox pods. Releases publish it as <Onyx tag>-container. */}}
+{{- define "onyx.sandboxContainerTag" -}}
+{{- printf "%s-container" (include "onyx.appVersion" .) -}}
+{{- end }}
+
 {{- define "onyx.harnessSandboxImage" -}}
 {{- $image := (.Values.harnessSandbox | default dict).image | default dict -}}
-{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (printf "%s-container" (toString (.Values.global.version | default .Chart.AppVersion)))) -}}
+{{- printf "%s:%s" ($image.repository | default "onyxdotapp/craft-runtime") ($image.tag | default (include "onyx.sandboxContainerTag" .)) -}}
 {{- end }}
 
 {{- define "onyx.harnessSandboxDaemonPort" -}}
@@ -815,18 +875,6 @@ Secret with the metrics token in the agent namespace (Secrets are namespaced).
 */}}
 {{- define "onyx.craftHostAgentMetricsSecret" -}}
 {{- (dig "hostAgent" "metrics" "authExistingSecret" "" (.Values.craft | default dict)) | default (printf "%s-metrics-auth" (include "onyx.resourceName" (list . "craft-fc-host-agent"))) -}}
-{{- end }}
-
-{{/*
-Image and pull policy of the Firecracker preflight check, unless
-craft.firecrackerPreflight.image sets its own.
-*/}}
-{{- define "onyx.sandboxImage" -}}
-{{- (index .Values.configMap "SANDBOX_CONTAINER_IMAGE") | default (printf "onyxdotapp/sandbox:%s" (.Values.global.version | default .Chart.AppVersion)) -}}
-{{- end }}
-
-{{- define "onyx.sandboxImagePullPolicy" -}}
-{{- (index .Values.configMap "SANDBOX_IMAGE_PULL_POLICY") | default .Values.global.pullPolicy -}}
 {{- end }}
 
 {{/* Sandbox callbacks stay inside Kubernetes unless the operator sets a URL. */}}
@@ -1272,7 +1320,7 @@ legacy copy pod, so any edit here reruns the copy.
 {{- define "onyx.objectStore.waitInitContainer" -}}
 {{- $ctx := .ctx -}}
 - name: wait-for-object-store
-  image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default $ctx.Values.global.version }}"
+  image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default (include "onyx.appVersion" $ctx) }}"
   imagePullPolicy: {{ $ctx.Values.global.pullPolicy }}
   command:
     - python
@@ -1349,7 +1397,7 @@ spec:
     {{- include "onyx.objectStore.waitInitContainer" (dict "ctx" $ctx "resources" $copy.resources "securityContext" $ctx.Values.api.securityContext) | nindent 4 }}
   containers:
     - name: legacy-minio-copy
-      image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default $ctx.Values.global.version }}"
+      image: "{{ $ctx.Values.api.image.repository }}:{{ $ctx.Values.api.image.tag | default (include "onyx.appVersion" $ctx) }}"
       imagePullPolicy: {{ $ctx.Values.global.pullPolicy }}
       command: ["python", "-m", "onyx.file_store.legacy_copy"]
       {{- /* The same config and secrets as the app, so the copy reaches both stores as it does. */}}
@@ -1405,7 +1453,7 @@ chart deploys none for them. A "latest" tag is the chart appVersion
 */}}
 {{- define "onyx.docconversion.deployed" -}}
 {{- $worker := .Values.celery_worker_docconversion -}}
-{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default .Values.global.version | default "latest") -}}
+{{- $tag := toString (dig "image" "tag" "" (.Values.celery_shared | default dict) | default (include "onyx.appVersion" .)) -}}
 {{- if eq (trimSuffix "-dev" $tag) "latest" -}}{{- $tag = toString .Chart.AppVersion -}}{{- end -}}
 {{- if and .Values.vectorDB.enabled (not (include "onyx.craftPreV6Version" $tag)) (or $worker.autoscaling.enabled (gt (int $worker.replicaCount) 0)) -}}
 true

@@ -7,7 +7,7 @@
 # Build context: a directory with the build-rootfs.sh output (rootfs.ext4 and
 # manifest.json, built without --ca), busybox (the static busybox of that
 # root drive, /craft-fc/bin/busybox) and install-rootfs.sh from this
-# directory. .github/workflows/craft-fc-rootfs.yml makes it.
+# directory. .github/workflows/sandbox-rootfs.yml makes it.
 FROM scratch
 COPY busybox /craft-fc-rootfs/busybox
 COPY install-rootfs.sh /craft-fc-rootfs/install

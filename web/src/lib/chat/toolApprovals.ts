@@ -22,6 +22,8 @@ import type { Message } from "@/app/app/types";
 import type { ApprovalDecisionResponse } from "@/lib/chat/types";
 import { type CachedRead, readOnce } from "@/lib/chat/packetReads";
 import {
+  browserSwitchTarget,
+  isOffer,
   readToolQuestions,
   type ToolQuestionStatus,
 } from "@/lib/chat/toolQuestions";
@@ -116,7 +118,10 @@ export type ToolRequestEntry = {
       outcome: ToolApprovalResolved["outcome"] | null;
     }
   | {
-      kind: "question";
+      /** "offer": a card that offers an app to connect or a browser to
+       * switch to. It does not pause its response: only the requests dock
+       * shows it. */
+      kind: "question" | "offer";
       request: ToolQuestionRequest;
       outcome: ToolQuestionResolved["outcome"] | null;
     }
@@ -145,7 +150,7 @@ export function readToolRequests(packets: Packet[]): ToolRequestEntry[] {
     ),
     ...readToolQuestions(packets).entries.map(
       (entry): ToolRequestEntry => ({
-        kind: "question",
+        kind: isOffer(entry.request) ? "offer" : "question",
         id: entry.request.question_request_id,
         turnIndex: entry.turnIndex,
         agentName: entry.request.agent_name,
@@ -207,7 +212,7 @@ export function toolRequestState(
   entry: Pick<ToolRequestEntry, "kind" | "outcome">,
   local: LocalDecision | undefined
 ): ToolRequestState {
-  if (entry.kind === "question")
+  if (entry.kind !== "approval")
     return entry.outcome !== null
       ? RAN
       : local === undefined
@@ -262,7 +267,7 @@ export function stepRequestState(
   // The step's latest decided approval request, if none waits.
   let decided: StepRequestState = null;
   for (const entry of entries) {
-    if (entry.agentName !== null) continue;
+    if (entry.agentName !== null || entry.kind === "offer") continue;
     const state = states.get(entry.id);
     if (state?.kind === "waiting") {
       if (entry.kind !== "approval")
@@ -329,30 +334,55 @@ export type WaitingToolRequest = ToolRequestEntry & {
 };
 
 /**
- * Every approval request and question on the selected branch that waits for
- * the user, the replies' own and their background subagents', oldest
- * response first and by turn within a response. With no local decisions it
+ * Every approval request, question and app offer on the selected branch that
+ * waits for the user, the replies' own and their background subagents',
+ * oldest response first and by turn within a response. With no local decisions it
  * lists every request that the server has not resolved.
  */
 export function readWaitingToolRequests(
   tree: MessageTreeState,
-  local: LocalDecisions
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
 ): WaitingToolRequest[] {
+  return readToolRequestLists(tree, local, chain).waiting;
+}
+
+export function isExampleRequest(id: string): boolean {
+  return id.startsWith("dev-");
+}
+
+// A gallery preview can fill an empty dock. It must never block the
+// composer, count as a pending run, or hide a live request.
+export function readToolRequestLists(
+  tree: MessageTreeState,
+  local: LocalDecisions,
+  chain = getLatestMessageChain(tree)
+) {
   const waiting: WaitingToolRequest[] = [];
+  const examples: WaitingToolRequest[] = [];
+  // A new offer of an app ends the app's open card, which an earlier
+  // response can hold, so a question's resolution counts on any response.
+  const resolvedQuestions = new Set<string>();
   function collect(response: Message, multiModel: boolean) {
+    for (const { obj } of response.packets)
+      if (obj.type === PacketType.TOOL_QUESTION_RESOLVED)
+        resolvedQuestions.add(obj.question_request_id);
     const found = readToolRequests(response.packets).filter(
       (entry) =>
+        (entry.kind !== "offer" ||
+          !browserSwitchTarget(entry.request) ||
+          response.nodeId === chain.at(-1)?.nodeId) &&
         toolRequestState(entry, localDecision(local, entry)).kind === "waiting"
     );
     // A stable sort keeps packet order within a turn.
-    waiting.push(
-      ...found
-        .sort((a, b) => a.turnIndex - b.turnIndex)
-        .map((entry) => ({ ...entry, response, multiModel }))
-    );
+    for (const entry of found.sort((a, b) => a.turnIndex - b.turnIndex)) {
+      const item = { ...entry, response, multiModel };
+      if (!isExampleRequest(entry.id)) waiting.push(item);
+      else if (entry.kind !== "offer") examples.push(item);
+    }
   }
   let multiModelQuestion: number | null = null;
-  for (const message of getLatestMessageChain(tree)) {
+  for (const message of chain) {
     if (message.type === "user") {
       const answers = getMultiModelChildren(message, tree);
       multiModelQuestion = answers ? message.nodeId : null;
@@ -364,7 +394,13 @@ export function readWaitingToolRequests(
       collect(message, false);
     }
   }
-  return waiting;
+  const unresolved = (request: WaitingToolRequest) =>
+    request.kind === "approval" || !resolvedQuestions.has(request.id);
+  const live = waiting.filter(unresolved);
+  return {
+    waiting: live,
+    dock: live.length ? live : examples.filter(unresolved),
+  };
 }
 
 /**

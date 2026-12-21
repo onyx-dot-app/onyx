@@ -17,7 +17,7 @@ from onyx.server.manage.llm.models import (
 _SAMPLE = {
     "object": "list",
     "data": [
-        {"id": "openai-main/gpt-4o-mini", "object": "model", "owned_by": "openai-main"},
+        {"id": "openai-main/gpt-6-luna", "object": "model", "owned_by": "openai-main"},
         {"id": "anthropic-main/claude-sonnet-4-5", "object": "model"},
         {"id": "openai-main/text-embedding-3-small", "object": "model"},
         {"id": "", "object": "model"},
@@ -37,7 +37,7 @@ def _fetch(
         ) as mock_fetch,
         patch(
             "onyx.server.manage.llm.api.catalog_model_supports_image_input",
-            side_effect=lambda model_id, _provider: "gpt-4o" in model_id,
+            side_effect=lambda model_id, _provider: "gpt-6-luna" in model_id,
         ),
         patch(
             "onyx.server.manage.llm.api.model_is_reasoning_model",
@@ -68,15 +68,15 @@ def test_namespaced_ids_pass_through_and_non_chat_ids_are_dropped() -> None:
     results, _ = _fetch()
     assert [m.name for m in results] == [
         "anthropic-main/claude-sonnet-4-5",
-        "openai-main/gpt-4o-mini",
+        "openai-main/gpt-6-luna",
     ]
     assert all(m.display_name == m.name for m in results)
 
 
 def test_capabilities_come_from_the_catalog() -> None:
     by_name = {m.name: m for m in _fetch()[0]}
-    assert by_name["openai-main/gpt-4o-mini"].supports_image_input is True
-    assert by_name["openai-main/gpt-4o-mini"].supports_reasoning is False
+    assert by_name["openai-main/gpt-6-luna"].supports_image_input is True
+    assert by_name["openai-main/gpt-6-luna"].supports_reasoning is False
     assert by_name["anthropic-main/claude-sonnet-4-5"].supports_reasoning is True
     # The listing carries no context length, so it resolves from the catalog later.
     assert all(m.max_input_tokens is None for m in by_name.values())

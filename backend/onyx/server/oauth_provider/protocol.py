@@ -1,3 +1,5 @@
+import hashlib
+import ipaddress
 import json
 import re
 import secrets
@@ -34,7 +36,9 @@ from onyx.auth.oauth_provider import (
     parse_oauth_provider_token,
 )
 from onyx.db.oauth_provider import (
+    OAUTH_PROVIDER_CLIENT_METADATA_FIELDS,
     OAUTH_PROVIDER_STORAGE_ERRORS,
+    OAuthProviderRegistrationLimitError,
     oauth_provider_tenant_has_members,
 )
 from onyx.oauth_provider.config import (
@@ -48,13 +52,14 @@ from onyx.server.oauth_provider.provider import (
     OnyxOAuthProvider,
 )
 from onyx.utils.audit import AuditAction, AuditOutcome, emit_audit_event
+from onyx.utils.client_ip import get_client_ip
 from onyx.utils.logger import setup_logger
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 
 logger = setup_logger()
 
 _MAX_BODY_BYTES = 16 * 1024
+_MAX_REGISTRATION_BYTES = 4 * 1024
 _MAX_FORM_FIELDS = 16
 _PKCE_VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 _CORS = {
@@ -87,10 +92,10 @@ def _service_unavailable() -> JSONResponse:
     )
 
 
-async def _read_body(request: Request) -> bytes:
+async def _read_body(request: Request, limit: int = _MAX_BODY_BYTES) -> bytes:
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > _MAX_BODY_BYTES:
+        if len(body) + len(chunk) > limit:
             raise ValueError("OAuth request is too large")
         body.extend(chunk)
     return bytes(body)
@@ -145,6 +150,22 @@ def _no_duplicate_json_keys(pairs: list[tuple[str, object]]) -> dict[str, object
     return result
 
 
+def _registration_source(request: Request) -> str | None:
+    """Hash of the sender's network: the IPv4 address or the IPv6 /64. None
+    when the request has no public client address, because Onyx cannot tell
+    the senders on a private network apart."""
+    client_ip = get_client_ip(request)
+    if client_ip is None:
+        return None
+    address = ipaddress.ip_address(client_ip)
+    network = (
+        ipaddress.ip_network(f"{address}/64", strict=False)
+        if address.version == 6
+        else address
+    )
+    return hashlib.sha256(f"oauth-provider-registration:{network}".encode()).hexdigest()
+
+
 # The OAuth specifications define these endpoints, and their handlers read raw
 # requests, so the OpenAPI schema has no useful types for them.
 router = APIRouter(
@@ -192,10 +213,16 @@ async def register(request: Request) -> Response:
         ):
             raise ValueError("Expected JSON client metadata")
         payload = json.loads(
-            await _read_body(request), object_pairs_hook=_no_duplicate_json_keys
+            await _read_body(request, _MAX_REGISTRATION_BYTES),
+            object_pairs_hook=_no_duplicate_json_keys,
         )
         if not isinstance(payload, dict):
             raise ValueError("Expected a client metadata object")
+        payload = {
+            key: value
+            for key, value in payload.items()
+            if key in OAUTH_PROVIDER_CLIENT_METADATA_FIELDS
+        }
         if "token_endpoint_auth_method" not in payload:
             payload["token_endpoint_auth_method"] = "none"
         if "scope" not in payload:
@@ -206,10 +233,18 @@ async def register(request: Request) -> Response:
             client_id=secrets.token_urlsafe(32),
             client_id_issued_at=int(time.time()),
         )
-        await OnyxOAuthProvider(settings).register_client(client)
+        await OnyxOAuthProvider(settings).register_client(
+            client, source=_registration_source(request)
+        )
     except RegistrationError as error:
         return _oauth_error(
             error.error, error.error_description or "Invalid client metadata"
+        )
+    except OAuthProviderRegistrationLimitError:
+        return _oauth_error(
+            "temporarily_unavailable",
+            "Too many new clients that await approval. Try again later.",
+            HTTPStatus.TOO_MANY_REQUESTS,
         )
     except (ValueError, ValidationError):
         return _oauth_error("invalid_client_metadata", "Invalid client metadata")
@@ -346,15 +381,13 @@ async def revoke(request: Request) -> Response:
         if "resource" in values:
             canonical_mcp_resource(values["resource"], settings)
         parsed = parse_oauth_provider_token(values.get("token", ""))
-        known = parsed is not None and await run_in_threadpool(
+        tenant_id = None
+        if parsed is not None and await run_in_threadpool(
             oauth_provider_tenant_has_members, parsed.tenant_id
-        )
-        tenant_id = (
-            parsed.tenant_id
-            if parsed is not None and known
-            else POSTGRES_DEFAULT_SCHEMA
-        )
-        if not known:
+        ):
+            tenant_id = parsed.tenant_id
+        else:
+            # Still authenticate the client, but there is no workspace to query.
             values["token"] = ""
         values.setdefault("client_secret", "")
         context_token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)

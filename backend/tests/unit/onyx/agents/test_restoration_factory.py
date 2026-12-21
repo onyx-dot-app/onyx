@@ -32,6 +32,7 @@ from onyx.agents.tools import (
 from onyx.chat.agent import ChatFeature
 from onyx.chat.checkpoint import CheckpointVersionError
 from onyx.chat.models import PersonaPromptConfig
+from onyx.chat.prompt_utils import callable_tools
 from onyx.chat.restoration import restore_chat_agent
 from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, resume_failure
 from onyx.context.models import UserInfo, UserMemoryContext
@@ -55,13 +56,17 @@ from onyx.llm.models import (
 from onyx.skills.models import ChatSkill
 from onyx.tools.constants import EXECUTE_CODE_TOOL_NAME, WAIT_TOOL_NAME
 from onyx.tools.interface import Tool
-from onyx.tools.models import CapabilityEntry, ToolContext
+from onyx.tools.models import CapabilityEntry, CodeModeExposure, ToolContext
 from onyx.tools.tool_implementations.code_mode.shapes import CODE_MODE_SHAPES
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
 from onyx.tools.tool_implementations.question.shapes import (
     QUESTION_SHAPES,
     QuestionShape,
 )
+from onyx.tools.tool_implementations.scheduled_tasks.scheduled_task_tools import (
+    scheduled_task_tools,
+)
+from onyx.tools.tool_implementations.scheduled_tasks.shapes import SCHEDULE_TOOL_NAMES
 from onyx.tools.tool_implementations.skills.skill_tools import (
     SKILL_READ_SHAPES,
     SkillsListTool,
@@ -350,9 +355,11 @@ def _chat_feature(
     code_mode: bool = False,
     tools: list[Tool] | None = None,
     create_subagent: Callable[[], Agent] | None = None,
+    chat_skills: list[ChatSkill] | None = None,
 ) -> ChatFeature:
     return ChatFeature(
         create_subagent=create_subagent,
+        chat_skills=chat_skills or [],
         messages=[],
         tools=tools or [EchoTool()],
         code_mode=code_mode,
@@ -558,6 +565,11 @@ def test_a_program_parked_under_one_family_ends_truthfully_under_the_other(
     assert results == [STOPPED_CALL_MESSAGE]
 
 
+_TRIAGE = ChatSkill(
+    name="triage", folder="triage", description="Sort.", version_id=uuid4()
+)
+
+
 @pytest.fixture
 def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     """A user whose current skills are one skill, as the skill tools and
@@ -568,11 +580,7 @@ def _user_skills(monkeypatch: pytest.MonkeyPatch) -> User:
     )
     monkeypatch.setattr(
         "onyx.tools.tool_implementations.skills.skill_tools.list_chat_skills",
-        lambda _session, _user, **_kwargs: [
-            ChatSkill(
-                name="triage", folder="triage", description="Sort.", version_id=uuid4()
-            )
-        ],
+        lambda _session, _user, **_kwargs: [_TRIAGE],
     )
     return User(id=uuid4())
 
@@ -584,7 +592,9 @@ def test_restored_chat_offers_the_skill_tools_once(_user_skills: User) -> None:
         tools=[
             EchoTool(),
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -617,9 +627,12 @@ def test_code_mode_offers_the_skill_tools_as_program_functions(
     agent = _chat_feature(
         llm,
         code_mode=True,
+        chat_skills=[_TRIAGE],
         tools=[
             SkillsListTool(
-                _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
+                _user_skills,
+                SKILL_READ_SHAPES[ToolFamily.OPENAI],
+                with_sandbox=False,
             ),
             SkillsReadTool(
                 _user_skills, SKILL_READ_SHAPES[ToolFamily.OPENAI], with_sandbox=False
@@ -670,6 +683,67 @@ def test_restored_chat_keeps_its_agent_tools_at_its_depth(
     assert ("list_agents" in names) == agent_tools
     assert ("spawn_agent" in names) == (agent_tools and depth < MAX_CHILD_DEPTH)
     assert child_depths == ([depth + 1] if agent_tools else [])
+
+
+@pytest.mark.parametrize("had_them", [True, False])
+@pytest.mark.parametrize("code_mode", [True, False])
+def test_a_restored_root_keeps_its_scheduled_task_tools(
+    code_mode: bool, had_them: bool
+) -> None:
+    """In code mode the scheduled task tools are deferred program functions,
+    so the saved step does not name them; the saved state says that the root
+    had them."""
+    llm = ScriptedLLM([Delta(content="done")])
+    schedule_tools = partial(scheduled_task_tools, user_id=uuid4(), can_ask=True)
+    original = ChatFeature(
+        messages=[],
+        tools=[EchoTool()],
+        code_mode=code_mode,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+        schedule_tools=schedule_tools if had_them else None,
+    )
+    offered = {tool.name for tool in original.application_tools}
+    scheduled = {
+        tool.name: tool
+        for tool in callable_tools(original.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    }
+    assert bool(scheduled) == had_them
+    if code_mode:
+        assert not offered & SCHEDULE_TOOL_NAMES
+        assert {tool.code_mode_exposure for tool in scheduled.values()} <= {
+            CodeModeExposure.DEFERRED
+        }
+    state = original.capture_state().model_dump(mode="json")
+
+    rebuilt = restore_chat_agent(
+        _suspended(original.agent(AgentState()), state),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        schedule_tools=schedule_tools,
+    )
+    rebuilt_feature = rebuilt.feature
+    assert isinstance(rebuilt_feature, ChatFeature)
+    assert {
+        tool.name
+        for tool in callable_tools(rebuilt_feature.application_tools)
+        if tool.name in SCHEDULE_TOOL_NAMES
+    } == scheduled.keys()
 
 
 @pytest.mark.parametrize("use_memories", [True, False])
@@ -728,3 +802,53 @@ def test_a_resumed_chat_reads_memory_only_while_this_turn_allows_it(
     ).feature
     assert isinstance(rebuilt, ChatFeature)
     assert rebuilt.inject_memories is use_memories
+
+
+def test_a_root_restored_for_a_restricted_key_gets_no_agent_or_scheduled_tools() -> (
+    None
+):
+    """A run saved before its API key was restricted continues restricted:
+    the turn passes no scheduled task tools and no agent tools."""
+    llm = ScriptedLLM([Delta(content="done")])
+    original = ChatFeature(
+        create_subagent=lambda: _chat_feature(llm).agent(AgentState()),
+        messages=[],
+        tools=[EchoTool()],
+        code_mode=False,
+        custom_agent_prompt=None,
+        base_system_prompt="Base instructions",
+        context_files=ExtractedContextFiles(
+            file_texts=[],
+            image_files=[],
+            use_as_search_filter=False,
+            total_token_count=0,
+            file_metadata=[],
+            uncapped_token_count=None,
+        ),
+        persona=None,
+        user_memory_context=None,
+        llm=llm,
+        schedule_tools=partial(scheduled_task_tools, user_id=uuid4(), can_ask=True),
+    )
+    saved = {tool.name for tool in callable_tools(original.application_tools)}
+    assert "list_agents" in saved
+    assert saved & SCHEDULE_TOOL_NAMES
+    state = original.capture_state().model_dump(mode="json")
+
+    rebuilt = restore_chat_agent(
+        _suspended(original.agent(AgentState()), state),
+        0,
+        llm=llm,
+        tools=[EchoTool()],
+        user_identity=None,
+        subagent_factory=lambda _depth: pytest.fail("No agent tools"),
+        agent_types=lambda _depth: pytest.fail("No agent types"),
+        schedule_tools=None,
+        with_subagents=False,
+    )
+
+    rebuilt_feature = rebuilt.feature
+    assert isinstance(rebuilt_feature, ChatFeature)
+    assert {
+        tool.name for tool in callable_tools(rebuilt_feature.application_tools)
+    } == {EchoTool().name}

@@ -279,8 +279,10 @@ class SelectingHarnessSandbox(HarnessSandbox):
     ) -> list[SandboxPathInfo]:
         return self.backend_for(ref).stat_files(ref, paths)
 
-    def delete_file(self, ref: HarnessSandboxRef, path: str) -> bool:
-        return self.backend_for(ref).delete_file(ref, path)
+    def delete_file(
+        self, ref: HarnessSandboxRef, path: str, *, recursive: bool = False
+    ) -> bool:
+        return self.backend_for(ref).delete_file(ref, path, recursive=recursive)
 
     def session_files(self, ref: HarnessSandboxRef) -> SessionFiles:
         return self.backend_for(ref).session_files(ref)
@@ -306,9 +308,21 @@ class SelectingHarnessSandbox(HarnessSandbox):
         params: dict[str, JsonValue],
         *,
         timeout_seconds: float,
+        upload_paths: list[str] | None = None,
     ) -> dict[str, JsonValue]:
         return self.backend_for(ref).browser_call(
-            ref, method, params, timeout_seconds=timeout_seconds
+            ref,
+            method,
+            params,
+            timeout_seconds=timeout_seconds,
+            upload_paths=upload_paths,
+        )
+
+    def browser_stage_upload(
+        self, ref: HarnessSandboxRef, paths: list[str], *, timeout_seconds: float
+    ) -> list[str]:
+        return self.backend_for(ref).browser_stage_upload(
+            ref, paths, timeout_seconds=timeout_seconds
         )
 
     async def open_browser_stream(self, ref: HarnessSandboxRef) -> BrowserStream:

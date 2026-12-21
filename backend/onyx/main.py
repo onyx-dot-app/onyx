@@ -66,11 +66,13 @@ from onyx.db.engine.async_sql_engine import (
 )
 from onyx.db.engine.connection_warmup import warm_up_connections
 from onyx.db.engine.sql_engine import SqlEngine, get_session_with_current_tenant
+from onyx.db.seeding import environment
 from onyx.db.sso_provider import seed_saml_provider_from_conf_dir
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.file_store.file_store import get_default_file_store
 from onyx.hooks.registry import validate_registry
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.redis.redis_pool import log_redis_server_diagnostics
 from onyx.server.api_key.api import router as api_key_router
@@ -184,6 +186,7 @@ from onyx.server.query_and_chat.chat_browser import router as chat_browser_route
 from onyx.server.query_and_chat.chrome_browser import (
     router as chrome_browser_router,
 )
+from onyx.server.query_and_chat.dev_examples import router as dev_chat_router
 from onyx.server.query_and_chat.query_backend import admin_router as admin_query_router
 from onyx.server.query_and_chat.query_backend import basic_router as query_router
 from onyx.server.saml_multi import router as saml_multi_router
@@ -488,6 +491,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     # Initialize tracing if credentials are provided
     setup_tracing()
 
+    preload_litellm()
+
     # fill up Postgres connection pools
     await warm_up_connections()
 
@@ -686,6 +691,10 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
 
     include_router_with_global_prefix_prepended(application, password_router)
     include_router_with_global_prefix_prepended(application, chat_router)
+    if environment.LOCAL_SEEDING:
+        include_router_with_global_prefix_prepended(
+            application, dev_chat_router, prefix="/chat"
+        )
     include_router_with_global_prefix_prepended(application, chat_browser_router)
     include_router_with_global_prefix_prepended(application, chrome_browser_router)
     include_router_with_global_prefix_prepended(application, scheduled_tasks_router)

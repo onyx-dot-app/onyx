@@ -1,8 +1,9 @@
 from collections.abc import Generator
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
@@ -17,10 +18,11 @@ from onyx.db.llm import (
     upsert_decision_provider,
     upsert_llm_provider,
 )
-from onyx.db.models import Base
+from onyx.db.models import Base, Persona, User
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.manage.llm.models import (
     DecisionProviderUpsertRequest,
+    DefaultModelRequest,
     LLMProviderUpsertRequest,
     LLMProviderView,
     ModelConfigurationUpsertRequest,
@@ -291,3 +293,140 @@ def test_chat_pagination_filters_before_ranking_and_keeps_admin_catalog(
         "z-chat-054",
     ]
     assert pinned.next_offset == 50
+
+
+def _azure_request() -> LLMProviderUpsertRequest:
+    return LLMProviderUpsertRequest(
+        provider="azure",
+        deployment_name="production",
+        model_configurations=[
+            ModelConfigurationUpsertRequest(name="production", is_enabled=True),
+            ModelConfigurationUpsertRequest(name="other", is_enabled=False),
+        ],
+    )
+
+
+@pytest.mark.parametrize("source", ["default", "candidate", "direct", "retained"])
+def test_azure_limit_includes_models_enabled_by_defaults(
+    db_session: Session, source: str
+) -> None:
+    request = _azure_request()
+    if source == "default":
+        request.default_changes = {
+            ModelRole.CHAT: DefaultModelRequest(model_name="other")
+        }
+    elif source == "candidate":
+        request.chat_default_candidate = "other"
+    elif source == "retained":
+        request.id = upsert_llm_provider(request, db_session).id
+        request.keep_existing_models = True
+        request.model_configurations = request.model_configurations[1:]
+        request.model_configurations[0].is_enabled = True
+    else:
+        request.model_configurations[1].is_enabled = True
+    with pytest.raises(OnyxError, match="one chat model"):
+        upsert_llm_provider(request, db_session)
+
+
+def test_fixed_azure_default_can_only_enable_one_model(db_session: Session) -> None:
+    from onyx.server.manage.llm.api import _build_provider_descriptors
+
+    request = _azure_request()
+    request.deployment_name = "custom-alias"
+    request.chat_default_candidate = "production"
+    saved = upsert_llm_provider(request, db_session)
+    provider = fetch_existing_llm_provider_by_id(
+        saved.id, db_session, include_model_configurations=False
+    )
+    assert provider is not None
+    descriptor = _build_provider_descriptors(db_session, [provider], [])[0]
+    assert [m.name for m in descriptor.model_configurations] == ["production"]
+    with pytest.raises(OnyxError, match="one chat model"):
+        set_role_model(db_session, ModelRole.CHAT, saved.id, "other")
+
+
+def test_fixed_azure_picker_keeps_search_and_pinned_defaults_bounded(
+    db_session: Session,
+) -> None:
+    from onyx.server.manage.llm.api import (
+        _build_provider_descriptors,
+        _page_model_windows,
+        list_llm_provider_models,
+    )
+
+    request = _azure_request()
+    request.deployment_name = None
+    request.model_configurations[1].is_enabled = True
+    request.model_configurations.extend(
+        ModelConfigurationUpsertRequest(name=f"alias-{i}", is_enabled=True)
+        for i in range(55)
+    )
+    saved = upsert_llm_provider(request, db_session)
+    provider = fetch_existing_llm_provider_by_id(saved.id, db_session)
+    assert provider
+    provider.deployment_name = "production"
+    other = next(m for m in provider.model_configurations if m.name == "other")
+    db_session.flush()
+    db_session.expire(provider, ["model_configurations"])
+    with (
+        patch("onyx.server.manage.llm.api.has_global_permission", return_value=False),
+        patch("onyx.server.manage.llm.api.fetch_user_group_ids", return_value=set()),
+    ):
+        page = list_llm_provider_models(
+            saved.id, 0, "other", None, None, User(), db_session
+        )
+    assert not page.model_configurations
+    assert "model_configurations" in inspect(provider).unloaded
+    admin = _page_model_windows(db_session, [provider], [other])[provider.id]
+    assert [m.name for m in admin.model_configurations] == ["production"]
+    assert admin.next_offset is None
+    descriptor = _build_provider_descriptors(db_session, [provider], [other])[0]
+    assert [m.name for m in descriptor.model_configurations] == ["production"]
+    assert descriptor.next_model_configuration_offset is None
+    assert "model_configurations" in inspect(provider).unloaded
+
+
+def test_saved_chat_cannot_call_a_conflicting_azure_alias(db_session: Session) -> None:
+    from contextlib import nullcontext
+
+    from onyx.llm.factory import get_llm_for_persona
+    from onyx.llm.override_models import LLMOverride
+    from onyx.server.manage.llm import api
+
+    request = _azure_request()
+    request.deployment_name = None
+    request.model_configurations[1].is_enabled = True
+    saved = upsert_llm_provider(request, db_session)
+    provider = fetch_existing_llm_provider_by_id(saved.id, db_session)
+    assert provider is not None
+    provider.deployment_name = "production"
+    db_session.flush()
+    persona = Persona(id=1)
+    actual = next(m for m in provider.model_configurations if m.name == "production")
+    with (
+        patch.object(api, "fetch_persona_with_groups", return_value=persona),
+        patch.object(api, "has_global_permission", return_value=True),
+    ):
+        assert api.get_valid_model_names_for_persona(1, User(), db_session) == [
+            "production"
+        ]
+        assert api.get_valid_model_configuration_ids_for_persona(
+            persona, User(), db_session
+        ) == {actual.id}
+    with (
+        patch(
+            "onyx.llm.factory.get_session_with_current_tenant",
+            return_value=nullcontext(db_session),
+        ),
+        patch("onyx.llm.factory.fetch_user_group_ids", return_value=set()),
+        patch("onyx.llm.factory.has_global_permission", return_value=True),
+        patch("onyx.llm.factory.llm_from_provider") as build,
+    ):
+        for model in provider.model_configurations:
+            override = LLMOverride(model_configuration_id=model.id)
+            if model.name == "production":
+                get_llm_for_persona(Persona(id=1), User(), None, override)
+            else:
+                with pytest.raises(OnyxError, match="Azure deployment"):
+                    get_llm_for_persona(Persona(id=1), User(), None, override)
+        build.assert_called_once()

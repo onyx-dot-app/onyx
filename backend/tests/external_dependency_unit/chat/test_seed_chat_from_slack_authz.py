@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.configs.constants import ANONYMOUS_USER_UUID
 from onyx.db.chat import create_chat_session, duplicate_chat_session_for_user_from_slack
 from onyx.db.models import ChatSession
+from onyx.db.seeding.mock_ids import new_mock_chat_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from tests.external_dependency_unit.conftest import create_test_user
@@ -71,3 +72,25 @@ def test_can_seed_from_slack_owned_session(db_session: Session, owner: str) -> N
 
     assert new_session.id != source.id
     assert new_session.user_id == user.id
+
+
+def test_slack_import_rejects_owned_mock_chat_before_creating_copy(
+    db_session: Session,
+) -> None:
+    user = create_test_user(db_session, "seed_mock")
+    source = create_chat_session(
+        db_session=db_session,
+        description="Local demo",
+        user_id=user.id,
+        persona_id=None,
+        session_id=new_mock_chat_id(),
+    )
+
+    with pytest.raises(OnyxError) as exc_info:
+        duplicate_chat_session_for_user_from_slack(
+            db_session=db_session,
+            user=user,
+            chat_session_id=source.id,
+        )
+    assert exc_info.value.error_code == OnyxErrorCode.SESSION_NOT_FOUND
+    assert _session_count(db_session, user.id) == 1

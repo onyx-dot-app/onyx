@@ -496,6 +496,7 @@ def handle_followup_button(
                 user_id=None,  # no "user" for Slack bot for now
                 db_session=db_session,
                 required_followup=True,
+                origin=MessageOrigin.SLACKBOT,
             )
 
 

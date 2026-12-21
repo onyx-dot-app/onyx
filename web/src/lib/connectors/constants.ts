@@ -1,11 +1,16 @@
 import type { FC } from "react";
 import { DOCS_ADMINS_PATH, DOCS_BASE_URL } from "@/lib/constants";
 import { SourceCategory, ValidSources } from "@/lib/connectors/types/source";
-import { SvgFileText, SvgGlobe, SvgUploadCloud, SvgMail } from "@opal/icons";
+import {
+  SvgFileText,
+  SvgGlobe,
+  SvgUploadCloud,
+  SvgMail,
+  SvgServer,
+} from "@opal/icons";
 import {
   SvgAirtable,
   SvgAsana,
-  SvgAWS,
   SvgAxero,
   SvgAzure,
   SvgBitbucket,
@@ -17,6 +22,7 @@ import {
   SvgCloudflare,
   SvgCoda,
   SvgConfluence,
+  SvgDealCloud,
   SvgDiscord,
   SvgDiscourse,
   SvgDocument360,
@@ -150,6 +156,7 @@ export const SOURCE_DESCRIPTION_KEYS = {
   [ValidSources.Braintrust]: "sources.braintrust.description",
   [ValidSources.Lumapps]: "sources.lumapps.description",
   [ValidSources.YouTrack]: "sources.youtrack.description",
+  [ValidSources.DealCloud]: "sources.dealcloud.description",
   [ValidSources.AzureDatalake]: "sources.azureDatalake.description",
   [ValidSources.Smb]: "sources.smb.description",
   [ValidSources.Canvas]: "sources.canvas.description",
@@ -326,9 +333,19 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     docs: `${DOCS_ADMINS_PATH}/connectors/official/dropbox`,
   },
   s3: {
-    icon: SvgAWS,
-    displayName: "Amazon S3",
-    searchAliases: ["AWS"],
+    icon: SvgServer,
+    displayName: "S3 Object Storage",
+    searchAliases: [
+      "AWS",
+      "Amazon S3",
+      "S3-compatible",
+      "MinIO",
+      "Ceph",
+      "Wasabi",
+      "Backblaze",
+      "Spaces",
+      "FlashBlade",
+    ],
     category: SourceCategory.Storage,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/s3`,
   },
@@ -506,6 +523,12 @@ export const SOURCE_METADATA_MAP: SourceMap = {
     category: SourceCategory.Sales,
     docs: `${DOCS_ADMINS_PATH}/connectors/official/hubspot`,
     isPopular: true,
+  },
+  dealcloud: {
+    icon: SvgDealCloud,
+    displayName: "DealCloud",
+    category: SourceCategory.Sales,
+    docs: `${DOCS_ADMINS_PATH}/connectors/official/dealcloud`,
   },
   gong: {
     icon: SvgGong,

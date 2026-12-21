@@ -618,6 +618,13 @@ class ScheduledTaskErrorClass(str, PyEnum):
     the message in ``error_detail``. Older rows can hold Craft-era values.
     """
 
+    # Dropped runs: no worker ran the run. They do not notify and do not
+    # count toward the pause, because the task did not fail.
+    # No worker took the run from the queue within the queue residency.
+    NO_WORKER = "no_worker"
+    # A worker took the run, but the run made no chat response in time.
+    WORKER_STOPPED = "worker_stopped"
+    # Older rows only: the earlier name of both dropped classes.
     STUCK = "stuck"
     TIMEOUT = "timeout"
     AGENT_EXCEPTION = "agent_exception"
@@ -632,7 +639,12 @@ class ScheduledTaskErrorClass(str, PyEnum):
     # The owner is inactive or lost chat access; the task is paused.
     OWNER_CANNOT_CHAT = "owner_cannot_chat"
     RATE_LIMITED = "rate_limited"
+    # The model provider failed with a passing error (a rate limit or an
+    # outage) after the retries of the LLM layer.
+    PROVIDER_UNAVAILABLE = "provider_unavailable"
     USER_CANCELLED = "user_cancelled"
+    # A SUCCEEDED run whose agent used all its steps before it finished.
+    STEP_LIMIT = "step_limit"
 
 
 class ScheduledTaskSkipReason(str, PyEnum):
@@ -1085,12 +1097,15 @@ class PluginHooksPolicy(str, PyEnum):
 
 class PluginReviewStatus(str, PyEnum):
     """The state of one request to publish a plugin version. A newer request
-    or a publish without review supersedes a pending one."""
+    or a publish without review supersedes a pending one. PUBLISHED records
+    a publish without review: it is the version's newest decision, but it is
+    not a request, so the activity does not list it."""
 
     PENDING = "PENDING"
     APPROVED = "APPROVED"
     DENIED = "DENIED"
     SUPERSEDED = "SUPERSEDED"
+    PUBLISHED = "PUBLISHED"
 
 
 class PluginInstallationPolicy(str, PyEnum):

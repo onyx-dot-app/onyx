@@ -1,0 +1,139 @@
+name: Sandbox Host Agent Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "microvm/**"
+      - "deployment/craft-fc/**"
+      - ".github/workflows/sandbox-host-agent.yml"
+      - ".github/actions/validate-sandbox-host-agent/**"
+      - ".github/actions/build-sandbox-host-agent/**"
+      - ".github/actions/audit-sandbox-host-agent/**"
+      - ".github/scripts/check-sandbox-go.sh"
+      - ".github/workflows/pr-sandbox-host-agent-tests.yml"
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY_IMAGE: onyxdotapp/craft-fc-host-agent
+  ARTIFACTS_IMAGE: onyxdotapp/craft-fc-artifacts
+  AGENT_DIR: microvm
+  FIRECRACKER_DIR: deployment/craft-fc
+
+jobs:
+  validate:
+    name: Validate Sandbox Host Agent
+    runs-on:
+      - runs-on
+      - runner=2cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent-validate
+      - extras=ecr-cache
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      artifacts-tag: ${{ steps.versions.outputs.artifacts-tag }}
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: ${{ env.AGENT_DIR }}/go.mod
+          cache: false
+
+      - id: versions
+        uses: ./.github/actions/validate-sandbox-host-agent
+
+      - name: Scan the Go module with govulncheck
+        run: bash .github/scripts/check-sandbox-go.sh
+
+  build:
+    name: Build Sandbox Host Agent
+    needs: validate
+    runs-on:
+      - runs-on
+      - runner=8cpu-linux-x64
+      - run-id=${{ github.run_id }}-sandbox-host-agent
+      - extras=ecr-cache
+    timeout-minutes: 60
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Log in to ECR pull-through cache
+        uses: ./.github/actions/login-ecr-pullthrough-cache
+        with:
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # ratchet:docker/setup-buildx-action@v4
+
+      # The artifacts image is published by sandbox-artifacts.yml. Until a tag
+      # is published, build it here from Dockerfile.artifacts. Only a clear
+      # "not found" counts as absent; any other error stops the job.
+      - name: Check whether the artifacts image is published
+        id: artifacts
+        env:
+          ARTIFACTS_TAG: ${{ needs.validate.outputs.artifacts-tag }}
+        run: |
+          set -euo pipefail
+          ref="docker.io/${ARTIFACTS_IMAGE}:${ARTIFACTS_TAG}"
+          if out="$(docker buildx imagetools inspect "${ref}" 2>&1)"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "${ref} is published."
+          elif grep -qiE 'not found|manifest unknown|repository does not exist' <<<"${out}"; then
+            echo "published=false" >> "$GITHUB_OUTPUT"
+            echo "${ref} is not published. Building it from ${FIRECRACKER_DIR}."
+          else
+            echo "::error::Could not check whether ${ref} exists: ${out}"
+            exit 1
+          fi
+
+      - name: Build artifacts (not published yet)
+        if: steps.artifacts.outputs.published != 'true'
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        with:
+          context: ${{ env.FIRECRACKER_DIR }}
+          file: ${{ env.FIRECRACKER_DIR }}/Dockerfile.artifacts
+          target: artifacts
+          platforms: linux/amd64
+          build-args: |
+            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+            ONYX_COMMIT=${{ github.sha }}
+          outputs: type=local,dest=${{ runner.temp }}/artifacts
+          cache-from: type=gha,scope=sandbox-artifacts
+
+      # A named "artifacts" context replaces the Dockerfile's artifacts stage.
+      - name: Build host agent
+        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a
+        with:
+          context: ${{ env.AGENT_DIR }}
+          file: ${{ env.AGENT_DIR }}/Dockerfile
+          platforms: linux/amd64
+          build-args: |
+            BASE_IMAGE_REGISTRY=${{ env.BASE_IMAGE_REGISTRY }}
+            VERSION=ci-${{ github.sha }}
+          build-contexts: ${{ steps.artifacts.outputs.published != 'true' && format('artifacts={0}/artifacts', runner.temp) || '' }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            app.onyx.craft-fc-artifacts=${{ needs.validate.outputs.artifacts-tag }}
+          tags: ${{ env.REGISTRY_IMAGE }}:ci
+          load: true
+          cache-from: type=gha,scope=sandbox-host-agent
+          cache-to: type=gha,scope=sandbox-host-agent,mode=max
+
+      - name: Check host agent image
+        run: bash "${AGENT_DIR}/check-image.sh" "${REGISTRY_IMAGE}:ci"

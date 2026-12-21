@@ -36,6 +36,8 @@ from onyx.utils.audit import (
     AuditEventCategory,
     AuditOutcome,
 )
+from shared_configs.configs import MULTI_TENANT
+from shared_configs.contextvars import get_optional_tenant_id
 
 AUDIT_SCHEMA_VERSION = "1.1"
 
@@ -254,15 +256,6 @@ def _query_text_if_allowed(query_text: str | None) -> str | None:
 # so emission works off the request path (e.g. a connector thread) too.
 
 
-def _safe_get_tenant_id() -> str | None:
-    try:
-        from shared_configs.contextvars import get_current_tenant_id
-
-        return get_current_tenant_id()
-    except Exception:
-        return None
-
-
 def _safe_get_request_id() -> str | None:
     try:
         from shared_configs.contextvars import ONYX_REQUEST_ID_CONTEXTVAR
@@ -306,6 +299,8 @@ def audit_enabled_for_tenant(tenant_id: str | None) -> bool:
     once per window, not once per event. ``get_tier`` handles its own cache
     errors with a fallback tier (Business on multi-tenant), which this uses
     as given."""
+    if MULTI_TENANT and tenant_id is None:
+        return False
     key = tenant_id or ""
     with _tier_cache_lock:
         cached = _tier_cache.get(key)
@@ -360,7 +355,7 @@ def emit_audit_event(
     put secrets in ``extra``.
     """
     try:
-        tenant_id = _safe_get_tenant_id()
+        tenant_id = get_optional_tenant_id()
 
         # Check the tier and category before the dedup, so a dropped event
         # claims no window.

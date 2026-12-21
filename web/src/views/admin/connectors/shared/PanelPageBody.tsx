@@ -17,7 +17,7 @@ export const BESIDE = {
   panelHidden: "@min-[51rem]:hidden",
   // 1.5rem and 6rem match SettingsLayouts.Body's pt-6 and pt-6 + pb-18, so the page's end never pushes the title out of view.
   panelSticky:
-    "@min-[51rem]:sticky @min-[51rem]:top-[calc(var(--settings-header-height,0px)_+_1.5rem)] @min-[51rem]:max-h-[min(100%,calc(var(--settings-scroll-height)_-_var(--settings-header-height,0px)_-_6rem))]",
+    "@min-[51rem]:sticky @min-[51rem]:top-6 @min-[51rem]:max-h-[min(100%,calc(var(--settings-scroll-height)_-_6rem))]",
   // Named, so a control inside a LineLayout's own container still measures the body.
   hiddenStacked: "@max-[51rem]/page-body:hidden",
   hiddenBeside: "@min-[51rem]/page-body:hidden",

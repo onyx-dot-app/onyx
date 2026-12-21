@@ -245,7 +245,11 @@ export function parseBrowserServerMessage(
         : null;
     case "control":
       return isViewerControl(m.controller)
-        ? { type: "control", controller: m.controller }
+        ? {
+            type: "control",
+            controller: m.controller,
+            waiting: m.waiting === true,
+          }
         : null;
     case "pointer":
       return (m.phase === "move" || m.phase === "click") &&
@@ -272,6 +276,10 @@ export function parseBrowserServerMessage(
     case "fileChooserClosed":
       return typeof m.id === "string"
         ? { type: "fileChooserClosed", id: m.id }
+        : null;
+    case "fileChooserFailed":
+      return typeof m.id === "string" && typeof m.message === "string"
+        ? { type: "fileChooserFailed", id: m.id, message: m.message }
         : null;
     case "download":
       return typeof m.fileName === "string"

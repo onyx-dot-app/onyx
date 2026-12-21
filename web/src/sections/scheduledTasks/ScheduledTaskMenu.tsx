@@ -1,11 +1,15 @@
 "use client";
 
+import { isFixtureId } from "@/lib/dev/fixtureIds";
+import { useSeeds } from "@/lib/dev/hooks";
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { mutate } from "swr";
-import { Button, Dropdown, useCreateModal } from "@opal/components";
-import { ConfirmationModalLayout, toast } from "@opal/layouts";
+import { Button, Dropdown, Text, useCreateModal } from "@opal/components";
+import { ConfirmationModalLayout, Section, toast } from "@opal/layouts";
+import { escapeMarkdown, markdown } from "@opal/utils";
 import {
+  SvgCopy,
   SvgEdit,
   SvgMoreHorizontal,
   SvgPauseCircle,
@@ -13,15 +17,18 @@ import {
   SvgTrash,
   SvgZap,
 } from "@opal/icons";
-import { useNavigation } from "@opal/navigation";
-import { revalidateScheduledRunViews } from "@/lib/scheduledTasks/hooks";
-import { editScheduledTaskHref } from "@/lib/scheduledTasks/paths";
+import { useStartScheduledRun } from "@/lib/scheduledTasks/hooks";
+import { useUnsavedChangesNavigation } from "@/providers/UnsavedChangesNavigationProvider";
+import {
+  duplicateScheduledTaskHref,
+  editScheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
 import {
   deleteScheduledTask,
-  runScheduledTaskNow,
   updateScheduledTask,
 } from "@/lib/scheduledTasks/svc";
 import type { ScheduledTaskListItem } from "@/lib/scheduledTasks/types";
+import { useNavigation } from "@opal/navigation";
 import { SWR_KEYS } from "@/lib/swr-keys";
 
 /** Run once, Pause or Resume, and Delete with its confirmation. */
@@ -32,6 +39,17 @@ export function useScheduledTaskActions(
   const t = useTranslations("scheduledTasks.actions");
   const [busy, setBusy] = useState(false);
   const deleteModal = useCreateModal();
+  const { workspace, executeDemo } = useSeeds();
+  const demo = isFixtureId(task?.id);
+  const enabled =
+    !!executeDemo &&
+    workspace?.profiles.automations !== "restricted" &&
+    !!task &&
+    workspace?.ids.automations?.includes(task.id);
+  const toggleAction = task?.status === "ACTIVE" ? "pause" : "resume";
+  const canRun = !demo || !!enabled;
+  const canToggle = canRun;
+  const startRun = useStartScheduledRun();
 
   async function act(work: () => Promise<string>, failure: string) {
     setBusy(true);
@@ -44,19 +62,42 @@ export function useScheduledTaskActions(
     }
   }
 
-  function runNow() {
-    if (!task) return;
-    void act(async () => {
-      await runScheduledTaskNow(task.id);
-      await revalidateScheduledRunViews(task.id);
-      return t("toasts.runQueued", { name: task.name });
-    }, t("toasts.runFailed"));
+  async function runNow() {
+    if (!task || !canRun) return;
+    if (demo) {
+      void act(async () => {
+        await executeDemo?.({ id: task.id, action: "run" });
+        return t("toasts.runQueued", { name: task.name });
+      }, t("toasts.runFailed"));
+      return;
+    }
+    setBusy(true);
+    try {
+      await startRun(task.id, {
+        started: t("toasts.runQueued", { name: task.name }),
+        inProgress: {
+          title: t("toasts.runInProgressTitle"),
+          description: t("toasts.runInProgress", { name: task.name }),
+        },
+        failed: t("toasts.runFailed"),
+        unconfirmed: {
+          title: t("toasts.runUnconfirmedTitle"),
+          description: t("toasts.runUnconfirmed", { name: task.name }),
+        },
+      });
+    } finally {
+      setBusy(false);
+    }
   }
 
   function toggleStatus() {
-    if (!task) return;
+    if (!task || !canToggle) return;
     const next = task.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
     void act(async () => {
+      if (demo) {
+        await executeDemo?.({ id: task.id, action: toggleAction });
+        return t(next === "ACTIVE" ? "toasts.resumed" : "toasts.paused");
+      }
       const saved = await updateScheduledTask(task.id, { status: next });
       await Promise.all([
         mutate(SWR_KEYS.chatScheduledTasks),
@@ -73,7 +114,7 @@ export function useScheduledTaskActions(
   }
 
   function confirmDelete() {
-    if (!task) return;
+    if (!task || demo) return;
     void act(async () => {
       await deleteScheduledTask(task.id);
       deleteModal.toggle(false);
@@ -91,8 +132,9 @@ export function useScheduledTaskActions(
       {task && (
         <ConfirmationModalLayout
           icon={SvgTrash}
-          title={t("confirmDelete.title", { name: task.name })}
-          description={t("confirmDelete.description")}
+          title={markdown(
+            t("confirmDelete.title", { name: escapeMarkdown(task.name) })
+          )}
           onClose={() => deleteModal.toggle(false)}
           submit={
             <Button
@@ -104,14 +146,23 @@ export function useScheduledTaskActions(
               {t("confirmDelete.submit")}
             </Button>
           }
-        />
+        >
+          <Section alignItems="start" gap={2}>
+            <Text font="main-ui-body" color="text-03">
+              {t("confirmDelete.description")}
+            </Text>
+          </Section>
+        </ConfirmationModalLayout>
       )}
     </deleteModal.Provider>
   );
 
   return {
     busy,
-    runNow,
+    demo,
+    canRun,
+    canToggle,
+    runNow: () => void runNow(),
     toggleStatus,
     requestDelete: () => deleteModal.toggle(true),
     modal,
@@ -122,15 +173,20 @@ interface ScheduledTaskMenuProps {
   task: ScheduledTaskListItem;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Where the button is. In a card it is the card's action button: it has
+   * the size that aligns with the card's title. @default "row" */
+  placement?: "row" | "card";
 }
 
 export default function ScheduledTaskMenu({
   task,
   open,
   onOpenChange,
+  placement = "row",
 }: ScheduledTaskMenuProps) {
   const t = useTranslations("scheduledTasks.actions");
   const navigation = useNavigation();
+  const { requestNavigation } = useUnsavedChangesNavigation();
   const actions = useScheduledTaskActions(task);
   const label = t("menu", { name: task.name });
   return (
@@ -139,8 +195,9 @@ export default function ScheduledTaskMenu({
         <Dropdown.Trigger asChild>
           <Button
             icon={SvgMoreHorizontal}
-            prominence="internal"
-            size="sm"
+            {...(placement === "card"
+              ? { prominence: "tertiary" }
+              : { prominence: "internal", size: "sm" })}
             interaction={open ? "hover" : "rest"}
             aria-label={label}
           />
@@ -154,7 +211,7 @@ export default function ScheduledTaskMenu({
               id: "run",
               icon: SvgZap,
               title: t("runNow"),
-              disabled: actions.busy,
+              disabled: actions.busy || !actions.canRun,
               onSelect: actions.runNow,
             },
             ...(task.status === "COMPLETED"
@@ -166,7 +223,7 @@ export default function ScheduledTaskMenu({
                     icon:
                       task.status === "ACTIVE" ? SvgPauseCircle : SvgPlayCircle,
                     title: t(task.status === "ACTIVE" ? "pause" : "resume"),
-                    disabled: actions.busy,
+                    disabled: actions.busy || !actions.canToggle,
                     onSelect: actions.toggleStatus,
                   },
                 ]),
@@ -175,7 +232,22 @@ export default function ScheduledTaskMenu({
               id: "edit",
               icon: SvgEdit,
               title: t("edit"),
-              onSelect: () => navigation.go(editScheduledTaskHref(task.id)),
+              disabled: actions.demo,
+              onSelect: () =>
+                requestNavigation(() =>
+                  navigation.go(editScheduledTaskHref(task.id))
+                ),
+            },
+            {
+              kind: "action",
+              id: "duplicate",
+              icon: SvgCopy,
+              title: t("duplicate"),
+              disabled: actions.demo,
+              onSelect: () =>
+                requestNavigation(() =>
+                  navigation.go(duplicateScheduledTaskHref(task.id))
+                ),
             },
             {
               kind: "group",
@@ -186,7 +258,7 @@ export default function ScheduledTaskMenu({
                   icon: SvgTrash,
                   title: t("delete"),
                   danger: true,
-                  disabled: actions.busy,
+                  disabled: actions.busy || actions.demo,
                   onSelect: actions.requestDelete,
                 },
               ],

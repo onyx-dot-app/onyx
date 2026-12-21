@@ -48,6 +48,25 @@ export function projectIdOfChatList(listId: string): number | null {
   return Number.isInteger(id) ? id : null;
 }
 
+/** The sortable context of the project rows. Not a chat list id. */
+export const PROJECT_ORDER_LIST_ID = "projects";
+
+const PROJECT_ORDER_PREFIX = `${DRAG_TYPES.PROJECT_ORDER}-`;
+
+/** The id a project row is dragged by, to a new place among the projects.
+ *  The row is also its chat list's drop target, under `chatListId`. */
+export function projectOrderDragId(projectId: number): string {
+  return `${PROJECT_ORDER_PREFIX}${projectId}`;
+}
+
+/** The project of a project row's drag id; null for any other id. */
+export function projectIdOfOrderDrag(id: UniqueIdentifier): number | null {
+  const value = String(id);
+  if (!value.startsWith(PROJECT_ORDER_PREFIX)) return null;
+  const projectId = Number(value.slice(PROJECT_ORDER_PREFIX.length));
+  return Number.isInteger(projectId) ? projectId : null;
+}
+
 export function chatDragId(chatId: string): string {
   return `${DRAG_TYPES.CHAT}-${chatId}`;
 }
@@ -116,18 +135,70 @@ function insertByRecency(
 
 const ChatDragContext = createContext<ChatDragState>(NO_CHAT_DRAG);
 
+// dnd-kit's own context (`useDndContext`) has a new value on each pointer
+// move of a drag, so a component that reads it renders on each move. A chat
+// row must not: a sidebar can hold hundreds of them. The lists and the rows
+// read these two instead. The row the dragged chat is over changes only when
+// the pointer crosses a row, and the measure function never changes.
+const ChatDragOverContext = createContext<string | null>(null);
+interface DropTargetsMeasure {
+  /** Measures the drop targets with the function last given to `use`. */
+  run: () => void;
+  use: (measure: () => void) => void;
+}
+
+function createDropTargetsMeasure(): DropTargetsMeasure {
+  let measure = () => {};
+  return {
+    run: () => measure(),
+    use: (next) => {
+      measure = next;
+    },
+  };
+}
+
+const DropTargetsMeasureContext = createContext<DropTargetsMeasure>(
+  createDropTargetsMeasure()
+);
+
+interface ChatDragProviderProps {
+  value: ChatDragState;
+  /** The drop target under the dragged chat, from `useChatDrag`. */
+  overId: string | null;
+  children: ReactNode;
+}
+
 export function ChatDragProvider({
   value,
+  overId,
   children,
-}: {
-  value: ChatDragState;
-  children: ReactNode;
-}) {
+}: ChatDragProviderProps) {
+  const [measure] = useState(createDropTargetsMeasure);
   return (
     <ChatDragContext.Provider value={value}>
-      {children}
+      <ChatDragOverContext.Provider value={overId}>
+        <DropTargetsMeasureContext.Provider value={measure}>
+          {children}
+        </DropTargetsMeasureContext.Provider>
+      </ChatDragOverContext.Provider>
     </ChatDragContext.Provider>
   );
+}
+
+/**
+ * Gives `useRemeasureDropTargets` the `DndContext`'s measure function. Render
+ * it one time inside the `DndContext`: it is the one component that reads
+ * dnd-kit's context on each pointer move, and it renders nothing.
+ */
+export function ChatDropTargetsMeasure() {
+  const { droppableContainers, measureDroppableContainers } = useDndContext();
+  const measure = useContext(DropTargetsMeasureContext);
+  useLayoutEffect(() => {
+    measure.use(() =>
+      measureDroppableContainers([...droppableContainers.keys()])
+    );
+  });
+  return null;
 }
 
 /** The chat drag and the pending moves the sidebar shows. */
@@ -198,11 +269,11 @@ export function useChatList(
   // Its place is where it shows: sortable opens the gap at the row under the
   // pointer, else at the chat's own row. Leaving from there, the rows keep
   // their places as the slot shrinks.
-  const { over } = useDndContext();
+  const overId = useContext(ChatDragOverContext);
   const dragChatId = drag?.chat.id ?? null;
   const ownIndex =
     dragChatId === null ? -1 : shown.findIndex((c) => c.id === dragChatId);
-  const overIndex = over ? ids.indexOf(String(over.id)) : -1;
+  const overIndex = overId === null ? -1 : ids.indexOf(overId);
   const shownIndex = ownIndex >= 0 && overIndex >= 0 ? overIndex : ownIndex;
   const [lastPlace, setLastPlace] = useState<{
     chatId: string;
@@ -227,28 +298,18 @@ export function useChatList(
   return { chats: shown, ids, leaving };
 }
 
+/** Re-measures every drop target, for a layout change while the pointer
+ *  rests. The function is the same on each render. */
+export function useRemeasureDropTargets(): () => void {
+  return useContext(DropTargetsMeasureContext).run;
+}
+
 /**
  * Re-measures the drop targets on each frame of a height animation and once
  * at its end. A row growing in or a slot shrinking moves the rows below while
  * the pointer can rest, and sortable would otherwise place the gap from the
  * places they had before. Returns a stop for the effect's cleanup.
  */
-/** Re-measures every drop target, for a layout change while the pointer rests. */
-export function useRemeasureDropTargets(): () => void {
-  const { droppableContainers, measureDroppableContainers } = useDndContext();
-  const latest = useRef({ droppableContainers, measureDroppableContainers });
-  useLayoutEffect(() => {
-    latest.current = { droppableContainers, measureDroppableContainers };
-  });
-  return useCallback(() => {
-    const {
-      droppableContainers: targets,
-      measureDroppableContainers: measure,
-    } = latest.current;
-    measure([...targets.keys()]);
-  }, []);
-}
-
 export function remeasureDuring(
   animation: Animation,
   measure: () => void
@@ -334,9 +395,22 @@ function isChatListId(id: UniqueIdentifier): boolean {
  * (below the last one, say), the nearest row of that list. Without that, the
  * list itself is the target and sortable puts every row back, leaving the gap
  * where the dragged chat started.
+ *
+ * A dragged project sees only the project rows, and a dragged chat sees none
+ * of them as rows: each project is also its chat list's drop target.
  */
 export const chatCollisionDetection: CollisionDetection = (args) => {
-  const hits = pointerWithin(args);
+  if (projectIdOfOrderDrag(args.active.id) !== null) {
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter(
+        (container) => projectIdOfOrderDrag(container.id) !== null
+      ),
+    });
+  }
+  const hits = pointerWithin(args).filter(
+    (hit) => projectIdOfOrderDrag(hit.id) === null
+  );
   const row = hits.find((hit) => !isChatListId(hit.id));
   if (row) return [row];
   const list = hits.find((hit) => isChatListId(hit.id));
@@ -372,6 +446,7 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
 
   const onDragStart = useCallback(
     (event: DragStartEvent) => {
+      if (projectIdOfOrderDrag(event.active.id) !== null) return;
       const from = listOf(event.active);
       if (from === null) return;
       const chat = chatsOf(from).find(
@@ -383,8 +458,10 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
     [chatsOf]
   );
 
+  const [overId, setOverId] = useState<string | null>(null);
   const onDragOver = useCallback((event: DragOverEvent) => {
     const to = listOf(event.over);
+    setOverId(event.over ? String(event.over.id) : null);
     setDrag((current) =>
       current && current.to !== to ? { ...current, to } : current
     );
@@ -396,6 +473,7 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
     (event: DragEndEvent) => {
       if (!drag) return null;
       setDrag(null);
+      setOverId(null);
       return { chat: drag.chat, from: drag.from, to: listOf(event.over) };
     },
     [drag]
@@ -420,7 +498,10 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
     setMoves((current) => current.filter((move) => move.id !== id));
   }, []);
 
-  const cancel = useCallback(() => setDrag(null), []);
+  const cancel = useCallback(() => {
+    setDrag(null);
+    setOverId(null);
+  }, []);
 
   // A dropped chat shows in its new list until the server's lists show it
   // there and not where it was, or until its wait runs out.
@@ -450,6 +531,7 @@ export function useChatDrag({ recents, projects }: UseChatDragOptions) {
 
   return {
     state,
+    overId,
     onDragStart,
     onDragOver,
     takeDrop,

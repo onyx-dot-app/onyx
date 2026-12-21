@@ -604,9 +604,12 @@ class HostAgentClient:
         sha256: str,
         roots: list[str] | None = None,
         limits: ArchiveLimits | None = None,
+        browser_profile: bool = False,
     ) -> SessionRestore:
         """Download an archive with a presigned GET into the session. The
-        daemon checks size and SHA-256 before it replaces any file."""
+        daemon checks size and SHA-256 before it replaces any file.
+        `browser_profile`: the session holds the browser profile, which the
+        daemon keeps private to the browser user."""
         proto = hostagent_pb2.RestoreSessionRequest(
             sandbox_id=vm.sandbox_id,
             attempt=vm.attempt,
@@ -618,6 +621,7 @@ class HostAgentClient:
             sha256=sha256,
             roots=roots or [],
             limits=_limits_proto(limits),
+            browser_profile=browser_profile,
         )
         try:
             r: hostagent_pb2.RestoreSessionResponse = self._stub.RestoreSession(

@@ -57,16 +57,26 @@ export function useFoldedGroups({
   // The selection as the session found it. Held as state, not derived, so
   // the live selection cannot re-fold groups afterwards.
   const [sessionIsSelected, setSessionIsSelected] = useState(() => isSelected);
-  // Keyed by the view it was made for: a new view's first render sees an
-  // empty map, before the effect below replaces it.
-  const [toggledState, setToggledState] = useState<{
-    viewKey: string;
-    map: ReadonlyMap<string, boolean>;
-  }>({ viewKey, map: new Map() });
+  // Keyed per view so pushing a view and popping back keeps manual folds.
+  // A search starting or stopping in the view on show drops that view's
+  // folds; a push or pop does not.
+  const [toggledByView, setToggledByView] = useState<
+    ReadonlyMap<string, ReadonlyMap<string, boolean>>
+  >(() => new Map());
+  const [shown, setShown] = useState({ viewKey, searching });
+  if (shown.viewKey !== viewKey || shown.searching !== searching) {
+    setShown({ viewKey, searching });
+    if (shown.viewKey === viewKey && toggledByView.has(viewKey)) {
+      const next = new Map(toggledByView);
+      next.delete(viewKey);
+      setToggledByView(next);
+    }
+  }
   const toggled: ReadonlyMap<string, boolean> =
-    toggledState.viewKey === viewKey ? toggledState.map : new Map();
+    toggledByView.get(viewKey) ?? new Map();
   const setToggled = useCallback(
-    (map: ReadonlyMap<string, boolean>) => setToggledState({ viewKey, map }),
+    (map: ReadonlyMap<string, boolean>) =>
+      setToggledByView((prev) => new Map(prev).set(viewKey, map)),
     [viewKey]
   );
 
@@ -77,8 +87,10 @@ export function useFoldedGroups({
   useEffect(() => {
     if (!isOpen) return;
     setSessionIsSelected(() => latestIsSelected.current);
-    setToggled(new Map());
-  }, [isOpen, searching, viewKey]);
+  }, [isOpen, searching]);
+  useEffect(() => {
+    if (isOpen) setToggledByView(new Map());
+  }, [isOpen]);
 
   const isGroupOpen = useCallback(
     (group: RowGroup) => {
@@ -211,7 +223,10 @@ export function useDropdownKeyboard({
     if (isOpen) return;
     window.clearTimeout(typeAheadTimer.current);
     typeAheadRef.current = "";
-  }, [isOpen]);
+    // A pick or a parent's close can leave focus in the fading list (its
+    // search field); without this it drops to the body.
+    if (floatingRef.current?.contains(document.activeElement)) focusTrigger();
+  }, [isOpen, floatingRef, focusTrigger]);
 
   // Escape belongs to an open list before anything around it: a dialog
   // listens for Escape on the document in the capture phase and would
@@ -500,6 +515,30 @@ export function useDropdownOverlay({
       open: isOpen,
       placement: `${side}-${align}`,
       middleware: [
+        // Clear the previous pass's available-height cap before measuring so
+        // `flip` sees the list's natural height when content grows (e.g.
+        // clearing a filter or pushing a taller view) instead of staying
+        // trapped on a cramped side.
+        {
+          name: "unclampBeforeFlip",
+          fn({ elements, middlewareData }) {
+            if (middlewareData.unclampBeforeFlip?.done) return {};
+            if (
+              !elements.floating.style.getPropertyValue(
+                "--opal-dropdown-available-height"
+              )
+            ) {
+              return {};
+            }
+            elements.floating.style.removeProperty(
+              "--opal-dropdown-available-height"
+            );
+            return {
+              data: { done: true },
+              reset: { rects: true },
+            };
+          },
+        },
         // Below or above the anchor, the list reaches 6px past it on its aligned side:
         // with its 4px inset and 1px border, the rows' bounding boxes then
         // align flush with the anchor's content, inside its own border.
@@ -515,7 +554,7 @@ export function useDropdownOverlay({
                 ? PUNCH_OUT_PX
                 : -PUNCH_OUT_PX,
         }),
-        flip(),
+        flip({ padding: 8, fallbackStrategy: "bestFit" }),
         shift({ padding: 8 }),
         size(
           {

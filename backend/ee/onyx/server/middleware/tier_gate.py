@@ -34,7 +34,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.server.middleware.api_prefix import strip_api_prefix
 from onyx.server.settings.models import Tier
 from onyx.server.settings.tier_order import tier_at_least
-from shared_configs.contextvars import get_current_tenant_id
+from shared_configs.contextvars import get_optional_tenant_id
 
 # Sorted longest-first so `/admin/enterprise-settings/scim` matches
 # before `/admin/enterprise-settings`.
@@ -85,7 +85,14 @@ def tier_gate_middleware(app: ASGIApp, logger: logging.LoggerAdapter) -> ASGIApp
         # `get_tier` is sync: Redis read on every request, plus a blocking
         # CP round-trip on cache miss. Offload to a worker so the event loop
         # is not held while serving other requests.
-        tenant_id = get_current_tenant_id()
+        tenant_id = get_optional_tenant_id()
+        if tenant_id is None:
+            response = JSONResponse(
+                status_code=OnyxErrorCode.UNAUTHENTICATED.status_code,
+                content=OnyxErrorCode.UNAUTHENTICATED.detail("User must authenticate"),
+            )
+            await response(scope, receive, send)
+            return
         try:
             current_tier = await asyncio.to_thread(get_tier, tenant_id)
         except Exception as e:

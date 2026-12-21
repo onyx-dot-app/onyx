@@ -1,4 +1,10 @@
-import type { ActionSettings, TaskActionView } from "@onyx-ai/shared/api";
+import type {
+  AdvancedPayload,
+  ScheduledTaskListItem as TaskListView,
+  SchedulePreviewRequest,
+  ActionSettings,
+  TaskActionView,
+} from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
   IntegrationKind,
@@ -38,10 +44,6 @@ export interface IntervalPayload {
 export interface DailyWeeklyPayload {
   time_of_day: string; // "HH:MM"
   weekdays: number[];
-}
-
-export interface AdvancedPayload {
-  cron: string;
 }
 
 export type EditorPayload =
@@ -89,6 +91,7 @@ export interface TaskIntegrationProblem {
 export interface ScheduledTaskListItem {
   id: string;
   name: string;
+  prompt: string;
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -100,7 +103,7 @@ export interface ScheduledTaskListItem {
   editor_mode: EditorMode;
   /** The editor mode and payload of the rule; null when the editor cannot
    * show it. */
-  editor_state: EditorState | null;
+  editor_state: TaskListView["editor_state"];
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
@@ -128,6 +131,8 @@ export interface ScheduledTaskDetail {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   next_runs: string[];
+  /** When the dispatcher starts the next run; null when none is pending. */
+  pending_dispatch_at: string | null;
   last_run: ScheduledRunSummary | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
@@ -146,6 +151,11 @@ export interface ScheduledTaskCreateBody {
   integrations?: TaskIntegrationLink[];
 }
 
+export type SchedulePreviewBody = Omit<
+  SchedulePreviewRequest,
+  "editor_payload"
+> & { editor_payload: EditorPayload };
+
 export interface ScheduledTaskPatchBody {
   name?: string;
   prompt?: string;
@@ -158,10 +168,6 @@ export interface ScheduledTaskPatchBody {
 
 export interface ScheduledTaskListResponse {
   items: ScheduledTaskListItem[];
-}
-
-export interface UnviewedTaskCountResponse {
-  count: number;
 }
 
 export type TaskActionSettings = Pick<ActionSettings, "default" | "actions">;

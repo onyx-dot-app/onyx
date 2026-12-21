@@ -2,11 +2,13 @@ from collections.abc import Generator
 from unittest.mock import MagicMock, patch
 
 import pytest
+from kombu.utils.scheduling import cycle_by_name
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from onyx.background.celery.configs.base import broker_transport_options
 from onyx.background.celery.tasks.pruning import tasks
-from onyx.configs.constants import DocumentSource
+from onyx.configs.constants import DocumentSource, OnyxCeleryPriority, OnyxCeleryQueues
 from onyx.db.connector_edit_requests import request_prune__no_commit
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import SyncType
@@ -121,6 +123,66 @@ def test_request_stops_after_three_lost_attempts(
     assert pair.prune_requested_at is None
     assert not tasks._is_pruning_due(pair)
     assert celery_app.send_task.call_count == 3
+
+
+def test_generators_that_expired_in_the_queue_do_not_use_up_the_request(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """A generator that no worker took before it expired never ran. Dropping
+    it must leave the request's three attempts for prunes that do run."""
+    request_prune__no_commit(db_session, pair.id)
+    db_session.commit()
+    celery_app = MagicMock()
+    celery_app.send_task.return_value.id = "starved-generator"
+    connector = RedisConnector(get_current_tenant_id(), pair.id)
+    for _ in range(4):
+        payload_id = tasks.try_creating_prune_generator_task(
+            celery_app, pair, db_session, get_redis_client(), get_current_tenant_id()
+        )
+        assert payload_id
+        tasks.drop_expired_prune(connector, get_redis_client(), payload_id)
+    db_session.refresh(pair)
+    assert pair.prune_requested_at is not None
+    assert tasks._is_pruning_due(pair)
+
+
+def test_generator_is_not_queued_behind_permission_syncs(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """The heavy worker takes higher-priority messages from all of its queues
+    first. Doc permission and external group syncs share it at MEDIUM, so a
+    lower priority leaves the generator in the queue while they keep coming.
+    A higher one lets the prunes of many tenants hold off the syncs."""
+    celery_app = MagicMock()
+    celery_app.send_task.return_value.id = "generator"
+    assert tasks.try_creating_prune_generator_task(
+        celery_app, pair, db_session, get_redis_client(), get_current_tenant_id()
+    )
+    assert (
+        celery_app.send_task.call_args.kwargs["priority"] == OnyxCeleryPriority.MEDIUM
+    )
+
+
+def test_queues_of_one_priority_take_turns() -> None:
+    """With the broker's queue order, a queue that comes last on a worker still
+    gets a turn while the queues ahead of it of the same priority stay busy."""
+    strategy = broker_transport_options["queue_order_strategy"]
+    assert isinstance(strategy, str)
+    queue_cycle = cycle_by_name(strategy)()
+    queue_cycle.update(
+        [
+            OnyxCeleryQueues.CONNECTOR_EXTERNAL_GROUP_SYNC,
+            OnyxCeleryQueues.CONNECTOR_DOC_PERMISSIONS_SYNC,
+            OnyxCeleryQueues.CONNECTOR_PRUNING,
+        ]
+    )
+    # The worker reads the first queue in the order that has a message. Both
+    # sync queues always have one.
+    for _ in range(2):
+        first = next(iter(queue_cycle.consume(3)))
+        assert first != OnyxCeleryQueues.CONNECTOR_PRUNING
+        queue_cycle.rotate(first)
+    assert next(iter(queue_cycle.consume(3))) == OnyxCeleryQueues.CONNECTOR_PRUNING
 
 
 def test_dispatch_transaction_before_request_counts_as_an_attempt(

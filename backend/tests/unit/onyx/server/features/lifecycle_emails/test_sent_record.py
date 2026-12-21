@@ -1,0 +1,93 @@
+"""The record of what one person was sent: an email is claimed once, never
+within the gap after another, and released after a failed send."""
+
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+
+from onyx.server.features.lifecycle_emails.models import SentRecord
+from onyx.server.features.lifecycle_emails.sent_record import (
+    claim,
+    load_sent_record,
+    release,
+    store_next_check,
+)
+from tests.unit.fakes import FakeKvStore
+
+NOW = datetime(2026, 1, 5, 12, tzinfo=timezone.utc)
+GAP = timedelta(days=1)
+USER_ID = uuid4()
+
+
+pytestmark = pytest.mark.usefixtures("kv")
+
+
+def test_an_email_is_claimed_once() -> None:
+    assert claim(USER_ID, "day1", NOW, GAP)
+    assert not claim(USER_ID, "day1", NOW + 2 * GAP, GAP)
+
+    assert load_sent_record(USER_ID).sent == {"day1": [NOW]}
+
+
+def test_no_claim_within_the_gap_after_another_email() -> None:
+    assert claim(USER_ID, "day1", NOW, GAP)
+
+    assert not claim(USER_ID, "day3", NOW + GAP / 2, GAP)
+    assert claim(USER_ID, "day3", NOW + GAP, GAP)
+
+
+def test_release_lets_the_email_be_claimed_again() -> None:
+    claim(USER_ID, "day1", NOW, GAP)
+
+    release(USER_ID, "day1")
+
+    assert claim(USER_ID, "day1", NOW, GAP)
+
+
+def test_release_makes_the_sequences_due_again() -> None:
+    """A run that overlapped the failed send may have stored the sequence as
+    finished, counting the claim as sent."""
+    claim(USER_ID, "day1", NOW, GAP)
+    store_next_check(USER_ID, "trial", lambda _record: None, NOW)
+
+    release(USER_ID, "day1")
+
+    assert load_sent_record(USER_ID).due("trial", NOW)
+
+
+def test_each_person_has_a_record_of_their_own() -> None:
+    claim(USER_ID, "day1", NOW, GAP)
+
+    assert load_sent_record(uuid4()) == SentRecord()
+
+
+def test_a_new_record_is_due() -> None:
+    assert load_sent_record(USER_ID).due("trial", NOW)
+
+
+def test_due_from_the_stored_next_check() -> None:
+    store_next_check(USER_ID, "trial", lambda _record: NOW + GAP, NOW)
+
+    record = load_sent_record(USER_ID)
+    assert not record.due("trial", NOW)
+    assert record.due("trial", NOW + GAP)
+    assert record.due("marketing", NOW)
+
+
+def test_a_sequence_that_stays_due_writes_nothing(kv: FakeKvStore) -> None:
+    writes = kv.writes
+
+    store_next_check(USER_ID, "trial", lambda _record: NOW, NOW)
+
+    assert kv.writes == writes
+
+
+def test_none_marks_a_sequence_finished(kv: FakeKvStore) -> None:
+    store_next_check(USER_ID, "trial", lambda _record: None, NOW)
+    writes = kv.writes
+
+    store_next_check(USER_ID, "trial", lambda _record: None, NOW)
+
+    assert not load_sent_record(USER_ID).due("trial", NOW + 100 * GAP)
+    assert kv.writes == writes

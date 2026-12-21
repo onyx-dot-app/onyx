@@ -18,6 +18,8 @@ export const SEARCH_PARAM_NAMES = {
   SYSTEM_PROMPT: "system-prompt",
   STRUCTURED_MODEL: "structured-model",
   USER_PROMPT: "user-prompt",
+  // The composer takes its message from session storage (`handOffChatPrompt`).
+  PROMPT_HANDOFF: "prompt-handoff",
   SKILLS: "skills",
   // One skill to put in the composer as a picked mention (`skillChatHref`).
   SKILL: "skill",
@@ -26,10 +28,6 @@ export const SEARCH_PARAM_NAMES = {
   FILES: "files",
   SEEDED: "seeded",
   SEND_ON_LOAD: "send-on-load",
-
-  // when sending a message for the first time, we don't want to reload the page
-  // and cause a re-render
-  SKIP_RELOAD: "skip-reload",
 } as const;
 
 export type SearchParamName =
@@ -41,6 +39,7 @@ export const ONE_SHOT_SEARCH_PARAMS: readonly string[] = [
   SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD,
   SEARCH_PARAM_NAMES.SEND_ON_LOAD,
   SEARCH_PARAM_NAMES.USER_PROMPT,
+  SEARCH_PARAM_NAMES.PROMPT_HANDOFF,
   SEARCH_PARAM_NAMES.SKILLS,
   SEARCH_PARAM_NAMES.SKILL,
   SEARCH_PARAM_NAMES.TITLE,

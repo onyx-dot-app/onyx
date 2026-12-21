@@ -43,44 +43,6 @@ class TestBasicShouldRespond:
         assert result.should_respond is False
 
     @pytest.mark.asyncio
-    async def test_should_respond_guild_enabled(
-        self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
-    ) -> None:
-        """Guild config enabled=true proceeds to channel check."""
-        mock_guild_config = MagicMock()
-        mock_guild_config.enabled = True
-        mock_guild_config.default_persona_id = 1
-
-        mock_channel_config = MagicMock()
-        mock_channel_config.enabled = True
-        mock_channel_config.require_bot_invocation = False
-        mock_channel_config.thread_only_mode = False
-        mock_channel_config.persona_override_id = None
-
-        with patch(
-            "onyx.onyxbot.discord.handle_message.get_session_with_tenant"
-        ) as mock_session:
-            mock_db = MagicMock()
-            mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
-
-            with (
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
-                    return_value=mock_guild_config,
-                ),
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
-                    return_value=mock_channel_config,
-                ),
-            ):
-                result = await should_respond(
-                    mock_discord_message, "tenant1", mock_bot_user
-                )
-
-        assert result.should_respond is True
-
-    @pytest.mark.asyncio
     async def test_should_respond_channel_disabled(
         self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
     ) -> None:
@@ -115,10 +77,9 @@ class TestBasicShouldRespond:
         assert result.should_respond is False
 
     @pytest.mark.asyncio
-    async def test_should_respond_channel_enabled(
+    async def test_enabled_channel_uses_guild_persona_without_a_mention(
         self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
     ) -> None:
-        """Channel config enabled=true proceeds to mention check."""
         mock_guild_config = MagicMock()
         mock_guild_config.enabled = True
         mock_guild_config.default_persona_id = 2
@@ -262,44 +223,6 @@ class TestBasicShouldRespond:
             ):
                 result = await should_respond(
                     mock_message_with_bot_mention, "tenant1", mock_bot_user
-                )
-
-        assert result.should_respond is True
-
-    @pytest.mark.asyncio
-    async def test_should_respond_require_mention_false_no_mention(
-        self, mock_discord_message: MagicMock, mock_bot_user: MagicMock
-    ) -> None:
-        """require_bot_invocation=false with no @mention returns True."""
-        mock_guild_config = MagicMock()
-        mock_guild_config.enabled = True
-        mock_guild_config.default_persona_id = 1
-
-        mock_channel_config = MagicMock()
-        mock_channel_config.enabled = True
-        mock_channel_config.require_bot_invocation = False
-        mock_channel_config.thread_only_mode = False
-        mock_channel_config.persona_override_id = None
-
-        with patch(
-            "onyx.onyxbot.discord.handle_message.get_session_with_tenant"
-        ) as mock_session:
-            mock_db = MagicMock()
-            mock_session.return_value.__enter__ = MagicMock(return_value=mock_db)
-            mock_session.return_value.__exit__ = MagicMock()
-
-            with (
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_guild_config_by_discord_id",
-                    return_value=mock_guild_config,
-                ),
-                patch(
-                    "onyx.onyxbot.discord.handle_message.get_channel_config_by_discord_ids",
-                    return_value=mock_channel_config,
-                ),
-            ):
-                result = await should_respond(
-                    mock_discord_message, "tenant1", mock_bot_user
                 )
 
         assert result.should_respond is True

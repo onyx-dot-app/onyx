@@ -6,6 +6,7 @@ import { MinimalAgent } from "@/lib/agents/types";
 import { usePinnedAgents, useActiveAgent } from "@/lib/agents/hooks";
 import { noProp } from "@/lib/utils";
 import { SidebarTab, Button } from "@opal/components";
+import { isFixtureId } from "@/lib/dev/fixtureIds";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import useOnMount from "@/hooks/useOnMount";
@@ -21,7 +22,7 @@ interface SortableItemProps {
 function SortableItem({ id, children }: SortableItemProps) {
   const isMounted = useOnMount();
   const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useSortable({ id });
+    useSortable({ id, disabled: isFixtureId(id) });
 
   // Releasing a drag still fires a click, and the tab underneath is a link, so
   // the drop navigated. Remember that a drag happened and swallow that one
@@ -103,7 +104,7 @@ export function AgentButton({ agent }: AgentButtonProps) {
                   prominence="internal"
                   size="sm"
                   // Until the saved pins load, a write could drop them.
-                  disabled={!canWritePins}
+                  disabled={!canWritePins || isFixtureId(agent.id)}
                   onClick={noProp(() => togglePinnedAgent(agent, false))}
                   tooltip={t("agentButton.unpin.tooltip")}
                 />

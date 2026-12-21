@@ -364,6 +364,7 @@ class SandboxDaemonClient:
             generation=r.generation,
             sandbox_id=r.sandbox_id,
             running_executions=r.running_executions,
+            browser_service_protocol=r.browser_service_protocol,
         )
 
     def init(
@@ -578,21 +579,66 @@ class SandboxDaemonClient:
     # Browser: the VM's one Chrome and its browser service, owned by the
     # daemon (BROWSER_SERVICE_PORT in browser_protocol).
 
-    def browser_start(self, *, profile_session_id: str) -> int:
+    def browser_start(
+        self, *, profile_session_id: str, chat_session_id: str | None
+    ) -> int:
         """Make sure that Chrome, with the profile in the session directory
-        `profile_session_id/chrome`, and the browser service run. Returns the
-        browser service protocol that the daemon relays, 0 for none. A daemon
-        without a browser raises UNIMPLEMENTED; a failed start
-        BROWSER_START_FAILED."""
+        `profile_session_id/chrome`, and the browser service run. The daemon
+        also makes the directory of `chat_session_id` and its downloads
+        folder, which the browser user may write. Returns the browser service
+        protocol that the daemon relays, 0 for none. A daemon without a
+        browser raises UNIMPLEMENTED; a failed start BROWSER_START_FAILED."""
         try:
             r = self._stub.BrowserStart(
-                sandboxd_pb2.BrowserStartRequest(profile_session_id=profile_session_id),
+                sandboxd_pb2.BrowserStartRequest(
+                    profile_session_id=profile_session_id,
+                    chat_session_id=chat_session_id or "",
+                ),
                 metadata=self._authed(),
                 timeout=_BROWSER_START_TIMEOUT_SECONDS,
             )
         except grpc.RpcError as e:
             raise sandbox_daemon_error(e) from e
         return r.service_protocol
+
+    def browser_stage_upload(
+        self,
+        *,
+        chat_session_id: str,
+        paths: list[str],
+        timeout_seconds: float,
+        on_cancel: Callable[[Callable[[], None]], AbstractContextManager[None]]
+        | None = None,
+    ) -> list[str]:
+        """Copy chat files (relative to the chat session directory) into a
+        folder that only the browser user can open, for an upload in the
+        browser. The daemon reads them as the command user, so a file that
+        only the command user can read goes too, and one that it cannot read
+        fails. Returns the paths of the copies for
+        the browser service. Raises INVALID_ARGUMENT for a path that is not
+        a regular file in the chat directory and LIMIT_EXCEEDED over 50
+        MiB or 20 files. `on_cancel` (for example
+        `CancellationSignal.on_cancel`) registers a callback that ends the
+        call early with a CANCELLED error."""
+        call = self._stub.BrowserStageUpload.future(
+            sandboxd_pb2.BrowserStageUploadRequest(
+                chat_session_id=chat_session_id, paths=paths
+            ),
+            metadata=self._authed(),
+            timeout=timeout_seconds,
+        )
+        try:
+            with on_cancel(call.cancel) if on_cancel is not None else nullcontext():
+                r = call.result()
+        except grpc.FutureCancelledError as e:
+            raise SandboxDaemonError(
+                grpc.StatusCode.CANCELLED,
+                "the upload was cancelled",
+                SandboxDaemonErrorReason.INTERNAL,
+            ) from e
+        except grpc.RpcError as e:
+            raise sandbox_daemon_error(e) from e
+        return list(r.paths)
 
     def browser_stop(self) -> None:
         """Stop the browser service, then close Chrome cleanly so that it
@@ -746,16 +792,22 @@ class SandboxDaemonClient:
         size_bytes: int,
         sha256: str,
         roots: list[str],
+        browser_profile: bool = False,
     ) -> list[str]:
         """Replace the session's capture roots with an archive from
         capture_session, streamed from the seekable file `data`. The daemon
         checks size and SHA-256 before it changes a file. Returns the roots
-        it replaced."""
+        it replaced. `browser_profile`: the session holds the browser
+        profile, which the daemon keeps private to the browser user."""
         size, chunks = _write_content(data)
         if size != size_bytes:
             raise ValueError(f"archive is {size} bytes, not {size_bytes}")
         header = sandboxd_pb2.RestoreSessionHeader(
-            session_id=session_id, size_bytes=size_bytes, sha256=sha256, roots=roots
+            session_id=session_id,
+            size_bytes=size_bytes,
+            sha256=sha256,
+            roots=roots,
+            browser_profile=browser_profile,
         )
 
         def requests() -> Iterator[sandboxd_pb2.RestoreSessionRequest]:

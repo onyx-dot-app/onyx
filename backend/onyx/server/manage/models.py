@@ -93,6 +93,8 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # An email sender is configured, so the sign-in page can offer a password reset.
+    email_configured: bool = False
     # The playground deployment: the sign-in page shows the trial card.
     is_playground: bool = False
     # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
@@ -153,6 +155,9 @@ class UserPreferences(BaseModel):
     theme_preference: ThemePreference | None = None
     language: str | None = None
     chat_background: str | None = None
+    theme_base_color: str | None = None
+    theme_accent_color: str | None = None
+    theme_contrast: int | None = None
     default_app_mode: DefaultAppMode
     default_browser: DefaultBrowser
     interface_font: InterfaceFont
@@ -193,6 +198,9 @@ class UserPreferences(BaseModel):
             theme_preference=preferences.theme_preference,
             language=preferences.language,
             chat_background=preferences.chat_background,
+            theme_base_color=preferences.theme_base_color,
+            theme_accent_color=preferences.theme_accent_color,
+            theme_contrast=preferences.theme_contrast,
             default_app_mode=preferences.default_app_mode,
             default_browser=preferences.default_browser,
             interface_font=preferences.interface_font,

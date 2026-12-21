@@ -1,11 +1,5 @@
+import type { ChromeContext } from "@onyx-ai/shared/api";
 import { CHROME_MESSAGE } from "@/lib/extension/constants";
-
-/** The side panel's window and tab in Chrome, as the extension reports them. */
-export interface ChromeContext {
-  installation_id: string;
-  window_id: number;
-  tab_id: number;
-}
 
 let latest: ChromeContext | null = null;
 

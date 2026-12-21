@@ -193,8 +193,7 @@ the guards decide.
     `backend/tests/external_dependency_unit/auth/test_permission_projection_contract.py`.
     The test drives the guard helpers and some handlers, not every route, so a
     route that stops calling its helper can drift without a failure.
-11. `user-role-is-dead` **`User.role` is not authority.** No code reads or
-    writes it; `UserRole` (`auth/schemas.py`) is only its column type. Use
+11. `user-role-is-dead` **Check permissions through the permission helpers.** Use
     `auth/permissions.py:has_permission`, or
     `auth/permissions.py:has_global_permission` to exclude scoped managers.
     "Curator" means `is_group_manager` plus the scoped bundle.

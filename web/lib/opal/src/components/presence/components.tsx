@@ -43,6 +43,11 @@ type PresenceProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
    * so the content around it moves aside smoothly. @default false
    */
   grow?: boolean;
+  /**
+   * Milliseconds to wait before the entry starts, so a group of contents
+   * that appear together can arrive one after another. @default 0
+   */
+  delay?: number;
   /** Called once the exit has finished and the content is gone. */
   onExited?: () => void;
   /** Width preset. @default "full" */
@@ -129,6 +134,7 @@ function PresenceRoot({
   to,
   appear = true,
   grow = false,
+  delay = 0,
   onExited,
   width = "full",
   height,
@@ -237,6 +243,9 @@ function PresenceRoot({
     widthVariants[width],
     height && heightVariants[height]
   );
+  const delayStyle:
+    | (React.CSSProperties & Record<"--opal-presence-delay", string>)
+    | undefined = delay ? { "--opal-presence-delay": `${delay}ms` } : undefined;
 
   if (!grow) {
     return (
@@ -245,6 +254,7 @@ function PresenceRoot({
         {...motionProps}
         ref={rootRef}
         className={cn(rootClassName, "opal-presence-motion")}
+        style={delayStyle}
       >
         {children}
       </div>
@@ -257,6 +267,7 @@ function PresenceRoot({
       {...props}
       ref={ref}
       className={rootClassName}
+      style={delayStyle}
       data-presence-grow=""
       data-presence-phase={phase}
       data-presence-skip-open={skipOpen || undefined}

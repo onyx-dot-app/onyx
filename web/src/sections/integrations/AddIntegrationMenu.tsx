@@ -21,9 +21,9 @@ interface AddIntegrationMenuProps {
   inline?: boolean;
 }
 
-/** The Add button of an integrations list: the directory of the catalog
- * apps that the user can set up from this panel, an MCP server or a custom
- * API, each on its own page. */
+/** The Add button of an integrations list: an MCP server or a custom API,
+ * each on its own page. In Admin it also opens the directory of the catalog
+ * apps that the user can set up; Customize lists those under From Onyx. */
 export default function AddIntegrationMenu({
   from,
   inline = false,
@@ -34,9 +34,9 @@ export default function AddIntegrationMenu({
   const mcpAtCap = capReached(caps.mcp_servers);
   const apiAtCap = capReached(caps.custom_apis);
   const catalog = useIntegrationCatalog();
-  const canBrowse = (catalog.data ?? []).some((entry) =>
-    canSetUpCatalogEntry(entry, from)
-  );
+  const canBrowse =
+    from === "admin" &&
+    (catalog.data ?? []).some((entry) => canSetUpCatalogEntry(entry, from));
   const items = [
     ...(canBrowse
       ? [

@@ -328,10 +328,11 @@ export default function SecurityHardeningPage() {
 
   if (settingsLoading || !draft) {
     return (
-      <SettingsLayouts.Root>
+      <SettingsLayouts.Root loading>
         <SettingsLayouts.Header
           icon={route.icon}
           title={adminRouteTitle(route)}
+          description={t("page.description")}
           divider
         />
         <SettingsLayouts.Body />
@@ -503,13 +504,19 @@ export default function SecurityHardeningPage() {
                 </>
               )}
 
-              {showPasswordLockdown && (
+              {showPasswordLockdown && pinnedFields && (
                 <ToggleRow
                   title={t("authentication.passwordLockdown.title")}
                   description={t("authentication.passwordLockdown.description")}
                   checked={!draft.password_auth_enabled}
                   onCheckedChange={(checked) =>
                     void saveSettings({ password_auth_enabled: !checked })
+                  }
+                  disabled={pinnedFields.includes("password_auth_enabled")}
+                  disabledTooltip={
+                    pinnedFields.includes("password_auth_enabled")
+                      ? t("jwt.pinnedField.description")
+                      : undefined
                   }
                 />
               )}

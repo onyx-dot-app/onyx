@@ -143,7 +143,7 @@ test.describe("MCP OAuth flows", () => {
       url: serverUrl,
     });
     await integrations.expectOAuthProbe();
-    await integrations.selectSignIn("OAuth, each user signs in");
+    await integrations.selectSignIn("OAuth", "Each User");
     const client = manualOAuthClient();
     if (client) {
       await integrations.fillOAuthClient(client.clientId, client.clientSecret);
@@ -251,8 +251,9 @@ test.describe("MCP OAuth flows", () => {
     });
     createdIntegrationIds.push(createdId);
 
-    // It starts Off and given to the manager, who sees it under Created by you.
-    await plugins.expectCreatedByYou("Integrations", personalName);
+    // It is the manager's own and waits for their sign-in, under Your
+    // integrations.
+    await plugins.expectInSection(personalName, "Your integrations");
 
     const otherContext = await browser.newContext();
     const otherPage = await otherContext.newPage();

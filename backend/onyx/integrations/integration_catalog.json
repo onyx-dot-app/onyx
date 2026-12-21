@@ -71,14 +71,19 @@
           "name": "Gmail",
           "url": "https://gmailmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://gmailmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true
+          "scopes": [
+            "https://www.googleapis.com/auth/gmail.modify",
+            "https://www.googleapis.com/auth/gmail.settings.basic"
+          ]
         },
         {
           "key": "drive",
           "name": "Drive",
           "url": "https://drivemcp.googleapis.com/mcp/v1",
           "former_urls": ["https://drivemcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
+          "scopes": [
+            "https://www.googleapis.com/auth/drive"
+          ],
           "file_fields": {
             "create_file": {"arguments": ["base64Content", "content"]},
             "upload_file_revision": {"arguments": ["base64Content"]},
@@ -90,7 +95,9 @@
           "name": "Docs",
           "url": "https://docsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://docsmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
+          "scopes": [
+            "https://www.googleapis.com/auth/documents"
+          ],
           "onyx_client": true
         },
         {
@@ -98,7 +105,9 @@
           "name": "Sheets",
           "url": "https://sheetsmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://sheetsmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
+          "scopes": [
+            "https://www.googleapis.com/auth/spreadsheets"
+          ],
           "onyx_client": true
         },
         {
@@ -106,7 +115,9 @@
           "name": "Slides",
           "url": "https://slidesmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://slidesmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
+          "scopes": [
+            "https://www.googleapis.com/auth/presentations"
+          ],
           "onyx_client": true
         },
         {
@@ -114,7 +125,11 @@
           "name": "Calendar",
           "url": "https://calendarmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://calendarmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
+          "scopes": [
+            "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+            "https://www.googleapis.com/auth/calendar.freebusy",
+            "https://www.googleapis.com/auth/calendar.events"
+          ],
           "onyx_client": true
         },
         {
@@ -122,24 +137,12 @@
           "name": "Tasks",
           "url": "https://tasksmcp.googleapis.com/mcp/v1",
           "former_urls": ["https://tasksmcp.googleapis.com/mcp/v1self"],
-          "confirms_actions": true,
-          "onyx_client": true
+          "scopes": [
+            "https://www.googleapis.com/auth/tasks"
+          ]
         }
       ],
-      "authorization_server": "https://accounts.google.com",
-      "onyx_client_scopes": [
-        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-        "https://www.googleapis.com/auth/calendar.freebusy",
-        "https://www.googleapis.com/auth/calendar.events",
-        "https://www.googleapis.com/auth/calendar.events.readonly",
-        "https://www.googleapis.com/auth/calendar.events.freebusy",
-        "https://www.googleapis.com/auth/documents",
-        "https://www.googleapis.com/auth/spreadsheets",
-        "https://www.googleapis.com/auth/presentations",
-        "https://www.googleapis.com/auth/tasks",
-        "https://www.googleapis.com/auth/tasks.readonly",
-        "https://www.googleapis.com/auth/drive.file"
-      ]
+      "authorization_server": "https://accounts.google.com"
     },
     {
       "key": "github",
@@ -179,20 +182,20 @@
           "key": "github",
           "name": "GitHub",
           "url": "https://api.githubcopilot.com/mcp/",
-          "onyx_client": true
+          "onyx_client": true,
+          "scopes": [
+            "repo",
+            "read:org",
+            "read:user",
+            "user:email",
+            "write:packages",
+            "project",
+            "gist",
+            "notifications"
+          ]
         }
       ],
-      "authorization_server": "https://github.com/login/oauth",
-      "onyx_client_scopes": [
-        "repo",
-        "read:org",
-        "read:user",
-        "user:email",
-        "write:packages",
-        "project",
-        "gist",
-        "notifications"
-      ]
+      "authorization_server": "https://github.com/login/oauth"
     },
     {
       "key": "hubspot",

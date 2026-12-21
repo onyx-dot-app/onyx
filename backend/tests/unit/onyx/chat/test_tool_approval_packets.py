@@ -105,6 +105,7 @@ class _Approvals(ToolApprovals):
         run: Run,  # noqa: ARG002
         tool_call: ToolCall,  # noqa: ARG002
         nested_call: ToolCall | None,  # noqa: ARG002
+        tool: object,  # noqa: ARG002
     ) -> PendingToolInput:
         return PendingToolInput(
             request_id=str(APPROVAL_ID),
@@ -194,7 +195,7 @@ def test_a_program_call_that_ends_without_a_decision_reports_how(
                 ),
                 execute=program,
                 resume_with_input=resume_with_input,
-                approval_required=[CALL.name],
+                approval_tool=lambda name: name if name == CALL.name else None,
             )
         ],
     ).start(

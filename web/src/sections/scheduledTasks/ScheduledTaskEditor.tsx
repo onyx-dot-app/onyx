@@ -1,36 +1,48 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import useSWR, { mutate } from "swr";
+import { useDeadline } from "@opal/hooks";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
-  Card,
-  Divider,
   InputTextArea,
   InputTypeIn,
+  LinkButton,
+  MessageCard,
   Text,
 } from "@opal/components";
+import { richNodes } from "@opal/utils";
 import { InputVertical, Section, SettingsLayouts, toast } from "@opal/layouts";
 import { useNavigation, useSearchParams } from "@opal/navigation";
+import DetailSection from "@/sections/customize/DetailSection";
 import ScheduleEditor from "@/sections/scheduledTasks/ScheduleEditor";
 import TaskActionPolicies, {
   type RestoredIntegrations,
 } from "@/sections/scheduledTasks/TaskActionPolicies";
-import { scheduleError } from "@/lib/scheduledTasks/schedule";
+import {
+  minimumIntervalArgs,
+  scheduleError,
+} from "@/lib/scheduledTasks/schedule";
 import type {
   EditorMode,
   EditorPayload,
+  EditorState,
   TaskIntegrationLink,
 } from "@/lib/scheduledTasks/taskTypes";
 import { errorHandlingFetcher } from "@/lib/fetcher";
 import {
   revalidateScheduledRunViews,
   useBrowserTimeZone,
+  useSchedulePreview,
   useScheduledTaskFormat,
+  useStartScheduledRun,
   useTasksCrumb,
 } from "@/lib/scheduledTasks/hooks";
-import { scheduledTaskHref } from "@/lib/scheduledTasks/paths";
+import {
+  handOffScheduledTaskToChat,
+  scheduledTaskHref,
+} from "@/lib/scheduledTasks/paths";
 import {
   createScheduledTask,
   updateScheduledTask,
@@ -38,13 +50,18 @@ import {
 import type { ScheduledTaskDetail } from "@/lib/scheduledTasks/types";
 import {
   isScheduledTaskTemplateId,
+  promptPlaceholders,
   SCHEDULED_TASK_TEMPLATES,
+  templateIntegration,
+  type TemplateIntegration,
+  WEEKDAYS,
 } from "@/lib/scheduledTasks/templates";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import UnsavedChangesModal from "@/sections/modals/UnsavedChangesModal";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/hooks/useDraft";
 import { useUser } from "@/providers/UserProvider";
+import { useSettings } from "@/lib/settings/hooks";
 
 // The limits of the scheduled-task API.
 const NAME_MAX_CHARS = 200;
@@ -60,9 +77,10 @@ function charCount(text: string): number {
   return Array.from(text.trim()).length;
 }
 
+// A user who keeps the default schedule gets five runs a week, not one an hour.
 const DEFAULT_SCHEDULE: { mode: EditorMode; payload: EditorPayload } = {
-  mode: "interval",
-  payload: { unit: "hours", every: 1 },
+  mode: "daily_weekly",
+  payload: { time_of_day: "09:00", weekdays: WEEKDAYS },
 };
 
 /** The form as a sign-in redirect left it, kept in session storage until
@@ -80,7 +98,36 @@ interface TaskDraft {
   prompt: string;
   mode: EditorMode;
   payload: EditorPayload;
+  /** The integrations of the task that the draft copies. */
+  integrations?: TaskIntegrationLink[];
+  /** The catalog integration that a suggestion uses. */
+  integration?: TemplateIntegration;
 }
+
+// The cron limit of the create API. A saved rule can decode to a longer cron.
+const CRON_MAX_CHARS = 256;
+
+/** The schedule of a task as the editor shows it. A rule that the editor
+ * cannot show copies as its cron form. With no cron form that a create
+ * accepts, the copy starts with the default. */
+function copiedSchedule(task: ScheduledTaskDetail): EditorState {
+  const schedule: EditorState | null =
+    task.editor_state ??
+    (task.cron_expression
+      ? { mode: "advanced", payload: { cron: task.cron_expression } }
+      : null);
+  if (
+    !schedule ||
+    ("cron" in schedule.payload &&
+      schedule.payload.cron.length > CRON_MAX_CHARS)
+  )
+    return DEFAULT_SCHEDULE;
+  return schedule;
+}
+
+// How long the form waits to ask again for a task whose pending run the
+// dispatcher has not started yet.
+const OVERDUE_RETRY_MS = 30_000;
 
 export default function ScheduledTaskEditor({
   taskId,
@@ -88,28 +135,80 @@ export default function ScheduledTaskEditor({
   const t = useTranslations("scheduledTasks.editor");
   const tTemplates = useTranslations("scheduledTasks.templates");
   const tasksCrumb = useTasksCrumb();
-  const templateId = useSearchParams().get("template");
-  const draft: TaskDraft | undefined =
-    !taskId && isScheduledTaskTemplateId(templateId)
-      ? {
-          name: tTemplates(`${templateId}.title`),
-          prompt: tTemplates(`${templateId}.prompt`),
-          mode: "daily_weekly",
-          payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
-        }
-      : undefined;
+  const searchParams = useSearchParams();
+  const templateId = searchParams.get("template");
+  // A new task can copy a task the user owns.
+  const duplicateId = taskId ? null : searchParams.get("duplicate");
+  const sourceId = taskId ?? duplicateId;
+  // A copy takes one fresh read of the source: the cache can hold the task
+  // from before a chat edit, and a later read must not change the form.
+  const [copied, setCopied] = useState<{
+    id: string;
+    task: ScheduledTaskDetail;
+  } | null>(null);
+  // A copy has its own key, so a request of the task page for the same task
+  // cannot take the place of its fresh read.
+  const openingId = useId();
+  const sourceUrl = sourceId ? SWR_KEYS.chatScheduledTask(sourceId) : null;
   const { data, error, isLoading } = useSWR<ScheduledTaskDetail>(
-    taskId ? SWR_KEYS.chatScheduledTask(taskId) : null,
-    errorHandlingFetcher,
-    { revalidateOnFocus: false }
+    sourceUrl && duplicateId ? [sourceUrl, openingId] : sourceUrl,
+    (key: string | [string, string]) =>
+      errorHandlingFetcher(typeof key === "string" ? key : key[0]),
+    {
+      revalidateOnFocus: false,
+      ...(duplicateId && { dedupingInterval: 0 }),
+      onSuccess: (task: ScheduledTaskDetail) => {
+        if (!duplicateId) return;
+        setCopied((current) =>
+          current?.id === duplicateId ? current : { id: duplicateId, task }
+        );
+      },
+    }
   );
+  const source = copied?.id === duplicateId ? copied.task : undefined;
+  let draft: TaskDraft | undefined;
+  if (source) {
+    const schedule = copiedSchedule(source);
+    draft = {
+      // The name is cut, not the marker, which can come after the name.
+      name: t("copyName", {
+        name: Array.from(source.name)
+          .slice(
+            0,
+            NAME_MAX_CHARS - Array.from(t("copyName", { name: "" })).length
+          )
+          .join(""),
+      }),
+      prompt: source.prompt,
+      mode: schedule.mode,
+      payload: schedule.payload,
+      integrations: source.integrations,
+    };
+  } else if (!sourceId && isScheduledTaskTemplateId(templateId)) {
+    draft = {
+      name: tTemplates(`${templateId}.title`),
+      prompt: tTemplates(`${templateId}.prompt`),
+      mode: "daily_weekly",
+      payload: SCHEDULED_TASK_TEMPLATES[templateId].schedule,
+      integration: templateIntegration(templateId),
+    };
+  }
   // The form reads its sign-in draft once, under the user's key, so it waits
   // for the user that a full-page sign-in return loads again.
   const userResolution = useUser().userResolution;
-  if ((taskId && !data) || userResolution !== "resolved")
+  if (
+    (taskId && !data) ||
+    (duplicateId && !source) ||
+    userResolution !== "resolved"
+  )
     return (
       <SettingsLayouts.Root
-        loading={isLoading || userResolution === "loading"}
+        width="lg"
+        loading={
+          isLoading ||
+          (duplicateId !== null && !source && !error) ||
+          userResolution === "loading"
+        }
         error={
           error
             ? t("loadFailed")
@@ -127,8 +226,11 @@ export default function ScheduledTaskEditor({
     );
   return (
     <TaskForm
-      key={data?.id ?? `new-${draft ? templateId : ""}`}
-      task={data}
+      key={
+        taskId ??
+        (duplicateId ? `duplicate-${duplicateId}` : `new-${templateId ?? ""}`)
+      }
+      task={taskId ? data : undefined}
       draft={draft}
     />
   );
@@ -142,9 +244,11 @@ interface TaskFormProps {
 function TaskForm({ task, draft }: TaskFormProps) {
   const t = useTranslations("scheduledTasks.editor");
   const tScheduleEditor = useTranslations("scheduledTasks.scheduleEditor");
-  const tActions = useTranslations("scheduledTasks.actions");
+  const tBuild = useTranslations("scheduledTasks.buildWithChat");
+  const { appName } = useSettings();
   const tasksCrumb = useTasksCrumb();
   const navigation = useNavigation();
+  const startRun = useStartScheduledRun();
   const format = useFormatter();
   const timeFormat = useScheduledTaskFormat();
   // A new task, or a save that changes the schedule, takes the browser's time zone.
@@ -156,6 +260,40 @@ function TaskForm({ task, draft }: TaskFormProps) {
       : draft
         ? { mode: draft.mode, payload: draft.payload }
         : DEFAULT_SCHEDULE
+  );
+  // The saved rule as the form loaded it. While a fetch of the task brings
+  // the same rule, its next runs show; a rule that another tab saved shows
+  // in words instead.
+  const [loaded] = useState(() =>
+    task ? { rrule: task.rrule, timeZone: task.timezone } : null
+  );
+  const savedRuns =
+    task && loaded
+      ? task.rrule === loaded.rrule && task.timezone === loaded.timeZone
+        ? task.next_runs
+        : null
+      : undefined;
+  // The server knows when it starts the pending run, so the form fetches
+  // the task again then. While the server still shows that time as pending,
+  // it asks again after a short wait.
+  const pending = task?.pending_dispatch_at ?? null;
+  const [overdue, setOverdue] = useState<{
+    pending: string;
+    retryAt: number;
+  }>();
+  const taskId = task?.id;
+  useDeadline(
+    pending === null
+      ? null
+      : overdue?.pending === pending
+        ? overdue.retryAt
+        : Date.parse(pending),
+    () => {
+      if (!taskId || pending === null) return;
+      void mutate(SWR_KEYS.chatScheduledTask(taskId)).then(() =>
+        setOverdue({ pending, retryAt: Date.now() + OVERDUE_RETRY_MS })
+      );
+    }
   );
   // A completed task keeps its schedule.
   const scheduleReadOnly =
@@ -190,13 +328,19 @@ function TaskForm({ task, draft }: TaskFormProps) {
   >(null);
   const [touched, setTouched] = useState({ name: false, prompt: false });
   const [saving, setSaving] = useState(false);
+  // The server's reason for the last failed save. The user's next edit
+  // clears it; a background update of the integrations does not.
+  const [saveError, setSaveError] = useState<string | null>(null);
   // State updates land on the next render; the ref stops a second click
   // in the same frame from sending a second save.
   const savingRef = useRef(false);
 
+  // The server's shortest time between two runs, from the last schedule
+  // check; 0 until one returns.
+  const [minIntervalMinutes, setMinIntervalMinutes] = useState(0);
   const scheduleProblem = scheduleReadOnly
     ? null
-    : scheduleError(mode, payload);
+    : scheduleError(mode, payload, minIntervalMinutes);
   const nameError = !name.trim()
     ? t("errors.nameRequired")
     : charCount(name) > NAME_MAX_CHARS
@@ -214,15 +358,54 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !scheduleReadOnly &&
     (mode !== initial.mode ||
       JSON.stringify(payload) !== JSON.stringify(initial.payload));
+  const scheduleTimeZone =
+    loaded && !scheduleChanged ? loaded.timeZone : timeZone;
+  // An unchanged schedule is checked too: a task saved before a longer
+  // minimum interval must show why a save refuses it. A saved rule can
+  // decode to a cron over the create limit; a save does not send it, so the
+  // limit does not block other edits.
+  const longSavedCron =
+    !scheduleChanged &&
+    "cron" in payload &&
+    payload.cron.length > CRON_MAX_CHARS;
+  const preview = useSchedulePreview(
+    scheduleReadOnly || scheduleProblem || longSavedCron
+      ? null
+      : {
+          editor_mode: mode,
+          editor_payload: payload,
+          timezone: scheduleTimeZone,
+        }
+  );
+  if (preview !== null && preview.min_interval_minutes !== minIntervalMinutes) {
+    setMinIntervalMinutes(preview.min_interval_minutes);
+  }
   // A draft restored after a sign-in holds edits that no save has kept,
   // whatever they changed.
-  const dirty =
+  // The edits that the chat entry loses: the chat gets only the prompt.
+  const editsBesidesPrompt =
     restored !== null ||
     name !== baseName ||
-    prompt !== basePrompt ||
     scheduleChanged ||
     JSON.stringify(integrations) !== JSON.stringify(initialIntegrations);
+  const dirty = editsBesidesPrompt || prompt !== basePrompt;
+  const placeholders = promptPlaceholders(prompt);
+  const placeholderList = format.list(placeholders);
   const unsaved = useUnsavedChangesGuard({ isDirty: dirty && !saving });
+
+  function buildInChat() {
+    const text = prompt.trim();
+    const open = () => {
+      const href = handOffScheduledTaskToChat(
+        text ? tBuild("promptWithDraft", { prompt: text }) : tBuild("prompt")
+      );
+      // The form stays as it is, so the user can try again or copy the text.
+      if (href) navigation.go(href);
+      else toast.error(tBuild("handoffFailed"));
+    };
+    if (editsBesidesPrompt) unsaved.requestLeave(open);
+    else open();
+  }
 
   // A blocked sign-in tab moves the sign-in to this page, so the form waits
   // in session storage for the sign-in to return here. Without a saved draft
@@ -255,6 +438,7 @@ function TaskForm({ task, draft }: TaskFormProps) {
   }
 
   function changeSchedule(nextMode: EditorMode, next: EditorPayload) {
+    setSaveError(null);
     setMode(nextMode);
     setPayload(next);
   }
@@ -267,6 +451,9 @@ function TaskForm({ task, draft }: TaskFormProps) {
     !nameError &&
     !promptError &&
     !scheduleProblem &&
+    // A refusal blocks the save only while it is for the current schedule.
+    // Without one, the save checks the schedule again.
+    !preview?.error &&
     integrations !== null &&
     !saving;
 
@@ -298,21 +485,36 @@ function TaskForm({ task, draft }: TaskFormProps) {
         mutate(SWR_KEYS.chatScheduledTaskActionPolicies(saved.id)),
         revalidateScheduledRunViews(saved.id),
       ]);
-      toast.success(
-        task
-          ? t("toasts.updated")
-          : t(runNow ? "toasts.createdAndRun" : "toasts.created")
-      );
+      if (task && runNow) {
+        await startRun(saved.id, {
+          started: t("toasts.updatedAndRun"),
+          inProgress: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunInProgress"),
+          },
+          failed: t("toasts.updatedRunFailed"),
+          unconfirmed: {
+            title: t("toasts.updated"),
+            description: t("toasts.updatedRunUnconfirmed"),
+          },
+        });
+      } else {
+        toast.success(
+          task
+            ? t("toasts.updated")
+            : t(runNow ? "toasts.createdAndRun" : "toasts.created")
+        );
+      }
       navigation.go(scheduledTaskHref(saved.id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t("toasts.saveFailed"));
+      setSaveError(err instanceof Error ? err.message : t("toasts.saveFailed"));
       savingRef.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <SettingsLayouts.Root>
+    <SettingsLayouts.Root width="lg">
       <SettingsLayouts.Header
         trail={
           task
@@ -322,23 +524,20 @@ function TaskForm({ task, draft }: TaskFormProps) {
               ]
             : [tasksCrumb]
         }
-        title={task ? tActions("edit") : t("newTitle")}
+        title={task ? t("editTitle") : t("newTitle")}
         description={t("description")}
         divider
+        stackActionsOnMobile
         actions={[
-          ...(task
-            ? []
-            : [
-                <Button
-                  key="run"
-                  prominence="secondary"
-                  disabled={!canSave}
-                  onClick={() => void save(true)}
-                  data-testid="save-and-run-scheduled-task"
-                >
-                  {t("saveAndRun")}
-                </Button>,
-              ]),
+          <Button
+            key="run"
+            prominence="secondary"
+            disabled={!canSave}
+            onClick={() => void save(true)}
+            data-testid="save-and-run-scheduled-task"
+          >
+            {t("saveAndRun")}
+          </Button>,
           <Button
             key="save"
             disabled={!canSave}
@@ -350,12 +549,28 @@ function TaskForm({ task, draft }: TaskFormProps) {
         ]}
       />
       {/* Edits made while a save is pending would not be saved. */}
-      <SettingsLayouts.Body inert={saving} data-testid="scheduled-task-form">
-        <Section height="auto" alignItems="stretch">
+      <SettingsLayouts.Body
+        gap={4}
+        inert={saving}
+        data-testid="scheduled-task-form"
+      >
+        {saveError && (
+          <div role="alert">
+            <MessageCard
+              variant="error"
+              title={t("toasts.saveFailed")}
+              description={saveError}
+            />
+          </div>
+        )}
+        <DetailSection title={t("detailsTitle")}>
           <InputVertical withLabel title={t("fields.name.label")}>
             <InputTypeIn
               value={name}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setName(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, name: true }))}
               placeholder={t("fields.name.placeholder")}
               variant={touched.name && nameError ? "error" : undefined}
@@ -374,7 +589,10 @@ function TaskForm({ task, draft }: TaskFormProps) {
           >
             <InputTextArea
               value={prompt}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                setSaveError(null);
+                setPrompt(event.target.value);
+              }}
               onBlur={() => setTouched((was) => ({ ...was, prompt: true }))}
               placeholder={t("fields.prompt.placeholder")}
               rows={6}
@@ -383,17 +601,41 @@ function TaskForm({ task, draft }: TaskFormProps) {
               variant={touched.prompt && promptError ? "error" : undefined}
               data-testid="scheduled-task-prompt"
             />
-            {touched.prompt && promptError && (
+            {touched.prompt && promptError ? (
               <Text as="p" font="secondary-body" color="status-error-05">
                 {promptError}
               </Text>
+            ) : (
+              placeholders.length > 0 && (
+                <Text
+                  as="p"
+                  font="secondary-body"
+                  color="status-warning-05"
+                  data-testid="scheduled-task-placeholders"
+                >
+                  {t("fields.prompt.placeholders", {
+                    placeholders: placeholderList,
+                  })}
+                </Text>
+              )
+            )}
+            {!task && (
+              <Text as="p" font="secondary-body" color="text-03">
+                {richNodes(
+                  <>
+                    {tBuild("footer")}{" "}
+                    <LinkButton external={false} onClick={buildInChat}>
+                      {tBuild("button", { appName })}
+                    </LinkButton>
+                  </>
+                )}
+              </Text>
             )}
           </InputVertical>
-        </Section>
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
-        <InputVertical title={t("fields.schedule.label")}>
-          {scheduleReadOnly ? (
-            <Card padding={5} border="solid" rounding={4}>
+        </DetailSection>
+        <DetailSection title={t("fields.schedule.label")}>
+          <InputVertical title={t("fields.schedule.label")}>
+            {scheduleReadOnly ? (
               <Section height="auto" alignItems="start" gap={2}>
                 <Text
                   as="p"
@@ -420,53 +662,73 @@ function TaskForm({ task, draft }: TaskFormProps) {
                   </Text>
                 )}
               </Section>
-            </Card>
-          ) : (
-            <ScheduleEditor
-              mode={mode}
-              payload={payload}
-              onChange={changeSchedule}
-              error={
-                scheduleProblem
-                  ? tScheduleEditor(`errors.${scheduleProblem}`)
-                  : null
-              }
-              allowAdvanced
-              timeZone={task && !scheduleChanged ? task.timezone : timeZone}
-            />
-          )}
-          {(scheduleReadOnly ||
-            (task && scheduleChanged && task.timezone !== timeZone)) && (
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              data-testid="schedule-time-zone"
-            >
-              {task && !scheduleReadOnly
-                ? t("fields.schedule.timeZoneChange", {
-                    timeZone,
-                    taskTimeZone: task.timezone,
-                  })
-                : t("fields.schedule.timeZone", {
-                    timeZone: task?.timezone ?? timeZone,
-                  })}
-            </Text>
-          )}
-        </InputVertical>
-        <Divider paddingParallel={0} paddingPerpendicular={0} />
+            ) : (
+              <ScheduleEditor
+                mode={mode}
+                payload={payload}
+                onChange={changeSchedule}
+                error={
+                  scheduleProblem
+                    ? tScheduleEditor(
+                        `errors.${scheduleProblem}`,
+                        minimumIntervalArgs(minIntervalMinutes)
+                      )
+                    : null
+                }
+                allowAdvanced
+                timeZone={scheduleTimeZone}
+                preview={preview}
+                minIntervalMinutes={minIntervalMinutes}
+                savedRuns={scheduleChanged ? undefined : savedRuns}
+                paused={task?.status === "PAUSED"}
+              />
+            )}
+            {(scheduleReadOnly ||
+              (task && scheduleChanged && task.timezone !== timeZone)) && (
+              <Text
+                as="p"
+                font="secondary-body"
+                color="text-03"
+                data-testid="schedule-time-zone"
+              >
+                {task && !scheduleReadOnly
+                  ? t("fields.schedule.timeZoneChange", {
+                      timeZone,
+                      taskTimeZone: task.timezone,
+                    })
+                  : t("fields.schedule.timeZone", {
+                      timeZone: task?.timezone ?? timeZone,
+                    })}
+              </Text>
+            )}
+          </InputVertical>
+        </DetailSection>
         <TaskActionPolicies
           taskId={task?.id ?? null}
           value={integrations}
           onChange={changeIntegrations}
+          onEdit={() => setSaveError(null)}
           url={
             task
               ? SWR_KEYS.chatScheduledTaskActionPolicies(task.id)
               : SWR_KEYS.chatScheduledTaskCatalog
           }
           problems={task?.integration_problems}
-          restored={restored?.integrations}
+          restored={
+            restored
+              ? {
+                  ...restored.integrations,
+                  // A redirect before the list loaded kept no links.
+                  links:
+                    restored.integrations.links ?? draft?.integrations ?? null,
+                  copied: draft?.integrations,
+                }
+              : draft?.integrations
+                ? { links: draft.integrations, connectingId: null }
+                : null
+          }
           onRedirect={keepDraftForRedirect}
+          suggested={draft?.integration}
         />
       </SettingsLayouts.Body>
       <UnsavedChangesModal

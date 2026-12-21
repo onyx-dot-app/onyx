@@ -20,6 +20,7 @@ import {
   type TimelineTranslate,
 } from "@/lib/timeline/chat/message/messageComponents/toolDisplayHelpers";
 import { commandProgramName } from "@/lib/timeline/chat/commandProgramName";
+import { isMemoryRead } from "@/lib/timeline/chat/renderers/memory/memoryStateUtils";
 import {
   reasoningPreview,
   reasoningText,
@@ -98,10 +99,22 @@ function stepHeaderText(
         : t("header.executingTool.label");
     }
     case PacketType.MEMORY_TOOL_START:
-      if (obj.command === "search_chats") {
+      if (
+        obj.command === "search_past_chats" ||
+        obj.command === "search_chats"
+      ) {
         return t("header.searchingChats.label");
       }
-      return obj.command === "view"
+      if (obj.command === "search_personal_context") {
+        return t("header.searchingContext.label");
+      }
+      if (obj.command === "recent_chats") {
+        return t("header.listingChats.label");
+      }
+      if (obj.command === "read_chat") {
+        return t("header.readingChat.label");
+      }
+      return isMemoryRead(obj.command ?? null)
         ? t("header.readingMemory.label")
         : t("header.updatingMemory.label");
     case PacketType.MEMORY_TOOL_NO_ACCESS:

@@ -100,6 +100,7 @@ Permission syncing is available for these Connectors:
 - HubSpot
 - YouTrack
 - Zendesk
+- DealCloud (groups that read all data only)
 - Zoom
 - Windows File Share (SMB) (self-hosted Onyx only)
 
@@ -111,7 +112,7 @@ The **Schedule** section of the Connector form has optional indexing settings.
 
 **Refresh Every**: How often Onyx pulls new and updated documents from the source. The default is 30 minutes. Admins can change the default for new connectors in **Index Settings**.
 
-**Prune Every**: How often Onyx checks the source and deletes documents that no longer exist. The default is 7 days.
+**Prune Every**: How often Onyx checks the source and deletes documents that no longer exist. The default is 7 days. A prune deletes nothing when the Connector reports that it cannot read a part of the source, such as a site or a table. The prune run then fails and shows the reason. A SharePoint site that Microsoft refuses for good, for example because it was unshared, is not an error: the prune removes its documents.
 
 **Index Documents After**: Documents with a last-updated date before this date are not indexed. By default there is no start date, so the first indexing attempt reads the source's entire history. On a large source that first attempt can take days. Set a start date when you create the connector if you only need recent content, or want the connector searchable sooner.
 
@@ -168,7 +169,7 @@ The status of a Connector can be:
 
 ### Connector Details
 
-Click a Connector to open its page. The **Indexing Status** card shows the indexing status and the number of indexed documents. It does not show an estimate of the documents left to index. Click the status, or the pruning or checks icon beside it, to go to that run on the **Indexing** tab. Google Drive, SharePoint, OneDrive, File Upload, AWS S3, Cloudflare R2, Google Storage, Oracle Storage, Azure Data Lake Storage and Windows File Share (SMB) record each indexed document's file type and size. SharePoint site pages have no type. Documents indexed before Onyx recorded types get one on the next **Full Re-index**. The card shows the number of file types and, when every document has a type and a size, their total size. When every document has a type, click **View Details** to see the documents and size for each type. Types after the 11 largest show together as **Other**. Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it. A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
+Click a Connector to open its page. The **Indexing Status** card shows the indexing status and the number of indexed documents. It does not show an estimate of the documents left to index. Click the status, or the pruning or checks icon beside it, to go to that run on the **Indexing** tab. Google Drive, SharePoint, OneDrive, File Upload, S3 Object Storage, Cloudflare R2, Google Storage, Oracle Storage, Azure Data Lake Storage and Windows File Share (SMB) record each indexed document's file type and size. SharePoint site pages have no type. Documents indexed before Onyx recorded types get one on the next **Full Re-index**. The card shows the number of file types and, when every document has a type and a size, their total size. When every document has a type, click **View Details** to see the documents and size for each type. Types after the 11 largest show together as **Other**. Under the status, a scheduled Connector shows its position in the indexing queue, and a deleting Connector shows when the deletion started. Click the error count to see the latest run's errors in the **Activities** panel. The panel opens automatically when there are errors. When the panel is beside the page, use the panel button to show or hide it. A Connector with permission sync also shows a **Permissions Sync Status** card with the synced documents and, where the source syncs groups, the group memberships. Two tabs follow the status cards:
 
 - **Connector Configurations**: the account, index configurations, sharing and schedule.
 - **Indexing**: the **Document Indexing** chart and the **Indexing Runs** list. The chart shows only when the selected time window has indexing. The tab is available after the first run starts.
@@ -275,7 +276,7 @@ An indexing run can finish with document-level errors. The Connector's page list
   <Card title="Box" icon="box" horizontal href="/admins/connectors/official/box">
   </Card>
 
-  <Card title="AWS S3" icon="aws" horizontal href="/admins/connectors/official/s3/overview">
+  <Card title="S3 Object Storage" icon="server" horizontal href="/admins/connectors/official/s3/overview">
   </Card>
 
   <Card title="Google Storage" icon="google" horizontal href="/admins/connectors/official/google_storage">
@@ -370,6 +371,9 @@ An indexing run can finish with document-level errors. The Connector's page list
   </Card>
 
   <Card title="HubSpot" icon="hubspot" horizontal href="/admins/connectors/official/hubspot">
+  </Card>
+
+  <Card title="DealCloud" icon="handshake" horizontal href="/admins/connectors/official/dealcloud">
   </Card>
 
   <Card title="Gong" icon="phone" horizontal href="/admins/connectors/official/gong">

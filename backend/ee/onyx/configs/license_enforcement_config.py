@@ -17,6 +17,7 @@ Multi-tenant cloud gating lives in `multi_tenant_gating_config.py` and is
 deliberately separate — cloud uses subscriptions, not licenses.
 """
 
+from ee.onyx.server.scim.constants import SCIM_DISCOVERY_PATHS
 from onyx.server.gateway.configs import GATEWAY_PATH_PREFIX, LLM_GATEWAY_MIN_TIER
 from onyx.server.settings.models import Tier
 
@@ -58,11 +59,7 @@ LICENSE_ENFORCEMENT_ALLOWED_PREFIXES: frozenset[str] = frozenset(
         "/manage/admin/delete-user",
         "/users",
         "/notifications",
-        # SCIM discovery is unauthenticated. A bearer-less cloud probe resolves
-        # to the default schema, which never reaches the /scim ENTERPRISE floor.
-        "/scim/v2/ServiceProviderConfig",
-        "/scim/v2/ResourceTypes",
-        "/scim/v2/Schemas",
+        *SCIM_DISCOVERY_PATHS,
     }
 )
 

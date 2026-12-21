@@ -30,6 +30,7 @@ from onyx.configs.app_configs import (
     OPENSEARCH_CLIENT_CERT,
     OPENSEARCH_CLIENT_KEY,
     OPENSEARCH_HOST,
+    OPENSEARCH_INDEX_PREFIX,
     OPENSEARCH_REST_API_PORT,
     OPENSEARCH_USE_SSL,
     OPENSEARCH_VERIFY_CERTS,
@@ -616,7 +617,7 @@ class OpenSearchClient(AbstractContextManager):
         copy on disk for rescoring a few results, which reads little of it.
         """
         response: dict[str, Any] = self._client.indices.stats(
-            index=index_name,
+            index=None if index_name is None else OPENSEARCH_INDEX_PREFIX + index_name,
             metric="segments",
             params={
                 "level": "shards",
@@ -665,8 +666,10 @@ class OpenSearchClient(AbstractContextManager):
                 "request_timeout": RESOURCE_CHECK_TIMEOUT_SECONDS,
             },
         )
-        wanted: set[str] = set(index_names)
-        return {row["index"]: row for row in rows if row.get("index") in wanted}
+        wanted: dict[str, str] = {
+            OPENSEARCH_INDEX_PREFIX + name: name for name in index_names
+        }
+        return {wanted[row["index"]]: row for row in rows if row.get("index") in wanted}
 
     def __exit__(self, *_: Any) -> None:
         self.close()
@@ -696,7 +699,9 @@ class OpenSearchClient(AbstractContextManager):
         Raises:
             Exception: There was an error creating the search pipeline.
         """
-        response = self._client.search_pipeline.put(id=pipeline_id, body=pipeline_body)
+        response = self._client.search_pipeline.put(
+            id=OPENSEARCH_INDEX_PREFIX + pipeline_id, body=pipeline_body
+        )
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to create search pipeline {pipeline_id}.")
 
@@ -710,7 +715,9 @@ class OpenSearchClient(AbstractContextManager):
         Raises:
             Exception: There was an error deleting the search pipeline.
         """
-        response = self._client.search_pipeline.delete(id=pipeline_id)
+        response = self._client.search_pipeline.delete(
+            id=OPENSEARCH_INDEX_PREFIX + pipeline_id
+        )
         if not response.get("acknowledged", False):
             raise RuntimeError(f"Failed to delete search pipeline {pipeline_id}.")
 
@@ -739,22 +746,32 @@ class OpenSearchClient(AbstractContextManager):
     def list_index_names(self, pattern: str) -> list[str]:
         """Names of the indices matching a wildcard pattern, sorted. A pattern
         that matches nothing gives an empty list."""
-        response = self._client.cat.indices(index=pattern, format="json", h="index")
-        return sorted(row["index"] for row in response)
+        response = self._client.cat.indices(
+            index=OPENSEARCH_INDEX_PREFIX + pattern, format="json", h="index"
+        )
+        return sorted(
+            row["index"].removeprefix(OPENSEARCH_INDEX_PREFIX) for row in response
+        )
 
     @log_function_time(debug_only=True)
     def list_indices_with_info(self) -> list[IndexInfo]:
         """
         Lists the indices in the OpenSearch cluster with information about each
-        index.
+        index. With OPENSEARCH_INDEX_PREFIX, it lists only the indices of this
+        prefix, by their names without it.
 
         Returns:
             A list of IndexInfo objects for each index.
         """
-        response = self._client.cat.indices(format="json")
+        response = self._client.cat.indices(
+            index=OPENSEARCH_INDEX_PREFIX + "*" if OPENSEARCH_INDEX_PREFIX else None,
+            format="json",
+        )
         indices: list[IndexInfo] = [
             IndexInfo(
-                name=raw_index_info.get("index", ""),
+                name=raw_index_info.get("index", "").removeprefix(
+                    OPENSEARCH_INDEX_PREFIX
+                ),
                 health=raw_index_info.get("health", ""),
                 status=raw_index_info.get("status", ""),
                 num_primary_shards=raw_index_info.get("pri", ""),
@@ -790,7 +807,10 @@ class OpenSearchClient(AbstractContextManager):
         Returns:
             The raw cluster health response.
         """
-        return self._client.cluster.health(index=index, level=level)
+        return self._client.cluster.health(
+            index=None if index is None else OPENSEARCH_INDEX_PREFIX + index,
+            level=level,
+        )
 
     @log_function_time(debug_only=True, include_args=True)
     def cat_shards(
@@ -805,7 +825,8 @@ class OpenSearchClient(AbstractContextManager):
         https://docs.opensearch.org/latest/api-reference/cat/cat-shards/
 
         Args:
-            index: Optionally scope to a specific index. Defaults to None (all
+            index: Optionally scope to a specific index, by its name in the
+                cluster with any OPENSEARCH_INDEX_PREFIX. Defaults to None (all
                 indices).
             columns: Comma-separated list of columns to return. Maps to the
                 ``h`` query parameter.
@@ -938,7 +959,8 @@ class OpenSearchIndexClient(OpenSearchClient):
     search method, templated on the structure the caller can expect.
 
     Args:
-        index_name: The name of the index to interact with.
+        index_name: The name of the index to interact with. In the cluster,
+            OPENSEARCH_INDEX_PREFIX starts this name.
         host: The host of the OpenSearch cluster.
         port: The port of the OpenSearch cluster.
         auth: The basic-auth credentials for the OpenSearch cluster, a tuple of
@@ -996,7 +1018,7 @@ class OpenSearchIndexClient(OpenSearchClient):
             aws_region=aws_region,
             aws_service=aws_service,
         )
-        self._index_name = index_name
+        self._index_name = OPENSEARCH_INDEX_PREFIX + index_name
         self._emit_metrics = emit_metrics
         logger.debug(
             "OpenSearch client created successfully for index %s.",
@@ -2325,7 +2347,11 @@ class OpenSearchIndexClient(OpenSearchClient):
                 t0 = time.perf_counter()
                 result = self._client.search(
                     index=self._index_name,
-                    search_pipeline=search_pipeline_id,
+                    search_pipeline=(
+                        None
+                        if search_pipeline_id is None
+                        else OPENSEARCH_INDEX_PREFIX + search_pipeline_id
+                    ),
                     body=body,
                     params=params,
                 )

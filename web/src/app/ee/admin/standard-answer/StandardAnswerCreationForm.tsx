@@ -1,10 +1,11 @@
 "use client";
 
+import type { StandardAnswerCategory } from "@onyx-ai/shared/api";
 import { useNavigation } from "@opal/navigation";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "@opal/layouts";
-import { StandardAnswerCategory, StandardAnswer } from "@/lib/types";
+import { StandardAnswer } from "@/lib/types";
 import CardSection from "@/components/admin/CardSection";
 import { Form, Formik, ErrorMessage } from "formik";
 import * as Yup from "yup";

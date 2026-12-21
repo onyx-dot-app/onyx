@@ -4,8 +4,22 @@
   @apply flex w-full min-w-0 flex-row items-center justify-between gap-2 p-1;
 }
 
+/* An inside border takes its 1px from the padding. */
+.opal-attachment-item-button[data-border="true"] {
+  padding: calc(0.25rem - 1px);
+}
+
+/* Natural width (shrinkable for truncation, but no grow): the center slot is
+   the one that expands, and justify-between keeps the action slot trailing
+   when there is no center. */
 .opal-attachment-item-button-title {
   @apply flex min-w-0 flex-row items-center gap-2;
+}
+
+/* The text shrinks with the row, so a long title truncates before the action
+   slot. */
+.opal-attachment-item-button-title > :not(.opal-attachment-item-button-tile) {
+  @apply min-w-0;
 }
 
 .opal-attachment-item-button-tile {
