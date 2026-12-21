@@ -7,6 +7,7 @@ from ee.onyx.db.user_tenant_mapping import (
     remove_all_users_from_tenant,
     remove_users_from_tenant,
 )
+from ee.onyx.server.tenants.billing import release_member_seat
 from ee.onyx.server.tenants.provisioning import delete_user_from_control_plane
 from onyx.auth.invited_users import remove_user_from_invited_users
 from onyx.auth.permissions import require_permission
@@ -98,6 +99,8 @@ async def leave_organization(
                 await asyncio.to_thread(purge_harness_sandboxes, purge_targets)
         return
 
+    # Before the delete, so the seat lock covers it.
+    release_member_seat(db_session, tenant_id, user_to_delete.email)
     db_session.expunge(user_to_delete)
     delete_user_from_db(user_to_delete, db_session)
     remove_users_from_tenant([user_to_delete.email], tenant_id)

@@ -413,12 +413,13 @@ class TestSeatLimitEnforcement:
             enforce_seat_limit(MagicMock())  # should not raise
 
     @pytest.mark.parametrize("reactivated_email", ["back@example.com", None])
-    def test_cloud_locked_variant_bills_only_a_reactivation(
+    def test_cloud_locked_variant_bills_the_new_or_reactivated_user(
         self, reactivated_email: str | None
     ) -> None:
-        """A new user row takes no seat on cloud, so only a reactivation
-        reaches billing. Billing takes the seat lock on the catalog database:
-        a lock on the request's own session could be in another database."""
+        """An invitation holds no seat on cloud, so a new user row and a
+        reactivation both reach billing. Billing takes the seat lock on the
+        catalog database: a lock on the request's own session could be in
+        another database."""
         from onyx.auth.users import enforce_seat_limit_locked
 
         captured: dict = {}
@@ -448,7 +449,8 @@ class TestSeatLimitEnforcement:
             )
 
         if reactivated_email is None:
-            assert fetched == []
+            assert captured == {"db_session": db_session, "tenant_id": "tenant_xyz"}
+            assert fetched == ["bill_new_user_seat"]
             return
         assert captured == {
             "db_session": db_session,

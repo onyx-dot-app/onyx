@@ -288,8 +288,10 @@ def _take_seat_or_error(
     gives the user a membership row if it has none. Call it after the writes
     that validate the request, so a request that fails validation bills no
     seat."""
-    # An inactive user holds no seat, and most writes are deactivations.
+    # An inactive user holds no seat, and the request that deactivated it
+    # gives the seat back.
     if not user.is_active:
+        membership.release_freed_seats(dal.session)
         return None
     try:
         if join:

@@ -222,7 +222,7 @@ def get_used_seats(tenant_id: str | None = None) -> int:
     """
     Get current seat usage directly from database.
 
-    Multi-tenant: the seats the tenant holds (``get_seat_count``), which
+    Multi-tenant: the tenant's active users (``get_tenant_count``), which
     is what it is billed for. Self-hosted:
     counts active users excluding SERVICE_ACCOUNT, EXT_PERM_USER, and
     the anonymous user. BOT is counted (real humans).
@@ -230,9 +230,9 @@ def get_used_seats(tenant_id: str | None = None) -> int:
     Per-user predicate ``user_counts_toward_seats`` mirrors this filter.
     """
     if MULTI_TENANT:
-        from ee.onyx.db.user_tenant_mapping import get_seat_count
+        from ee.onyx.db.user_tenant_mapping import get_tenant_count
 
-        return get_seat_count(tenant_id or get_current_tenant_id())
+        return get_tenant_count(tenant_id or get_current_tenant_id())
     else:
         from onyx.db.engine.sql_engine import get_session_with_current_tenant
 

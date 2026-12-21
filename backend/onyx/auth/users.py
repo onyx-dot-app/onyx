@@ -655,30 +655,30 @@ def enforce_seat_limit(
     ``enforce_seat_limit_locked`` when followed by a write in the same
     transaction.
 
-    On cloud the address's membership row holds the seat, from the invitation
-    on, so a new user row takes none and nothing is checked. A deactivated
-    user that the write makes active takes one: name it with
-    ``reactivated_email``, and ``bill_reactivated_seat`` bills it through
-    Stripe and takes the seat lock itself.
+    Cloud bills the seat through Stripe, and takes the seat lock itself. The
+    write either adds a user, or makes a deactivated one active: name that
+    one with ``reactivated_email``. An invitation holds no seat, so the new
+    user of an invited person is billed here.
     """
     if MULTI_TENANT:
+        tenant_id = get_current_tenant_id()
         if reactivated_email is None:
+            fetch_ee_implementation_or_noop(
+                "onyx.server.tenants.billing",
+                "bill_new_user_seat",
+                lambda **_kw: None,
+            )(db_session=db_session, tenant_id=tenant_id)
             return
         fetch_ee_implementation_or_noop(
             "onyx.server.tenants.billing",
             "bill_reactivated_seat",
             lambda **_kw: None,
-        )(
-            db_session=db_session,
-            tenant_id=get_current_tenant_id(),
-            email=reactivated_email,
-        )
+        )(db_session=db_session, tenant_id=tenant_id, email=reactivated_email)
         return
 
     result = fetch_ee_implementation_or_noop(
         "onyx.db.license", "check_seat_availability", None
     )(db_session, seats_needed=seats_needed)
-
     if result is not None and not result.available:
         raise OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, result.error_message)
 
@@ -694,9 +694,9 @@ def enforce_seat_limit_locked(
 
     Self-hosted: the lock is on ``db_session``.
 
-    Cloud: ``bill_reactivated_seat`` takes it on the catalog database,
-    where invites and SCIM take it. The tenant's own database can be another
-    one, and a lock there would not exclude them.
+    Cloud: the billing takes it on the catalog database, where invites and
+    SCIM take it. The tenant's own database can be another one, and a lock
+    there would not exclude them.
     """
     if not MULTI_TENANT:
         fetch_ee_implementation_or_noop("onyx.db.license", "acquire_seat_lock", None)(
@@ -720,9 +720,9 @@ def _user_currently_counts_toward_seats(user: User) -> bool:
 def _upgrade_will_add_seat(user_before: User, will_become_active: bool) -> bool:
     """Whether promoting to STANDARD will consume a seat.
 
-    Cloud: the address's membership row holds the seat, and a promotion leaves
-    the rows as they are, so it is seat-neutral here. Self-hosted compares the
-    per-user predicate before vs after.
+    Cloud counts active users with a membership row, not user attributes, so
+    a promotion is seat-neutral here. Self-hosted compares the per-user
+    predicate before vs after.
     """
     if MULTI_TENANT:
         return False
@@ -1550,9 +1550,18 @@ class UserManager(UUIDIDMixin, BaseUserManager[User, uuid.UUID]):
             if override is not None:
                 # A pinned login skipped the provisioning that records
                 # membership. Record it here, before the link below needs the row.
-                fetch_ee_implementation_or_noop(
-                    "onyx.db.user_tenant_mapping", "ensure_tenant_membership", None
-                )(user.email, tenant_id, oauth_name, account_id)
+                # In a thread: a first login waits for the seat lock and Stripe.
+                await asyncio.to_thread(
+                    fetch_ee_implementation_or_noop(
+                        "onyx.db.user_tenant_mapping",
+                        "ensure_tenant_membership",
+                        None,
+                    ),
+                    user.email,
+                    tenant_id,
+                    oauth_name,
+                    account_id,
+                )
 
             # Keyed on the stored email rather than the one the IdP just sent.
             # The membership row moves onto the new address at the rekey below.

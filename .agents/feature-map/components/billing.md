@@ -74,7 +74,7 @@ Its neighbours own:
 webhooks. Self-hosted code never calls Stripe. Cloud code calls the Stripe SDK
 only to set the seat quantity: up when a write takes a seat
 (`backend/ee/onyx/server/tenants/billing.py:attempt_seat_billing_increase`), and
-down when an admin removes an invited user
+down when a member is deactivated or leaves
 (`backend/ee/onyx/server/tenants/billing.py:release_seats`).
 
 ```
@@ -131,16 +131,18 @@ cache entry a TTL that ends at the next status boundary.
 Self-hosted counts active users except external-permission users, service
 accounts and the anonymous user. User creation calls
 `backend/onyx/auth/users.py:enforce_seat_limit`, which checks the license, and
-no license means no limit. On cloud a tenant holds one seat for each address
-with an active `UserTenantMapping` row, unless that address's user is
-deactivated (`backend/ee/onyx/db/user_tenant_mapping.py:get_seat_count`). An
-invited address holds its seat before it signs up, so user creation takes none
-and makes no billing call. The write that takes a seat bills it: an invite
-(`backend/ee/onyx/server/tenants/billing.py:bill_invited_seats`), an accepted
+no license means no limit. On cloud a tenant holds one seat for each active
+user whose address has an active `UserTenantMapping` row
+(`backend/ee/onyx/db/user_tenant_mapping.py:get_tenant_count`). An invitation
+holds no seat, and inviting makes no billing call. The write that makes a
+person a member bills the seat: user creation
+(`backend/ee/onyx/server/tenants/billing.py:bill_new_user_seat`), an accepted
 invitation and a SCIM write
 (`backend/ee/onyx/server/scim/tenant_membership.py`), and a reactivation
-(`backend/ee/onyx/server/tenants/billing.py:bill_reactivated_seat`). Trial
-tenants are billed nothing, and billing that cannot be read refuses the seat.
+(`backend/ee/onyx/server/tenants/billing.py:bill_reactivated_seat`). A
+deactivation gives the seat back and keeps spare seats that were set on the
+billing page. Trial tenants are charged nothing and their Stripe quantity
+follows their seats. Billing that cannot be read refuses the seat.
 
 **Blocking a lapsed deployment.**
 

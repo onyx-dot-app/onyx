@@ -176,7 +176,11 @@ def test_create_of_an_inactive_user_takes_no_seat(
     )
 
     parse_scim_user(result, status=201)
-    assert cloud.order() == ["tenant_commit", "membership.commit"]
+    assert cloud.order() == [
+        "membership.release_freed_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
 
 
 def test_create_failing_after_the_seat_leaves_the_catalog_uncommitted(
@@ -336,7 +340,7 @@ def test_put_of_an_active_user_counts_seats_without_a_join(
     }
 
 
-def test_patch_deactivation_takes_no_seat(
+def test_patch_deactivation_gives_the_seat_back_before_the_commit(
     cloud: _Cloud,
     mock_db_session: MagicMock,
     mock_token: MagicMock,
@@ -360,7 +364,11 @@ def test_patch_deactivation_takes_no_seat(
     )
 
     parse_scim_user(result)
-    assert cloud.order() == ["tenant_commit", "membership.commit"]
+    assert cloud.order() == [
+        "membership.release_freed_seats",
+        "tenant_commit",
+        "membership.commit",
+    ]
 
 
 def test_patch_reactivation_with_a_declined_seat_stays_inactive(

@@ -29,9 +29,7 @@ _MAPPING_MODULE = "ee.onyx.db.user_tenant_mapping"
 def _seat_billing() -> Iterator[MagicMock]:
     """Accepting and approving bill the seat from real sessions. These tests
     mock the catalog session and assert on the rows only."""
-    with patch(
-        "ee.onyx.server.scim.tenant_membership.bill_seats_added_by_rows"
-    ) as bill:
+    with patch("ee.onyx.server.scim.tenant_membership.bill_accepted_seat") as bill:
         yield bill
 
 

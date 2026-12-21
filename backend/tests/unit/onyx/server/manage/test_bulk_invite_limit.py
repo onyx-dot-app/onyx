@@ -370,9 +370,9 @@ def _record_ee_calls(calls: list[tuple[str, tuple[object, ...]]]) -> MagicMock:
 @patch("onyx.server.manage.users.get_invited_users", return_value=[])
 @patch("onyx.server.manage.users.get_all_user_emails", return_value=[])
 @patch("onyx.server.manage.users.write_invited_users", return_value=1)
-def test_cloud_invite_writes_the_seat_quantity_once(*_mocks: MagicMock) -> None:
-    """add_users_to_tenant bills the invitee. A second write from the number
-    of user accounts would take that seat back, and any spare seat with it."""
+def test_cloud_invite_makes_no_billing_call(*_mocks: MagicMock) -> None:
+    """An invitation holds no seat. The seat is billed when the invited
+    person signs up or accepts."""
     calls: list[tuple[str, tuple[object, ...]]] = []
     with patch(
         "onyx.server.manage.users.fetch_ee_implementation_or_noop",
@@ -382,7 +382,6 @@ def test_cloud_invite_writes_the_seat_quantity_once(*_mocks: MagicMock) -> None:
 
     assert calls == [
         ("add_users_to_tenant", (["new@example.com"], "test_tenant")),
-        ("sync_trial_seat_quantity", ("test_tenant",)),
     ]
 
 
@@ -390,7 +389,7 @@ def test_cloud_invite_writes_the_seat_quantity_once(*_mocks: MagicMock) -> None:
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
-def test_cloud_remove_invited_gives_the_seat_back_with_the_row(
+def test_cloud_remove_invited_removes_the_row(
     *_mocks: MagicMock,
 ) -> None:
     calls: list[tuple[str, tuple[object, ...]]] = []
@@ -412,13 +411,13 @@ def test_cloud_remove_invited_gives_the_seat_back_with_the_row(
 @patch("onyx.server.manage.users.MULTI_TENANT", True)
 @patch("onyx.server.manage.users.is_tenant_on_trial_fn", return_value=False)
 @patch("onyx.server.manage.users.get_current_tenant_id", return_value="test_tenant")
-def test_cloud_remove_invited_keeps_the_invitation_when_the_seat_stays(
+def test_cloud_remove_invited_keeps_the_invitation_when_the_row_stays(
     _get_tenant_id: MagicMock,
     _is_trial: MagicMock,
     mock_remove_from_invited: MagicMock,
 ) -> None:
     def refuse(*_args: object) -> None:
-        raise RuntimeError("stripe is down")
+        raise RuntimeError("catalog is down")
 
     with (
         patch(
@@ -449,7 +448,7 @@ def test_cloud_invite_fails_when_the_membership_write_fails(
     invitation anyway would invite someone who has no row and no seat."""
 
     def fail(*_args: object) -> None:
-        raise RuntimeError("stripe is down")
+        raise RuntimeError("catalog is down")
 
     with (
         patch(

@@ -557,8 +557,8 @@ def _undo_failed_invite(
     tenant_id: str, added_emails: list[str], trial_invite_reservation: int
 ) -> None:
     """Take back what a failed invite request made: the membership rows it
-    added, with their seats, and its reserved trial invites. A failure here
-    is logged and not raised, because the caller needs the first error."""
+    added and its reserved trial invites. A failure here is logged and not
+    raised, because the caller needs the first error."""
     for email in added_emails:
         try:
             fetch_ee_implementation_or_noop(
@@ -666,19 +666,14 @@ def bulk_invite_users(
         added_emails: list[str] = []
         try:
             if MULTI_TENANT:
-                # Bills a paying tenant, and raises when it cannot. This is
-                # the only seat enforcement point on cloud.
+                # An invitation holds no seat on cloud. The seat is billed
+                # when the invited person signs up or accepts.
                 added_emails = (
                     fetch_ee_implementation_or_noop(
                         "onyx.db.user_tenant_mapping", "add_users_to_tenant", None
                     )(new_invited_emails, tenant_id)
                     or []
                 )
-                # A trial is charged nothing, and its Stripe quantity follows
-                # its seats for its first invoice.
-                fetch_ee_implementation_or_noop(
-                    "onyx.server.tenants.billing", "sync_trial_seat_quantity", None
-                )(tenant_id)
 
             initial_invited_users = get_invited_users()
             all_emails = list(set(new_invited_emails) | set(initial_invited_users))
@@ -734,8 +729,6 @@ def remove_invited_user(
     # One change to the team at a time on the playground.
     with team_admission(tenant_id):
         if MULTI_TENANT:
-            # Gives back the seat that the invitation held. A failure there
-            # removes nothing, so the admin can try again.
             fetch_ee_implementation_or_noop(
                 "onyx.db.user_tenant_mapping", "remove_invited_user_from_tenant", None
             )(user_email.user_email, tenant_id)
@@ -764,6 +757,12 @@ def deactivate_user_api(
 
     if user_to_deactivate.is_active is False:
         logger.warning("%s is already deactivated", user_to_deactivate.email)
+
+    if MULTI_TENANT:
+        # Before the write, so the seat lock covers it.
+        fetch_ee_implementation_or_noop(
+            "onyx.server.tenants.billing", "release_member_seat", None
+        )(db_session, get_current_tenant_id(), user_to_deactivate.email)
 
     deactivate_user(user_to_deactivate, db_session)
 

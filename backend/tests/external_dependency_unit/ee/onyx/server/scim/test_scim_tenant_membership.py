@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ee.onyx.db.license import seat_lock_id_for_tenant
 from ee.onyx.db.tenant_catalog import TENANT_CATALOG_TABLES
-from ee.onyx.db.user_tenant_mapping import count_tenant_seats, get_seat_count
+from ee.onyx.db.user_tenant_mapping import count_tenant_seats, get_tenant_count
 from ee.onyx.server.scim.tenant_membership import TenantMembership
 from ee.onyx.server.tenants.models import SubscriptionStatusResponse
 from onyx.db.engine.shard_registry import get_catalog_engine
@@ -29,6 +29,7 @@ TENANT_ID = POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 OTHER_TENANT_ID = "tenant_other_workspace"
 
 _MEMBERSHIP = "ee.onyx.server.scim.tenant_membership"
+_BILLING = "ee.onyx.server.tenants.billing"
 _CATALOG = "ee.onyx.db.user_tenant_mapping"
 _USAGE_LIMITS = "ee.onyx.server.usage_limits"
 
@@ -65,11 +66,8 @@ def emails(db_session: Session) -> Generator[list[str], None, None]:
 
 @pytest.fixture
 def billing() -> Generator[MagicMock, None, None]:
-    """A paying tenant. Yields the Stripe seat call."""
-    with (
-        patch(f"{_MEMBERSHIP}.is_tenant_on_trial_strict", return_value=False),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
-    ):
+    """Yields the seat billing call."""
+    with patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats:
         yield bill_seats
 
 
@@ -107,7 +105,7 @@ def test_a_new_active_user_is_billed_from_the_uncommitted_count(
     db_session: Session, emails: list[str], billing: MagicMock
 ) -> None:
     email = _new_email(emails)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with get_catalog_session() as catalog_session:
         membership = TenantMembership(catalog_session, TENANT_ID)
@@ -117,22 +115,23 @@ def test_a_new_active_user_is_billed_from_the_uncommitted_count(
 
         billing.assert_called_once_with(TENANT_ID, seats_before + 1)
         # Neither side has committed, so nobody else counts the user yet.
-        assert get_seat_count(TENANT_ID) == seats_before
+        assert get_tenant_count(TENANT_ID) == seats_before
         db_session.commit()
         membership.commit()
 
-    assert get_seat_count(TENANT_ID) == seats_before + 1
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
     row = _row(email)
     assert row is not None and row.active
 
 
-def test_a_user_with_an_invitation_row_takes_no_second_seat(
+def test_a_user_with_an_invitation_row_takes_its_seat_now(
     db_session: Session, emails: list[str], billing: MagicMock
 ) -> None:
-    """An invited address has an active row and no user. It holds its seat
-    since the invitation, which billed it."""
+    """An invited address has an active row and no user. The invitation held
+    no seat, so the user that SCIM adds is the one that is billed."""
     email = _new_email(emails)
     _add_row(email, TENANT_ID, active=True)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with get_catalog_session() as catalog_session:
         membership = TenantMembership(catalog_session, TENANT_ID)
@@ -140,7 +139,7 @@ def test_a_user_with_an_invitation_row_takes_no_second_seat(
         membership.join(email)
         membership.bill_added_seats(db_session, user_activated=True)
 
-    billing.assert_not_called()
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
 
 
 def test_a_write_that_adds_no_seat_bills_nothing(
@@ -179,11 +178,20 @@ def test_an_address_active_in_another_workspace_joins_as_an_invitation(
     assert row is not None and not row.active
 
 
-def test_a_trial_tenant_is_not_billed(db_session: Session, emails: list[str]) -> None:
+def test_a_trial_is_charged_nothing_and_its_quantity_follows(
+    db_session: Session, emails: list[str]
+) -> None:
+    """The trial's first invoice bills the seats that SCIM provisioned, and a
+    Stripe failure fails no provisioning."""
     email = _new_email(emails)
+    seats_before = get_tenant_count(TENANT_ID)
     with (
-        patch(f"{_MEMBERSHIP}.is_tenant_on_trial_strict", return_value=True),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(f"{_USAGE_LIMITS}.is_tenant_on_trial_strict", return_value=True),
+        patch(f"{_BILLING}.DEV_MODE", False),
+        patch(
+            f"{_BILLING}.attempt_seat_billing_increase",
+            side_effect=ConnectionError("stripe is down"),
+        ) as stripe_write,
         get_catalog_session() as catalog_session,
     ):
         membership = TenantMembership(catalog_session, TENANT_ID)
@@ -191,7 +199,7 @@ def test_a_trial_tenant_is_not_billed(db_session: Session, emails: list[str]) ->
         membership.join(email)
         membership.bill_added_seats(db_session, user_activated=True)
 
-    bill_seats.assert_not_called()
+    stripe_write.assert_called_once_with(TENANT_ID, seats_before + 1)
 
 
 def test_unreadable_billing_fails_the_write(
@@ -204,7 +212,7 @@ def test_unreadable_billing_fails_the_write(
             f"{_USAGE_LIMITS}.cached_fetch_billing_information",
             side_effect=ConnectionError("control plane down"),
         ),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(f"{_BILLING}.attempt_seat_billing_increase") as stripe_write,
         get_catalog_session() as catalog_session,
     ):
         membership = TenantMembership(catalog_session, TENANT_ID)
@@ -214,7 +222,7 @@ def test_unreadable_billing_fails_the_write(
             membership.bill_added_seats(db_session, user_activated=True)
 
     assert raised.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
-    bill_seats.assert_not_called()
+    stripe_write.assert_not_called()
 
 
 def test_a_request_that_does_not_commit_leaves_no_row(
@@ -263,7 +271,7 @@ def test_the_seat_lock_is_held_until_the_catalog_commit(
         try_seat_lock()
 
 
-def test_count_tenant_seats_needs_an_active_row_and_no_deactivated_user(
+def test_count_tenant_seats_needs_an_active_row_and_an_active_user(
     db_session: Session, emails: list[str]
 ) -> None:
     member, invited, inactive_user, pending_row, no_row = (
@@ -280,14 +288,14 @@ def test_count_tenant_seats_needs_an_active_row_and_no_deactivated_user(
         catalog_session.add_all(
             [
                 UserTenantMapping(email=address, tenant_id=TENANT_ID, active=True)
-                # The invited address has no user yet, and holds a seat.
+                # The invited address has no user yet, and holds no seat.
                 for address in (member, invited, inactive_user)
             ]
         )
         catalog_session.flush()
         assert (
             count_tenant_seats(catalog_session, db_session, TENANT_ID)
-            == seats_before + 2
+            == seats_before + 1
         )
 
 
@@ -302,7 +310,7 @@ def test_a_tenant_without_a_subscription_gets_no_free_seat(
             f"{_USAGE_LIMITS}.cached_fetch_billing_information",
             return_value=SubscriptionStatusResponse(subscribed=False),
         ),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(f"{_BILLING}.attempt_seat_billing_increase") as stripe_write,
         get_catalog_session() as catalog_session,
     ):
         membership = TenantMembership(catalog_session, TENANT_ID)
@@ -312,7 +320,7 @@ def test_a_tenant_without_a_subscription_gets_no_free_seat(
             membership.bill_added_seats(db_session, user_activated=True)
 
     assert raised.value.error_code is OnyxErrorCode.SEAT_LIMIT_EXCEEDED
-    bill_seats.assert_not_called()
+    stripe_write.assert_not_called()
 
 
 def test_a_write_that_activates_no_user_and_changes_no_row_counts_nothing(
@@ -325,7 +333,7 @@ def test_a_write_that_activates_no_user_and_changes_no_row_counts_nothing(
     db_session.commit()
 
     with (
-        patch(f"{_MEMBERSHIP}.get_seat_count") as committed_count,
+        patch(f"{_MEMBERSHIP}.get_tenant_count") as committed_count,
         patch(f"{_MEMBERSHIP}.count_tenant_seats") as request_count,
         get_catalog_session() as catalog_session,
     ):

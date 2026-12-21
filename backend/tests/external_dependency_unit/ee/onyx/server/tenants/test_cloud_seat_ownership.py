@@ -1,6 +1,7 @@
-"""Every seat of a cloud tenant is billed once, by the write that takes it,
-against real Postgres: invite, acceptance, sign-up, reactivation and the
-removal of an invitation. One count, and one seat lock on the catalog."""
+"""Every seat of a cloud tenant is billed once, by the write that makes a
+person a member, against real Postgres: acceptance, sign-up, reactivation
+and deactivation. An invitation holds no seat. One count, and one seat lock
+on the catalog."""
 
 from collections.abc import Generator
 from concurrent.futures import ThreadPoolExecutor
@@ -21,12 +22,17 @@ from ee.onyx.db.user_tenant_mapping import (
     accept_user_invite,
     add_users_to_tenant,
     approve_user_invite,
-    get_seat_count,
+    ensure_tenant_membership,
+    get_tenant_count,
     get_tenant_id_for_email,
     remove_invited_user_from_tenant,
 )
 from ee.onyx.server.scim.tenant_membership import TenantMembership
-from ee.onyx.server.tenants.billing import bill_reactivated_seat
+from ee.onyx.server.tenants.billing import (
+    bill_new_user_seat,
+    bill_reactivated_seat,
+    release_member_seat,
+)
 from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.engine.sql_engine import get_catalog_session, get_session_with_tenant
 from onyx.db.enums import AccountType
@@ -81,12 +87,10 @@ def emails(db_session: Session) -> Generator[list[str], None, None]:
 
 @pytest.fixture
 def billing() -> Generator[MagicMock, None, None]:
-    """A paying tenant. Yields the Stripe seat call, which both the invite
-    and the acceptance paths make, with the quantity they ask for."""
+    """Yields the seat billing call, which every write that adds a member
+    makes, with the quantity it asks for."""
     bill_seats = MagicMock()
     with (
-        patch(f"{_MEMBERSHIP}.is_tenant_on_trial_strict", return_value=False),
-        patch(f"{_BILLING}._is_on_trial", return_value=False),
         patch(f"{_MEMBERSHIP}.bill_seats", bill_seats),
         patch(f"{_BILLING}.bill_seats", bill_seats),
     ):
@@ -127,6 +131,28 @@ def _row(email: str, tenant_id: str = TENANT_ID) -> UserTenantMapping | None:
 def _is_active(email: str, tenant_id: str = TENANT_ID) -> bool:
     row = _row(email, tenant_id)
     return row is not None and row.active
+
+
+def _add_member(emails: list[str]) -> None:
+    """A workspace with no member is a new one, whose first user is billed
+    nothing."""
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+
+
+def _sign_up(db_session: Session, email: str) -> None:
+    """What the sign-up does on the request's own session."""
+    bill_new_user_seat(db_session, TENANT_ID)
+    db_session.add(
+        User(
+            email=email,
+            hashed_password="unused",
+            account_type=AccountType.STANDARD,
+            is_verified=True,
+        )
+    )
+    db_session.commit()
 
 
 def _invited_from_another_workspace(emails: list[str], with_user: bool) -> str:
@@ -178,36 +204,47 @@ def test_accepting_bills_the_seat_of_a_user_who_is_already_here(
     emails: list[str], billing: MagicMock
 ) -> None:
     email = _invited_from_another_workspace(emails, with_user=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     accept_user_invite(email, TENANT_ID)
 
     billing.assert_called_once_with(TENANT_ID, seats_before + 1)
     assert _is_active(email)
     assert not _is_active(email, OTHER_TENANT_ID)
-    assert get_seat_count(TENANT_ID) == seats_before + 1
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
 
 
-def test_an_acceptance_before_the_sign_up_holds_the_seat_and_bills_it_once(
+def test_an_acceptance_before_the_sign_up_bills_the_seat_and_the_sign_up_no_more(
     db_session: Session, emails: list[str], billing: MagicMock
 ) -> None:
+    """The acceptance bills the seat, so that a declined card leaves the
+    invitation pending. The sign-up asks for the same quantity."""
+    _add_member(emails)
     email = _invited_from_another_workspace(emails, with_user=False)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     accept_user_invite(email, TENANT_ID)
-    # The sign-up inserts the user on the request's own session.
-    db_session.add(
-        User(
-            email=email,
-            hashed_password="unused",
-            account_type=AccountType.STANDARD,
-            is_verified=True,
-        )
-    )
-    db_session.commit()
+    _sign_up(db_session, email)
 
-    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
-    assert get_seat_count(TENANT_ID) == seats_before + 1
+    assert [call.args for call in billing.call_args_list] == [
+        (TENANT_ID, seats_before + 1),
+        (TENANT_ID, seats_before + 1),
+    ]
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
+
+
+def test_accepting_bills_no_seat_for_a_deactivated_user(
+    emails: list[str], billing: MagicMock
+) -> None:
+    email = _new_email(emails)
+    _add_row(email, OTHER_TENANT_ID, active=True)
+    _add_row(email, TENANT_ID, active=False)
+    _add_user(email, is_active=False)
+
+    accept_user_invite(email, TENANT_ID)
+
+    billing.assert_not_called()
+    assert _is_active(email)
 
 
 def test_billing_that_cannot_be_read_leaves_the_invitation_pending(
@@ -219,13 +256,13 @@ def test_billing_that_cannot_be_read_leaves_the_invitation_pending(
             f"{_USAGE_LIMITS}.cached_fetch_billing_information",
             side_effect=ConnectionError("control plane down"),
         ),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(f"{_BILLING}.attempt_seat_billing_increase") as stripe_write,
         pytest.raises(OnyxError) as raised,
     ):
         accept_user_invite(email, TENANT_ID)
 
     assert raised.value.error_code is OnyxErrorCode.SERVICE_UNAVAILABLE
-    bill_seats.assert_not_called()
+    stripe_write.assert_not_called()
     assert not _is_active(email)
     assert _is_active(email, OTHER_TENANT_ID)
 
@@ -248,7 +285,7 @@ def test_two_acceptances_at_once_bill_one_seat(
     emails: list[str], billing: MagicMock
 ) -> None:
     email = _invited_from_another_workspace(emails, with_user=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
     first_is_billing, second_is_waiting = Event(), Event()
 
     def stripe_until_the_second_waits(*_args: object) -> None:
@@ -274,15 +311,20 @@ def test_two_acceptances_at_once_bill_one_seat(
     assert _is_active(email)
 
 
-def test_a_trial_accepts_for_free(emails: list[str]) -> None:
+def test_a_trial_accepts_for_free_and_its_quantity_follows(emails: list[str]) -> None:
     email = _invited_from_another_workspace(emails, with_user=True)
+    seats_before = get_tenant_count(TENANT_ID)
     with (
-        patch(f"{_MEMBERSHIP}.is_tenant_on_trial_strict", return_value=True),
-        patch(f"{_MEMBERSHIP}.bill_seats") as bill_seats,
+        patch(f"{_USAGE_LIMITS}.is_tenant_on_trial_strict", return_value=True),
+        patch(f"{_BILLING}.DEV_MODE", False),
+        patch(
+            f"{_BILLING}.attempt_seat_billing_increase",
+            side_effect=ConnectionError("stripe is down"),
+        ) as stripe_write,
     ):
         accept_user_invite(email, TENANT_ID)
 
-    bill_seats.assert_not_called()
+    stripe_write.assert_called_once_with(TENANT_ID, seats_before + 1)
     assert _is_active(email)
 
 
@@ -290,7 +332,7 @@ def test_approving_a_join_request_bills_the_seat(
     emails: list[str], billing: MagicMock
 ) -> None:
     email = _invited_from_another_workspace(emails, with_user=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with (
         patch(f"{_CATALOG}.get_pending_users", return_value=[]),
@@ -326,7 +368,7 @@ def test_a_sign_in_accepts_the_only_invitation_and_bills_it_once(
     email = _new_email(emails)
     _add_row(email, TENANT_ID, active=False)
     _add_user(email)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     assert accept_sole_invitation(email, TENANT_ID)
     # The next sign-in finds a member.
@@ -370,42 +412,52 @@ def test_a_sign_in_that_cannot_bill_the_seat_stays_invited(
 # --- inviting, and removing an invitation ---
 
 
-def test_each_invite_bills_its_seats_on_top_of_the_ones_before(
+def test_an_invite_holds_no_seat_and_bills_nothing(
     emails: list[str], billing: MagicMock
 ) -> None:
-    """The people invited before have not signed up, and still hold seats."""
     first, second, third = (_new_email(emails) for _ in range(3))
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
+    billing.side_effect = OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "declined")
 
     add_users_to_tenant([first], TENANT_ID)
     add_users_to_tenant([second, third], TENANT_ID)
 
-    assert [call.args for call in billing.call_args_list] == [
-        (TENANT_ID, seats_before + 1),
-        (TENANT_ID, seats_before + 3),
-    ]
-    assert get_seat_count(TENANT_ID) == seats_before + 3
+    billing.assert_not_called()
+    assert _is_active(first) and _is_active(second) and _is_active(third)
+    assert get_tenant_count(TENANT_ID) == seats_before
 
 
 def test_an_invite_then_the_sign_up_bills_one_seat(
     db_session: Session, emails: list[str], billing: MagicMock
 ) -> None:
+    _add_member(emails)
     email = _new_email(emails)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     add_users_to_tenant([email], TENANT_ID)
-    db_session.add(
-        User(
-            email=email,
-            hashed_password="unused",
-            account_type=AccountType.STANDARD,
-            is_verified=True,
-        )
-    )
-    db_session.commit()
+    billing.assert_not_called()
+    _sign_up(db_session, email)
 
     billing.assert_called_once_with(TENANT_ID, seats_before + 1)
-    assert get_seat_count(TENANT_ID) == seats_before + 1
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
+
+
+def test_a_sign_up_that_cannot_be_billed_adds_no_user(
+    db_session: Session, emails: list[str], billing: MagicMock
+) -> None:
+    _add_member(emails)
+    email = _new_email(emails)
+    add_users_to_tenant([email], TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
+    billing.side_effect = OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "declined")
+
+    with pytest.raises(OnyxError):
+        _sign_up(db_session, email)
+    db_session.rollback()
+
+    assert _is_active(email)
+    assert get_tenant_count(TENANT_ID) == seats_before
+    assert _seat_lock_is_free()
 
 
 def test_an_invite_of_someone_in_another_workspace_bills_at_acceptance(
@@ -413,65 +465,77 @@ def test_an_invite_of_someone_in_another_workspace_bills_at_acceptance(
 ) -> None:
     email = _new_email(emails)
     _add_row(email, OTHER_TENANT_ID, active=True)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     add_users_to_tenant([email], TENANT_ID)
     billing.assert_not_called()
-    assert get_seat_count(TENANT_ID) == seats_before
+    assert get_tenant_count(TENANT_ID) == seats_before
 
     accept_user_invite(email, TENANT_ID)
     billing.assert_called_once_with(TENANT_ID, seats_before + 1)
 
 
-def test_an_invite_that_cannot_be_billed_adds_no_row(
+def test_a_first_row_for_someone_with_a_user_here_bills_the_seat(
+    emails: list[str], billing: MagicMock
+) -> None:
+    """A pinned SSO login adds the user first, and the row makes them a
+    member."""
+    email = _new_email(emails)
+    _add_user(email)
+    seats_before = get_tenant_count(TENANT_ID)
+
+    ensure_tenant_membership(email, TENANT_ID, "oidc", "subject-1")
+
+    billing.assert_called_once_with(TENANT_ID, seats_before + 1)
+    assert get_tenant_count(TENANT_ID) == seats_before + 1
+
+
+def test_a_first_row_that_cannot_be_billed_is_not_added(
     emails: list[str], billing: MagicMock
 ) -> None:
     email = _new_email(emails)
+    _add_user(email)
     billing.side_effect = OnyxError(OnyxErrorCode.SEAT_LIMIT_EXCEEDED, "declined")
 
     with pytest.raises(OnyxError):
-        add_users_to_tenant([email], TENANT_ID)
+        ensure_tenant_membership(email, TENANT_ID, "oidc", "subject-1")
 
     assert _row(email) is None
 
 
-def test_removing_an_invited_user_gives_its_seat_back(emails: list[str]) -> None:
+def test_a_login_of_a_member_takes_no_seat_lock(
+    emails: list[str], billing: MagicMock
+) -> None:
+    """Every pinned SSO login gets here, and a seat write of the workspace
+    can hold the lock for as long as Stripe takes."""
     email = _new_email(emails)
     _add_row(email, TENANT_ID, active=True)
-    seats_before = get_seat_count(TENANT_ID)
+    _add_user(email)
 
-    with patch(f"{_BILLING}.release_seats") as release_seats:
-        remove_invited_user_from_tenant(email, TENANT_ID)
+    with get_catalog_session() as holder:
+        holder.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_id)"),
+            {"lock_id": seat_lock_id_for_tenant(TENANT_ID)},
+        )
+        ensure_tenant_membership(email, TENANT_ID, "oidc", "subject-1")
 
-    release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
-    assert _row(email) is None
-
-
-def test_removing_a_pending_invitation_gives_nothing_back(emails: list[str]) -> None:
-    email = _new_email(emails)
-    _add_row(email, OTHER_TENANT_ID, active=True)
-    _add_row(email, TENANT_ID, active=False)
-
-    with patch(f"{_BILLING}.release_seats") as release_seats:
-        remove_invited_user_from_tenant(email, TENANT_ID)
-
-    release_seats.assert_not_called()
-    assert _row(email) is None
+    billing.assert_not_called()
 
 
-def test_a_seat_that_cannot_be_given_back_keeps_the_invitation(
-    emails: list[str],
+@pytest.mark.parametrize("row_is_active", [True, False])
+def test_removing_an_invitation_writes_nothing_to_stripe(
+    emails: list[str], row_is_active: bool
 ) -> None:
     email = _new_email(emails)
-    _add_row(email, TENANT_ID, active=True)
+    if not row_is_active:
+        _add_row(email, OTHER_TENANT_ID, active=True)
+    _add_row(email, TENANT_ID, active=row_is_active)
 
-    with (
-        patch(f"{_BILLING}.release_seats", side_effect=ConnectionError("stripe")),
-        pytest.raises(ConnectionError),
-    ):
+    with patch(f"{_BILLING}.fetch_tenant_stripe_information") as stripe_read:
         remove_invited_user_from_tenant(email, TENANT_ID)
 
-    assert _is_active(email)
+    stripe_read.assert_not_called()
+    assert _row(email) is None
 
 
 def test_removing_an_invitation_keeps_a_member_who_signed_up(
@@ -482,10 +546,8 @@ def test_removing_an_invitation_keeps_a_member_who_signed_up(
     _add_row(email, TENANT_ID, active=True)
     _add_user(email)
 
-    with patch(f"{_BILLING}.release_seats") as release_seats:
-        remove_invited_user_from_tenant(email, TENANT_ID)
+    remove_invited_user_from_tenant(email, TENANT_ID)
 
-    release_seats.assert_not_called()
     assert _is_active(email)
 
 
@@ -505,11 +567,77 @@ def test_the_first_member_of_a_new_tenant_is_billed_nothing(
     """The control plane does not know the tenant yet, so its billing cannot
     be read."""
     email = _new_email(emails)
-    with patch(f"{_BILLING}._is_on_trial") as is_on_trial:
+    with patch(f"{_USAGE_LIMITS}.is_tenant_on_trial_strict") as is_on_trial:
         add_users_to_tenant([email], TENANT_ID, is_new_tenant=True)
 
     is_on_trial.assert_not_called()
     assert _is_active(email)
+
+
+# --- a member who is deactivated ---
+
+
+def test_deactivating_a_member_gives_its_seat_back_under_the_lock(
+    db_session: Session, emails: list[str]
+) -> None:
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+    seats_before = get_tenant_count(TENANT_ID)
+
+    with patch(f"{_BILLING}.release_seats") as release_seats:
+        release_member_seat(db_session, TENANT_ID, email)
+        # A second call, for a retried request, finds the lock held.
+        release_member_seat(db_session, TENANT_ID, email)
+
+    assert [call.args for call in release_seats.call_args_list] == [
+        (TENANT_ID, seats_before, seats_before - 1),
+        (TENANT_ID, seats_before, seats_before - 1),
+    ]
+    assert not _seat_lock_is_free()
+    db_session.rollback()
+    assert _seat_lock_is_free()
+
+
+@pytest.mark.parametrize("has_row", [True, False])
+def test_deactivating_someone_who_held_no_seat_gives_nothing_back(
+    db_session: Session, emails: list[str], has_row: bool
+) -> None:
+    email = _new_email(emails)
+    if has_row:
+        _add_row(email, TENANT_ID, active=True)
+    _add_user(email, is_active=not has_row)
+
+    with patch(f"{_BILLING}.release_seats") as release_seats:
+        release_member_seat(db_session, TENANT_ID, email)
+    db_session.rollback()
+
+    release_seats.assert_not_called()
+
+
+def test_a_scim_deactivation_gives_the_seat_back_before_its_commit(
+    emails: list[str],
+) -> None:
+    email = _new_email(emails)
+    _add_row(email, TENANT_ID, active=True)
+    _add_user(email)
+    seats_before = get_tenant_count(TENANT_ID)
+
+    with (
+        patch(f"{_MEMBERSHIP}.release_seats") as release_seats,
+        get_catalog_session() as catalog_session,
+        get_session_with_tenant(tenant_id=TENANT_ID) as session,
+    ):
+        membership = TenantMembership(catalog_session, TENANT_ID)
+        session.execute(
+            text('UPDATE "user" SET is_active = false WHERE email = :email'),
+            {"email": email},
+        )
+        membership.release_freed_seats(session)
+        session.commit()
+        membership.commit()
+
+    release_seats.assert_called_once_with(TENANT_ID, seats_before, seats_before - 1)
 
 
 # --- one seat lock, on the catalog ---
@@ -523,7 +651,7 @@ def test_a_second_reactivation_of_one_user_bills_nothing(
     email = _new_email(emails)
     _add_row(email, TENANT_ID, active=True)
     _add_user(email, is_active=False)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     bill_reactivated_seat(db_session, TENANT_ID, email)
     db_session.execute(
@@ -558,7 +686,7 @@ def test_a_reactivation_holds_the_catalog_seat_lock_until_its_commit(
     email = _new_email(emails)
     _add_row(email, TENANT_ID, active=True)
     _add_user(email, is_active=False)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
 
     with patch(f"{_LICENSE}.get_catalog_engine", wraps=get_catalog_engine) as engine:
         bill_reactivated_seat(db_session, TENANT_ID, email)
@@ -607,7 +735,7 @@ def test_a_reactivation_and_a_scim_create_at_once_bill_both_seats(
     returning, provisioned = _new_email(emails), _new_email(emails)
     _add_row(returning, TENANT_ID, active=True)
     _add_user(returning, is_active=False)
-    seats_before = get_seat_count(TENANT_ID)
+    seats_before = get_tenant_count(TENANT_ID)
     reactivation_holds_the_lock, scim_is_waiting = Event(), Event()
 
     def reactivate() -> None:
@@ -656,4 +784,4 @@ def test_a_reactivation_and_a_scim_create_at_once_bill_both_seats(
         (TENANT_ID, seats_before + 1),
         (TENANT_ID, seats_before + 2),
     ]
-    assert get_seat_count(TENANT_ID) == seats_before + 2
+    assert get_tenant_count(TENANT_ID) == seats_before + 2
