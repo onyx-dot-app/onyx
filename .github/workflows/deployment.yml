@@ -85,6 +85,7 @@ jobs:
   # is unavailable.
   audit-gate:
     needs: [determine-builds]
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
