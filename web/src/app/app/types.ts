@@ -6,6 +6,7 @@ import {
 import { Packet, type PublishedFile } from "./services/streamingModels";
 import { ReasoningEffortOverride } from "@/lib/languageModels/types";
 import type { ChatToolOptions } from "@/lib/tools/types";
+import type { ChatMessageDetail } from "@onyx-ai/shared/api";
 import type {
   ComposedMention,
   RecordedMention,
@@ -263,7 +264,9 @@ export function toChatSession(backend: BackendChatSession): ChatSession {
   };
 }
 
-export interface BackendMessage {
+export interface BackendMessage extends Partial<
+  Pick<ChatMessageDetail, "context_compacted">
+> {
   response_status?: Message["responseStatus"];
   message_id: number;
   message_type: string;
@@ -284,8 +287,6 @@ export interface BackendMessage {
   current_feedback: string | null;
   // Duration in seconds for processing this message (agent messages only)
   processing_duration_seconds?: number;
-  // The chat saved a summary of its older messages under this response.
-  context_compacted?: boolean;
 
   sub_questions: SubQuestionDetail[];
   comments: any;
