@@ -3,6 +3,7 @@
 import "@opal/components/inputs/booleans/input-switch/styles.css";
 import React, { useState } from "react";
 import { cn } from "@opal/utils";
+import { IconLoader } from "@opal/loaders/icon-loader/components";
 import type { RichStr, WithoutStyles } from "@opal/types";
 import {
   InputTooltip,
@@ -26,8 +27,8 @@ type InputSwitchProps = WithoutStyles<
   tooltip?: string | RichStr;
   /**
    * Work behind the control is running, such as saving its value. The
-   * switch pulses, so nothing beside it moves; the control stays fully
-   * usable.
+   * spinner shows in the thumb and the track has its disabled look, so nothing
+   * beside the switch moves; the control stays fully usable.
    */
   loading?: boolean;
   checked?: boolean;
@@ -84,9 +85,10 @@ function InputSwitch({
           aria-disabled={disabled || undefined}
           tabIndex={disabled ? -1 : props.tabIndex}
           className={cn(
-            loading && "switch-loading",
             "peer inline-flex h-4.5 w-8 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-hidden",
-            disabled
+            // A loading switch has the disabled track, but it is not disabled.
+            loading && !disabled && "switch-loading",
+            disabled || loading
               ? checked
                 ? "switch-disabled-checked"
                 : "switch-disabled"
@@ -105,7 +107,11 @@ function InputSwitch({
                 : "translate-x-px rtl:-translate-x-px",
               disabled ? "switch-thumb-disabled" : "switch-thumb"
             )}
-          />
+          >
+            {loading && (
+              <IconLoader size={10} className="switch-thumb-loader" />
+            )}
+          </span>
         </button>
       </div>
     </InputTooltip>

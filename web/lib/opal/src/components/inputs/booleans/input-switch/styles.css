@@ -42,28 +42,17 @@
   background-color: var(--action-selection-04);
 }
 
+/* Loading has the disabled track, but the switch still takes a click. */
+.switch-loading {
+  cursor: progress !important;
+}
+
 .switch-thumb {
   background-color: var(--background-neutral-light-00);
 }
-/* Loading: the whole switch pulses. It holds a dimmed look under reduced
-   motion. */
-.switch-loading {
-  animation: opal-switch-pulse 1.2s ease-in-out infinite;
-}
-@keyframes opal-switch-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.4;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .switch-loading {
-    animation: none;
-    opacity: 0.6;
-  }
+/* The thumb is light in both themes, so the spinner is dark in both. */
+.switch-thumb-loader {
+  color: var(--text-dark-03);
 }
 .switch-thumb-disabled {
   background-color: var(--background-neutral-03);

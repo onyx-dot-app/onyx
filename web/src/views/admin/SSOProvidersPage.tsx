@@ -263,19 +263,20 @@ export default function SSOProvidersPage() {
           <Section ref={gridRef} gap={2} alignItems="stretch" height="fit">
             {visibleProviders.map((provider) => {
               const isPending = pendingProviderIds.has(provider.id);
+              // The card keeps its hover look while one of its modals is open.
+              const modalOpen =
+                (setupModal.isOpen && editProvider?.id === provider.id) ||
+                (deleteModal.isOpen && deleteTarget?.id === provider.id);
 
               return (
                 <Hoverable.Root
                   key={provider.id}
                   group="SSOProviderCard"
-                  interaction={
-                    deleteModal.isOpen && deleteTarget?.id === provider.id
-                      ? "hover"
-                      : "rest"
-                  }
+                  interaction={modalOpen ? "hover" : "rest"}
                 >
                   <SelectCard
                     state="filled"
+                    interaction={modalOpen ? "hover" : undefined}
                     padding={2}
                     rounding={4}
                     aria-label={provider.display_name}
