@@ -251,6 +251,7 @@ async def get_auth_type(response: Response) -> AuthConfigResponse:
         magic_link_enabled=MAGIC_LINK_ENABLED
         and EMAIL_CONFIGURED
         and not is_sso_only(allow_fallback=True),
+        email_configured=EMAIL_CONFIGURED,
         is_playground=IS_PLAYGROUND,
         signup_code_required=MULTI_TENANT and bool(CLOUD_SIGNUP_CODES),
         sso_providers=await run_in_threadpool(_fetch_sso_provider_options),
