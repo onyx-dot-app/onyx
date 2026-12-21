@@ -82,6 +82,8 @@ interface SliderLabel {
   text: string;
   /** Its place on the track, from 0 (the start) to 1 (the end). */
   at: number;
+  /** The value of a continuous slider: its centre is the thumb's centre. */
+  underThumb?: boolean;
   current: boolean;
   disabled?: boolean;
   tooltip?: string | RichStr;
@@ -184,7 +186,9 @@ function InputSlider<T extends string | number = number>(
     } else {
       // The value alone, under the thumb. The ends of the range have no
       // labels: the value would run into them.
-      labels = [{ text: valueText, at: fraction, current: true }];
+      labels = [
+        { text: valueText, at: fraction, current: true, underThumb: true },
+      ];
     }
     change = props.onValueChange;
     commit = (next) => props.onValueCommit?.(next);
@@ -219,6 +223,7 @@ function InputSlider<T extends string | number = number>(
               <div
                 key={at}
                 className="opal-slider__label"
+                data-under-thumb={label.underThumb ? "" : undefined}
                 style={{ "--opal-slider-at": label.at } as React.CSSProperties}
               >
                 <Tooltip tooltip={label.tooltip} side="top">

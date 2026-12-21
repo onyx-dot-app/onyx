@@ -84,8 +84,10 @@ The slider is 28px high and fills the width of its container: a 16px control
 (a 6px track and a round 12px thumb, with 2px above and below the thumb) over
 a 12px row of labels. With `hideLabels`, it is the 16px control alone.
 
-A continuous slider shows its value alone, under the thumb. The ends of the
-range have no labels, because the value would run into them.
+A continuous slider shows its value alone, and the centre of the value is
+always the centre of the thumb. At the two ends the value runs a few pixels
+past the track, so give the slider that space. The ends of the range have no
+labels, because the value would run into them.
 
 A discrete slider shows one label under each stop. The first label starts at
 the start of the track, the last label ends at its end, and the others are

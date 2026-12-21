@@ -31,9 +31,8 @@
   @apply relative w-full;
   height: 0.75rem;
 }
-/* A label sits at its place on the track, and never past the track's ends:
-   at the start it starts there, at the end it ends there. A value under the
-   thumb thus stays under it and inside the slider. */
+/* A label of a stop sits at its place on the track, and never past the
+   track's ends: at the start it starts there, at the end it ends there. */
 .opal-slider__label {
   @apply absolute top-0 flex;
   inset-inline-start: calc(var(--opal-slider-at) * 100%);
@@ -41,6 +40,19 @@
 }
 .opal-slider__label:dir(rtl) {
   transform: translateX(calc(var(--opal-slider-at) * 100%));
+}
+
+/* The value of a continuous slider: its centre is the thumb's centre, also
+   at the ends, where it runs past the track. The thumb's centre goes from
+   half a thumb (0.375rem) inside the start to half a thumb inside the end. */
+.opal-slider__label[data-under-thumb] {
+  inset-inline-start: calc(
+    var(--opal-slider-at) * 100% + (0.5 - var(--opal-slider-at)) * 0.75rem
+  );
+  transform: translateX(-50%);
+}
+.opal-slider__label[data-under-thumb]:dir(rtl) {
+  transform: translateX(50%);
 }
 
 /* A label darkens as the thumb takes its stop. */
