@@ -96,3 +96,6 @@ def test_pre_preserves_whitespace_and_adjacent_inline_nodes() -> None:
 
     adjacent = "<pre><span>a</span><span>b</span></pre>"
     assert parse_html_page_basic(adjacent) == "ab"
+
+    br_lines = "<pre>a<br><br>b</pre>"
+    assert parse_html_page_basic(br_lines) == "a\n\nb"
